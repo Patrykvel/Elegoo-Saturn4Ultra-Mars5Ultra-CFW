@@ -16,6 +16,7 @@
  */
 #define DL_PEAKMIN     100.0   /* g: smaller = no peak, no peel */
 #define DL_RISE        2.0     /* g: a reading counts as rising when it is more than this above the previous one */
+#define DL_REBOUND     0.35    /* fraction of |peak| that force must rebound before separation triggers */
 #define DL_NOPEEL_DEG  20.0
 #define DL_MIN_DS      10.0    /* deg/s: lowest start speed */
 #ifdef SGTAP_12K
@@ -64,7 +65,8 @@ static int dl_det_feed(struct dl_det *d, double raw, double deg)
     }
     d->prev = g;
     d->n++;
-    if (!d->sep && !d->nopeel && -d->peak >= DL_PEAKMIN && d->rising >= DL_NRISE) {
+    if (!d->sep && !d->nopeel && -d->peak >= DL_PEAKMIN && d->rising >= DL_NRISE &&
+        (g - d->peak) >= DL_REBOUND * (-d->peak)) {
         d->sep = 1;
         d->sep_deg = deg;
         fire = 1;

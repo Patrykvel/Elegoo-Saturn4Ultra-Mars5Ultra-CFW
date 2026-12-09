@@ -1,0 +1,702 @@
+diff --git a/mods/customer/mod/sgwebd.tcl b/mods/customer/mod/sgwebd.tcl
+index ca91253..ee3c0cf 100644
+--- a/mods/customer/mod/sgwebd.tcl
++++ b/mods/customer/mod/sgwebd.tcl
+@@ -613,8 +613,10 @@ proc handle {c method path query host body origin} {
+                 foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
+             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
+-            } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
++            } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?( ([0-9]{2,3}))?$} $cmd -> xi xd - xs]} {
+                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
++                if {$xs ne "" && ($xs < 10 || $xs > 120)} { return [err $c 400 "bad command"] }
++            } elseif {[regexp {^tiltreg (status|stock|cur|logclear|preset [a-z0-9_]{1,20}|note [1-5]|stealth [01]|wave -?[0-9]{1,2}|ihold [0-9]{1,2}|irun [0-9]{1,2}|ramp [0-9]{1,4} [0-9]{2,4} [0-9]{2,5} [0-9]{2,5})$} $cmd]} {
+             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5}) ([0-9]{2,5}) ([0-9]{1,2}) ([0-9]{1,3})( ([0-9]{1,6}))?$} $cmd -> dlo dll dlw dls dlf dlx dlst]} {
+                 if {$dll < 100 || $dll > 20000 || $dlw < 50 || $dlw >= $dll || $dls < 1 || $dls > 90 || $dlf < 1 || $dlf > 100} { return [err $c 400 "bad command"] }
+                 if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "bad command"] }
+diff --git a/mods/customer/mod/www/index.html b/mods/customer/mod/www/index.html
+index 800e860..18fcddb 100644
+--- a/mods/customer/mod/www/index.html
++++ b/mods/customer/mod/www/index.html
+@@ -478,6 +478,17 @@
+   .xmcustom input { width: 64px; background: none; border: 0; border-bottom: 2px solid var(--gfill); color: var(--gtxt); font: inherit; font-size: 24px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+   .xmcustom input::-webkit-inner-spin-button, .xmcustom input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+   .xmcustom input[type=number] { -moz-appearance: textfield; appearance: textfield; }
++  .tlab { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
++  .tlab-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
++  .tlab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 6px; margin-top: 8px; }
++  .tlab-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--btnbg); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
++  .tlab-btn small { font-size: 10px; font-weight: 400; color: var(--ink2); line-height: 1.2; }
++  .tlab-btn.on { border-color: var(--gfill); background: rgba(76, 175, 80, .16); }
++  .tlab-btn:disabled, .tlab-rate button:disabled { opacity: .45; cursor: default; }
++  .tlab-rate { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
++  .tlab-rate button { flex: 1 1 78px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--btnbg); color: var(--ink); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
++  .tlab-rate button.on { border-color: var(--gfill); background: rgba(76, 175, 80, .18); }
++  .tlab-stat { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--card2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink2); line-height: 1.5; white-space: pre-wrap; }
+   .exhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+   .exleg { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); }
+   .exleg i { display: inline-block; margin-right: 4px; vertical-align: middle; }
+@@ -890,7 +901,41 @@
+       <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
+       <button class="btn primary" id="xmgo">Move</button>
+     </div>
+-    <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
++    <div class="tlab" id="tlabbox">
++      <div class="tlab-head">
++        <span class="label" style="font-size:11px">Speed (°/s)</span>
++        <span class="sub" id="tlabcap"></span>
++      </div>
++      <div class="seg" id="tlabspd" role="group" aria-label="Tilt test speed" style="margin-top:6px">
++        <button data-spd="20">20</button><button data-spd="36" class="on">36 (stock)</button><button data-spd="54">54</button><button data-spd="72">72</button><button data-spd="90">90</button>
++      </div>
++      <div class="tlab-head" style="margin-top:12px">
++        <span class="label" style="font-size:11px">Motor Control Lab <span class="sub" style="text-transform:none;letter-spacing:0">· live TMC5130 presets</span></span>
++        <button class="btn" id="tlabclr" style="padding:3px 8px;font-size:11px">Clear log</button>
++      </div>
++      <div class="tlab-grid" id="tlabgrid">
++        <button class="tlab-btn" data-pre="stock">Stock<small>SC F1 · 0% · Rampa 5120</small></button>
++        <button class="tlab-btn" data-pre="ramp_soft">Soft Ramp<small>SC F1 · 0% · AMAX 150</small></button>
++        <button class="tlab-btn" data-pre="sc_f0">SC Freq 0<small>SC F0 · 0% · Rampa 5120</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_ramp">SC F0 + Ramp<small>SC F0 · 0% · AMAX 150</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_sym">SC F0 Sym<small>SC F0 · SYMM 1 · AMAX 150</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_w6">SC F0 −6%<small>SC F0 · Wave −6% · Ramp</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_w9">SC F0 −9%<small>SC F0 · Wave −9% · Ramp</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_w12">SC F0 −12%<small>SC F0 · Wave −12% · Ramp</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_sym12">SC F0 Sym −12%<small>SC F0 · SYMM 1 · −12%</small></button>
++        <button class="tlab-btn" data-pre="sc_f0_h6_u">SC F0 Ultra H6<small>SC F0 · SYMM · −12% · H6 A60</small></button>
++      </div>
++      <div class="label" style="font-size:11px;margin-top:12px">Sound rating (logs to tilt_lab_summary.csv)</div>
++      <div class="tlab-rate" id="tlabrate">
++        <button data-note="1">1 Cichy</button>
++        <button data-note="2">2 Lepiej</button>
++        <button data-note="3">3 Stock</button>
++        <button data-note="4">4 Gorzej</button>
++        <button data-note="5">5 Głośny</button>
++      </div>
++      <div class="tlab-stat" id="tlabstat">Select a preset, press 140° / 0° to listen, then tap a rating.</div>
++    </div>
++    <div class="tnote" id="xmnote">Moves only while the printer is idle. Presets apply at standstill and reset on power cycle. Every move logs to sglog/tilt_lab.csv &amp; tilt_lab_summary.csv.</div>
+     <div class="tnote" style="color: var(--warn)">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
+   </section>
+ 
+@@ -3704,8 +3749,8 @@ setInterval(() => {
+   if (!CAM.probed || (!CAM.avail && Date.now() - CAM.probed > 30000)) camProbe();
+   if (CAM.open && CAM.avail && Date.now() - TLS.t > 3000) tlPoll();
+ }, 1000);
+-// ---------- X Move (manual tilt, a test tool): "xmove DEG", 0-140, printer idle only ----------
+-const XM = {open: false, sel: "c", val: null, busy: false};
++// ---------- X Move (manual tilt + Motor Control Lab): "xmove DEG [SPEED]", 0-140, printer idle only ----------
++const XM = {open: false, sel: "c", val: null, spd: 36, busy: false};
+ const xmClamp = v => Math.max(0, Math.min(140, v));
+ function xmOpen(open) {
+   if (open && !(L && L.xm)) return toast("Tilt Move is not available (an older library)", true);
+@@ -3720,9 +3765,9 @@ function xmTrack(pos) {
+ }
+ function xmRender() {
+   if (!XM.open) return;
+-  const X = L && L.xm, ok = !!(X && X.idle) && !XM.busy && !(X && X.busy);
++  const X = L && L.xm, TL = L && L.tlab, ok = !!(X && X.idle) && !XM.busy && !(X && X.busy);
+   $("xmnow").textContent = X ? X.pos.toFixed(1) + "°" : "–";
+-  const moving = !!(X && X.busy) || XM.busy;
++  const moving = !!(X && X.busy) || XM.busy || !!(TL && TL.cap);
+   $("xmpill").textContent = !X ? "N/A" : moving ? "MOVING" : X.idle ? "IDLE" : "LOCKED";
+   $("xmpill").className = "dlpill" + (moving ? " red" : X && X.idle ? " on" : "");
+   $("xmsub").textContent = !X ? "not available (an older library)" : X.idle ? "now · tilt position (0° = vat flat, 140° = fully tilted)" : `locked: ${X.why}`;
+@@ -3731,11 +3776,38 @@ function xmRender() {
+   if (document.activeElement !== $("xmval") && XM.val !== null) $("xmval").value = +XM.val.toFixed(1);
+   for (const b of $("xmseg").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.xm === XM.sel); b.disabled = !ok; }
+   for (const id of ["xmminus", "xmplus", "xmgo", "xmval"]) $(id).disabled = !ok;
++  for (const b of $("tlabspd").querySelectorAll("button")) { b.classList.toggle("on", +b.dataset.spd === XM.spd); b.disabled = !ok; }
++  $("tlabbox").hidden = !TL;
++  if (TL) {
++    $("tlabcap").textContent = TL.cap ? "logging…" : `moves: ${TL.mv} · notes: ${TL.nt}`;
++    for (const b of $("tlabgrid").querySelectorAll("button")) {
++      b.classList.toggle("on", b.dataset.pre === TL.preset);
++      b.disabled = !ok;
++    }
++    for (const b of $("tlabrate").querySelectorAll("button")) {
++      b.classList.toggle("on", TL.ln > 0 && +b.dataset.note === TL.ln);
++      b.disabled = XM.busy || TL.mv === 0;
++    }
++    $("tlabclr").disabled = XM.busy || TL.cap;
++    const mode = TL.sc ? `StealthChop (F${TL.fq}${TL.sy ? " SYMM" : ""})` : "SpreadCycle";
++    let st = `Preset: ${TL.preset} · ${mode} · wave ${TL.wave}% · VSTART ${TL.vs} AMAX ${TL.am}\n`;
++    st += `Regs: GCONF 0x${TL.gc.toString(16)} CHOP 0x${TL.ch.toString(16)}`;
++    if (TL.mv > 0) st += `\nLast move (${TL.spd}°/s): dur ${TL.dur} ms · lag ${TL.lag} ms · OLA ${TL.ola.toFixed(0)}% OLB ${TL.olb.toFixed(0)}% · CS ${TL.cs[0]}-${TL.cs[1]} · vib ${TL.vib}`;
++    $("tlabstat").textContent = st;
++  }
+ }
+ async function xmGo(deg) {
+   deg = Math.round(xmClamp(deg) * 10) / 10; XM.val = deg;
+   XM.busy = true; xmRender();
+-  try { await cmd("xmove " + deg); } catch (e) { toast("Tilt Move: " + e.message, true); }
++  try { await cmd("xmove " + deg + " " + XM.spd); } catch (e) { toast("Tilt Move: " + e.message, true); }
++  XM.busy = false; xmRender();
++}
++async function tlabCmd(s, label) {
++  XM.busy = true; xmRender();
++  try {
++    const r = await cmd(s);
++    if (r && r.res) toast(label + ": " + r.res);
++  } catch (e) { toast(label + ": " + e.message, true); }
+   XM.busy = false; xmRender();
+ }
+ $("xmseg").addEventListener("click", e => {
+@@ -3743,6 +3815,19 @@ $("xmseg").addEventListener("click", e => {
+   XM.sel = b.dataset.xm;
+   if (b.dataset.xm !== "c") xmGo(+b.dataset.xm); else xmRender();
+ });
++$("tlabspd").addEventListener("click", e => {
++  const b = e.target.closest("button[data-spd]"); if (!b || b.disabled) return;
++  XM.spd = +b.dataset.spd; xmRender();
++});
++$("tlabgrid").addEventListener("click", e => {
++  const b = e.target.closest("button[data-pre]"); if (!b || b.disabled) return;
++  tlabCmd("tiltreg preset " + b.dataset.pre, "Motor Lab");
++});
++$("tlabrate").addEventListener("click", e => {
++  const b = e.target.closest("button[data-note]"); if (!b || b.disabled) return;
++  tlabCmd("tiltreg note " + b.dataset.note, "Rating");
++});
++$("tlabclr").addEventListener("click", () => tlabCmd("tiltreg logclear", "Motor Lab"));
+ $("xmminus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) - 2); });
+ $("xmplus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) + 2); });
+ $("xmgo").addEventListener("click", () => { XM.sel = "c"; const v = parseFloat($("xmval").value); if (isNaN(v)) return toast("Tilt Move: type an angle from 0 to 140", true); xmGo(v); });
+diff --git a/mods/src/sgtap/sgtilt.c b/mods/src/sgtap/sgtilt.c
+index ffa516d..ec3e3e7 100644
+--- a/mods/src/sgtap/sgtilt.c
++++ b/mods/src/sgtap/sgtilt.c
+@@ -1387,6 +1387,12 @@ static void t_flush(void)
+         real_write(t_tfd, out, (size_t)n);
+ }
+ 
++static volatile int tlab_flush_due;
++static void tlab_arm(double from_deg, double to_deg, double spd);
++static int tlab_poll(uint64_t now);
++static void tlab_finish(void);
++static int sgtilt_tlab_json(char *buf, size_t len);
++
+ /* one poll: the pending VMAX switch and the trace sample. 1 = still busy */
+ static int t_poll(void)
+ {
+@@ -1437,11 +1443,14 @@ static int t_poll(void)
+     }
+     busy |= dl_poll(&dlf);
+     busy |= sp_poll(&spf);
++    busy |= tlab_poll(now);
+     t_unlock_spi();
+     if (dlf.on)
+         dl_finish(&dlf);
+     if (spf.on)
+         sp_finish(&spf);
++    if (tlab_flush_due)
++        tlab_finish();
+     if (done || give || cancel) {
+         pthread_mutex_lock(&t_lock);
+         t_stat.nsw += done;
+@@ -1744,17 +1753,20 @@ static const char *xm_why(double *pos)
+ 
+ static void sgtilt_xmove_cmd(const char *c, char *res, size_t len)
+ {
+-    double v[1], pos = 0, dist;
++    double v[2] = {0, XM_SPEED}, pos = 0, dist, spd;
++    int nv;
+     const char *why;
+     void (*move)(int, int, float, float) = (void (*)(int, int, float, float))(uintptr_t)Z_MOVE;
+     if (SG_READONLY) {
+         snprintf(res, len, "error: read-only test build");
+         return;
+     }
+-    if (parse_nums(c, v, 1) != 1 || v[0] < 0 || v[0] > 140) {
+-        snprintf(res, len, "error: xmove DEG (0-140)");
++    nv = parse_nums(c, v, 2);
++    if ((nv != 1 && nv != 2) || v[0] < 0 || v[0] > 140 || (nv == 2 && (v[1] < 10 || v[1] > 120))) {
++        snprintf(res, len, "error: xmove DEG [SPEED] (0-140, 10-120 deg/s)");
+         return;
+     }
++    spd = nv == 2 ? v[1] : XM_SPEED;
+     if ((why = xm_why(&pos))) {
+         snprintf(res, len, "error: %s", why);
+         return;
+@@ -1773,9 +1785,11 @@ static void sgtilt_xmove_cmd(const char *c, char *res, size_t len)
+         return;
+     }
+     xm_target = v[0];
+-    xm_until = now_us() + (uint64_t)((dist / XM_SPEED + 1.5) * 1e6);
++    xm_until = now_us() + (uint64_t)((dist / spd + 2.2) * 1e6);
+     xm_busy = 1;
+-    move(1, 0, (float)v[0], XM_SPEED);
++    tlab_arm(pos, v[0], spd);
++    move(1, 0, (float)v[0], (float)spd);
++    snprintf(res, len, "ok: moving to %.1f deg at %.0f deg/s", v[0], spd);
+ }
+ 
+ static void xm_tick(void)              /* every 0.5 s */
+@@ -2274,6 +2288,13 @@ static void sgtilt_dump_cmd(char *res, size_t len)
+ #define TR_TGT     SG_MACH     /* machine: +0x101 IHOLD target, +0x102 IRUN target (run current setting) */
+ #define R_GCONF    0x00
+ #define R_IHOLDRUN 0x10
++#define R_VSTART   0x23
++#define R_A1       0x24
++#define R_V1       0x25
++#define R_AMAX     0x26
++#define R_DMAX     0x28
++#define R_D1       0x2a
++#define R_VSTOP    0x2b
+ #define R_CHOPCONF 0x6c
+ #define R_PWMCONF  0x70
+ 
+@@ -2286,6 +2307,11 @@ static const struct {
+     int pct;
+     uint32_t lut[8], sel, start;
+ } tr_wave[] = {
++    {-26, {0x52491222, 0xdb6ad54a, 0x2000ff7d, 0xaaa52444, 0xad6ad6aa, 0x94aaaab5, 0xf7ff1044, 0x021295b6}, 0xd0d05049, 0x00f70000},
++    {-22, {0xaaaa952a, 0xbbbb6d5a, 0x4080ffbf, 0xa9494488, 0xaaaad52a, 0x2452552a, 0xef7f0082, 0x021252d6}, 0xd0d05049, 0x00f70000},
++    {-18, {0xb6dad6b5, 0xdfbeeeed, 0x08080000, 0x29249221, 0xa52a54a5, 0x21112494, 0xdddfffff, 0x0209295a}, 0xc0c04049, 0x00f70000},
++    {-15, {0xddeeeddd, 0xefff7efb, 0x42040040, 0x49244888, 0x2492924a, 0x10108889, 0x5bbbf7ff, 0x010894ab}, 0xc0c04049, 0x00f70000},
++    {-12, {0xdff7f7f7, 0x00000000, 0x84208040, 0x24489110, 0x22224491, 0x00080842, 0x5addefdf, 0x01044a55}, 0xc0c02049, 0x00f70000},
+     {-9, {0x00800000, 0x20100200, 0x42108410, 0x44444444, 0x04108844, 0xefff0201, 0x55b6ddef, 0x008424a5}, 0xb0b0105a, 0x00f70000},
+     {-6, {0x42104104, 0x10884210, 0x44444222, 0x42110888, 0x01008208, 0xf7efffff, 0x5556b6ee, 0x00821249}, 0xa0a0105a, 0x00f70000},
+     {-3, {0x92492492, 0x24924924, 0x22244892, 0x02084222, 0xffff0201, 0x76f7bfbf, 0x4a956b5b, 0x00408889}, 0x9090105a, 0x00f70000},
+@@ -2296,6 +2322,240 @@ static const struct {
+     {12, {0x08912492, 0x7fff0041, 0x92aad76f, 0xdfef8084, 0x952ad6db, 0x04082224, 0x00000020, 0x00000000}, 0x7070305b, 0x00f70000},
+ };
+ 
++/* ---- Tilt Motor Acoustic Lab: presets + per-move telemetry logger (tilt_lab.csv / tilt_lab_summary.csv) ---- */
++#define TLAB_MAX_S 600
++#define TLAB_EVERY 6   /* 6 * 4 ms = 24 ms sample interval */
++struct tlab_samp {
++    uint32_t dt_ms;
++    int32_t x;
++    uint32_t ds;
++    int32_t sg;
++};
++static struct {
++    char preset[24];
++    int stealth, wave, pwm_freq, vstart, amax, ihold_ov;
++    uint32_t gconf, chop;
++    int cap, tick, moved, still, n;
++    uint64_t t0_us;
++    double from_deg, to_deg, spd;
++    struct tlab_samp s[TLAB_MAX_S];
++    /* last completed move summary (for live.json and rating notes) */
++    int moves, notes, last_note;
++    int dur_ms, lag_ms, cs_min, cs_max, peak_vel, sg_p2p;
++    double ola_pct, olb_pct, last_spd, last_from, last_to;
++} tlab = {"stock", 1, 0, 1, 5120, 5000, -1, 4, 0x100c3, 0, 0, 0, 0, 0, 0, 0, 0, 36, {{0}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 36, 0, 0};
++
++static int32_t tlab_sg_now(void)
++{
++    int32_t r = 0;
++    pthread_mutex_lock(&glock);
++    if (hpos > 0)
++        r = hist[(hpos - 1u) % HIST].raw;
++    pthread_mutex_unlock(&glock);
++    return r;
++}
++
++static void tlab_arm(double from_deg, double to_deg, double spd)
++{
++    if (!t_ok || !tr_ok)
++        return;
++    pthread_mutex_lock(&t_lock);
++    tlab.cap = 1;
++    tlab.tick = 0;
++    tlab.moved = 0;
++    tlab.still = 0;
++    tlab.n = 0;
++    tlab.t0_us = raw_us();
++    tlab.from_deg = from_deg;
++    tlab.to_deg = to_deg;
++    tlab.spd = spd;
++    t_kick = 1;
++    pthread_cond_signal(&t_cond);
++    pthread_mutex_unlock(&t_lock);
++}
++
++/* called under t_lock_spi() from t_poll(); reads only XACTUAL and DRV_STATUS (no verify-loop log spam) */
++static int tlab_poll(uint64_t now)
++{
++    if (!tlab.cap)
++        return 0;
++    if (tlab.tick++ % TLAB_EVERY != 0)
++        return 1;
++    uint32_t dt_ms = (uint32_t)((now - tlab.t0_us) / 1000u);
++    int32_t x = t_read(R_XACTUAL);
++    int32_t tgt = t_read(R_XTARGET);
++    uint32_t ds = (uint32_t)t_read(R_DRVSTAT);
++    int stst = (int)(ds >> 31);
++    if (tlab.n < TLAB_MAX_S) {
++        tlab.s[tlab.n].dt_ms = dt_ms;
++        tlab.s[tlab.n].x = x;
++        tlab.s[tlab.n].ds = ds;
++        tlab.s[tlab.n].sg = tlab_sg_now();
++        tlab.n++;
++    }
++    if (!stst)
++        tlab.moved = 1;
++    if (tlab.moved && stst && x == tgt)
++        tlab.still++;
++    else
++        tlab.still = 0;
++    if (tlab.still >= 3 || tlab.n >= TLAB_MAX_S || dt_ms > 15000u) {
++        tlab.cap = 0;
++        tlab_flush_due = 1;
++        return 0;
++    }
++    return 1;
++}
++
++static void tlab_append_file(const char *name, const char *hdr, const char *data, size_t len)
++{
++    char path[256];
++    int exists, fd;
++    snprintf(path, sizeof path, "%s/%s", sg_csvdir, name);
++    mkdir(sg_csvdir, 0755);
++    exists = access(path, F_OK) == 0;
++    fd = real_open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
++    if (fd < 0)
++        return;
++    if (!exists && hdr)
++        real_write(fd, hdr, strlen(hdr));
++    if (len > 0)
++        real_write(fd, data, len);
++    close(fd);
++}
++
++static void tlab_finish(void)
++{
++    int n, first_mv = -1, last_mv = -1, nm = 0, n_ola = 0, n_olb = 0;
++    int cs_min = 99, cs_max = 0, peak_vel = 0;
++    int32_t sg_min = 0x7fffffff, sg_max = -0x7fffffff;
++    int dur_ms = 0, lag_ms = 0, sg_p2p = 0;
++    double ola_pct = 0, olb_pct = 0;
++    char line[512];
++    int move_id;
++    long ts_unix = (long)wall_now();
++
++    tlab_flush_due = 0;
++    n = tlab.n;
++    if (n <= 0)
++        return;
++    for (int i = 0; i < n; i++) {
++        uint32_t ds = tlab.s[i].ds;
++        int stst = (int)(ds >> 31);
++        int cs = (int)((ds >> 16) & 31u);
++        if (!stst) {
++            if (first_mv < 0)
++                first_mv = i;
++            last_mv = i;
++            nm++;
++            if ((ds >> 29) & 1u)
++                n_ola++;
++            if ((ds >> 30) & 1u)
++                n_olb++;
++            if (cs < cs_min)
++                cs_min = cs;
++            if (cs > cs_max)
++                cs_max = cs;
++            if (tlab.s[i].sg < sg_min)
++                sg_min = tlab.s[i].sg;
++            if (tlab.s[i].sg > sg_max)
++                sg_max = tlab.s[i].sg;
++        }
++        if (i > 0 && tlab.s[i].dt_ms > tlab.s[i - 1].dt_ms) {
++            int32_t dx = tlab.s[i].x - tlab.s[i - 1].x;
++            if (dx < 0)
++                dx = -dx;
++            int vel = (int)((int64_t)dx * 1000 / (int64_t)(tlab.s[i].dt_ms - tlab.s[i - 1].dt_ms));
++            if (vel > peak_vel)
++                peak_vel = vel;
++        }
++    }
++    if (first_mv >= 0) {
++        lag_ms = (int)tlab.s[first_mv].dt_ms;
++        dur_ms = (int)(tlab.s[last_mv].dt_ms - tlab.s[first_mv].dt_ms);
++    }
++    if (nm > 0) {
++        ola_pct = 100.0 * n_ola / nm;
++        olb_pct = 100.0 * n_olb / nm;
++        if (sg_max >= sg_min)
++            sg_p2p = (int)(sg_max - sg_min);
++    } else {
++        cs_min = 0;
++    }
++
++    pthread_mutex_lock(&t_lock);
++    move_id = ++tlab.moves;
++    tlab.dur_ms = dur_ms;
++    tlab.lag_ms = lag_ms;
++    tlab.cs_min = cs_min;
++    tlab.cs_max = cs_max;
++    tlab.peak_vel = peak_vel;
++    tlab.sg_p2p = sg_p2p;
++    tlab.ola_pct = ola_pct;
++    tlab.olb_pct = olb_pct;
++    tlab.last_spd = tlab.spd;
++    tlab.last_from = tlab.from_deg;
++    tlab.last_to = tlab.to_deg;
++    pthread_mutex_unlock(&t_lock);
++
++    /* append detailed samples to tilt_lab.csv */
++    {
++        char path[256];
++        int exists, fd;
++        snprintf(path, sizeof path, "%s/tilt_lab.csv", sg_csvdir);
++        mkdir(sg_csvdir, 0755);
++        exists = access(path, F_OK) == 0;
++        fd = real_open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
++        if (fd >= 0) {
++            if (!exists) {
++                const char *h = "move_id,ts,preset,spd_ds,dt_ms,x,vel_sps,cs,ola,olb,stst,sg_raw\n";
++                real_write(fd, h, strlen(h));
++            }
++            for (int i = 0; i < n; i++) {
++                int vel = 0;
++                uint32_t ds = tlab.s[i].ds;
++                if (i > 0 && tlab.s[i].dt_ms > tlab.s[i - 1].dt_ms)
++                    vel = (int)((int64_t)(tlab.s[i].x - tlab.s[i - 1].x) * 1000 / (int64_t)(tlab.s[i].dt_ms - tlab.s[i - 1].dt_ms));
++                int l = snprintf(line, sizeof line, "%d,%ld,%s,%.0f,%u,%d,%d,%u,%u,%u,%u,%d\n",
++                                 move_id, ts_unix, tlab.preset, tlab.spd, tlab.s[i].dt_ms, (int)tlab.s[i].x,
++                                 vel, (ds >> 16) & 31u, (ds >> 29) & 1u, (ds >> 30) & 1u, ds >> 31, (int)tlab.s[i].sg);
++                if (l > 0)
++                    real_write(fd, line, (size_t)l);
++            }
++            close(fd);
++        }
++    }
++
++    /* append summary row to tilt_lab_summary.csv */
++    {
++        int l = snprintf(line, sizeof line,
++                         "MOVE,%d,%ld,%s,%.0f,%.1f,%.1f,%d,%d,%.1f,%.1f,%d,%d,%d,%d,0x%x,0x%x,%d,%d,%d,0\n",
++                         move_id, ts_unix, tlab.preset, tlab.spd, tlab.from_deg, tlab.to_deg,
++                         dur_ms, lag_ms, ola_pct, olb_pct, cs_min, cs_max, peak_vel, sg_p2p,
++                         tlab.gconf, tlab.chop, tlab.wave, tlab.vstart, tlab.amax);
++        if (l > 0)
++            tlab_append_file("tilt_lab_summary.csv",
++                             "type,move_id,ts,preset,spd_ds,from_deg,to_deg,dur_ms,lag_ms,ola_pct,olb_pct,cs_min,cs_max,peak_vel,sg_p2p,gconf,chopconf,wave,vstart,amax,rating\n",
++                             line, (size_t)l);
++    }
++}
++
++static int sgtilt_tlab_json(char *buf, size_t len)
++{
++    int n;
++    pthread_mutex_lock(&t_lock);
++    n = snprintf(buf, len,
++                 ",\"tlab\":{\"preset\":\"%s\",\"sc\":%d,\"wave\":%d,\"fq\":%d,\"vs\":%d,\"am\":%d,\"ih\":%d,"
++                 "\"gc\":%u,\"ch\":%u,\"cap\":%d,\"mv\":%d,\"nt\":%d,\"ln\":%d,"
++                 "\"dur\":%d,\"lag\":%d,\"ola\":%.1f,\"olb\":%.1f,\"cs\":[%d,%d],\"pv\":%d,\"vib\":%d,\"spd\":%.0f}",
++                 tlab.preset, tlab.stealth, tlab.wave, tlab.pwm_freq, tlab.vstart, tlab.amax, tlab.ihold_ov,
++                 tlab.gconf, tlab.chop, tlab.cap, tlab.moves, tlab.notes, tlab.last_note,
++                 tlab.dur_ms, tlab.lag_ms, tlab.ola_pct, tlab.olb_pct, tlab.cs_min, tlab.cs_max,
++                 tlab.peak_vel, tlab.sg_p2p, tlab.last_spd);
++    pthread_mutex_unlock(&t_lock);
++    return n;
++}
++
+ static int tr_sext9(uint32_t v)
+ {
+     v &= 0x1ff;
+@@ -2351,6 +2611,46 @@ static int tr_lut_ok(const uint32_t *l, uint32_t sel, uint32_t start)
+     return ofs >= -2 && ofs <= 2;
+ }
+ 
++static void tr_write_wave(int pct)
++{
++    for (unsigned k = 0; k < sizeof tr_wave / sizeof tr_wave[0]; k++)
++        if (tr_wave[k].pct == pct) {
++            for (int j = 0; j < 8; j++)
++                t_write(0x60 + j, (int32_t)tr_wave[k].lut[j]);
++            t_write(0x68, (int32_t)tr_wave[k].sel);
++            t_write(0x69, (int32_t)tr_wave[k].start);
++            return;
++        }
++}
++
++static void tr_write_ramp(int vs, int ve, int am, int dm)
++{
++    t_write(R_VSTART, vs);
++    t_write(R_A1, am);
++    t_write(R_V1, 0);
++    t_write(R_AMAX, am);
++    t_write(R_DMAX, dm);
++    t_write(R_D1, dm);
++    t_write(R_VSTOP, ve);
++}
++
++static const struct {
++    const char *name;
++    int stealth, wave, pwm_freq, vstart, vstop, amax, dmax, ihold_ov;
++    uint32_t chop;
++} tr_presets[] = {
++    {"stock",     1,   0, 1, 5120, 5120, 5000, 5000, -1, 0x000100c3},
++    {"ramp_soft", 1,   0, 1,   10,   10,  150,  150, -1, 0x000100c3},
++    {"sc_f0",     1,   0, 0,   10,   10,  150,  150, -1, 0x000100c3},
++    {"sc_f0_w12", 1, -12, 0,   10,   10,  150,  150, -1, 0x000100c3},
++    {"sc_f0_w18", 1, -18, 0,   10,   10,  150,  150, -1, 0x000100c3},
++    {"sc_f0_w22", 1, -22, 0,   10,   10,  150,  150, -1, 0x000100c3},
++    {"sp_clean",  0,   0, 1,   10,   10,  150,  150, -1, 0x000081c3},
++    {"sp_w12",    0, -12, 1,   10,   10,  150,  150, -1, 0x000081c3},
++    {"sp_w18",    0, -18, 1,   10,   10,  150,  150, -1, 0x000081c3},
++    {"sp_w22_h6", 0, -22, 1,   10,   10,  150,  150,  6, 0x000081d3},
++};
++
+ static void sgtilt_reg_cmd(const char *c, char *res, size_t len)
+ {
+     double v[4] = {0};
+@@ -2373,26 +2673,132 @@ static void sgtilt_reg_cmd(const char *c, char *res, size_t len)
+                  run_max, tr_byte(TR_CUR), tr_byte(TR_FLAG), (uint32_t)gc, (uint32_t)ch);
+         return;
+     }
+-    if (strncmp(c, "stock", 5) == 0) {
++    if (strncmp(c, "preset ", 7) == 0 || strncmp(c, "stock", 5) == 0) {
++        const char *pn = strncmp(c, "stock", 5) == 0 ? "stock" : c + 7;
++        int pi = -1;
++        for (unsigned k = 0; k < sizeof tr_presets / sizeof tr_presets[0]; k++) {
++            size_t pl = strlen(tr_presets[k].name);
++            if (strncmp(pn, tr_presets[k].name, pl) == 0 && (pn[pl] == 0 || pn[pl] == '\n' || pn[pl] == '\r' || pn[pl] == ' ')) {
++                pi = (int)k;
++                break;
++            }
++        }
++        if (pi < 0) {
++            snprintf(res, len, "error: unknown preset");
++            return;
++        }
++        int ir = (int)tr_byte(TR_CUR + 1);
++        int ih = tr_presets[pi].ihold_ov >= 0 ? tr_presets[pi].ihold_ov : hold;
++        if (ih > run_max)
++            ih = run_max;
++        uint32_t gc = tr_presets[pi].stealth ? 4u : 0u;
++        uint32_t pwm = 0xc8u | (4u << 8) | ((uint32_t)tr_presets[pi].pwm_freq << 16) | (1u << 18);
+         t_lock_spi();
+         if (!tr_at_rest()) {
+             t_unlock_spi();
+             snprintf(res, len, "moving: retry in the rest phase");
+             return;
+         }
+-        t_write(R_GCONF, 4);
+-        t_write(R_CHOPCONF, 0x100c3);
+-        t_write(R_PWMCONF, 0x504c8);
+-        t_write(R_IHOLDRUN, 0x70000 | (int32_t)tr_byte(TR_CUR + 1) << 8 | hold);
+-        for (unsigned k = 0; k < sizeof tr_wave / sizeof tr_wave[0]; k++)
+-            if (tr_wave[k].pct == 0) {
+-                for (int j = 0; j < 8; j++)
+-                    t_write(0x60 + j, (int32_t)tr_wave[k].lut[j]);
+-                t_write(0x68, (int32_t)tr_wave[k].sel);
+-                t_write(0x69, (int32_t)tr_wave[k].start);
+-            }
++        t_write(R_GCONF, (int32_t)gc);
++        t_write(R_CHOPCONF, (int32_t)tr_presets[pi].chop);
++        t_write(R_PWMCONF, (int32_t)pwm);
++        t_write(R_IHOLDRUN, 0x70000 | (int32_t)ir << 8 | ih);
++        tr_write_wave(tr_presets[pi].wave);
++        tr_write_ramp(tr_presets[pi].vstart, tr_presets[pi].vstop, tr_presets[pi].amax, tr_presets[pi].dmax);
++        t_unlock_spi();
++        pthread_mutex_lock(&t_lock);
++        snprintf(tlab.preset, sizeof tlab.preset, "%s", tr_presets[pi].name);
++        tlab.stealth = tr_presets[pi].stealth;
++        tlab.wave = tr_presets[pi].wave;
++        tlab.pwm_freq = tr_presets[pi].pwm_freq;
++        tlab.vstart = tr_presets[pi].vstart;
++        tlab.amax = tr_presets[pi].amax;
++        tlab.ihold_ov = ih;
++        tlab.gconf = gc;
++        tlab.chop = tr_presets[pi].chop;
++        pthread_mutex_unlock(&t_lock);
++        snprintf(res, len, "ok: preset %s applied", tr_presets[pi].name);
++        return;
++    }
++    if (strncmp(c, "note ", 5) == 0) {
++        int r = c[5] - '0';
++        char line[320];
++        int l;
++        if (r < 1 || r > 5 || (c[6] != 0 && c[6] != '\n' && c[6] != '\r')) {
++            snprintf(res, len, "error: tiltreg note 1..5");
++            return;
++        }
++        pthread_mutex_lock(&t_lock);
++        tlab.notes++;
++        tlab.last_note = r;
++        l = snprintf(line, sizeof line,
++                     "NOTE,%d,%ld,%s,%.0f,%.1f,%.1f,%d,%d,%.1f,%.1f,%d,%d,%d,%d,0x%x,0x%x,%d,%d,%d,%d\n",
++                     tlab.moves, (long)wall_now(), tlab.preset, tlab.last_spd, tlab.last_from, tlab.last_to,
++                     tlab.dur_ms, tlab.lag_ms, tlab.ola_pct, tlab.olb_pct, tlab.cs_min, tlab.cs_max,
++                     tlab.peak_vel, tlab.sg_p2p, tlab.gconf, tlab.chop, tlab.wave, tlab.vstart, tlab.amax, r);
++        pthread_mutex_unlock(&t_lock);
++        if (l > 0)
++            tlab_append_file("tilt_lab_summary.csv",
++                             "type,move_id,ts,preset,spd_ds,from_deg,to_deg,dur_ms,lag_ms,ola_pct,olb_pct,cs_min,cs_max,peak_vel,sg_p2p,gconf,chopconf,wave,vstart,amax,rating\n",
++                             line, (size_t)l);
++        snprintf(res, len, "ok: logged rating %d for %s", r, tlab.preset);
++        return;
++    }
++    if (strncmp(c, "logclear", 8) == 0) {
++        char path[256];
++        snprintf(path, sizeof path, "%s/tilt_lab.csv", sg_csvdir);
++        unlink(path);
++        snprintf(path, sizeof path, "%s/tilt_lab_summary.csv", sg_csvdir);
++        unlink(path);
++        pthread_mutex_lock(&t_lock);
++        tlab.moves = 0;
++        tlab.notes = 0;
++        tlab.last_note = 0;
++        pthread_mutex_unlock(&t_lock);
++        snprintf(res, len, "ok: tilt lab logs cleared");
++        return;
++    }
++    if (strncmp(c, "ramp ", 5) == 0) {
++        n = parse_nums(c + 5, v, 4);
++        if (n != 4 || v[0] < 0 || v[0] > 5120 || v[1] < 10 || v[1] > 5120 || v[2] < 50 || v[2] > 20000 || v[3] < 50 || v[3] > 20000) {
++            snprintf(res, len, "error: tiltreg ramp VSTART(0-5120) VSTOP(10-5120) AMAX(50-20000) DMAX(50-20000)");
++            return;
++        }
++        t_lock_spi();
++        if (!tr_at_rest()) {
++            t_unlock_spi();
++            snprintf(res, len, "moving: retry in the rest phase");
++            return;
++        }
++        tr_write_ramp((int)v[0], (int)v[1], (int)v[2], (int)v[3]);
+         t_unlock_spi();
+-        snprintf(res, len, "ok: stock values written");
++        pthread_mutex_lock(&t_lock);
++        tlab.vstart = (int)v[0];
++        tlab.amax = (int)v[2];
++        snprintf(tlab.preset, sizeof tlab.preset, "custom");
++        pthread_mutex_unlock(&t_lock);
++        snprintf(res, len, "ok: ramp VSTART=%d VSTOP=%d AMAX=%d DMAX=%d", (int)v[0], (int)v[1], (int)v[2], (int)v[3]);
++        return;
++    }
++    if (strncmp(c, "ihold ", 6) == 0) {
++        n = parse_nums(c + 6, v, 1);
++        if (n != 1 || v[0] != (int)v[0] || v[0] < 0 || v[0] > run_max) {
++            snprintf(res, len, "error: tiltreg ihold N (0-%d)", run_max);
++            return;
++        }
++        t_lock_spi();
++        if (!tr_at_rest()) {
++            t_unlock_spi();
++            snprintf(res, len, "moving: retry in the rest phase");
++            return;
++        }
++        t_write(R_IHOLDRUN, 0x70000 | (int32_t)tr_byte(TR_CUR + 1) << 8 | (int32_t)v[0]);
++        t_unlock_spi();
++        pthread_mutex_lock(&t_lock);
++        tlab.ihold_ov = (int)v[0];
++        snprintf(tlab.preset, sizeof tlab.preset, "custom");
++        pthread_mutex_unlock(&t_lock);
++        snprintf(res, len, "ok: ihold %d written", (int)v[0]);
+         return;
+     }
+     if (strncmp(c, "cur", 3) == 0) {
+@@ -2702,5 +3108,7 @@ static int sgtilt_json(char *buf, size_t len)
+         n += sgtilt_peel_json(buf + n, len - (size_t)n);
+     if (n < (int)len && h_ok)
+         n += sgtilt_xm_json(buf + n, len - (size_t)n);
++    if (n < (int)len && tr_ok)
++        n += sgtilt_tlab_json(buf + n, len - (size_t)n);
+     return n;
+ }

@@ -83,14 +83,33 @@ across all four chitu binaries.
 4. FORK FEATURE ADDITIONS ACROSS ALL 4 TARGETS
 ----------------------------------------------
 - Fast-mode custom tilt & Dynamic Lift: sgtilt.c redirects SG_T_PROFPTR so custom tilt speeds and
-  Dynamic Lift apply in both Normal and Fast print modes.
+  Dynamic Lift apply in both Normal and Fast print modes. Dynamic Lift starts safely at DL_MIN_DS
+  (10 deg/s, f=0.001) and ramps up while peak peel force stays below the limit.
+- Unified peel/separation detector (sgdl.c + sgpeel.c + sgtilt.c):
+  * Sampling-rate rise filter: both DL_NRISE (sgdl.c) and SP_DL_NRISE (sgpeel.c) use 4 consecutive
+    rising readings (> 2 g each, ~100 ms) on 12K 40 Hz CS1237 vs 2 readings (~400 ms) on 16K 5 Hz
+    UART, preventing premature separation triggers from high-rate ADC noise.
+  * Shared Option A single separation detector & CSV logger (released in v1.12): sp_det_feed() +
+    sp_det_angle() is the single trigger algorithm for BOTH Dynamic Lift and Dynamic Tilt across all
+    Geometry Gate modes (sp_owns_vfast() is always active when sp is armed). Separation (sep_deg)
+    fires once peak >= SP_DL_PEAKMIN (350 g on 12K — above ~320 g build-plate buoyancy loss; 100 g on
+    16K) + NRISE consecutive samples held above live configurable Peel Rebound % (10-80%, default 35%,
+    stored in grad_g slot) — or < SP_DL_PEAKMIN no-peel at 20 deg — and passes Geometry Gate
+    (vfast_gate). At sep_deg, Dynamic Lift switches to vfast (logged as DLU); Dynamic Tilt brakes at
+    max(gate_deg, sep_deg + follow_deg) with a buoyancy-proof secondary-pull guard (holds only if
+    layer_min_g drops > 150 g deeper than sep_min_g). Every layer is logged to
+    /media/mmcblk0p2/sglog/peel_log.csv (rotated to peel_log_prev.csv on new job) with live config.
+    Live-verified 12K Rev B settings: min 45 deg, base 110-140 deg, follow 12 deg, rebound 35%
+    (currently tuned and considered ready for daily use).
+  * Opt-in Quiet Tilt PWM (sgtilt.c, v1.12): TMC5130 StealthChop PWM_FREQ 1 -> 0 (~31 kHz,
+    PWMCONF 0x404c8) persisted in sglog/QUIETTILT (OFF by default); see docs/tilt_best_settings.txt.
 - Live layer preview & geometry (sglayer.c): taps the SPI RLE layer stream (both 16K and 12K framing)
   to compute preview image + lit area (cm2), Y bounds (ymin, ymax), and zone count.
 - Dynamic Tilt (sgpeel.c + sgtilt.c, released in v1.11): shortens release stroke (< 140 deg) via
   smooth fq6630 VMAX=0 ramp braking and axis->cur_steps sync. Uses a 3-mode Geometry Gate
   (Off / Multi-part zones >= 2 / Always), calibrated hinge curve with tunable scale (50-150%),
-  and sliding-window force stability + active-pull rebound guard (compatible with both 40 Hz CS1237
-  on 12K and 5 Hz UART on 16K).
+  and sliding-window force stability (with 36 deg fallback span for 5 Hz 16K gauges) + active-pull
+  rebound guard (40% rebound from < -60 g peak).
 - Smart UV Fan (sgfan.c): 25 kHz ultrasonic PWM controller (OFF by default), reading UV LED temp
   (SG_UV_TEMP) and driving SoC pwm1 via SG_DSP_PWM / SG_DSP_PWM_FREQ.
 - Large (>2 GB) file uploads: LD_PRELOAD 64-bit upload hook in sgtap.c prevents 32-bit overflow.

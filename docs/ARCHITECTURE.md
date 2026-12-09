@@ -45,7 +45,7 @@ the other files into one translation unit (static, no headers).
 | `sgheat.c` | vat resin heating (16K only, `SG_HAS_HEATER=1`), Z-axis resin mixing (16K & 12K), Z axis access |
 | `sgwait.c` | dynamic wait, wait & heat, tare in the wait, settings snapshot, the 20 Hz wait thread |
 | `sgexpo.c` | exposure time override per layer class (also armed before a job) |
-| `sgtilt.c`, `sgdl.c`, `sgpeel.c` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, Dynamic Lift (`sgdl.c`), Dynamic Tilt (`sgpeel.c`: 3-mode Geometry Gate + force stability + `VMAX=0` braking), slow layers, X move (`sgdl.c` and `sgpeel.c` are pure C, host-tested) |
+| `sgtilt.c`, `sgdl.c`, `sgpeel.c` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`: safe `10 °/s` ramp-up start, adaptive start speed), Dynamic Tilt (`sgpeel.c`: Option A unified separation detector shared with Lift — `Peel rebound %`, `Follow-through °`, 3-mode Geometry Gate, buoyancy-proof guard, `VMAX=0` braking, `peel_log.csv`), slow layers, X move (`sgdl.c` and `sgpeel.c` are pure C, host-tested) |
 | `sglayer.c` | SPI RLE layer stream tap producing live layer preview and print geometry (`cm2`, `ymin`, `ymax`, `zones`) for Dynamic Tilt |
 | `sgfan.c` | Smart UV Fan PWM controller (25 kHz ultrasonic, OFF by default) |
 | `sgzmon.c` | Z monitor: print height per layer from the Z step counter and the app's Z targets; `LEVELS.csv` (Z zero found by each job's levelling) |

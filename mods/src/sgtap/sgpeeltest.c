@@ -21,21 +21,24 @@ static void test_front_part_with_buoyancy(void)
     assert(d.geom_deg > 34.0 && d.geom_deg < 44.0);
     assert(d.gate_deg == 50.0);
 
-    /* Simulate peel peak at 25 deg (-180 g), settling to -65 g buoyancy offset (NEVER zero!) */
+    /* Simulate peel peak at 25 deg (-180 g), settling to -65 g buoyancy offset (64% rebound, NEVER zero!) */
     for (int deg = 0; deg <= 140; deg += 2) {
         double g;
+        int ev;
         if (deg < 25) g = -180.0 * (deg / 25.0);
         else if (deg < 35) g = -180.0 + 115.0 * ((deg - 25.0) / 10.0);
         else g = -65.0 - 0.05 * (deg - 35.0); /* gentle buoyancy drift */
-        if (sp_det_feed(&d, &cfg, g, (double)deg) & 1) {
+        ev = sp_det_feed(&d, &cfg, g, (double)deg);
+        if (ev & 1) {
             trig = 1;
             break;
         }
     }
     assert(trig == 1);
-    assert(d.trig_deg >= 50.0 && d.trig_deg <= 54.0);
-    printf("PASS test_front_part_with_buoyancy: geom=%.1f gate=%.1f trig=%.1f\n",
-           d.geom_deg, d.gate_deg, d.trig_deg);
+    /* geom ~39 deg -> vfast fires at ~39 deg, follow-through +12 deg = ~51 deg (and >= min_deg 50) */
+    assert(d.trig_deg >= 50.0 && d.trig_deg <= 56.0);
+    printf("PASS test_front_part_with_buoyancy: geom=%.1f gate=%.1f sep=%.1f trig=%.1f\n",
+           d.geom_deg, d.gate_deg, d.vfast_deg, d.trig_deg);
 }
 
 static void test_single_center_object_modes_and_scale(void)
@@ -235,6 +238,38 @@ static void test_16k_5hz_sparse_samples(void)
     printf("PASS test_16k_5hz_sparse_samples: gate=%.1f trig=%.1f\n", d.gate_deg, d.trig_deg);
 }
 
+static void test_large_flat_rebound_guard(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 16.4, 0.25, 0.72, 1};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1; /* Multi-part: zones==1 -> vfast_gate == 0 */
+    sp_cfg_clamp(&cfg);
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    assert(d.vfast_gate == 0.0);
+
+    /* Large flat pull to -10000 g followed by small rising wobble (+50 g/step): must NOT fire vfast or stop */
+    assert((sp_det_feed(&d, &cfg, -10000.0, 20.0) & 3) == 0);
+    assert((sp_det_feed(&d, &cfg, -9950.0, 21.0) & 3) == 0);
+    assert((sp_det_feed(&d, &cfg, -9900.0, 22.0) & 3) == 0);
+    assert((sp_det_feed(&d, &cfg, -9850.0, 23.0) & 3) == 0);
+    assert((sp_det_feed(&d, &cfg, -9800.0, 24.0) & 3) == 0);
+    assert((sp_det_feed(&d, &cfg, -7000.0, 30.0) & 3) == 0); /* 30% rebound still blocked */
+    /* Hold >= 35% rebound for SP_DL_NRISE consecutive samples -> fires vfast */
+    int vf = 0;
+    for (int i = 0; i < SP_DL_NRISE; i++)
+        vf |= sp_det_feed(&d, &cfg, -6400.0, 32.0 + 0.2 * i);
+    assert((vf & 2) != 0);
+    assert(sp_rebound_pct(&d) >= 35.9 && sp_rebound_pct(&d) <= 36.1);
+    /* Follow-through +12 deg -> stop target = max(40, vfast_deg+12) */
+    assert((sp_det_angle(&d, &cfg, d.vfast_deg + 11.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, d.vfast_deg + 12.1) & 1) != 0);
+    printf("PASS test_large_flat_rebound_guard: vfast_deg=%.1f trig_deg=%.1f\n", d.vfast_deg, d.trig_deg);
+}
+
 int main(void)
 {
     test_front_part_with_buoyancy();
@@ -244,6 +279,7 @@ int main(void)
     test_suction_plateau_blocked();
     test_base_layer_floor();
     test_16k_5hz_sparse_samples();
+    test_large_flat_rebound_guard();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

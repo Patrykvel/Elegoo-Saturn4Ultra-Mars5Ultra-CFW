@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.11` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.12` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
 **Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) *(sole high-level plan; do not create OpenSpec change folders)*
 
 ## Supported Targets (4/4 Complete)
@@ -10,14 +10,17 @@
 - `s4u16k_revB` (`V1.5.7B`, `3dbs009s`, FPGA UV `hw_id=4`, heater) — supported (`CPU_PATCH=1`, `MULTIEXPO=1`)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
-- **Fixed Wait Times Testing (`sgwtest.c`), Machine Settings (`sgmach.c`/`machlib.tcl`/`index.html`), & Resin Mixing (`sgheat.c`) on 12K:** Relaxed `I205 A` check (`< wt_park`), raised `sg_leveing_ths`/`sg_foregin_triger_ths` upper bounds to `100000` (12K `k ≈ 408`, stock `30000`/`33000`), fixed `H_GUARD_LIM` (`SG_MS_FOREIGN`), added `wt_zlim_lower`/`restore` so `WT_LPRESS` isn't clamped by previous print's `zero_position`, shortened short-Z `fb` margin (`0.5 s`), and added live-Z-position fallback to `sgheat_tick()`.
-- **Unified `docs/` Knowledge Base & `AGENTS.md` Policy:** Re-enabled selective reading/updating of `docs/` in `AGENTS.md` (fixing outdated 12K notes) and updated `docs/ARCHITECTURE.md`, `docs/BUILDING.md`, `docs/stock_checksums.txt`, `docs/board_compat.txt`, and `docs/port_12k.txt` with all 4 targets (`16K Rev A/B`, `12K Rev A/B`), Rev B FPGA UV `SG_DSP_PWM_GET`, CS1237 gauge, `sglayer.c`, `sgpeel.c`, `sgfan.c`, and Windows CFW Builder.
-- **Simplified Planning Workflow:** Consolidated OpenSpec specs/changes into a single [`openspec/project-plan.md`](openspec/project-plan.md), removed `openspec/changes/`, `openspec/specs/`, and `openspec/config.yaml`, and updated `AGENTS.md` to track all ongoing progress solely in `STATUS.md` (max 80 lines).
-- **Release `v1.11` (Tilt Control Geometry Gate Redesign):** Added 3-mode Geometry Gate (`Off` / `Multi-part (zones >= 2)` / `Always`), recalibrated `sp_geom_angle()` without redundant `+0.5*win_deg` padding, added tunable `Geometry scale (50–150%)` slider in `#spcard`, backward-compatible 8/9-field `peel set` API & `SP_FILE` persistence, and expanded `sgpeeltest.c`.
+- **Release `v1.12` — Unified Option A Peel Detector, `peel_log.csv`, Quiet Tilt PWM, & UV Fan Post-Print Fix:**
+  - Unified Dynamic Lift & Dynamic Tilt onto a single separation detector (`sgpeel.c`/`sgtilt.c`/`sgwebd.tcl`/`index.html`): `Peel rebound (10–80%, default 35%)`, `Follow-through (0–40°, default 12°)`, `reb_hold >= NRISE`, buoyancy-proof `vfast_gate` + follow-through guard (`> 150 g` deeper), and 12K `SP_DL_PEAKMIN = 350 g`. **Suitable live-verified settings for 12K are now established** (`min 45°`, `base 110–140°`, `follow 12°`, `rebound 35%`).
+  - Added per-layer `/media/mmcblk0p2/sglog/peel_log.csv` logger (with live config snapshot + dashboard download button) and `Peak`/`Sep°` columns in `#sphist`.
+  - Added opt-in **Quiet Tilt PWM** (`PWM_FREQ 1 → 0`, `~31 kHz` StealthChop, `quiettilt 0|1`, `sglog/QUIETTILT`, OFF by default; `docs/tilt_best_settings.txt` & `docs/tilt_motor_lab.patch`).
+  - Fixed `sgfan.c` to track `s_active` instead of `SG_PSTATE == 10` so the UV fan turns off immediately on Print Finished.
+- **Fixed Wait Times Testing (`sgwtest.c`), Machine Settings (`sgmach.c`/`machlib.tcl`/`index.html`), & Resin Mixing (`sgheat.c`) on 12K:** Relaxed `I205 A` check (`< wt_park`), raised `sg_leveing_ths`/`sg_foregin_triger_ths` upper bounds to `100000`, fixed `H_GUARD_LIM`, added `wt_zlim_lower`/`restore`, shortened short-Z `fb` margin (`0.5 s`), and added live-Z-position fallback to `sgheat_tick()`.
+- **Unified `docs/` Knowledge Base & `AGENTS.md` Policy:** Updated `docs/ARCHITECTURE.md`, `docs/BUILDING.md`, `docs/stock_checksums.txt`, `docs/board_compat.txt`, and `docs/port_12k.txt` for all 4 targets.
 
 ## Known Gaps
 - **12K (`HAS_HEATER=0`):** Dashboard still shows unused vat heater cards.
 
 ## Next Steps
-1. **Dynamic Tilt Telemetry & Live Verification:** Optional per-layer stop-reason tags (`shortened`, `gate`, `base`, `full`, `slow`, `obs`) + CSV fields, and live print verification/tuning on 12K Rev B (`V1.5.4B`) for single-object center and multi-part plates.
-2. **12K Dashboard Cleanup:** Hide unused vat heater cards when `HAS_HEATER=0`.
+1. **12K Dashboard Cleanup:** Hide unused vat heater cards when `HAS_HEATER=0`.
+2. **Optional Final Live Check of `v1.12`:** Deploy latest `libsgtap.so` (`350 g` 12K `no-peel` + buoyancy-proof `vfast_gate`) after current print to confirm smooth `L171–L273` pass.

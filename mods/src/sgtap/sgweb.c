@@ -65,6 +65,7 @@ static void sgtilt_gsync_get(int *on, int *au, int *off);
 static void sgtilt_dl_cmd(const char *c, char *res, size_t len);
 static void sgtilt_mode_cmd(const char *c, char *res, size_t len);
 static void sgtilt_xmove_cmd(const char *c, char *res, size_t len);
+static void sgtilt_quiet_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_get(double v[8]);
 static void sgwtest_cmd(const char *c, char *res, size_t len);
@@ -407,6 +408,8 @@ static void run_cmd(const char *id, char *c)
         sgwtest_cmd(c + 6, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "xmove ", 6) == 0) {
         sgtilt_xmove_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "quiettilt ", 10) == 0) {
+        sgtilt_quiet_cmd(c + 10, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tiltmode ", 9) == 0) {
         sgtilt_mode_cmd(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "dynlift ", 8) == 0) {

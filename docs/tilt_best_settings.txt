@@ -1,6 +1,24 @@
-TILT (X) MOTOR - BEST OUTCOME SO FAR, SAVED FOR FUTURE DEVELOPMENT (2026-10-23)
+TILT (X) MOTOR - BEST OUTCOME SO FAR (UPDATED 2026-12-08)
 =================================================================================
-Background: docs/tilt_motor.txt (register dump, driver rows, all listening tests). The topic is ON HOLD (user 2026-10-23): nothing made a big difference. This file keeps the
+UPDATE 2026-12-08 (12K Rev B, V1.5.4B, TMC5130 IOIN 0x1100008d, stock IRUN 25 / IHOLD 12):
+  NEW WINNER: StealthChop PWM_FREQ 1 -> 0 (PWMCONF 0x504c8 -> 0x404c8), all other registers STOCK (GCONF 4, CHOPCONF 0x100c3, default sine MSLUT, stock ramp).
+  - Frequency change (TMC5130 formula):
+      PWM_FREQ = 1 (stock):  2 / 683  * f_CLK  ~= 46.9 kHz (at 16 MHz) / 45.5 kHz (at 15.55 MHz)
+      PWM_FREQ = 0 (quiet):  2 / 1024 * f_CLK  ~= 31.3 kHz (at 16 MHz) / 30.4 kHz (at 15.55 MHz)
+    Both stay well above human hearing (~20 kHz, ultrasonic), while PWM_FREQ = 0 reduces switching/dead-time distortion by ~33 %.
+  - Observed effect (live listening + tilt_lab_summary.csv telemetry):
+      * Completely eliminates the audible standstill hiss (noticeable with stock IHOLD 12).
+      * Eliminates low-frequency resonance during motion; clean, uniform sound; zero move-time penalty (~1675 ms vs ~1665 ms stock at 90 deg/s).
+      * Note: switching PWM_FREQ live while IHOLD > 0 causes a one-time twitch on the very first step as PWM_SCALE re-settles; applied once at boot/rest there is no twitch.
+  - Other options tested on 12K Rev B (archived in docs/tilt_motor_lab.patch):
+      * SpreadCycle (TOFF 3 TBL 1 HSTRT 4 HEND 3): harsh frying/hissing noise at standstill (IHOLD 12) -> rejected.
+      * Soft ramp (VSTART/VSTOP 10, AMAX/DMAX 150 forced in t_move): adds ~0.6 s per move at endpoints without reducing peak noise -> rejected.
+      * pwm_symmetric = 1 + MSLUT -12 %: worse than plain PWM_FREQ = 0; MSLUT -6..-12 % gave no clear improvement over plain PWM_FREQ = 0.
+  - Production implementation: opt-in "Quiet Tilt PWM" switch in Tilt Move (OFF by default; command `quiettilt 0|1`, persisted in /media/mmcblk0p2/sglog/QUIETTILT,
+    applied once at standstill after chitu's boot init & current ramp finish).
+
+EARLIER NOTES (2026-10-23, 16K Rev A, IHOLD 0):
+Background: docs/tilt_motor.txt (register dump, driver rows, all listening tests). The original 2026-10-23 tests only tried PWM_FREQ 1 and 3 (never 0). This file keeps the
 best result so it can be picked up later (e.g. a boot-time opt-in setting, step 3 of the plan).
 
 BEST (user, dry run, by ear and by feel in the vat): MICROSTEP WAVE sin t - 0.09 sin 3t  ("seems a bit better", tiny steps felt less) on the otherwise STOCK driver

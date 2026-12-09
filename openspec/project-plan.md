@@ -60,10 +60,12 @@ sgwebd.tcl ◄──► index.html #tiltcard (Validated API + 3-tab UI)
 3. **Dynamic Lift (`sgdl.c`):** Adapts stage-1 release start speed from peak peel force and accelerates to stage-2 speed (`vfast`) after separation.
 4. **Dynamic Tilt (`sgpeel.c` + `sglayer.c`):** Shortens release stroke (`< 140°`) via smooth `fq6630` ramp braking (`VMAX = 0`) and syncs `axis->cur_steps` for a symmetric return.
 
-### Geometry Gate & Force Detector (Released in `v1.11`)
+### Geometry Gate & Unified Peel Detector (Shared by Dynamic Lift & Dynamic Tilt)
 - **3-mode `vis_mode`:** `0` = Off (`gate = min_deg`, `vfast_gate = 0`), `1` = Multi-part only (active when `!gm->valid || zones >= 2`), `2` = Always (active on all lit layers).
 - **Calibrated `sp_geom_angle(gm, geom_pct)`:** `lever = 1.0 - 0.68 * ymax`, `d_part = (0.08 + 0.18 * clamp(sqrt(cm2 / 60.0), 0, 1)) * (geom_pct / 100.0)` with tunable `geom_pct` (`50–150%`, default `100%`) and no redundant `+ 0.5 * win_deg` padding.
-- **Force stability:** Sliding-window least-squares slope + peak-to-peak band + active-pull rebound guard (40% rebound from `< -60 g` peak), supporting both 12K 40 Hz CS1237 and 16K 5 Hz UART gauges.
+- **Unified Option A separation detector (`sp_det_feed` + `sp_det_angle`, released in `v1.12`):** One single trigger algorithm drives BOTH Dynamic Lift and Dynamic Tilt (`sp_owns_vfast()` is always active when armed). Separation (`sep_deg`) requires peak `>= SP_DL_PEAKMIN` (`350 g` on 12K to clear the ~320 g build-plate buoyancy wave; `100 g` on 16K) + `NRISE` consecutive samples held above configurable **Peel Rebound %** (`10–80%`, default `35%`, stored in `grad_g` slot) — or `< SP_DL_PEAKMIN` no-peel at `20°` — plus `deg >= vfast_gate` when Geometry Gate is active.
+- **Synchronized Lift & Tilt actions:** At `sep_deg`, Dynamic Lift switches to `vfast` (`DLU`); Dynamic Tilt brakes (`VMAX = 0`, `dl.switched = 1`, `dl.target = x`) at `max(gate_deg, sep_deg + follow_deg)` (`win_deg` = `0–40°`, default `12°`), with a buoyancy-proof secondary-pull guard (holds only if `layer_min_g < sep_min_g - 150 g`).
+- **Per-layer CSV logger (`peel_log.csv`) & Verified 12K Tuning:** Every layer logs timestamps, `kind`, `peak_g`, `peak_deg`, `reb_end`, `sep_deg`, `geom_deg`, `gate_deg`, `stop_deg`, `saved_deg`, `cm2`, `ymax`, `zones`, `start_ds`, and the exact live config active on that layer to `/media/mmcblk0p2/sglog/peel_log.csv` (rotated to `peel_log_prev.csv` on new job, downloadable from the Dynamic Tilt card). Live-verified optimal settings on 12K Rev B (`min 45°`, `base 110–140°`, `follow 12°`, `rebound 35%`) are established and ready for daily use.
 - **Backward compatibility:** `sp_load()` and `sgwebd.tcl` `peel set` accept both legacy 8-field and 9-field configs (`vis_mode` `0..2`, `geom_pct` `50..150`).
 
 ---

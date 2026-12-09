@@ -266,7 +266,9 @@ static void sgfan_tick(void)
     if (cur < 0) cur = 0;
     if (cur > 100) cur = 100;
     fan_cur_pct = cur;
-    printing = (*(const volatile uint32_t *)(uintptr_t)SG_PSTATE == 10u) || s_active;
+    /* Use s_active (logger job session), not SG_PSTATE == 10: chitu keeps SG_PSTATE == 10
+     * on the "Print Finished" screen until the user confirms on the touchscreen. */
+    printing = s_active;
 
     /* Idle 10 s manual test takes precedence only while not printing */
     if (fan_test_pct > 0) {
@@ -380,8 +382,7 @@ static void sgfan_cmd(const char *arg, char *res, size_t rlen)
         fan_loaded = 1;
         fan_save_cfg();
         if (!fan_en) {
-            int printing = (*(const volatile uint32_t *)(uintptr_t)SG_PSTATE == 10u) || s_active;
-            fan_restore_stock(printing);
+            fan_restore_stock(s_active);
         } else {
             fan_applied = -1;
         }

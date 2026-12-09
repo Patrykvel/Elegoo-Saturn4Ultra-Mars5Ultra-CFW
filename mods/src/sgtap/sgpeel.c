@@ -1,31 +1,35 @@
 /*
- * sgpeel.c - Vision + Force Smart Peel (dynamic tilt angle) pure logic.
+ * sgpeel.c - Unified Peel & Separation Detector (Option A: shared by Dynamic Lift & Dynamic Tilt).
  *
- * #included by sgtap.c before sgtilt.c (which executes the fq6630 hardware stop and updates
- * chitu's axis->cur_steps for symmetric return), and unit-tested standalone on host (sgpeeltest.c).
+ * #included by sgtap.c before sgtilt.c (which executes the fq6630 hardware stop, Dynamic Lift
+ * vfast switch, and axis->cur_steps sync), and unit-tested standalone on host (sgpeeltest.c).
  *
  * Zero libm dependency (uses tiny pure-C sqrt / acos helpers).
  *
  * How it works on every release move (0..140 deg eccentric crank rotation):
- *   1. Feed-forward geometry gate from sglayer.c (verified orientation on both 12K and 16K:
+ *   1. Feed-forward Geometry Gate from sglayer.c (verified orientation on both 12K and 16K:
  *      row 0 = front dropping edge, row MAX = rear vat hinge):
  *        - ymax_frac in [0, 1] = rear-most lit row (closest to the vat hinge, peels LAST).
  *        - area_cm2 = lit cross-section area of the cured layer.
  *        - Computes theta_geom via eccentric crank cosine law (1 - cos(theta)) / (1 - cos(140 deg))
  *          scaled by hinge lever arm (1 - 0.68 * ymax_frac) and user-tunable geom_pct (50..150%).
  *        - Three modes (vis_mode): 0 = Off, 1 = Multi-part only (zones >= 2 or no image), 2 = Always.
- *        - When active for the layer, never allows stopping before max(cfg.min_deg, theta_geom),
- *          preventing multi-part false stops when a front part peels before a rear hinge-side part.
- *   2. Force-stability feedback (Dynamic Wait style, immune to buoyancy offset and thermal drift):
- *        - Maintains sliding window of the last cfg.win_deg degrees of tilt (default 12 deg).
- *        - Computes least-squares slope (g/deg) and peak-to-peak spread (max - min) in the window.
- *        - Requires:
- *            a) At least SP_MIN_PTS (3) samples spanning >= 0.6 * win_deg,
- *            b) |slope * win_deg| <= cfg.grad_g (default 6 g over 12 deg),
- *            c) (w_max - w_min) <= cfg.band_g (default 12 g over 12 deg) -> blocks peak crests,
- *            d) Active-pull guard: if layer_min_g < -60 g, window mean must have rebounded at least
- *               40% of the peak magnitude from layer_min_g -> blocks wide suction plateaus.
- *   3. Base / transition layers (1-based layer <= cfg.base_layers):
+ *        - Shared by BOTH Dynamic Lift (vfast_gate) and Dynamic Tilt (gate_deg).
+ *   2. Unified Separation Detector (drives BOTH Dynamic Lift and Dynamic Tilt):
+ *        - Tracks layer_min_g (most negative force) and peak_deg (angle of peak).
+ *        - Separation confirmed (peak_sep = 1) when:
+ *            a) -layer_min_g >= SP_DL_PEAKMIN (100 g),
+ *            b) SP_DL_NRISE consecutive rising samples (> 2 g each: 4 on 12K 40 Hz, 2 on 16K 5 Hz),
+ *            c) force has rebounded at least cfg.grad_g % (rebound_pct, default 35%) from layer_min_g.
+ *        - No-peel confirmed (nopeel = 1) when deg >= SP_DL_NOPEEL (20 deg) and -layer_min_g < 100 g.
+ *        - Dynamic Lift vfast (bit 1) fires once when (peak_sep || nopeel), deg >= vfast_gate,
+ *          and force is currently rebounded >= rebound_pct (recording sep_deg = deg).
+ *   3. Dynamic Tilt early-stop (bit 0):
+ *        - Fires once after separation is confirmed (vfast_fired == 1), at:
+ *            deg >= max(gate_deg, sep_deg + cfg.win_deg)   (win_deg = Follow-through angle)
+ *        - Live secondary-pull guard: if a deeper/second pull drops current force back below
+ *          rebound_pct during follow-through, braking is held until force rebounds again.
+ *   4. Base / transition layers (1-based layer <= cfg.base_layers):
  *        - Enforces floor of cfg.base_deg (default 110 deg) so bottom layers always peel cleanly.
  */
 #ifndef SGPEEL_C
@@ -34,27 +38,25 @@
 #include <stdint.h>
 #include <string.h>
 
-#define SP_MAX_PTS   256
-#define SP_MIN_PTS   3
-#define SP_MAX_DEG   140.0
-#define SP_CRANK_140 1.766044443118978 /* 1 - cos(140 deg) */
-#define SP_DL_PEAKMIN 100.0            /* upstream sgdl.c: g, smaller = no peel */
-#define SP_DL_RISE    2.0              /* upstream sgdl.c: g rise per sample after peak */
+#define SP_MAX_DEG    140.0
+#define SP_CRANK_140  1.766044443118978 /* 1 - cos(140 deg) */
 #ifdef SGTAP_12K
-#define SP_DL_NRISE   4                /* 12K CS1237 40 Hz: 4 rising readings = ~100 ms */
+#define SP_DL_PEAKMIN 350.0             /* 12K: plate buoyancy loss alone is ~300-325 g; <350 g = no peel */
+#define SP_DL_NRISE   4                 /* 12K CS1237 40 Hz: 4 samples = ~100 ms */
 #else
-#define SP_DL_NRISE   2                /* 16K UART 5 Hz: 2 rising readings = ~400 ms */
+#define SP_DL_PEAKMIN 100.0             /* 16K: g, smaller = no peel */
+#define SP_DL_NRISE   2                 /* 16K UART 5 Hz: 2 samples = ~400 ms */
 #endif
-#define SP_DL_NOPEEL  20.0             /* upstream sgdl.c: deg with < 100 g = no peel */
+#define SP_DL_NOPEEL  20.0              /* deg with < 100 g = no peel */
 
 struct sp_cfg {
-    int on;            /* 0 = OFF (default, observe-only), 1 = active dynamic tilt angle */
-    int min_deg;       /* hard minimum tilt angle for normal layers (40..130, default 50) */
+    int on;            /* 0 = OFF (observe-only), 1 = active dynamic tilt shortening */
+    int min_deg;       /* hard minimum tilt angle for normal layers (40..130, default 40) */
     int base_deg;      /* minimum tilt angle for base/transition layers (60..140, default 110) */
-    int base_layers;   /* 1-based layer count treated as base/transition (0..50, default 10) */
-    double win_deg;    /* sliding follow-through window in degrees (6..30, default 12.0) */
-    double grad_g;     /* max |slope * win_deg| in grams (1..30, default 6.0) */
-    double band_g;     /* max (max - min) in window in grams (3..60, default 12.0) */
+    int base_layers;   /* 1-based layer count treated as base/transition (0..50, default 30) */
+    double win_deg;    /* follow-through angle after separation in degrees (0..40, default 12.0) */
+    double grad_g;     /* rebound % from peel peak required for separation (10..80, default 35.0) */
+    double band_g;     /* legacy reserved field (kept for 9-field wire/snapshot compatibility) */
     int vis_mode;      /* 0 = off, 1 = multi-part only (zones >= 2), 2 = always */
     int geom_pct;      /* geometry gate scale in % (50..150, default 100) */
 };
@@ -67,29 +69,24 @@ struct sp_geom {
     int zones;         /* distinct front-to-back object bands */
 };
 
-struct sp_pt {
-    double deg;
-    double g;
-};
-
 struct sp_det {
     double base_raw, k;
     double gate_deg;           /* hard minimum angle before stop is allowed */
     double geom_deg;           /* geometry-computed minimum angle (for telemetry & vfast gate) */
     double vfast_gate;         /* minimum angle before Dynamic Lift vfast speedup is allowed */
     double layer_min_g;        /* most negative force seen so far on this release */
-    double prev_g;             /* previous sample (g) for upstream peak-recovery detection */
-    int rising;                /* consecutive rising readings (> SP_DL_RISE g) after peak */
-    int peak_sep;              /* 1 = upstream peak-recovery seen (-min >= 100 g + 2 rising) */
-    int nopeel;                /* 1 = upstream no-peel seen (deg >= 20 & -min < 100 g) */
+    double peak_deg;           /* tilt angle at layer_min_g */
+    double last_g;             /* most recent force reading (g) */
+    double prev_g;             /* previous sample (g) for rising-sample tracker */
+    int n;                     /* total samples fed */
+    int reb_hold;              /* consecutive samples held above rebound_pct threshold */
+    int peak_sep;              /* 1 = peak-recovery seen (-min >= 100 g + reb_hold >= NRISE) */
+    int nopeel;                /* 1 = no-peel seen (deg >= 20 & -min < 100 g) */
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
-    double vfast_deg;          /* angle at which vfast speedup fired */
-    double last_slope_g;       /* |slope * win_deg| at last check */
-    double last_band_g;        /* (max - min) at last check */
+    double vfast_deg;          /* angle at which separation / vfast fired (sep_deg) */
+    double sep_min_g;          /* layer_min_g at the moment vfast_fired became 1 */
     int triggered;             /* 1 = Dynamic Tilt early-stop condition met */
     double trig_deg;           /* angle at which stop triggered */
-    int head, count;
-    struct sp_pt pts[SP_MAX_PTS];
 };
 
 static double sp_sqrt(double x)
@@ -130,8 +127,8 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->base_deg = 110;
     c->base_layers = 30;
     c->win_deg = 12.0;
-    c->grad_g = 6.0;
-    c->band_g = 12.0;
+    c->grad_g = 35.0;  /* rebound % */
+    c->band_g = 0.0;   /* legacy reserved */
     c->vis_mode = 0;
     c->geom_pct = 100;
 }
@@ -146,13 +143,12 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     if (c->base_deg < c->min_deg) c->base_deg = c->min_deg;
     if (c->base_layers < 0) c->base_layers = 0;
     if (c->base_layers > 50) c->base_layers = 50;
-    if (c->win_deg < 6.0) c->win_deg = 6.0;
-    if (c->win_deg > 30.0) c->win_deg = 30.0;
-    if (c->grad_g < 1.0) c->grad_g = 1.0;
-    if (c->grad_g > 30.0) c->grad_g = 30.0;
-    if (c->band_g < 3.0) c->band_g = 3.0;
-    if (c->band_g > 60.0) c->band_g = 60.0;
-    if (c->band_g < c->grad_g) c->band_g = c->grad_g;
+    if (c->win_deg < 0.0) c->win_deg = 0.0;
+    if (c->win_deg > 40.0) c->win_deg = 40.0;
+    if (c->grad_g < 10.0) c->grad_g = 10.0;
+    if (c->grad_g > 80.0) c->grad_g = 80.0;
+    if (c->band_g < 0.0) c->band_g = 0.0;
+    if (c->band_g > 100.0) c->band_g = 100.0;
     if (c->vis_mode < 0) c->vis_mode = 0;
     if (c->vis_mode > 2) c->vis_mode = 2;
     if (c->geom_pct < 50) c->geom_pct = 50;
@@ -217,113 +213,115 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     d->gate_deg = gate;
 }
 
+/* Rebound % of current reading relative to layer_min_g (0..100+ when peak < 0, else 100) */
+static double sp_rebound_pct(const struct sp_det *d)
+{
+    if (d->layer_min_g >= -1.0)
+        return 100.0;
+    return ((d->last_g - d->layer_min_g) / (-d->layer_min_g)) * 100.0;
+}
+
 /* Feed one gauge sample (raw, deg):
  * Returns bitmask:
  *   bit 0 (1) = Dynamic Tilt early-stop condition met (once per release)
- *   bit 1 (2) = Dynamic Lift vfast speed-up approved (once per release, gated by vision geom_deg)
+ *   bit 1 (2) = Dynamic Lift vfast speed-up approved (once per release)
  */
 static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, double deg)
 {
-    double g;
-    int ev = 0;
+    double g, reb_frac;
+    int ev = 0, rebounded, sec_pull;
     if (deg < 0.0)
         return 0;
     g = (raw - d->base_raw) / d->k;
-    /* Upstream sgdl.c peak-recovery tracker (runs across full release for both Lift & Tilt) */
-    if (d->count == 0 || g < d->layer_min_g) {
+    reb_frac = cfg->grad_g / 100.0;
+    if (reb_frac < 0.10) reb_frac = 0.10;
+    if (reb_frac > 0.80) reb_frac = 0.80;
+
+    if (d->n == 0 || g < d->layer_min_g) {
         d->layer_min_g = g;
-        d->rising = 0;
-    } else if (g > d->prev_g + SP_DL_RISE) {
-        d->rising++;
-    } else {
-        d->rising = 0;
+        d->peak_deg = deg;
+        d->reb_hold = 0;
     }
     d->prev_g = g;
-    if (!d->peak_sep && -d->layer_min_g >= SP_DL_PEAKMIN && d->rising >= SP_DL_NRISE)
+    d->last_g = g;
+    d->n++;
+
+    rebounded = (-d->layer_min_g < SP_DL_PEAKMIN) ||
+                ((g - d->layer_min_g) >= reb_frac * (-d->layer_min_g));
+
+    if (-d->layer_min_g >= SP_DL_PEAKMIN && rebounded)
+        d->reb_hold++;
+    else
+        d->reb_hold = 0;
+
+    if (!d->peak_sep && -d->layer_min_g >= SP_DL_PEAKMIN && d->reb_hold >= SP_DL_NRISE) {
         d->peak_sep = 1;
-    if (!d->peak_sep && !d->nopeel && deg >= SP_DL_NOPEEL && -d->layer_min_g < SP_DL_PEAKMIN)
+        d->sep_min_g = d->layer_min_g;
+    }
+    if (!d->peak_sep && !d->nopeel && deg >= SP_DL_NOPEEL &&
+        -d->layer_min_g < SP_DL_PEAKMIN) {
         d->nopeel = 1;
+        d->sep_min_g = d->layer_min_g;
+    }
 
-    d->pts[d->head].deg = deg;
-    d->pts[d->head].g = g;
-    d->head = (d->head + 1) % SP_MAX_PTS;
-    if (d->count < SP_MAX_PTS)
-        d->count++;
+    /* Secondary-pull guard: only holds vfast/braking if a genuinely deeper pull (> 150 g deeper
+     * than sep_min_g) occurred after separation and has not yet rebounded (immune to plate buoyancy). */
+    sec_pull = (d->peak_sep || d->nopeel) && (d->layer_min_g < d->sep_min_g - 150.0) && !rebounded;
 
-    /* Unified Dynamic Lift speed-up approval: requires upstream peak_sep/nopeel AND passing
-     * the vision geometry gate (when use_vision=1) so multi-part prints don't slam into a rear part. */
-    if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel)) {
+    /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
+    if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {
         d->vfast_fired = 1;
         d->vfast_deg = deg;
         ev |= 2;
     }
 
-    if (d->triggered || deg < d->gate_deg || deg >= SP_MAX_DEG - 4.0)
-        return ev;
-
-    /* Evaluate sliding window [deg - win_deg, deg]; on slow ~5 Hz UART gauges (16K) where fewer
-     * than SP_MIN_PTS samples fall inside win_deg, include up to SP_MIN_PTS samples (max 36 deg span)
-     * so both 40 Hz (12K) and 5 Hz (16K) have a well-conditioned regression. */
-    {
-        double wstart = deg - cfg->win_deg;
-        double min_start = deg - (cfg->win_deg > 36.0 ? cfg->win_deg : 36.0);
-        double sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
-        double wmin = 0.0, wmax = 0.0, dmin = deg, dmax = deg;
-        int n = 0;
-
-        for (int i = 0; i < d->count; i++) {
-            int idx = (d->head - 1 - i + SP_MAX_PTS) % SP_MAX_PTS;
-            double x = d->pts[idx].deg;
-            double y = d->pts[idx].g;
-            if (x < wstart && (n >= SP_MIN_PTS || x < min_start))
-                break;
-            if (n == 0) {
-                wmin = wmax = y;
-                dmin = dmax = x;
-            } else {
-                if (y < wmin) wmin = y;
-                if (y > wmax) wmax = y;
-                if (x < dmin) dmin = x;
-                if (x > dmax) dmax = x;
-            }
-            sx += x;
-            sy += y;
-            sxx += x * x;
-            sxy += x * y;
-            n++;
+    /* Unified Dynamic Tilt early-stop (bit 0): max(gate_deg, sep_deg + follow_through). */
+    if (!d->triggered && d->vfast_fired && deg < SP_MAX_DEG - 4.0 && !sec_pull) {
+        double stop_target = d->vfast_deg + cfg->win_deg;
+        if (d->gate_deg > stop_target)
+            stop_target = d->gate_deg;
+        if (deg >= stop_target) {
+            d->triggered = 1;
+            d->trig_deg = deg;
+            ev |= 1;
         }
+    }
 
-        if (n < SP_MIN_PTS || (dmax - dmin) < 0.6 * cfg->win_deg)
-            return ev;
+    return ev;
+}
 
-        {
-            double den = (double)n * sxx - sx * sx;
-            double slope = den > 1e-6 ? ((double)n * sxy - sx * sy) / den : 0.0;
-            double span_w = (dmax - dmin) > cfg->win_deg ? (dmax - dmin) : cfg->win_deg;
-            double d_reg = slope * span_w;
-            double band = wmax - wmin;
-            double mean = sy / (double)n;
-            if (d_reg < 0.0) d_reg = -d_reg;
-            d->last_slope_g = d_reg;
-            d->last_band_g = band;
+/* Angle-only check between gauge samples (same bitmask as sp_det_feed):
+ * ensures nopeel (20 deg) and follow-through stop angle fire with <1 deg precision even at high vfast. */
+static int sp_det_angle(struct sp_det *d, const struct sp_cfg *cfg, double deg)
+{
+    double reb_frac;
+    int ev = 0, rebounded, sec_pull;
+    if (deg < 0.0)
+        return 0;
+    reb_frac = cfg->grad_g / 100.0;
+    if (reb_frac < 0.10) reb_frac = 0.10;
+    if (reb_frac > 0.80) reb_frac = 0.80;
+    rebounded = (-d->layer_min_g < SP_DL_PEAKMIN) ||
+                ((d->last_g - d->layer_min_g) >= reb_frac * (-d->layer_min_g));
 
-            /* Active-pull guard: do not trigger while still sitting at the bottom of a large peel peak */
-            if (d->layer_min_g < -60.0) {
-                double rebound = mean - d->layer_min_g;
-                if (rebound < 0.40 * (-d->layer_min_g))
-                    return ev;
-            }
-
-            if (d_reg <= cfg->grad_g && band <= cfg->band_g) {
-                d->triggered = 1;
-                d->trig_deg = deg;
-                if (!d->vfast_fired) {
-                    d->vfast_fired = 1;
-                    d->vfast_deg = deg;
-                    ev |= 2;
-                }
-                ev |= 1;
-            }
+    if (!d->peak_sep && !d->nopeel && deg >= SP_DL_NOPEEL && -d->layer_min_g < SP_DL_PEAKMIN) {
+        d->nopeel = 1;
+        d->sep_min_g = d->layer_min_g;
+    }
+    sec_pull = (d->peak_sep || d->nopeel) && (d->layer_min_g < d->sep_min_g - 150.0) && !rebounded;
+    if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {
+        d->vfast_fired = 1;
+        d->vfast_deg = deg;
+        ev |= 2;
+    }
+    if (!d->triggered && d->vfast_fired && deg < SP_MAX_DEG - 4.0 && !sec_pull) {
+        double stop_target = d->vfast_deg + cfg->win_deg;
+        if (d->gate_deg > stop_target)
+            stop_target = d->gate_deg;
+        if (deg >= stop_target) {
+            d->triggered = 1;
+            d->trig_deg = deg;
+            ev |= 1;
         }
     }
     return ev;

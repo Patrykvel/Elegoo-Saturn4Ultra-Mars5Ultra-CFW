@@ -890,6 +890,10 @@
       <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
       <button class="btn primary" id="xmgo">Move</button>
     </div>
+    <label class="hsw" id="xmqwrap" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line)" hidden>
+      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop Freq 0 (~31 kHz vs ~47 kHz stock; saved across reboots)</span></span>
+      <input type="checkbox" id="xmqsw" role="switch">
+    </label>
     <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
     <div class="tnote" style="color: var(--warn)">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
   </section>
@@ -1513,7 +1517,7 @@
         </div>
         <span class="hbtns"><button class="qbtn" data-q="spcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <div class="tnote qnote" hidden>Shares one unified separation detector with Dynamic Lift: combines peak-recovery, calibrated layer-image hinge geometry (rear-most lit pixel + cross-section area), and a sliding-window force stability check (least-squares slope + spread, immune to buoyancy offset). Geometry Gate modes: <b>Off</b> = force-only + Min angle; <b>Multi-part</b> (recommended) = engages only when 2+ front-to-back zones are detected (zero penalty on single centered objects); <b>Always</b> = enforces hinge clearance on every lit layer. Use <b>Geometry scale (50–150%)</b> to tune gate conservatism. OFF by default (passively logs predicted angles).</div>
+      <div class="tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when force rebounds at least <b>Peel rebound (%)</b> from the peak (with consecutive rising samples, or &lt; 100 g no-peel at 20°) and passes the <b>Geometry gate</b> (Off / Multi-part / Always, scaled 50–150%). At separation (<code>Sep°</code>), Dynamic Lift switches to fast speed and Dynamic Tilt stops at <code>max(Gate°, Sep° + Follow-through°)</code> (holding off if a secondary pull drops force back below rebound %). Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <label class="hsw"><span>Enable Dynamic Tilt (active tilt shortening)</span><input type="checkbox" id="spon" role="switch"></label>
       <div class="hrow" style="margin-top: 8px; align-items: stretch">
         <div class="hbox" style="flex: 1.3">
@@ -1548,19 +1552,16 @@
       </div>
       <div class="hrow">
         <div class="hbox">
-          <label class="label" for="spwin">Follow-through window (6–30°)</label>
-          <div class="step"><span class="sv"><input id="spwin" type="number" min="6" max="30" step="1" inputmode="decimal" value="12">°</span></div>
+          <label class="label" for="spwin">Follow-through after peel (0–40°)</label>
+          <div class="step"><span class="sv"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12">°</span></div>
         </div>
         <div class="hbox">
-          <label class="label" for="spgrad">Max ΔF slope (1–30 g)</label>
-          <div class="step"><span class="sv"><input id="spgrad" type="number" min="1" max="30" step="0.5" inputmode="decimal" value="6">g</span></div>
-        </div>
-        <div class="hbox">
-          <label class="label" for="spband">Max spread (3–60 g)</label>
-          <div class="step"><span class="sv"><input id="spband" type="number" min="3" max="60" step="1" inputmode="decimal" value="12">g</span></div>
+          <label class="label" for="spgrad">Peel rebound · Lift &amp; Tilt (10–80%)</label>
+          <div class="step"><span class="sv"><input id="spgrad" type="number" min="10" max="80" step="5" inputmode="decimal" value="35">%</span></div>
         </div>
       </div>
-      <div class="fbtns" style="justify-content: flex-end; margin-top: 8px">
+      <div class="fbtns" style="justify-content: space-between; align-items: center; margin-top: 8px">
+        <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
         <button class="btn primary" id="spsave">Apply</button>
       </div>
       <div class="sub" id="spres" style="margin-top: 4px"></div>
@@ -3731,6 +3732,8 @@ function xmRender() {
   if (document.activeElement !== $("xmval") && XM.val !== null) $("xmval").value = +XM.val.toFixed(1);
   for (const b of $("xmseg").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.xm === XM.sel); b.disabled = !ok; }
   for (const id of ["xmminus", "xmplus", "xmgo", "xmval"]) $(id).disabled = !ok;
+  $("xmqwrap").hidden = !(X && X.qok);
+  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
 }
 async function xmGo(deg) {
   deg = Math.round(xmClamp(deg) * 10) / 10; XM.val = deg;
@@ -3749,6 +3752,15 @@ $("xmgo").addEventListener("click", () => { XM.sel = "c"; const v = parseFloat($
 $("xmval").addEventListener("keydown", e => { if (e.key === "Enter") $("xmgo").click(); });
 $("xmopen").addEventListener("click", () => xmOpen(!XM.open));
 $("xmclose").addEventListener("click", () => xmOpen(false));
+$("xmqsw").addEventListener("change", async () => {
+  const on = $("xmqsw").checked ? 1 : 0;
+  XM.busy = true; xmRender();
+  try {
+    const r = await cmd("quiettilt " + on);
+    if (r && r.res) toast(r.res);
+  } catch (e) { toast("Quiet Tilt PWM: " + e.message, true); }
+  XM.busy = false; xmRender();
+});
 
 // ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
 const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
@@ -4436,8 +4448,8 @@ function spRender() {
     ? (last ? `On · last ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · waiting for print")
     : (last ? `Off (observe) · would stop ~${last[5].toFixed(0)}°` : "Off (observe only)");
   $("spsub").textContent = P.on
-    ? `min ${P.min}° · base ${P.base}° (L1–${P.bl}) · gate ${visTxt} · win ${P.win}° / ${P.grad} g` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
-    : `Stock 140° · gate ${visTxt} · win ${P.win}° / ${P.grad} g`;
+    ? `min ${P.min}° · base ${P.base}° (L1–${P.bl}) · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    : `Stock 140° · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%`;
   if (!SPU.dirty && !SPU.busy) {
     $("spon").checked = !!P.on;
     spSetVisUI(vis);
@@ -4448,22 +4460,23 @@ function spRender() {
     $("spbl").value = P.bl;
     $("spwin").value = P.win;
     $("spgrad").value = P.grad;
-    $("spband").value = P.band;
   }
   $("spsave").disabled = SPU.busy;
   if (P.h && P.h.length) {
-    const lines = ["Layer   Area   HingeY  Zones  Geom°  Gate°  Stop°"];
+    const lines = ["Layer    Area  HingeY Z   Peak  Sep°  Geom  Gate  Stop"];
     for (let i = P.h.length - 1; i >= 0; i--) {
-      const r = P.h[i]; // [layer, active, shortened, geom, gate, stop, cm2, ymax, zones]
+      const r = P.h[i]; // [layer, active, shortened, geom, gate, stop, cm2, ymax, zones, peak_g, sep_deg]
       const tag = r[2] ? "*" : (r[1] ? " " : "~");
-      lines.push(`L${String(r[0]).padEnd(5)} ${r[6].toFixed(1).padStart(5)}c  ${(r[7]*100).toFixed(0).padStart(4)}%    ${r[8]}    ${r[3].toFixed(0).padStart(4)}°  ${r[4].toFixed(0).padStart(4)}°  ${r[5].toFixed(0).padStart(4)}° ${tag}`);
+      const pk = (r.length > 9 && r[9] > 0) ? `${r[9].toFixed(0)}g` : "0g";
+      const sp = (r.length > 10 && r[10] > 0) ? `${r[10].toFixed(0)}°` : "—";
+      lines.push(`L${String(r[0]).padEnd(5)} ${r[6].toFixed(1).padStart(5)}c ${(r[7]*100).toFixed(0).padStart(5)}% ${r[8]} ${pk.padStart(6)} ${sp.padStart(5)} ${r[3].toFixed(0).padStart(4)}° ${r[4].toFixed(0).padStart(4)}° ${r[5].toFixed(0).padStart(4)}°${tag}`);
     }
-    $("sphist").textContent = lines.join("\n") + "\n(* shortened, ~ observe-only prediction)";
+    $("sphist").textContent = lines.join("\n") + "\n(* shortened, ~ observe-only, Sep° = unified Lift & Tilt peel angle)";
   } else {
     $("sphist").textContent = "Recent layers will appear here during printing.";
   }
 }
-for (const id of ["spon", "spmin", "spbase", "spbl", "spwin", "spgrad", "spband"]) {
+for (const id of ["spon", "spmin", "spbase", "spbl", "spwin", "spgrad"]) {
   $(id).addEventListener("input", () => { SPU.dirty = true; });
   $(id).addEventListener("change", () => { SPU.dirty = true; });
 }
@@ -4471,21 +4484,23 @@ $("spsave").addEventListener("click", async () => {
   const on = $("spon").checked ? 1 : 0;
   const vis = SPU.vis;
   const gpct = Math.max(50, Math.min(150, Math.round(+$("spgpct").value || 100)));
-  let mn = Math.max(40, Math.min(130, Math.round(+$("spmin").value || 50)));
+  let mn = Math.max(40, Math.min(130, Math.round(+$("spmin").value || 40)));
   let bs = Math.max(mn, Math.min(140, Math.round(+$("spbase").value || 110)));
-  let bl = Math.max(0, Math.min(50, Math.round(+$("spbl").value || 10)));
-  let wn = Math.max(6, Math.min(30, Math.round((parseDec($("spwin").value) || 12) * 10) / 10));
-  let gr = Math.max(1, Math.min(30, Math.round((parseDec($("spgrad").value) || 6) * 10) / 10));
-  let bd = Math.max(gr, Math.min(60, Math.round((parseDec($("spband").value) || 12) * 10) / 10));
+  let bl = Math.max(0, Math.min(50, Math.round(+$("spbl").value || 15)));
+  const wnRaw = parseDec($("spwin").value);
+  let wn = Math.max(0, Math.min(40, Math.round((Number.isFinite(wnRaw) ? wnRaw : 12) * 10) / 10));
+  const grRaw = parseDec($("spgrad").value);
+  let gr = Math.max(10, Math.min(80, Math.round((Number.isFinite(grRaw) ? grRaw : 35) * 10) / 10));
+  const bd = 0;
   $("spmin").value = mn; $("spbase").value = bs; $("spbl").value = bl;
-  $("spwin").value = wn; $("spgrad").value = gr; $("spband").value = bd;
+  $("spwin").value = wn; $("spgrad").value = gr;
   $("spgpct").value = gpct; $("spgpctv").textContent = gpct + "%";
   SPU.busy = true; $("spres").textContent = "Saving…"; spRender();
   try {
     await cmd(`peel set ${on} ${mn} ${bs} ${bl} ${wn} ${gr} ${bd} ${vis} ${gpct}`);
     SPU.dirty = false;
     const vt = SP_VIS_NAMES[vis] + (vis ? ` ${gpct}%` : "");
-    $("spres").textContent = on ? `Active: min ${mn}°, base ${bs}° (L1–${bl}), gate ${vt}, win ${wn}° / ${gr} g` : `Dynamic Tilt off (observe-only, gate ${vt})`;
+    $("spres").textContent = on ? `Active: min ${mn}°, base ${bs}° (L1–${bl}), gate ${vt}, follow +${wn}°, reb ${gr}%` : `Dynamic Tilt off (observe-only, gate ${vt}, reb ${gr}%)`;
     toast(on ? "Dynamic Tilt enabled" : "Dynamic Tilt off");
   } catch (e) {
     $("spres").textContent = "Error: " + e.message;

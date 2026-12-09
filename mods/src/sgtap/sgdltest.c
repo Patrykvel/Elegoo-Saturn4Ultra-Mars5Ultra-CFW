@@ -35,15 +35,25 @@ int main(void)
     CHECK(dl_det_angle(&d, 20.0), "no-peel at 20");
     CHECK(!dl_det_angle(&d, 25.0), "only once");
     CHECK(d.nopeel, "flag");
-    /* 4: a peak of 99 g is no peak, 101 g is */
+    /* 4: a peak of 99 g is no peak, 101 g is (once rebound >= 35% of |peak|) */
     dl_det_start(&d, 0, 100.0);
-    dl_det_feed(&d, -9900, 5); dl_det_feed(&d, -9000, 6); dl_det_feed(&d, -8000, 7);
+    dl_det_feed(&d, -9900, 5); dl_det_feed(&d, -7000, 6); dl_det_feed(&d, -5000, 7);
     CHECK(!d.sep, "99 g must not count");
     dl_det_start(&d, 0, 100.0);
     dl_det_feed(&d, -10100, 5); dl_det_feed(&d, -9000, 6);
-    CHECK(dl_det_feed(&d, -8000, 7), "101 g counts");
+    CHECK(!dl_det_feed(&d, -8000, 7), "21%% rebound must not fire yet");
+    CHECK(dl_det_feed(&d, -6500, 8), "101 g counts at >=35%% rebound");
+    /* 4b: large flat plate (-10000 g): small wobble (+50 g/step) must NOT trigger vfast until >=35% rebound */
+    dl_det_start(&d, 0, 100.0);
+    dl_det_feed(&d, -1000000, 20);
+    CHECK(!dl_det_feed(&d, -995000, 21), "0.5%% wobble");
+    CHECK(!dl_det_feed(&d, -990000, 22), "1.0%% wobble");
+    CHECK(!dl_det_feed(&d, -985000, 23), "1.5%% wobble");
+    CHECK(!dl_det_feed(&d, -980000, 24), "2.0%% wobble");
+    CHECK(!dl_det_feed(&d, -700000, 30), "30%% rebound still blocked");
+    CHECK(dl_det_feed(&d, -640000, 32), "36%% rebound fires");
     /* 5: the controller, a reference sequence starting from safe DL_MIN_DS (set 36, min 10, limit 2000, lower 1500, 20 %, 5 %) */
-    struct dl_cfg cfg = {1, 2000, 1500, 20, 5};
+    struct dl_cfg cfg = {1, 2000, 1500, 20, 5, 0};
     struct dl_ctl c;
     double peaks[] = {1100, 1350, 1620, 1900, 2250, 2100, 1780, 1450, 1380};
     double want[] = {10.0, 10.5, 11.0, 11.6, 12.2, 10.0, 10.0, 10.0, 10.5};

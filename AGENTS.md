@@ -8,6 +8,7 @@
 4. **No OpenSpec proposals/subtask folders:** Do **not** create any new OpenSpec proposals, change folders (`openspec/changes/`), spec directories, or subtask templates (`proposal.md`, `design.md`, `tasks.md`) for future features, fixes, or refactors.
    - The single high-level project plan lives in [`openspec/project-plan.md`](openspec/project-plan.md) (update it only when high-level architecture or roadmap invariants change).
    - Track all session-to-session progress, TODOs, and milestones exclusively in [`STATUS.md`](STATUS.md) (max 80 lines).
+5. **Release assets (no `win_patches`):** Do **not** create or upload `win_patches.zip` / `.sgpatch` files for releases unless explicitly requested by the user — build and upload only the WebGUI update bundles (`cfw_update_<target>.tar.gz` for all 4 targets, plus checksums if needed).
 
 ---
 

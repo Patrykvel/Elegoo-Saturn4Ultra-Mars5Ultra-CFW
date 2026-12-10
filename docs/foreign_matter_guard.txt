@@ -51,3 +51,11 @@ OTHER FINDINGS OF THE SESSION (RE, 2026-10-21)
   - X motor current: live +0x101 hold, +0x102 run, +0x103 step, +0x104 interval ms (ramp thread 0x8186c / 0x817d8, driver
     state 0x2fdd00); Z hold/run bytes +0x248/+0x249.
   - Tilt geometry: 140 deg motor = 3 deg vat, vat angle ~ A (1 - cos x), A = 1.699 deg (user's model).
+
+================================================================================
+FORK UPDATE: 12K MACHINE THRESHOLDS & H_GUARD_LIM (v1.12)
+================================================================================
+- On 12K (Rev A & Rev B), raw strain-gauge threshold fields sg_leveing_ths and
+  sg_foregin_triger_ths use higher numeric ranges than 16K. sgmach.c, machlib.tcl,
+  and the dashboard now allow values up to 100000 for both fields.
+- Fixed H_GUARD_LIM bounds handling in sgmach.c/sgheat.c for 12K targets.

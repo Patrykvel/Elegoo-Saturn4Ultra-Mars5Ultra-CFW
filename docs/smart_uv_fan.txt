@@ -1,0 +1,74 @@
+SMART / MANUAL UV COOLING FAN PWM CONTROLLER (sgfan.c)
+======================================================
+Source: mods/src/sgtap/sgfan.c (#included by sgtap.c)
+Related docs: docs/exposure_lcd_pipeline.txt, docs/port_12k.txt, docs/ARCHITECTURE.md
+
+1. PURPOSE & SAFETY
+-------------------
+Stock chitu runs the UV cooling fan at 200 Hz PWM and 100% duty throughout a print (0% idle).
+sgfan.c provides an opt-in manual speed controller (20..100%) using 25 kHz ultrasonic PWM
+to eliminate 200 Hz motor/coil whine.
+
+Safety guarantees:
+  - OFF by default (stock chitu fan behavior untouched until explicitly enabled).
+  - Validates target-specific machine-code signature table (fan_sig_target[]) against the
+    running chitu binary; disables itself completely on any mismatch.
+  - Kill switch: /customer/mod/sgfan_disable.
+
+2. HARDWARE ROUTING (ALL 4 TARGETS)
+-----------------------------------
+  Target       | Logical Ch (SG_PWM_FAN_CH) | Hardware Driver
+  -------------+----------------------------+-----------------------------------
+  12K Rev A/B  | ch 2                       | SoC PWM1 (/sys/class/pwm/pwmchip0)
+  16K Rev A/B  | ch 3                       | FPGA SPI PWM
+
+sgfan.c calls chitu's internal PWM helpers (addresses in sgaddr.h):
+  - SG_DSP_PWM_GET(ch)       -> read live PWM %
+  - SG_DSP_PWM(ch, pct)      -> set duty % (0..100)
+  - SG_DSP_PWM_FREQ(ch, hz)  -> set PWM frequency (Hz)
+
+3. ULTRASONIC SWITCHING & ANTI-GLITCH SEQUENCE
+----------------------------------------------
+FAN_PWM_HZ = 25000 Hz (25 kHz, above human hearing).
+
+On SigmaStar sstar_pwm, changing the PWM period while duty > 0 leaves REG_PWM_DUTY holding
+the old tick count against the new period (and if new_pct == old_pct, sysfs skips
+reprogramming duty_cycle), producing loud 200 Hz whine or stuck duty.
+sgfan.c avoids this via fan_hw_set_freq_duty(hz, pct):
+  1. Set duty = 0%
+  2. Set frequency = hz (25000 Hz on enable, or saved fan_orig_hz ~200 Hz on restore)
+  3. Set duty = pct%
+
+4. COEXISTENCE WITH chitu's PER-LAYER fan_ctrl()
+------------------------------------------------
+chitu re-applies its configured fan speed on every layer from live RAM SG_MACH + SG_MS_FAN_PWM
+(stock value: 255 = 100%).
+- When manual mode is ON, sgfan.c mirrors the chosen duty (0..255) into live RAM
+  SG_MACH + SG_MS_FAN_PWM (never saved to flash) so chitu's per-layer calls do not fight
+  our speed setting.
+- When manual mode is switched OFF, sgfan.c restores SG_MACH + SG_MS_FAN_PWM to 255,
+  restores the stock PWM frequency, and restores stock duty cleanly via 0 -> period -> duty.
+- On startup, sgfan.c checks for and heals any poisoned SG_MACH + SG_MS_FAN_PWM value.
+
+5. RUNTIME BEHAVIOR, KICKSTART & POST-PRINT FIX
+-----------------------------------------------
+- Active print detection (v1.12 fix):
+  sgfan.c tracks s_active (the app-log print session flag) rather than SG_PSTATE == 10.
+  Because SG_PSTATE stays 10 on the "Print Finished" screen until manually dismissed,
+  tracking s_active ensures the UV cooling fan turns off immediately when the print finishes.
+- Kickstart:
+  When spinning up from 0% to a low target duty (< 60%), sgfan.c drives 100% for 1 tick
+  (0.5 s, reported as state "kick") to guarantee reliable fan startup.
+- Idle test:
+  While idle (neither SG_PSTATE == 10 nor s_active), the user can run a 10-second auto-off
+  fan test at any duty (1..100%) to check acoustics and airflow.
+
+6. COMMANDS, PERSISTENCE & TELEMETRY
+------------------------------------
+Persistence: /media/mmcblk0p2/sglog/FAN  ("<en> <speed>\n", e.g. "1 60")
+Commands (via sgwebd /api/cmd):
+  fan set <0|1> <20..100>   Enable/disable manual mode and set print speed %
+  fan test <0..100>         Run 10 s auto-off idle test (0 stops test immediately)
+
+live.json fragment:
+  "fan":{"ok":1,"en":0,"pct":0,"speed":60,"state":"off","test":0}

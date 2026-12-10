@@ -81,12 +81,44 @@ the other files into one translation unit (static, no headers).
   cached stock image, and arms U-Boot's own recovery (`EMMCUpgradeEnable`).
 
 ## Settings and data files (`/media/mmcblk0p2/sglog/`)
-See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, TILTCUSTOM, DYNLIFT, GSYNC,
-MULTIEXPO, layertilt/, UISLEEP, machine_backups/, LEVELS.csv, the job CSVs ...). Live backups of replaced files go
-to `live_backup_<date>/` by convention.
+See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, TILTCUSTOM, DYNLIFT, SMARTPEEL,
+QUIETTILT, FAN, GSYNC, MULTIEXPO, layertilt/, UISLEEP, machine_backups/, mod_backup/, LEVELS.csv, peel_log.csv,
+the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by convention.
 
 ## Kill switches
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
 `sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgmx_disable`,
-`sgtilt_disable`, `sgmach_disable`, `machguard_disable`, `sguisleep_disable`. Job logging off:
-`touch /media/mmcblk0p2/sglog/DISABLE`.
+`sgtilt_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `machguard_disable`, `sguisleep_disable`.
+Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
+
+## Documentation Index (`docs/`)
+| File | Topic |
+|---|---|
+| `docs/ARCHITECTURE.md` | High-level system architecture, `libsgtap` modules, key structs, kill switches |
+| `docs/BUILDING.md` | Toolchain setup, 4-target unpacking/building, flashing, stock recovery |
+| `docs/port_12k.txt` | 4-target hardware & RE matrix (12K vs 16K, Rev A vs Rev B, CS1237, FPGA UV PWM) |
+| `docs/board_compat.txt` | Hardware revision compatibility matrix and volunteer board-report checklist |
+| `docs/stock_checksums.txt` | Verified MD5/SHA-256/size table for all 4 stock firmware images |
+| `docs/dynamic_tilt.txt` | Unified Tilt Control, Dynamic Lift, Dynamic Tilt, Option A peel detector & `peel_log.csv` |
+| `docs/layer_preview.txt` | Live SPI RLE layer preview (`sglayer.c`), `/tmp/sgweb/layer.pgm` & Geometry Gate metrics |
+| `docs/smart_uv_fan.txt` | Manual / Smart UV cooling fan 25 kHz ultrasonic PWM controller (`sgfan.c`) |
+| `docs/webgui_updater.txt` | WebGUI Wi-Fi CFW updater (`cfw_update.sh`), opt-in Telnet & multi-target release tooling |
+| `docs/tilt_motor.txt` | TMC5130 / fq6630 tilt motor RE, registers, MSLUT & fork updates |
+| `docs/tilt_best_settings.txt` | Tilt motor acoustic tuning log (12K Rev B Quiet Tilt `PWM_FREQ 1→0` & 16K MSLUT notes) |
+| `docs/tilt_motor_lab.patch` | Archived experimental Tilt Motor Lab patch from 12K Rev B acoustic testing |
+| `docs/strain_gauge_protocol.txt` | 16K `/dev/ttyS1` UART gauge protocol, calibration, latency & 12K CS1237 notes |
+| `docs/strain_gauge_board_fw.txt` | 16K external strain-gauge MCU board firmware RE |
+| `docs/dynamic_wait.txt` | Dynamic Wait, Wait & Heat, CTB v5 heap scan & 12K Wait Times Testing updates |
+| `docs/wait_test_results_20261106.txt` | Historical Wait Times Testing benchmark notes |
+| `docs/dl_body_test.txt` | Historical Dynamic Lift body-print test notes |
+| `docs/exposure_lcd_pipeline.txt` | LCD/FPGA SPI pipeline, UV/fan PWM, Multi Exposure & 12K/Rev B updates |
+| `docs/exposure_edit.txt` | Per-layer manual exposure override RE |
+| `docs/tank_heating.txt` | 16K vat resin heating RE & 12K no-heater / Resin Mixing notes |
+| `docs/foreign_matter_guard.txt` | Levelling / foreign-matter guard state machine & 12K threshold range |
+| `docs/cpu_saturation.txt` | Stock `chitu` busy-loop RE & 4-target `patch_cpu.py` summary |
+| `docs/live_system.txt` | On-printer OS, partitions, ports, U-Boot env & fork runtime additions |
+| `docs/uboot_usb_upgrade.txt` | U-Boot `ChituUpgrade.bin` USB/eMMC upgrade flow |
+| `docs/untouched_firmware.txt` | Stock firmware partition & boot-safety invariants |
+| `docs/printer_menu.txt` | Stock touchscreen UI menu notes |
+| `docs/board_report_howto.txt` | How to collect a read-only board report (`board_report.sh` / HTTP) |
+| `docs/user_manual.html` | End-user dashboard manual (built from `docs/manual_src.html`) |

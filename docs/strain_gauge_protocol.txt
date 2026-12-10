@@ -83,3 +83,18 @@ REPLY LATENCY (measured 2026-10-24 from the raw captures backups/sglog/sgcap/cap
   /customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin (16296 bytes, flashed over YMODEM by the app at every boot); not touched, not analysed yet.
 - Time resolution: each reading covers about the 167 ms before the reply (if the board averages) or is one conversion at the end of that window (if it samples once):
   unknown which. Either way the time stamp of a reading is uncertain by up to about +-85 ms.
+
+================================================================================
+FORK UPDATE: 12K DIRECT CS1237 ADC (NO UART GAUGE BOARD)
+================================================================================
+- The /dev/ttyS1 UART protocol above applies to Saturn 4 Ultra 16K (Rev A & Rev B).
+- Saturn 4 Ultra 12K (Rev A V1.5.3 & Rev B V1.5.4B) has NO external UART gauge board
+  and no /dev/ttyS1 strain-gauge traffic. Instead, kernel module cs1237.ko exposes
+  /dev/cs1237_device (40 Hz, PGA 128, channel A via ioctl 0x40048800 / 0x1c0005).
+- Each 4-byte LE read returns a signed 24-bit ADC sample; chitu and libsgtap both apply
+  a spike filter rejecting |raw24 - prev| > 200000 (0x30d40), then divide by 100
+  (~100 counts/g scale, matching 16K).
+- Because 12K runs at 40 Hz (vs 16K's ~5 Hz), the unified peel/separation detector uses
+  4 consecutive rising samples (~100 ms) on 12K vs 2 samples (~400 ms) on 16K, and
+  SP_DL_PEAKMIN = 350 g on 12K (above ~300-325 g plate buoyancy loss) vs 100 g on 16K.
+- See docs/port_12k.txt and docs/dynamic_tilt.txt for full details.

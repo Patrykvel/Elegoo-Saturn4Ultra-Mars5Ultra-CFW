@@ -50,3 +50,22 @@ OTHER
   mmc 0 and flashes it. The cached eMMC image is byte-identical to the stock
   V1.5.9 image offered by Elegoo's OTA server (md5 2fa5c763a49e565b963ec0cf87704762).
   The mod's Return to stock action verifies that copy before arming this path.
+
+================================================================================
+FORK UPDATE: MULTI-TARGET, OPT-IN TELNET, WEBGUI UPDATER & RUNTIME FIXES
+================================================================================
+- Multi-target metadata: /customer/mod/TARGET (written by tools/targets.py at build time)
+  identifies the exact board/firmware target (s4u16k_revA, s4u16k_revB, s4u12k_revA,
+  s4u12k_revB) for stock_restore.sh and cfw_update.sh.
+- Opt-in Telnet (port 23): OFF by default; controlled via /customer/mod/telnet_enable
+  (Developer card in dashboard -> /api/telnet). hook.sh refuses to start telnetd unless
+  our custom /etc/shadow is bind-mounted. See docs/webgui_updater.txt.
+- WebGUI Wi-Fi updates: cfw_update_<target>.tar.gz applied atomically by cfw_update.sh
+  with rolling 5-copy backups in /media/mmcblk0p2/sglog/mod_backup/.
+- Runtime fixes in libsgtap.so:
+  * 64-bit >2 GB print file upload fix (prevents 32-bit off_t overflow in chitu).
+  * fork() mutex-deadlock safety fix across chitu child spawns.
+- Additional runtime files:
+  * /tmp/sgweb/layer.pgm (live 320x180 layer preview, tmpfs RAM)
+  * /media/mmcblk0p2/sglog/peel_log.csv (+ peel_log_prev.csv, per-layer peel diagnostics)
+  * /media/mmcblk0p2/sglog/FAN, SMARTPEEL, QUIETTILT

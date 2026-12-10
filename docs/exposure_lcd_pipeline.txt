@@ -209,3 +209,17 @@ NOTE (user): in the A/B run the dark time between the images was about 3 s or mo
 DECISION 2026-10-22 (user): stop the run-length experiments; stay with the stock 72-run format that always worked. An image swap costs about 0.6 s of dark time (28 2a 2c + stream ~0.55-0.65 s + 29),
   accepted as negligible for specific tasks. Test files left on the printer: sglcd/e2_72.bin, e2_127.bin, grid_127.bin, grid_127p.bin (untested), text_127.bin, s4u.bin. lcdswap with RESET 0 (no reset) does not show the new image.
   Open (not pursued now): temporal anti-aliasing inside a print layer (needs per-layer integration with the app's exposure loop), UV level steps (pwm0 period 200).
+
+================================================================================
+FORK UPDATE: 12K LCD, REV B FPGA UV PWM, LIVE LAYER PREVIEW & SMART UV FAN
+================================================================================
+- 12K LCD (11520x5120, Rev A V1.5.3 & Rev B V1.5.4B):
+  * 10240 half-rows of 5760 px; 2-byte 0xfe SPI commands and raw 4096-byte stream chunks
+    (no 0x3c prefix or 0x4c trailer). Multi Exposure (sgmx.c) and sgdisp.c support both
+    16K and 12K targets.
+- Rev B UV PWM routing (16K V1.5.7B & 12K V1.5.4B):
+  * UV lamp logical ch 3 routes to FPGA PWM0 (hw_id=4) instead of SoC pwm0 (hw_id=0).
+    libsgtap reads live UV duty via chitu's internal pwm_get() (SG_DSP_PWM_GET in sgaddr.h).
+- Live Layer Preview & Geometry Tap (sglayer.c): see docs/layer_preview.txt.
+- Smart / Manual UV Cooling Fan PWM (sgfan.c, 25 kHz ultrasonic): see docs/smart_uv_fan.txt.
+- Full 4-target hardware matrix: docs/port_12k.txt and docs/board_compat.txt.

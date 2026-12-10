@@ -1,0 +1,85 @@
+WEBGUI WI-FI CFW UPDATER, OPT-IN TELNET & RELEASE TOOLING
+=========================================================
+Sources: mods/customer/mod/cfw_update.sh, mods/customer/mod/sgwebd.tcl,
+         mods/customer/mod/hook.sh, tools/build_mod.sh, tools/targets.py,
+         tools/fetch_stock.py, tools/win_builder/
+Related docs: docs/BUILDING.md, docs/ARCHITECTURE.md, docs/board_compat.txt, docs/stock_checksums.txt
+
+1. WEBGUI WI-FI CFW UPDATER (cfw_update_<target>.tar.gz)
+--------------------------------------------------------
+Once a printer is running this CFW, subsequent CFW updates can be installed over Wi-Fi from
+the dashboard without touching a USB stick or reflashing the entire UBIFS volume.
+
+Every build via tools/build_mod.sh emits two artifacts in out/<name>/:
+  - ChituUpgrade.bin              Full customer-only USB flash image (initial install / recovery)
+  - cfw_update_<target>.tar.gz    Lightweight overlay bundle (app0.sh + mod/*)
+  - MD5SUMS                       Checksums for both artifacts
+
+Bundle structure (ustar, root:root, gzip -9n):
+  MANIFEST      Key=value metadata: FORMAT=1, TARGET, LABEL, BOARD, STOCK_VERSION,
+                BUILD, DATE, VARIANT
+  FILES.md5     "<md5> <mode 644|755> <relpath>" for every file under files/
+  files/        app0.sh and mod/* ONLY. Never includes mod/shadow (password),
+                mod/RELEASE, mod/telnet_enable, or mod/*_disable kill switches.
+
+2. ON-PRINTER VERIFICATION & ATOMIC APPLY (cfw_update.sh)
+---------------------------------------------------------
+Exposed by sgwebd.tcl (authenticated via X-SG-Token):
+  GET  /api/cfw/info    -> cfw_update.sh info
+  POST /api/cfw/stage   -> uploads base64 bundle to /tmp/cfw_stage/upload.b64, runs stage
+  POST /api/cfw/apply   -> runs apply
+  POST /api/cfw/clear   -> removes /tmp/cfw_stage
+
+Safety checks enforced before ANY file on /customer is touched:
+  1. Target identity match: package TARGET, BOARD, and STOCK_VERSION must match
+     /customer/mod/TARGET (prevents cross-flashing between 12K/16K or Rev A/Rev B).
+  2. Idle check against /tmp/sgweb/live.json: fresh timestamp (<= 5 s), job.active == 0,
+     tilt idle & homed, vat heating and resin mixing OFF.
+  3. Archive hygiene: rejects absolute paths, "..", backslashes, unexpected entries,
+     and any symlinks.
+  4. Whitelist & integrity: only app0.sh and safe mod/* paths allowed; explicitly blocks
+     mod/shadow, mod/telnet_enable, mod/RELEASE, and mod/*_disable. Every file's MD5 is
+     verified against FILES.md5.
+  5. Space check: verifies df -k /customer has room for (delta_bytes + max_file_bytes + 128 KB).
+
+Apply sequence (cmd_apply):
+  1. Re-runs load_cur_target, check_idle, and verify_pkg_dir.
+  2. Saves a rolling backup (keeps newest 5) of current app0.sh + mod/* (excluding shadow)
+     to /media/mmcblk0p2/sglog/mod_backup/mod_<YYYYMMDD_HHMMSS>.tar.gz.
+  3. For each changed file: copies to <dst>.cfwnew, sets mode, verifies readback MD5,
+     atomically mv -f to <dst>, then calls sync.
+  4. Reports NEED_POWER_CYCLE=1 if libsgtap.so, app0.sh, hook.sh, or sgcam changed
+     (soft reboot after replacing libsgtap.so causes a false strain-gauge self-check error;
+     a full power cycle is mandatory), or NEED_SGWEBD_RESTART=1 if only sgwebd.tcl /
+     machlib.tcl changed.
+
+Host test overrides supported by cfw_update.sh:
+  CFW_CUSTOMER, CFW_LIVE, CFW_STAGE, CFW_BAKDIR, CFW_SKIP_IDLE.
+
+3. OPT-IN TELNET (PORT 23)
+--------------------------
+Telnet is OFF by default for security (enabled only when the user opts in):
+  - State file: /customer/mod/telnet_enable
+  - Boot behavior (hook.sh): starts telnetd ONLY if /customer/mod/telnet_enable exists AND
+    our custom /etc/shadow is bind-mounted (grep -q " /etc/shadow " /proc/mounts). Otherwise
+    kills any stock telnetd instance.
+  - Dashboard control (Developer card -> sgwebd.tcl):
+      GET  /api/telnet   -> {"on":0|1,"boot":0|1}
+      POST /api/telnet   -> toggles telnetd immediately and creates/removes telnet_enable.
+    Refuses to start telnetd unless /etc/shadow is bind-mounted.
+
+4. MULTI-TARGET REGISTRY & STOCK FETCHING
+-----------------------------------------
+- tools/targets.py:
+  Single source of truth for all 4 targets (s4u16k_revA, s4u16k_revB, s4u12k_revA,
+  s4u12k_revB). Strictly validates 5 identity fields (chitu SHA-256, stock .bin MD5,
+  stock .bin size, script.txt cbd_board_name, #upgrade_bin_version) before any build and
+  emits /customer/mod/TARGET.
+- tools/fetch_stock.py:
+  Downloads and verifies official stock Elegoo firmware images against the checksums in
+  tools/targets.py / docs/stock_checksums.txt.
+- tools/win_builder/ & tools/delta.py:
+  Standalone Windows CFW Builder GUI using the SGPATCH1 delta format to patch a user's own
+  stock ChituUpgrade.bin without redistributing Elegoo binaries. (Note: GitHub releases
+  publish the 4 WebGUI update bundles cfw_update_<target>.tar.gz by default; win_patches /
+  .sgpatch assets are only generated on explicit request.)

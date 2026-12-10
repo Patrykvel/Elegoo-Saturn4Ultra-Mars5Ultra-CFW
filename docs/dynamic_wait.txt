@@ -172,3 +172,15 @@ LIVE TEST image 22 (2026-10-20, dry run "Image 22 test", 89 layers, 0.1 s dummy 
   heater-off request.
 - Image 24 (8.11c, user): dynamic wait also on bottom layers (switch DB, default on); Wait & heat
   independent of the dynamic wait (fixed waits > 3 s: until slicer wait - 1.2 s).
+
+================================================================================
+FORK UPDATE: 12K WAIT TIMES TESTING & N-LAYER SNAPSHOTS (v1.10-v1.12)
+================================================================================
+- 12K Wait Times Testing fixes (sgwtest.c):
+  * Relaxed I205 A check (< wt_park) for 12K machine parameter ranges.
+  * Added wt_zlim_lower / restore safety around test Z moves.
+  * Shortened short-Z fallback margin (fb) to 0.5 s.
+- Settings snapshots now preserve Dynamic Wait N-layer settings alongside resin profiles,
+  and dashboard inputs accept both dot (.) and comma (,) decimal separators.
+- 12K targets sample force at 40 Hz via /dev/cs1237_device (vs 16K 5 Hz UART); see
+  docs/port_12k.txt and docs/strain_gauge_protocol.txt.

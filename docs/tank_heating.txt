@@ -92,3 +92,14 @@ HEATER DRIVE (RE 2026-11-01, user question "voltage and current of the vat heati
   time, stirring moves). Voltage / power = hardware (supply rail + switch on the main board). Photo Pics/Saturn 4 Ultra 16k PCB.jpg (main board V2.1.5 module
   with SigmaStar SSD202D, Samsung eMMC, FPGA module with the LCD flex, two stepper drivers with heatsinks, connectors IR TEMP / RES TEMP, green DC input terminal,
   bulk capacitors rated 35 V = rail probably ~24 V, NOT confirmed): power transistors / connector column at the right edge probably switch UV / fans / heater, not identified.
+
+================================================================================
+FORK UPDATE: 12K NO-HEATER TARGETS & RESIN MIXING FALLBACK
+================================================================================
+- Saturn 4 Ultra 12K (Rev A & Rev B) has NO built-in vat resin heater (SG_HAS_HEATER=0).
+  Vat heater control and Wait & Heat are automatically disabled on 12K ("heat": null or
+  has_heater: 0), while Z-axis Resin Mixing (sgheat.c) remains fully supported.
+- Live-Z-position fallback (v1.12): sgheat_tick() now falls back to reading the live Z
+  axis position when the app log buffer does not report a recent homing/move event,
+  fixing Resin Mixing reliability on 12K.
+- See docs/port_12k.txt for 12K hardware differences.

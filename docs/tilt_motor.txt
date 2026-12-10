@@ -105,3 +105,18 @@ The noise is most likely mechanical (full-step torque ripple ~19 Hz at 36 deg/s 
 stronger negative waves (-12..-26 % tables ready: tiltreg lut, tools/mslut.py wave).
 LIVE STATE: libsgtap a286252b = build 33 + tiltdump + tiltreg (status/stock/stealth/pwm/chop/irun/wave/lut/cur), loads at the next power cycle (the running app has the previous test lib, same commands
 except lut); all commands are inert unless sent by hand (echo "tiltreg ..." > /tmp/sgweb/cmd.NNNN). Backups of earlier libs: sglog/live_backup_1854/ (128aacd5 = build 33 exactly). Source only, no image.
+
+================================================================================
+FORK UPDATE: 12K SUPPORT, FAST MODE, QUIET TILT PWM & DYNAMIC TILT (v1.11-v1.12)
+================================================================================
+- 4-target support: sgtilt.c is ported to both 12K Rev A/B and 16K Rev A/B (same fq6630 /
+  TMC5130 SPI register layout; per-target addresses and 95 signature words in sgaddr.h).
+- Fast print mode: sgtilt.c redirects SG_T_PROFPTR so custom tilt speeds and Dynamic Lift
+  apply in both Normal and Fast print modes (not just Normal).
+- Opt-in Quiet Tilt PWM (v1.12): TMC5130 StealthChop PWM_FREQ 1 -> 0 (~31 kHz, PWMCONF
+  0x404c8, persisted in sglog/QUIETTILT, command `quiettilt 0|1`, OFF by default).
+  Eliminates standstill hiss and motion resonance with zero speed penalty on 12K Rev B.
+  Full test notes and lab patch: docs/tilt_best_settings.txt, docs/tilt_motor_lab.patch.
+- Unified Tilt Control & Dynamic Tilt (v1.11-v1.12): Option A shared separation detector
+  (sgpeel.c + sgdl.c + sgtilt.c), 3-mode Geometry Gate, VMAX=0 ramp braking, and per-layer
+  peel_log.csv diagnostics. Full technical spec: docs/dynamic_tilt.txt.

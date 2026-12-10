@@ -131,3 +131,16 @@ MOVEMENT-ONLY DRY RUN ON BUILD 28 (user started; no UV/resin exposure)
   ncancel=0. Current profile N=90; after-N speeds 112/64 deg/s with 20 deg
   stage angles. Trace is `/media/mmcblk0p2/sglog/tilt_19700101_000040.csv`
   (clock unsynchronized at boot). No continuous monitor left running.
+
+================================================================================
+FORK UPDATE: 4-TARGET CPU PATCH SUPPORT (16K Rev A/B & 12K Rev A/B)
+================================================================================
+- tools/patch_cpu.py now supports all 4 stock chitu binaries (verified by SHA-256):
+    * 16K Rev A (V1.5.9)   e91bd45a...
+    * 16K Rev B (V1.5.7B)  759ff9fc...
+    * 12K Rev A (V1.5.3)   3739edbc...
+    * 12K Rev B (V1.5.4B)  c4e74ff8...
+- All 4 targets receive the same 4 patches: UI main-loop sleep (live-tunable via
+  SG_UISLEEP / sglog/UISLEEP, default 50 ms, range 1..65 ms), camera_interface_scan_routine
+  sleep, UDP 12300 zero-timeout poll() sleep, and the low-resin resume fix.
+- See docs/port_12k.txt and tools/patch_cpu.py for per-target offsets and signatures.

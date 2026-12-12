@@ -62,7 +62,7 @@ static int dsp_frame(const void *p, size_t n)
     return write(spi_fd, p, n) == (ssize_t)n ? 0 : -1;
 }
 
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
 static int dsp_cmd2(unsigned char c)
 {
     unsigned char f[2] = {0xfe, c};
@@ -93,7 +93,7 @@ static void dsp_chan(unsigned c)
         ((void (*)(unsigned))(uintptr_t)DSP_CHAN)(c);
 }
 
-#ifndef SGTAP_12K
+#if !SG_SPI_RAW_STREAM
 /* 16K FAN frame on channel 1 (fe 04 01 period duty, duty in counts of the period) + the device's 3-byte answer "fe 00 00", then back to channel 0 */
 static int dsp_fanframe(unsigned duty)
 {
@@ -164,7 +164,7 @@ static void dsp_fanoff(void)
     dsp_fan = 0;
     if (spi_fd < 0 || !dsp_idle())      /* a job started: the app owns the fan, never write it then */
         return;
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     dsp_fan_pwm(0);
 #else
     dsp_lock(1);
@@ -249,7 +249,7 @@ static unsigned char *dsp_load(const char *path, size_t *n, char *res, size_t rl
 static int dsp_stream(const unsigned char *img, size_t sz, int fan_first, int reset)
 {
     int err = 0;
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     unsigned char pk[512];
     if (fan_first)
         err |= dsp_fan_pwm(DSP_FAN);            /* fan on (SoC PWM1) before anything is shown */
@@ -613,7 +613,7 @@ static int dsp_rdint(const char *path)
 
 static int dsp_uv_duty_now(void)
 {
-#if defined(SGTAP_TARGET_S4U12K_REVB) || defined(SGTAP_TARGET_S4U16K_REVB)
+#if SG_UV_PWM_FPGA
     if (!dsp_sig_ok())
         return -1;
     return ((int (*)(int))(uintptr_t)SG_DSP_PWM_GET)(SG_PWM_UV_CH);

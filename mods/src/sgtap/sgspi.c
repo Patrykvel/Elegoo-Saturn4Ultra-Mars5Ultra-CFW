@@ -113,7 +113,7 @@ static void sgspi_log(int is_write, const void *buf, size_t n)
         return;
     t = now_us();
     pthread_mutex_lock(&spi_lock);
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     if (is_write && n >= SPI_BURST_MIN) {
         const unsigned char *pay = b;
         size_t plen = n;

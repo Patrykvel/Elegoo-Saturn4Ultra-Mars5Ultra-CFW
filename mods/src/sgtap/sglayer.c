@@ -16,23 +16,13 @@
 #define LP_BYTES      (LP_W * LP_H)
 #define LP_NBAND      16u              /* front-to-hinge bands for multi-zone peel detection */
 
-#ifdef SGTAP_12K
-#define LP_SRC_W      11520u
-#define LP_SRC_H      5120u
-#define LP_HALF_W     5760u
-#define LP_HALFROWS   10240u
-#define LP_MM_W       218.88
-#define LP_MM_H       122.88
-#define LP_AREA_CM2   268.959744       /* 21.888 * 12.288 cm^2 */
-#else
-#define LP_SRC_W      15120u
-#define LP_SRC_H      6230u
-#define LP_HALF_W     7560u
-#define LP_HALFROWS   12460u
-#define LP_MM_W       211.68
-#define LP_MM_H       118.37
-#define LP_AREA_CM2   250.565616       /* 21.168 * 11.837 cm^2 */
-#endif
+#define LP_SRC_W      SG_LCD_W
+#define LP_SRC_H      SG_LCD_H
+#define LP_HALF_W     (SG_LCD_W / 2u)
+#define LP_HALFROWS   (SG_LCD_H * 2u)
+#define LP_MM_W       SG_LCD_MM_W
+#define LP_MM_H       SG_LCD_MM_H
+#define LP_AREA_CM2   ((SG_LCD_MM_W * SG_LCD_MM_H) / 100.0)
 
 static pthread_mutex_t lp_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int lp_en;             /* 1 = active (in chitu and not disabled) */
@@ -176,7 +166,7 @@ static void sglayer_capture(const void *buf, size_t n)
         return;                        /* never capture Multi Exposure's masked swaps */
 #endif
     pthread_mutex_lock(&lp_lock);
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     if (n >= 0x400u) {
         if (!lp_inburst)
             lp_reset_burst();

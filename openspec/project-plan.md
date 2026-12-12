@@ -1,6 +1,6 @@
 # Project Plan (`saturn-4-Ultra-12K-16K-CFW`)
 
-Single high-level architecture and roadmap reference for the Saturn 4 Ultra 12K/16K custom firmware.
+Single high-level architecture and roadmap reference for the Elegoo Saturn 4 Ultra (12K/16K) & Mars 5 Ultra custom firmware.
 Session-to-session progress, active work, and next steps are tracked exclusively in [`STATUS.md`](../STATUS.md).
 
 ---
@@ -15,20 +15,23 @@ Session-to-session progress, active work, and next steps are tracked exclusively
 
 ---
 
-## 2. Multi-Target Firmware Architecture (Complete — 4/4 Targets)
+## 2. Multi-Target Firmware & Capability Architecture (Complete — 6/6 Targets)
 
-The build system (`tools/targets.py` → `tools/build_mod.sh`) strictly verifies 5 identity fields (`chitu` SHA-256, stock image MD5, stock image size, `cbd_board_name`, and `#upgrade_bin_version`) and fails loudly on any mismatch:
+The build system (`tools/targets.py` → `tools/build_mod.sh`) strictly verifies 5 identity fields (`chitu` SHA-256, stock image MD5, stock image size, `cbd_board_name`, and `#upgrade_bin_version`) and fails loudly on any mismatch. Per-printer specifications and the Feature Impact Map live in [`docs/printers/README.md`](../docs/printers/README.md):
 
-| Target | Stock FW | Board ID | LCD | Vat Heater | UV PWM |
-|---|---|---|---|---|---|
-| `s4u16k_revA` | `V1.5.9` | `zhinengpai-3dbs009` | `15120×6230` | Yes (`HAS_HEATER=1`) | SoC `pwm0` (`hw_id=0`) |
-| `s4u16k_revB` | `V1.5.7B` | `zhinengpai-3dbs009s` | `15120×6230` | Yes (`HAS_HEATER=1`) | FPGA PWM0 (`hw_id=4`, `SG_DSP_PWM_GET`) |
-| `s4u12k_revA` | `V1.5.3` | `zhinengpai-3ds006` | `11520×5120` | No (`HAS_HEATER=0`) | SoC `pwm0` (`hw_id=0`) |
-| `s4u12k_revB` | `V1.5.4B` | `zhinengpai-3ds006s` | `11520×5120` | No (`HAS_HEATER=0`) | FPGA PWM0 (`hw_id=4`, `SG_DSP_PWM_GET`) |
+| Target | Printer & Rev | Stock FW | Board ID | LCD | Z Max | Vat Heater | UV PWM |
+|---|---|---|---|---|---|---|---|
+| `s4u16k_revA` | Saturn 4 Ultra 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `15120×6230` | `220 mm` | Yes (`HAS_HEATER=1`) | SoC `pwm0` (`hw_id=0`) |
+| `s4u16k_revB` | Saturn 4 Ultra 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `15120×6230` | `220 mm` | Yes (`HAS_HEATER=1`) | FPGA PWM0 (`hw_id=4`, `SG_DSP_PWM_GET`) |
+| `s4u12k_revA` | Saturn 4 Ultra 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `11520×5120` | `220 mm` | No (`HAS_HEATER=0`) | SoC `pwm0` (`hw_id=0`) |
+| `s4u12k_revB` | Saturn 4 Ultra 12K Rev B | `V1.5.4B` | `zhinengpai-3ds006s` | `11520×5120` | `220 mm` | No (`HAS_HEATER=0`) | FPGA PWM0 (`hw_id=4`, `SG_DSP_PWM_GET`) |
+| `m5u_revA` | Mars 5 Ultra Rev A | `V1.4.3` | `zhinengpai-3ds006` | `8520×4320` | `165 mm` | No (`HAS_HEATER=0`) | SoC `pwm0` (`hw_id=0`) |
+| `m5u_revB` | Mars 5 Ultra Rev B | `V1.5.1B` | `zhinengpai-3ds006s` | `8520×4320` | `165 mm` | No (`HAS_HEATER=0`) | FPGA PWM0 (`hw_id=4`, `SG_DSP_PWM_GET`) |
 
-- **Verification:** `python3 tools/analysis/check_addrs.py` validates 100% of signature words and ramp instructions across all four `chitu` binaries (906/906 words).
-- **CPU busy-loop patch (`tools/patch_cpu.py`):** Supports all 4 stock `chitu` SHA-256 hashes (UI sleep, camera scan, UDP poll, low-resin resume).
-- **UV PWM monitoring:** Rev B targets (`hw_id=4`) read live UV duty via `chitu`'s internal PWM getter (`SG_DSP_PWM_GET`) instead of SoC sysfs.
+- **Capability contract (`SG_*`):** Feature modules never check printer model `#ifdef`s; `mods/src/sgtap/sgaddr.h` defines explicit capabilities (`SG_HAS_HEATER`, `SG_GAUGE_CS1237`, `SG_UV_PWM_FPGA`, `SG_SPI_RAW_STREAM`, `SG_LCD_*`, `SG_RLE_MAXRUN`, `SG_Z_MAX_MM`, `SG_PEEL_PEAKMIN`, `SG_FX_*`).
+- **Verification:** `python3 tools/analysis/check_addrs.py` validates 100% of signature words and ramp instructions across all six `chitu` binaries (**1,312/1,312 words**).
+- **CPU busy-loop patch (`tools/patch_cpu.py`):** Supports all 6 stock `chitu` SHA-256 hashes (UI sleep, camera scan, UDP poll, low-resin resume).
+- **UV PWM monitoring:** Rev B targets (`SG_UV_PWM_FPGA=1`) read live UV duty via `chitu`'s internal PWM getter (`SG_DSP_PWM_GET`) instead of SoC sysfs.
 
 ---
 

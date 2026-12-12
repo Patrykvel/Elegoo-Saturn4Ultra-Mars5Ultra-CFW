@@ -7,31 +7,363 @@
  *   -DSGTAP_TARGET_S4U16K_REVB               Saturn 4 Ultra 16K Rev B, V1.5.7B (zhinengpai-3dbs009s)
  *   -DSGTAP_TARGET_S4U12K_REVA               Saturn 4 Ultra 12K Rev A, V1.5.3  (zhinengpai-3ds006)
  *   -DSGTAP_TARGET_S4U12K_REVB               Saturn 4 Ultra 12K Rev B, V1.5.4B (zhinengpai-3ds006s)
+ *   -DSGTAP_TARGET_M5U_REVA                  Mars 5 Ultra Rev A,       V1.4.3  (zhinengpai-3ds006)
+ *   -DSGTAP_TARGET_M5U_REVB                  Mars 5 Ultra Rev B,       V1.5.1B (zhinengpai-3ds006s)
+ *
+ * Hardware capability contract (feature modules check ONLY these SG_* macros, never model names):
+ *   SG_HAS_HEATER       1 = built-in vat heater + tank_* fields in SG_MACH; 0 = no vat heater
+ *   SG_GAUGE_CS1237     1 = /dev/cs1237_device 40 Hz ADC (NRISE=4); 0 = /dev/ttyS1 5 Hz UART (NRISE=2)
+ *   SG_UV_PWM_FPGA      1 = Rev B FPGA UV PWM0 (read via SG_DSP_PWM_GET); 0 = Rev A SoC pwm0 sysfs
+ *   SG_SPI_RAW_STREAM   1 = 2-byte {0xfe,...} cmds + raw chunks + SoC pwm1 fan; 0 = 0x3c packets + SPI fan
+ *   SG_LCD_W / SG_LCD_H LCD pixel resolution; SG_LCD_MM_W / SG_LCD_MM_H physical area (mm)
+ *   SG_RLE_MAXRUN       max run byte in SPI RLE stream (72 on 16K, 125 on 12K & Mars 5 Ultra)
+ *   SG_Z_MAX_MM         physical Z-axis travel (220.0 on Saturn 4 Ultra, 165.0 on Mars 5 Ultra)
+ *   SG_PEEL_PEAKMIN     min peel peak (g) clearing build-plate buoyancy (100 / 350 / 180)
+ *   SG_FX_*             per-model factory Z/vat probe defaults for +3.0 mm Flex Plate compensation
  *
  * Optional safety override:
  *   -DSGTAP_READONLY=1   disable all stores into print struct P / live machine settings (observe-only)
  *
  * Every address and code-word signature table below is verified against the corresponding stock chitu
- * binary by tools/analysis/check_addrs.py (see docs/port_12k.txt). Every module still verifies its
+ * binary by tools/analysis/check_addrs.py (see docs/printers/). Every module still verifies its
  * code-word table at startup and switches itself off if any word differs from the running binary.
  */
 #ifndef SGADDR_H
 #define SGADDR_H
-
-#if defined(SGTAP_TARGET_S4U12K_REVA) || defined(SGTAP_TARGET_S4U12K_REVB)
-#define SGTAP_12K 1
-#endif
 
 #ifndef SGTAP_READONLY
 #define SGTAP_READONLY 0
 #endif
 #define SG_READONLY SGTAP_READONLY
 
-#if defined(SGTAP_TARGET_S4U12K_REVB)
+#if defined(SGTAP_TARGET_M5U_REVB)
+/* ---- Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s) ---- */
+#define SG_BOARD          "Mars 5 Ultra Rev B V1.5.1B"
+#define SG_HAS_HEATER     0
+#define SG_GAUGE_CS1237   1
+#define SG_UV_PWM_FPGA    1
+#define SG_SPI_RAW_STREAM 1
+#define SG_LCD_W          8520u
+#define SG_LCD_H          4320u
+#define SG_LCD_MM_W       153.36
+#define SG_LCD_MM_H       77.76
+#define SG_RLE_MAXRUN     125u
+#define SG_Z_MAX_MM       165.0
+#define SG_PEEL_PEAKMIN   180.0
+#define SG_FX_LEV_A       2.5
+#define SG_FX_LEV_B       (-2.5)
+#define SG_FX_DET_A       35.0
+#define SG_FX_DET_B       2.5
+#define SG_FX_LINE_MAX    21.0
+#define SG_FX_LINE_MIN    3.0
+#define SG_FX_RES_STD     50.0
+#define SG_FX_RES_FLEX    110.2
+#define SG_UISLEEP        1
+#define SG_U_LOOP         0x18898u
+#define SG_U_BACK         0x188a0u
+#define SG_U_STUB         0x2b66b0u
+#define SG_U_PLT          0x18598u
+#define SG_TILT_PORTED    1
+#define SG_T_OBJS         0x2f3aa8u
+#define SG_T_OPS_ROM      0x2065d4u
+#define SG_T_MUTEX        0x396018u
+#define SG_T_WREG         0x7dfc0u
+#define SG_T_RREG         0x7e0d4u
+#define SG_T_MOVE         0x7e660u
+#define SG_B_QUEUE        0x2f29d0u
+#define SG_B_QSEND        0xdece0u
+#define SG_TR_CUR         0x2f2a98u
+#define SG_TR_FLAG        0x2d73c9u
+#define SG_PPTR           0x2e04d8u
+#define SG_PSTATE         0x2f7434u
+#define SG_MACH           0x394550u
+#define SG_UI             0x394930u
+#define SG_UI_EMODE       0xa68u
+#define SG_MS_LEVEL       0x1f8u
+#define SG_MS_FOREIGN     0x204u
+#define SG_Z_PTR          0x2eeee4u
+#define SG_Z_MOVE         0x4f104u
+#define SG_Z_STOP         0x4f0a0u
+#define SG_Z_ARMED        0x2f2a4cu
+#define SG_SAVE_MACH      0x638e4u
+#define SG_SAVE_UI        0x63918u
+#define SG_T_PROF         0x394660u
+#define SG_T_PROFPTR      0x2f2840u
+#define SG_PO_HDR         0xf8
+#define SG_PO_BOT         0x100
+#define SG_PO_TRANS       0x104
+#define SG_PO_ZT          0x210
+#define SG_PO_THK         0x218
+#define SG_PO_UV          0x238
+#define SG_PO_EXPO        0x23c
+#define SG_PO_EXTRA       0x240
+#define SG_PO_WAIT        0x24c
+#define SG_PO_LAYER       0x29c
+#define SG_PO_STATE       0x2f3
+#define SG_PO_FLAG        0x2f4
+#define SG_PO_START       0x300
+#define SG_PO_XSTART      0x310
+#define SG_RAMP           0x7b2a0u
+#define SG_RAMP_W1        0xe3024a98u
+#define SG_RAMP_W3        0xe3045550u
+#define SG_DSP_MUTEX      0x396000u
+#define SG_DSP_CHAN       0x7c960u
+#define SG_DSP_PWM        0x81894u
+#define SG_DSP_PWM_FREQ   0x81874u
+#define SG_DSP_PWM_GET    0x818c4u
+#define SG_PWM_UV_CH      3
+#define SG_PWM_FAN_CH     2
+#define SG_MS_FAN_FREQ    0xccu
+#define SG_MS_FAN_PWM     0xe0u
+#define SG_UV_TEMP        0x2f3bbcu
+#define SG_MX_UVON        0x7b6a4u
+
+static const struct { uint32_t a, w; } fan_sig_target[] = {
+    {0x81874, 0xe3510000}, {0x81878, 0xda000003}, {0x8187c, 0xe30733fc},
+    {0x81894, 0xe3510000}, {0x81898, 0xba000003}, {0x8189c, 0xe30733fc},
+    {0x818c4, 0xe30733fc}, {0x818c8, 0xe340302d}, {0x818cc, 0xe7930180},
+    {0x832c8, 0xe3033ab0}, {0x832cc, 0xe340302f}, {0x832d4, 0xed938a43},
+    {0x7b66c, 0xedd37a38}, {0x7b670, 0xe3a00002}, {0x7b690, 0xea00187f},
+};
+
+static const struct { uint32_t a, w; } dsp_sig_target[] = {
+    {0x7c960, 0xe92d4070}, {0x7c964, 0xe30351f0}, {0x7c968, 0xe340502f},
+    {0x7ca14, 0xe92d4030}, {0x7ca18, 0xe3064000}, {0x7ca20, 0xe3404039},
+    {0x81894, 0xe3510000}, {0x81898, 0xba000003}, {0x8189c, 0xe30733fc},
+    {0x818c4, 0xe30733fc}, {0x818c8, 0xe340302d}, {0x818cc, 0xe7930180},
+    {0x7b6a4, 0xe3500001}, {0x7b6a8, 0x9a00000a}, {0x7b6ac, 0xe3500002},
+    {0x77774, 0xedd47a8e}, {0x77778, 0xe3a00002}, {0x77788, 0xeb000fc5},
+};
+
+static const struct { uint32_t a, w; } e_sig_target[] = {
+    {0x770cc, 0xe3045930}, {0x770d0, 0xe3405039}, {0x770d4, 0xe5953a68}, {0x770d8, 0xe3730001}, {0x770dc, 0x0a00004b},
+    {0x77210, 0xeb014938}, {0x77214, 0xe2843e31}, {0x77218, 0xe1c320d0}, {0x7721c, 0xe0500002}, {0x77220, 0xe0c11003},
+    {0x77224, 0xebfe835c}, {0x77228, 0xedd47a8f}, {0x7722c, 0xee070a10}, {0x77230, 0xeeb47ae7}, {0x77234, 0xeef1fa10},
+    {0x77238, 0xdaffff91},
+};
+static const struct { uint32_t a, w; } w_sig_target[] = {
+    {0x76918, 0xeb014b76}, {0x7691c, 0xe3a03002}, {0x76920, 0xe5c432f3}, {0x76924, 0xe5840300}, {0x76928, 0xe5841304},
+    {0x770b4, 0xe5d432f3}, {0x770b8, 0xe3530002}, {0x770bc, 0x0a0000f1}, {0x77488, 0xe3043550}, {0x7748c, 0xe3403039},
+    {0x77490, 0xed9f7a11}, {0x77494, 0xedd37a62}, {0x77498, 0xeef47ac7}, {0x7749c, 0xeef1fa10}, {0x774e0, 0xed948a93},
+    {0x774e4, 0xeb014883}, {0x774e8, 0xe2843c03}, {0x774ec, 0xe1c320d0}, {0x774f0, 0xe0500002}, {0x774f4, 0xe0c11003},
+    {0x774f8, 0xebfe82a7}, {0x774fc, 0xedd47a90}, {0x77500, 0xee787a27}, {0x77504, 0xee070a10}, {0x77508, 0xeeb47ae7},
+    {0x73124, 0xe59420f8}, {0x73128, 0xe594329c}, {0x7312c, 0xe2822a01}, {0x73130, 0xe2833001}, {0x73134, 0xe5922010},
+    {0x73138, 0xe1530002},
+};
+static const struct { uint32_t a, w; } h_sig_target[] = {
+    {0x4f104, 0xe92d43f0}, {0x4f108, 0xe30e4ee4}, {0x4f10c, 0xe340402e}, {0x4f110, 0xeef70ac0}, {0x4f0a0, 0xe30e3ee4},
+    {0x4f0a4, 0xe340302e}, {0x4f0a8, 0xe92d4070}, {0x4f0ac, 0xe1a06000}, {0x638e4, 0xe92d4070}, {0x638e8, 0xe3024404},
+    {0x638f8, 0xe3000074}, {0x638fc, 0xe3400034}, {0x63900, 0xebfffa8c}, {0x63914, 0xe8bd8070}, {0x63918, 0xe92d4070},
+    {0x6391c, 0xe3024404}, {0x6392c, 0xe30f0870}, {0x63930, 0xe3400033}, {0x63934, 0xebfffed0}, {0x63948, 0xe8bd8070},
+    {0xb4404, 0xe3073430}, {0xb4408, 0xe340302f}, {0xb440c, 0xe5930004}, {0xb4410, 0xe12fff1e},
+};
+static const struct { uint32_t a, w; } t_sig_target[] = {
+    {0x7e660, 0xe92d41f0}, {0x7e664, 0xe3045550}, {0x7e674, 0xe3060018}, {0x7e678, 0xe3400039},
+    {0x7e748, 0xe3a01021}, {0x7e750, 0xebfffe5f}, {0x7e758, 0xe3a0102d}, {0x7e760, 0xe0882002},
+    {0x7e764, 0xebfffe15}, {0x7e770, 0xe3a01027}, {0x7e774, 0xebfffe11}, {0x7e778, 0xe3570000},
+    {0x7e780, 0xe3a0102c}, {0x7e79c, 0xe3060018}, {0x7e7a0, 0xe3400039}, {0x7e7b0, 0xe3012999},
+    {0x7e7b4, 0xe3a0102c}, {0x7e7bc, 0xebfffdff}, {0x7dfc0, 0xe92d4ff0}, {0x7dfc4, 0xe24dd02c},
+    {0x7dfc8, 0xe6ef3072}, {0x7dfcc, 0xe1a0bc22}, {0x7dfd0, 0xe3818080}, {0x7e0d4, 0xe92d4ff0},
+    {0x7e0d8, 0xe24dd06c}, {0x7e0dc, 0xe1a09001}, {0x7e0e0, 0xe1a0b002}, {0x7e0e4, 0xe58d203c},
+    {0x7e18c, 0xe359006f}, {0x7e190, 0x13590035}, {0x7e194, 0xe2492021}, {0x7e198, 0x03a03001},
+    {0x7e19c, 0x13a03000}, {0x7e1a0, 0xe3520001}, {0x7e1a4, 0x93833001}, {0x7e1a8, 0xe153000a},
+    {0x7e1ac, 0x1a000049}, {0x82f40, 0xe1853006}, {0x82f44, 0xe3570001}, {0x82f48, 0x03530000},
+    {0x82f4c, 0x0a000009}, {0x82f50, 0xe598c018}, {0x82f54, 0xe1a03007}, {0x82f58, 0xe1a02006},
+    {0x82f5c, 0xe1a01005}, {0x82f60, 0xe1a00004}, {0x82f64, 0xe59ce00c}, {0x82f68, 0xe1a0c00e},
+    {0x82f6c, 0xe28dd010}, {0x82f70, 0xe8bd41f0}, {0x82f74, 0xe12fff1c}, {0x2065d4, 0x0007e338},
+    {0x2065d8, 0x00000000}, {0x2065dc, 0x0007e620}, {0x2065e0, 0x0007e660}, {0x2065e4, 0x0007e804},
+    {0x2065e8, 0x0007e864}, {0x2065ec, 0x0007e944}, {0x2065f0, 0x0007e97c}, {0x2065f4, 0x0007e974},
+    {0x2065f8, 0x00000000}, {0x2065fc, 0x00000000}, {0x206600, 0x0007e8c0}, {0x206604, 0x0007e7c4},
+    {0x206608, 0x0007ea44}, {0x20660c, 0x0007eb30},
+};
+static const struct { uint32_t a, w; } tp_sig_target[] = {
+    {0x76f64, 0xe59f2024}, {0x76f68, 0xe3023840}, {0x76f6c, 0xe340302f}, {0x76f70, 0xe5832000},
+    {0x76f90, 0x00394660}, {0x76f94, 0x00394698}, {0x733ec, 0xe3027840}, {0x733f0, 0xe340702f},
+    {0x733fc, 0xe597c000}, {0x6109c, 0xedd44a44}, {0x61148, 0xe5946144}, {0x7a414, 0xe3043550},
+    {0x7a418, 0xe3403039}, {0x7a41c, 0xe593c0ec}, {0x7a438, 0xe5dee012}, {0x7a450, 0xe30239d0},
+    {0x7a46c, 0xe5930000}, {0x7a47c, 0xeb019217},
+};
+static const struct { uint32_t a, w; } tr_sig_target[] = {
+    {0x7b2a4, 0xe3024a98}, {0x7b2a8, 0xe340402f}, {0x7b2ac, 0xe3045550}, {0x7b2b0, 0xe3405039},
+    {0x7b2b4, 0xe5d42000}, {0x7b2b8, 0xe5d41001}, {0x7b2c4, 0xe5d52102}, {0x7b2d0, 0xe5d43000},
+    {0x7b2d4, 0xe5d52101}, {0x7b2dc, 0x030733c8}, {0x7b2e0, 0x0340302d},
+};
+
+#elif defined(SGTAP_TARGET_M5U_REVA)
+/* ---- Mars 5 Ultra Rev A (V1.4.3, zhinengpai-3ds006) ---- */
+#define SG_BOARD          "Mars 5 Ultra Rev A V1.4.3"
+#define SG_HAS_HEATER     0
+#define SG_GAUGE_CS1237   1
+#define SG_UV_PWM_FPGA    0
+#define SG_SPI_RAW_STREAM 1
+#define SG_LCD_W          8520u
+#define SG_LCD_H          4320u
+#define SG_LCD_MM_W       153.36
+#define SG_LCD_MM_H       77.76
+#define SG_RLE_MAXRUN     125u
+#define SG_Z_MAX_MM       165.0
+#define SG_PEEL_PEAKMIN   180.0
+#define SG_FX_LEV_A       2.5
+#define SG_FX_LEV_B       (-2.5)
+#define SG_FX_DET_A       35.0
+#define SG_FX_DET_B       2.5
+#define SG_FX_LINE_MAX    21.0
+#define SG_FX_LINE_MIN    3.0
+#define SG_FX_RES_STD     50.0
+#define SG_FX_RES_FLEX    110.2
+#define SG_UISLEEP        1
+#define SG_U_LOOP         0x18894u
+#define SG_U_BACK         0x1889cu
+#define SG_U_STUB         0x2b6628u
+#define SG_U_PLT          0x18598u
+#define SG_TILT_PORTED    1
+#define SG_T_OBJS         0x2f2aa8u
+#define SG_T_OPS_ROM      0x20656cu
+#define SG_T_MUTEX        0x395018u
+#define SG_T_WREG         0x7df58u
+#define SG_T_RREG         0x7e06cu
+#define SG_T_MOVE         0x7e5f8u
+#define SG_B_QUEUE        0x2f19d0u
+#define SG_B_QSEND        0xdec78u
+#define SG_TR_CUR         0x2f1a98u
+#define SG_TR_FLAG        0x2d63c9u
+#define SG_PPTR           0x2df4d8u
+#define SG_PSTATE         0x2f6434u
+#define SG_MACH           0x393550u
+#define SG_UI             0x393930u
+#define SG_UI_EMODE       0xa68u
+#define SG_MS_LEVEL       0x1f8u
+#define SG_MS_FOREIGN     0x204u
+#define SG_Z_PTR          0x2edee4u
+#define SG_Z_MOVE         0x4f104u
+#define SG_Z_STOP         0x4f0a0u
+#define SG_Z_ARMED        0x2f1a4cu
+#define SG_SAVE_MACH      0x6387cu
+#define SG_SAVE_UI        0x638b0u
+#define SG_T_PROF         0x393660u
+#define SG_T_PROFPTR      0x2f1840u
+#define SG_PO_HDR         0xf8
+#define SG_PO_BOT         0x100
+#define SG_PO_TRANS       0x104
+#define SG_PO_ZT          0x210
+#define SG_PO_THK         0x218
+#define SG_PO_UV          0x238
+#define SG_PO_EXPO        0x23c
+#define SG_PO_EXTRA       0x240
+#define SG_PO_WAIT        0x24c
+#define SG_PO_LAYER       0x29c
+#define SG_PO_STATE       0x2f3
+#define SG_PO_FLAG        0x2f4
+#define SG_PO_START       0x300
+#define SG_PO_XSTART      0x310
+#define SG_RAMP           0x7b238u
+#define SG_RAMP_W1        0xe3014a98u
+#define SG_RAMP_W3        0xe3035550u
+#define SG_DSP_MUTEX      0x395000u
+#define SG_DSP_CHAN       0x7c8f8u
+#define SG_DSP_PWM        0x8182cu
+#define SG_DSP_PWM_FREQ   0x8180cu
+#define SG_DSP_PWM_GET    0x8185cu
+#define SG_PWM_UV_CH      3
+#define SG_PWM_FAN_CH     2
+#define SG_MS_FAN_FREQ    0xccu
+#define SG_MS_FAN_PWM     0xe0u
+#define SG_UV_TEMP        0x2f2bbcu
+#define SG_MX_UVON        0x7b63cu
+
+static const struct { uint32_t a, w; } fan_sig_target[] = {
+    {0x8180c, 0xe3510000}, {0x81810, 0xda000003}, {0x81814, 0xe30633fc},
+    {0x8182c, 0xe3510000}, {0x81830, 0xba000003}, {0x81834, 0xe30633fc},
+    {0x8185c, 0xe30633fc}, {0x81860, 0xe340302d}, {0x81864, 0xe7930180},
+    {0x83260, 0xe3023ab0}, {0x83264, 0xe340302f}, {0x8326c, 0xed938a43},
+    {0x7b604, 0xedd37a38}, {0x7b608, 0xe3a00002}, {0x7b628, 0xea00187f},
+};
+
+static const struct { uint32_t a, w; } dsp_sig_target[] = {
+    {0x7c8f8, 0xe92d4070}, {0x7c8fc, 0xe30251f0}, {0x7c900, 0xe340502f},
+    {0x7c9ac, 0xe92d4030}, {0x7c9b0, 0xe3054000}, {0x7c9b8, 0xe3404039},
+    {0x8182c, 0xe3510000}, {0x81830, 0xba000003}, {0x81834, 0xe30633fc},
+    {0x8185c, 0xe30633fc}, {0x81860, 0xe340302d}, {0x81864, 0xe7930180},
+    {0x7b63c, 0xe3500001}, {0x7b640, 0x9a00000a}, {0x7b644, 0xe3500002},
+    {0x7770c, 0xedd47a8e}, {0x77710, 0xe3a00002}, {0x77720, 0xeb000fc5},
+};
+
+static const struct { uint32_t a, w; } e_sig_target[] = {
+    {0x77064, 0xe3035930}, {0x77068, 0xe3405039}, {0x7706c, 0xe5953a68}, {0x77070, 0xe3730001}, {0x77074, 0x0a00004b},
+    {0x771a8, 0xeb014938}, {0x771ac, 0xe2843e31}, {0x771b0, 0xe1c320d0}, {0x771b4, 0xe0500002}, {0x771b8, 0xe0c11003},
+    {0x771bc, 0xebfe8376}, {0x771c0, 0xedd47a8f}, {0x771c4, 0xee070a10}, {0x771c8, 0xeeb47ae7}, {0x771cc, 0xeef1fa10},
+    {0x771d0, 0xdaffff91},
+};
+static const struct { uint32_t a, w; } w_sig_target[] = {
+    {0x768b0, 0xeb014b76}, {0x768b4, 0xe3a03002}, {0x768b8, 0xe5c432f3}, {0x768bc, 0xe5840300}, {0x768c0, 0xe5841304},
+    {0x7704c, 0xe5d432f3}, {0x77050, 0xe3530002}, {0x77054, 0x0a0000f1}, {0x77420, 0xe3033550}, {0x77424, 0xe3403039},
+    {0x77428, 0xed9f7a11}, {0x7742c, 0xedd37a62}, {0x77430, 0xeef47ac7}, {0x77434, 0xeef1fa10}, {0x77478, 0xed948a93},
+    {0x7747c, 0xeb014883}, {0x77480, 0xe2843c03}, {0x77484, 0xe1c320d0}, {0x77488, 0xe0500002}, {0x7748c, 0xe0c11003},
+    {0x77490, 0xebfe82c1}, {0x77494, 0xedd47a90}, {0x77498, 0xee787a27}, {0x7749c, 0xee070a10}, {0x774a0, 0xeeb47ae7},
+    {0x730bc, 0xe59420f8}, {0x730c0, 0xe594329c}, {0x730c4, 0xe2822a01}, {0x730c8, 0xe2833001}, {0x730cc, 0xe5922010},
+    {0x730d0, 0xe1530002},
+};
+static const struct { uint32_t a, w; } h_sig_target[] = {
+    {0x4f104, 0xe92d43f0}, {0x4f108, 0xe30d4ee4}, {0x4f10c, 0xe340402e}, {0x4f110, 0xeef70ac0}, {0x4f0a0, 0xe30d3ee4},
+    {0x4f0a4, 0xe340302e}, {0x4f0a8, 0xe92d4070}, {0x4f0ac, 0xe1a06000}, {0x6387c, 0xe92d4070}, {0x63880, 0xe3014404},
+    {0x63890, 0xe30f0074}, {0x63894, 0xe3400033}, {0x63898, 0xebfffa8c}, {0x638ac, 0xe8bd8070}, {0x638b0, 0xe92d4070},
+    {0x638b4, 0xe3014404}, {0x638c4, 0xe30e0870}, {0x638c8, 0xe3400033}, {0x638cc, 0xebfffed0}, {0x638e0, 0xe8bd8070},
+    {0xb439c, 0xe3063430}, {0xb43a0, 0xe340302f}, {0xb43a4, 0xe5930004}, {0xb43a8, 0xe12fff1e},
+};
+static const struct { uint32_t a, w; } t_sig_target[] = {
+    {0x7e5f8, 0xe92d41f0}, {0x7e5fc, 0xe3035550}, {0x7e60c, 0xe3050018}, {0x7e610, 0xe3400039},
+    {0x7e6e0, 0xe3a01021}, {0x7e6e8, 0xebfffe5f}, {0x7e6f0, 0xe3a0102d}, {0x7e6f8, 0xe0882002},
+    {0x7e6fc, 0xebfffe15}, {0x7e708, 0xe3a01027}, {0x7e70c, 0xebfffe11}, {0x7e710, 0xe3570000},
+    {0x7e718, 0xe3a0102c}, {0x7e734, 0xe3050018}, {0x7e738, 0xe3400039}, {0x7e748, 0xe3012999},
+    {0x7e74c, 0xe3a0102c}, {0x7e754, 0xebfffdff}, {0x7df58, 0xe92d4ff0}, {0x7df5c, 0xe24dd02c},
+    {0x7df60, 0xe6ef3072}, {0x7df64, 0xe1a0bc22}, {0x7df68, 0xe3818080}, {0x7e06c, 0xe92d4ff0},
+    {0x7e070, 0xe24dd06c}, {0x7e074, 0xe1a09001}, {0x7e078, 0xe1a0b002}, {0x7e07c, 0xe58d203c},
+    {0x7e124, 0xe359006f}, {0x7e128, 0x13590035}, {0x7e12c, 0xe2492021}, {0x7e130, 0x03a03001},
+    {0x7e134, 0x13a03000}, {0x7e138, 0xe3520001}, {0x7e13c, 0x93833001}, {0x7e140, 0xe153000a},
+    {0x7e144, 0x1a000049}, {0x82ed8, 0xe1853006}, {0x82edc, 0xe3570001}, {0x82ee0, 0x03530000},
+    {0x82ee4, 0x0a000009}, {0x82ee8, 0xe598c018}, {0x82eec, 0xe1a03007}, {0x82ef0, 0xe1a02006},
+    {0x82ef4, 0xe1a01005}, {0x82ef8, 0xe1a00004}, {0x82efc, 0xe59ce00c}, {0x82f00, 0xe1a0c00e},
+    {0x82f04, 0xe28dd010}, {0x82f08, 0xe8bd41f0}, {0x82f0c, 0xe12fff1c}, {0x20656c, 0x0007e2d0},
+    {0x206570, 0x00000000}, {0x206574, 0x0007e5b8}, {0x206578, 0x0007e5f8}, {0x20657c, 0x0007e79c},
+    {0x206580, 0x0007e7fc}, {0x206584, 0x0007e8dc}, {0x206588, 0x0007e914}, {0x20658c, 0x0007e90c},
+    {0x206590, 0x00000000}, {0x206594, 0x00000000}, {0x206598, 0x0007e858}, {0x20659c, 0x0007e75c},
+    {0x2065a0, 0x0007e9dc}, {0x2065a4, 0x0007eac8},
+};
+static const struct { uint32_t a, w; } tp_sig_target[] = {
+    {0x76efc, 0xe59f2024}, {0x76f00, 0xe3013840}, {0x76f04, 0xe340302f}, {0x76f08, 0xe5832000},
+    {0x76f28, 0x00393660}, {0x76f2c, 0x00393698}, {0x73384, 0xe3017840}, {0x73388, 0xe340702f},
+    {0x73394, 0xe597c000}, {0x61034, 0xedd44a44}, {0x610e0, 0xe5946144}, {0x7a3ac, 0xe3033550},
+    {0x7a3b0, 0xe3403039}, {0x7a3b4, 0xe593c0ec}, {0x7a3d0, 0xe5dee012}, {0x7a3e8, 0xe30139d0},
+    {0x7a404, 0xe5930000}, {0x7a414, 0xeb019217},
+};
+static const struct { uint32_t a, w; } tr_sig_target[] = {
+    {0x7b23c, 0xe3014a98}, {0x7b240, 0xe340402f}, {0x7b244, 0xe3035550}, {0x7b248, 0xe3405039},
+    {0x7b24c, 0xe5d42000}, {0x7b250, 0xe5d41001}, {0x7b25c, 0xe5d52102}, {0x7b268, 0xe5d43000},
+    {0x7b26c, 0xe5d52101}, {0x7b274, 0x030633c8}, {0x7b278, 0x0340302d},
+};
+
+#elif defined(SGTAP_TARGET_S4U12K_REVB)
 /* ---- Saturn 4 Ultra 12K Rev B (V1.5.4B, zhinengpai-3ds006s) ---- */
-#define SG_BOARD        "12K Rev B V1.5.4B"
-#define SG_HAS_HEATER   0
-#define SG_GAUGE_CS1237 1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
+#define SG_BOARD          "12K Rev B V1.5.4B"
+#define SG_HAS_HEATER     0
+#define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
+#define SG_UV_PWM_FPGA    1
+#define SG_SPI_RAW_STREAM 1
+#define SG_LCD_W          11520u
+#define SG_LCD_H          5120u
+#define SG_LCD_MM_W       218.88
+#define SG_LCD_MM_H       122.88
+#define SG_RLE_MAXRUN     125u
+#define SG_Z_MAX_MM       220.0
+#define SG_PEEL_PEAKMIN   350.0
+#define SG_FX_LEV_A       3.0
+#define SG_FX_LEV_B       (-3.0)
+#define SG_FX_DET_A       45.0
+#define SG_FX_DET_B       2.0
+#define SG_FX_LINE_MAX    25.5
+#define SG_FX_LINE_MIN    4.0
+#define SG_FX_RES_STD     100.0
+#define SG_FX_RES_FLEX    204.7
 #define SG_UISLEEP      1               /* patch_cpu.py ported to 12K Rev B */
 #define SG_U_LOOP       0x18898u
 #define SG_U_BACK       0x188a0u
@@ -165,9 +497,26 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 
 #elif defined(SGTAP_TARGET_S4U12K_REVA)
 /* ---- Saturn 4 Ultra 12K Rev A (V1.5.3, zhinengpai-3ds006) ---- */
-#define SG_BOARD        "12K Rev A V1.5.3"
-#define SG_HAS_HEATER   0
-#define SG_GAUGE_CS1237 1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
+#define SG_BOARD          "12K Rev A V1.5.3"
+#define SG_HAS_HEATER     0
+#define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
+#define SG_UV_PWM_FPGA    0
+#define SG_SPI_RAW_STREAM 1
+#define SG_LCD_W          11520u
+#define SG_LCD_H          5120u
+#define SG_LCD_MM_W       218.88
+#define SG_LCD_MM_H       122.88
+#define SG_RLE_MAXRUN     125u
+#define SG_Z_MAX_MM       220.0
+#define SG_PEEL_PEAKMIN   350.0
+#define SG_FX_LEV_A       3.0
+#define SG_FX_LEV_B       (-3.0)
+#define SG_FX_DET_A       45.0
+#define SG_FX_DET_B       2.0
+#define SG_FX_LINE_MAX    25.5
+#define SG_FX_LINE_MIN    4.0
+#define SG_FX_RES_STD     100.0
+#define SG_FX_RES_FLEX    204.7
 #define SG_UISLEEP      1               /* patch_cpu.py ported to 12K Rev A */
 #define SG_U_LOOP       0x18894u
 #define SG_U_BACK       0x1889cu
@@ -301,11 +650,28 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 
 #elif defined(SGTAP_TARGET_S4U16K_REVB)
 /* ---- Saturn 4 Ultra 16K Rev B (V1.5.7B, zhinengpai-3dbs009s) ---- */
-#define SG_BOARD        "16K Rev B V1.5.7B"
-#define SG_HAS_HEATER   1
-#define SG_H_DEV        0x2fed38u
-#define SG_H_SETSTATE   0x8ac10u
-#define SG_GAUGE_CS1237 0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
+#define SG_BOARD          "16K Rev B V1.5.7B"
+#define SG_HAS_HEATER     1
+#define SG_H_DEV          0x2fed38u
+#define SG_H_SETSTATE     0x8ac10u
+#define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
+#define SG_UV_PWM_FPGA    1
+#define SG_SPI_RAW_STREAM 0
+#define SG_LCD_W          15120u
+#define SG_LCD_H          6230u
+#define SG_LCD_MM_W       211.68
+#define SG_LCD_MM_H       118.37
+#define SG_RLE_MAXRUN     72u
+#define SG_Z_MAX_MM       220.0
+#define SG_PEEL_PEAKMIN   100.0
+#define SG_FX_LEV_A       3.0
+#define SG_FX_LEV_B       (-3.0)
+#define SG_FX_DET_A       45.0
+#define SG_FX_DET_B       3.0
+#define SG_FX_LINE_MAX    32.0
+#define SG_FX_LINE_MIN    8.0
+#define SG_FX_RES_STD     100.0
+#define SG_FX_RES_FLEX    204.7
 #define SG_UISLEEP      1
 #define SG_U_LOOP       0x188b0u
 #define SG_U_BACK       0x188b8u
@@ -454,13 +820,30 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x8193c, 0xe5d52101}, {0x81944, 0x03013680}, {0x81948, 0x0340302e},
 };
 
-#else
+#else /* SGTAP_TARGET_S4U16K_REVA (default) */
 /* ---- Saturn 4 Ultra 16K Rev A (V1.5.9, zhinengpai-3dbs009, default) ---- */
-#define SG_BOARD        "16K Rev A V1.5.9"
-#define SG_HAS_HEATER   1
-#define SG_H_DEV        0x2fed38u
-#define SG_H_SETSTATE   0x8aae0u
-#define SG_GAUGE_CS1237 0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
+#define SG_BOARD          "16K Rev A V1.5.9"
+#define SG_HAS_HEATER     1
+#define SG_H_DEV          0x2fed38u
+#define SG_H_SETSTATE     0x8aae0u
+#define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
+#define SG_UV_PWM_FPGA    0
+#define SG_SPI_RAW_STREAM 0
+#define SG_LCD_W          15120u
+#define SG_LCD_H          6230u
+#define SG_LCD_MM_W       211.68
+#define SG_LCD_MM_H       118.37
+#define SG_RLE_MAXRUN     72u
+#define SG_Z_MAX_MM       220.0
+#define SG_PEEL_PEAKMIN   100.0
+#define SG_FX_LEV_A       3.0
+#define SG_FX_LEV_B       (-3.0)
+#define SG_FX_DET_A       45.0
+#define SG_FX_DET_B       3.0
+#define SG_FX_LINE_MAX    32.0
+#define SG_FX_LINE_MIN    8.0
+#define SG_FX_RES_STD     100.0
+#define SG_FX_RES_FLEX    204.7
 #define SG_UISLEEP      1
 #define SG_U_LOOP       0x188acu
 #define SG_U_BACK       0x188b4u

@@ -1,15 +1,17 @@
 # saturn4-fw – guide for AI assistants (Claude Code, Codex, Cursor, ...)
 
 Read this first. It is short on purpose; the details are in `docs/ARCHITECTURE.md`,
-`docs/BUILDING.md` and the reverse-engineering notes `docs/*.txt` (how each function of the app was found out
+`docs/BUILDING.md`, **`docs/printers/` (per-printer hardware specs & `SG_*` capability matrix)**,
+and the reverse-engineering notes `docs/*.txt` (how each function of the app was found out
 and measured). Search them before re-deriving anything ("grep -n" for a keyword, then read around the hit).
 
 ## What this project is
-A customer-volume-only modification of the stock firmware **V1.5.9** of the Elegoo Saturn 4 Ultra
-16K, installed by USB update. Pieces: `libsgtap.so` (C, `LD_PRELOAD` into the stock app `chitu`),
+A customer-volume-only modification of the stock firmware for **Elegoo Saturn 4 Ultra 16K (Rev A/B),
+Saturn 4 Ultra 12K (Rev A/B), and Mars 5 Ultra (Rev A/B)**, installed by USB update (and updated over
+Wi-Fi via WebGUI). Pieces: `libsgtap.so` (C, `LD_PRELOAD` into the stock app `chitu`),
 a dashboard page (`mods/customer/mod/www/index.html`, one file, no dependencies), a helper
-service (`sgwebd.tcl`, Jim Tcl), shell hooks, and the Python/bash tools that unpack, rebuild and
-pack the update image.
+service (`sgwebd.tcl`, Jim Tcl), shell hooks, and the Python/bash tools that unpack, detect the target,
+rebuild and pack the update image.
 
 ## Hard constraints (never break these)
 1. **Only the `customer` UBI volume is modified.** Never modify or rewrite CIS, IPL, IPL_CUST,
@@ -39,7 +41,8 @@ mods/customer/       overlay copied into /customer: app0.sh, mod/hook.sh, mod/sg
                      machlib.tcl + machguard.tcl (machine settings file), stock_restore.sh, VERSION
 tools/               unpack.py / pack.py / build_volume.py / build_mod.sh / build_sgtap.sh, tsh.py (telnet runner),
                      re/ (capstone xref helpers), analysis/ (force / wait / tilt analysis), manual + screenshot tools
-docs/                ARCHITECTURE.md, BUILDING.md, RE notes (*.txt), user_manual.html (+ manual_src.html)
+docs/                ARCHITECTURE.md, BUILDING.md, printers/*.md (per-printer hardware & binary specs),
+                     RE notes (*.txt), user_manual.html (+ manual_src.html)
 board-report/        read-only report script for other board / firmware revisions
 ```
 
@@ -81,9 +84,11 @@ files first (gzip+base64, ~10 s per 100 KB). Deploy a live change like this:
 * The app **daemonizes (fork + setsid) and runs commands with vfork**: preload code must be fork-safe
   (atfork handler) and vfork-safe. **Threads must be started from the writer tick, once per process** –
   a thread created at init dies in the fork.
-* Everything that reads or writes the app's memory is addressed by the fixed V1.5.9 addresses and
-  guarded by a code-word signature check (`*_sig[]` tables) plus a kill-switch file. Add a signature
-  for every new patch point, store aligned words, keep the written value inside the app's own limits.
+* Everything that reads or writes the app's memory is addressed via per-target macros in `sgaddr.h`
+  (verified across all 6 binaries by `tools/analysis/check_addrs.py`) and guarded by a code-word
+  signature check (`*_sig[]` tables) plus a kill-switch file. **Never put model `#ifdef`s in feature
+  modules** — define `SG_*` hardware capability macros in `sgaddr.h` (see `docs/printers/README.md`).
+  Add a signature for every new patch point, store aligned words, keep written values inside stock limits.
 * Facts that cost time to find: the print struct `P = *(0x2eb6d8)` **stays after a job** until the
   finished screen is dismissed (use the logger's session, not `P == 0`, as "job over"); `P+0x248` is a
   float; plan per-layer work at the **start of the exposure** (waits can be 50 ms: a 20 Hz watcher misses

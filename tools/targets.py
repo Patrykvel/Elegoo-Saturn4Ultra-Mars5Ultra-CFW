@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Target registry and automatic firmware/board detection for Saturn 4 Ultra CFW.
+"""Target registry and automatic firmware/board detection for Elegoo Saturn 4 Ultra & Mars 5 Ultra CFW.
 
 Identifies an unpacked stock firmware tree (<work_dir>) by cross-checking:
   1. SHA-256 of <work_dir>/fs/customer/resources/chitu
@@ -22,12 +22,12 @@ import re
 import shlex
 import sys
 
-# Complete 4-target matrix (16K Rev A/B + 12K Rev A/B).
+# Complete 6-target matrix (Saturn 4 Ultra 16K Rev A/B, 12K Rev A/B, Mars 5 Ultra Rev A/B).
 TARGETS = [
     {
         "id": "s4u16k_revA",
         "label": "Saturn 4 Ultra 16K Rev A (V1.5.9)",
-        "model": "16K",
+        "model": "S4U-16K",
         "revision": "A",
         "fw_version": "V1.5.9",
         "board_name": "zhinengpai-3dbs009",
@@ -41,11 +41,12 @@ TARGETS = [
         "cflag": "-DSGTAP_TARGET_S4U16K_REVA",
         "lcd_w": 15120,
         "lcd_h": 6230,
+        "z_max_mm": 220,
     },
     {
         "id": "s4u16k_revB",
         "label": "Saturn 4 Ultra 16K Rev B (V1.5.7B)",
-        "model": "16K",
+        "model": "S4U-16K",
         "revision": "B",
         "fw_version": "V1.5.7B",
         "board_name": "zhinengpai-3dbs009s",
@@ -59,11 +60,12 @@ TARGETS = [
         "cflag": "-DSGTAP_TARGET_S4U16K_REVB",
         "lcd_w": 15120,
         "lcd_h": 6230,
+        "z_max_mm": 220,
     },
     {
         "id": "s4u12k_revA",
         "label": "Saturn 4 Ultra 12K Rev A (V1.5.3)",
-        "model": "12K",
+        "model": "S4U-12K",
         "revision": "A",
         "fw_version": "V1.5.3",
         "board_name": "zhinengpai-3ds006",
@@ -77,11 +79,12 @@ TARGETS = [
         "cflag": "-DSGTAP_TARGET_S4U12K_REVA",
         "lcd_w": 11520,
         "lcd_h": 5120,
+        "z_max_mm": 220,
     },
     {
         "id": "s4u12k_revB",
         "label": "Saturn 4 Ultra 12K Rev B (V1.5.4B)",
-        "model": "12K",
+        "model": "S4U-12K",
         "revision": "B",
         "fw_version": "V1.5.4B",
         "board_name": "zhinengpai-3ds006s",
@@ -95,6 +98,45 @@ TARGETS = [
         "cflag": "-DSGTAP_TARGET_S4U12K_REVB",
         "lcd_w": 11520,
         "lcd_h": 5120,
+        "z_max_mm": 220,
+    },
+    {
+        "id": "m5u_revA",
+        "label": "Mars 5 Ultra Rev A (V1.4.3)",
+        "model": "M5U-9K",
+        "revision": "A",
+        "fw_version": "V1.4.3",
+        "board_name": "zhinengpai-3ds006",
+        "stock_md5": "cd77c955050bfbf5a5c3f29394e15695",
+        "stock_size": 86208536,
+        "chitu_sha256": "355c0e9c1c655ac0309c13ce49775f05790ef1708eb1741f557d0e0cf8d5253f",
+        "has_heater": 0,
+        "cpu_patch": 1,
+        "has_aa": 1,
+        "has_multiexpo": 1,
+        "cflag": "-DSGTAP_TARGET_M5U_REVA",
+        "lcd_w": 8520,
+        "lcd_h": 4320,
+        "z_max_mm": 165,
+    },
+    {
+        "id": "m5u_revB",
+        "label": "Mars 5 Ultra Rev B (V1.5.1B)",
+        "model": "M5U-9K",
+        "revision": "B",
+        "fw_version": "V1.5.1B",
+        "board_name": "zhinengpai-3ds006s",
+        "stock_md5": "ef430ddac8e5a9c03e068ae242c6985b",
+        "stock_size": 86208536,
+        "chitu_sha256": "1c306a4cd027cfd0ea9d52f1aab5d1936bced3a3daa004af821da1bd1b966000",
+        "has_heater": 0,
+        "cpu_patch": 1,
+        "has_aa": 1,
+        "has_multiexpo": 1,
+        "cflag": "-DSGTAP_TARGET_M5U_REVB",
+        "lcd_w": 8520,
+        "lcd_h": 4320,
+        "z_max_mm": 165,
     },
 ]
 
@@ -172,6 +214,7 @@ def emit_shell(t):
         ("TARGET_CFLAG", t["cflag"]),
         ("TARGET_LCD_W", str(t["lcd_w"])),
         ("TARGET_LCD_H", str(t["lcd_h"])),
+        ("TARGET_Z_MAX_MM", str(t["z_max_mm"])),
     ]
     return "\n".join(f"{k}={shlex.quote(v)}" for k, v in pairs)
 
@@ -189,6 +232,7 @@ def emit_target_file(t):
         f"HAS_HEATER={t['has_heater']}",
         f"LCD_W={t['lcd_w']}",
         f"LCD_H={t['lcd_h']}",
+        f"Z_MAX_MM={t['z_max_mm']}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -206,10 +250,10 @@ def main():
     args = ap.parse_args()
 
     if args.cmd == "list":
-        print(f"{'id':<14} {'model':<5} {'rev':<4} {'fw':<8} {'board':<20} {'heater':<6} {'cpu':<4} {'aa':<3} {'mx':<3} {'lcd'}")
+        print(f"{'id':<14} {'model':<8} {'rev':<4} {'fw':<8} {'board':<20} {'heater':<6} {'cpu':<4} {'aa':<3} {'mx':<3} {'lcd'}")
         for t in TARGETS:
             print(
-                f"{t['id']:<14} {t['model']:<5} {t['revision']:<4} {t['fw_version']:<8} "
+                f"{t['id']:<14} {t['model']:<8} {t['revision']:<4} {t['fw_version']:<8} "
                 f"{t['board_name']:<20} {t['has_heater']:<6} {t['cpu_patch']:<4} "
                 f"{t['has_aa']:<3} {t['has_multiexpo']:<3} {t['lcd_w']}x{t['lcd_h']}"
             )

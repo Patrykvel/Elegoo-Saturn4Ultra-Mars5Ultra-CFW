@@ -1,12 +1,15 @@
 # Architecture
 
-This fork supports **4 Saturn 4 Ultra hardware/firmware targets** (`16K Rev A V1.5.9`, `16K Rev B V1.5.7B`,
-`12K Rev A V1.5.3`, and `12K Rev B V1.5.4B`). Per-target virtual addresses, structure offsets, hardware flags,
-and code-word signature tables live in `mods/src/sgtap/sgaddr.h` (verified across all 4 `chitu` binaries by
-`tools/analysis/check_addrs.py`, 906/906 words). All `chitu` binaries are ARM EABI5 hard-float, stripped,
-text base `0x10000` = file offset 0.
-The reverse-engineering notes in `docs/*.txt` (including `docs/port_12k.txt` for 12K & Rev B differences)
-hold the evidence for each fact.
+This fork supports **6 Elegoo hardware/firmware targets across 3 printer families**:
+* **Saturn 4 Ultra 16K** — `s4u16k_revA` (`V1.5.9`) & `s4u16k_revB` (`V1.5.7B`) → [`docs/printers/saturn_4_ultra_16k.md`](printers/saturn_4_ultra_16k.md)
+* **Saturn 4 Ultra 12K** — `s4u12k_revA` (`V1.5.3`) & `s4u12k_revB` (`V1.5.4B`) → [`docs/printers/saturn_4_ultra_12k.md`](printers/saturn_4_ultra_12k.md)
+* **Mars 5 Ultra 9K** — `m5u_revA` (`V1.4.3`) & `m5u_revB` (`V1.5.1B`) → [`docs/printers/mars_5_ultra.md`](printers/mars_5_ultra.md)
+
+Per-target virtual addresses, structure offsets, `SG_*` hardware capability macros, and code-word signature
+tables live exclusively in `mods/src/sgtap/sgaddr.h` (verified across all 6 `chitu` binaries by
+`tools/analysis/check_addrs.py`, **1,312/1,312** words). Feature modules check only `SG_*` capability macros
+(never model names) — see **[`docs/printers/README.md`](printers/README.md)** for the full capability matrix
+and Feature Impact Map. All `chitu` binaries are ARM EABI5 hard-float, stripped, text base `0x10000` = file offset 0.
 
 ## The printer in one page
 * SoC SigmaStar SSC011A (Infinity2M), Linux 4.9, BusyBox. Storage: NAND with UBI volumes `rootfs`,
@@ -18,12 +21,13 @@ hold the evidence for each fact.
 * Ports: 23 telnet (root, password from `mod/shadow`), 80 redirect to the dashboard, 3030 the app's own web
   server (serves the whole file system read-only, SDCP v3 websocket for status / print control / uploads),
   8080 `sgwebd` (all writes of the mod), 8091 `sgcam` (fragmented MP4 relay), 554 RTSP camera.
-* Strain gauge: 16K uses an external MCU board over UART (`/dev/ttyS1`, ~5 Hz); 12K has no UART gauge board
-  and reads the CS1237 24-bit ADC directly via `/dev/cs1237_device` (`cs1237.ko`, 40 Hz, PGA 128, spike-filtered
-  at `|delta| > 200000`). The display board (LCD + UV) is driven over SPI (`15120x6230` on 16K, `11520x5120` on
-  12K), UV PWM is SoC `pwm0` (`hw_id=0`) on Rev A and FPGA PWM0 (`hw_id=4`, read via `SG_DSP_PWM_GET`) on Rev B.
-  The tilt (X) motor is a TMC5130/fq6630 driver on SPI, Z is a stepper (1/1600 mm per step). Vat resin heating
-  exists only on 16K (`SG_HAS_HEATER=1`; 12K has `SG_HAS_HEATER=0` with Z-axis Resin Mixing enabled).
+* Strain gauge: 16K uses an external MCU board over UART (`/dev/ttyS1`, ~5 Hz); 12K and Mars 5 Ultra have no
+  UART gauge board and read the CS1237 24-bit ADC directly via `/dev/cs1237_device` (`cs1237.ko`, 40 Hz, PGA 128,
+  spike-filtered at `|delta| > 200000`). The display board (LCD + UV) is driven over SPI (`15120x6230` on 16K,
+  `11520x5120` on 12K, `8520x4320` on Mars 5 Ultra), UV PWM is SoC `pwm0` (`hw_id=0`) on Rev A and FPGA PWM0
+  (`hw_id=4`, read via `SG_DSP_PWM_GET`) on Rev B. The tilt (X) motor is a TMC5130/fq6630 driver on SPI (`140°`),
+  Z is a stepper (`1/1600 mm/step`, `220 mm` on S4U, `165 mm` on Mars 5 Ultra). Vat resin heating exists only on
+  16K (`SG_HAS_HEATER=1`; 12K and Mars 5 Ultra have `SG_HAS_HEATER=0` with Z-axis Resin Mixing enabled).
 
 ## Update container and what is replaced
 `ChituUpgrade.bin` is a SigmaStar USB-upgrade container: a U-Boot script (<4 KB) plus chunks (payload + 8
@@ -38,7 +42,7 @@ the other files into one translation unit (static, no headers).
 
 | File | Responsibility |
 |---|---|
-| `sgaddr.h` | per-target addresses, struct offsets, hardware capabilities (`16K Rev A/B`, `12K Rev A/B`), signature tables |
+| `sgaddr.h` | per-target addresses, struct offsets, `SG_*` hardware capabilities (`16K Rev A/B`, `12K Rev A/B`, `Mars 5 Ultra Rev A/B`), signature tables |
 | `sgtap.c` | LD_PRELOAD hooks (`open`/`read`/`write`/`termios`/`fork`, 64-bit `>2GB` upload fix), `/dev/ttyS1` (16K) or `/dev/cs1237_device` (12K) gauge tap, fork/vfork safety, build switches |
 | `sglog.c` | per-print CSV logger, app-log follower (print phases, sessions, alerts) |
 | `sgweb.c` | `live.json` feed (every 0.5 s), command intake from `sgwebd`, tare / auto-tare / k |
@@ -95,8 +99,12 @@ Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 | File | Topic |
 |---|---|
 | `docs/ARCHITECTURE.md` | High-level system architecture, `libsgtap` modules, key structs, kill switches |
-| `docs/BUILDING.md` | Toolchain setup, 4-target unpacking/building, flashing, stock recovery |
-| `docs/port_12k.txt` | 4-target hardware & RE matrix (12K vs 16K, Rev A vs Rev B, CS1237, FPGA UV PWM) |
+| `docs/BUILDING.md` | Toolchain setup, 6-target unpacking/building, flashing, stock recovery |
+| `docs/printers/README.md` | **6-target hardware capability matrix (`SG_*`), Feature Impact Map & porting guide** |
+| `docs/printers/saturn_4_ultra_16k.md` | Saturn 4 Ultra 16K (`Rev A V1.5.9` & `Rev B V1.5.7B`) hardware & binary reference |
+| `docs/printers/saturn_4_ultra_12k.md` | Saturn 4 Ultra 12K (`Rev A V1.5.3` & `Rev B V1.5.4B`) hardware & binary reference |
+| `docs/printers/mars_5_ultra.md` | Mars 5 Ultra 9K (`Rev A V1.4.3` & `Rev B V1.5.1B`) hardware & binary reference |
+| `docs/port_12k.txt` | Historical 12K & Rev B RE notes (superseded by `docs/printers/`) |
 | `docs/board_compat.txt` | Hardware revision compatibility matrix and volunteer board-report checklist |
 | `docs/stock_checksums.txt` | Verified MD5/SHA-256/size table for all 4 stock firmware images |
 | `docs/dynamic_tilt.txt` | Unified Tilt Control, Dynamic Lift, Dynamic Tilt, Option A peel detector & `peel_log.csv` |

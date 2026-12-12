@@ -14,21 +14,17 @@
 #include <stddef.h>
 #include <string.h>
 
-#ifdef SGTAP_12K
-#define MXM_HALFROWS 10240u            /* 5120 rows x 2 halves (11520x5120 LCD) */
-#define MXM_HALFPX   5760u             /* 11520 / 2 */
-#define MXM_BLACKLEN 48u               /* 0x80 + 46 x 125 + 9 = 5760 px */
-#define MXM_MAXRUN   125u
-#define MXM_FULLRUNS 46u
-#define MXM_REMRUN   9u
-#else
-#define MXM_HALFROWS 12460u            /* 6230 rows x 2 halves (15120x6230 LCD) */
-#define MXM_HALFPX   7560u             /* 15120 / 2 */
-#define MXM_BLACKLEN 106u              /* 0x80 + 104 x 72 + 71 = 7560 px */
-#define MXM_MAXRUN   72u
-#define MXM_FULLRUNS 104u
-#define MXM_REMRUN   71u
+#ifndef SG_LCD_W
+#define SG_LCD_W      15120u
+#define SG_LCD_H      6230u
+#define SG_RLE_MAXRUN 72u
 #endif
+#define MXM_HALFROWS  (SG_LCD_H * 2u)
+#define MXM_HALFPX    (SG_LCD_W / 2u)
+#define MXM_MAXRUN    SG_RLE_MAXRUN
+#define MXM_FULLRUNS  ((MXM_HALFPX - 1u) / MXM_MAXRUN)
+#define MXM_REMRUN    ((MXM_HALFPX - 1u) % MXM_MAXRUN)
+#define MXM_BLACKLEN  (1u + MXM_FULLRUNS + (MXM_REMRUN ? 1u : 0u))
 
 /* half row h -> quadrant 0..3 (0 TL, 1 TR, 2 BL, 3 BR) */
 static inline unsigned mxm_quad(unsigned h)
@@ -72,7 +68,8 @@ static size_t mxm_black(uint8_t *o)
 {
     o[0] = 0x80;
     memset(o + 1, (int)MXM_MAXRUN, MXM_FULLRUNS);
-    o[1 + MXM_FULLRUNS] = MXM_REMRUN;
+    if (MXM_REMRUN)
+        o[1 + MXM_FULLRUNS] = MXM_REMRUN;
     return MXM_BLACKLEN;
 }
 

@@ -3,12 +3,12 @@
 ## Context & Token Optimization Rules (Mandatory)
 
 1. **Session handoff (`STATUS.md`):** Always read [`STATUS.md`](STATUS.md) at the start of every new session, and automatically update [`STATUS.md`](STATUS.md) on every commit or when finishing a task. **`STATUS.md` (max 80 lines) is the sole progress tracker between sessions** — trim old history to the last 3–5 milestones.
-2. **Do not scan binary/build directories & read `docs/` selectively:** Never list, search, or scan `work/`, `build/`, or `out/` unless explicitly instructed by the user. Use `docs/` as the shared architecture and reverse-engineering knowledge base — read specific relevant files on demand (e.g. `docs/ARCHITECTURE.md`, `docs/port_12k.txt`, or subsystem RE notes in `docs/*.txt`) and update `docs/` when adding new RE findings or architectural changes. Avoid reading `docs/manual_src.html` or `docs/user_manual.html` in full unless working on the user manual.
+2. **Do not scan binary/build directories & read `docs/` selectively:** Never list, search, or scan `work/`, `build/`, or `out/` unless explicitly instructed by the user. Use `docs/` as the shared architecture and reverse-engineering knowledge base — **before adding or modifying any hardware, C, or UI feature, always check [`docs/printers/README.md`](docs/printers/README.md) (6-target `SG_*` capability matrix & Feature Impact Map) and the per-printer specs in `docs/printers/*.md`**, read specific relevant subsystem files on demand (`docs/ARCHITECTURE.md`, `docs/*.txt`), and update `docs/` when adding new RE findings or architectural changes. Avoid reading `docs/manual_src.html` or `docs/user_manual.html` in full unless working on the user manual.
 3. **Never read `index.html` in full:** Never read the entire `mods/customer/mod/www/index.html` at once — always search for specific fragments (`grep`) and read only targeted line ranges.
 4. **No OpenSpec proposals/subtask folders:** Do **not** create any new OpenSpec proposals, change folders (`openspec/changes/`), spec directories, or subtask templates (`proposal.md`, `design.md`, `tasks.md`) for future features, fixes, or refactors.
    - The single high-level project plan lives in [`openspec/project-plan.md`](openspec/project-plan.md) (update it only when high-level architecture or roadmap invariants change).
    - Track all session-to-session progress, TODOs, and milestones exclusively in [`STATUS.md`](STATUS.md) (max 80 lines).
-5. **Release assets (no `win_patches`):** Do **not** create or upload `win_patches.zip` / `.sgpatch` files for releases unless explicitly requested by the user — build and upload only the WebGUI update bundles (`cfw_update_<target>.tar.gz` for all 4 targets, plus checksums if needed).
+5. **Release assets (no `win_patches`):** Do **not** create or upload `win_patches.zip` / `.sgpatch` files for releases unless explicitly requested by the user — build and upload only the WebGUI update bundles (`cfw_update_<target>.tar.gz` for all 6 targets, plus checksums if needed).
 
 ---
 
@@ -23,7 +23,7 @@ Read [`CLAUDE.md`](CLAUDE.md) first for detailed rules, live-deploy procedures, 
 3. **Always verify MD5 on the USB stick:** U-Boot's `crccheck` is a no-op; compare the MD5 of `ChituUpgrade.bin` on the FAT32 stick with `out/<name>/MD5SUMS` before flashing.
 4. **No `fw_setenv`** anywhere except `mods/customer/mod/stock_restore.sh` (`EMMCUpgradeEnable` only).
 5. **Never commit secrets or Elegoo files:** Never commit `mods/customer/mod/shadow`, `mods/release/shadow`, passwords in any file/log, or Elegoo binaries (`work/`, `build/`, `out/`, `backups/`, `Saturn4Ultra_OTA/`, `ChituUpgrade*.bin`, `ChituFPGA.bin`).
-6. **Never cross-flash between printers or board revisions:** Never flash an image built for one board/firmware revision onto another (`zhinengpai-3dbs009` 16K Rev A, `zhinengpai-3dbs009s` 16K Rev B, `zhinengpai-3ds006` 12K Rev A, or `zhinengpai-3ds006s` 12K Rev B).
+6. **Never cross-flash between printers or board revisions:** Never flash an image built for one printer or board/firmware revision onto another (`s4u16k_revA`, `s4u16k_revB`, `s4u12k_revA`, `s4u12k_revB`, `m5u_revA`, `m5u_revB`; note that S4U 12K and Mars 5 Ultra share `zhinengpai-3ds006` / `3ds006s` PCBs).
 7. **Live printer actions require explicit user approval:** Back up replaced files first to `/media/mmcblk0p2/sglog/live_backup_<YYYYMMDD>/`, upload to `<path>.new` via `TPW=<pw> TPUT=local=remote,... python3 tools/tsh.py <ip> '<cmd>'` (needs network access outside the sandbox), verify `md5sum`, atomically `mv` + `sync`. After replacing `libsgtap.so`, perform a full **power cycle** (soft reboot causes a false strain-gauge self-check error). Never store the telnet password in any file or commit.
 
 ---
@@ -34,13 +34,13 @@ Read [`CLAUDE.md`](CLAUDE.md) first for detailed rules, live-deploy procedures, 
 mods/src/sgtap/      Native ARM C components (linked against printer glibc 2.28)
 mods/customer/       Overlay merged into /customer UBI volume
 tools/               Firmware unpack/repack, UBIFS builder, cross-build scripts, RE & analysis tools
-docs/                ARCHITECTURE.md, BUILDING.md, RE notes (*.txt), user manual sources
+docs/                ARCHITECTURE.md, BUILDING.md, printers/*.md (per-printer specs), RE notes (*.txt)
 board-report/        Read-only board/firmware survey script for comparing hardware revisions
 ```
 
 ### 1. Native C Layer (`mods/src/sgtap/`)
 * **`libsgtap.so`** (`sgtap.c` single translation unit `#include`-ing all modules): loaded via `LD_PRELOAD` into `/customer/resources/chitu`. Must stay `fork`/`vfork`-safe; worker threads are started from the writer tick, never at library init.
-  * `sgaddr.h` — Per-target address, offset, and hardware capability table (`SGTAP_TARGET_S4U16K_REVA`, `SGTAP_TARGET_S4U16K_REVB`, `SGTAP_TARGET_S4U12K_REVA`, `SGTAP_TARGET_S4U12K_REVB`), auto-selected by `tools/targets.py` → `build_mod.sh` → `build_sgtap.sh` and verified by `tools/analysis/check_addrs.py`.
+  * `sgaddr.h` — Per-target address, offset, and `SG_*` hardware capability table across all 6 targets (`SGTAP_TARGET_S4U16K_REVA`, `SGTAP_TARGET_S4U16K_REVB`, `SGTAP_TARGET_S4U12K_REVA`, `SGTAP_TARGET_S4U12K_REVB`, `SGTAP_TARGET_M5U_REVA`, `SGTAP_TARGET_M5U_REVB`), auto-selected by `tools/targets.py` → `build_mod.sh` → `build_sgtap.sh` and verified by `tools/analysis/check_addrs.py` (1312/1312 words). **Portability rule:** feature modules (`sglayer.c`, `sgmxmask.h`, `sgdisp.c`, `sgpeel.c`, `sgdl.c`, `sgmach.c`, etc.) check only `SG_*` capability macros (`SG_HAS_HEATER`, `SG_GAUGE_CS1237`, `SG_UV_PWM_FPGA`, `SG_SPI_RAW_STREAM`, `SG_LCD_*`, `SG_PEEL_PEAKMIN`, `SG_FX_*`), never model `#ifdef`s.
   * `sgtap.c` — `LD_PRELOAD` hooks (`open`/`read`/`write`/`termios`/`fork`, 64-bit `>2GB` upload fix), serial tap on `/dev/ttyS1` (16K) or direct `/dev/cs1237_device` 24-bit ADC tap (12K, 40 Hz, spike-filtered at `|delta| > 200000`), build switches.
   * `sglog.c` — Per-print CSV datalogger & app log follower (sessions, phases, alerts).
   * `sgweb.c` — Publishes `/tmp/sgweb/live.json` (every 0.5 s), ingests commands from `sgwebd`, tare/auto-tare/calibration `k`.
@@ -68,10 +68,10 @@ board-report/        Read-only board/firmware survey script for comparing hardwa
 * `mod/VERSION` — Mod version string displayed in the dashboard header.
 
 ### 3. Build, Pack & RE Tooling (`tools/`)
-* `targets.py` — Multi-target registry (`s4u16k_revA`, `s4u16k_revB`, `s4u12k_revA`, `s4u12k_revB`) and strict 5-field auto-detector (`chitu` SHA-256, `manifest.json` MD5/size, `script.txt` `cbd_board_name` + `#upgrade_bin_version`). Emits shell config and `/customer/mod/TARGET`.
+* `targets.py` — Multi-target registry (`s4u16k_revA`, `s4u16k_revB`, `s4u12k_revA`, `s4u12k_revB`, `m5u_revA`, `m5u_revB`) and strict 5-field auto-detector (`chitu` SHA-256, `manifest.json` MD5/size, `script.txt` `cbd_board_name` + `#upgrade_bin_version`). Emits shell config and `/customer/mod/TARGET`.
 * `unpack.py` — Splits `ChituUpgrade.bin`, checks chunk CRCs, writes `manifest.json`, `script.txt`, `raw/*.bin`, and extracts UBIFS volumes under `fakeroot` (`--extract-fs`).
 * `build_sgtap.sh`, `build_sgcam.sh` — Cross-compile ARM binaries against `$WORK/fs/rootfs/lib` (glibc 2.28) and reject any symbol newer than `GLIBC_2.28` or unversioned undefined symbols.
-* `patch_cpu.py` — Binary-patches `chitu` busy loops (UI sleep, camera scan, UDP poll) and low-resin resume bug across all 4 supported stock `chitu` SHA-256 hashes.
+* `patch_cpu.py` — Binary-patches `chitu` busy loops (UI sleep, camera scan, UDP poll) and low-resin resume bug across all 6 supported stock `chitu` SHA-256 hashes.
 * `build_volume.py` — Builds `customer.ubifs` using exact superblock parameters from `raw/customer.bin` (fails if `fmt_version` or parameters mismatch).
 * `pack.py` — Repacks `ChituUpgrade.bin` with `--only customer --replace customer=...` while blocking boot-critical chunks.
 * `build_mod.sh` — End-to-end build + re-unpack verification (`compare_fs.sh`) + `MD5SUMS` generation.
@@ -81,28 +81,32 @@ board-report/        Read-only board/firmware survey script for comparing hardwa
 
 ## Multi-Printer / Multi-Revision Roadmap & Building (`work/`)
 
-This fork extends upstream (originally **Saturn 4 Ultra 16K Rev A V1.5.9** only) to support **up to 4 hardware/firmware targets** (Rev A and Rev B for both 12K and 16K) with **automatic target detection** in the build system based on unpacked stock firmware identity (`resources/chitu` SHA-256, `manifest.json` MD5/size, and `script.txt` `cbd_board_name` / `#upgrade_bin_version`).
+This fork extends upstream (originally **Saturn 4 Ultra 16K Rev A V1.5.9** only) to support **6 hardware/firmware targets across 3 printer models** (Rev A and Rev B for Saturn 4 Ultra 16K, Saturn 4 Ultra 12K, and Mars 5 Ultra) with **automatic target detection** in the build system (`tools/targets.py`). Full per-printer specs and the Feature Impact Map live in **[`docs/printers/README.md`](docs/printers/README.md)**:
 
-| Target | Printer & Revision | Stock FW | `cbd_board_name` | `work/` dir | Stock `.bin` MD5 | `chitu` SHA-256 | Hardware notes |
-|---|---|---|---|---|---|---|---|
-| 16K Rev A | Saturn 4 Ultra 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `work/s4u16k_v159` | `2fa5c763a49e565b963ec0cf87704762` (80,371,736 B) | `e91bd45a4688c3435235214064d36be2c24e02dd6fd56c2532f0ed772333f318` | Vat heater, SoC UV PWM0 (`hw_id=0`), 16K LCD (`15120×6230`), `customer` ~30.1 MB (`0x1cb3000`) |
-| 16K Rev B | Saturn 4 Ultra 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `work/s4u16k_v157B` | `769c9b1068e9c6d71318a1c49b72208d` (80,371,736 B) | `759ff9fcc18863d1f7569eacdd034859d0f291390176c89bbc48e17dcf8ea16b` | Vat heater, FPGA UV PWM0 (`hw_id=4`), 16K LCD (`15120×6230`), `customer` ~30.1 MB (`0x1cb3000`) |
-| 12K Rev A | Saturn 4 Ultra 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `work/s4u12k_v153` | `4d4c681251e0639aa9abee708ccb9b5c` (86,212,632 B) | `3739edbc588d0cabe34ba29b901ce2fc56b34dec10e51c211d961639363a9c02` | No vat heater, SoC UV PWM0 (`hw_id=0`), 12K LCD (`11520×5120`), `customer` ~35.9 MB (`0x2245000`) |
-| 12K Rev B | Saturn 4 Ultra 12K Rev B *(owner's printer)* | `V1.5.4B` | `zhinengpai-3ds006s` | `work/s4u12k_v154B` | `aefc7970734a940e05863824bade1987` (86,212,632 B) | `c4e74ff8cb0ceb3ccdacdde03a910f0b6c349e6c67903ef93185919a237c1629` | No vat heater, FPGA UV PWM0 (`hw_id=4`), 12K LCD (`11520×5120`), `customer` ~35.9 MB (`0x2245000`) |
+| `TARGET_ID` | Printer & Revision | Stock FW | `cbd_board_name` | `work/` dir | Stock `.bin` MD5 | Spec Doc |
+|---|---|---|---|---|---|---|
+| `s4u16k_revA` | Saturn 4 Ultra 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `work/s4u16k_v159` | `2fa5c763a49e565b963ec0cf87704762` (80,371,736 B) | [`saturn_4_ultra_16k.md`](docs/printers/saturn_4_ultra_16k.md) |
+| `s4u16k_revB` | Saturn 4 Ultra 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `work/s4u16k_v157B` | `769c9b1068e9c6d71318a1c49b72208d` (80,371,736 B) | [`saturn_4_ultra_16k.md`](docs/printers/saturn_4_ultra_16k.md) |
+| `s4u12k_revA` | Saturn 4 Ultra 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `work/s4u12k_v153` | `4d4c681251e0639aa9abee708ccb9b5c` (86,212,632 B) | [`saturn_4_ultra_12k.md`](docs/printers/saturn_4_ultra_12k.md) |
+| `s4u12k_revB` | Saturn 4 Ultra 12K Rev B *(owner's printer)* | `V1.5.4B` | `zhinengpai-3ds006s` | `work/s4u12k_v154B` | `aefc7970734a940e05863824bade1987` (86,212,632 B) | [`saturn_4_ultra_12k.md`](docs/printers/saturn_4_ultra_12k.md) |
+| `m5u_revA` | Mars 5 Ultra Rev A | `V1.4.3` | `zhinengpai-3ds006` | `work/m5u_v143` | `cd77c955050bfbf5a5c3f29394e15695` (86,208,536 B) | [`mars_5_ultra.md`](docs/printers/mars_5_ultra.md) |
+| `m5u_revB` | Mars 5 Ultra Rev B | `V1.5.1B` | `zhinengpai-3ds006s` | `work/m5u_v151B` | `ef430ddac8e5a9c03e068ae242c6985b` (86,208,536 B) | [`mars_5_ultra.md`](docs/printers/mars_5_ultra.md) |
 
 All stock firmware trees live in `work/` (git-ignored). Always unpack `.bin` images on **native Linux/WSL ext4** (not `/mnt/c` NTFS, which breaks `rootfs` device nodes and `fakeroot` inode tracking):
 
 ```bash
-python3 tools/unpack.py work/s4u12k_v1.5.3.bin  work/s4u12k_v153  --extract-fs
-python3 tools/unpack.py work/s4u12k_v1.5.4B.bin work/s4u12k_v154B --extract-fs
 python3 tools/unpack.py work/s4u16k_v1.5.9.bin  work/s4u16k_v159  --extract-fs
 python3 tools/unpack.py work/s4u16k_v1.5.7B.bin work/s4u16k_v157B --extract-fs
+python3 tools/unpack.py work/s4u12k_v1.5.3.bin  work/s4u12k_v153  --extract-fs
+python3 tools/unpack.py work/s4u12k_v1.5.4B.bin work/s4u12k_v154B --extract-fs
+python3 tools/unpack.py work/m5u_v1.4.3.bin     work/m5u_v143     --extract-fs
+python3 tools/unpack.py work/m5u_v1.5.1B.bin    work/m5u_v151B    --extract-fs
 ```
 
 Create the git-ignored root/dashboard password file once (never commit it):
 
 ```bash
-tools/mkshadow.sh work/s4u12k_v154B   # or work/s4u12k_v153 / work/s4u16k_v159 / work/s4u16k_v157B (writes mods/customer/mod/shadow)
+tools/mkshadow.sh work/s4u12k_v154B   # any unpacked work/<target> dir (writes mods/customer/mod/shadow)
 ```
 
 `tools/build_mod.sh` uses system `python3`, auto-detects the target from `$WORK` via `tools/targets.py`, writes `/customer/mod/TARGET`, and exports `WORK` (default `work`) to `tools/build_sgtap.sh` and `tools/build_sgcam.sh`.
@@ -112,20 +116,14 @@ tools/mkshadow.sh work/s4u12k_v154B   # or work/s4u12k_v153 / work/s4u16k_v159 /
 ```bash
 WORK=work/s4u16k_v159  VARIANT=normal tools/build_mod.sh <n>_<name>_16k_revA_normal
 WORK=work/s4u16k_v157B VARIANT=normal tools/build_mod.sh <n>_<name>_16k_revB_normal
-WORK=work/s4u12k_v154B VARIANT=normal tools/build_mod.sh <n>_<name>_12k_revB_normal
 WORK=work/s4u12k_v153  VARIANT=normal tools/build_mod.sh <n>_<name>_12k_revA_normal
+WORK=work/s4u12k_v154B VARIANT=normal tools/build_mod.sh <n>_<name>_12k_revB_normal
+WORK=work/m5u_v143     VARIANT=normal tools/build_mod.sh <n>_<name>_m5u_revA_normal
+WORK=work/m5u_v151B    VARIANT=normal tools/build_mod.sh <n>_<name>_m5u_revB_normal
 ```
 
-* **16K Rev A (`s4u16k_revA`, `V1.5.9`) & 16K Rev B (`s4u16k_revB`, `V1.5.7B`):** auto-enable `CPU_PATCH=1`, `MULTIEXPO=1` (`AA=1`), `HAS_HEATER=1`; Rev A drives UV on SoC PWM0 (`hw_id=0`), Rev B drives UV on FPGA PWM0 (`hw_id=4`, read via `SG_DSP_PWM_GET`).
-* **12K Rev A (`s4u12k_revA`, `V1.5.3`) & 12K Rev B (`s4u12k_revB`, `V1.5.4B`):**
-  * Auto-sets `TARGET_CFLAG` (`-DSGTAP_TARGET_S4U12K_REVA` / `-DSGTAP_TARGET_S4U12K_REVB`), `CPU_PATCH=1`, `MULTIEXPO=1` (`AA=1`), `HAS_HEATER=0`, and target-specific `STOCK_VERSION`/`STOCK_MD5`/`STOCK_SIZE` in `/customer/mod/TARGET` (read by `stock_restore.sh` and `sgwebd.tcl`).
-  * Verify all 906 signature words across all 4 binaries with `python3 tools/analysis/check_addrs.py`.
-  * **12K hardware notes (see [`docs/port_12k.txt`](docs/port_12k.txt)):**
-    * **No built-in vat heater** on 12K (`SG_HAS_HEATER=0`; `sgheat` heater control and Wait & Heat stay off while Z-axis Resin Mixing remains enabled; dashboard still needs UI cleanup to hide unused heating cards).
-    * **Strain gauge:** 12K uses `/dev/cs1237_device` (`cs1237.ko`, 40 Hz, PGA 128, spike-filtered at `|delta| > 200000`) instead of `/dev/ttyS1`.
-    * **UV PWM routing differs between Rev A and Rev B:** Rev A drives UV on SoC PWM0 (`hw_id=0`), Rev B drives UV on FPGA PWM 0 (`hw_id=4`, read via `SG_DSP_PWM_GET`) — never cross-flash.
-    * **Full feature parity:** Tilt (`sgtilt.c`/`sgdl.c`/`sgpeel.c`), 12K display/SPI (`11520×5120`, `sglayer.c`, `sgmx.c`, `sgdisp.c`), `sgfan.c`, and `patch_cpu.py` are all ported to both 12K Rev A and 12K Rev B.
-    * **Volume space:** Stock 12K `customer` volume (`0x2245000`, ~35.9 MB) is ~5.8 MB larger than 16K (`0x1cb3000`, ~30.1 MB), leaving ~2.4–3.9 MB free within the `0x2600000` (38 MiB, 305 LEBs) UBI limit.
+* Verify all 1,312 signature words across all 6 binaries with `python3 tools/analysis/check_addrs.py`.
+* See [`docs/printers/README.md`](docs/printers/README.md) for the complete `SG_*` capability table (LCD RLE parameters, UART vs CS1237 gauge, Rev A SoC vs Rev B FPGA UV PWM, vat heater availability, Flex Plate defaults, and Z travel).
 
 ### Common Build Flags
 * `VARIANT=normal` (daily build; includes Multi Exposure unless `MULTIEXPO=0`) or `VARIANT=aa` (adds experimental LCD/UV/fan controls).

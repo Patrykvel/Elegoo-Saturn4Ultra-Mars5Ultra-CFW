@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pace three verified busy loops in stock chitu (customer volume only) and fix the resin-low resume.
 
-Supports Saturn 4 Ultra 16K Rev A (V1.5.9), 16K Rev B (V1.5.7B), 12K Rev A (V1.5.3), and 12K Rev B (V1.5.4B),
+Supports Saturn 4 Ultra 16K Rev A (V1.5.9), 16K Rev B (V1.5.7B), 12K Rev A (V1.5.3), 12K Rev B (V1.5.4B),
+Mars 5 Ultra Rev A (V1.4.3), and Mars 5 Ultra Rev B (V1.5.1B),
 auto-selected strictly by stock chitu SHA-256. Refuses any unknown or already-patched binary.
 
 Usage: python3 tools/patch_cpu.py [--ui-ms N] STOCK_CHITU OUTPUT_CHITU
@@ -82,6 +83,38 @@ PROFILES = {
         "cam_back": 0xcbe48,
         "udp_poll": 0xe0aa0,
         "resume_at": 0x72f24,
+        "resume_old": 0xE284108C,       # add r1, r4, #0x8c (r4 = P here)
+        "resume_ldr": 0xE5942344,       # ldr r2, [r4, #0x344] -> P+0x344 wait code
+        "resume_eq":  0x01A01009,       # moveq r1, r9 (LEVEL state P+0x5c)
+        "resume_ne":  0x1284108C,       # addne r1, r4, #0x8c (stock PRINT target)
+    },
+    # Mars 5 Ultra Rev A (V1.4.3, zhinengpai-3ds006)
+    "355c0e9c1c655ac0309c13ce49775f05790ef1708eb1741f557d0e0cf8d5253f": {
+        "name": "m5u_revA V1.4.3",
+        "gap_file": 0x2a6628,
+        "usleep_plt": 0x18598,
+        "ui_loop": 0x18894,
+        "ui_back": 0x1889c,
+        "cam_loop": 0xcbd48,
+        "cam_back": 0xcbd60,
+        "udp_poll": 0xe09b8,
+        "resume_at": 0x72e3c,
+        "resume_old": 0xE284108C,       # add r1, r4, #0x8c (r4 = P here)
+        "resume_ldr": 0xE5942344,       # ldr r2, [r4, #0x344] -> P+0x344 wait code
+        "resume_eq":  0x01A01009,       # moveq r1, r9 (LEVEL state P+0x5c)
+        "resume_ne":  0x1284108C,       # addne r1, r4, #0x8c (stock PRINT target)
+    },
+    # Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s)
+    "1c306a4cd027cfd0ea9d52f1aab5d1936bced3a3daa004af821da1bd1b966000": {
+        "name": "m5u_revB V1.5.1B",
+        "gap_file": 0x2a66b0,
+        "usleep_plt": 0x18598,
+        "ui_loop": 0x18898,
+        "ui_back": 0x188a0,
+        "cam_loop": 0xcbdb0,
+        "cam_back": 0xcbdc8,
+        "udp_poll": 0xe0a20,
+        "resume_at": 0x72ea4,
         "resume_old": 0xE284108C,       # add r1, r4, #0x8c (r4 = P here)
         "resume_ldr": 0xE5942344,       # ldr r2, [r4, #0x344] -> P+0x344 wait code
         "resume_eq":  0x01A01009,       # moveq r1, r9 (LEVEL state P+0x5c)

@@ -10,7 +10,7 @@ sizes:
 80371736 Saturn4Ultra_OTA/ChituUpgrade.bin
 
 ---
-Supported 4-target stock firmware identity matrix (verified by tools/targets.py):
+Supported 6-target stock firmware identity matrix (verified by tools/targets.py; see docs/printers/README.md):
 
 1. s4u16k_revA — Saturn 4 Ultra 16K Rev A (V1.5.9, zhinengpai-3dbs009)
    ChituUpgrade.bin md5:    2fa5c763a49e565b963ec0cf87704762
@@ -31,3 +31,15 @@ Supported 4-target stock firmware identity matrix (verified by tools/targets.py)
    ChituUpgrade.bin md5:    aefc7970734a940e05863824bade1987
    ChituUpgrade.bin size:   86212632
    resources/chitu sha256:  c4e74ff8cb0ceb3ccdacdde03a910f0b6c349e6c67903ef93185919a237c1629
+
+5. m5u_revA — Mars 5 Ultra Rev A (V1.4.3, zhinengpai-3ds006)
+   ChituUpgrade.bin md5:    cd77c955050bfbf5a5c3f29394e15695
+   ChituUpgrade.bin size:   86208536
+   resources/chitu sha256:  355c0e9c1c655ac0309c13ce49775f05790ef1708eb1741f557d0e0cf8d5253f
+   ChituFPGA.bin md5:       ae780ebcb5f54ba43efa61b99dc1fc39 (567304 B)
+
+6. m5u_revB — Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s)
+   ChituUpgrade.bin md5:    ef430ddac8e5a9c03e068ae242c6985b
+   ChituUpgrade.bin size:   86208536
+   resources/chitu sha256:  1c306a4cd027cfd0ea9d52f1aab5d1936bced3a3daa004af821da1bd1b966000
+   ChituFPGA.bin md5:       5d6966f332c5e1799edaa0b443fe490e (567304 B)

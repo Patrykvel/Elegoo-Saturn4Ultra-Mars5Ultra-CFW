@@ -20,6 +20,8 @@ DEFAULT_CASES = [
     ("s4u16k_revB", "work/s4u16k_v157B/fs/customer/resources/chitu"),
     ("s4u12k_revA", "work/s4u12k_v153/fs/customer/resources/chitu"),
     ("s4u12k_revB", "work/s4u12k_v154B/fs/customer/resources/chitu"),
+    ("m5u_revA",    "work/m5u_v143/fs/customer/resources/chitu"),
+    ("m5u_revB",    "work/m5u_v151B/fs/customer/resources/chitu"),
 ]
 
 
@@ -27,17 +29,21 @@ def u32(buf, va):
     return struct.unpack_from("<I", buf, va - BASE)[0]
 
 
+BRANCH_PATTERNS = {
+    "m5u_revB":    r"#if defined\(SGTAP_TARGET_M5U_REVB\)(.*?)(?=#elif|#else)",
+    "m5u_revA":    r"#elif defined\(SGTAP_TARGET_M5U_REVA\)(.*?)(?=#elif|#else)",
+    "s4u12k_revB": r"#elif defined\(SGTAP_TARGET_S4U12K_REVB\)(.*?)(?=#elif|#else)",
+    "s4u12k_revA": r"#elif defined\(SGTAP_TARGET_S4U12K_REVA\)(.*?)(?=#elif|#else)",
+    "s4u16k_revB": r"#elif defined\(SGTAP_TARGET_S4U16K_REVB\)(.*?)(?=#elif|#else)",
+    "s4u16k_revA": r"#else\s*/\*[^\n]*S4U16K_REVA.*?\*/(.*?)#endif\s*#endif",
+}
+
+
 def extract_branch(txt, target_id):
-    if target_id == "s4u12k_revB":
-        m = re.search(r"#if defined\(SGTAP_TARGET_S4U12K_REVB\)(.*?)#elif defined\(SGTAP_TARGET_S4U12K_REVA\)", txt, re.S)
-    elif target_id == "s4u12k_revA":
-        m = re.search(r"#elif defined\(SGTAP_TARGET_S4U12K_REVA\)(.*?)#elif defined\(SGTAP_TARGET_S4U16K_REVB\)", txt, re.S)
-    elif target_id == "s4u16k_revB":
-        m = re.search(r"#elif defined\(SGTAP_TARGET_S4U16K_REVB\)(.*?)#else", txt, re.S)
-    elif target_id == "s4u16k_revA":
-        m = re.search(r"#else(.*?)#endif\s*#endif", txt, re.S)
-    else:
+    pat = BRANCH_PATTERNS.get(target_id)
+    if not pat:
         sys.exit(f"unknown target {target_id}")
+    m = re.search(pat, txt, re.S)
     if not m:
         sys.exit(f"failed to parse branch for {target_id} in {HDR}")
     return m.group(1)

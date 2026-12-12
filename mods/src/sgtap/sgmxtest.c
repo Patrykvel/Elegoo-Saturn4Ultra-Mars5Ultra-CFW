@@ -22,7 +22,9 @@ static void plan_tests(void)
     CHECK(n == 0, "plan 5: n %d", n);
     n = mxm_plan(tq1, 8, dt, lit);                        /* only the 20 s quadrant: one stage, 20 s */
     CHECK(n == 1 && dt[0] == 20 && lit[0] == 8, "plan 6: n %d", n);
-    CHECK(mxm_quad(0) == 0 && mxm_quad(1) == 1 && mxm_quad(6229) == 1 && mxm_quad(6230) == 2 && mxm_quad(12459) == 3 && mxm_quad(6231) == 3, "quad map");
+    CHECK(mxm_quad(0) == 0 && mxm_quad(1) == 1 && mxm_quad(MXM_HALFROWS / 2u - 1u) == 1 &&
+          mxm_quad(MXM_HALFROWS / 2u) == 2 && mxm_quad(MXM_HALFROWS - 1u) == 3 &&
+          mxm_quad(MXM_HALFROWS / 2u + 1u) == 3, "quad map");
     printf("plan tests: %s\n", fails ? "FAILED" : "ok");
 }
 

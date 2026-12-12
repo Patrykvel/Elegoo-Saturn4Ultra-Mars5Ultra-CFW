@@ -19,11 +19,10 @@
 #define DL_REBOUND     0.35    /* fraction of |peak| that force must rebound before separation triggers */
 #define DL_NOPEEL_DEG  20.0
 #define DL_MIN_DS      10.0    /* deg/s: lowest start speed */
-#ifdef SGTAP_12K
-#define DL_NRISE       4               /* 12K CS1237 40 Hz: 4 rising readings = ~100 ms */
-#else
-#define DL_NRISE       2               /* 16K UART 5 Hz: 2 rising readings = ~400 ms */
+#ifndef SG_GAUGE_CS1237
+#define SG_GAUGE_CS1237 0
 #endif
+#define DL_NRISE       (SG_GAUGE_CS1237 ? 4 : 2) /* 40 Hz CS1237: 4 readings (~100 ms); 5 Hz UART: 2 readings (~400 ms) */
 
 struct dl_cfg {
     int on, limit, lower, slower, faster;     /* switch, g, g, %, % */

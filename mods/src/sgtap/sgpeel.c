@@ -40,13 +40,14 @@
 
 #define SP_MAX_DEG    140.0
 #define SP_CRANK_140  1.766044443118978 /* 1 - cos(140 deg) */
-#ifdef SGTAP_12K
-#define SP_DL_PEAKMIN 350.0             /* 12K: plate buoyancy loss alone is ~300-325 g; <350 g = no peel */
-#define SP_DL_NRISE   4                 /* 12K CS1237 40 Hz: 4 samples = ~100 ms */
-#else
-#define SP_DL_PEAKMIN 100.0             /* 16K: g, smaller = no peel */
-#define SP_DL_NRISE   2                 /* 16K UART 5 Hz: 2 samples = ~400 ms */
+#ifndef SG_GAUGE_CS1237
+#define SG_GAUGE_CS1237 0
 #endif
+#ifndef SG_PEEL_PEAKMIN
+#define SG_PEEL_PEAKMIN 100.0
+#endif
+#define SP_DL_PEAKMIN SG_PEEL_PEAKMIN   /* per-target buoyancy-clearing peel threshold (g) */
+#define SP_DL_NRISE   (SG_GAUGE_CS1237 ? 4 : 2) /* 40 Hz CS1237: 4 samples (~100 ms); 5 Hz UART: 2 samples (~400 ms) */
 #define SP_DL_NOPEEL  20.0              /* deg with < 100 g = no peel */
 
 struct sp_cfg {

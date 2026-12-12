@@ -1,3 +1,7 @@
+[NOTE: Historical 2026-10 compatibility survey written before multi-target support. For current
+ supported models and board revisions (6 targets across Saturn 4 Ultra 16K/12K and Mars 5 Ultra),
+ see docs/printers/README.md.]
+
 BOARD COMPATIBILITY: what to compare before the mod is published (2026-10-27)
 ================================================================================
 Why: the user's board (SigmaStar SSD202D, 128 MB, Samsung eMMC, Lattice FPGA module V2.1.5, two stepper drivers) is not the only

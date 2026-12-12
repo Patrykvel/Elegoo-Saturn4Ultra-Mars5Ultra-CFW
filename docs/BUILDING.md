@@ -8,15 +8,17 @@ Linux or WSL2. `tools/setup_env.sh --check` reports what is missing, `tools/setu
 For the manual screenshots and dashboard tests you also need headless Chrome.
 
 ## 2. The stock firmware (not in this repository)
-Download the official Elegoo stock firmware matching your exact printer and board revision (all checksums:
-`docs/stock_checksums.txt`, full registry: `tools/targets.py`):
+Download the official Elegoo stock firmware matching your exact printer and board revision (per-printer details:
+[`docs/printers/README.md`](printers/README.md), checksums: `docs/stock_checksums.txt`, registry: `tools/targets.py`):
 
-| Target | Stock FW | `cbd_board_name` | Stock `.bin` MD5 | Unpacked `work/` dir |
-|---|---|---|---|---|
-| 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `2fa5c763a49e565b963ec0cf87704762` | `work/s4u16k_v159` |
-| 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `769c9b1068e9c6d71318a1c49b72208d` | `work/s4u16k_v157B` |
-| 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `4d4c681251e0639aa9abee708ccb9b5c` | `work/s4u12k_v153` |
-| 12K Rev B | `V1.5.4B` | `zhinengpai-3ds006s` | `aefc7970734a940e05863824bade1987` | `work/s4u12k_v154B` |
+| Target | Printer & Revision | Stock FW | `cbd_board_name` | Stock `.bin` MD5 | Unpacked `work/` dir |
+|---|---|---|---|---|---|
+| `s4u16k_revA` | Saturn 4 Ultra 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `2fa5c763a49e565b963ec0cf87704762` | `work/s4u16k_v159` |
+| `s4u16k_revB` | Saturn 4 Ultra 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `769c9b1068e9c6d71318a1c49b72208d` | `work/s4u16k_v157B` |
+| `s4u12k_revA` | Saturn 4 Ultra 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `4d4c681251e0639aa9abee708ccb9b5c` | `work/s4u12k_v153` |
+| `s4u12k_revB` | Saturn 4 Ultra 12K Rev B | `V1.5.4B` | `zhinengpai-3ds006s` | `aefc7970734a940e05863824bade1987` | `work/s4u12k_v154B` |
+| `m5u_revA` | Mars 5 Ultra Rev A | `V1.4.3` | `zhinengpai-3ds006` | `cd77c955050bfbf5a5c3f29394e15695` | `work/m5u_v143` |
+| `m5u_revB` | Mars 5 Ultra Rev B | `V1.5.1B` | `zhinengpai-3ds006s` | `ef430ddac8e5a9c03e068ae242c6985b` | `work/m5u_v151B` |
 
 **Never cross-flash between printers or revisions**, and always unpack on native Linux/WSL ext4 (not `/mnt/c`
 NTFS, which breaks `rootfs` device nodes and `fakeroot` inode tracking):
@@ -26,12 +28,14 @@ python3 tools/unpack.py work/s4u16k_v1.5.9.bin  work/s4u16k_v159  --extract-fs
 python3 tools/unpack.py work/s4u16k_v1.5.7B.bin work/s4u16k_v157B --extract-fs
 python3 tools/unpack.py work/s4u12k_v1.5.3.bin  work/s4u12k_v153  --extract-fs
 python3 tools/unpack.py work/s4u12k_v1.5.4B.bin work/s4u12k_v154B --extract-fs
+python3 tools/unpack.py work/m5u_v1.4.3.bin     work/m5u_v143     --extract-fs
+python3 tools/unpack.py work/m5u_v1.5.1B.bin    work/m5u_v151B    --extract-fs
 ```
 This creates `<work>/manifest.json`, `<work>/raw/*.bin` and `<work>/fs/<volume>/` (the stock `customer` volume
 and `rootfs`, whose `lib/` is the glibc 2.28 the library is linked against).
 Sanity checks (optional):
 * `python3 tools/pack.py <work> out/check.bin` must reproduce the stock md5.
-* `python3 tools/analysis/check_addrs.py` verifies all 906 signature words across all 4 unpacked `chitu` binaries.
+* `python3 tools/analysis/check_addrs.py` verifies all 1,312 signature words across all 6 unpacked `chitu` binaries.
 
 ## 3. Password
 ```bash
@@ -52,12 +56,14 @@ WORK=work/s4u16k_v159  VARIANT=normal tools/build_mod.sh <number>_<name>_16k_rev
 WORK=work/s4u16k_v157B VARIANT=normal tools/build_mod.sh <number>_<name>_16k_revB_normal
 WORK=work/s4u12k_v153  VARIANT=normal tools/build_mod.sh <number>_<name>_12k_revA_normal
 WORK=work/s4u12k_v154B VARIANT=normal tools/build_mod.sh <number>_<name>_12k_revB_normal
+WORK=work/m5u_v143     VARIANT=normal tools/build_mod.sh <number>_<name>_m5u_revA_normal
+WORK=work/m5u_v151B    VARIANT=normal tools/build_mod.sh <number>_<name>_m5u_revB_normal
 ```
 * `tools/targets.py` strictly verifies 5 identity fields (`chitu` SHA-256, stock MD5/size, `cbd_board_name`,
   `#upgrade_bin_version`) and emits `/customer/mod/TARGET` plus the target compile flags (`-DSGTAP_TARGET_*`).
 * `VARIANT=normal` (everyday line, includes Multi Exposure) or `aa` (same code plus the experimental display tools).
 * Steps: copy the stock customer volume + the overlay `mods/customer/`, add the library and `sgcam`, apply
-  `tools/patch_cpu.py` (all 4 targets), `mkfs.ubifs` with the stock parameters, pack with `--only customer`,
+  `tools/patch_cpu.py` (all 6 targets), `mkfs.ubifs` with the stock parameters, pack with `--only customer`,
   unpack the result again and diff it against what was built.
 * Output: `out/<name>/ChituUpgrade.bin` and `out/<name>/MD5SUMS`.
 * Optional switches: `RELEASE=1` (uses `mods/release/shadow`, a password file you create, instead of the dev password),

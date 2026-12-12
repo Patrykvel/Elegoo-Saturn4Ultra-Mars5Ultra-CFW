@@ -106,7 +106,7 @@ static void sgmx_capture(const void *buf, size_t n)
     if (!mx_cap || n == 0 || (pid_t)syscall(SYS_gettid) == mx_tid)
         return;
     pthread_mutex_lock(&mx_lock);
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     if (mx_cap && n >= SPI_BURST_MIN) {
         const uint8_t *pay = b;
         size_t plen = n;
@@ -130,7 +130,7 @@ static void sgmx_capture(const void *buf, size_t n)
             }
         }
         mx_last_us = now_us();
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     } else if (mx_inburst && n == 2 && b[0] == 0xfe && (b[1] == 0x08 || b[1] == 0x00 || b[1] == 0xfd)) {
         /* 12K: only finalize on display show/reset frames (ignore interleaved 3..7 B channel-1 motor/PWM polls) */
         mx_finish_burst();
@@ -297,7 +297,7 @@ static void mx_sleep_until(uint64_t dead_us, uintptr_t P)
 static int mx_swap(const uint8_t *s, size_t n)
 {
     int err = 0;
-#ifdef SGTAP_12K
+#if SG_SPI_RAW_STREAM
     static uint8_t pk[4096];
     dsp_lock(1);
     err |= dsp_reset_frames();

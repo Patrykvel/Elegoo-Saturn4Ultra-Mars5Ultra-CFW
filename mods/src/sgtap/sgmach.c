@@ -28,7 +28,7 @@ static const struct {
     {"i_change_time",                    0x104, 4, 100, 10000},  /* I6 R  ms per step */
     {"sg_leveing_ths",                   SG_MS_LEVEL, 4, 0, 100000},   /* I205 E  levelling force */
     {"sg_foregin_triger_ths",            SG_MS_FOREIGN, 4, 0, 100000}, /* I206 C  foreign matter limit */
-#ifdef SGTAP_12K
+#if !SG_HAS_HEATER
     {"z_i_hold",                         0x21c, 1, 0, 31},       /* I6 F  Z motor hold current */
     {"z_i_run",                          0x21d, 1, 0, 31},       /* I6 S  Z motor run current */
     {"before_n_layer_x_time_slow_mode",  0x240, 4, 0, 60000},    /* I212 A */
@@ -134,7 +134,7 @@ static int sgmach_json(char *buf, size_t len)
  * printer's 32 / 8 are taken as factory. The volume compensation R is SUBTRACTED from the app's volume estimate (func 0x78e80:
  * volume = w * pos * h / 1000, ok when volume - R >= file volume), so +3.0 mm = +3 * 143 * 244 / 1000 = +104.7 ml. */
 #define FX_N 10
-#ifdef SGTAP_12K
+#if !SG_HAS_HEATER
 #define FX_VAT_W_OFF 0x1dcu
 #define FX_VAT_H_OFF 0x1e0u
 #else
@@ -147,28 +147,28 @@ static const struct {
     int dbl;                         /* 1 = double, else float */
     double std, flex, tol;
 } fx_keys[FX_N] = {
-#ifdef SGTAP_12K
-    {"zero",     0x40,  0, 0.0,   3.0,   0.02},
-    {"lev_a",    0x1e8, 0, 3.0,   6.0,   0.02},
-    {"lev_b",    0x1ec, 0, -3.0,  0.0,   0.02},
-    {"det_a",    0x1c8, 0, 45.0,  48.0,  0.02},
-    {"det_b",    0x1cc, 0, 2.0,   5.0,   0.02},
-    {"line_max", 0x198, 0, 25.5,  28.5,  0.02},
-    {"line_min", 0x19c, 0, 4.0,   7.0,   0.02},
-    {"heat_e",   0,     1, 0.0,   0.0,   0.02},   /* no built-in vat heater on 12K */
-    {"heat_z",   0,     1, 0.0,   0.0,   0.02},
-    {"reserved", 0x1e4, 0, 100.0, 204.7, 0.1},
+#if !SG_HAS_HEATER
+    {"zero",     0x40,  0, 0.0,            3.0,                   0.02},
+    {"lev_a",    0x1e8, 0, SG_FX_LEV_A,    SG_FX_LEV_A + 3.0,     0.02},
+    {"lev_b",    0x1ec, 0, SG_FX_LEV_B,    SG_FX_LEV_B + 3.0,     0.02},
+    {"det_a",    0x1c8, 0, SG_FX_DET_A,    SG_FX_DET_A + 3.0,     0.02},
+    {"det_b",    0x1cc, 0, SG_FX_DET_B,    SG_FX_DET_B + 3.0,     0.02},
+    {"line_max", 0x198, 0, SG_FX_LINE_MAX, SG_FX_LINE_MAX + 3.0,  0.02},
+    {"line_min", 0x19c, 0, SG_FX_LINE_MIN, SG_FX_LINE_MIN + 3.0,  0.02},
+    {"heat_e",   0,     1, 0.0,            0.0,                   0.02},   /* no built-in vat heater */
+    {"heat_z",   0,     1, 0.0,            0.0,                   0.02},
+    {"reserved", 0x1e4, 0, SG_FX_RES_STD,  SG_FX_RES_FLEX,        0.1},
 #else
-    {"zero",     0x40,  0, 0.0,   3.0,   0.02},
-    {"lev_a",    0x214, 0, 3.0,   6.0,   0.02},
-    {"lev_b",    0x218, 0, -3.0,  0.0,   0.02},
-    {"det_a",    0x1f4, 0, 45.0,  48.0,  0.02},
-    {"det_b",    0x1f8, 0, 3.0,   6.0,   0.02},
-    {"line_max", 0x1c4, 0, 32.0,  35.0,  0.02},
-    {"line_min", 0x1c8, 0, 8.0,   11.0,  0.02},
-    {"heat_e",   0x2a0, 1, 18.0,  21.0,  0.02},
-    {"heat_z",   0x2a8, 1, 5.0,   8.0,   0.02},
-    {"reserved", 0x210, 0, 100.0, 204.7, 0.1},
+    {"zero",     0x40,  0, 0.0,            3.0,                   0.02},
+    {"lev_a",    0x214, 0, SG_FX_LEV_A,    SG_FX_LEV_A + 3.0,     0.02},
+    {"lev_b",    0x218, 0, SG_FX_LEV_B,    SG_FX_LEV_B + 3.0,     0.02},
+    {"det_a",    0x1f4, 0, SG_FX_DET_A,    SG_FX_DET_A + 3.0,     0.02},
+    {"det_b",    0x1f8, 0, SG_FX_DET_B,    SG_FX_DET_B + 3.0,     0.02},
+    {"line_max", 0x1c4, 0, SG_FX_LINE_MAX, SG_FX_LINE_MAX + 3.0,  0.02},
+    {"line_min", 0x1c8, 0, SG_FX_LINE_MIN, SG_FX_LINE_MIN + 3.0,  0.02},
+    {"heat_e",   0x2a0, 1, 18.0,           21.0,                  0.02},
+    {"heat_z",   0x2a8, 1, 5.0,            8.0,                   0.02},
+    {"reserved", 0x210, 0, SG_FX_RES_STD,  SG_FX_RES_FLEX,        0.1},
 #endif
 };
 

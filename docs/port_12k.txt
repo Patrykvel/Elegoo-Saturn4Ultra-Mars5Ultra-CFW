@@ -1,3 +1,7 @@
+[NOTE: Historical RE note from the 12K & Rev B port. For the current 6-target hardware matrix,
+ SG_* capability abstraction, and per-model specifications (Saturn 4 Ultra 16K, Saturn 4 Ultra 12K,
+ and Mars 5 Ultra), see docs/printers/README.md and docs/printers/*.md.]
+
 PORT NOTES: Saturn 4 Ultra 4-Target Matrix (16K Rev A/B & 12K Rev A/B)
 ======================================================================
 Verified via static RE (arm-linux-gnueabihf-objdump) against all 4 stock binaries:

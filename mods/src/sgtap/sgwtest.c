@@ -39,7 +39,7 @@
 #define WT_NRES       200              /* settle times kept for the page */
 #define WT_ROW_US     500000ull
 #define H_Z_INITSPD   (H_MACH + 0x4cu)     /* float, I5 E  Z initial speed, mm/s */
-#ifdef SGTAP_12K
+#if !SG_HAS_HEATER
 #define H_DET_A       (H_MACH + 0x1c8u)    /* float, I204 A  resin detection start position, mm */
 #define H_DET_B       (H_MACH + 0x1ccu)    /* float, I204 B  end position */
 #define H_DET_SPD     (H_MACH + 0x1d4u)    /* float, I204 D  speed, mm/s */

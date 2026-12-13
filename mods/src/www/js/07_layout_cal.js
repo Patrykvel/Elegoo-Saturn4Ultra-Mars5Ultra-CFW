@@ -80,7 +80,6 @@ const CARD_PRIMARY_TAB = {
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = "overview";
-try { const savedTab = sessionStorage.getItem("sgTab"); if (savedTab && TAB_CARDS[savedTab]) curTab = savedTab; } catch (e) {}
 
 function tabAutoOpen(tab) {
   if (!L) return;
@@ -131,10 +130,11 @@ $("navtabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-tab]");
   if (b) tabSet(b.dataset.tab);
 });
-// Auto-switch tab when any hidden card is opened via a button
+// Auto-switch tab when a hidden card is explicitly opened (ignore boot auto-unhide of dwcard / tiltcard)
 const tabOpenObs = new MutationObserver(ms => {
   for (const m of ms) {
     const el = m.target;
+    if (el.id === "dwcard" || el.id === "tiltcard") continue;
     if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
   }
 });

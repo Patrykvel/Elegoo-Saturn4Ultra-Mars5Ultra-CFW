@@ -72,7 +72,7 @@ function drawChart() {
   const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
   const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
   const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
-  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0).map(r => [r[1], grams(r[2]), r]) : [];
+  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0 && r[1] <= tEnd + 1).map(r => [r[1], grams(r[2]), r]).sort((a, b) => a[0] - b[0]) : [];
   const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
   const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
@@ -159,10 +159,15 @@ function drawChart() {
     return;
   }
 
-  // the force line: emerald green, 2px
+  // the force line: emerald green, 2px (clipped to plot box; break polyline on >3 s gaps)
+  c.save(); c.beginPath(); c.rect(L_, T, pw, ph); c.clip();
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-  pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  pts.forEach((p, i) => {
+    const x = X(p[0]), y = Y(p[1]);
+    if (!i || p[0] - pts[i - 1][0] > 3) c.moveTo(x, y); else c.lineTo(x, y);
+  });
   c.stroke();
+  c.restore();
 
   // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
   {

@@ -626,8 +626,8 @@ static void write_live(void)
     struct { unsigned seq; uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } r[LIVE_N];
     unsigned seq, frames, bad;
     int n = 0, len, have, fd;
-    uint64_t now = now_us();
-    double wall = wall_now(), ref = 0;
+    uint64_t now;
+    double wall, ref = 0;
     const char *src = NULL;
 
     pthread_mutex_lock(&glock);
@@ -644,6 +644,8 @@ static void write_live(void)
         r[n].layer = hist[k % HIST].layer;
         n++;
     }
+    now = now_us();
+    wall = wall_now();
     snprintf(file, sizeof file, "%s", print_file);
     pthread_mutex_unlock(&glock);
 
@@ -657,10 +659,12 @@ static void write_live(void)
     len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"have\":%d,\"frames\":%u,"
                    "\"crc_bad\":%u,\"k\":%.3f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
                    wall, seq, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
-    for (int i = n - 1; i >= 0; i--)              /* oldest first: [seq, wall_s, raw, phase_code, layer] */
+    for (int i = n - 1; i >= 0; i--) {            /* oldest first: [seq, wall_s, raw, phase_code, layer] */
+        double dt = now >= r[i].ts ? (double)(now - r[i].ts) / 1e6 : 0.0;
         len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d,%u,%d]%s", r[i].seq,
-                        wall - (now - r[i].ts) / 1e6, (int)r[i].raw, (unsigned)r[i].phase,
+                        wall - dt, (int)r[i].raw, (unsigned)r[i].phase,
                         (int)r[i].layer, i ? "," : "");
+    }
     len += snprintf(buf + len, sizeof buf - (size_t)len, "],\"ref\":");
     if (cur_ref(&ref, &src))
         len += snprintf(buf + len, sizeof buf - (size_t)len,

@@ -131,7 +131,9 @@ function fcRestore() {
     const d = JSON.parse(localStorage.getItem(FC_KEY) || "null");
     if (!d || !Array.isArray(d.r) || !d.r.length || !Array.isArray(d.t)) return;
     if (Date.now() / 1000 - d.at > 900) return;                    // saved over 15 min ago (browser clock): nothing worth showing
-    readings = d.r; temps = d.t; lastSeq = readings[readings.length - 1][0];
+    const tMax = d.r.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
+    readings = d.r.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
+    temps = d.t; lastSeq = readings.length ? readings[readings.length - 1][0] : 0;
   } catch (e) {}
 }
 function fcSave(force) {

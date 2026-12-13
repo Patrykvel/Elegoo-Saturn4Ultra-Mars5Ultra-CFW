@@ -88,10 +88,13 @@ async function pollLive() {
     const refRaw = j.ref ? j.ref.raw : null, kVal = j.k || 100;
     let trendDirty = false;
     for (const x of j.r) if (x[0] > lastSeq) {
+      lastSeq = x[0];
+      // Guard against corrupt/underflowed timestamps (e.g. uint64_t race in older libsgtap.so)
+      const ts = (typeof x[1] === "number" && isFinite(x[1]) && Math.abs(j.now - x[1]) <= 60) ? x[1] : j.now;
+      if (readings.length && ts < readings[readings.length - 1][1] - 2) continue;
       const ph = x.length >= 4 ? (PCODE[x[3]] || "") : (jb.active ? jb.phase : "");
       const ly = x.length >= 5 ? (x[4] >= 0 ? x[4] : "") : (jb.active && jb.layer >= 0 ? jb.layer : "");
-      readings.push([x[0], x[1], x[2], ph, ly, jb.active ? jb.csv : null]);
-      lastSeq = x[0];
+      readings.push([x[0], ts, x[2], ph, ly, jb.active ? jb.csv : null]);
       if (jb.active && ly !== "" && refRaw != null) {
         const g = (x[2] - refRaw) / kVal;
         let e = layerTrend.get(+ly);

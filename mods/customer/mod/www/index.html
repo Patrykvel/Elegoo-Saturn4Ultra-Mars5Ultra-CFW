@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saturn Force Monitor</title>
-<link rel="icon" type="image/jpeg" href="/customer/mod/www/favicon.jpg">
-<link rel="apple-touch-icon" href="/customer/mod/www/favicon.jpg">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%234ade80' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%234ade80'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%234ade80' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%234ade80'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem("sgtheme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
@@ -2034,7 +2034,9 @@ function fcRestore() {
     const d = JSON.parse(localStorage.getItem(FC_KEY) || "null");
     if (!d || !Array.isArray(d.r) || !d.r.length || !Array.isArray(d.t)) return;
     if (Date.now() / 1000 - d.at > 900) return;                    // saved over 15 min ago (browser clock): nothing worth showing
-    readings = d.r; temps = d.t; lastSeq = readings[readings.length - 1][0];
+    const tMax = d.r.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
+    readings = d.r.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
+    temps = d.t; lastSeq = readings.length ? readings[readings.length - 1][0] : 0;
   } catch (e) {}
 }
 function fcSave(force) {
@@ -2337,7 +2339,7 @@ function drawChart() {
   const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
   const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
   const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
-  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0).map(r => [r[1], grams(r[2]), r]) : [];
+  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0 && r[1] <= tEnd + 1).map(r => [r[1], grams(r[2]), r]).sort((a, b) => a[0] - b[0]) : [];
   const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
   const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
@@ -2424,10 +2426,15 @@ function drawChart() {
     return;
   }
 
-  // the force line: emerald green, 2px
+  // the force line: emerald green, 2px (clipped to plot box; break polyline on >3 s gaps)
+  c.save(); c.beginPath(); c.rect(L_, T, pw, ph); c.clip();
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-  pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  pts.forEach((p, i) => {
+    const x = X(p[0]), y = Y(p[1]);
+    if (!i || p[0] - pts[i - 1][0] > 3) c.moveTo(x, y); else c.lineTo(x, y);
+  });
   c.stroke();
+  c.restore();
 
   // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
   {
@@ -2727,10 +2734,13 @@ async function pollLive() {
     const refRaw = j.ref ? j.ref.raw : null, kVal = j.k || 100;
     let trendDirty = false;
     for (const x of j.r) if (x[0] > lastSeq) {
+      lastSeq = x[0];
+      // Guard against corrupt/underflowed timestamps (e.g. uint64_t race in older libsgtap.so)
+      const ts = (typeof x[1] === "number" && isFinite(x[1]) && Math.abs(j.now - x[1]) <= 60) ? x[1] : j.now;
+      if (readings.length && ts < readings[readings.length - 1][1] - 2) continue;
       const ph = x.length >= 4 ? (PCODE[x[3]] || "") : (jb.active ? jb.phase : "");
       const ly = x.length >= 5 ? (x[4] >= 0 ? x[4] : "") : (jb.active && jb.layer >= 0 ? jb.layer : "");
-      readings.push([x[0], x[1], x[2], ph, ly, jb.active ? jb.csv : null]);
-      lastSeq = x[0];
+      readings.push([x[0], ts, x[2], ph, ly, jb.active ? jb.csv : null]);
       if (jb.active && ly !== "" && refRaw != null) {
         const g = (x[2] - refRaw) / kVal;
         let e = layerTrend.get(+ly);
@@ -5093,7 +5103,6 @@ const CARD_PRIMARY_TAB = {
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = "overview";
-try { const savedTab = sessionStorage.getItem("sgTab"); if (savedTab && TAB_CARDS[savedTab]) curTab = savedTab; } catch (e) {}
 
 function tabAutoOpen(tab) {
   if (!L) return;
@@ -5144,10 +5153,11 @@ $("navtabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-tab]");
   if (b) tabSet(b.dataset.tab);
 });
-// Auto-switch tab when any hidden card is opened via a button
+// Auto-switch tab when a hidden card is explicitly opened (ignore boot auto-unhide of dwcard / tiltcard)
 const tabOpenObs = new MutationObserver(ms => {
   for (const m of ms) {
     const el = m.target;
+    if (el.id === "dwcard" || el.id === "tiltcard") continue;
     if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
   }
 });

@@ -263,8 +263,13 @@
   .wgrid .sb { width: 34px; height: 36px; font-size: 18px; }
   .wgrid .sv { margin: 0; min-width: 0; font-size: 20px; }
   .sv.g, .sv.g input { color: var(--gtxt); }
-  .sv.g input { width: 38px; }
-  #dwg { width: 42px; }                  /* x.xx: any value from 0.20 can be typed (the + / - buttons step 0.1) */
+  .sv.g input { width: 3.5ch; }
+  #dwg, #dweg { width: 4.5ch; }          /* x.xx: any value from 0.05 to 20.00 can be typed */
+  #fanspeed, #hmin { width: 3.5ch; }
+  #dl-lim, #mxfrom { width: 5.5ch; }     /* up to 5 digits (e.g. 20000 g / 99999) */
+  @supports (field-sizing: content) {
+    .sv input { field-sizing: content; width: auto !important; min-width: 2ch; max-width: 100%; }
+  }
   .sv.g input:focus { border-bottom-color: var(--gfill); }
   .sv small { font-size: 15px; font-weight: 500; color: var(--ink2); white-space: nowrap; flex: none; }
   .sv input { min-width: 0; }
@@ -1412,10 +1417,16 @@
       </div>
     </div>
 
-    <div id="tspdpanel" style="border-top: 1px solid var(--line); padding-top: 10px">
+    <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
+      <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
+      <button type="button" role="tab" data-ttab="dl" aria-selected="false"><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
+      <button type="button" role="tab" data-ttab="sp" aria-selected="false"><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
+    </div>
+
+    <div class="ttab-pane" id="tspdpanel">
       <div class="cal-head">
         <div>
-          <div class="label"><span class="ttdot" id="tdot-spd" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Tilt Speed</div>
+          <div class="label">Tilt Speed</div>
           <div class="status" id="tcstate">Off</div>
           <div class="sub">Release and return, one or two stages</div>
         </div>
@@ -1453,9 +1464,9 @@
       </div>
     </div>
 
-    <div id="dlcard" style="border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px">
+    <div class="ttab-pane" id="dlcard" hidden>
       <div class="cal-head">
-        <div style="min-width: 0"><div class="label"><span class="ttdot" id="tdot-dl" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
+        <div style="min-width: 0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
         <span class="dlpill" id="dlpill">OFF</span>
         <span class="hbtns" hidden><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
       </div>
@@ -1483,10 +1494,10 @@
       </div>
     </div>
 
-    <div id="spcard" style="border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px">
+    <div class="ttab-pane" id="spcard" hidden>
       <div class="cal-head">
         <div>
-          <div class="label"><span class="ttdot" id="tdot-sp" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Dynamic Tilt</div>
+          <div class="label">Dynamic Tilt</div>
           <div class="status" id="spstate">Off (observe only)</div>
           <div class="phase" id="spsub">Stock 140° tilt stroke</div>
         </div>
@@ -4412,13 +4423,24 @@ for (const b of document.querySelectorAll("#fantestrow button[data-fantest]")) {
   });
 }
 
+const TTAB = {cur: "spd"};
 function tiltTab(tab, scroll) {
-  const map = {spd: ["tspdpanel", "tiltcard"], dl: ["dlcard", "dlcard"], sp: ["spcard", "spcard"]};
-  const [elId, cxKey] = map[tab] || map.spd;
-  if (CXD[cxKey]) { CXD[cxKey].groups.forEach(g => { g.open = true; }); cxApply(CXD[cxKey]); }
+  TTAB.cur = tab;
+  $("tspdpanel").hidden = tab !== "spd";
+  $("dlcard").hidden = tab !== "dl";
+  $("spcard").hidden = tab !== "sp";
+  for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
+    const on = b.dataset.ttab === tab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
   if (tab === "spd") tFit();
-  if (scroll && $(elId)) $(elId).scrollIntoView({behavior: "smooth", block: "nearest"});
+  if (tab === "dl") { DLS.open = true; if (!DLS.dirty) DLS.d = null; DLS.html = ""; dlRender(); }
+  if (tab === "sp") { SPU.open = true; spRender(); }
+  if (scroll) $("tiltcard").scrollIntoView({behavior: "smooth", block: "nearest"});
 }
+for (const b of document.querySelectorAll("#ttabs button[data-ttab]"))
+  b.addEventListener("click", () => tiltTab(b.dataset.ttab));
 function tiltTabsSync() {
   const T = L && L.tilt, D = L && L.dl, P = L && L.peel;
   $("tdot-spd").classList.toggle("live", !!(T && T.cust));

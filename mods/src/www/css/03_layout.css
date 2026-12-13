@@ -79,11 +79,23 @@
   /* buttons, like the printer's */
   /* every button the size of Upload, in right-aligned rows */
   .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .btn { border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500;
-    font-size: 14px; cursor: pointer; color: var(--ink); background: var(--grey); }
-  .btn.primary { background: var(--green); color: #0b1a05; }
-  .btn:disabled { opacity: .5; cursor: default; }
+  .btn { border: 1px solid var(--btnbd, var(--line)); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500;
+    font-size: 13px; cursor: pointer; color: var(--ink); background: var(--btnbg); transition: background .15s, border-color .15s; }
+  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: #3d567d; }
+  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: #2f7a4d; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: #1c442b; border-color: var(--gfill); }
+  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: #99353c; }
+  .btn.danger:hover:not(:disabled) { background: #4d2025; border-color: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: default; }
   .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
+  .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
+  /* Stepper buttons: cool blue minus, warm coral plus (Athena2 / Concepts3D style) */
+  .step .sb:first-of-type { background: #18263d; border: 1px solid #2e4a73; color: #93c5fd; }
+  .step .sb:first-of-type:hover:not(:disabled) { background: #213554; }
+  .step .sb:last-of-type { background: #381e22; border: 1px solid #7a353e; color: #fca5a5; }
+  .step .sb:last-of-type:hover:not(:disabled) { background: #4a262b; }
+  .hbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2);
     font-size: 13px; color: var(--ink2); display: none; }
   .toast.err { color: var(--bad); }

@@ -48,11 +48,19 @@
 
     // Add persistent Hide/Show button to all cards except #setcard (handled above)
     if (id !== "setcard") {
-      let host = head.querySelector(".hbtns, .fbtns");
+      let host = head.querySelector(":scope > .hbtns, :scope > .fbtns") || head.querySelector(".hbtns, .fbtns");
       if (!host) {
         host = document.createElement("span");
         host.className = "hbtns";
+        // Gather any right-side header controls (pills, ?, ×) into .hbtns so they stay grouped on the far right
+        const extras = Array.from(head.children).slice(1);
         head.appendChild(host);
+        for (const el of extras) host.appendChild(el);
+      } else if (host.parentNode === head) {
+        // Move any stray direct-child × or ? buttons next to .hbtns into .hbtns
+        for (const el of Array.from(head.children).slice(1)) {
+          if (el !== host && el.matches("button.x, button.qbtn, .dlpill")) host.appendChild(el);
+        }
       }
       const b = document.createElement("button");
       b.type = "button";
@@ -71,7 +79,13 @@
         saveObj(K_FOLD, folded);
         setFold(next);
       });
-      host.insertBefore(b, host.firstChild);
+      // Always place: [status pills] [Hide] [?] [×] (× strictly last on the far right!)
+      const xInHost = host.querySelector("button.x");
+      const qInHost = host.querySelector("button.qbtn");
+      if (qInHost) host.insertBefore(b, qInHost);
+      else if (xInHost) host.insertBefore(b, xInHost);
+      else host.appendChild(b);
+      if (xInHost) host.appendChild(xInHost);
     }
 
     // Track explicit '×' close buttons so auto-open tabs respect user dismissal

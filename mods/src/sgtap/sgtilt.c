@@ -1848,6 +1848,8 @@ static void qt_tick(void)
     if (!t_ok || !tr_ok)
         return;
     if (!qt_init_done) {
+        if (!csvdir_ready())
+            return;
         snprintf(path, sizeof path, "%s/%s", sg_csvdir, QT_FILE);
         qt_on = access(path, F_OK) == 0;
         qt_init_done = 1;
@@ -1892,8 +1894,9 @@ static void sgtilt_quiet_cmd(const char *c, char *res, size_t len)
         mkdir(sg_csvdir, 0755);
         int fd = real_open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fd >= 0) {
-            real_write(fd, "1\n", 2);
-            close(fd);
+            if (real_write(fd, "1\n", 2) < 0) { /* best-effort persist */ }
+            fsync(fd);
+            real_close(fd);
         }
     } else {
         unlink(path);

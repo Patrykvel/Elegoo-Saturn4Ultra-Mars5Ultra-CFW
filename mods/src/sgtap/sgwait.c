@@ -1047,29 +1047,29 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         (s_active && s_layer >= 0 && (wc.layer < s_layer - 1 || wc.layer > s_layer + 1)))
         off = 1, wc.max_ms = 0;                    /* hands off this wait */
     wc.slicer_ms = (double)wc.orig + wc.extra;
-    {
-        double rp_w = !off ? sgexpo_rp_wait_ms(P, layer, wc.bottom) : 0;
+    if (!off && wov.on && wset.dw && (!wc.bottom || wset.db)) {
+        double mw_s;
+        float v;
+        pthread_mutex_lock(&wlock);
+        mw_s = wait_max_for(wc.layer);
+        pthread_mutex_unlock(&wlock);
+        double ceil_ms = (valid_maxw(mw_s) ? mw_s : WOV_CEIL_DEF) * 1000.0;
+        v = (float)(ceil_ms > wc.extra ? ceil_ms - wc.extra : 0.0);
+        if (!SG_READONLY) HF(P + W_WAIT) = v; /* Dynamic Wait takes full control over slicer & resin-profile wait */
+        wc.written = v;                /* finish_wait puts the slicer value back */
+        wc.max_ms = ceil_ms;
+        wc.ovd = 1;
+    } else if (!off) {
+        double rp_w = sgexpo_rp_wait_ms(P, layer, wc.bottom);
         if (rp_w > 0) {
             float v = (float)(rp_w - wc.extra);
             if (v < 0)
                 v = 0;
-            if (!SG_READONLY) HF(P + W_WAIT) = v; /* resin profile wait before print replaces the slicer wait */
+            if (!SG_READONLY) HF(P + W_WAIT) = v; /* resin profile fixed wait when Dynamic Wait is off */
             wc.written = v;
             wc.max_ms = rp_w;
             wc.slicer_ms = rp_w;
             wc.rp = 1;
-        } else if (!off && wov.on && wset.dw && (!wc.bottom || wset.db)) {
-            double mw_s;
-            float v;
-            pthread_mutex_lock(&wlock);
-            mw_s = wait_max_for(wc.layer);
-            pthread_mutex_unlock(&wlock);
-            double ceil_ms = (valid_maxw(mw_s) ? mw_s : WOV_CEIL_DEF) * 1000.0;
-            v = (float)(ceil_ms > wc.extra ? ceil_ms - wc.extra : 0.0);
-            if (!SG_READONLY) HF(P + W_WAIT) = v; /* explicit Max wait ceiling replaces the slicer wait */
-            wc.written = v;                /* finish_wait puts the slicer value back */
-            wc.max_ms = ceil_ms;
-            wc.ovd = 1;
         }
     }
     wc.handsoff = off;

@@ -67,8 +67,8 @@ static char sg_csvdir[128] = "/media/mmcblk0p2/sglog";
 static pthread_mutex_t glock = PTHREAD_MUTEX_INITIALIZER;
 static int gauge_fd = -1;
 static volatile int cs1237_fd = -1;
-static int cs1237_have_prev;
-static int32_t cs1237_prev;
+static int cs1237_have_prev, cs1237_rej, cs1237_crun;
+static int32_t cs1237_m0, cs1237_m1, cs1237_cand;
 static unsigned char gbuf[64];
 static int glen;
 static int g_have;
@@ -229,12 +229,42 @@ static void sglog_push_raw_locked(int32_t v)
     hpos++;
 }
 
-/* 12K direct CS1237 ADC driver (/dev/cs1237_device, cs1237.ko): 4-byte LE signed 24-bit sample, 40 Hz */
+/* Direct CS1237 ADC driver (/dev/cs1237_device, cs1237.ko): 4-byte LE signed 24-bit sample, 40 Hz.
+ * Kernel GPIO bit-banging produces occasional bit-shift glitches (raw << k, raw >> 1, rail reads) and
+ * 100..200 ms (4..8 sample) sinc3 settling bursts if SCLK is preempted >100 us (CS1237 power-down/wakeup).
+ * Stage 1 holds the trusted anchor across up to 10 consecutive burst samples (250 ms) when >220k counts away
+ * from m0, m1, and linear velocity continuation — zero added latency on real squeeze/peel ramps — and re-anchors
+ * on genuine sustained step changes. Stage 2 recursive 3-point median (25 ms = 1-sample latency at 40 Hz)
+ * strips any remaining sub-threshold single-sample glitches. */
+#define CS1237_STEP_MAX  220000
+#define CS1237_VEL_MAX   350000
+#define CS1237_HOLD_MAX  10
+#define CS1237_REJ_MAX   16
+
+static int32_t cs1237_median3(int32_t a, int32_t b, int32_t c)
+{
+    if (a > b) {
+        int32_t t = a;
+        a = b;
+        b = t;
+    }
+    if (b > c)
+        b = c;
+    return a > b ? a : b;
+}
+
+static void cs1237_reset_locked(void)
+{
+    cs1237_have_prev = 0;
+    cs1237_rej = 0;
+    cs1237_crun = 0;
+}
+
 static void sglog_on_cs1237_open(int fd)
 {
     pthread_mutex_lock(&glock);
     cs1237_fd = fd;
-    cs1237_have_prev = 0;
+    cs1237_reset_locked();
     pthread_mutex_unlock(&glock);
 }
 
@@ -243,7 +273,7 @@ static void sglog_on_cs1237_close(int fd)
     if (fd == cs1237_fd) {
         pthread_mutex_lock(&glock);
         cs1237_fd = -1;
-        cs1237_have_prev = 0;
+        cs1237_reset_locked();
         pthread_mutex_unlock(&glock);
     }
 }
@@ -251,23 +281,75 @@ static void sglog_on_cs1237_close(int fd)
 static void sglog_on_cs1237_read(const void *buf)
 {
     uint32_t raw;
-    int32_t v;
+    int32_t v, d0, d1, vel, dp, out;
     memcpy(&raw, buf, 4);
     v = (raw & 0x800000u) ? (int32_t)(raw | 0xff000000u) : (int32_t)(raw & 0x00ffffffu);
     pthread_mutex_lock(&glock);
-    if (cs1237_have_prev) {
-        int32_t d = v - cs1237_prev;
-        cs1237_prev = v;
-        if (d > 200000 || d < -200000) {   /* same single-sample spike filter as chitu (0x30d40) */
+    if (v == 0x7fffff || v == -0x800000) {
+        g_crc_bad++;
+        pthread_mutex_unlock(&glock);
+        return;
+    }
+    if (cs1237_have_prev == 0) {
+        cs1237_cand = v;
+        cs1237_have_prev = 1;
+        pthread_mutex_unlock(&glock);
+        return;
+    }
+    if (cs1237_have_prev == 1) {
+        int32_t ds = v - cs1237_cand;
+        if (ds > CS1237_STEP_MAX || ds < -CS1237_STEP_MAX) {
+            cs1237_cand = v;
             g_crc_bad++;
             pthread_mutex_unlock(&glock);
             return;
         }
-    } else {
-        cs1237_prev = v;
-        cs1237_have_prev = 1;
+        cs1237_m1 = cs1237_cand;
+        cs1237_m0 = v;
+        cs1237_rej = 0;
+        cs1237_crun = 0;
+        cs1237_have_prev = 2;
+        sglog_push_raw_locked(cs1237_m1);
+        sglog_push_raw_locked(cs1237_m0);
+        pthread_mutex_unlock(&glock);
+        return;
     }
-    sglog_push_raw_locked(v);
+    d0 = v - cs1237_m0;
+    d1 = v - cs1237_m1;
+    vel = cs1237_m0 - cs1237_m1;
+    if (vel > CS1237_VEL_MAX)
+        vel = CS1237_VEL_MAX;
+    else if (vel < -CS1237_VEL_MAX)
+        vel = -CS1237_VEL_MAX;
+    dp = v - (cs1237_m0 + vel);
+    if ((d0 > CS1237_STEP_MAX || d0 < -CS1237_STEP_MAX) &&
+        (d1 > CS1237_STEP_MAX || d1 < -CS1237_STEP_MAX) &&
+        (dp > CS1237_STEP_MAX || dp < -CS1237_STEP_MAX)) {
+        int32_t dc = v - cs1237_cand;
+        if (cs1237_crun > 0 && dc >= -CS1237_STEP_MAX && dc <= CS1237_STEP_MAX)
+            cs1237_crun++;
+        else
+            cs1237_crun = 1;
+        cs1237_cand = v;
+        cs1237_rej++;
+        if (cs1237_crun <= CS1237_HOLD_MAX && cs1237_rej <= CS1237_REJ_MAX) {
+            g_crc_bad++;
+            pthread_mutex_unlock(&glock);
+            return;
+        }
+        cs1237_m0 = cs1237_m1 = v;
+        cs1237_rej = 0;
+        cs1237_crun = 0;
+        sglog_push_raw_locked(v);
+        pthread_mutex_unlock(&glock);
+        return;
+    }
+    cs1237_rej = 0;
+    cs1237_crun = 0;
+    out = cs1237_median3(cs1237_m1, cs1237_m0, v);
+    cs1237_m1 = out;
+    cs1237_m0 = v;
+    sglog_push_raw_locked(out);
     pthread_mutex_unlock(&glock);
 }
 
@@ -862,7 +944,7 @@ static void sglog_atfork_child(void)
     memcpy(&lf_lock, &fresh, sizeof lf_lock);
     gauge_fd = -1;
     cs1237_fd = -1;
-    cs1237_have_prev = 0;
+    cs1237_reset_locked();
     glen = 0;
     s_active = s_pending = 0;
     if (csv_fd >= 0)

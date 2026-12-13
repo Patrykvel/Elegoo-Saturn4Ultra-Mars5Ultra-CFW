@@ -23,7 +23,8 @@ and Feature Impact Map. All `chitu` binaries are ARM EABI5 hard-float, stripped,
   8080 `sgwebd` (all writes of the mod), 8091 `sgcam` (fragmented MP4 relay), 554 RTSP camera.
 * Strain gauge: 16K uses an external MCU board over UART (`/dev/ttyS1`, ~5 Hz); 12K and Mars 5 Ultra have no
   UART gauge board and read the CS1237 24-bit ADC directly via `/dev/cs1237_device` (`cs1237.ko`, 40 Hz, PGA 128,
-  spike-filtered at `|delta| > 200000`). The display board (LCD + UV) is driven over SPI (`15120x6230` on 16K,
+  filtered in `sglog.c` with a 2-stage ramp-aware hold-off + 1-sample `25 ms` recursive `median3` filter against
+  multi-sample GPIO bit-shift glitches). The display board (LCD + UV) is driven over SPI (`15120x6230` on 16K,
   `11520x5120` on 12K, `8520x4320` on Mars 5 Ultra), UV PWM is SoC `pwm0` (`hw_id=0`) on Rev A and FPGA PWM0
   (`hw_id=4`, read via `SG_DSP_PWM_GET`) on Rev B. The tilt (X) motor is a TMC5130/fq6630 driver on SPI (`140°`),
   Z is a stepper (`1/1600 mm/step`, `220 mm` on S4U, `165 mm` on Mars 5 Ultra). Vat resin heating exists only on

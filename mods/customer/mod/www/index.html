@@ -3209,7 +3209,7 @@ const PF = {list: [], links: {}, sel: STD};
 const pfOn = () => { const W = wait(); return !!(W && W.pf); };
 function snapParse(text) {                               // the order of sgwait.c load_snap; null = not a valid snapshot
   const v = text.trim().split(/\s+/).map(Number), n = v.length;
-  if (![12, 25, 33, 38, 42, 47, 48, 63, 68].includes(n) || v.some(x => !isFinite(x))) return null;
+  if (![12, 25, 33, 38, 42, 47, 48, 63, 68, 69].includes(n) || v.some(x => !isFinite(x))) return null;
   const x = {dw: v[0], wh: v[1], grad: v[2], win: v[3], min: v[4], db: v[5], wt: v[6], auto: v[7], hp: v[8], tpre: v[9], tprint: v[10], t: v[11]};
   if (n >= 25) x.tilt = v.slice(12, 25);
   if (n >= 33) { x.slow = v.slice(25, 31); x.ui = [v[31], v[32]]; }
@@ -3219,6 +3219,7 @@ function snapParse(text) {                               // the order of sgwait.
   if (n >= 48) x.tcs = v[47];
   if (n >= 63) { x.fan = v.slice(48, 55); x.peel = v.slice(55, 63); }
   if (n === 68) x.w2 = v.slice(63, 68);
+  if (n === 69) { if (v[68] !== 1) return null; x.maxw = v[63]; x.we = v.slice(64, 68); }
   return x;
 }
 const profAll = () => { const W = wait(); return (W && W.snap ? [{name: STD, snap: W.snap}] : []).concat(PF.list); };

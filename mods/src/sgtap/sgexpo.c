@@ -160,7 +160,7 @@ static void rp_track(uintptr_t P, int layer)          /* thickness of this layer
         rp.cur_layer = layer;
         rp.cur_zt = zt;
     }
-    if (zok && rp.prev_layer == layer - 1 && rp.prev_zt > -20.0 && rp.prev_zt < 500.0)
+    if (zok && rp.prev_layer >= 0 && rp.prev_layer == layer - 1 && rp.prev_zt > -20.0 && rp.prev_zt < 500.0)
         th = zt - rp.prev_zt;
     else if (zok && layer == 0 && zm_zero_mm(&zero))
         th = zt - zero;

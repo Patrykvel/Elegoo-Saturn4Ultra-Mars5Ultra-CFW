@@ -9,15 +9,13 @@
 
 ## Dashboard Screenshots
 
-![Overview — Idle & Live Force Telemetry](docs/screenshots/ui_1_overview_idle.jpg)
+![Overview — Live Printing, 40 Hz Force Stages & Dynamic Wait](docs/screenshots/ui_1_overview_printing.png)
 
-![Overview — Live Printing, 40 Hz Force Stages & Dynamic Wait](docs/screenshots/ui_2_overview_printing.jpg)
+![Print Tuning — Tilt Control & Dynamic Wait After Retract](docs/screenshots/ui_2_print_tuning.png)
 
-![Print Tuning — Tilt Control & Dynamic Wait After Retract](docs/screenshots/ui_3_print_tuning.jpg)
+![Files & Exposure — Print Files, Manual Exposure, Multi Exposure & Resin Profiles](docs/screenshots/ui_3_files_exposure.png)
 
-![Files & Exposure — Print Files, Manual Exposure, Multi Exposure & Resin Profiles](docs/screenshots/ui_4_files_exposure.jpg)
-
-![System — Settings Profiles, Machine Settings, WebGUI CFW Updater & Developer Tools](docs/screenshots/ui_5_system.jpg)
+![System — Settings Profiles, Machine Settings, WebGUI CFW Updater & Developer Tools](docs/screenshots/ui_4_system.png)
 
 ---
 

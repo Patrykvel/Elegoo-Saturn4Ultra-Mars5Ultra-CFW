@@ -80,6 +80,10 @@ async function pollLive() {
     }
     liveSame = L && j.now === L.now ? liveSame + 1 : 0;
     if (j.seq < lastSeq) { readings = []; temps = []; lastSeq = 0; }   // the app restarted
+    // If the printer's wall clock stepped backward (e.g. router/NTP sync overriding browser fallback clock), reset history so the chart never stalls
+    if (readings.length && typeof j.now === "number" && j.now < readings[readings.length - 1][1] - 5) {
+      readings = []; temps = [];
+    }
     const jb = j.job;
     if (jb && jb.active && jb.csv && jb.csv !== layerTrendCsv) {
       layerTrend = new Map();
@@ -90,8 +94,8 @@ async function pollLive() {
     for (const x of j.r) if (x[0] > lastSeq) {
       lastSeq = x[0];
       // Guard against corrupt/underflowed timestamps (e.g. uint64_t race in older libsgtap.so)
-      const ts = (typeof x[1] === "number" && isFinite(x[1]) && Math.abs(j.now - x[1]) <= 60) ? x[1] : j.now;
-      if (readings.length && ts < readings[readings.length - 1][1] - 2) continue;
+      if (typeof x[1] !== "number" || !isFinite(x[1]) || Math.abs(j.now - x[1]) > 60) continue;
+      const ts = x[1];
       const ph = x.length >= 4 ? (PCODE[x[3]] || "") : (jb.active ? jb.phase : "");
       const ly = x.length >= 5 ? (x[4] >= 0 ? x[4] : "") : (jb.active && jb.layer >= 0 ? jb.layer : "");
       readings.push([x[0], ts, x[2], ph, ly, jb.active ? jb.csv : null]);

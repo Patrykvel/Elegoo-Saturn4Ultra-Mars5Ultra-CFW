@@ -13,7 +13,7 @@ themeRead();
 let STG_ON = (() => { try { return localStorage.getItem("sgStages") !== "0"; } catch (e) { return true; } })();
 let CDL_ON = (() => { try { return localStorage.getItem("sgDlLimit") !== "0"; } catch (e) { return true; } })();
 let chartMode = "live";   // "live" | "layer"
-let chartPaused = false, pauseSnap = null;
+let chartPaused = false, pauseSnap = null, waitZoom = false;
 let winL = 100;           // Per Layer window: 50, 100, 9999
 const STAGES = [["Lift", "st0", "LIFT"], ["Retract", "st1", "RETRACT"], ["Wait before exposure", "st2", "WAIT"],
                 ["Exposure", "st3", "EXPOSURE"], ["Wait after exposure", "st4", "REST"]];
@@ -51,6 +51,7 @@ function chartModeSync() {
   $("win").hidden = !isLive;
   $("winl").hidden = isLive;
   $("cpause").hidden = !isLive;
+  $("czoom").hidden = !isLive;
   $("stgwrap").hidden = !isLive;
   $("lg-mm").hidden = !isLive;
   $("lg-set").hidden = !isLive;
@@ -59,7 +60,34 @@ function chartModeSync() {
   if (!isLive) $("stglg").hidden = true;
 }
 
+function renderClosedLoopPills() {
+  const el = $("clpills");
+  if (!el) return;
+  const active = !!(L && L.job && L.job.active);
+  const pills = [];
+  if (L && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
+    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
+  }
+  if (L && L.dl && L.dl.on) {
+    const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
+    const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
+    const st = D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
+    pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
+  }
+  if (L && L.peel && L.peel.ok && L.peel.on) {
+    const P = L.peel, last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
+    const txt = last ? `${last[5].toFixed(0)}° <span style="opacity:.8">(saved ${(140 - last[5]).toFixed(0)}°)</span>` : `min ${P.min}°`;
+    pills.push(`<span class="clpill tilt">Dynamic Tilt <b>${txt}</b></span>`);
+  }
+  el.hidden = !active && !pills.length;
+  if (!el.hidden) {
+    const html = pills.join("");
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+}
+
 function drawChart() {
+  renderClosedLoopPills();
   const cv = $("chart"), box = $("chartbox"), dpr = window.devicePixelRatio || 1;
   const W = box.clientWidth, H = box.clientHeight;
   if (!W || !H) return;
@@ -78,12 +106,16 @@ function drawChart() {
   const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
 
   const L_ = 48, R = showTempAxis ? 34 : 12, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
-  let lo = 0, hi = 10;
-  for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-  // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
-  const showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
-  if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
-  const step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  let lo = 0, hi = 10, step, showDlLine = false;
+  if (waitZoom) {
+    lo = -150; hi = 150; step = 50;
+  } else {
+    for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+    // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
+    showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
+    if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
+    step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  }
   const X = t => L_ + (t - t0) / winS * pw, Y = g => T + (hi - g) / (hi - lo) * ph;
   const YT = d => T + (TMAX - d) / TMAX * ph;               // vat C, fixed 0..50 on the right
 
@@ -159,8 +191,53 @@ function drawChart() {
     return;
   }
 
-  // the force line: emerald green, 2px (clipped to plot box; break polyline on >3 s gaps)
+  // In Wait Zoom mode, draw the Dynamic Wait target band (±grad) around 0 g
+  if (waitZoom && L && L.wait && L.wait.dw && L.wait.grad > 0) {
+    const gr = L.wait.grad, yTop = Y(gr), yBot = Y(-gr);
+    c.fillStyle = (TH.cgreen || "#4ade80") + "1a";
+    c.fillRect(L_, yTop, pw, yBot - yTop);
+    c.strokeStyle = (TH.cgreen || "#4ade80") + "88"; c.lineWidth = 1; c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(L_, yTop); c.lineTo(W - R, yTop); c.moveTo(L_, yBot); c.lineTo(W - R, yBot); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = TH.cgreen; c.textAlign = "right"; c.textBaseline = "bottom";
+    c.fillText(`DW ±${gr.toFixed(1)} g`, W - R - 4, yTop - 2);
+    c.textBaseline = "middle";
+  }
+
+  // Dual-color subtle gradient fill (+g emerald above 0, -g cyan below 0) + crisp 2px force curve
   c.save(); c.beginPath(); c.rect(L_, T, pw, ph); c.clip();
+  const yZero = Math.min(T + ph, Math.max(T, Y(0)));
+  if (pts.length > 1) {
+    // Build continuous segments (split on >3 s gaps) for clean fill + stroke
+    const runs = [[]];
+    for (let i = 0; i < pts.length; i++) {
+      if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
+      runs[runs.length - 1].push(pts[i]);
+    }
+    const gPos = c.createLinearGradient(0, T, 0, yZero);
+    gPos.addColorStop(0, (TH.cgreen || "#4ade80") + "30");
+    gPos.addColorStop(1, (TH.cgreen || "#4ade80") + "05");
+    const gNeg = c.createLinearGradient(0, yZero, 0, T + ph);
+    gNeg.addColorStop(0, (TH.cblue || "#38bdf8") + "05");
+    gNeg.addColorStop(1, (TH.cblue || "#38bdf8") + "2e");
+
+    for (const run of runs) {
+      if (run.length < 2) continue;
+      // Positive (+g) fill clipped above yZero
+      c.save(); c.beginPath(); c.rect(L_, T, pw, Math.max(0, yZero - T)); c.clip();
+      c.beginPath(); c.moveTo(X(run[0][0]), yZero);
+      for (const p of run) c.lineTo(X(p[0]), Y(p[1]));
+      c.lineTo(X(run[run.length - 1][0]), yZero); c.closePath();
+      c.fillStyle = gPos; c.fill(); c.restore();
+
+      // Negative (-g) fill clipped below yZero
+      c.save(); c.beginPath(); c.rect(L_, yZero, pw, Math.max(0, T + ph - yZero)); c.clip();
+      c.beginPath(); c.moveTo(X(run[0][0]), yZero);
+      for (const p of run) c.lineTo(X(p[0]), Y(p[1]));
+      c.lineTo(X(run[run.length - 1][0]), yZero); c.closePath();
+      c.fillStyle = gNeg; c.fill(); c.restore();
+    }
+  }
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
   pts.forEach((p, i) => {
     const x = X(p[0]), y = Y(p[1]);
@@ -168,6 +245,27 @@ function drawChart() {
   });
   c.stroke();
   c.restore();
+
+  // Layer boundary labels (L10, L11, ...) near the bottom of the plot area
+  {
+    let lastLx = -999, prevL = null;
+    c.font = "600 10px Roboto, system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "bottom";
+    for (let i = 0; i < pts.length; i++) {
+      const ln = pts[i][2][4];
+      if (ln === "" || ln === prevL) continue;
+      prevL = ln;
+      if (i === 0) continue;
+      const lx = X(pts[i][0]);
+      if (lx < L_ + 2 || lx > L_ + pw - 26 || lx - lastLx < 44) continue;
+      lastLx = lx;
+      c.strokeStyle = TH.axis2 + "55"; c.lineWidth = 1; c.setLineDash([2, 3]);
+      c.beginPath(); c.moveTo(Math.round(lx) + .5, T); c.lineTo(Math.round(lx) + .5, T + ph); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = TH.muted;
+      c.fillText("L" + ln, lx + 4, T + ph - 3);
+    }
+    c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+  }
 
   // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
   {
@@ -356,6 +454,12 @@ box.addEventListener("pointermove", e => { hover = e.clientX - box.getBoundingCl
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
 $("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
+$("czoom").addEventListener("click", () => {
+  waitZoom = !waitZoom;
+  $("czoom").classList.toggle("active", waitZoom);
+  $("czoom").textContent = waitZoom ? "Wait Zoom ±150g" : "Wait Zoom";
+  drawChart();
+});
 $("cpause").addEventListener("click", () => {
   chartPaused = !chartPaused;
   pauseSnap = chartPaused ? {readings: readings.slice(), temps: temps.slice()} : null;

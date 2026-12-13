@@ -7,6 +7,7 @@
         </span>
       </div>
       <div class="chart-ctl">
+        <button type="button" class="btn sm" id="czoom" title="Zoom Y-axis to ±150 g to inspect resin settling during Wait">Wait Zoom</button>
         <button type="button" class="btn sm" id="cpause" title="Freeze chart to inspect peel peaks">⏸ Pause</button>
         <span class="seg" id="win">
           <button type="button" data-s="15">15 s</button><button type="button" data-s="30">30 s</button><button type="button" data-s="120" class="on">2 min</button><button type="button" data-s="600">10 min</button>
@@ -53,6 +54,7 @@
       <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
       <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
     </div>
+    <div class="clpills" id="clpills" hidden></div>
     <div class="wbox" id="dwbox" hidden>
       <div class="wrow"><span><span class="wtag">DYNAMIC WAIT</span><b id="dwnow">–</b></span><span id="dwmax"></span></div>
       <div class="wrow nobotmsg" id="dwboxnb" hidden>Not enabled for Bottom Layers</div>

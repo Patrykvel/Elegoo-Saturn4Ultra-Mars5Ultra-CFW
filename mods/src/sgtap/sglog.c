@@ -39,7 +39,7 @@
 
 #define CSV_TOTAL_MAX  (200u << 20)
 #define CSV_FILE_MAX   (50u << 20)
-#define HIST           4096           /* ~13.6 min of readings at 5 Hz (the Dynamic wait window has no 3 s limit any more; was 64 = ~12 s) */
+#define HIST           (SG_GAUGE_CS1237 ? 16384 : 4096) /* ~6.8 min at 40 Hz CS1237 (12K/M5U), ~13.6 min at 5 Hz UART (16K) */
 
 /* sgweb.c (live feed, tare), #included after this file */
 static void sgweb_session_start(void);

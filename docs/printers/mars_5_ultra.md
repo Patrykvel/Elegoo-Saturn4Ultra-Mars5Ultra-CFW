@@ -33,7 +33,7 @@ Hardware, stock firmware, and binary reference for the **Elegoo Mars 5 Ultra** (
     * Black half-row (`sgmxmask.h`): **`36 bytes`** (`0x80` + `34 × 125` + `9` = `4260 px`; pure-black stream = `8640 × 36 = 311,040 B` + `256 B` zero pad = `311,296 B`).
 * **Direct CS1237 24-Bit ADC Strain Gauge (`SG_GAUGE_CS1237 = 1`):**
   * Identical `/config/modules/4.9.84/cs1237.ko` driver (`/dev/cs1237_device`, 40 Hz, PGA 128, `200000` spike filter, `NRISE = 4`).
-  * **Smaller build-plate buoyancy (`SG_PEEL_PEAKMIN = 180.0 g`):** Because the Mars 5 Ultra build plate has ~44% of the S4U 12K footprint, its buoyancy wave during vat tilt is ~130–150 g (vs ~320 g on 12K). Setting `SG_PEEL_PEAKMIN = 180.0 g` rejects empty-layer buoyancy while catching genuine small-part peels that would sit below 12K's `350 g` floor.
+  * **Smaller build-plate buoyancy (`SG_PEEL_PEAKMIN = 180.0 g` default, auto-calibrated via `sglog/PLATE`):** Because the Mars 5 Ultra build plate has ~44% of the S4U 12K footprint, its buoyancy wave during vat tilt is ~130–150 g (vs ~320 g on 12K). `SG_PEEL_PEAKMIN = 180.0 g` provides the uncalibrated default, while running the 5-step Calibration wizard measures the actual build plate mass (`sglog/PLATE`) and sets `peak_min = clamp(0.27 × plate_g, 80, 800)` (~175 g for a ~650 g M5U plate, adapting automatically to Flex Plates).
 * **No Built-In Vat Heater (`SG_HAS_HEATER = 0`):**
   * Identical compact `SG_MACH` struct layout to S4U 12K (`"has_heater": 0`). Z-axis **Resin Mixing** (`sgheat.c`, strokes up to `50 mm`) fits comfortably inside the `165 mm` Z travel.
 * **Cooling Fan & UV PWM:**

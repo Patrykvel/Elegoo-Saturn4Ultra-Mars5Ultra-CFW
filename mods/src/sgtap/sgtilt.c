@@ -205,7 +205,7 @@ static void t_write(int reg, int32_t v)
  * reference offset, odd ones at 8 trial offsets (poll/8 apart); the trial whose logged peak is highest relative to the mean
  * of its two reference neighbours wins (> 3 %, else the reference stays). Settings <csvdir>/GSYNC "ON AUTO OFFSET_MS",
  * command "gsync ON AUTO OFF" / "gsync search". Needs the two-stage fix installed (our move wrapper). */
-static struct dl_cfg dl_cfg = {0, 2000, 1500, 20, 5, 1};   /* Dynamic lift settings (see below); the auto search pauses while it is on */
+static struct dl_cfg dl_cfg = {0, 2000};   /* Dynamic lift settings (see below); the auto search pauses while it is on */
 #define GS_FILE  "GSYNC"
 #define GS_NOFF  8
 static struct {
@@ -434,7 +434,7 @@ static int sgtilt_beep_get(void)
 #define DL_MACH     SG_MACH                 /* machine params: +0x58 = total release angle (deg) */
 #define DL_W_PPTR   SG_PPTR                 /* -> the app's print struct (sgwait.c W_PPTR); +SG_PO_LAYER = layer (0-based) */
 #define DL_W_LAYER  SG_PO_LAYER
-static struct dl_ctl dl_ctl = {0.001, 0};  /* under t_lock: starts at DL_MIN_DS (lowest safe speed) */
+static struct dl_ctl dl_ctl = {0.001, 0, 0.0}; /* under t_lock: starts at DL_MIN_DS (lowest safe speed) */
 static volatile int dl_idle = 1;           /* the printer was not printing since the controller last started (set by sgtilt_tick) */
 static struct { int layer, kind; double peak, start, sep; } dl_hist[14];   /* newest last, under t_lock; kind 0 separation, 1 no peel, 2 no switch */
 static int dl_nh;
@@ -518,26 +518,22 @@ static void sgtilt_csv(char *buf, size_t len)
 }
 
 /* ---- Dynamic lift: settings, command, snapshot access, live.json ---- */
-static int dl_valid(const double v[5])
+static int dl_valid_pair(double on, double lim)
 {
-    for (int i = 0; i < 5; i++)
-        if (v[i] != (int)v[i])
-            return 0;
-    /* on 0|1, limit g, lower level g (below the limit), slower step %, faster step % */
-    return (v[0] == 0 || v[0] == 1) && v[1] >= 100 && v[1] <= 20000 && v[2] >= 50 && v[2] < v[1] && v[3] >= 1 && v[3] <= 90 &&
-           v[4] >= 1 && v[4] <= 100;
+    return on == (int)on && lim == (int)lim && (on == 0 || on == 1) && lim >= 100 && lim <= 20000;
 }
 
-static int dl_start_ok(double v)                /* first layer of Dynamic lift, 1-based */
+static int dl_valid(const double v[5])
 {
-    return v == (int)v && v >= 1 && v <= 100000;
+    return dl_valid_pair(v[0], v[1]);
 }
 
 static void dl_save(void)
 {
     char path[160], line[64];
-    int n = snprintf(line, sizeof line, "%d %d %d %d %d %d\n", dl_cfg.on, dl_cfg.limit, dl_cfg.lower, dl_cfg.slower, dl_cfg.faster,
-                     dl_cfg.start);
+    int low = dl_lower_g(dl_cfg.limit);
+    /* Write 6-number format for seamless downgrade & snapshot compatibility */
+    int n = snprintf(line, sizeof line, "%d %d %d 20 5 1\n", dl_cfg.on, dl_cfg.limit, low);
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, DL_FILE);
     write_small(path, line, n);
 }
@@ -548,20 +544,15 @@ static void dl_load(void)
     double v[6];
     int n;
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, DL_FILE);
-    if (read_small(path, buf, sizeof buf) > 0 && ((n = parse_nums(buf, v, 6)) == 5 || n == 6) && dl_valid(v) && (n == 5 || dl_start_ok(v[5]))) {
+    if (read_small(path, buf, sizeof buf) > 0 && (n = parse_nums(buf, v, 6)) >= 2 && dl_valid_pair(v[0], v[1])) {
         dl_cfg.on = (int)v[0];
         dl_cfg.limit = (int)v[1];
-        dl_cfg.lower = (int)v[2];
-        dl_cfg.slower = (int)v[3];
-        dl_cfg.faster = (int)v[4];
-        dl_cfg.start = n == 6 ? (int)v[5] : 1;           /* an older file has no start layer */
     }
 }
 
 static void tc_reconcile(void);
 
-/* "dynlift ON LIMIT LOWER SLOWER FASTER [START]" | "dynlift reset" (the start speed back to the set speed); START = first layer (1-based),
- * left as it is when missing (the settings snapshot has no start layer) */
+/* "dynlift ON LIMIT" (also accepts legacy 5/6-arg "dynlift ON LIMIT LOWER SLOWER FASTER [START]") | "dynlift reset" */
 static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
 {
     double v[6];
@@ -576,8 +567,9 @@ static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
         pthread_mutex_unlock(&t_lock);
         return;
     }
-    if (((n = parse_nums(c, v, 6)) != 5 && n != 6) || !dl_valid(v) || (n == 6 && !dl_start_ok(v[5]))) {
-        snprintf(res, len, "error: bad values (limit 100-20000, lower 50 to limit-1, steps 1-90 and 1-100, start layer 1-100000)");
+    n = parse_nums(c, v, 6);
+    if ((n != 2 && n != 5 && n != 6) || !dl_valid_pair(v[0], v[1])) {
+        snprintf(res, len, "error: bad values (on 0|1, max peel force 100-20000 g)");
         return;
     }
     if (v[0] > 0 && !(t_on && t_installed)) {
@@ -587,11 +579,6 @@ static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
     pthread_mutex_lock(&t_lock);
     dl_cfg.on = (int)v[0];
     dl_cfg.limit = (int)v[1];
-    dl_cfg.lower = (int)v[2];
-    dl_cfg.slower = (int)v[3];
-    dl_cfg.faster = (int)v[4];
-    if (n == 6)
-        dl_cfg.start = (int)v[5];
     pthread_mutex_unlock(&t_lock);
     dl_save();
     tc_reconcile();                    /* Dynamic lift works on the custom speeds: they apply while it is on */
@@ -601,17 +588,18 @@ static void sgtilt_dl_get(int v[5])      /* for the settings snapshot */
 {
     v[0] = dl_cfg.on;
     v[1] = dl_cfg.limit;
-    v[2] = dl_cfg.lower;
-    v[3] = dl_cfg.slower;
-    v[4] = dl_cfg.faster;
+    v[2] = dl_lower_g(dl_cfg.limit);
+    v[3] = 20;
+    v[4] = 6;
 }
 
 static int sgtilt_dl_json(char *buf, size_t len)
 {
-    int n;
+    int n, low;
     pthread_mutex_lock(&t_lock);
-    n = snprintf(buf, len, ",\"dl\":{\"on\":%d,\"fix\":%d,\"lim\":%d,\"low\":%d,\"sl\":%d,\"fa\":%d,\"st\":%d,\"f\":%.3f,\"mode\":%d,\"h\":[",
-                 dl_cfg.on, t_on && t_installed, dl_cfg.limit, dl_cfg.lower, dl_cfg.slower, dl_cfg.faster, dl_cfg.start, dl_ctl.f, dl_ctl.mode);
+    low = dl_lower_g(dl_cfg.limit);
+    n = snprintf(buf, len, ",\"dl\":{\"on\":%d,\"fix\":%d,\"lim\":%d,\"low\":%d,\"f\":%.3f,\"mode\":%d,\"h\":[",
+                 dl_cfg.on, t_on && t_installed, dl_cfg.limit, low, dl_ctl.f, dl_ctl.mode);
     for (int i = 0; i < dl_nh && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%.0f,%.1f,%.1f,%d]", i ? "," : "", dl_hist[i].layer, dl_hist[i].peak,
                       dl_hist[i].start, dl_hist[i].sep, dl_hist[i].kind);
@@ -643,32 +631,24 @@ static void t_row(const char *ev, int32_t x, long a, long b)
                        raw_us() / 1000.0, ev, (long)x, a, b);
 }
 
-/* ---- Dynamic lift (sgdl.c ) ----
- * <csvdir>/DYNLIFT "ON LIMIT LOWER SLOWER FASTER" (g, g, %, %), command "dynlift ON LIMIT LOWER SLOWER FASTER" | "dynlift reset".
- * While it is on and a print runs (and the layer is not on a slow-layer list), the release of a layer starts at the adaptive start
- * speed (stage-1 speed set in the Tilt card x f, 10 deg/s .. the set speed) and the chip's VMAX is switched to the stage-2 (fast) speed
- * set in the Tilt card when the layer has separated (gauge, sgdl.c) or when there is no peel. Any stage angle (F / Y) is ignored:
- *   - a release of two stages (angle set): stage 1 gets the start speed, stage 2 only sets the final target (as the two-stage fix does),
- *     the speed switch is made by the separation instead of the angle;
- *   - a release of one stage (angle 0): the single move gets the start speed and the switch is armed after the call.
- * After the release the peak of its force feeds the controller (reset at every job start). Needs the two-stage fix (the move wrapper). */
+/* ---- Dynamic lift (sgdl.c + unified detector in sgpeel.c) ----
+ * <csvdir>/DYNLIFT "ON LIMIT ...", command "dynlift ON LIMIT" | "dynlift reset".
+ * While it is on and a print runs (and the layer is not on a slow-layer list), the release starts at the adaptive start
+ * speed (stage-1 speed set in the Tilt card x f, clamped to 10 deg/s .. stage-1 speed) and switches to stage-2 (vfast)
+ * when the unified peel detector (sgpeel.c) confirms separation (unless Dynamic Tilt is about to brake within 22 deg). */
 static volatile uint32_t t_tgen;           /* bumped on every move of the tilt axis */
 static struct {                            /* the release being watched: under T_MUTEX */
-    int armed, pair_ok, pair_obs, passive, switched, layer;   /* passive = only watched (Dynamic lift not acting): the peak is recorded, nothing is changed */
+    int armed, pair_ok, pair_obs, passive, switched, layer;
     uint32_t gen, vfast;
     int32_t x0, target;
     double base_ds, start_ds, base_raw;
     unsigned pos0;
-    uint64_t deadline_us;
-    struct dl_det det;
 } dl;
 struct dl_fin {
     int on, kind, layer, passive;
     double peak, base, start, sep;
 };
 
-/* the app's layer (0-based), -1 = not known. Dynamic lift uses the app's own state and layer, not the logger session
- * (which does not exist while job logging is off) */
 static int dl_app_layer(void)
 {
     uint32_t P;
@@ -680,11 +660,10 @@ static int dl_app_layer(void)
 
 static int dl_ready(void)
 {
-    return dl_cfg.on && t_on && t_installed && tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10 && !sl.active &&
-           (dl_cfg.start <= 1 || dl_app_layer() + 1 >= dl_cfg.start);     /* before the start layer the set speeds are used as they are */
+    return dl_cfg.on && t_on && t_installed && tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10 && !sl.active;
 }
 
-static void dl_job_check(void)             /* t_lock held: a new print (the state was not 'printing' in between) starts at the set speed */
+static void dl_job_check(void)             /* t_lock held */
 {
     if (dl_idle) {
         dl_idle = 0;
@@ -715,8 +694,6 @@ static double dl_find_base(double fast_ds)
     return (double)HF(pr + 0x08 + 0x18u * (unsigned)b);
 }
 
-/* a printing job with the move wrapper active but Dynamic lift not acting (off, before its start layer, slow layers): the releases are only WATCHED so that
- * the Dynamic lift card shows their peel peaks anyway. Nothing is changed (no speed, no controller). */
 static int dl_watch_ok(void)
 {
     return t_on && t_installed && tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10;
@@ -724,12 +701,15 @@ static int dl_watch_ok(void)
 
 static int dl_observe(uint32_t speed)      /* the base values of a watched release; 0 = not possible */
 {
-    double raw, ds = speed * T_DEG;
+    double raw, cm2 = 0, ds = speed * T_DEG;
     unsigned pos = sg_hist_pos();
     if (ds <= 0 || !sg_hist_mean(3, &raw))
         return 0;
+    sglayer_geom(NULL, &cm2, NULL, NULL, NULL);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
+    if (cm2 > 0.05)
+        dl_ctl.prev_cm2 = cm2;
     pthread_mutex_unlock(&t_lock);
     dl.base_ds = dl.start_ds = ds;
     dl.base_raw = raw;
@@ -742,14 +722,16 @@ static int dl_observe(uint32_t speed)      /* the base values of a watched relea
  * Changes *speed to the start speed; *vfast = the speed to switch to (steps/s), 0 = no switch. 0 = not handled */
 static int dl_decide(int kind, uint32_t *speed, uint32_t *vfast)
 {
-    double base, start, fast_ds = *speed * T_DEG;
+    double base, start, cm2 = 0, fast_ds = *speed * T_DEG;
     unsigned pos = sg_hist_pos();
     double raw;
     base = kind == 1 ? fast_ds : dl_find_base(fast_ds);
     if (base <= 0 || !sg_hist_mean(3, &raw))
         return 0;
+    sglayer_geom(NULL, &cm2, NULL, NULL, NULL);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
+    dl_ctl_area(&dl_ctl, base, cm2);
     start = dl_start_ds(&dl_ctl, base);
     pthread_mutex_unlock(&t_lock);
     dl.passive = 0;
@@ -776,63 +758,7 @@ static void dl_arm(int32_t x0, int32_t target, uint32_t vfast)    /* T_MUTEX hel
     dl.vfast = vfast;
     dl.switched = 0;
     dl.layer = dl_app_layer() + 1;
-    {   /* the watch ends at 1.5 x the time the slow start speed needs for the whole stroke + 2 s (the floor is 10 deg/s: ~14 s) */
-        double span = (double)(target >= x0 ? target - x0 : x0 - target) * T_DEG, v = dl.start_ds > 1 ? dl.start_ds : 1;
-        dl.deadline_us = raw_us() + (uint64_t)((span / v * 1.5 + 2.0) * 1e6);
-    }
-    dl_det_start(&dl.det, dl.base_raw, s_k);
     tcsv_dl(1, 0, 0, 0, 0);
-}
-
-static int sp_owns_vfast(uint32_t gen);
-
-/* one poll of the watched release (T_MUTEX held): 1 = still watching, 0 = over (*f says what to feed the controller) */
-static int dl_poll(struct dl_fin *f)
-{
-    int32_t raw[8], x;
-    int n, fin = 0, fire = 0;
-    double deg;
-    if (!dl.armed)
-        return 0;
-    x = t_read(R_XACTUAL);
-    deg = (double)(x - dl.x0) * T_DEG;
-    if (t_tgen != dl.gen || raw_us() > dl.deadline_us) {
-        fin = 1;
-    } else {
-        fin = x == dl.target;
-        n = sg_hist_since(&dl.pos0, raw, 8);
-        for (int i = 0; i < n; i++)
-            if (dl_det_feed(&dl.det, (double)raw[i], deg))
-                fire = 1;
-        if (dl_det_angle(&dl.det, deg))
-            fire = 1;
-        if (fire && !dl.switched && dl.vfast && !fin) {
-            /* When unified vision-gated detector (sp.armed && vfast_gate > 0) is active,
-             * sp_poll() triggers the vfast switch once past geom_deg so multi-part prints
-             * do not accelerate prematurely after only the front part peels. */
-            if (!sp_owns_vfast(dl.gen)) {
-                if (t_read(R_XTARGET) == dl.target) {
-                    t_write(R_VMAX, (int32_t)dl.vfast);
-                    dl.switched = 1;
-                    t_row("DL", x, dl.target, (long)dl.vfast);
-                } else {
-                    fin = 1;           /* the app retargeted */
-                }
-            }
-        }
-    }
-    if (!fin)
-        return 1;
-    f->on = 1;
-    f->passive = dl.passive;
-    f->kind = dl.det.sep ? 0 : dl.det.nopeel ? 1 : 2;
-    f->layer = dl.layer;
-    f->peak = dl.det.peak < 0 ? -dl.det.peak : 0;
-    f->base = dl.base_ds;
-    f->start = dl.start_ds;
-    f->sep = dl.det.sep_deg;
-    dl.armed = 0;
-    return 0;
 }
 
 static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
@@ -841,7 +767,7 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
     pthread_mutex_lock(&t_lock);
     dl_job_check();
     if (!f->passive)
-        dl_ctl_update(&dl_ctl, &dl_cfg, f->base, f->peak);
+        dl_ctl_update(&dl_ctl, &dl_cfg, f->base, f->peak, f->kind == 1);
     if (dl_nh == 14) {
         memmove(dl_hist, dl_hist + 1, 13 * sizeof dl_hist[0]);
         dl_nh = 13;
@@ -861,7 +787,7 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
 #define SP_HIST 14
 
 static uint32_t xm_axis(double *dps);
-static struct sp_cfg sp_cfg = {0, 40, 110, 30, 12.0, 35.0, 0.0, 0, 100};
+static struct sp_cfg sp_cfg = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 100};
 static struct sp_geom sp_cur_geom;
 static unsigned sp_geom_seq;
 static volatile int sp_short_pend;
@@ -878,15 +804,10 @@ static struct {
     struct sp_cfg cfg;
 } sp;
 
-static int sp_owns_vfast(uint32_t gen)
-{
-    return sp.armed && sp.gen == gen;
-}
-
 struct sp_fin {
     int on, layer, active, shortened, zones, kind, new_job;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax;
-    double peak_g, peak_deg, reb_end, sep_deg, start_ds;
+    double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
     struct sp_cfg cfg;
 };
 
@@ -920,7 +841,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
         static const char h[] =
             "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
             "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,start_ds,"
-            "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct\n";
+            "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin\n";
         if (real_write(fd, h, sizeof(h) - 1) < 0) {
             real_close(fd);
             return;
@@ -931,13 +852,13 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,"
-                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d\n",
+                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
                  f->cm2, f->ymax, f->zones, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
-                 f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct);
+                 f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min);
     if (n > 0 && n < (int)sizeof line) {
         if (real_write(fd, line, (size_t)n) < 0)
             n = 0;
@@ -1042,7 +963,8 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     span = (double)(target >= x0 ? target - x0 : x0 - target) * T_DEG;
     v = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
     sp.deadline_us = raw_us() + (uint64_t)((span / v * 1.5 + 2.0) * 1e6);
-    sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, s_k);
+    sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, s_active ? s_k : w_k);
+    sp.det.peak_min = sg_peel_peakmin();
 }
 
 static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop_deg)
@@ -1066,18 +988,38 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->reb_end = sp_rebound_pct(&sp.det);
     f->sep_deg = sp.det.vfast_fired ? sp.det.vfast_deg : 0.0;
     f->start_ds = dl.start_ds;
+    f->peak_min = sp.det.peak_min;
     f->cfg = sp.cfg;
+}
+
+static void sp_fill_dl(struct dl_fin *df)
+{
+    if (!dl.armed || dl.gen != sp.gen)
+        return;
+    df->on = 1;
+    df->passive = dl.passive;
+    df->kind = sp.det.peak_sep ? 0 : sp.det.nopeel ? 1 : 2;
+    df->layer = dl.layer;
+    df->peak = sp.det.layer_min_g < 0.0 ? -sp.det.layer_min_g : 0.0;
+    df->base = dl.base_ds;
+    df->start = dl.start_ds;
+    df->sep = sp.det.vfast_fired ? sp.det.vfast_deg : 0.0;
+    dl.armed = 0;
 }
 
 static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTEX held */
 {
     if ((ev & 2) && dl.armed && dl.gen == sp.gen) {
-        if (sp.det.peak_sep)
-            dl.det.sep = 1;
-        else if (sp.det.nopeel)
-            dl.det.nopeel = 1;
-        dl.det.sep_deg = deg;
-        if (!dl.switched && dl.vfast && !sp.braking && t_read(R_XTARGET) == dl.target) {
+        int skip_vfast = 0;
+        /* Avoid accelerating to vfast for ~80 ms right before Dynamic Tilt brakes to VMAX=0 */
+        if (sp.active && !sp.det.full_stroke) {
+            double stop_target = deg + sp.cfg.win_deg;
+            if (sp.det.gate_deg > stop_target)
+                stop_target = sp.det.gate_deg;
+            if (stop_target < SP_MAX_DEG - 6.0 && stop_target - deg <= 22.0)
+                skip_vfast = 1;
+        }
+        if (!skip_vfast && !dl.switched && dl.vfast && !sp.braking && t_read(R_XTARGET) == dl.target) {
             t_write(R_VMAX, (int32_t)dl.vfast);
             dl.switched = 1;
             t_row("DLU", x, dl.target, (long)dl.vfast);
@@ -1097,7 +1039,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
     return 0;
 }
 
-static int sp_poll(struct sp_fin *f)   /* T_MUTEX held */
+static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
 {
     int32_t raw[8], x;
     int n;
@@ -1115,6 +1057,7 @@ static int sp_poll(struct sp_fin *f)   /* T_MUTEX held */
             t_write(R_VMAX, (int32_t)sp.vmax_restore);
             sp.braking = 0;
         }
+        sp_fill_dl(df);
         sp.armed = 0;
         return 0;
     }
@@ -1134,8 +1077,6 @@ static int sp_poll(struct sp_fin *f)   /* T_MUTEX held */
             if (actual > 19911) actual = 19911;
             t_write(R_XTARGET, x);
             t_write(R_VMAX, (int32_t)sp.vmax_restore);
-            if (dl.armed && dl.gen == sp.gen)
-                dl.target = x;         /* let dl_poll finish cleanly at the shortened stop position */
             if (ax) {
                 *(volatile int32_t *)(uintptr_t)(ax + 0x50u) = actual;
                 sp_short_steps = actual;
@@ -1143,6 +1084,7 @@ static int sp_poll(struct sp_fin *f)   /* T_MUTEX held */
             }
             t_row("SPS", x, sp.target, (long)actual);
             sp_fill_fin(f, 1, 1, (double)actual * T_DEG);
+            sp_fill_dl(df);
             sp.braking = 0;
             sp.armed = 0;
             return 0;
@@ -1172,6 +1114,7 @@ static int sp_poll(struct sp_fin *f)   /* T_MUTEX held */
 
     if (x == sp.target) {
         sp_fill_fin(f, sp.active, 0, sp.det.triggered ? sp.det.trig_deg : SP_MAX_DEG);
+        sp_fill_dl(df);
         sp.armed = 0;
         return 0;
     }
@@ -1206,6 +1149,8 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
     sp_log_csv(f);
 }
 
+static void tc_sync_n(int n);
+
 static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
 {
     double v[9];
@@ -1217,27 +1162,41 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
     }
     if (strncmp(c, "set ", 4) == 0) {
         n = parse_nums(c + 4, v, 9);
-        if (n != 8 && n != 9) {
-            snprintf(res, len, "error: peel set needs 8 or 9 values");
+        if (n == 6) {
+            /* New 6-field command: "peel set ON MIN BASE_LAYERS FOLLOW REBOUND VIS" */
+            nc.on = (int)v[0];
+            nc.min_deg = (int)v[1];
+            nc.base_deg = 140;
+            nc.base_layers = (int)v[2];
+            nc.win_deg = v[3];
+            nc.grad_g = v[4];
+            nc.band_g = 0.0;
+            nc.vis_mode = (int)v[5];
+            nc.geom_pct = 100;
+        } else if (n == 8 || n == 9) {
+            /* Legacy 8/9-field command compatibility (snapshots & older scripts) */
+            nc.on = (int)v[0];
+            nc.min_deg = (int)v[1];
+            nc.base_deg = 140;
+            nc.base_layers = (int)v[3];
+            nc.win_deg = v[4];
+            nc.grad_g = v[5] < 10.0 ? 35.0 : v[5];
+            nc.band_g = 0.0;
+            nc.vis_mode = (int)v[7];
+            nc.geom_pct = 100;
+        } else {
+            snprintf(res, len, "error: peel set needs 6 values");
             return;
         }
-        nc.on = (int)v[0];
-        nc.min_deg = (int)v[1];
-        nc.base_deg = (int)v[2];
-        nc.base_layers = (int)v[3];
-        nc.win_deg = v[4];
-        nc.grad_g = v[5];
-        nc.band_g = v[6];
-        nc.vis_mode = (int)v[7];
-        pthread_mutex_lock(&t_lock);
-        nc.geom_pct = n == 9 ? (int)v[8] : sp_cfg.geom_pct;
         sp_cfg_clamp(&nc);
+        pthread_mutex_lock(&t_lock);
         sp_cfg = nc;
         pthread_mutex_unlock(&t_lock);
         sp_save(&nc);
-        snprintf(res, len, "ok: Dynamic Tilt %s (min %d, base %d x%d, follow %.0f deg, reb %.0f%%, vis %d, gpct %d%%)",
-                 nc.on ? "on" : "off", nc.min_deg, nc.base_deg, nc.base_layers,
-                 nc.win_deg, nc.grad_g, nc.vis_mode, nc.geom_pct);
+        tc_sync_n(nc.base_layers);
+        snprintf(res, len, "ok: Dynamic Tilt %s (min %d, base 140 x%d, follow %.0f deg, reb %.0f%%, gate %s)",
+                 nc.on ? "on" : "off", nc.min_deg, nc.base_layers,
+                 nc.win_deg, nc.grad_g, nc.vis_mode ? "on" : "off");
     } else {
         snprintf(res, len, "error: unknown peel command");
     }
@@ -1270,9 +1229,9 @@ static int sgtilt_peel_json(char *buf, size_t len)
     ssum = sp_saved_sum;
     n = snprintf(buf, len,
                  ",\"peel\":{\"ok\":%d,\"on\":%d,\"min\":%d,\"base\":%d,\"bl\":%d,"
-                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"gpct\":%d,\"sn\":%d,\"sav\":%.1f,\"h\":[",
+                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"gpct\":%d,\"pmin\":%.1f,\"sn\":%d,\"sav\":%.1f,\"h\":[",
                  ok, c.on, c.min_deg, c.base_deg, c.base_layers,
-                 c.win_deg, c.grad_g, c.band_g, c.vis_mode, c.geom_pct, sn, sn > 0 ? ssum / sn : 0.0);
+                 c.win_deg, c.grad_g, c.band_g, c.vis_mode, c.geom_pct, sg_peel_peakmin(), sn, sn > 0 ? ssum / sn : 0.0);
     for (int i = 0; i < nh && n < (int)len - 96; i++) {
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.1f]",
                       i ? "," : "", sp_hist[i].layer, sp_hist[i].active, sp_hist[i].shortened,
@@ -1510,8 +1469,7 @@ static int t_poll(void)
             t_tr.active = 0;
         busy |= t_tr.active;
     }
-    busy |= dl_poll(&dlf);
-    busy |= sp_poll(&spf);
+    busy |= sp_poll(&spf, &dlf);
     t_unlock_spi();
     if (dlf.on)
         dl_finish(&dlf);
@@ -1717,6 +1675,21 @@ static void tc_reconcile(void)
     sgtilt_queue(want, res, sizeof res);
 }
 
+static void tc_sync_n(int n)
+{
+    int changed = 0;
+    pthread_mutex_lock(&t_lock);
+    if (tc_have && (int)tc_v[0] != n) {
+        tc_v[0] = (double)n;
+        changed = 1;
+    }
+    pthread_mutex_unlock(&t_lock);
+    if (changed) {
+        tc_save();
+        tc_reconcile();
+    }
+}
+
 static int sgtilt_tc_get(double v[13], int *on)     /* for the settings snapshot */
 {
     int have;
@@ -1767,10 +1740,20 @@ static void sgtilt_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: a stage angle needs the two-stage fix (not installed yet)");
         return;
     }
+    struct sp_cfg sc;
+    int sync_sp = 0;
     pthread_mutex_lock(&t_lock);
     memcpy(tc_v, v, sizeof tc_v);
     tc_have = 1;
+    if (sp_cfg.base_layers != (int)v[0]) {
+        sp_cfg.base_layers = (int)v[0];
+        sp_cfg_clamp(&sp_cfg);
+        sc = sp_cfg;
+        sync_sp = 1;
+    }
     pthread_mutex_unlock(&t_lock);
+    if (sync_sp)
+        sp_save(&sc);
     tc_save();
     tc_reconcile();
 }

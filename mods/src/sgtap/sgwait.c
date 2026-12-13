@@ -62,20 +62,15 @@
  * slicer wait would otherwise end the wait before. Safety ceiling = 15 min (was 10 min), so a force that
  * never settles cannot stall the printer for ever. <csvdir>/WAITOV "ON", command "waitov ON". The wait must still be running when our
  * thread sees it (20 Hz). */
-#define WOV_FILE "WAITOV"
-#define WOV_CEIL_MS 9.0e5               /* user: 10 min;: 15 min */
-static double wov_ceil_ms(void)
-{
-    return WOV_CEIL_MS;                  /* always (the old WAITNOMAX test switch is gone; the Wait Times Testing has its own sequencer without a maximum) */
-}
-static struct { int on; } wov = {0};
-/* second minimum wait (changed: layers 1 .. N use wset.min, layers AFTER N use MIN2); N = 0: MIN2 for
- * the whole print (wset.min is then unused: a "wait" command / snapshot restore with N = 0 sets MIN2 to the same value).
- * Own file <csvdir>/WAIT2 "MIN2 N", command "waitmin2 MIN2 N"; not part of the settings snapshots. */
+#define WOV_FILE    "WAITOV"
+#define WEARLY_FILE "WAITEARLY"
+#define WOV_CEIL_DEF 45.0               /* default normal-layer max wait ceiling (s) */
+#define W_GUARD_US   150000ull          /* skip first 150 ms of motor stop ring-down after t0 */
+static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
-/* user: two independent sets. SET 1 = card values (change wset.grad over wset.win) for layers 1 .. ng, SET 2 = (grad2 over win2) for the layers after ng;
- * ng = 0: set 2 for the whole print. The MINIMUM wait has its own N (n): min up to layer n, min2 after it. */
-static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 3.0, 1.0, 20};
+static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
+/* Variant B: optional override for early layers 1..n (n = 0 -> disabled, main wset applies to all layers) */
+static struct { int n; double grad, min, maxw; } wearly = {20, 6.0, 2.0, 20.0};
 
 
 static int w_ok;                       /* code verified */
@@ -88,21 +83,30 @@ static void sgzmon_idle(uint64_t now_ms);
 static void sgzmon_init(void);
 static void sgmx_init(void);                             /* sgmx.c (stand-in in sgnoaa.c) */
 static volatile pid_t w_pid;           /* process running the wait thread */
-static struct { int dw, wh, db, wt; double grad, win, min; } wset = {0, 0, 1, 0, 10.0, 1.0, 1.0};
+static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 2.5, 1.0, 1.0, WOV_CEIL_DEF};
+static int wait_is_early(int layer0)
+{
+    return wearly.n > 0 && layer0 + 1 <= wearly.n;
+}
 static double wait_grad_for(int layer0)
 {
-    return layer0 + 1 > wm2.ng ? wm2.grad2 : wset.grad;      /* layers 1 .. ng: the change value of the card (wset.grad), after ng: grad2; ng = 0: grad2 for the whole print */
+    return wait_is_early(layer0) ? wearly.grad : wset.grad;
 }
 static double wait_win_for(int layer0)
 {
-    return layer0 + 1 > wm2.ng ? wm2.win2 : wset.win;        /* the same for the time window */
+    (void)layer0;
+    return wset.win;
 }
 static double wait_min_for(int layer0)
 {
-    return layer0 + 1 > wm2.n ? wm2.min2 : wset.min;   /* user: layers 1 .. N (1-based) use wset.min, layers after N use min2; N = 0: min2 for the whole print */
+    return wait_is_early(layer0) ? wearly.min : wset.min;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], ext4, tcon, ext5, fan[7], ext6, min2n, ng;
-                double grad, win, min, tv[13], sv[6], peel[8], min2, grad2, win2; long t; } wsnap_t;
+static double wait_max_for(int layer0)
+{
+    return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
+}
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], ext4, tcon, ext5, fan[7], ext6, min2n, ng, ext7, en;
+                double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
 /* the wait in progress (wait thread only, except the copy in wstat) */
@@ -146,7 +150,12 @@ static uint64_t mono_raw_ms(void)      /* the app's clock (0xd2db0) */
 
 static int valid_wait(double grad, double win, double min)
 {
-    return grad >= 0.05 && grad <= 20.0 && win >= 0.6 && win <= 600.0 && min >= 0.6;      /* no upper limit on the minimum wait */
+    return grad >= 0.05 && grad <= 20.0 && win >= 0.5 && win <= 600.0 && min >= 0.5;
+}
+
+static int valid_maxw(double maxw)
+{
+    return maxw >= 2.0 && maxw <= 300.0;
 }
 
 /* up to max numbers separated by spaces, then the end of the line: count, -1 = junk */
@@ -172,12 +181,12 @@ static int is01(double v)
     return v == 0 || v == 1;
 }
 
-/* "DW WH GRAD WIN MIN [DB [WT]]" (DB missing = 1, WT = 0): 1 = parsed and valid */
+/* "DW WH GRAD WIN MIN [DB [WT [MAXW]]]" (DB missing = 1, WT = 0, MAXW missing = -1 keep current): 1 = parsed and valid */
 static int parse_wait(const char *p, int *dw, int *wh, int *db, int *wt, double *grad,
-                      double *win, double *min)
+                      double *win, double *min, double *maxw)
 {
-    double v[7] = {0, 0, 0, 0, 0, 1, 0};
-    int n = parse_nums(p, v, 7);
+    double v[8] = {0, 0, 0, 0, 0, 1, 0, -1.0};
+    int n = parse_nums(p, v, 8);
     if (n < 5)
         return 0;
     *dw = (int)v[0];
@@ -187,7 +196,9 @@ static int parse_wait(const char *p, int *dw, int *wh, int *db, int *wt, double 
     *grad = v[2];
     *win = v[3];
     *min = v[4];
-    return is01(v[0]) && is01(v[1]) && is01(v[5]) && is01(v[6]) && valid_wait(*grad, *win, *min);
+    *maxw = n >= 8 ? v[7] : -1.0;
+    return is01(v[0]) && is01(v[1]) && is01(v[5]) && is01(v[6]) &&
+           valid_wait(*grad, *win, *min) && (n < 8 || valid_maxw(*maxw));
 }
 
 /* write a small file atomically (tmp + fsync + rename): 1 = ok */
@@ -209,15 +220,15 @@ static int write_small(const char *path, const char *line, int n)
     return rename(tmp, path) == 0;
 }
 
-/* a snapshot file (one line, 12-68 numbers) into *o; o->have = 0 if it is missing or not valid */
+/* a snapshot file (one line, 12-69 numbers) into *o; o->have = 0 if it is missing or not valid */
 static void load_snap(const char *path, wsnap_t *o)
 {
-    char buf[512];
-    double v[68];
+    char buf[540];
+    double v[69];
     int n;
     o->have = 0;
     if (read_small(path, buf, sizeof buf) <= 0 ||
-        ((n = parse_nums(buf, v, 68)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68) ||
+        ((n = parse_nums(buf, v, 69)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68 && n != 69) ||
         !is01(v[0]) || !is01(v[1]) || !is01(v[5]) || !is01(v[6]) || !is01(v[7]) ||
         !valid_wait(v[2], v[3], v[4]))
         return;
@@ -271,15 +282,24 @@ static void load_snap(const char *path, wsnap_t *o)
         for (int i = 0; i < 8; i++)
             o->peel[i] = v[55 + i];
     }
-    o->ext6 = o->ext5 && n == 68 && v[63] >= 0.6 && v[64] >= 0 && v[64] <= 99999 && v[64] == (double)(int)v[64] &&
-              v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.6 && v[66] <= 600.0 &&
-              v[67] >= 0 && v[67] <= 99999 && v[67] == (double)(int)v[67];  /* + WAIT2 (min2, n2, grad2, win2, ng) */
+    o->ext6 = o->ext5 && n == 68 && v[63] >= 0.5 && v[64] >= 0 && v[64] <= 99999 && v[64] == (double)(int)v[64] &&
+              v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.5 && v[66] <= 600.0 &&
+              v[67] >= 0 && v[67] <= 99999 && v[67] == (double)(int)v[67];
     if (o->ext6) {
         o->min2 = v[63];
         o->min2n = (int)v[64];
         o->grad2 = v[65];
         o->win2 = v[66];
         o->ng = (int)v[67];
+    }
+    o->ext7 = o->ext5 && n == 69 && valid_maxw(v[63]) && v[64] >= 0 && v[64] <= 999 && v[64] == (double)(int)v[64] &&
+              v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.5 && v[66] <= 60.0 && valid_maxw(v[67]) && v[68] == 1.0;
+    if (o->ext7) {
+        o->maxw = v[63];
+        o->en = (int)v[64];
+        o->egrad = v[65];
+        o->emin = v[66];
+        o->emax = v[67];
     }
     o->have = 1;
 }
@@ -293,36 +313,54 @@ static void load_saved(void)
 
 static void sgwait_load(void)
 {
-    char path[160], buf[64];
-    int dw, wh, db, wt, have_w = 0, have_w2 = 0;
-    double g, w, m;
-    double m2 = 1.0, g2 = 10.0, w2 = 1.0;
-    int n2 = 0, ng2 = 30;
+    char path[160], buf[80];
+    int dw, wh, db, wt, have_w = 0, have_maxw = 0;
+    double g, w, m, maxw = WOV_CEIL_DEF;
     snprintf(path, sizeof path, "%s/WAIT", sg_csvdir);
-    if (read_small(path, buf, sizeof buf) > 0 && parse_wait(buf, &dw, &wh, &db, &wt, &g, &w, &m))
+    if (read_small(path, buf, sizeof buf) > 0 && parse_wait(buf, &dw, &wh, &db, &wt, &g, &w, &m, &maxw)) {
         have_w = 1;
-    wov.on = 1;                        /* the slicer wait is always ignored while the dynamic wait is active (no switch; file WAITOV unused) */
-    snprintf(path, sizeof path, "%s/%s", sg_csvdir, WMIN2_FILE);
-    if (read_small(path, buf, sizeof buf) > 0) {
-        double v[5] = {1, 0, have_w ? g : wset.grad, have_w ? w : wset.win, 0};
-        int c = parse_nums(buf, v, 5);
-        if (c >= 2 && c <= 5 && v[0] >= 0.6 && v[1] >= 0 && v[1] <= 99999 && v[2] >= 0.05 && v[2] <= 20.0 && v[3] >= 0.6 && v[3] <= 600.0 && v[4] >= 0 && v[4] <= 99999) {
-            m2 = v[0];
-            n2 = (int)v[1];
-            g2 = v[2];
-            w2 = v[3];
-            ng2 = c >= 5 ? (int)v[4] : n2;     /* an older 2 / 3 field file: the same N for everything */
-            have_w2 = 1;
-        }
-    } else if (access(path, F_OK) != 0 && have_w) {
-        /* no WAIT2 file on disk, but legacy WAIT exists: fall back to the single WAIT set for the whole print */
-        m2 = m;
-        g2 = g;
-        w2 = w;
-        n2 = 0;
-        ng2 = 0;
-        have_w2 = 1;
+        have_maxw = maxw > 0.0;
     }
+    wov.on = 1;
+    /* Migrate active values from legacy WAIT2 file if WAIT had < 8 fields (pre-Variant A) */
+    snprintf(path, sizeof path, "%s/%s", sg_csvdir, WMIN2_FILE);
+    if (!have_maxw && read_small(path, buf, sizeof buf) > 0) {
+        double v[5] = {1.0, 0, have_w ? g : wset.grad, have_w ? w : wset.win, 0};
+        int c = parse_nums(buf, v, 5);
+        if (c >= 2 && c <= 5 && v[0] >= 0.5 && v[2] >= 0.05 && v[2] <= 20.0 && v[3] >= 0.5 && v[3] <= 600.0) {
+            if (have_w) {
+                if ((int)v[1] == 0)
+                    m = v[0];
+                if ((c >= 5 ? (int)v[4] : (int)v[1]) == 0) {
+                    g = v[2];
+                    w = v[3];
+                }
+            }
+            wm2.min2 = v[0];
+            wm2.n = (int)v[1];
+            wm2.grad2 = v[2];
+            wm2.win2 = v[3];
+            wm2.ng = c >= 5 ? (int)v[4] : (int)v[1];
+        }
+    }
+    snprintf(path, sizeof path, "%s/%s", sg_csvdir, WEARLY_FILE);
+    int have_we = 0, en = 20;
+    double eg = 6.0, em = 2.0, emx = 20.0;
+    if (read_small(path, buf, sizeof buf) > 0) {
+        double ev[4];
+        if (parse_nums(buf, ev, 4) == 4 && ev[0] >= 0 && ev[0] <= 999 && ev[0] == (double)(int)ev[0] &&
+            ev[1] >= 0.05 && ev[1] <= 20.0 && ev[2] >= 0.5 && ev[2] <= 60.0 && valid_maxw(ev[3])) {
+            en = (int)ev[0];
+            eg = ev[1];
+            em = ev[2];
+            emx = ev[3] >= em + 0.5 ? ev[3] : (em + 0.5 <= 300.0 ? em + 0.5 : 300.0);
+            have_we = 1;
+        }
+    }
+    if (have_w && w > 30.0)
+        w = 30.0;
+    if (have_w && m > 60.0)
+        m = 60.0;
     pthread_mutex_lock(&wlock);
     if (have_w) {
         wset.dw = dw;
@@ -332,16 +370,50 @@ static void sgwait_load(void)
         wset.grad = g;
         wset.win = w;
         wset.min = m;
+        if (have_maxw)
+            wset.maxw = maxw;
     }
-    if (have_w2) {
-        wm2.min2 = m2;
-        wm2.n = n2;
-        wm2.grad2 = g2;
-        wm2.win2 = w2;
-        wm2.ng = ng2;
+    if (have_we) {
+        wearly.n = en;
+        wearly.grad = eg;
+        wearly.min = em;
+        wearly.maxw = emx;
     }
+    wm2.min2 = wset.min;
+    wm2.n = 0;
+    wm2.grad2 = wset.grad;
+    wm2.win2 = wset.win;
+    wm2.ng = 0;
     pthread_mutex_unlock(&wlock);
     load_saved();
+}
+
+/* "waitearly N EGRAD EMIN EMAX" (N = 0..999, 0 = disabled) */
+static void sgwait_early_cmd(const char *c, char *res, size_t len)
+{
+    char path[160], line[64];
+    double v[4], emx;
+    int n;
+    if (!w_ok) {
+        snprintf(res, len, "error: dynamic wait not available (unknown app version or disabled)");
+        return;
+    }
+    if (parse_nums(c, v, 4) != 4 || v[0] < 0 || v[0] > 999 || v[0] != (double)(int)v[0] ||
+        v[1] < 0.05 || v[1] > 20.0 || v[2] < 0.5 || v[2] > 60.0 || !valid_maxw(v[3])) {
+        snprintf(res, len, "error: bad waitearly command");
+        return;
+    }
+    emx = v[3] >= v[2] + 0.5 ? v[3] : (v[2] + 0.5 <= 300.0 ? v[2] + 0.5 : 300.0);
+    pthread_mutex_lock(&wlock);
+    wearly.n = (int)v[0];
+    wearly.grad = v[1];
+    wearly.min = v[2];
+    wearly.maxw = emx;
+    n = snprintf(line, sizeof line, "%d %.2f %.1f %.1f\n", wearly.n, wearly.grad, wearly.min, wearly.maxw);
+    pthread_mutex_unlock(&wlock);
+    snprintf(path, sizeof path, "%s/%s", sg_csvdir, WEARLY_FILE);
+    if (!write_small(path, line, n))
+        snprintf(res, len, "error: set, but saving %s failed", path);
 }
 
 /* "waitmin2 MIN2 N [GRAD2 [WIN2 [NG]]]" (missing values stay as they are) */
@@ -402,16 +474,24 @@ static void sgwait_ov_cmd(const char *c, char *res, size_t len)
 }
 
 /* set + save the wait settings: 1 = ok, else res = the error */
-static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double m, char *res,
-                      size_t len)
+static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double m, double maxw,
+                      char *res, size_t len)
 {
-    char path[160], line[64];
+    char path[160], line[80];
     int n;
+    double mw;
     if (wh && !h_heat) {
         snprintf(res, len, "error: heating not available");
         return 0;
     }
+    if (w > 30.0)
+        w = 30.0;
+    if (m > 60.0)
+        m = 60.0;
     pthread_mutex_lock(&wlock);
+    mw = valid_maxw(maxw) ? maxw : wset.maxw;
+    if (mw < m + 0.5)
+        mw = m + 0.5 <= 300.0 ? m + 0.5 : 300.0;
     wset.dw = dw;                      /* the wait thread reads these at each wait start */
     wset.wh = wh;
     wset.db = db;
@@ -419,8 +499,14 @@ static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double
     wset.grad = g;
     wset.win = w;
     wset.min = m;
+    wset.maxw = mw;
+    wm2.min2 = m;
+    wm2.n = 0;
+    wm2.grad2 = g;
+    wm2.win2 = w;
+    wm2.ng = 0;
     pthread_mutex_unlock(&wlock);
-    n = snprintf(line, sizeof line, "%d %d %.2f %.2f %.2f %d %d\n", dw, wh, g, w, m, db, wt);
+    n = snprintf(line, sizeof line, "%d %d %.2f %.2f %.2f %d %d %.1f\n", dw, wh, g, w, m, db, wt, mw);
     snprintf(path, sizeof path, "%s/WAIT", sg_csvdir);
     if (!write_small(path, line, n)) {
         snprintf(res, len, "error: set, but saving %s failed", path);
@@ -432,16 +518,16 @@ static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double
 static void sgwait_cmd(const char *c, char *res, size_t len)
 {
     int dw, wh, db, wt;
-    double g, w, m;
+    double g, w, m, maxw;
     if (!w_ok) {
         snprintf(res, len, "error: dynamic wait not available (unknown app version or disabled)");
         return;
     }
-    if (!parse_wait(c, &dw, &wh, &db, &wt, &g, &w, &m)) {
+    if (!parse_wait(c, &dw, &wh, &db, &wt, &g, &w, &m, &maxw)) {
         snprintf(res, len, "error: bad wait command");
         return;
     }
-    wait_apply(dw, wh, db, wt, g, w, m, res, len);
+    wait_apply(dw, wh, db, wt, g, w, m, maxw, res, len);
 }
 
 /* the profile name after "save" / "restore": 0 = none (the Standard snapshot SETTINGS), 1 = valid (name, file path), -1 = bad.
@@ -476,8 +562,9 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[5] = {0, 2000, 1500, 20, 5}, tcon = 0, ext4_defaults = 0;
-    int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20;
-    double g, w, m, tv[13], sv[6], peelv[8] = {0, 40, 110, 30, 12.0, 6.0, 12.0, 0}, min2 = 1.0, grad2 = 3.0, win2 = 1.0;
+    int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, ext7 = 0, en = 20;
+    double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[8] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1}, min2 = 1.0, grad2 = 3.0;
+    double egrad = 6.0, emin = 2.0, emax = 20.0;
     if (!w_ok) {
         snprintf(res, len, "error: settings not available (unknown app version or disabled)");
         return;
@@ -522,11 +609,11 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
                           peelv[4], peelv[5], peelv[6], (int)peelv[7]);
-            pthread_mutex_lock(&wlock);                     /* + WAIT2 (5) */
-            min2 = wm2.min2; min2n = wm2.n; grad2 = wm2.grad2; win2 = wm2.win2; ng = wm2.ng;
+            pthread_mutex_lock(&wlock);                     /* + Variant B (maxw + WAITEARLY, 6 fields -> 69 total) */
+            maxw = wset.maxw; en = wearly.n; egrad = wearly.grad; emin = wearly.min; emax = wearly.maxw;
             pthread_mutex_unlock(&wlock);
-            n += snprintf(line + n, sizeof line - (size_t)n, " %.2f %d %.2f %.2f %d\n",
-                          min2, min2n, grad2, win2, ng);
+            n += snprintf(line + n, sizeof line - (size_t)n, " %.1f %d %.2f %.1f %.1f 1\n",
+                          maxw, en, egrad, emin, emax);
         }
         if (!write_small(path, line, n))
             snprintf(res, len, "error: saving %s failed", path);
@@ -569,7 +656,11 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         }
         ext6 = ws.ext6;
         if (ext6) {
-            min2 = ws.min2; min2n = ws.min2n; grad2 = ws.grad2; win2 = ws.win2; ng = ws.ng;
+            min2 = ws.min2; min2n = ws.min2n; grad2 = ws.grad2; ng = ws.ng;
+        }
+        ext7 = ws.ext7;
+        if (ext7) {
+            maxw = ws.maxw; en = ws.en; egrad = ws.egrad; emin = ws.emin; emax = ws.emax;
         }
         if (!ws.ext4 && ws.tilt) {          /* an older snapshot: custom speeds on when the saved profile is not the stock one */
             double st[13];
@@ -581,27 +672,28 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         }
     } else if (strncmp(c, "defaults", 8) == 0) {
         dw = 0; wh = 0; db = 1; wt = 0; au = 1;
-        g = 10.0; w = 1.0; m = 1.0;
+        g = 2.5; w = 1.0; m = 1.0;
         hp = 1; tpre = 30; tprint = 40;
         tilt = 0;                      /* the stored custom values stay: only the switch goes off (below) */
         sgtilt_stock(tv);
         slow = 1;
         memcpy(sv, sl_def, sizeof sv);
         ui = 1; ui_i = 50; ui_p = 200;
-        ext = 1; gs_on = 1; gs_au = 1; gs_off = 0; ov = 0; beep = 0;   /* gauge sync on (default since ), auto search on, override off, beep off */
-        ext2 = 1; zo = 0; t2 = 0; sen = 1; jl = 1;                     /* plate move off, two-stage fix off (stock), slow layers on, job log on */
-        ext3 = 1;                                                       /* Dynamic lift off, 2000 g / 1500 g / 20 % / 5 % */
-        tcon = 0;                                                       /* custom tilt speeds off: the stock profile applies */
+        ext = 1; gs_on = 1; gs_au = 1; gs_off = 0; ov = 0; beep = 0;
+        ext2 = 1; zo = 0; t2 = 0; sen = 1; jl = 1;
+        ext3 = 1;
+        tcon = 0;
         ext4_defaults = 1;
-        ext5 = 1;                                                       /* Smart UV Fan off + Dynamic Tilt off (defaults) */
-        ext6 = 1;                                                       /* WAIT2 defaults: min2=1.0, n2=0, grad2=3.0, win2=1.0, ng=20 */
+        ext5 = 1;
+        ext6 = 0;
+        ext7 = 1;
     } else {
         snprintf(res, len, "error: bad settings command");
         return;
     }
     if (wh && !h_heat)
         wh = 0;
-    if (!wait_apply(dw, wh, db, wt, g, w, m, res, len))
+    if (!wait_apply(dw, wh, db, wt, g, w, m, (ext7 || strncmp(c, "defaults", 8) == 0) ? maxw : -1.0, res, len))
         return;
     set_auto(au);
     if (h_heat && (hp == 0 || hp == 1)) {      /* pre-heat now: left as it is */
@@ -657,10 +749,15 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                  peelv[4], peelv[5], peelv[6], (int)peelv[7]);
         sgtilt_peel_cmd(b, tmpres, sizeof tmpres);
     }
-    if (ext6) {                        /* Dynamic wait after retract (WAIT2) */
+    if (ext7) {                        /* Variant B early layers (WAITEARLY) */
         char b[64], tmpres[96];
-        snprintf(b, sizeof b, "%.2f %d %.2f %.2f %d", min2, min2n, grad2, win2, ng);
-        sgwait_min2_cmd(b, tmpres, sizeof tmpres);
+        snprintf(b, sizeof b, "%d %.2f %.1f %.1f", en, egrad, emin, emax);
+        sgwait_early_cmd(b, tmpres, sizeof tmpres);
+    } else if (ext6) {                 /* legacy WAIT2 snapshot migration */
+        char b[64], tmpres[96];
+        int leg_n = ng > 0 ? ng : min2n;
+        snprintf(b, sizeof b, "%d %.2f %.1f %.1f", leg_n, ng > 0 ? g : grad2, min2n > 0 ? m : min2, 20.0);
+        sgwait_early_cmd(b, tmpres, sizeof tmpres);
     }
 }
 
@@ -827,32 +924,63 @@ static void heater_off(double el)
     wc.off_ms = el;
 }
 
-/* |gradient| in g/s of the readings of the last win s inside the wait (and their mean raw);
- * -1 = too few */
+static double wait_sqrt(double x)
+{
+    double r;
+    if (x <= 0.0)
+        return 0.0;
+    r = x > 1.0 ? x * 0.5 : 1.0;
+    for (int i = 0; i < 14; i++)
+        r = 0.5 * (r + x / r);
+    return r;
+}
+
+/* Effective instability rate (g/s) over the last win s inside the wait (after 150 ms motor stop guard):
+ * combines linear OLS drift |slope| and curvature/oscillation residual (2 * rms_resid / win) so a
+ * squeeze-peak apex (parabola with slope == 0!) or vibration never falsely triggers early exposure.
+ * Returns -1 when fewer than 3 readings or window has not elapsed past wc.us0 + W_GUARD_US. */
 static double settle_grad(double win, double *mean_raw)
 {
-    uint64_t now = now_us(), from = now - (uint64_t)(win * 1e6);
-    double st = 0, sv = 0, stt = 0, stv = 0, sr = 0, k = w_k < 0 ? -w_k : w_k, g;
+    uint64_t now = now_us(), from;
+    double st = 0, sv = 0, stt = 0, stv = 0, svv = 0, sr = 0;
+    double k = w_k < 0 ? -w_k : w_k, raw0 = 0;
+    double dt2, dtv, dv2, slope, slope_abs, resid2, rms_rate;
     int n = 0;
-    if (from < wc.us0)
+    if (win <= 0.1 || k <= 0.0 || now <= wc.us0 + W_GUARD_US + (uint64_t)(win * 1e6))
         return -1;
+    from = now - (uint64_t)(win * 1e6);
     pthread_mutex_lock(&glock);
     for (unsigned i = 0; i < HIST && i < hpos; i++) {
         unsigned j = (hpos - 1 - i) % HIST;
         double t, v;
         if (hist[j].ts < from)
             break;
-        t = (hist[j].ts - from) / 1e6;
-        v = hist[j].raw / k;
-        st += t; sv += v; stt += t * t; stv += t * v; sr += hist[j].raw;
+        if (n == 0)
+            raw0 = (double)hist[j].raw;
+        t = (double)(hist[j].ts - from) / 1e6;
+        v = ((double)hist[j].raw - raw0) / k; /* shift by raw0 to eliminate floating-point cancellation */
+        st += t;
+        sv += v;
+        stt += t * t;
+        stv += t * v;
+        svv += v * v;
+        sr += (double)hist[j].raw;
         n++;
     }
     pthread_mutex_unlock(&glock);
-    if (n < 3 || n * stt - st * st <= 0)
+    if (n < 3)
         return -1;
-    *mean_raw = sr / n;
-    g = (n * stv - st * sv) / (n * stt - st * st);
-    return g < 0 ? -g : g;
+    dt2 = stt - (st * st) / (double)n;
+    if (dt2 <= 1e-9)
+        return -1;
+    *mean_raw = sr / (double)n;
+    dtv = stv - (st * sv) / (double)n;
+    dv2 = svv - (sv * sv) / (double)n;
+    slope = dtv / dt2;
+    slope_abs = slope < 0.0 ? -slope : slope;
+    resid2 = (dv2 - slope * dtv) / (double)n;
+    rms_rate = (2.0 * wait_sqrt(resid2 > 0.0 ? resid2 : 0.0)) / win;
+    return rms_rate > slope_abs ? rms_rate : slope_abs;
 }
 
 /* the MEASURED difference in g between the mean of the last win s and the mean of the win s before (the number the wait test logs as diff_g); -1 = the two windows
@@ -931,9 +1059,14 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
             wc.slicer_ms = rp_w;
             wc.rp = 1;
         } else if (!off && wov.on && wset.dw && (!wc.bottom || wset.db)) {
-            double ceil_ms = wov_ceil_ms();
-            float v = (float)(ceil_ms - wc.extra);
-            if (!SG_READONLY) HF(P + W_WAIT) = v; /* the slicer wait is ignored: the wait runs until it has settled (or the ceiling) */
+            double mw_s;
+            float v;
+            pthread_mutex_lock(&wlock);
+            mw_s = wait_max_for(wc.layer);
+            pthread_mutex_unlock(&wlock);
+            double ceil_ms = (valid_maxw(mw_s) ? mw_s : WOV_CEIL_DEF) * 1000.0;
+            v = (float)(ceil_ms > wc.extra ? ceil_ms - wc.extra : 0.0);
+            if (!SG_READONLY) HF(P + W_WAIT) = v; /* explicit Max wait ceiling replaces the slicer wait */
             wc.written = v;                /* finish_wait puts the slicer value back */
             wc.max_ms = ceil_ms;
             wc.ovd = 1;
@@ -958,7 +1091,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wstat.heating = wc.heating;
     wstat.rpw = wc.rp;
     wstat.el = 0;
-    wstat.max = (wc.ovd && wc.slicer_ms > 0 ? wc.slicer_ms : wc.max_ms) / 1000;   /* the chart scale: resin wait or slicer wait */
+    wstat.max = wc.max_ms / 1000.0;    /* actual ceiling in force (Resin Profile wait, explicit Max wait, or slicer wait) */
     wstat.grad = -1;
     wstat.diff = -1;
     pthread_mutex_unlock(&wlock);
@@ -1350,11 +1483,15 @@ static int sgwait_json(char *buf, size_t len)
     if (!w_ok)
         return snprintf(buf, len, ",\"wait\":null");
     pthread_mutex_lock(&wlock);
-    n = snprintf(buf, len, ",\"wait\":{\"dw\":%d,\"wh\":%d,\"grad\":%.2f,\"win\":%.2f,\"min\":%.2f,\"min2\":%.2f,\"min2n\":%d,\"grad2\":%.2f,\"win2\":%.2f,\"ng\":%d,"
+    n = snprintf(buf, len, ",\"wait\":{\"dw\":%d,\"wh\":%d,\"grad\":%.2f,\"win\":%.2f,\"min\":%.2f,\"maxw\":%.1f,"
+                 "\"en\":%d,\"egrad\":%.2f,\"emin\":%.1f,\"emax\":%.1f,"
+                 "\"min2\":%.2f,\"min2n\":%d,\"grad2\":%.2f,\"win2\":%.2f,\"ng\":%d,"
                  "\"db\":%d,\"wt\":%d,\"ov\":%d,\"pf\":1,\"heat_ok\":%d,\"botn\":%d,\"botf\":%d,\"active\":%d,\"layer\":%d,\"bottom\":%d,\"fixed\":%d,\"heating\":%d,\"rpw\":%d,"
                  "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"prev\":%.2f,\"n\":%d,\"ns\":%d,\"nm\":%d,"
                  "\"nh\":%d,\"saved\":%.1f,\"last\":[",
-                 wset.dw, wset.wh, wset.grad, wset.win, wset.min, wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active,
+                 wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.maxw,
+                 wearly.n, wearly.grad, wearly.min, wearly.maxw,
+                 wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active,
                  wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.grad, wstat.diff,
                  w_prev_s, wstat.n, wstat.ns, wstat.nm, wstat.nh, wstat.saved);
     for (int i = 0; i < wstat.nlast && n < (int)len; i++)
@@ -1398,7 +1535,10 @@ static int sgwait_json(char *buf, size_t len)
                           wsaved.fan[4], wsaved.fan[5], wsaved.fan[6],
                           (int)wsaved.peel[0], (int)wsaved.peel[1], (int)wsaved.peel[2], (int)wsaved.peel[3],
                           wsaved.peel[4], wsaved.peel[5], wsaved.peel[6], (int)wsaved.peel[7]);
-        if (n < (int)len && wsaved.ext6)
+        if (n < (int)len && wsaved.ext7)
+            n += snprintf(buf + n, len - (size_t)n, ",\"maxw\":%.1f,\"we\":[%d,%.2f,%.1f,%.1f]",
+                          wsaved.maxw, wsaved.en, wsaved.egrad, wsaved.emin, wsaved.emax);
+        else if (n < (int)len && wsaved.ext6)
             n += snprintf(buf + n, len - (size_t)n, ",\"w2\":[%.2f,%d,%.2f,%.2f,%d]",
                           wsaved.min2, wsaved.min2n, wsaved.grad2, wsaved.win2, wsaved.ng);
         if (n < (int)len)

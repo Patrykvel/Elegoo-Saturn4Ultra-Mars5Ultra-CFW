@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.12` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.20` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
 **Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs:** [`docs/printers/README.md`](docs/printers/README.md)
 
 ## Supported Targets (6/6 Complete)
@@ -12,15 +12,15 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
+- **Dynamic Wait (Variant B), Unified Single-Card Tilt Control & Shared `Layer switch (N)`:**
+  - **Dynamic Wait (`sgwait.c`, `sglog.c`, `sgwebd.tcl`, `index.html`):** Expanded `HIST` to `16384` samples (`~410 s` at 40 Hz) on CS1237 targets (`12K` & `M5U`), added `150 ms` motor-stop guard + residual RMS curvature check (`max(|slope|, 2 × rms_resid / win)`) to reject false settling at squeeze-wave peaks, replaced hidden 15-min ceiling with explicit `Max wait (2–300 s, default 45 s)`, and added Variant B **Early layers (`1..N`, `0 = off`)** override (`sglog/WAITEARLY`: `Early threshold`, `Early min wait`, `Early max wait`) so multi-part rafts never stall at 45 s/layer.
+  - **Unified Tilt Control + Dynamic Lift/Tilt Refactor (`sgdl.c`, `sgpeel.c`, `sgtilt.c`, `index.html`):** Merged `Tilt Speed`, `Dynamic Lift`, and `Dynamic Tilt` into one card with a single two-way synced **`Layer switch (N)` (`0–999`)**; simplified Dynamic Lift to 1 field (`Max peel force`) with `[0.75..1.0] × limit` steady deadband, 1-layer proportional cut, `nopeel` speed cap, and `cm²` jump feed-forward; replaced 3-mode Geometry Gate + scale slider with an **On/Off Geometry Gate** that protects multi-part plates and rear-hinge supports without slowing single-part layers (`zones == 1`), and suppressed short `vfast` bursts within `22°` of Dynamic Tilt braking. Verified across all 6 `AA=1` ARM `glibc 2.28` builds.
+- **5-Step Strain-Gauge & Build-Plate Calibration Wizard + First-Run GUI Prompt:**
+  - 5-step wizard (`index.html`, `sgwebd.tcl`, `sgweb.c`, `sgpeel.c`, `sgtilt.c`) persisting `sglog/PLATE` and `sglog/K`, deriving `peak_min = clamp(0.27 × plate_g, 80, 800)` with first-run prompt and `POST /api/calskip`.
 - **Mars 5 Ultra (Rev A `V1.4.3` & Rev B `V1.5.1B`) Port, `SG_*` Capability Abstraction & `docs/printers/` Suite:**
-  - Replaced all `#ifdef SGTAP_12K` / model checks outside `sgaddr.h` with explicit `SG_*` hardware capability macros (`SG_HAS_HEATER`, `SG_GAUGE_CS1237`, `SG_UV_PWM_FPGA`, `SG_SPI_RAW_STREAM`, `SG_LCD_*`, `SG_RLE_MAXRUN`, `SG_Z_MAX_MM`, `SG_PEEL_PEAKMIN`, `SG_FX_*`) and compile-time RLE half-row derivation in `sglayer.c` & `sgmxmask.h`.
-  - Added `m5u_revA` (`V1.4.3`, `3ds006`) and `m5u_revB` (`V1.5.1B`, `3ds006s`) to `sgaddr.h`, `tools/targets.py`, `tools/patch_cpu.py`, and `tools/analysis/check_addrs.py`; verified **1,312/1,312** signature words across all 6 binaries and 12 zero-warning ARM `glibc 2.28` cross-builds (`AA=1` & `AA=0`).
-  - Created `docs/printers/` (`README.md` capability matrix & Feature Impact Map + `saturn_4_ultra_16k.md`, `saturn_4_ultra_12k.md`, `mars_5_ultra.md`) and unified `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `BUILDING.md`, `README.md`, and `openspec/project-plan.md`.
-- **Unified `docs/` Knowledge Base (New Subsystems & Cross-References):** Added `docs/dynamic_tilt.txt`, `docs/layer_preview.txt`, `docs/smart_uv_fan.txt`, and `docs/webgui_updater.txt`; appended `FORK UPDATE` sections to 8 existing `docs/*.txt` files and added a complete Documentation Index in `docs/ARCHITECTURE.md`.
+  - Abstracted all hardware differences behind `SG_*` macros in `sgaddr.h`, added `m5u_revA` & `m5u_revB` (`1,312/1,312` sig words across 6 binaries), and created `docs/printers/*.md`.
 - **Release `v1.12` — Unified Option A Peel Detector, `peel_log.csv`, Quiet Tilt PWM, & UV Fan Post-Print Fix:**
-  - Unified Dynamic Lift & Dynamic Tilt onto a single separation detector (`sgpeel.c`/`sgtilt.c`/`sgwebd.tcl`/`index.html`): `Peel rebound (10–80%, default 35%)`, `Follow-through (0–40°, default 12°)`, `reb_hold >= NRISE`, buoyancy-proof `vfast_gate` + follow-through guard (`> 150 g` deeper), and 12K `350 g` peak floor. Live-verified 12K settings: `min 45°`, `base 110–140°`, `follow 12°`, `rebound 35%`.
-  - Added `/media/mmcblk0p2/sglog/peel_log.csv`, opt-in **Quiet Tilt PWM** (`PWM_FREQ 1 → 0`, `~31 kHz`), and fixed `sgfan.c` post-print turn-off.
-- **Fixed Wait Times Testing (`sgwtest.c`), Machine Settings (`sgmach.c`/`machlib.tcl`/`index.html`), & Resin Mixing (`sgheat.c`) on 12K:** Relaxed `I205 A` check (`< wt_park`), raised `sg_leveing_ths`/`sg_foregin_triger_ths` bounds to `100000`, fixed `H_GUARD_LIM`, added `wt_zlim_lower`/`restore`, and added live-Z fallback to `sgheat_tick()`.
+  - Unified separation detector (`Peel rebound %`, `Follow-through °`), `peel_log.csv`, opt-in Quiet Tilt PWM (`PWM_FREQ 1 → 0`), and `sgfan.c` post-print turn-off.
 
 ## Known Gaps
 - **Heater-less targets (`HAS_HEATER=0`: 12K & Mars 5 Ultra):** Dashboard still shows unused vat heater cards.

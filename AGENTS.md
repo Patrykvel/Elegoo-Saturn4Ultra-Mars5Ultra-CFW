@@ -9,6 +9,7 @@
    - The single high-level project plan lives in [`openspec/project-plan.md`](openspec/project-plan.md) (update it only when high-level architecture or roadmap invariants change).
    - Track all session-to-session progress, TODOs, and milestones exclusively in [`STATUS.md`](STATUS.md) (max 80 lines).
 5. **Release assets (no `win_patches`):** Do **not** create or upload `win_patches.zip` / `.sgpatch` files for releases unless explicitly requested by the user — build and upload only the WebGUI update bundles (`cfw_update_<target>.tar.gz` for all 6 targets, plus checksums if needed).
+6. **6-target verification (`AA=1` only):** When cross-building `libsgtap.so` to verify changes across the fleet, build **only `AA=1`** for the 6 targets (6 builds total, not 12) — skip `AA=0` unless `sgnoaa.c` or an explicit `AA=0` / `MULTIEXPO=0` change is requested.
 
 ---
 

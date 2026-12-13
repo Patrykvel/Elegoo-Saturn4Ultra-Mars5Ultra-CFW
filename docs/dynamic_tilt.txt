@@ -2,112 +2,120 @@ DYNAMIC TILT, DYNAMIC LIFT & UNIFIED OPTION A PEEL DETECTOR
 ===========================================================
 Sources: mods/src/sgtap/sgpeel.c, mods/src/sgtap/sgdl.c, mods/src/sgtap/sgtilt.c
 Host unit tests: mods/src/sgtap/sgpeeltest.c, mods/src/sgtap/sgdltest.c
-Related docs: docs/tilt_motor.txt, docs/tilt_best_settings.txt, docs/layer_preview.txt, docs/port_12k.txt
+Related docs: docs/tilt_motor.txt, docs/tilt_best_settings.txt, docs/layer_preview.txt, docs/printers/README.md
 
 1. OVERVIEW
 -----------
-The fork unifies Tilt Control into three coordinated layers across all 4 targets
-(16K Rev A/B and 12K Rev A/B, in both Normal and Fast print modes via SG_T_PROFPTR redirect):
+Tilt Control coordinates three layers across all 6 supported targets (Saturn 4 Ultra 16K Rev A/B,
+Saturn 4 Ultra 12K Rev A/B, and Mars 5 Ultra Rev A/B, in both Normal and Fast print modes via
+SG_T_PROFPTR redirect):
   1. Custom Tilt Speeds (sgtilt.c):
      - Overrides release/return speeds and two-stage switch angles, with the two-stage fix
        (stage 1 via T_MOVE; stage 2 via XTARGET + VMAX switch on XACTUAL).
-     - Opt-in Quiet Tilt PWM (v1.12): TMC5130 StealthChop PWM_FREQ 1 -> 0 (~31 kHz,
-       PWMCONF 0x404c8, persisted in sglog/QUIETTILT, OFF by default; see docs/tilt_best_settings.txt).
+     - Opt-in Quiet Tilt PWM: TMC5130 StealthChop PWM_FREQ 1 -> 0 (~31 kHz, PWMCONF 0x404c8,
+       persisted in sglog/QUIETTILT, OFF by default).
   2. Dynamic Lift (sgdl.c + sgtilt.c):
-     - Starts safely at DL_MIN_DS (10 deg/s, f = 0.001) and adapts start speed layer-to-layer
-       while peak peel force stays below the configured force limit.
-     - Switches from slow peel speed to vfast once separation is confirmed (logged as DLU).
+     - Single user parameter: Max peel force limit (g, default 2000 g).
+     - Starts safely at DL_MIN_DS (10 deg/s, f = 0.001) and adapts start speed layer-to-layer:
+         * Steady deadband [0.75 * limit .. limit]: holds start speed constant (mode 0, zero sawtooth oscillation).
+         * Above limit (peak_g > limit): 1-layer proportional step-down f *= clamp(0.88 * limit / peak_g, 0.35, 0.90) (mode 1).
+         * Below deadband (peak_g < 0.75 * limit): +6%/layer gentle ramp (mode 2); on no-peel layers, caps f at 35% of stage-1 speed.
+         * Area jump feed-forward (dl_ctl_area from sglayer.c cm^2): pre-reduces speed by sqrt(prev_cm2 / cm2)
+           when lit layer area jumps > 1.8x (and >= 10 cm^2) before heavy overhang floors peel.
+     - Switches to stage-2 fast speed (DLU) once the unified peel detector confirms separation
+       (suppressed when Dynamic Tilt is active and already within 22 deg of its planned braking stop,
+       eliminating short vfast bursts right before VMAX=0 deceleration).
   3. Dynamic Tilt (sgpeel.c + sgtilt.c):
      - Shortens the release stroke (< 140 deg eccentric crank rotation) once separation +
        follow-through is confirmed, using smooth fq6630 VMAX=0 ramp braking and axis->cur_steps sync.
+     - Base layers (1..base_layers, 0..50, default 30) always run a full 140 deg stroke.
 
-2. ECCENTRIC CRANK GEOMETRY & 3-MODE GEOMETRY GATE (sgpeel.c)
--------------------------------------------------------------
+2. ECCENTRIC CRANK GEOMETRY & SMART ON/OFF GEOMETRY GATE (sgpeel.c)
+-------------------------------------------------------------------
 The vat pivots on a rear hinge driven by an eccentric crank over 0..140 deg:
   SP_MAX_DEG   = 140.0 deg
   SP_CRANK_140 = 1 - cos(140 deg) = 1.766044443118978
 
-Layer geometry is supplied by sglayer.c (verified orientation on both 12K and 16K:
-row 0 = front dropping edge, row MAX = rear vat hinge):
+Layer geometry is supplied by sglayer.c (row 0 = front dropping edge, row MAX = rear vat hinge):
   - ymax in [0, 1]: rear-most lit row (closest to the vat hinge, peels last)
   - cm2:            lit cross-section area (cm^2)
   - zones:          count of distinct front-to-back lit bands (out of 16 bands)
 
-Feed-forward minimum crank angle sp_geom_angle(gm, geom_pct):
+Feed-forward minimum crank angle sp_geom_angle(gm):
   - No valid layer image: conservative fallback 128.0 deg.
   - Blank layer (cm2 <= 0.001): 45.0 deg.
-  - Otherwise:
-      scale  = geom_pct / 100.0                 (clamped 50..150 %, default 100 %)
-      lever  = 1.0 - 0.68 * ymax                (1.00 at front edge -> 0.32 at rear hinge)
-      area_f = min(1.0, sqrt(cm2 / 60.0))
-      d_part = (0.08 + 0.18 * area_f) * scale   (calibrated peel clearance + FEP tenting)
-      d_need = d_part / lever                   (capped at >= 0.96 -> 128.0 deg)
-      theta  = acos_deg(1.0 - SP_CRANK_140 * d_need)
+  - Otherwise (normalized to 24% of target SP_LCD_AREA_CM2 across S4U 12K/16K and Mars 5 Ultra):
+      ref_cm2 = max(15.0, 0.24 * SP_LCD_AREA_CM2)
+      lever   = 1.0 - 0.68 * ymax                (1.00 at front edge -> 0.32 at rear hinge)
+      area_f  = min(1.0, sqrt(cm2 / ref_cm2))
+      d_part  = 0.08 + 0.18 * area_f
+      d_need  = d_part / lever                   (capped at >= 0.96 -> 128.0 deg)
+      theta   = acos_deg(1.0 - SP_CRANK_140 * d_need)
 
-Geometry Gate modes (vis_mode):
-  0 = Off:        force detector only (vfast_gate = 0, gate_deg = min_deg).
-  1 = Multi-part: active when zones >= 2 or no decoded image is available.
-  2 = Always:     active on every layer.
+Switchable Geometry Gate (vis_mode: 0 = Off, 1 = On [default]):
+  - Off (0): Pure force detector (vfast_gate = 0, gate_deg = min_deg, nopeel_deg = 20 deg).
+  - On  (1):
+      * Multi-part plates (zones >= 2) or missing image: full hinge protection
+        (vfast_gate = theta, gate_deg = max(min_deg, theta), nopeel_deg = max(20, theta)) so an
+        early front-part peel never accelerates or stops before the rear hinge part peels.
+      * Single-part layers (zones == 1): keeps vfast_gate = 0 and gate_deg = min_deg for real force
+        peaks so single-part layers are NEVER artificially slowed down, while scaling
+        nopeel_deg = clamp(20.0 / lever, 20.0, theta) so tiny rear-hinge supports below the
+        buoyancy floor are never cut off prematurely at 20 deg.
 
-Base / transition layer floor:
-  For 1-based layer <= base_layers (0..50, default 30), gate_deg >= base_deg (60..140, default 110).
-  gate_deg is capped at SP_MAX_DEG - 4.0 (136.0 deg).
+3. UNIFIED OPTION A SEPARATION DETECTOR
+---------------------------------------
+sp_det_feed() (on each gauge sample) and sp_det_angle() (between gauge samples for <1 deg precision)
+drive BOTH Dynamic Lift and Dynamic Tilt from a single ring-buffer pass in sp_poll():
 
-3. UNIFIED OPTION A SEPARATION DETECTOR (v1.12)
------------------------------------------------
-sp_det_feed() (called on each gauge sample) and sp_det_angle() (called between gauge samples
-for <1 deg timing precision at high vfast) drive BOTH Dynamic Lift and Dynamic Tilt from a
-single separation decision (sp_owns_vfast() is always active when sp is armed):
-
-Platform-specific thresholds (sgpeel.c):
-  Target | SP_DL_PEAKMIN | SP_DL_NRISE | Reason
-  -------+---------------+-------------+-------------------------------------------------------
-  12K    | 350.0 g       | 4 samples   | Build-plate buoyancy loss alone is ~300-325 g;
-         |               | (~100 ms)   | CS1237 runs at 40 Hz.
-  16K    | 100.0 g       | 2 samples   | UART gauge board runs at ~5 Hz.
-         |               | (~400 ms)   |
+Calibrated & fallback buoyancy floors (sgpeel.c / sgweb.c):
+  - When calibrated via the 5-step Calibration wizard, sglog/PLATE stores dry build-plate weight
+    and sets peak_min = clamp(0.27 * plate_g, 80.0, 800.0).
+  - Before calibration, SP_DL_PEAKMIN falls back to SG_PEEL_PEAKMIN (350 g on 12K, 180 g on M5U,
+    100 g on 16K) with SP_DL_NRISE consecutive rebounded samples (4 at 40 Hz CS1237, 2 at 5 Hz UART).
 
 Algorithm per release move:
   1. Force g = (raw - base_raw) / k. Track layer_min_g (most negative force) and peak_deg.
   2. Rebound check:
-       rebounded = (-layer_min_g < SP_DL_PEAKMIN)
-                || ((g - layer_min_g) >= (rebound_pct / 100.0) * (-layer_min_g))
-     where rebound_pct (stored in cfg.grad_g) is user-configurable 10..80 %, default 35 %.
+       rebounded = (-layer_min_g < peak_min) || ((g - layer_min_g) >= (rebound_pct / 100.0) * (-layer_min_g))
+     where rebound_pct (cfg.grad_g) is user-configurable 10..80 %, default 35 %.
   3. Peak-separation confirmation (peak_sep = 1):
-     -layer_min_g >= SP_DL_PEAKMIN AND reb_hold >= SP_DL_NRISE consecutive rebounded samples.
-     Records sep_min_g = layer_min_g.
+     -layer_min_g >= peak_min AND reb_hold >= SP_DL_NRISE consecutive rebounded samples.
   4. No-peel confirmation (nopeel = 1):
-     deg >= SP_DL_NOPEEL (20.0 deg) AND -layer_min_g < SP_DL_PEAKMIN.
-     Records sep_min_g = layer_min_g.
+     deg >= nopeel_deg AND -layer_min_g < peak_min.
   5. Buoyancy-proof secondary-pull guard:
        sec_pull = (peak_sep || nopeel) && (layer_min_g < sep_min_g - 150.0) && !rebounded
-     Holds vfast / braking ONLY if a genuinely deeper pull (> 150 g deeper than sep_min_g)
-     occurs after separation and has not yet rebounded (immune to plate buoyancy drift).
-  6. Dynamic Lift vfast trigger (return bit 1):
-     Fires once when (peak_sep || nopeel), deg >= vfast_gate, and !sec_pull.
-     Records sep_deg = vfast_deg = deg.
-  7. Dynamic Tilt early-stop trigger (return bit 0):
-     Fires once after vfast_fired == 1, deg < 136.0 deg, !sec_pull, and:
-       deg >= max(gate_deg, sep_deg + follow_deg)
-     where follow_deg (cfg.win_deg) is user-configurable 0..40 deg, default 12.0 deg.
+  6. Dynamic Lift vfast trigger (bit 1):
+     Fires once when (peak_sep || nopeel), deg >= vfast_gate, and !sec_pull (records sep_deg = deg).
+  7. Dynamic Tilt early-stop trigger (bit 0):
+     Suppressed on full-stroke base layers (layer <= base_layers). Otherwise fires once after
+     vfast_fired == 1, deg < 136.0 deg, !sec_pull, and deg >= max(gate_deg, sep_deg + follow_deg).
 
-4. PERSISTENCE, COMMANDS & LIVE-VERIFIED SETTINGS
--------------------------------------------------
+4. GUI CONTROLS & PERSISTENCE
+-----------------------------
+Unified single-card Tilt Control GUI (mods/customer/mod/www/index.html):
+  - Shared top control:
+      * Layer switch (N) (0..999, default 30): two-way synced in C between Tilt Speed (tc_v[0])
+        and Dynamic Tilt (sp_cfg.base_layers). Layers 1..N use the L <= N speed dials and a full
+        140 deg release stroke; layers > N use the L > N dials and active Dynamic Tilt shortening.
+  - Tilt Speed section (collapsible dials):
+      * Custom tilt speeds (immediate switch) + 4 release/return dials + Slow layers.
+  - Dynamic Lift section:
+      * Enable Dynamic Lift (immediate switch)
+      * Max peel force (100..20000 g, default 2000 g; automatic 75..100% steady deadband)
+  - Dynamic Tilt section:
+      * Enable Dynamic Tilt (immediate switch)
+      * Geometry gate · hinge protection (On/Off switch, default On)
+      * Min angle (40..130 deg, default 45 deg)
+      * Follow-through (0..40 deg, default 12 deg)
+      * Peel rebound · Lift & Tilt (10..80 %, default 35 %)
+
+Commands (backward-compatible with legacy 5/6-arg dynlift and 8/9-arg peel set):
+  dynlift ON LIMIT
+  dynlift reset
+  peel set ON MIN_DEG BASE_LAYERS FOLLOW_DEG REBOUND_PCT VIS_ON
+
 Files under /media/mmcblk0p2/sglog/:
-  SMARTPEEL         9-field config (on, min_deg, base_deg, base_layers, follow_deg,
-                    rebound_pct, band_g [legacy reserved], vis_mode, geom_pct)
-  DYNLIFT           Dynamic Lift config
-  TILTCUSTOM        Custom tilt speed profile
-  QUIETTILT         Opt-in Quiet Tilt PWM (0 or 1, OFF by default)
-  peel_log.csv      Per-layer diagnostic log (rotated to peel_log_prev.csv on new job)
+  K, PLATE, CAL_SKIP, SMARTPEEL, DYNLIFT, TILTCUSTOM, QUIETTILT, peel_log.csv
 
-peel_log.csv columns (25 fields):
-  ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,geom_deg,gate_deg,
-  stop_deg,saved_deg,cm2,ymax,zones,start_ds,cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,
-  cfg_reb,cfg_vis,cfg_gpct
-  (kind: "sep" | "nopeel" | "none"; downloadable directly from the dashboard)
-
-Live-verified daily settings on 12K Rev B (V1.5.4B, v1.12):
-  min_deg = 45 deg, base_deg = 110..140 deg, follow_deg = 12 deg, rebound_pct = 35 %.
-
-Kill switch: /customer/mod/sgtilt_disable (disables all tilt overrides + Dynamic Lift/Tilt).
+Kill switches: /customer/mod/sgtilt_disable, /customer/mod/sgpeel_disable.

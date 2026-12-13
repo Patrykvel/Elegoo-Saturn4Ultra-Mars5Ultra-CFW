@@ -38,8 +38,9 @@
 #    fan 100 % on all the time, 1-30 s, idle printer only, libsgtap sgdisp.c; NAME = text | grid | full | a file sglcd/<name>.bin)
 #   POST /api/clock        body "YYYY-MM-DD HH:MM:SS" (the browser's wall time): sets the system clock, only while it
 #                          is unset (before 2020) and the year is 2024-2039; the router sync in hook.sh still wins later
-#   POST /api/calib?k=K    body = calibration details (JSON, < 8 KB): appended to
-#                          sglog/calibration.log, then "k K" as above
+#   POST /api/calib?k=K[&plate=P] body = calibration details (JSON, < 8 KB): appended to
+#                          sglog/calibration.log, then "k K [P]" as above
+#   POST /api/calskip      persists sglog/CAL_SKIP (one-time first-run wizard skip)
 #   GET  /api/stock/check  verify the cached stock image and that the printer is idle
 #   POST /api/stock/restore body "RESTORE STOCK V1.5.9\nauth:<password>": arm eMMC update, then reboot
 #   POST /api/password     body "<new password>\nauth:<current password>": changes the printer (= telnet root) password
@@ -340,6 +341,11 @@ proc valid_k {k} {
     expr {$a >= 1 && $a <= 100000}
 }
 
+proc valid_plate {p} {
+    if {![regexp {^[0-9]+(\.[0-9]+)?$} $p]} { return 0 }
+    expr {$p >= 50 && $p <= 5000}
+}
+
 # vat temperatures: same range as libsgtap (sgheat.c)
 proc valid_t {t max} {
     expr {[regexp {^[1-9][0-9]$} $t] && $t >= 20 && $t <= $max}
@@ -442,8 +448,8 @@ proc mach_backup {label} {
 proc handle {c method path query host body origin} {
     global csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript cfwstage stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
-    # every write needs a login, except the login itself, the logout and the browser clock (only while it is unset)
-    if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock} $path] < 0 && ![sess_left 1]} {
+    # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
+    if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
         return [err $c 401 "login required"]
     }
     switch -- "$method $path" {
@@ -616,12 +622,14 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {
+            } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5})$} $cmd -> dlo dll]} {
+                if {$dll < 100 || $dll > 20000} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5}) ([0-9]{2,5}) ([0-9]{1,2}) ([0-9]{1,3})( ([0-9]{1,6}))?$} $cmd -> dlo dll dlw dls dlf dlx dlst]} {
                 if {$dll < 100 || $dll > 20000 || $dlw < 50 || $dlw >= $dll || $dls < 1 || $dls > 90 || $dlf < 1 || $dlf > 100} { return [err $c 400 "bad command"] }
                 if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "bad command"] }
             } elseif {$cmd eq "dynlift reset"} {
             } elseif {[regexp {^gsync ([01] [01] [0-9]{1,3}|search)$} $cmd]} {
-            } elseif {[regexp {^(slowlayers|tilt2|joblog) [01]$} $cmd]} {
+            } elseif {[regexp {^(slowlayers|tilt2|joblog|calskip) [01]$} $cmd]} {
             } elseif {[regexp {^slowbeep (0|1|test)$} $cmd]} {
             } elseif {$cmd eq "lcdoff"} {
             } elseif {[regexp {^uisleep ([1-9][0-9]{0,2}) ([1-9][0-9]{0,2})$} $cmd -> ui up]} {
@@ -630,17 +638,22 @@ proc handle {c method path query host body origin} {
                 if {$fpct < 20 || $fpct > 100} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^fan test ([0-9]{1,3})$} $cmd -> fpct]} {
                 if {$fpct < 0 || $fpct > 100} { return [err $c 400 "bad command"] }
-            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,2}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
-                if {$pmin < 40 || $pmin > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin || $pbl < 0 || $pbl > 50 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])$} $cmd -> pon pmin pbl pwin - pgrad - pvis]} {
+                if {$pmin < 40 || $pmin > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
+                if {$pmin < 40 || $pmin > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^settings (save|restore) (.+)$} $cmd -> - pn]} {
                 if {![valid_profile $pn]} { return [err $c 400 "bad profile name"] }
+            } elseif {[regexp {^waitearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $cmd -> wen weg wem wemx]} {
+                if {$wen > 999 || $weg < 0.05 || $weg > 20 || $wem < 0.5 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^waitmin2 ([0-9]+\.?[0-9]*) ([0-9]{1,5})( ([0-9]+\.?[0-9]*))?( ([0-9]+\.?[0-9]*))?( ([0-9]{1,5}))?$} $cmd -> m2 m2n - g2 - w2 - ng2]} {
                 # MIN2 N [GRAD2 [WIN2 [NG]]]: the page sends all five since the two-set Dynamic wait; ranges as in libsgtap
                 if {$m2 < 0.6 || ($g2 ne "" && ($g2 < 0.05 || $g2 > 20)) || ($w2 ne "" && ($w2 < 0.6 || $w2 > 600))} { return [err $c 400 "bad command"] }
-            } elseif {[regexp {^wait ([01]) ([01]) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)( [01])?( [01])?$} $cmd -> dw wh wg ww wm db wt]} {
-                if {![valid_wait $wg $ww $wm]} { return [err $c 400 "bad command"] }
-            } elseif {![regexp {^(tare|untare|auto [01]|k (-?[0-9.]+)|heat [01] ([0-9]+) [01] ([0-9]+)( [01])?|settings (save|restore|defaults))$} $cmd -> - k tpre tprint - -] ||
+            } elseif {[regexp {^wait ([01]) ([01]) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)( [01])?( [01])?( ([0-9]+\.?[0-9]*))?$} $cmd -> dw wh wg ww wm db wt - wmax]} {
+                if {$wg < 0.05 || $wg > 20 || $ww < 0.5 || $ww > 600 || $wm < 0.5 || ($wmax ne "" && ($wmax < 2 || $wmax > 300))} { return [err $c 400 "bad command"] }
+            } elseif {![regexp {^(tare|untare|auto [01]|k (-?[0-9.]+)( ([0-9.]+))?|heat [01] ([0-9]+) [01] ([0-9]+)( [01])?|settings (save|restore|defaults))$} $cmd -> - k - pl tpre tprint - -] ||
                 ($k ne "" && ![valid_k $k]) ||
+                ($pl ne "" && ![valid_plate $pl]) ||
                 ($tpre ne "" && (![valid_t $tpre 50] || ![valid_t $tprint 50]))} {
                 return [err $c 400 "bad command"]
             }
@@ -884,14 +897,41 @@ proc handle {c method path query host body origin} {
             if {![regexp {(^|&)k=(-?[0-9.]+)(&|$)} $query -> - k] || ![valid_k $k]} {
                 return [err $c 400 "bad k"]
             }
+            set plate ""
+            if {[regexp {(^|&)plate=([^&]+)(&|$)} $query -> - plate]} {
+                if {![valid_plate $plate]} {
+                    return [err $c 400 "bad plate weight"]
+                }
+            }
             file mkdir $csvdir
+            catch {file delete -force $csvdir/CAL_SKIP}
             set f [open $csvdir/calibration.log a]
-            $f puts "[clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S} -gmt 1] k=$k [string map {\n { } \r {}} $body]"
+            $f puts "[clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S} -gmt 1] k=$k[expr {$plate ne "" ? " plate=$plate" : ""}] [string map {\n { } \r {}} $body]"
             $f close
-            reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd "k $k"]\"}"
+            set kcmd [expr {$plate ne "" ? "k $k $plate" : "k $k"}]
+            reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd $kcmd]\"}"
+        }
+        "POST /api/calskip" {
+            set logged [expr {[sess_left 1] > 0}]
+            set v [string trim $body]
+            if {$v eq ""} { set v "1" }
+            if {$v ne "0" && $v ne "1"} { return [err $c 400 "expected 0 or 1"] }
+            if {!$logged} {
+                if {$v ne "1" || [file exists $csvdir/K] || [file exists $csvdir/CAL_SKIP]} {
+                    return [reply $c 200 {{"ok":true,"skipped":false}}]
+                }
+            }
+            file mkdir $csvdir
+            if {$v eq "1"} {
+                set f [open $csvdir/CAL_SKIP w]
+                $f close
+            } else {
+                catch {file delete -force $csvdir/CAL_SKIP}
+            }
+            reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/telnet /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/telnet /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

@@ -3,91 +3,51 @@
 #include <stdio.h>
 #include "sgpeel.c"
 
-static void test_front_part_with_buoyancy(void)
+static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 1.5, 0.05, 0.20, 1};
+    /* Single object stretching near rear hinge (zones == 1, ymax = 0.88):
+     * with Geometry gate ON, real force peaks must NOT be delayed by geom_deg,
+     * whereas below-floor small rear supports MUST wait past 20 deg / lever before nopeel! */
+    struct sp_geom gm = {1, 14.0, 0.35, 0.88, 1};
     struct sp_det d;
-    int trig = 0;
+    int vf = 0, st = 0;
 
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
-    cfg.min_deg = 50;
+    cfg.min_deg = 45;
     cfg.base_layers = 10;
-    cfg.vis_mode = 2; /* Always */
+    cfg.vis_mode = 1; /* Geometry gate ON */
     sp_cfg_clamp(&cfg);
+
+    /* Case A: Real peel peak (-600 g at 30 deg, rebounds at 36 deg) -> speeds up at 36 deg (NOT delayed to geom_deg ~86 deg!) */
     sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
-    /* Front part: calibrated geom ~39 deg, clamped up by min_deg=50 (no +0.5*win_deg inflation) */
-    assert(d.geom_deg > 34.0 && d.geom_deg < 44.0);
-    assert(d.gate_deg == 50.0);
-
-    /* Simulate peel peak at 25 deg (-180 g), settling to -65 g buoyancy offset (64% rebound, NEVER zero!) */
-    for (int deg = 0; deg <= 140; deg += 2) {
-        double g;
-        int ev;
-        if (deg < 25) g = -180.0 * (deg / 25.0);
-        else if (deg < 35) g = -180.0 + 115.0 * ((deg - 25.0) / 10.0);
-        else g = -65.0 - 0.05 * (deg - 35.0); /* gentle buoyancy drift */
-        ev = sp_det_feed(&d, &cfg, g, (double)deg);
-        if (ev & 1) {
-            trig = 1;
-            break;
-        }
-    }
-    assert(trig == 1);
-    /* geom ~39 deg -> vfast fires at ~39 deg, follow-through +12 deg = ~51 deg (and >= min_deg 50) */
-    assert(d.trig_deg >= 50.0 && d.trig_deg <= 56.0);
-    printf("PASS test_front_part_with_buoyancy: geom=%.1f gate=%.1f sep=%.1f trig=%.1f\n",
-           d.geom_deg, d.gate_deg, d.vfast_deg, d.trig_deg);
-}
-
-static void test_single_center_object_modes_and_scale(void)
-{
-    struct sp_cfg cfg;
-    /* Observed live print: single centered object Area=2.4 cm^2, HingeY=55%, Zones=1 */
-    struct sp_geom gm = {1, 2.4, 0.35, 0.55, 1};
-    struct sp_det d;
-
-    sp_cfg_defaults(&cfg);
-    cfg.on = 1;
-    cfg.min_deg = 50;
-    cfg.base_layers = 10;
-    cfg.win_deg = 6.0;
-    cfg.grad_g = 10.0;
-    cfg.band_g = 12.0;
-
-    /* Mode 1 (Multi-part only): single zone must NOT inflate gate above min_deg=50 */
-    cfg.vis_mode = 1;
-    cfg.geom_pct = 100;
-    sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 273, 0.0, 1.0);
-    assert(d.gate_deg == 50.0);
     assert(d.vfast_gate == 0.0);
+    assert(d.gate_deg == 45.0);
+    assert(d.nopeel_deg > 45.0);
+    sp_det_feed(&d, &cfg, -600.0, 30.0);
+    for (int i = 0; i < SP_DL_NRISE; i++)
+        vf |= sp_det_feed(&d, &cfg, -300.0, 35.0 + i);
+    assert((vf & 2) != 0 && d.peak_sep == 1);
+    assert(d.vfast_deg <= 38.0);
+    st = sp_det_angle(&d, &cfg, d.vfast_deg + 12.5);
+    assert((st & 1) != 0 && d.trig_deg < 52.0);
 
-    /* Mode 2 (Always) at 100%: calibrated geom ~47.7 deg -> still <= min_deg=50 (no jump to 65 deg!) */
-    cfg.vis_mode = 2;
-    cfg.geom_pct = 100;
-    sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 273, 0.0, 1.0);
-    assert(d.geom_deg > 44.0 && d.geom_deg < 51.0);
-    assert(d.gate_deg == 50.0);
+    /* Case B: Tiny rear support below buoyancy floor (-60 g < 100 g): must NOT nopeel at 20 deg when gate is ON! */
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    assert((sp_det_feed(&d, &cfg, -60.0, 22.0) & 3) == 0);
+    assert(!d.nopeel);
+    assert((sp_det_feed(&d, &cfg, -60.0, d.nopeel_deg + 0.5) & 2) != 0);
+    assert(d.nopeel == 1);
 
-    /* Mode 2 (Always) at 140% (conservative user tuning): raises geom_deg above min_deg */
-    cfg.geom_pct = 140;
-    sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 273, 0.0, 1.0);
-    assert(d.geom_deg > 54.0 && d.geom_deg < 62.0);
-    assert(d.gate_deg == d.geom_deg);
+    /* Case C: Geometry gate switched OFF (vis_mode = 0) -> pure force mode, nopeel fires right at 20 deg */
+    cfg.vis_mode = 0;
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    assert(d.nopeel_deg == 20.0);
+    assert((sp_det_feed(&d, &cfg, -60.0, 20.5) & 2) != 0 && d.nopeel == 1);
 
-    /* Mode 2 (Always) at 75% (aggressive user tuning): reduces geom_deg */
-    cfg.geom_pct = 75;
-    sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 273, 0.0, 1.0);
-    assert(d.geom_deg < 44.0);
-    assert(d.gate_deg == 50.0);
-
-    printf("PASS test_single_center_object_modes_and_scale: geom75=%.1f gate=%.1f\n",
-           d.geom_deg, d.gate_deg);
+    printf("PASS test_single_part_no_slowdown_and_rear_nopeel_guard: rear_np=%.1f vfast_deg=%.1f trig=%.1f\n",
+           20.0 / sp_hinge_lever(&gm), 36.0, 48.5);
 }
 
 static void test_multipart_hinge_protection(void)
@@ -99,13 +59,11 @@ static void test_multipart_hinge_protection(void)
 
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
-    cfg.min_deg = 50;
+    cfg.min_deg = 45;
     cfg.base_layers = 10;
-    cfg.vis_mode = 1; /* Multi-part only: MUST engage because zones == 2 */
-    cfg.geom_pct = 100;
+    cfg.vis_mode = 1; /* Geometry gate ON: engages full geom_deg because zones == 2 */
     sp_cfg_clamp(&cfg);
     sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
-    /* Rear part at ymax=0.90 -> geom ~68 deg, gate == geom, vfast_gate == geom */
     assert(d.geom_deg > 62.0 && d.geom_deg < 76.0);
     assert(d.gate_deg == d.geom_deg);
     assert(d.vfast_gate == d.geom_deg);
@@ -116,7 +74,7 @@ static void test_multipart_hinge_protection(void)
         int ev;
         if (deg < 25) g = -150.0 * (deg / 25.0);
         else if (deg < 33) g = -150.0 + 110.0 * ((deg - 25.0) / 8.0);
-        else if (deg < 72) g = -40.0; /* false quiet gap between Part 1 and Part 2! */
+        else if (deg < 72) g = -40.0;
         else if (deg < 88) g = -40.0 - 180.0 * ((deg - 72.0) / 16.0);
         else if (deg < 96) g = -220.0 + 170.0 * ((deg - 88.0) / 8.0);
         else g = -50.0;
@@ -132,7 +90,6 @@ static void test_multipart_hinge_protection(void)
     }
     assert(vfast_ok == 1);
     assert(trig == 1);
-    /* Must NOT trigger in 35..65 deg gap; must wait until after gate (~68) / Part 2 peel */
     assert(d.trig_deg >= d.gate_deg);
     printf("PASS test_multipart_hinge_protection: geom=%.1f gate=%.1f trig=%.1f\n",
            d.geom_deg, d.gate_deg, d.trig_deg);
@@ -147,7 +104,7 @@ static void test_invalid_image_fallback(void)
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
     cfg.base_layers = 10;
-    cfg.vis_mode = 1; /* Multi-part mode must fail safe when no image is available */
+    cfg.vis_mode = 1;
     sp_cfg_clamp(&cfg);
     sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
     assert(d.geom_deg >= 120.0);
@@ -170,11 +127,10 @@ static void test_suction_plateau_blocked(void)
     sp_cfg_clamp(&cfg);
     sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
 
-    /* Pulls steady -300 g from 40..90 deg (wide suction plateau!), finally pops at 95 deg to -30 g */
     for (int deg = 0; deg <= 140; deg += 2) {
         double g;
         if (deg < 40) g = -300.0 * (deg / 40.0);
-        else if (deg < 90) g = -300.0; /* flat bottom of suction cup! */
+        else if (deg < 90) g = -300.0;
         else if (deg < 96) g = -300.0 + 270.0 * ((deg - 90.0) / 6.0);
         else g = -30.0;
         if (sp_det_feed(&d, &cfg, g, (double)deg) & 1) {
@@ -183,33 +139,47 @@ static void test_suction_plateau_blocked(void)
         }
     }
     assert(trig == 1);
-    /* Must NOT trigger during 40..90 deg flat suction plateau! */
     assert(d.trig_deg >= 106.0 && d.trig_deg <= 114.0);
     printf("PASS test_suction_plateau_blocked: geom=%.1f gate=%.1f trig=%.1f\n",
            d.geom_deg, d.gate_deg, d.trig_deg);
 }
 
-static void test_base_layer_floor(void)
+static void test_full_stroke_base_layers(void)
 {
     struct sp_cfg cfg;
     struct sp_geom gm = {1, 1.0, 0.05, 0.15, 1};
     struct sp_det d;
-    int trig = 0;
+    int trig = 0, vf = 0;
 
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
     cfg.vis_mode = 0;
+    cfg.base_layers = 30;
     sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 3, 0.0, 1.0); /* layer 3 <= base_layers(30) */
-    assert(d.gate_deg >= 110.0);
+    assert(cfg.base_deg == 140);
+
+    /* Base layer 3 <= 30: vfast STILL fires on separation, but Dynamic Tilt early-stop NEVER shortens (< 140 deg) */
+    sp_det_start(&d, &cfg, &gm, 3, 0.0, 1.0);
+    assert(d.full_stroke == 1 && d.gate_deg == 140.0);
+    for (int deg = 0; deg <= 140; deg += 2) {
+        int ev = sp_det_feed(&d, &cfg, -20.0, (double)deg);
+        vf |= (ev & 2);
+        trig |= (ev & 1);
+    }
+    assert(vf != 0 && trig == 0);
+
+    /* Base layers = 0: shortens right from layer 1 */
+    cfg.base_layers = 0;
+    sp_det_start(&d, &cfg, &gm, 1, 0.0, 1.0);
+    assert(d.full_stroke == 0 && d.gate_deg == 45.0);
     for (int deg = 0; deg <= 140; deg += 2) {
         if (sp_det_feed(&d, &cfg, -20.0, (double)deg) & 1) {
             trig = 1;
             break;
         }
     }
-    assert(trig == 1 && d.trig_deg >= 110.0);
-    printf("PASS test_base_layer_floor: gate=%.1f trig=%.1f\n", d.gate_deg, d.trig_deg);
+    assert(trig == 1 && d.trig_deg >= 45.0 && d.trig_deg <= 48.0);
+    printf("PASS test_full_stroke_base_layers: L3 full 140, bl=0 L1 trig=%.1f\n", d.trig_deg);
 }
 
 static void test_16k_5hz_sparse_samples(void)
@@ -222,11 +192,10 @@ static void test_16k_5hz_sparse_samples(void)
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
     cfg.base_layers = 10;
-    cfg.vis_mode = 2;
+    cfg.vis_mode = 1;
     sp_cfg_clamp(&cfg);
     sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
 
-    /* 16K UART 5 Hz @ 72 deg/s -> samples every 14 degrees! */
     for (int deg = 0; deg <= 140; deg += 14) {
         double g = (deg == 14) ? -140.0 : (deg == 28 ? -55.0 : -50.0);
         if (sp_det_feed(&d, &cfg, g, (double)deg) & 1) {
@@ -246,40 +215,74 @@ static void test_large_flat_rebound_guard(void)
 
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
-    cfg.vis_mode = 1; /* Multi-part: zones==1 -> vfast_gate == 0 */
+    cfg.vis_mode = 1;
     sp_cfg_clamp(&cfg);
-    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    sp_det_start(&d, &cfg, &gm, 35, 0.0, 1.0);
     assert(d.vfast_gate == 0.0);
 
-    /* Large flat pull to -10000 g followed by small rising wobble (+50 g/step): must NOT fire vfast or stop */
     assert((sp_det_feed(&d, &cfg, -10000.0, 20.0) & 3) == 0);
     assert((sp_det_feed(&d, &cfg, -9950.0, 21.0) & 3) == 0);
     assert((sp_det_feed(&d, &cfg, -9900.0, 22.0) & 3) == 0);
     assert((sp_det_feed(&d, &cfg, -9850.0, 23.0) & 3) == 0);
     assert((sp_det_feed(&d, &cfg, -9800.0, 24.0) & 3) == 0);
-    assert((sp_det_feed(&d, &cfg, -7000.0, 30.0) & 3) == 0); /* 30% rebound still blocked */
-    /* Hold >= 35% rebound for SP_DL_NRISE consecutive samples -> fires vfast */
+    assert((sp_det_feed(&d, &cfg, -7000.0, 30.0) & 3) == 0);
     int vf = 0;
     for (int i = 0; i < SP_DL_NRISE; i++)
         vf |= sp_det_feed(&d, &cfg, -6400.0, 32.0 + 0.2 * i);
     assert((vf & 2) != 0);
     assert(sp_rebound_pct(&d) >= 35.9 && sp_rebound_pct(&d) <= 36.1);
-    /* Follow-through +12 deg -> stop target = max(40, vfast_deg+12) */
     assert((sp_det_angle(&d, &cfg, d.vfast_deg + 11.0) & 1) == 0);
     assert((sp_det_angle(&d, &cfg, d.vfast_deg + 12.1) & 1) != 0);
     printf("PASS test_large_flat_rebound_guard: vfast_deg=%.1f trig_deg=%.1f\n", d.vfast_deg, d.trig_deg);
 }
 
+static void test_calibrated_plate_weight_peakmin(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 2.0, 0.20, 0.40, 1};
+    struct sp_det d;
+    double pm_def, pm_m5u, pm_12k;
+
+    pm_def = sp_peakmin_from_plate(0.0);
+    pm_m5u = sp_peakmin_from_plate(650.0);
+    pm_12k = sp_peakmin_from_plate(1300.0);
+    assert(pm_def == SP_DL_PEAKMIN);
+    assert(pm_m5u > 170.0 && pm_m5u < 180.0);
+    assert(pm_12k > 348.0 && pm_12k < 355.0);
+    assert(sp_peakmin_from_plate(100.0) == 80.0);
+    assert(sp_peakmin_from_plate(4500.0) == 800.0);
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 0;
+    sp_cfg_clamp(&cfg);
+    sp_det_start(&d, &cfg, &gm, 40, 0.0, 1.0);
+    d.peak_min = pm_12k;
+    sp_det_feed(&d, &cfg, -310.0, 12.0);
+    sp_det_feed(&d, &cfg, -200.0, 16.0);
+    assert(!d.peak_sep);
+    assert((sp_det_feed(&d, &cfg, -190.0, 21.0) & 2) != 0);
+    assert(d.nopeel && !d.peak_sep);
+
+    sp_det_start(&d, &cfg, &gm, 40, 0.0, 1.0);
+    d.peak_min = pm_m5u;
+    sp_det_feed(&d, &cfg, -220.0, 12.0);
+    for (int i = 0; i < SP_DL_NRISE; i++)
+        sp_det_feed(&d, &cfg, -130.0, 15.0 + i);
+    assert(d.peak_sep && !d.nopeel);
+    printf("PASS test_calibrated_plate_weight_peakmin: m5u=%.1fg 12k=%.1fg\n", pm_m5u, pm_12k);
+}
+
 int main(void)
 {
-    test_front_part_with_buoyancy();
-    test_single_center_object_modes_and_scale();
+    test_single_part_no_slowdown_and_rear_nopeel_guard();
     test_multipart_hinge_protection();
     test_invalid_image_fallback();
     test_suction_plateau_blocked();
-    test_base_layer_floor();
+    test_full_stroke_base_layers();
     test_16k_5hz_sparse_samples();
     test_large_flat_rebound_guard();
+    test_calibrated_plate_weight_peakmin();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

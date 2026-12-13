@@ -33,6 +33,7 @@ static void sgwait_init(void);
 static void sgwait_tick(int reload);
 static void sgwait_cmd(const char *c, char *res, size_t len);
 static void sgwait_min2_cmd(const char *c, char *res, size_t len);
+static void sgwait_early_cmd(const char *c, char *res, size_t len);
 static void sgtl_cmd(const char *c, char *res, size_t len);
 static void sgset_cmd(const char *c, char *res, size_t len);
 static int sgwait_json(char *buf, size_t len);
@@ -116,9 +117,11 @@ static int sgdisp_json(char *buf, size_t len);
 static int u_idle, u_print;
 static volatile int u_ok;
 
+static double sp_peakmin_from_plate(double plate_g);
 static char sg_livedir[128] = "/tmp/sgweb";
-static int w_init, w_auto = 1;
-static double w_k = 100.33;
+static int w_init, w_auto = 1, w_cal_ready, w_cal_done, w_cal_skip;
+static double w_k = 100.33, w_plate_g;
+static volatile int w_peakmin_dg;     /* calibrated peel floor in 0.1 g (0 = SG_PEEL_PEAKMIN) */
 static struct { int have, is_auto, layer; double raw; time_t t; } tare;  /* is_auto: 0 manual,
                                                                           1 idle, 2 in the wait */
 static struct { int have; double raw; } jref;   /* calibrate mean of the last job */
@@ -168,16 +171,64 @@ static int k_ok(double k)
     return (k >= 1 && k <= 100000) || (k <= -1 && k >= -100000);
 }
 
-/* k and the auto-tare switch from their files. Re-read every 10 s: at app start the
- * data partition (mmcblk0p2) may not be mounted yet, and K can be edited by hand. */
+static int plate_ok(double p)
+{
+    return p >= 50.0 && p <= 5000.0;
+}
+
+static double sg_peel_peakmin(void)
+{
+    int dg = w_peakmin_dg;
+    return dg > 0 ? (double)dg / 10.0 : SG_PEEL_PEAKMIN;
+}
+
+static void set_plate_g(double p)
+{
+    if (plate_ok(p)) {
+        w_plate_g = p;
+        w_peakmin_dg = (int)(sp_peakmin_from_plate(p) * 10.0 + 0.5);
+    } else {
+        w_plate_g = 0.0;
+        w_peakmin_dg = 0;
+    }
+}
+
+static int csvdir_ready(void)
+{
+    char buf[2048];
+    if (strncmp(sg_csvdir, "/media/mmcblk0p2", 16) != 0)
+        return 1;
+    return read_small("/proc/mounts", buf, sizeof buf) > 0 &&
+           strstr(buf, " /media/mmcblk0p2 ") != NULL;
+}
+
+/* k, build-plate weight, first-run skip flag, and auto-tare switch from their files.
+ * Re-read every 10 s (and every tick until mmcblk0p2 is mounted). */
 static void load_settings(void)
 {
     char path[160], buf[32];
+    double p;
+    if (!csvdir_ready())
+        return;
     snprintf(path, sizeof path, "%s/K", sg_csvdir);
-    if (read_small(path, buf, sizeof buf) > 0 && k_ok(parse_sk(buf)))
+    if (read_small(path, buf, sizeof buf) > 0 && k_ok(parse_sk(buf))) {
         w_k = parse_sk(buf);
+        if (!s_active)
+            s_k = w_k;
+        w_cal_done = 1;
+    } else {
+        w_cal_done = 0;
+    }
+    snprintf(path, sizeof path, "%s/PLATE", sg_csvdir);
+    if (read_small(path, buf, sizeof buf) > 0 && plate_ok(p = parse_k(buf)))
+        set_plate_g(p);
+    else
+        set_plate_g(0.0);
+    snprintf(path, sizeof path, "%s/CAL_SKIP", sg_csvdir);
+    w_cal_skip = access(path, F_OK) == 0;
     snprintf(path, sizeof path, "%s/AUTOTARE_OFF", sg_csvdir);
     w_auto = access(path, F_OK) != 0;
+    w_cal_ready = 1;
 }
 
 static void sgweb_init(void)
@@ -314,6 +365,40 @@ static void write_k(double k)
         rename(tmp, path);
 }
 
+static void write_plate(double p)
+{
+    char path[160], tmp[168], line[32];
+    int fd, n = snprintf(line, sizeof line, "%.1f\n", p);
+    snprintf(path, sizeof path, "%s/PLATE", sg_csvdir);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    mkdir(sg_csvdir, 0755);
+    fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    if (real_write(fd, line, (size_t)n) != n)
+        n = -1;
+    fsync(fd);
+    real_close(fd);
+    if (n > 0)
+        rename(tmp, path);
+}
+
+static void set_calskip(int on)
+{
+    char path[160];
+    int fd;
+    w_cal_skip = on ? 1 : 0;
+    if (!csvdir_ready())
+        return;
+    mkdir(sg_csvdir, 0755);
+    snprintf(path, sizeof path, "%s/CAL_SKIP", sg_csvdir);
+    if (!w_cal_skip) {
+        unlink(path);
+    } else if ((fd = real_open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0) {
+        real_close(fd);
+    }
+}
+
 static void set_auto(int on)
 {
     char path[160];
@@ -366,13 +451,41 @@ static void run_cmd(const char *id, char *c)
     } else if (strncmp(c, "auto ", 5) == 0) {
         set_auto(c[5] == '1');
     } else if (strncmp(c, "k ", 2) == 0) {
-        double k = parse_sk(c + 2);
-        if (k_ok(k)) {
-            w_k = k;
-            write_k(k);
-        } else {
-            snprintf(cmd_res, sizeof cmd_res, "error: k out of range");
+        const char *p = c + 2;
+        double k, pl = 0.0;
+        int have_pl = 0;
+        while (*p == ' ')
+            p++;
+        k = parse_sk(p);
+        if (*p == '-')
+            p++;
+        while ((*p >= '0' && *p <= '9') || *p == '.')
+            p++;
+        while (*p == ' ')
+            p++;
+        if (*p >= '0' && *p <= '9') {
+            have_pl = 1;
+            pl = parse_k(p);
         }
+        if (!k_ok(k)) {
+            snprintf(cmd_res, sizeof cmd_res, "error: k out of range");
+        } else if (have_pl && !plate_ok(pl)) {
+            snprintf(cmd_res, sizeof cmd_res, "error: plate weight out of range");
+        } else {
+            w_k = k;
+            if (!s_active)
+                s_k = k;
+            write_k(k);
+            w_cal_done = 1;
+            set_calskip(0);
+            if (have_pl) {
+                set_plate_g(pl);
+                write_plate(pl);
+            }
+        }
+    } else if (strncmp(c, "calskip ", 8) == 0) {
+        if (c[8] == '0' || c[8] == '1')
+            set_calskip(c[8] == '1');
     } else if (strncmp(c, "heat ", 5) == 0) {
         sgheat_cmd(c + 5, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tl ", 3) == 0) {
@@ -381,6 +494,8 @@ static void run_cmd(const char *id, char *c)
         sgheat_mix_cmd(c + 4, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "waitmin2 ", 9) == 0) {
         sgwait_min2_cmd(c + 9, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "waitearly ", 10) == 0) {
+        sgwait_early_cmd(c + 10, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "waitov ", 7) == 0) {
         sgwait_ov_cmd(c + 7, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "resin ", 6) == 0) {
@@ -538,7 +653,8 @@ static void write_live(void)
             memcpy(csv + strlen(csv) - 4, ".csv", 4);
     }
     len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"have\":%d,\"frames\":%u,"
-                   "\"crc_bad\":%u,\"k\":%.3f,\"r\":[", wall, seq, have, frames, bad, w_k);
+                   "\"crc_bad\":%u,\"k\":%.3f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
+                   wall, seq, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
     for (int i = n - 1; i >= 0; i--)              /* oldest first */
         len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d]%s", r[i].seq,
                         wall - (now - r[i].ts) / 1e6, (int)r[i].raw, i ? "," : "");
@@ -609,7 +725,7 @@ static void sgweb_tick(void)
     static unsigned ticks;
     if (!w_init)
         sgweb_init();
-    if (ticks % 20 == 0)
+    if (!w_cal_ready || ticks % 20 == 0)
         load_settings();
     sgwait_tick(ticks % 20 == 0);
     sgtilt_tick(ticks++ % 20 == 0);

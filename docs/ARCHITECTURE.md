@@ -85,7 +85,7 @@ the other files into one translation unit (static, no headers).
   cached stock image, and arms U-Boot's own recovery (`EMMCUpgradeEnable`).
 
 ## Settings and data files (`/media/mmcblk0p2/sglog/`)
-See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, TILTCUSTOM, DYNLIFT, SMARTPEEL,
+See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, PLATE, CAL_SKIP, TILTCUSTOM, DYNLIFT, SMARTPEEL,
 QUIETTILT, FAN, GSYNC, MULTIEXPO, layertilt/, UISLEEP, machine_backups/, mod_backup/, LEVELS.csv, peel_log.csv,
 the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by convention.
 

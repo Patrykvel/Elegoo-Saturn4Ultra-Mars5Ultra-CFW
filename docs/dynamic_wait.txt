@@ -174,13 +174,26 @@ LIVE TEST image 22 (2026-10-20, dry run "Image 22 test", 89 layers, 0.1 s dummy 
   independent of the dynamic wait (fixed waits > 3 s: until slicer wait - 1.2 s).
 
 ================================================================================
-FORK UPDATE: 12K WAIT TIMES TESTING & N-LAYER SNAPSHOTS (v1.10-v1.12)
+FORK UPDATE: 12K/M5U 40 HZ BUFFER, VARIANT B EARLY LAYERS & SQUEEZE-PEAK GUARD
 ================================================================================
+- 16384-sample HIST ring buffer on 40 Hz CS1237 targets (sglog.c):
+  * Expands gauge history from 4096 (~102 s) to 16384 (~410 s at 40 Hz) on 12K and Mars 5 Ultra
+    so long Wait Times Testing windows (2 x WT_WIN_MAX) never run out of samples.
+- Curvature / squeeze-peak & oscillation guard in settle_grad() (sgwait.c):
+  * Skips the first 150 ms (W_GUARD_US) of motor braking ring-down after t0.
+  * Combines linear OLS drift |slope| and residual RMS around the line:
+      instab_rate = max(|slope|, 2.0 * rms_resid / win)
+    preventing false "settled" triggers at the symmetric apex of a resin squeeze wave (where
+    slope == 0) or during full-period mechanical oscillations.
+- Explicit Max Wait ceiling + Variant B Early-Layer Override (sgwait.c / sgwebd.tcl / index.html):
+  * Replaces the hidden 15-minute ceiling with explicit Max wait (2..300 s, default 45 s; 8th field
+    of sglog/WAIT and "wait" command; overridden by an active Resin Profile Max wait when set).
+  * Optional Early layers (1..N, N = 0..999, 0 = off) override persisted in sglog/WAITEARLY
+    ("waitearly N EGRAD EMIN EMAX", defaults: N = 20, 6.00 g, min 2.0 s, max 20.0 s) so wide
+    multi-part rafts on initial layers use their own threshold and shorter max-wait cap without
+    greying out the main normal-layer controls when N = 0.
+  * Settings remain editable while Dynamic Wait is Off, and the main Enable Dynamic Wait switch
+    applies immediately.
 - 12K Wait Times Testing fixes (sgwtest.c):
-  * Relaxed I205 A check (< wt_park) for 12K machine parameter ranges.
-  * Added wt_zlim_lower / restore safety around test Z moves.
-  * Shortened short-Z fallback margin (fb) to 0.5 s.
-- Settings snapshots now preserve Dynamic Wait N-layer settings alongside resin profiles,
-  and dashboard inputs accept both dot (.) and comma (,) decimal separators.
-- 12K targets sample force at 40 Hz via /dev/cs1237_device (vs 16K 5 Hz UART); see
-  docs/port_12k.txt and docs/strain_gauge_protocol.txt.
+  * Relaxed I205 A check (< wt_park) for 12K machine parameter ranges, added wt_zlim_lower /
+    restore around test Z moves, and shortened short-Z fallback margin (fb) to 0.5 s.

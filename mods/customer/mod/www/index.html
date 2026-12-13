@@ -1168,7 +1168,7 @@
       <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
       <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
       <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
-      <button class="btn" id="calopen" title="Calibrate with 3 known weights">Calibrate</button>
+      <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
     </div>
   </section>
   <section class="card" id="dwcard" hidden>
@@ -1177,13 +1177,12 @@
         <div class="label">Dynamic wait after retract</div>
         <div class="status" id="dwstate">–</div>
         <div class="phase" id="dwsub"></div>
-        <div class="nobotmsg" id="dwnobot" hidden>Not enabled for Bottom Layers</div>
       </div>
       <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
     </div>
     <div style="margin: 12px 0 4px">
       <div class="wrow"><span class="label">Wait used, last 30 layers</span>
-        <span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>maximum</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div>
+        <span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div>
       <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div><div class="wlast" id="wlast" hidden></div></div>
       <div class="wtiles" id="wtiles" hidden>
         <div class="wtile"><span class="label">Average</span><b id="wtavg">–</b><div class="sub" id="wtavgs"></div></div>
@@ -1192,87 +1191,85 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="cxhide hsw"><span>Start the exposure when the resin has settled</span><input type="checkbox" id="dwon" role="switch"></label>
+    <label class="hsw"><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <label class="cx hsw"><span>Also on bottom layers <span class="sub" style="font-weight:400" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
       <div class="hbox" id="dwgbox">
-        <label class="label" for="dwg">Force Variation 1</label>
+        <label class="label" for="dwg">Force threshold (0.05–20 g)</label>
         <div class="step">
-          <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwg" type="number" min="0.05" max="20" step="0.01" inputmode="decimal"><small>g</small></span>
-          <button class="sb" data-w="dwg" data-d="1" data-st="0.1" aria-label="Raise">+</button>
+          <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Force threshold">−</button>
+          <span class="sv g"><input id="dwg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal"><small>g</small></span>
+          <button class="sb" data-w="dwg" data-d="1" data-st="0.1" aria-label="Raise Force threshold">+</button>
         </div>
       </div>
       <div class="hbox" id="dwwbox">
-        <label class="label" for="dww">Timespan 1</label>
+        <label class="label" for="dww">Settle window (0.5–30 s)</label>
         <div class="step">
-          <button class="sb" data-w="dww" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dww" type="number" min="0.6" max="600" step="0.1" inputmode="decimal"><small>s</small></span>
-          <button class="sb" data-w="dww" data-d="1" aria-label="Raise">+</button>
+          <button class="sb" data-w="dww" data-d="-1" aria-label="Lower Settle window">−</button>
+          <span class="sv g"><input id="dww" type="number" min="0.5" max="30" step="0.1" inputmode="decimal"><small>s</small></span>
+          <button class="sb" data-w="dww" data-d="1" aria-label="Raise Settle window">+</button>
         </div>
       </div>
-    </div>
-    <div class="cx wgrid dwbar" id="dwswbar" hidden>
-      <span class="dwarr">▲ layers 1 to N · set 1</span>
-      <div class="hbox" id="dwngbox">
-        <label class="label" for="dwng">Layer Switch</label>
-        <div class="step">
-          <button class="sb" data-w="dwng" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwng" type="number" min="0" max="99999" step="1" inputmode="decimal"><small></small></span>
-          <button class="sb" data-w="dwng" data-d="1" aria-label="Raise">+</button>
-        </div>
-      </div>
-      <span class="dwarr">set 2 · after N ▼</span>
-    </div>
-    <div class="cx wgrid dl2" id="dwg2row" hidden>
-      <div class="hbox" id="dwg2box">
-        <label class="label" for="dwg2">Force Variation 2</label>
-        <div class="step">
-          <button class="sb" data-w="dwg2" data-d="-1" data-st="0.1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwg2" type="number" min="0.05" max="20" step="0.01" inputmode="decimal"><small>g</small></span>
-          <button class="sb" data-w="dwg2" data-d="1" data-st="0.1" aria-label="Raise">+</button>
-        </div>
-      </div>
-      <div class="hbox" id="dww2box">
-        <label class="label" for="dww2">Timespan 2</label>
-        <div class="step">
-          <button class="sb" data-w="dww2" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dww2" type="number" min="0.6" max="600" step="0.1" inputmode="decimal"><small>s</small></span>
-          <button class="sb" data-w="dww2" data-d="1" aria-label="Raise">+</button>
-        </div>
-      </div>
-    </div>
-    <div class="cx wgrid" id="dwm2row">
       <div class="hbox">
-        <label class="label" for="dwm">Min Wait before</label>
+        <label class="label" for="dwm">Min wait (0.5–60 s)</label>
         <div class="step">
-          <button class="sb" data-w="dwm" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwm" type="number" min="0.6" step="0.1" inputmode="decimal"><small>s</small></span>
-          <button class="sb" data-w="dwm" data-d="1" aria-label="Raise">+</button>
+          <button class="sb" data-w="dwm" data-d="-1" aria-label="Lower Min wait">−</button>
+          <span class="sv g"><input id="dwm" type="number" min="0.5" max="60" step="0.1" inputmode="decimal"><small>s</small></span>
+          <button class="sb" data-w="dwm" data-d="1" aria-label="Raise Min wait">+</button>
         </div>
       </div>
-      <div class="hbox" id="dwnbox" hidden>
-        <label class="label" for="dwn">Transition Layer</label>
+      <div class="hbox">
+        <label class="label" for="dwmaxw">Max wait ceiling (2–300 s)</label>
         <div class="step">
-          <button class="sb" data-w="dwn" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwn" type="number" min="0" max="99999" step="1" inputmode="decimal"><small></small></span>
-          <button class="sb" data-w="dwn" data-d="1" aria-label="Raise">+</button>
-        </div>
-      </div>
-      <div class="hbox" id="dwm2box" hidden>
-        <label class="label" for="dwm2">Min Wait after</label>
-        <div class="step">
-          <button class="sb" data-w="dwm2" data-d="-1" aria-label="Lower">−</button>
-          <span class="sv g"><input id="dwm2" type="number" min="0.6" step="0.1" inputmode="decimal"><small>s</small></span>
-          <button class="sb" data-w="dwm2" data-d="1" aria-label="Raise">+</button>
+          <button class="sb" data-w="dwmaxw" data-d="-1" data-st="5" aria-label="Lower Max wait">−</button>
+          <span class="sv g"><input id="dwmaxw" type="number" min="2" max="300" step="1" inputmode="decimal"><small>s</small></span>
+          <button class="sb" data-w="dwmaxw" data-d="1" data-st="5" aria-label="Raise Max wait">+</button>
         </div>
       </div>
     </div>
-    <div class="cx tnote qnote" hidden><span id="dwm2note"><b>Force Variation / Timespan:</b> a wait is settled when the force changes by less than <b>Force Variation</b> over the last <b>Timespan</b>. Set 1 is used on layers 1 to the <b>Layer Switch</b>, set 2 on every layer after it. With Layer Switch = 0 set 2 applies to the whole print and set 1 is greyed out. <b>Min Wait:</b> <b>Min Wait before</b> is the minimum on layers 1 to the <b>Transition Layer</b>, <b>Min Wait after</b> on every layer after it; with Transition Layer = 0 Min Wait after applies to the whole print and Min Wait before is greyed out. The two switches are independent of each other. Layer numbers as in the slicer, the first layer is 1. The two minimum waits are there to avoid waits that are too short because of stray force sensor readings: such a reading can look like a settled resin and trigger an early exposure while the resin is still not fully settled. Especially during the early layers, a wait that is too short can cause a print failure or layer delamination.</span></div>
-    <div class="cx tnote qnote" hidden><span id="dwmaxnote"></span></div>
+    <div class="cx hbox" style="margin-top: 8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0">
+          <label class="label" for="dwen">Early layers (1..N) · raft / base override</label>
+          <div class="sub">0 = off (main settings on all layers) · caps initial raft waits separately</div>
+        </div>
+        <div class="step">
+          <button class="sb" data-w="dwen" data-d="-1" data-st="5" aria-label="Lower Early layers">−</button>
+          <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20" style="width:54px"></span>
+          <button class="sb" data-w="dwen" data-d="1" data-st="5" aria-label="Raise Early layers">+</button>
+        </div>
+      </div>
+      <div class="wgrid" id="dwearlygrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr))">
+        <div class="hbox">
+          <label class="label" for="dweg">Early threshold (g)</label>
+          <div class="step">
+            <button class="sb" data-w="dweg" data-d="-1" data-st="0.5" aria-label="Lower Early threshold">−</button>
+            <span class="sv g"><input id="dweg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal" value="6.00"><small>g</small></span>
+            <button class="sb" data-w="dweg" data-d="1" data-st="0.5" aria-label="Raise Early threshold">+</button>
+          </div>
+        </div>
+        <div class="hbox">
+          <label class="label" for="dwem">Early min wait (s)</label>
+          <div class="step">
+            <button class="sb" data-w="dwem" data-d="-1" data-st="0.5" aria-label="Lower Early min wait">−</button>
+            <span class="sv g"><input id="dwem" type="number" min="0.5" max="60" step="0.1" inputmode="decimal" value="2.0"><small>s</small></span>
+            <button class="sb" data-w="dwem" data-d="1" data-st="0.5" aria-label="Raise Early min wait">+</button>
+          </div>
+        </div>
+        <div class="hbox">
+          <label class="label" for="dwemax">Early max wait (s)</label>
+          <div class="step">
+            <button class="sb" data-w="dwemax" data-d="-1" data-st="5" aria-label="Lower Early max wait">−</button>
+            <span class="sv g"><input id="dwemax" type="number" min="2" max="300" step="1" inputmode="decimal" value="20"><small>s</small></span>
+            <button class="sb" data-w="dwemax" data-d="1" data-st="5" aria-label="Raise Early max wait">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cx tnote qnote" hidden>A wait is settled once both linear force drift and curve/oscillation residual over the last <b>Settle window</b> drop below <b>Force threshold</b> (after a 150 ms motor-stop guard and at least <b>Min wait</b>). When <b>Early layers (1..N)</b> is above 0, layers <code>1..N</code> use their own threshold, min wait, and <b>Early max wait</b> so wide multi-part rafts do not wait up to the main ceiling on every initial layer; with <code>N = 0</code>, the main settings apply to the whole print.</div>
     <div class="cx hfoot">
-      <span class="sub">Applies from the next layer · settings saved on the printer · off = printer default</span>
+      <span class="sub" id="dwres">Applies from the next layer · saved on the printer</span>
       <button class="btn primary" id="dwapply">Apply</button>
     </div>
   </section>
@@ -1280,11 +1277,12 @@
     <div class="cal-head">
       <div>
         <div class="label">Calibration</div>
-        <div class="status" style="font-size:18px">Force sensor · 3 known weights</div>
+        <div class="status" style="font-size:18px">Force sensor &amp; build plate · 5 steps</div>
       </div>
       <button class="x" id="calclose" title="Close">×</button>
     </div>
     <div class="sub" id="calcur"></div>
+    <div class="instr" id="calfirst" hidden style="margin-top:10px;border-left:3px solid var(--gfill)"><b>First-time setup:</b> measure the empty Z arm, your build plate, and 3 known weights so live force readings and the Dynamic Lift / Tilt peel buoyancy floor match your printer. You can skip for now and open <b>Calibrate</b> anytime from the Force Sensor card.</div>
     <div class="weights">
       <label>Weight 1<input id="w0" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
       <label>Weight 2<input id="w1" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
@@ -1298,6 +1296,7 @@
     <div class="actions" id="calbtns">
       <button class="btn primary" id="calgo">Capture</button>
       <button class="btn" id="calback">Back one step</button>
+      <button class="btn" id="calskip" hidden>Skip calibration</button>
     </div>
   </section>
 
@@ -1388,42 +1387,50 @@
   </section>
 
   <section class="card" id="tiltcard">
-    <div class="cal-head" style="margin-bottom: 2px">
+    <div class="cal-head" style="margin-bottom: 6px">
       <div style="min-width: 0">
         <div class="label">Tilt Control</div>
         <div class="sub" id="tpillsum">Tilt Speed · Dynamic Lift · Dynamic Tilt</div>
       </div>
-    </div>
-    <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
-      <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
-      <button type="button" role="tab" data-ttab="dl" aria-selected="false"><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
-      <button type="button" role="tab" data-ttab="sp" aria-selected="false"><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
+      <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button></span>
     </div>
 
-    <div class="ttab-pane" id="tspdpanel">
+    <div class="hbox" style="margin-bottom: 10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0">
+          <label class="label" for="tN">Layer switch (N) · base / transition layers</label>
+          <div class="sub">Layers 1..N: slow speed dials &amp; full 140° stroke · After N: fast dials &amp; Dynamic Tilt</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="step">
+            <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
+            <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:54px"></span>
+            <button class="sb" type="button" id="tnp" aria-label="N plus 5">+</button>
+          </div>
+          <button class="btn primary" type="button" id="tnapply" hidden>Apply N</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tspdpanel" style="border-top: 1px solid var(--line); padding-top: 10px">
       <div class="cal-head">
         <div>
-          <div class="label">Tilt Speed</div>
+          <div class="label"><span class="ttdot" id="tdot-spd" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Tilt Speed</div>
           <div class="status" id="tcstate">Off</div>
           <div class="sub">Release and return, one or two stages</div>
         </div>
-        <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button></span>
       </div>
-      <label class="cxhide hsw" style="margin-top: 4px; border-top: 0; padding-top: 0"><span>Custom speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
-      <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
+      <label class="hsw" style="margin-top: 4px"><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
+      <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
       <div class="cx slstrip" id="slstrip" hidden>
         <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
         <button class="btn" id="slstbtn">Layers</button>
       </div>
-      <div class="cx tn">
-        <span><b>N</b> · layers switch from slow to fast</span>
-        <div class="step"><button class="sb" data-f="0" data-d="-1" aria-label="N minus 1">−</button><output id="tN">–</output><button class="sb" data-f="0" data-d="1" aria-label="N plus 1">+</button></div>
-      </div>
       <div class="cx tgrid">
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="lo">N &lt; 50</span></div><div class="dbox" id="dial-r0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="hi">N ≥ 50</span></div><div class="dbox" id="dial-r1"></div></article>
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="lo">N &lt; 50</span></div><div class="dbox" id="dial-t0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="hi">N ≥ 50</span></div><div class="dbox" id="dial-t1"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-r0"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-r1"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-t0"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-t1"></div></article>
       </div>
       <div class="cx tleg">
         <span><b style="color: var(--gtxt)">green</b> stage 1 speed °/s</span>
@@ -1437,68 +1444,36 @@
         <div class="fbtns">
           <button class="btn" id="tstock" title="Fill the dials with the stock values (not applied until you press Apply)">Stock values</button>
           <button class="btn" id="treload">Reload</button>
-          <button class="btn primary" id="tapply">Apply</button>
+          <button class="btn primary" id="tapply">Apply speeds</button>
         </div>
       </div>
-      <div class="cx msrow" style="margin-top: 14px">
+      <div class="cx msrow" style="margin-top: 12px">
         <div style="min-width: 0"><div style="font-weight: 500">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
         <button class="btn" id="slsetopen" aria-expanded="false" aria-controls="slsetcard">Slow layers…</button>
       </div>
     </div>
 
-    <div class="ttab-pane" id="dlcard" hidden>
+    <div id="dlcard" style="border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px">
       <div class="cal-head">
-        <div style="min-width: 0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Speed up the release after the separation · ignores the stage angles</div></div>
+        <div style="min-width: 0"><div class="label"><span class="ttdot" id="tdot-dl" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
         <span class="dlpill" id="dlpill">OFF</span>
-        <span class="hbtns"><button class="qbtn" data-q="dlcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
+        <span class="hbtns" hidden><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
       </div>
       <div class="dlstat" id="dlstat" hidden></div>
-      <label class="cxhide hsw" style="margin-top: 4px; border-top: 0; padding-top: 0"><span>Speed up the release after the separation <span class="sub" style="font-weight:400">· ignores the stage angles</span></span><input type="checkbox" id="dlon" role="switch"></label>
-      <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-      <div class="cx wgrid dl2">
+      <label class="hsw" style="margin-top: 6px"><span>Enable Dynamic Lift <span class="sub" style="font-weight:400">· ignores manual release stage angle</span></span><input type="checkbox" id="dlon" role="switch"></label>
+      <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Lift settings</span><i>▾</i></button>
+      <div class="cx">
         <div class="hbox">
-          <label class="label" for="dl-lim">Peak force limit</label>
+          <label class="label" for="dl-lim">Max peel force</label>
           <div class="step">
-            <button class="sb" data-dl="lim" data-d="-1" aria-label="Lower Peak force limit">−</button>
+            <button class="sb" data-dl="lim" data-d="-1" aria-label="Lower Max peel force">−</button>
             <span class="sv g"><input id="dl-lim" type="number" min="100" max="20000" step="100" inputmode="numeric"><small>g</small></span>
-            <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Peak force limit">+</button>
+            <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
-        </div>
-        <div class="hbox">
-          <label class="label" for="dl-low">Lower level</label>
-          <div class="step">
-            <button class="sb" data-dl="low" data-d="-1" aria-label="Lower Lower level">−</button>
-            <span class="sv g"><input id="dl-low" type="number" min="50" max="19999" step="50" inputmode="numeric"><small>g</small></span>
-            <button class="sb" data-dl="low" data-d="1" aria-label="Raise Lower level">+</button>
-          </div>
-        </div>
-        <div class="hbox">
-          <label class="label" for="dl-sl">Slower step</label>
-          <div class="step">
-            <button class="sb" data-dl="sl" data-d="-1" aria-label="Lower Slower step">−</button>
-            <span class="sv g"><input id="dl-sl" type="number" min="1" max="90" step="5" inputmode="numeric"><small>%</small></span>
-            <button class="sb" data-dl="sl" data-d="1" aria-label="Raise Slower step">+</button>
-          </div>
-        </div>
-        <div class="hbox">
-          <label class="label" for="dl-fa">Faster step</label>
-          <div class="step">
-            <button class="sb" data-dl="fa" data-d="-1" aria-label="Lower Faster step">−</button>
-            <span class="sv g"><input id="dl-fa" type="number" min="1" max="100" step="1" inputmode="numeric"><small>%</small></span>
-            <button class="sb" data-dl="fa" data-d="1" aria-label="Raise Faster step">+</button>
-          </div>
-        </div>
-        <div class="hbox" id="dlsthbox" hidden>
-          <label class="label" for="dl-st">Start at layer</label>
-          <div class="step">
-            <button class="sb" data-dl="st" data-d="-1" aria-label="Start one layer earlier">−</button>
-            <span class="sv g"><input id="dl-st" type="number" min="1" max="100000" step="1" inputmode="numeric"></span>
-            <button class="sb" data-dl="st" data-d="1" aria-label="Start one layer later">+</button>
-          </div>
-          <div class="sub qnote" id="dlstnote" hidden style="margin-top: 6px">Before this layer the release uses the set speeds of the Tilt Speed tab, unchanged. 1 = from the first layer.</div>
+          <div class="sub" id="dlband" style="margin-top: 6px"></div>
         </div>
       </div>
-      <div class="cx tnote qnote" id="dlnote" hidden>For print safety, the release starts at the lowest speed (10 °/s, or the stage-1 speed if lower) and switches to the fast speed (stage 2) using the unified separation detector (peak &gt; 100 g + rising readings, or &lt; 100 g at 20°), gated by the Dynamic Tilt layer-image Geometry Gate when enabled (Off / Multi-part / Always). On multi-part plates (parts at both front and rear edges), set Geometry Gate to Multi-part or Always in the Dynamic Tilt tab so the printer does not speed up after only the front part peels. After each layer, start speed adapts to peak force (limit / lower). Layers of a slow-layer list keep the slow set.</div>
+      <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>
       <div class="cx tfoot">
         <div class="sub" id="dlres"></div>
         <div class="fbtns">
@@ -1508,63 +1483,50 @@
       </div>
     </div>
 
-    <div class="ttab-pane" id="spcard" hidden>
+    <div id="spcard" style="border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px">
       <div class="cal-head">
         <div>
-          <div class="label">Dynamic Tilt</div>
+          <div class="label"><span class="ttdot" id="tdot-sp" style="display:inline-block;margin-right:6px;vertical-align:middle"></span>Dynamic Tilt</div>
           <div class="status" id="spstate">Off (observe only)</div>
           <div class="phase" id="spsub">Stock 140° tilt stroke</div>
         </div>
-        <span class="hbtns"><button class="qbtn" data-q="spcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
+        <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <div class="tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when force rebounds at least <b>Peel rebound (%)</b> from the peak (with consecutive rising samples, or &lt; 100 g no-peel at 20°) and passes the <b>Geometry gate</b> (Off / Multi-part / Always, scaled 50–150%). At separation (<code>Sep°</code>), Dynamic Lift switches to fast speed and Dynamic Tilt stops at <code>max(Gate°, Sep° + Follow-through°)</code> (holding off if a secondary pull drops force back below rebound %). Full per-layer data is logged to <code>peel_log.csv</code>.</div>
-      <label class="hsw"><span>Enable Dynamic Tilt (active tilt shortening)</span><input type="checkbox" id="spon" role="switch"></label>
-      <div class="hrow" style="margin-top: 8px; align-items: stretch">
-        <div class="hbox" style="flex: 1.3">
-          <div class="label">Geometry gate · hinge protection</div>
-          <div class="ttabs" id="spvisgrp" role="radiogroup" aria-label="Geometry gate mode" style="margin: 6px 0 0">
-            <button type="button" role="radio" data-spvis="0" aria-checked="true" class="on">Off</button>
-            <button type="button" role="radio" data-spvis="1" aria-checked="false">Multi-part</button>
-            <button type="button" role="radio" data-spvis="2" aria-checked="false">Always</button>
-          </div>
-        </div>
-        <div class="hbox" id="spgpctbox" style="flex: 1">
-          <label class="label" for="spgpct">Geometry scale (50–150%)</label>
-          <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px">
-            <input id="spgpct" type="range" min="50" max="150" step="5" value="100" style="flex: 1; accent-color: var(--accent)">
-            <output id="spgpctv" style="min-width: 44px; text-align: right; font-weight: 600; color: var(--warn)">100%</output>
-          </div>
-        </div>
-      </div>
-      <div class="hrow">
+      <label class="hsw" style="margin-top: 6px"><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
+      <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
+      <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
+      <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>
+      <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
         <div class="hbox">
           <label class="label" for="spmin">Min angle (40–130°)</label>
-          <div class="step"><span class="sv"><input id="spmin" type="number" min="40" max="130" step="1" inputmode="numeric" value="50">°</span></div>
+          <div class="step">
+            <button class="sb" data-sp="min" data-d="-1" aria-label="Lower Min angle">−</button>
+            <span class="sv g"><input id="spmin" type="number" min="40" max="130" step="5" inputmode="numeric" value="45"><small>°</small></span>
+            <button class="sb" data-sp="min" data-d="1" aria-label="Raise Min angle">+</button>
+          </div>
         </div>
         <div class="hbox">
-          <label class="label" for="spbase">Base angle (60–140°)</label>
-          <div class="step"><span class="sv"><input id="spbase" type="number" min="60" max="140" step="1" inputmode="numeric" value="110">°</span></div>
-        </div>
-        <div class="hbox">
-          <label class="label" for="spbl">Base layers (0–50)</label>
-          <div class="step"><span class="sv"><input id="spbl" type="number" min="0" max="50" step="1" inputmode="numeric" value="10"></span></div>
-        </div>
-      </div>
-      <div class="hrow">
-        <div class="hbox">
-          <label class="label" for="spwin">Follow-through after peel (0–40°)</label>
-          <div class="step"><span class="sv"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12">°</span></div>
+          <label class="label" for="spwin">Follow-through (0–40°)</label>
+          <div class="step">
+            <button class="sb" data-sp="win" data-d="-1" aria-label="Lower Follow-through">−</button>
+            <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12"><small>°</small></span>
+            <button class="sb" data-sp="win" data-d="1" aria-label="Raise Follow-through">+</button>
+          </div>
         </div>
         <div class="hbox">
           <label class="label" for="spgrad">Peel rebound · Lift &amp; Tilt (10–80%)</label>
-          <div class="step"><span class="sv"><input id="spgrad" type="number" min="10" max="80" step="5" inputmode="decimal" value="35">%</span></div>
+          <div class="step">
+            <button class="sb" data-sp="grad" data-d="-1" aria-label="Lower Peel rebound">−</button>
+            <span class="sv g"><input id="spgrad" type="number" min="10" max="80" step="5" inputmode="decimal" value="35"><small>%</small></span>
+            <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel rebound">+</button>
+          </div>
         </div>
       </div>
-      <div class="fbtns" style="justify-content: space-between; align-items: center; margin-top: 8px">
+      <div class="cx fbtns" style="justify-content: space-between; align-items: center; margin-top: 10px">
         <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
         <button class="btn primary" id="spsave">Apply</button>
       </div>
-      <div class="sub" id="spres" style="margin-top: 4px"></div>
+      <div class="cx sub" id="spres" style="margin-top: 4px"></div>
       <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--f-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
@@ -2445,7 +2407,7 @@ async function pollLive() {
   } catch (e) {
     ST.sensor = {ok: false, err: e.message};
   }
-  render(); calTick(); calRender();
+  render(); calAutoCheck(); calTick(); calRender();
   setTimeout(pollLive, 500);
 }
 
@@ -2459,7 +2421,7 @@ const tokPut = (t, stay) => {                              // stay = keep it aft
   AUTH.tok = t;
 };
 AUTH.tok = tokGet(); AUTH.in = !!AUTH.tok; AUTH.left = AUTH.ttl;   // until the first session check
-const NOAUTH = ["/api/clock", "/api/login", "/api/logout"];
+const NOAUTH = ["/api/clock", "/api/login", "/api/logout", "/api/calskip"];
 async function helper(path, body) {
   if (!AUTH.tok && !NOAUTH.includes(path)) { loginAsk(); throw new Error("log in first"); }
   let r;
@@ -2519,10 +2481,10 @@ async function authPoll() {
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
-const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwapply", "#dwm2", "#dwn", "#dwg2", "#dww2", "#dwng", "#uapply", "#setsave", "#setrestore", "#setdef",
-  "#dlon", "label:has(#dlon)", "#dlapply", "#dlreset", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
+  "#dlon", "label:has(#dlon)", "#dlapply", "#dlreset", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
-  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calopen", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
+  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
@@ -2559,7 +2521,9 @@ async function loginAsk() {                                // true = logged in
         const r = await fetch(HELPER + "/api/login", {method: "POST", headers: {"Content-Type": "text/plain"}, body: pw});
         let j = {}; try { j = await r.json(); } catch (e) {}
         if (!r.ok) { msg = j.error || r.statusText; continue; }
-        tokPut(j.token, stay); AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi(); toast("Logged in");
+        tokPut(j.token, stay); AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+        if (C.open && C.autoWas && !C.autoPaused) { C.autoPaused = true; cmd("auto 0").catch(() => {}); }
+        toast("Logged in");
         return true;
       } catch (e) { msg = "controls not reachable (port 8080)"; }
     }
@@ -2736,18 +2700,19 @@ $("heatapply").addEventListener("click", async () => {
   HT.busy = false; heatRender();
 });
 
-// ---------- dynamic wait after retract (sgwait.c, via "wait DW WH GRAD WIN MIN") ----------
-// The Force card shows the wait in progress; the card edits a draft like the heating card.
-// Wait & heat (Resin heating card) is independent of it.
+// ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
 const DW = {open: false, busy: false, hov: null};
-const waitLine = (dw, wh, g, w, m, db, wt) => `wait ${dw ? 1 : 0} ${wh ? 1 : 0} ${(+g).toFixed(2)} ${(+w).toFixed(1)} ${(+m).toFixed(1)} ${db ? 1 : 0} ${wt ? 1 : 0}`;
-// the change value / window of a wait: layers 1..ng use the first set, layers after ng the second set (ng = 0: the second for the whole print); layer0 = 0-based layer
-const effGrad = (W, layer0) => W.ng !== undefined && (W.ng === 0 || (layer0 | 0) + 1 > W.ng) ? W.grad2 : W.grad;
-const effWin = (W, layer0) => W.ng !== undefined && (W.ng === 0 || (layer0 | 0) + 1 > W.ng) ? W.win2 : W.win;
-const effMin = (W, layer0) => W.min2 !== undefined && (W.min2n === 0 || (layer0 | 0) + 1 > W.min2n) ? W.min2 : W.min;
-const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };   // no max attribute = no upper limit
-// the card's boxes as one string: what Apply sent is remembered, so the button stays faded until the printer reports the new values
-const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwm2", "dwn", "dwg2", "dww2", "dwng"].map(i => $(i).value).concat($("dwdb").checked));
+const waitLine = (dw, wh, g, w, m, db, wt, maxw) => {
+  const mw = maxw !== undefined ? maxw : (wait() && wait().maxw) || 45;
+  return `wait ${dw ? 1 : 0} ${wh ? 1 : 0} ${(+g).toFixed(2)} ${(+w).toFixed(1)} ${(+m).toFixed(1)} ${db ? 1 : 0} ${wt ? 1 : 0} ${(+mw).toFixed(1)}`;
+};
+const isEarlyLayer = (W, layer0) => (W.en || 0) > 0 && (layer0 | 0) + 1 <= W.en;
+const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 6) : W.grad;
+const effWin = W => W.win;
+const effMin = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emin || 2) : W.min;
+const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 20) : (W.maxw || 45);
+const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };
+const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
 const fmtS = s => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`;
 
 function waitOpen(open) {
@@ -2759,7 +2724,11 @@ function waitOpen(open) {
   if (open) {
     $("dwon").checked = !!W.dw; $("dwdb").checked = !!W.db;
     $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
-    if (W.min2 !== undefined) { $("dwm2").value = W.min2.toFixed(1); $("dwn").value = W.min2n; if (W.ng !== undefined) { $("dwg2").value = W.grad2.toFixed(2); $("dww2").value = W.win2.toFixed(1); $("dwng").value = W.ng; } }
+    $("dwmaxw").value = (W.maxw || 45).toFixed(0);
+    $("dwen").value = W.en !== undefined ? W.en : 20;
+    $("dweg").value = (W.egrad !== undefined ? W.egrad : 6).toFixed(2);
+    $("dwem").value = (W.emin !== undefined ? W.emin : 2).toFixed(1);
+    $("dwemax").value = (W.emax !== undefined ? W.emax : 20).toFixed(0);
     waitRender();
   }
 }
@@ -2818,7 +2787,7 @@ function waitLastInfo(W) {
   $("wtavg").textContent = avg.toFixed(1) + " s"; $("wtavgs").textContent = `of the last ${last.length}`;
   $("wtmin").textContent = mn ? mn[1].toFixed(1) + " s" : "–"; $("wtmins").textContent = mn ? "layer " + mn[0] : "no settled wait";
   $("wtmax").textContent = mx ? mx[1].toFixed(1) + " s" : "–"; $("wtmaxs").textContent = mx ? "layer " + mx[0] : "no settled wait";
-  $("wtcap").textContent = `${cap} of ${last.length}`; $("wtcaps").textContent = W.max > 0 ? `${W.rpw ? "resin wait" : "slicer wait"} ${W.max.toFixed(1).replace(/\.0$/, "")} s` : "";
+  $("wtcap").textContent = `${cap} of ${last.length}`; $("wtcaps").textContent = W.max > 0 ? `${W.rpw ? "resin wait" : W.dw ? "max wait" : "slicer wait"} ${W.max.toFixed(1).replace(/\.0$/, "")} s` : "";
 }
 
 function waitRender() {
@@ -2826,102 +2795,136 @@ function waitRender() {
   $("dwopen").disabled = !W;
   if (!W) { $("dwbox").hidden = true; if (DW.open) waitOpen(false); return; }
   $("wlgheat").hidden = !W.heat_ok;
-  // Force card: the wait in progress
+  const maxw = W.maxw || 45;
+  const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 6, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 20;
+  // Force card: the wait in progress (no permanent yellow card alarm; note only while actually waiting on an excluded bottom layer)
   $("dwbox").hidden = !W.dw;
-  { const nb = !!W.dw && !W.db; $("dwbox").classList.toggle("nobot", nb); $("dwcard").classList.toggle("nobot", nb); $("dwnobot").hidden = !nb; $("dwboxnb").hidden = !nb; }
+  $("dwbox").classList.remove("nobot"); $("dwcard").classList.remove("nobot");
+  $("dwboxnb").hidden = !(W.dw && W.active && W.bottom && !W.db);
   if (W.dw) {
     const printing = H ? H.printing : L && L.job.active;
+    const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
+    const earlyAct = printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
     $("dwnow").textContent = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
       `Layer ${W.layer}: settling… ${W.el.toFixed(1)} s`) : printing ? "On · between waits" : "On · waiting for a print";
     $("dwmax").textContent = W.active ? `max ${W.max.toFixed(0)} s` : "";
     $("dwbar").style.width = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
-    const curL = printing && W.layer >= 0 ? W.layer : 0;
-    const set2Act = printing && W.ng > 0 && curL + 1 > W.ng;
-    const min2Act = printing && W.min2n > 0 && curL + 1 > W.min2n;
-    $("dwgrad").innerHTML = W.active && !W.fixed ? `Force changed <b>${W.g >= 0 ? (W.g * effWin(W, W.layer)).toFixed(2) + " g" : "–"}</b> in the last ${effWin(W, W.layer).toFixed(1)} s · needs &lt; ${effGrad(W, W.layer).toFixed(2)} g · measured difference <b>${W.d >= 0 ? W.d.toFixed(2) + " g" : "–"}</b> (last ${effWin(W, W.layer).toFixed(1)} s vs the ${effWin(W, W.layer).toFixed(1)} s before)` :
-      `Settled${set2Act ? ` (set 2, after layer ${W.ng})` : ""}: &lt; ${effGrad(W, curL).toFixed(2)} g over ${effWin(W, curL).toFixed(1)} s · min ${effMin(W, curL).toFixed(1)} s` +
-      (!set2Act && W.ng > 0 && (Math.abs(W.grad2 - W.grad) > 0.004 || Math.abs(W.win2 - W.win) > 0.049) ? ` (set 2 after layer ${W.ng}: &lt; ${W.grad2.toFixed(2)} g over ${W.win2.toFixed(1)} s)` : "") +
-      (!min2Act && W.min2n > 0 && Math.abs(W.min2 - W.min) > 0.049 ? ` (Min Wait after layer ${W.min2n}: ${W.min2.toFixed(1)} s)` : "");
-    $("dwsaved").innerHTML = W.n ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : "";
+    $("dwgrad").innerHTML = W.active && !W.fixed
+      ? `Force variation <b>${W.g >= 0 ? (W.g * W.win).toFixed(2) + " g" : "–"}</b> over last ${W.win.toFixed(1)} s · target &lt; ${effGrad(W, W.layer).toFixed(2)} g${earlyAct ? ` (early L1–${en})` : ""}`
+      : `Settled${earlyAct ? ` (early L1–${en})` : ""}: &lt; ${effGrad(W, curL).toFixed(2)} g over ${W.win.toFixed(1)} s · ${effMin(W, curL).toFixed(1)}–${effMax(W, curL).toFixed(0)} s` +
+        (!earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
+    $("dwsaved").innerHTML = W.n && W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : "";
   }
   if (!DW.open) return;
   $("dwstate").textContent = W.dw ? "On" : "Off";
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
-  $("dwsub").textContent = W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} reached the maximum` : "No layers yet this job";
-  $("dwmaxnote").innerHTML = `While the dynamic wait is on the slicer's wait after retract is ignored on every layer where it is active: the wait lasts until the resin has settled (the change, window and minimum above), even when the slicer's value is shorter` + (W.max > 0 ? ` (this print: <b>${W.max.toFixed(0)} s</b>)` : "") + `. Safety: it ends after 15 min at the latest if the force never settles.`;
-  $("dwon").checked = !!W.dw;                                   // the On / Off status line is the switch (no draft any more)
-  $("dwbotn").textContent = W.botf ? `· this print: ${W.botn}, from the print file` : `· first ${W.botn} layers (the print file did not tell)`;
-  $("dwnbox").hidden = $("dwm2box").hidden = W.min2 === undefined; $("dwswbar").hidden = $("dwg2row").hidden = W.ng === undefined;   // an older library has no second minimum
-  for (const id of ["dwg", "dww", "dwm", "dwdb", "dwm2", "dwn", "dwg2", "dww2", "dwng"]) $(id).disabled = !$("dwon").checked;
-  const lay0 = W.min2 !== undefined && !(+$("dwn").value > 0);                  // Layer N = 0: Min wait after layer applies to the whole print, Min wait up to layer is greyed out
-  $("dwm").disabled = !$("dwon").checked || lay0;
-  $("dwm").closest(".hbox").style.opacity = lay0 ? ".45" : "";
-  document.querySelectorAll("#dwm2row [data-w=dwm]").forEach(b => { b.disabled = !$("dwon").checked || lay0; });
-  const lay0g = W.ng !== undefined && !(+$("dwng").value > 0);                  // N = 0 of the change / over row: the second set applies to the whole print, the first is greyed out
-  for (const id of ["dwg", "dww"]) {
-    $(id).disabled = !$("dwon").checked || lay0g;
-    $(id).closest(".hbox").style.opacity = lay0g ? ".45" : "";
-    document.querySelectorAll(`[data-w=${id}]`).forEach(b => { b.disabled = !$("dwon").checked || lay0g; });
-  }
-  waitBars(W);
-  // Apply is faded out while nothing differs from what the printer runs (the On / Off switch applies by itself)
+  const botNote = !W.db ? " · bottom layers excluded" : "";
+  const earlyNote = en > 0 ? ` · early L1–${en} (${em.toFixed(1)}–${emx.toFixed(0)} s)` : "";
+  $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} reached max` : `< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
+  $("dwon").checked = !!W.dw;
+  $("dwon").disabled = DW.busy;
+  $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
   const dirtyW = Math.abs((+$("dwg").value) - W.grad) > 0.004 || Math.abs((+$("dww").value) - W.win) > 0.049 ||
-    Math.abs((+$("dwm").value) - W.min) > 0.049 ||
-    (W.min2 !== undefined && (Math.abs((+$("dwm2").value) - W.min2) > 0.049 || (+$("dwn").value || 0) !== W.min2n)) || (W.ng !== undefined && (Math.abs((+$("dwg2").value) - W.grad2) > 0.004 || Math.abs((+$("dww2").value) - W.win2) > 0.049 || (+$("dwng").value || 0) !== W.ng)) || $("dwdb").checked !== !!W.db;
-  if (DW.sent && (!dirtyW || Date.now() > DW.hold)) DW.sent = null;       // the printer reports what was applied (or 6 s passed)
+    Math.abs((+$("dwm").value) - W.min) > 0.049 || Math.abs((+$("dwmaxw").value || 45) - maxw) > 0.49 ||
+    Math.round(+$("dwen").value || 0) !== en || Math.abs((+$("dweg").value) - eg) > 0.004 ||
+    Math.abs((+$("dwem").value) - em) > 0.049 || Math.abs((+$("dwemax").value || 20) - emx) > 0.49 ||
+    $("dwdb").checked !== !!W.db;
+  if (!dirtyW && !DW.sent) {
+    if (document.activeElement !== $("dwg")) $("dwg").value = W.grad.toFixed(2);
+    if (document.activeElement !== $("dww")) $("dww").value = W.win.toFixed(1);
+    if (document.activeElement !== $("dwm")) $("dwm").value = W.min.toFixed(1);
+    if (document.activeElement !== $("dwmaxw")) $("dwmaxw").value = maxw.toFixed(0);
+    if (document.activeElement !== $("dwen")) $("dwen").value = en;
+    if (document.activeElement !== $("dweg")) $("dweg").value = eg.toFixed(2);
+    if (document.activeElement !== $("dwem")) $("dwem").value = em.toFixed(1);
+    if (document.activeElement !== $("dwemax")) $("dwemax").value = emx.toFixed(0);
+    $("dwdb").checked = !!W.db;
+  }
+  const earlyOff = !(+$("dwen").value > 0);
+  for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
+  document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy; });
+  $("dwearlygrid").style.opacity = earlyOff ? ".45" : "";
+  for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
+  document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
+  waitBars(W);
+  if (DW.sent && (!dirtyW || Date.now() > DW.hold)) DW.sent = null;
   const dirty = DW.sent ? dwSig() !== DW.sent : dirtyW;
   $("dwapply").disabled = DW.busy || !dirty;
+  $("dwres").textContent = dirty ? "Changed, not applied" : "Applies from the next layer · saved on the printer";
 }
 
 $("dwopen").addEventListener("click", () => waitOpen(!DW.open));
 $("dwclose").addEventListener("click", () => waitOpen(false));
+const dwDec = id => id === "dwg" || id === "dweg" ? 2 : id === "dwmaxw" || id === "dwen" || id === "dwemax" ? 0 : 1;
 for (const b of document.querySelectorAll("#dwcard .sb")) b.addEventListener("click", () => {
-  const i = $(b.dataset.w), stp = +b.dataset.st || +i.step;        // the gradient box types 0.01 but its buttons step 0.1
-  i.value = clampW(b.dataset.w, (+i.value || +i.min) + +b.dataset.d * stp).toFixed(b.dataset.w === "dwg" || b.dataset.w === "dwg2" ? 2 : +i.step >= 1 ? 0 : 1); waitRender(); });
-for (const id of ["dwg", "dww", "dwm", "dwm2", "dwn", "dwg2", "dww2", "dwng"])
-  $(id).addEventListener("change", () => { $(id).value = clampW(id, +$(id).value || +$(id).min).toFixed(id === "dwn" || id === "dwng" ? 0 : id === "dwg" || id === "dwg2" ? 2 : 1); waitRender(); });
-for (const id of ["dwg", "dww", "dwm", "dwm2", "dwn", "dwg2", "dww2", "dwng"]) $(id).addEventListener("input", waitRender);
-$("dwon").addEventListener("change", waitRender);
+  const id = b.dataset.w, i = $(id), stp = +b.dataset.st || +i.step;
+  const cur = parseDec(i.value);
+  i.value = clampW(id, (Number.isFinite(cur) ? cur : +i.min) + +b.dataset.d * stp).toFixed(dwDec(id));
+  waitRender();
+});
+for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"]) {
+  $(id).addEventListener("change", () => {
+    const raw = parseDec($(id).value);
+    $(id).value = clampW(id, Number.isFinite(raw) ? raw : +$(id).min).toFixed(dwDec(id));
+    waitRender();
+  });
+  $(id).addEventListener("input", waitRender);
+}
 $("dwdb").addEventListener("change", waitRender);
-
-$("dwapply").addEventListener("click", async () => {
-  const W = wait(), on = $("dwon").checked;
-  const g = clampW("dwg", +$("dwg").value), w = clampW("dww", +$("dww").value), m = clampW("dwm", +$("dwm").value);
+$("dwon").addEventListener("change", async () => {
+  const W = wait(); if (!W) return;
+  const want = $("dwon").checked;
   DW.busy = true; waitRender();
   try {
-    const db = $("dwdb").checked;
-    const m2 = clampW("dwm2", +$("dwm2").value), n2 = clampW("dwn", +$("dwn").value || 0);
-    const g2 = clampW("dwg2", +$("dwg2").value), w2 = clampW("dww2", +$("dww2").value), ng2 = clampW("dwng", +$("dwng").value || 0);
-    await cmd(waitLine(on, W && W.wh, g, w, m, db, W && W.wt));       // the card stays open: only the x closes it
-    if (W && W.min2 !== undefined) await cmd(`waitmin2 ${m2.toFixed(1)} ${n2}` + (W.ng !== undefined ? ` ${g2.toFixed(2)} ${w2.toFixed(1)} ${ng2}` : ""));
+    await cmd(waitLine(want, W.wh, W.grad, W.win, W.min, W.db, W.wt, W.maxw || 45));
+    toast(want ? `Dynamic wait on (< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s, ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s)` : "Dynamic wait off (slicer default)");
+  } catch (e) {
+    $("dwon").checked = !want;
+    toast("Dynamic wait: " + e.message, true);
+  } finally {
+    DW.busy = false; waitRender();
+  }
+});
+
+$("dwapply").addEventListener("click", async () => {
+  const W = wait(); if (!W) return;
+  const g = clampW("dwg", parseDec($("dwg").value) || 2.5);
+  const w = clampW("dww", parseDec($("dww").value) || 1.0);
+  let m = clampW("dwm", parseDec($("dwm").value) || 1.0);
+  let mw = clampW("dwmaxw", parseDec($("dwmaxw").value) || 45);
+  if (mw < m + 0.5) mw = Math.min(300, Math.ceil(m + 1));
+  const enRaw = parseDec($("dwen").value);
+  const en = clampW("dwen", Number.isFinite(enRaw) ? enRaw : 20);
+  const eg = clampW("dweg", parseDec($("dweg").value) || 6.0);
+  let em = clampW("dwem", parseDec($("dwem").value) || 2.0);
+  let emx = clampW("dwemax", parseDec($("dwemax").value) || 20);
+  if (emx < em + 0.5) emx = Math.min(300, Math.ceil(em + 1));
+  $("dwg").value = g.toFixed(2); $("dww").value = w.toFixed(1); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
+  $("dwen").value = en; $("dweg").value = eg.toFixed(2); $("dwem").value = em.toFixed(1); $("dwemax").value = emx.toFixed(0);
+  const db = $("dwdb").checked;
+  DW.busy = true; waitRender();
+  try {
+    await cmd(waitLine(W.dw, W.wh, g, w, m, db, W.wt, mw));
+    await cmd(`waitearly ${en} ${eg.toFixed(2)} ${em.toFixed(1)} ${emx.toFixed(1)}`);
     DW.sent = dwSig(); DW.hold = Date.now() + 6000;
-    const printing = heat() ? heat().printing : (L && L.job && L.job.active);
-    const curL = printing && W && W.layer >= 0 ? W.layer : 0;
-    const eg = W && W.ng !== undefined && (ng2 === 0 || curL + 1 > ng2) ? g2 : g;
-    const ew = W && W.ng !== undefined && (ng2 === 0 || curL + 1 > ng2) ? w2 : w;
-    const em = W && W.min2 !== undefined && (n2 === 0 || curL + 1 > n2) ? m2 : m;
-    toast(on ? `Dynamic wait on: < ${eg.toFixed(2)} g over ${ew.toFixed(1)} s, min ${em.toFixed(1)} s, bottom layers ${db ? "too" : "excluded"}` :
-      "Dynamic wait off (printer default)");
+    toast(`Dynamic wait saved: < ${g.toFixed(2)} g / ${w.toFixed(1)} s (${m.toFixed(1)}–${mw.toFixed(0)} s)` + (en > 0 ? ` · early L1–${en}: ${em.toFixed(1)}–${emx.toFixed(0)} s` : ""));
   } catch (e) { toast("Dynamic wait: " + e.message, true); }
   DW.busy = false; waitRender();
 });
 
 // ---------- settings: save / restore saved / restore defaults (sgwait.c "settings ...") ----------
-// Covers the dynamic wait, Wait & heat, Tare (in the wait), auto-tare when idle, the heating
-// targets/switch, the tilt profile, slow set, UI loop sleep and the wait override, the gauge sync and the
-// beep before slow layers, the plate move option, the two-stage fix, slow layers on/off and job logging (all options of the Features
-// overview except pre-heat now); not the force calibration k, not "pre-heat now", not the trace files.
-// Each asks first.
-const SET_DEF = {dw: 0, wh: 0, grad: 1, win: 1, min: 1, db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
+const SET_DEF = {dw: 0, wh: 0, grad: 2.5, win: 1, min: 1, maxw: 45, we: [20, 6, 2, 20], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
-  gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5],
-  fan: [0, 60, 60, 32, 42, 45, 0], peel: [0, 50, 110, 10, 12, 6, 12, 1], w2: [1, 0, 1, 1, 0]};
+  gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000],
+  fan: [0, 60, 60, 32, 42, 45, 0], peel: [0, 45, 140, 30, 12, 35, 0, 1]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
 const onoff = v => v ? "on" : "off";
 function setRows(x) {
-  return [["Dynamic wait", `${onoff(x.dw)} · ${x.db ? "bottom layers too" : "not on bottom layers"} · ${(+x.grad).toFixed(2)} g over ${(+x.win).toFixed(1)} s · min ${(+x.min).toFixed(1)} s`],
+  const mwTxt = x.maxw !== undefined ? `–${(+x.maxw).toFixed(0)} s` : "";
+  const weTxt = x.we ? (x.we[0] > 0 ? ` · early L1–${x.we[0]} (< ${(+x.we[1]).toFixed(2)} g, ${(+x.we[2]).toFixed(1)}–${(+x.we[3]).toFixed(0)} s)` : " · early off") : "";
+  return [["Dynamic wait", `${onoff(x.dw)} · ${x.db ? "bottom layers too" : "not on bottom layers"} · < ${(+x.grad).toFixed(2)} g over ${(+x.win).toFixed(1)} s · ${(+x.min).toFixed(1)}${mwTxt || " s min"}${weTxt}`],
     ["Wait & heat", onoff(x.wh)], ["Tare (in the wait)", onoff(x.wt)], ["Auto-tare when idle", onoff(x.auto)],
     ["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]]
     .concat(x.tilt ? [["Tilt", fmtTilt(x.tilt)]] : [])
@@ -2933,22 +2936,21 @@ function setRows(x) {
     .concat(x.tcs !== undefined && x.tcs !== null ? [["Custom tilt speeds", onoff(x.tcs)]] : [])
     .concat(x.sen !== undefined && x.sen !== null ? [["Slow layers", onoff(x.sen)]] : [])
     .concat(x.jl !== undefined && x.jl !== null ? [["Job logging", onoff(x.jl)]] : [])
-    .concat(x.dl ? [["Dynamic lift", `${onoff(x.dl[0])} · ${x.dl[1]} g · ${x.dl[2]} g · −${x.dl[3]} % / +${x.dl[4]} %`]] : [])
+    .concat(x.dl ? [["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g`]] : [])
     .concat(x.fan ? [["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]] : [])
-    .concat(x.peel ? [["Dynamic Tilt", `${onoff(x.peel[0])} · min ${x.peel[1]}° · base ${x.peel[2]}° (${x.peel[3]}L) · win ${(+x.peel[4]).toFixed(0)}° · vis ${onoff(x.peel[7])}`]] : [])
-    .concat(x.w2 ? [["Dynamic wait (after N)", `min ${(+x.w2[0]).toFixed(1)} s (after L${x.w2[1]}) · < ${(+x.w2[2]).toFixed(2)} g over ${(+x.w2[3]).toFixed(1)} s (after L${x.w2[4]})`]] : []);
+    .concat(x.peel ? [["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}`]] : []);
 }
 function setNow() {
   const W = wait(), H = heat();
   const U = L.sys && L.sys.ui;
   return W && {...W, auto: L.auto.on, hp: H ? H.hp : 9, tpre: H ? H.tpre : 0, tprint: H ? H.tprint : 0, tilt: tiltNow(),
+    we: W.en !== undefined ? [W.en, W.egrad, W.emin, W.emax] : null,
     slow: L.slow ? L.slow.set : null, ui: U && U.ok ? [U.idle, U.print] : null,
     gs: L.gsync ? [L.gsync.on, L.gsync.auto, L.gsync.off] : null, beep: L.slow && L.slow.beep !== undefined ? L.slow.beep : null,
     zo: H && H.zopt !== undefined ? H.zopt : null, tcs: L.tilt && L.tilt.cust !== undefined ? L.tilt.cust : null, sen: L.slow ? L.slow.en : null, jl: L.job ? L.job.log : null,
-    dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low, L.dl.sl, L.dl.fa] : null,
+    dl: L.dl ? [L.dl.on, L.dl.lim] : null,
     fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, L.fan.speed, 32, 42, 45, 0] : null,
-    peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, L.peel.bdeg, L.peel.bl, L.peel.win, L.peel.grad, L.peel.band, L.peel.vis] : null,
-    w2: W && W.min2 !== undefined ? [W.min2, W.min2n, W.grad2, W.win2, W.ng] : null};
+    peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0] : null};
 }
 const setList = x => "<ul>" + setRows(x).map(r => `<li>${r[0]}: <b>${r[1]}</b></li>`).join("") + "</ul>";
 
@@ -2970,7 +2972,7 @@ async function setDo(what, title, body, ok, danger, done) {
   try { await cmd("settings " + what); toast(done); } catch (e) { toast("Settings: " + e.message, true); }
 }
 // fully collapsible cards (Dynamic wait, Dynamic lift, Tilt speed, Files): a Hide / Show button in the header folds everything below it, like the Settings card
-for (const id of ["dwcard", "dlcard", "tiltcard", "filescard", "devcard", "forcecard"]) {
+for (const id of ["dwcard", "tiltcard", "filescard", "devcard", "forcecard"]) {
   const card = $(id), host = card.querySelector(".hbtns, .fbtns"); if (!host) continue;
   const b = document.createElement("button"); b.type = "button"; b.className = "foldbtn"; b.textContent = "Hide";
   b.setAttribute("aria-expanded", "true"); b.setAttribute("aria-controls", id);
@@ -3429,37 +3431,64 @@ function dialSvg(D, ia, i1, i2, ret, blk, attr, auto, bigArrow = false) {
   if (two || !ret) pills += tPill("s2", s2pos[0], s2pos[1], i2, D[i2], `${what} stage 2 speed, ${blk}`, attr);
   return svg + pills;
 }
+function liveSharedN() {
+  const P = L && L.peel, now = tiltNow();
+  return P && P.ok ? P.bl : now ? now[0] : 30;
+}
+function sharedN() {
+  return TL.nVal !== undefined && TL.nVal !== null ? TL.nVal : liveSharedN();
+}
+function setSharedN(v) {
+  const n = Math.max(0, Math.min(999, Math.round(Number.isFinite(v) ? v : liveSharedN())));
+  TL.nVal = n;
+  if (TL.d) TL.d[0] = n;
+  $("tN").value = n;
+  const dirtyN = n !== liveSharedN();
+  TL.nDirty = dirtyN;
+  $("tnapply").hidden = !dirtyN;
+  tiltRender();
+  spRender();
+}
 function tiltRender() {
   const T = L && L.tilt, now = tiltNow();
-  const card = $("tiltcard");
+  const pane = $("tspdpanel");
   if (!now) {
-    card.querySelectorAll("button").forEach(b => b.disabled = true);
+    pane.querySelectorAll("button").forEach(b => b.disabled = true);
     $("tres").textContent = T === undefined || !L ? "" : "Not available (logger not running, or unknown app version)";
     return;
   }
-  if (TL.sent && !T.pend) { TL.sent = false; TL.dirty = false; }
+  if (TL.sent && !T.pend) { TL.sent = false; TL.dirty = false; TL.nDirty = false; TL.nVal = null; }
   if (!TL.dirty || !TL.d) TL.d = now.slice();
+  if (!TL.nDirty) {
+    TL.nVal = liveSharedN();
+    TL.d[0] = TL.nVal;
+  } else if (TL.nVal !== null && TL.nVal !== undefined) {
+    TL.d[0] = TL.nVal;
+  }
   const D = TL.d, fix = !!(T.on && T.inst), dlOn = !!(L.dl && L.dl.on);
   $("tcon").checked = !!T.cust;
-  $("tcnote").textContent = T.cust ? "· on: the values below are used" : dlOn ? "· off, but Dynamic lift is on: the values below are used" : "· off: the stock speeds are used";
-  $("tN").textContent = D[0];
-  card.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? `N < ${D[0]}` : `N ≥ ${D[0]}`);
+  $("tcnote").textContent = T.cust ? "· on: custom speeds active" : dlOn ? "· off, but Dynamic Lift uses these speeds" : "· off: stock speeds";
+  if (document.activeElement !== $("tN")) $("tN").value = D[0];
+  $("tnapply").hidden = !TL.nDirty;
+  $("tnapply").disabled = TL.busy || SPU.busy;
+  $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
+  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? `L ≤ ${D[0]}` : `L > ${D[0]}`);
   for (const k of Object.keys(TDIAL)) {
     const html = tmPanel(k);
     if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
   }
   tFit();
-  const two = [5, 6, 11, 12].some(i => D[i] > 0), SLo = L.slow;
-  card.querySelectorAll("button").forEach(b => b.disabled = TL.busy || SW.busy);
+  const two = [5, 6, 11, 12].some(i => D[i] > 0);
+  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy || SW.busy);
   $("tcon").disabled = TL.busy;
   $("slsetopen").disabled = false;
-  $("tapply").disabled = TL.busy || !TL.dirty || TL.sent || (two && !fix);
+  $("tapply").disabled = TL.busy || (!TL.dirty && !TL.nDirty) || TL.sent || (two && !fix);
   $("tstock").disabled = TL.busy;
-  $("treload").disabled = TL.busy || !TL.dirty;
+  $("treload").disabled = TL.busy || (!TL.dirty && !TL.nDirty);
   slowRender(fix);
   $("tres").textContent = two && !fix ? "A stage angle needs the two-stage fix (not installed yet)" :
     T.pend ? "Waiting for the next wait after retract…" :
-    TL.dirty ? "Changed, not applied" : !T.eff && T.cv ? "Custom speeds are off: these values are stored, the stock speeds are used" :
+    (TL.dirty || TL.nDirty) ? "Changed, not applied" : !T.eff && T.cv ? "Custom speeds are off: values stored, stock speeds active" :
     (T.res ? T.res[0].toUpperCase() + T.res.slice(1) : "") +
     (T.s2o ? " · overriding Fast mode" : T.s2 ? " · Fast mode (stock speeds)" : "");
 }
@@ -3484,14 +3513,15 @@ $("tiltcard").addEventListener("click", e => {
   tStep(+b.dataset.f, +b.dataset.d);
 });
 
-// ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT LOWER SLOWER FASTER" | "dynlift reset" ----------
-const DLS = {d: null, dirty: false, busy: false, html: "", open: false};
-const DLB = {lim: [100, 20000, 100], low: [50, 19999, 50], sl: [1, 90, 5], fa: [1, 100, 1], st: [1, 100000, 1]};
+// ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true};
+const DLB = {lim: [100, 20000, 100]};
 const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
-const dlLine = (on, d) => `dynlift ${on ? 1 : 0} ${d.lim} ${d.low} ${d.sl} ${d.fa}` + (d.st !== undefined ? ` ${d.st}` : "");   // st = first layer (1-based); an older library has none
+const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
+const dlLine = (on, d) => `dynlift ${on ? 1 : 0} ${d.lim}`;
 function dlStep(k, dir) {
   const d = DLS.d; d[k] = dlClamp(k, d[k] + dir * DLB[k][2]);
-  DLS.dirty = true; tiltRender();
+  DLS.dirty = true; dlRender();
 }
 // the release speeds of the block the next layer uses: [stage 1, stage 2] °/s
 function dlSpeeds() {
@@ -3500,11 +3530,12 @@ function dlSpeeds() {
   return b === 0 ? [p[2], p[3]] : [p[8], p[9]];
 }
 function dlChart(D) {
-  const h = D.h, ymax = Math.max(D.lim * 1.3, ...h.map(e => e[1] * 1.1), 100), y = v => 60 - v / ymax * 52, col = v => v > D.lim ? "var(--orange)" : v < D.low ? "var(--cblue)" : "var(--cgreen)";
-  let svg = `<svg viewBox="0 0 520 90" role="img" aria-label="Peel peaks of the last layers against the limit and the lower level, with the start speed of each layer">` +
+  const low = D.low || dlLow(D.lim);
+  const h = D.h, ymax = Math.max(D.lim * 1.3, ...h.map(e => e[1] * 1.1), 100), y = v => 60 - v / ymax * 52, col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
+  let svg = `<svg viewBox="0 0 520 90" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer">` +
     `<line x1="0" y1="60.5" x2="480" y2="60.5" stroke="var(--axis)"/>` +
     `<line x1="0" y1="${y(D.lim).toFixed(1)}" x2="480" y2="${y(D.lim).toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 4"/><text x="484" y="${(y(D.lim) + 4).toFixed(1)}" fill="var(--orange)" font-size="11">${D.lim} g</text>` +
-    `<line x1="0" y1="${y(D.low).toFixed(1)}" x2="480" y2="${y(D.low).toFixed(1)}" stroke="var(--cyellow)" stroke-opacity=".8" stroke-dasharray="4 4"/><text x="484" y="${(y(D.low) + 4).toFixed(1)}" fill="var(--cyellow)" font-size="11">${D.low} g</text>`;
+    `<line x1="0" y1="${y(low).toFixed(1)}" x2="480" y2="${y(low).toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".7" stroke-dasharray="3 4"/><text x="484" y="${(y(low) + 4).toFixed(1)}" fill="var(--cgreen)" font-size="11">${low} g</text>`;
   h.forEach((e, i) => { const x = 2 + (14 - h.length + i) * 34.3;
     svg += `<rect x="${x.toFixed(1)}" y="${y(e[1]).toFixed(1)}" width="30.3" height="${Math.max(1, 60 - y(e[1])).toFixed(1)}" fill="${col(e[1])}"><title>layer ${e[0]}: peak ${e[1]} g, start ${e[2]} °/s</title></rect>` +
       `<text x="${(x + 15).toFixed(1)}" y="82" fill="var(--ink2)" font-size="10" text-anchor="middle">${+e[2].toFixed(1)}</text>`; });
@@ -3512,50 +3543,54 @@ function dlChart(D) {
   return svg + `<text x="484" y="82" fill="var(--ink2)" font-size="10">°/s</text></svg>`;
 }
 function dlRender(fix) {
-  const D = L && L.dl, box = $("dlcard");
+  const D = L && L.dl, P = L && L.peel, box = $("dlcard");
   $("dlopen").hidden = !D;
   if (!D) { if (DLS.open) dlOpen(false); return; }
   if (!DLS.open) return;
-  if (!DLS.dirty || !DLS.d) DLS.d = {lim: D.lim, low: D.low, sl: D.sl, fa: D.fa, st: D.st};
-  $("dlsthbox").hidden = D.st === undefined;                     // older library: no start layer yet (power cycle)
+  if (!DLS.dirty || !DLS.d) DLS.d = {lim: D.lim};
   const d = DLS.d, busy = DLS.busy || TL.busy;
-  for (const k of ["lim", "low", "sl", "fa", "st"]) if (d[k] !== undefined && document.activeElement !== $("dl-" + k)) $("dl-" + k).value = d[k];
+  if (document.activeElement !== $("dl-lim")) $("dl-lim").value = d.lim;
+  const bandLo = dlLow(d.lim);
+  const rebTxt = P && P.ok ? ` · Rebound ${P.grad}% · Gate ${P.vis ? "On" : "Off"}` : "";
+  const flr = (P && P.pmin) || (L && L.cal && L.cal.pmin) || 0;
+  const flrTxt = flr > 0 ? ` · Floor ${Math.round(flr)} g` : "";
+  $("dlband").textContent = `Steady deadband: ${bandLo}–${d.lim} g${rebTxt}${flrTxt}`;
   $("dlon").checked = !!D.on; $("dlon").disabled = busy || (!D.on && !D.fix);
-  const red = D.on && D.mode === 1, rising = D.on && !red && D.f < 0.999;
-  $("dlpill").hidden = !D.on;                                   // the ON / OFF text of the card says the rest
-  $("dlpill").textContent = !D.on ? "OFF" : red ? "REDUCING" : rising ? "RAISING" : "AT SET SPEED";
+  const red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
+  $("dlpill").hidden = !D.on;
+  $("dlpill").textContent = !D.on ? "OFF" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
   $("dlpill").className = "dlpill" + (!D.on ? "" : red ? " red" : " on");
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
-  const st = $("dlstat"); st.hidden = false;                   // the graph is always there, like the Dynamic wait one
+  const st = $("dlstat"); st.hidden = false;
   if (!st.hidden) {
     let html = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px"><span class="label">Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers</span>` +
-      `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>in range</span><span><i style="background:var(--cblue)"></i>below lower level</span></span></div>` +
-      `<div style="margin-top:6px">${dlChart({...D})}</div>`;
+      `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
+      `<div style="margin-top:6px">${dlChart({...D, lim: d.lim, low: bandLo})}</div>`;
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
     html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
       (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `no peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `no peel seen` : `separation not seen`) +
-      (D.on ? ` · ${red ? "reducing until the peak is below " + D.low + " g" : rising ? "raising while the peak stays below " + D.lim + " g" : "at the set speed"}` : "") : "No release measured in this print yet") +
-      (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until the separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
+      (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
+      (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
         (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
     if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
   }
-  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? (d.low >= d.lim ? "The lower level must be below the limit" : "Changed, not applied") : "";
+  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
 }
 $("dlcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-dl]"); if (!b || b.disabled || !DLS.d) return;
   dlStep(b.dataset.dl, +b.dataset.d);
 });
-for (const k of ["lim", "low", "sl", "fa", "st"]) $("dl-" + k).addEventListener("change", () => {
-  const v = parseFloat($("dl-" + k).value); if (!DLS.d) return;
-  DLS.d[k] = dlClamp(k, isNaN(v) ? DLS.d[k] : v); DLS.dirty = true; tiltRender();
+$("dl-lim").addEventListener("change", () => {
+  const v = parseFloat($("dl-lim").value); if (!DLS.d) return;
+  DLS.d.lim = dlClamp("lim", isNaN(v) ? DLS.d.lim : v); DLS.dirty = true; dlRender();
 });
 async function dlSend(line, done) {
-  DLS.busy = true; tiltRender();
+  DLS.busy = true; dlRender();
   try { await cmd(line); toast(done); return true; } catch (e) { toast("Dynamic lift: " + e.message, true); return false; }
-  finally { DLS.busy = false; tiltRender(); }
+  finally { DLS.busy = false; dlRender(); }
 }
 $("dlon").addEventListener("change", async () => {
   const D = L && L.dl; if (!D) return;
@@ -3564,8 +3599,7 @@ $("dlon").addEventListener("change", async () => {
 });
 $("dlapply").addEventListener("click", async () => {
   const D = L && L.dl, d = DLS.d; if (!D || !d) return;
-  if (d.low >= d.lim) return toast("Dynamic lift: the lower level must be below the limit", true);
-  if (await dlSend(dlLine(D.on, d), "Dynamic lift values saved on the printer")) DLS.dirty = false;
+  if (await dlSend(dlLine(D.on, d), "Dynamic lift saved on the printer")) DLS.dirty = false;
 });
 $("dlreset").addEventListener("click", () => dlSend("dynlift reset", "Start speed reset to the lowest safe speed"));
 function dlOpen(open) {
@@ -4378,90 +4412,95 @@ for (const b of document.querySelectorAll("#fantestrow button[data-fantest]")) {
   });
 }
 
-const TTAB = {cur: "spd"};
 function tiltTab(tab, scroll) {
-  TTAB.cur = tab;
-  $("tspdpanel").hidden = tab !== "spd";
-  $("dlcard").hidden = tab !== "dl";
-  $("spcard").hidden = tab !== "sp";
-  for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
-    const on = b.dataset.ttab === tab;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-  }
-  if (tab === "dl") { DLS.open = true; DLS.d = null; DLS.dirty = false; DLS.html = ""; dlRender(); }
-  if (tab === "sp") { SPU.open = true; SPU.dirty = false; spRender(); }
-  if (scroll) $("tiltcard").scrollIntoView({behavior: "smooth", block: "nearest"});
+  const map = {spd: ["tspdpanel", "tiltcard"], dl: ["dlcard", "dlcard"], sp: ["spcard", "spcard"]};
+  const [elId, cxKey] = map[tab] || map.spd;
+  if (CXD[cxKey]) { CXD[cxKey].groups.forEach(g => { g.open = true; }); cxApply(CXD[cxKey]); }
+  if (tab === "spd") tFit();
+  if (scroll && $(elId)) $(elId).scrollIntoView({behavior: "smooth", block: "nearest"});
 }
-for (const b of document.querySelectorAll("#ttabs button[data-ttab]"))
-  b.addEventListener("click", () => tiltTab(b.dataset.ttab));
 function tiltTabsSync() {
   const T = L && L.tilt, D = L && L.dl, P = L && L.peel;
   $("tdot-spd").classList.toggle("live", !!(T && T.cust));
   $("tdot-dl").classList.toggle("live", !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !!(P && P.on));
-  const parts = [];
-  parts.push(T && T.cust ? "Tilt Speed: Custom" : "Tilt Speed: Stock");
+  const parts = [`N = ${liveSharedN()}`];
+  parts.push(T && T.cust ? "Speed: Custom" : "Speed: Stock");
   const lastD = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
-  parts.push(D && D.on ? (lastD ? `Dynamic Lift: ON (${lastD[2].toFixed(0)} °/s)` : "Dynamic Lift: ON") : "Dynamic Lift: Off");
+  parts.push(D && D.on ? (lastD ? `Lift: ON (${lastD[2].toFixed(0)} °/s)` : "Lift: ON") : "Lift: Off");
   const lastP = P && P.h && P.h.length ? P.h[P.h.length - 1] : null;
-  parts.push(P && P.on ? (lastP ? `Dynamic Tilt: ON (${lastP[5].toFixed(0)}°)` : "Dynamic Tilt: ON") : "Dynamic Tilt: Off");
+  parts.push(P && P.on ? (lastP ? `Tilt: ON (${lastP[5].toFixed(0)}°)` : "Tilt: ON") : "Tilt: Off");
   $("tpillsum").textContent = parts.join(" · ");
 }
 
-const SPU = {open: false, dirty: false, busy: false, vis: 0};
-const SP_VIS_NAMES = ["off", "multi-part", "always"];
-function spSetVisUI(v) {
-  const m = (v === 1 || v === 2) ? v : 0;
-  SPU.vis = m;
-  for (const b of document.querySelectorAll("#spvisgrp button[data-spvis]")) {
-    const on = +b.dataset.spvis === m;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-checked", on ? "true" : "false");
+$("tnm").addEventListener("click", () => setSharedN(sharedN() - 5));
+$("tnp").addEventListener("click", () => setSharedN(sharedN() + 5));
+$("tN").addEventListener("change", () => setSharedN(parseDec($("tN").value)));
+$("tnapply").addEventListener("click", async () => {
+  const n = sharedN(), P = L && L.peel;
+  if (P && P.ok) {
+    const d = SPU.d || {min: P.min, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0};
+    if (await spSend(spLine(P.on, {...d, bl: n}), `Layer switch N = ${n} saved (Tilt Speed & Dynamic Tilt)`)) {
+      TL.nDirty = false; TL.nVal = null; $("tnapply").hidden = true;
+    }
+  } else if (TL.d) {
+    TL.d[0] = n;
+    TL.d = tNorm(TL.d);
+    await tSend("tilt " + TL.d.join(" "), `Layer switch N = ${n} saved`);
   }
-  $("spgpct").disabled = m === 0;
-  $("spgpctbox").style.opacity = m === 0 ? "0.45" : "1";
-}
+});
+
+const SPU = {open: true, dirty: false, busy: false, d: null};
+const SPB = {min: [40, 130, 5], win: [0, 40, 1], grad: [10, 80, 5]};
+const spClamp = (k, v) => {
+  const [lo, hi] = SPB[k];
+  const n = k === "win" || k === "grad" ? Math.round(v * 10) / 10 : Math.round(v);
+  return Math.max(lo, Math.min(hi, n));
+};
+const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0}`;
 function spOpen(open) {
-  SPU.open = open;
+  SPU.open = true;
   if (open) tiltTab("sp", true);
 }
 $("spclose").addEventListener("click", () => spOpen(false));
-for (const b of document.querySelectorAll("#spvisgrp button[data-spvis]")) {
-  b.addEventListener("click", () => {
-    spSetVisUI(+b.dataset.spvis);
-    SPU.dirty = true;
-  });
-}
-$("spgpct").addEventListener("input", () => {
-  $("spgpctv").textContent = $("spgpct").value + "%";
+function spStep(k, dir) {
+  if (!SPU.d) return;
+  SPU.d[k] = spClamp(k, SPU.d[k] + dir * SPB[k][2]);
   SPU.dirty = true;
-});
+  spRender();
+}
 function spRender() {
-  const P = L && L.peel;
+  const P = L && L.peel, box = $("spcard");
   if (!P || !P.ok) return;
-  const vis = (P.vis === 1 || P.vis === 2) ? P.vis : 0;
-  const gpct = P.gpct || 100;
-  const visTxt = SP_VIS_NAMES[vis] + (vis ? ` ${gpct}%` : "");
+  const vis = P.vis ? 1 : 0;
+  const visTxt = vis ? "on" : "off";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
   $("spstate").textContent = P.on
     ? (last ? `On · last ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · waiting for print")
     : (last ? `Off (observe) · would stop ~${last[5].toFixed(0)}°` : "Off (observe only)");
+  const pmin = P.pmin || (L && L.cal && L.cal.pmin) || 0;
+  const pminTxt = pmin > 0 ? ` · floor ${Math.round(pmin)}g` : "";
+  const blTxt = P.bl > 0 ? ` · base 140° (L1–${P.bl})` : "";
   $("spsub").textContent = P.on
-    ? `min ${P.min}° · base ${P.base}° (L1–${P.bl}) · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
-    : `Stock 140° · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%`;
-  if (!SPU.dirty && !SPU.busy) {
-    $("spon").checked = !!P.on;
-    spSetVisUI(vis);
-    $("spgpct").value = gpct;
-    $("spgpctv").textContent = gpct + "%";
-    $("spmin").value = P.min;
-    $("spbase").value = P.base;
-    $("spbl").value = P.bl;
-    $("spwin").value = P.win;
-    $("spgrad").value = P.grad;
+    ? `min ${P.min}°${blTxt} · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    : `Stock 140° · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
+  if (!SPU.dirty || !SPU.d) {
+    SPU.d = {min: P.min, win: P.win, grad: P.grad, vis};
   }
-  $("spsave").disabled = SPU.busy;
+  const d = SPU.d;
+  $("spon").checked = !!P.on;
+  $("spon").disabled = SPU.busy;
+  $("spvis").checked = !!d.vis;
+  $("spvis").disabled = SPU.busy;
+  for (const k of ["min", "win", "grad"]) {
+    const el = $("sp" + k);
+    if (document.activeElement !== el) el.value = d[k];
+  }
+  box.querySelectorAll("button[data-sp]").forEach(b => b.disabled = SPU.busy);
+  const canSave = SPU.dirty || TL.nDirty;
+  $("spsave").disabled = SPU.busy || !canSave;
+  if (canSave && !SPU.busy) $("spres").textContent = "Changed, not applied";
+  else if (!SPU.busy && $("spres").textContent === "Changed, not applied") $("spres").textContent = "";
   if (P.h && P.h.length) {
     const lines = ["Layer    Area  HingeY Z   Peak  Sep°  Geom  Gate  Stop"];
     for (let i = P.h.length - 1; i >= 0; i--) {
@@ -4476,37 +4515,59 @@ function spRender() {
     $("sphist").textContent = "Recent layers will appear here during printing.";
   }
 }
-for (const id of ["spon", "spmin", "spbase", "spbl", "spwin", "spgrad"]) {
-  $(id).addEventListener("input", () => { SPU.dirty = true; });
-  $(id).addEventListener("change", () => { SPU.dirty = true; });
+$("spcard").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sp]");
+  if (!b || b.disabled) return;
+  spStep(b.dataset.sp, +b.dataset.d);
+});
+$("spvis").addEventListener("change", () => {
+  if (!SPU.d) return;
+  SPU.d.vis = $("spvis").checked ? 1 : 0;
+  SPU.dirty = true;
+  spRender();
+});
+for (const k of ["min", "win", "grad"]) {
+  $("sp" + k).addEventListener("change", () => {
+    if (!SPU.d) return;
+    const raw = parseDec($("sp" + k).value);
+    SPU.d[k] = spClamp(k, Number.isFinite(raw) ? raw : SPU.d[k]);
+    $("sp" + k).value = SPU.d[k];
+    SPU.dirty = true;
+    spRender();
+  });
 }
-$("spsave").addEventListener("click", async () => {
-  const on = $("spon").checked ? 1 : 0;
-  const vis = SPU.vis;
-  const gpct = Math.max(50, Math.min(150, Math.round(+$("spgpct").value || 100)));
-  let mn = Math.max(40, Math.min(130, Math.round(+$("spmin").value || 40)));
-  let bs = Math.max(mn, Math.min(140, Math.round(+$("spbase").value || 110)));
-  let bl = Math.max(0, Math.min(50, Math.round(+$("spbl").value || 15)));
-  const wnRaw = parseDec($("spwin").value);
-  let wn = Math.max(0, Math.min(40, Math.round((Number.isFinite(wnRaw) ? wnRaw : 12) * 10) / 10));
-  const grRaw = parseDec($("spgrad").value);
-  let gr = Math.max(10, Math.min(80, Math.round((Number.isFinite(grRaw) ? grRaw : 35) * 10) / 10));
-  const bd = 0;
-  $("spmin").value = mn; $("spbase").value = bs; $("spbl").value = bl;
-  $("spwin").value = wn; $("spgrad").value = gr;
-  $("spgpct").value = gpct; $("spgpctv").textContent = gpct + "%";
-  SPU.busy = true; $("spres").textContent = "Saving…"; spRender();
+async function spSend(line, done) {
+  SPU.busy = true; spRender();
   try {
-    await cmd(`peel set ${on} ${mn} ${bs} ${bl} ${wn} ${gr} ${bd} ${vis} ${gpct}`);
-    SPU.dirty = false;
-    const vt = SP_VIS_NAMES[vis] + (vis ? ` ${gpct}%` : "");
-    $("spres").textContent = on ? `Active: min ${mn}°, base ${bs}° (L1–${bl}), gate ${vt}, follow +${wn}°, reb ${gr}%` : `Dynamic Tilt off (observe-only, gate ${vt}, reb ${gr}%)`;
-    toast(on ? "Dynamic Tilt enabled" : "Dynamic Tilt off");
+    await cmd(line);
+    toast(done);
+    return true;
   } catch (e) {
     $("spres").textContent = "Error: " + e.message;
     toast("Dynamic Tilt: " + e.message, true);
+    return false;
   } finally {
     SPU.busy = false; spRender();
+  }
+}
+$("spon").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spon").checked;
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0};
+  if (!await spSend(spLine(want, cur), want ? "Dynamic Tilt enabled" : "Dynamic Tilt off (observe-only)")) $("spon").checked = !want;
+});
+$("spsave").addEventListener("click", async () => {
+  const P = L && L.peel, d = SPU.d; if (!P || !d) return;
+  const n = sharedN();
+  $("spres").textContent = "Saving…";
+  if (await spSend(spLine(P.on, {...d, bl: n}), "Dynamic Tilt settings saved on the printer")) {
+    SPU.dirty = false;
+    TL.nDirty = false;
+    TL.nVal = null;
+    $("tnapply").hidden = true;
+    $("spres").textContent = P.on
+      ? `Active: min ${d.min}°, base 140° (L1–${n}), gate ${d.vis ? "on" : "off"}, follow +${d.win}°, reb ${d.grad}%`
+      : `Saved (observe-only, N ${n}, gate ${d.vis ? "on" : "off"}, follow +${d.win}°, reb ${d.grad}%)`;
   }
 });
 
@@ -4702,11 +4763,13 @@ async function tSend(line, done) {
   TL.busy = false; tiltRender();
 }
 $("tapply").addEventListener("click", () => {
+  TL.d[0] = sharedN();
   TL.d = tNorm(TL.d);
+  TL.nDirty = false; TL.nVal = null; $("tnapply").hidden = true;
   tSend("tilt " + TL.d.join(" "), "Tilt values sent: applied in the next wait after retract (or now, when idle) and saved on the printer");
 });
-$("treload").addEventListener("click", () => { TL.dirty = false; TL.sent = false; tiltRender(); });
-$("tstock").addEventListener("click", () => { TL.d = TSTOCK.slice(); TL.dirty = true; TL.sent = false; tiltRender(); });
+$("treload").addEventListener("click", () => { TL.dirty = false; TL.sent = false; TL.nDirty = false; TL.nVal = null; tiltRender(); spRender(); });
+$("tstock").addEventListener("click", () => { TL.d = TSTOCK.slice(); TL.nVal = TSTOCK[0]; TL.nDirty = TL.nVal !== liveSharedN(); TL.dirty = true; TL.sent = false; tiltRender(); spRender(); });
 $("tcon").addEventListener("change", async () => {
   const want = $("tcon").checked;
   TL.busy = true; tiltRender();
@@ -4715,10 +4778,10 @@ $("tcon").addEventListener("change", async () => {
   TL.busy = false; tiltRender();
 });
 
-// ---------- calibration wizard (zero + weight, 3 times; fit k = raw counts per gram) ----------
-const STEADY_N = 15, AVG_N = 25, SD_RAW = 150, NOLOAD_RAW = 1000, TIMEOUT_S = 60;
-const C = {open: false, step: 0, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: ""};
-const STEPS = [0, 1, 2].flatMap(i => [{kind: "zero", i}, {kind: "load", i}]);
+// ---------- calibration wizard (5 steps: 1. no plate, 2. empty plate, 3-5. 3 weights; fits k + build-plate weight) ----------
+const STEADY_N = 15, AVG_N = 25, SD_RAW = 150, NOLOAD_RAW = 1000, PLATE_MIN_RAW = 4000, PLATE_BUOY_K = 0.27, TIMEOUT_S = 60;
+const C = {open: false, firstRun: false, autoChecked: false, autoPaused: false, step: 0, noplate: null, plate: null, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: ""};
+const STEPS = [{kind: "noplate"}, {kind: "plate"}, {kind: "load", i: 0}, {kind: "load", i: 1}, {kind: "load", i: 2}];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
@@ -4770,25 +4833,23 @@ function featRows() {
       go: () => featSend("Tilt Custom Speed", ["tiltmode " + (T.cust ? 0 : 1)], "Tilt Custom Speed " + (T.cust ? "off: stock speeds" : "on"))});
   }
   if (W) {
-    const dwL = (H ? H.printing : J && J.active) && W.layer >= 0 ? W.layer : 0;
+    const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
     tilt.push({key: "dw", name: "Dynamic wait", on: !!W.dw,
-      val: `${effGrad(W, dwL).toFixed(2)} g over ${effWin(W, dwL).toFixed(1)} s · min ${effMin(W, dwL).toFixed(1)} s`, open: () => { waitOpen(true); $("dwcard").scrollIntoView({behavior: "smooth", block: "nearest"}); },
+      val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { waitOpen(true); $("dwcard").scrollIntoView({behavior: "smooth", block: "nearest"}); },
       go: () => featSend("Dynamic wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic wait " + (W.dw ? "off" : "on"))});
   }
   const DLv = L && L.dl;
-  if (DLv) tilt.push({key: "dl", name: "Dynamic lift", on: !!DLv.on, val: `${DLv.lim} g · ${DLv.low} g · −${DLv.sl} % / +${DLv.fa} %` + (DLv.st > 1 ? ` · from layer ${DLv.st}` : ""), open: () => tiltTab("dl", true),
+  if (DLv) tilt.push({key: "dl", name: "Dynamic lift", on: !!DLv.on, val: `max ${DLv.lim} g (steady ${dlLow(DLv.lim)}–${DLv.lim} g)`, open: () => tiltTab("dl", true),
     dis: !DLv.on && !DLv.fix ? "Needs the two-stage fix" : "",
     go: () => featSend("Dynamic lift", [dlLine(!DLv.on, DLv)], "Dynamic lift " + (DLv.on ? "off" : "on"))});
   const SPv = L && L.peel;
   if (SPv && SPv.ok) {
-    const spVis = (SPv.vis === 1 || SPv.vis === 2) ? SPv.vis : 0;
-    const spGpct = SPv.gpct || 100;
-    const spVisTxt = SP_VIS_NAMES[spVis] + (spVis ? ` ${spGpct}%` : "");
+    const spVisTxt = SPv.vis ? "on" : "off";
     const spval = SPv.on
-      ? `min ${SPv.min}° · base ${SPv.base}° · gate ${spVisTxt} · win ${SPv.win}° / ${SPv.grad} g` + (SPv.sn > 0 ? ` · −${SPv.sav.toFixed(0)}° avg` : "")
+      ? `min ${SPv.min}° · base 140° (${SPv.bl}L) · gate ${spVisTxt} · +${SPv.win}° / ${SPv.grad}%` + (SPv.sn > 0 ? ` · −${SPv.sav.toFixed(0)}° avg` : "")
       : `stock 140° · gate ${spVisTxt} (observe)`;
     tilt.push({key: "sp", name: "Dynamic Tilt", on: !!SPv.on, val: spval, open: () => spOpen(true),
-      go: () => featSend("Dynamic Tilt", [`peel set ${SPv.on ? 0 : 1} ${SPv.min} ${SPv.base} ${SPv.bl} ${SPv.win} ${SPv.grad} ${SPv.band} ${spVis} ${spGpct}`],
+      go: () => featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)],
                          "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"))});
   }
   if (S) tilt.push({key: "slow", name: "Slow layers", on: !!S.en, idle: !S.file, open: () => slowOpen(S.file || null),
@@ -4982,31 +5043,54 @@ const sdOf = a => { const m = a.reduce((x, y) => x + y, 0) / a.length;
 
 function calRender() {
   if (!C.open) return;
-  $("calcur").textContent = L ? `Current: ${L.k} raw counts per gram, stored on the printer` +
+  const cal = L && L.cal;
+  const plInfo = cal && cal.plate >= 50
+    ? ` · build plate ${cal.plate.toFixed(0)} g (peel floor ${cal.pmin.toFixed(0)} g)`
+    : cal && cal.pmin > 0 ? ` · peel floor ${cal.pmin.toFixed(0)} g (default)` : "";
+  $("calcur").textContent = L ? `${cal && cal.done ? "Current" : "Default (not calibrated yet)"}: ${L.k} raw/g${plInfo}` +
     (C.last ? ` · last calibration ${C.last} UTC` : "") : "";
-  const busy = status && curStatus() !== 0;
+  const uncal = !!(cal && !cal.done && !cal.skip);
+  $("calfirst").hidden = !(C.firstRun || uncal);
+  $("calskip").hidden = !(C.firstRun || uncal);
+  const busy = (L && L.job && L.job.active) || (status && curStatus() !== 0);
+  const allW = [0, 1, 2].every(i => W(i) > 0);
+  const sameW = allW && W(0) === W(1) && W(1) === W(2);
   $("steps").innerHTML = STEPS.map((s, n) => {
-    const p = C.pts[s.i], v = s.kind === "zero" ? p.zero : p.load;
-    const w = W(s.i), cls = n < C.step ? "done" : n === C.step && !C.result ? "cur" : "";
+    const v = s.kind === "noplate" ? C.noplate : s.kind === "plate" ? C.plate : C.pts[s.i].load;
+    const w = s.kind === "load" ? W(s.i) : 0;
+    const lbl = s.kind === "noplate" ? "Printer without build plate" :
+                s.kind === "plate" ? "Mounted empty build plate" :
+                `Weight ${s.i + 1}` + (w ? ` · ${w} g` : "");
+    const cls = n < C.step ? "done" : n === C.step && !C.result ? "cur" : "";
     return `<li class="${cls}"><span class="n">${n < C.step ? "✓" : n + 1}</span>` +
-      `<span>${s.kind === "zero" ? "Zero, plate empty" : `Weight ${s.i + 1}` + (w ? ` · ${w} g` : "")}</span>` +
+      `<span>${lbl}</span>` +
       `<span class="v">${v != null ? Math.round(v).toLocaleString("en-US") : ""}</span></li>`;
   }).join("");
   const st = STEPS[C.step];
+  const needW = st && st.kind === "load" && (!allW || sameW);
   let ins;
-  if (C.result) ins = "Done. Check the result, then apply it or close.";
+  if (C.result) ins = "Done. Check the sensor calibration and build-plate weight below, then apply or close.";
   else if (busy) ins = "The printer is busy. Calibrate while it is idle.";
-  else if (![0, 1, 2].every(i => W(i) > 0)) ins = "Enter the three weights in grams (as different as possible, e.g. 200, 500, 1000).";
-  else if (st.kind === "zero") ins = "Remove all weights from the build plate (the plate stays mounted). Hands off, then press Capture.";
-  else ins = `Place <b>${W(st.i)} g</b> in the middle of the build plate. Let go, then press Capture.`;
+  else if (st.kind === "noplate") ins = "Step 1/5 — Remove the build plate completely from the Z arm. Hands off, then press Capture.";
+  else if (st.kind === "plate") ins = "Step 2/5 — Mount the empty build plate and lock the handle (no weights on it). Hands off, then press Capture.";
+  else if (!allW) ins = "Enter the three reference weights in grams above (as different as possible, e.g. 200, 500, 1000).";
+  else if (sameW) ins = "The three weights must not all be identical.";
+  else if (st.i === 0) ins = `Step 3/5 — Place <b>${W(0)} g</b> in the middle of the mounted build plate. Let go, then press Capture.`;
+  else ins = `Step ${st.i + 3}/5 — Replace Weight ${st.i} with <b>${W(st.i)} g</b> in the middle of the build plate (only ${W(st.i)} g on the plate). Let go, then press Capture.`;
   $("instr").innerHTML = ins;
-  $("calgo").disabled = !!C.cap || !!C.result || busy || ![0, 1, 2].every(i => W(i) > 0) || !ST.sensor.ok;
-  $("calgo").textContent = C.cap ? "Measuring…" : st && st.kind === "zero" ? "Capture zero" : "Capture weight";
+  $("calgo").disabled = !!C.cap || !!C.result || busy || needW || !ST.sensor.ok;
+  $("calgo").textContent = C.cap ? "Measuring…" : !st ? "Capture" :
+    st.kind === "noplate" ? "Capture without plate" :
+    st.kind === "plate" ? "Capture build plate" : `Capture weight ${st.i + 1}`;
   $("calback").disabled = !!C.cap || (C.step === 0 && !C.result);
   $("calbtns").hidden = !!C.result;
 }
 
 function calCapture() {
+  if (C.open && AUTH.in && C.autoWas && !C.autoPaused) {
+    C.autoPaused = true;
+    cmd("auto 0").catch(e => toast("Could not pause auto-tare: " + e.message, true));
+  }
   C.cap = {from: lastSeq, phase: "steady", t0: Date.now(), vals: []};
   $("progtxt").textContent = "Waiting for a steady reading…";
   $("bar").style.width = "0";
@@ -5017,7 +5101,7 @@ function calCapture() {
 function calTick() {
   const c = C.cap;
   if (!c || !L) return;
-  const k = Math.abs(L.k);
+  const k = Math.abs(L.k) || 100.33;
   if ((Date.now() - c.t0) / 1000 > TIMEOUT_S) {
     C.cap = null; $("progtxt").innerHTML = `<span class="warn-txt">No steady reading in ${TIMEOUT_S} s. Keep everything still and try again.</span>`;
     return calRender();
@@ -5037,34 +5121,54 @@ function calTick() {
   if (vals.length < AVG_N) return;
   const [m, sd] = sdOf(vals);
   if (sd > SD_RAW) { c.phase = "steady"; c.from = readings[readings.length - 1][0]; return; }
-  const st = STEPS[C.step], p = C.pts[st.i];
+  const st = STEPS[C.step];
   C.cap = null;
-  if (st.kind === "load" && Math.abs(m - p.zero) < NOLOAD_RAW) {
-    $("progtxt").innerHTML = `<span class="warn-txt">No load seen (only ${((m - p.zero) / k).toFixed(1)} g). Is the weight on the plate?</span>`;
-    return calRender();
+  if (st.kind === "noplate") {
+    C.noplate = m;
+    $("progtxt").textContent = `Captured without plate: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)`;
+  } else if (st.kind === "plate") {
+    if (Math.abs(m - C.noplate) < PLATE_MIN_RAW) {
+      $("progtxt").innerHTML = `<span class="warn-txt">Build plate not detected (only ${Math.abs((C.noplate - m) / k).toFixed(1)} g change). Mount the empty build plate and try again.</span>`;
+      return calRender();
+    }
+    C.plate = m;
+    $("progtxt").textContent = `Captured build plate: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g) · plate Δ ${Math.round(C.noplate - m).toLocaleString("en-US")} raw (~${Math.abs((C.noplate - m) / k).toFixed(0)} g)`;
+  } else {
+    if (Math.abs(m - C.plate) < NOLOAD_RAW) {
+      $("progtxt").innerHTML = `<span class="warn-txt">No load seen on plate (only ${((C.plate - m) / k).toFixed(1)} g). Is Weight ${st.i + 1} on the plate?</span>`;
+      return calRender();
+    }
+    const p = C.pts[st.i];
+    p.zero = C.plate; p.load = m; p.w = W(st.i);
+    $("progtxt").textContent = `Captured weight ${st.i + 1}: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g) · change ${Math.round(C.plate - m).toLocaleString("en-US")} raw`;
   }
-  if (st.kind === "zero") p.zero = m; else { p.load = m; p.w = W(st.i); }
-  $("progtxt").textContent = `Captured: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)` +
-    (st.kind === "load" ? ` · change ${Math.round(p.zero - m).toLocaleString("en-US")} raw` : "");
   C.step++;
   if (C.step === STEPS.length) calResult();
   calRender();
 }
 
 function calResult() {
-  const P = C.pts.map(p => ({w: p.w, d: p.zero - p.load, zero: p.zero, load: p.load}));
+  const P = C.pts.map(p => ({w: p.w, d: C.plate - p.load, zero: C.plate, load: p.load}));
   const n = P.length, sx = P.reduce((a, p) => a + p.w, 0), sy = P.reduce((a, p) => a + p.d, 0);
   const sxx = P.reduce((a, p) => a + p.w * p.w, 0), sxy = P.reduce((a, p) => a + p.w * p.d, 0);
   const den = n * sxx - sx * sx;
   if (Math.abs(den) < 1e-9) { $("calres").innerHTML = `<p class="warn-txt">The three weights must not all be the same.</p>`; return; }
   const k = (n * sxy - sx * sy) / den, off = (sy - k * sx) / n;
+  const kValid = Math.abs(k) >= 1 && Math.abs(k) <= 100000;
+  const dPlate = C.noplate - C.plate;
+  const plate_g = kValid ? dPlate / k : 0;
+  const plateOk = plate_g >= 50 && plate_g <= 5000;
+  const peak_min = Math.min(800, Math.max(80, plate_g * PLATE_BUOY_K));
   const rows = P.map(p => ({...p, ki: p.d / p.w, reads: p.d / k, err: p.d / k - p.w}));
   const maxErr = Math.max(...rows.map(r => Math.abs(r.err))), maxRel = Math.max(...rows.map(r => Math.abs(r.err) / r.w));
-  const good = maxRel < 0.01 && Math.abs(off / k) < 2;
-  C.result = {k, offset_g: off / k, max_err_g: maxErr, rows};
+  const good = maxRel < 0.01 && Math.abs(off / k) < 2 && plateOk && kValid;
+  C.result = {k, plate_g, dPlate, peak_min, plateOk, kValid, offset_g: off / k, max_err_g: maxErr, rows};
   $("calres").innerHTML =
     `<div class="label" style="margin-top:6px">Result</div>` +
     `<div class="kbig">${Math.abs(k) < 1000 ? k.toFixed(2) : Math.round(k)} <span class="sub">raw counts per gram</span></div>` +
+    (plateOk
+      ? `<div style="font-size:14px;margin:4px 0 8px">Build plate weight: <b>${plate_g.toFixed(1)} g</b> (${Math.round(dPlate).toLocaleString("en-US")} raw) → peel buoyancy floor: <b>${peak_min.toFixed(0)} g</b> <span class="sub">(${Math.round(PLATE_BUOY_K * 100)}% of plate)</span></div>`
+      : `<p class="warn-txt" style="font-size:13px;margin:4px 0 8px">Measured build plate weight (${plate_g.toFixed(1)} g) is outside 50–5000 g. Make sure Step 1 was without the plate and Step 2 with the empty plate mounted.</p>`) +
     `<table class="res"><tr><th>Weight</th><th>Change, raw</th><th>Counts/g</th><th>Reads</th><th>Error</th></tr>` +
     rows.map(r => `<tr><td>${r.w} g</td><td>${Math.round(r.d).toLocaleString("en-US")}</td><td>${r.ki.toFixed(2)}</td>` +
       `<td>${r.reads.toFixed(1)} g</td><td>${(r.err >= 0 ? "+" : "") + r.err.toFixed(1)} g</td></tr>`).join("") + `</table>` +
@@ -5074,32 +5178,70 @@ function calResult() {
             `A weight may have moved or been off-centre; consider repeating.`) +
     (L ? ` Current value ${L.k} → ${k.toFixed(2)} (${((k / L.k - 1) * 100).toFixed(1)}%).` : "") + `</p>` +
     `<div class="actions">` +
-    `<button class="btn primary" id="calapply">Apply on the printer</button>` +
+    `<button class="btn primary" id="calapply"${!plateOk || !kValid ? " disabled" : ""}>Apply on the printer</button>` +
+    `<button class="btn" id="calbackres">Back one step</button>` +
     `<button class="btn" id="calredo">Start over</button></div>`;
   $("calapply").onclick = calApply;
+  $("calbackres").onclick = () => { C.result = null; $("calres").innerHTML = ""; C.step = STEPS.length - 1; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); };
   $("calredo").onclick = calReset;
 }
 
 async function calApply() {
   const r = C.result;
+  if (!r || !r.plateOk || !r.kValid) return;
   try {
-    const j = await helper("/api/calib?k=" + r.k.toFixed(3), JSON.stringify({k: +r.k.toFixed(3),
+    const q = `k=${r.k.toFixed(3)}&plate=${r.plate_g.toFixed(1)}`;
+    const j = await helper("/api/calib?" + q, JSON.stringify({
+      k: +r.k.toFixed(3),
+      plate_g: +r.plate_g.toFixed(1),
+      peak_min_g: +r.peak_min.toFixed(1),
+      noplate_raw: C.noplate,
+      plate_raw: C.plate,
       fit: {offset_g: r.offset_g, max_err_g: r.max_err_g},
-      points: r.rows.map(x => ({w: x.w, zero: x.zero, load: x.load, d: x.d}))}));
+      points: r.rows.map(x => ({w: x.w, zero: x.zero, load: x.load, d: x.d}))
+    }));
     await waitCmd(j.id);
-    toast(`Calibration applied: ${L.k} raw/g · live force and the next job logs use it`);
+    lsSet("sgweb.calskip", "0");
+    C.firstRun = false;
+    toast(`Calibration applied: ${L.k} raw/g · plate ${r.plate_g.toFixed(0)} g (peel floor ${r.peak_min.toFixed(0)} g)`);
     calClose();
   } catch (e) { toast("Apply failed: " + e.message, true); }
 }
 
-function calReset() { C.step = 0; C.pts = [{}, {}, {}]; C.cap = null; C.result = null;
+async function calSkip() {
+  lsSet("sgweb.calskip", "1");
+  C.firstRun = false;
+  try {
+    const j = await helper("/api/calskip", "1");
+    if (j && j.id) await waitCmd(j.id).catch(() => {});
+  } catch (e) {}
+  calClose();
+  toast("Calibration skipped · open Calibrate in the Force Sensor card anytime");
+}
+
+function calAutoCheck() {
+  if (C.autoChecked || !L || !L.cal || !L.cal.ready) return;
+  const busy = (L.job && L.job.active) || (status && curStatus() !== 0);
+  if (busy) return;
+  C.autoChecked = true;
+  if (!L.cal.done && !L.cal.skip && lsGet("sgweb.calskip") !== "1") {
+    C.firstRun = true;
+    calOpen();
+  }
+}
+
+function calReset() { C.step = 0; C.noplate = null; C.plate = null; C.pts = [{}, {}, {}]; C.cap = null; C.result = null;
   $("calres").innerHTML = ""; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); }
 
 async function calOpen() {
   C.open = true; calReset(); $("calcard").hidden = false;
   $("calopen").setAttribute("aria-expanded", "true");
   C.autoWas = !L || !!L.auto.on;
-  if (C.autoWas) cmd("auto 0").catch(e => toast("Could not pause auto-tare: " + e.message, true));   // no auto-tare while weights are on
+  C.autoPaused = false;
+  if (C.autoWas && AUTH.in) {
+    C.autoPaused = true;
+    cmd("auto 0").catch(e => toast("Could not pause auto-tare: " + e.message, true));   // no auto-tare while weights are on
+  }
   $("calcard").scrollIntoView({behavior: "smooth", block: "start"});
   try {                                            // date of the last calibration (sgwebd's log)
     const t = await (await fetch(SGLOG + "calibration.log", {cache: "no-store"})).text();
@@ -5108,12 +5250,16 @@ async function calOpen() {
   } catch (e) {}
 }
 function calClose() {
-  C.open = false; C.cap = null; $("calcard").hidden = true;
+  C.open = false; C.firstRun = false; C.cap = null; $("calcard").hidden = true;
   $("calopen").setAttribute("aria-expanded", "false");
-  if (C.autoWas) cmd("auto 1").catch(e => toast("Could not restart auto-tare: " + e.message, true));
+  if (C.autoPaused) {
+    C.autoPaused = false;
+    cmd("auto 1").catch(e => toast("Could not restart auto-tare: " + e.message, true));
+  }
 }
 $("calopen").addEventListener("click", () => C.open ? calClose() : calOpen());
 $("calclose").addEventListener("click", calClose);
+$("calskip").addEventListener("click", calSkip);
 $("calgo").addEventListener("click", calCapture);
 $("calback").addEventListener("click", () => {
   if (C.result) { C.result = null; $("calres").innerHTML = ""; }
@@ -5905,7 +6051,7 @@ $("alertdlg").addEventListener("close", () => {
 // carry the class given in sel; cxf = the footer, open while any group is open.
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
-             tog: () => { const r = featRows().flatMap(x => x.rows).find(x => x.key === "dw"); if (r) r.go(); }, dis: () => !wait() || DW.busy},
+             tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
   gscard:   {fn: [() => { const G = gsync(); return !!(G && G.on); }], graph: "#gschart", status: "gsstate", own: true,
              tog: async () => { const G = gsync(); if (!G) return; GS.busy = true; gsRender();
                try { await cmd(`gsync ${G.on ? 0 : 1} ${G.auto ? 1 : 0} ${G.off}`); toast("Gauge sync " + (G.on ? "off" : "on")); } catch (e) { toast("Gauge sync: " + e.message, true); }
@@ -5913,6 +6059,7 @@ const CXD = {
              dis: () => { const G = gsync(); return !G || GS.busy || (!G.fix && !G.on); }},
   mxcard:   {fn: [() => !!(L && L.mx && L.mx.on)], status: "mxstate", own: true, tog: () => $("mxsw").click(), dis: () => $("mxsw").disabled},
   dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate", tog: () => $("dlon").click(), dis: () => $("dlon").disabled},
+  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
   excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], graph: "#exchart", status: "exstate", tog: () => $("exsw").click(), dis: () => $("exsw").disabled},
   // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
   // off = Heating during print on (never a pre-heat or a plate move by accident)
@@ -5924,12 +6071,12 @@ const CXD = {
                featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
                  .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, W.wt)] : []), any ? "Resin heating off" : "Heating during print on"); }},
   fxcard:   {fn: [() => !!(L && L.flex && L.flex.st !== 0)], status: "fxstate", tog: () => $("fxsw").click(), dis: () => $("fxsw").disabled, word: on => on ? (L.flex.st === 2 ? "Custom" : "On") : "Off"},
-  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: ["#tspdpanel > .cx"], status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
+  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: ["#tspdpanel > .cx"], bar: "#tspdpanel > .cxbar", status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
 };
 for (const [id, c] of Object.entries(CXD)) {
   const card = $(id);
   c.card = card; c.groups = c.fn.map((f, i) => ({f, sel: (c.sel || [".cx"])[i], open: false, last: null}));
-  c.bar = card.querySelector(".cxbar");
+  c.bar = c.bar ? card.querySelector(c.bar) : card.querySelector(".cxbar");
   c.st = c.status ? $(c.status) : null;
   if (c.st && c.tog) {                                                       // the On / Off status line is the card's switch
     c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; c.st.title = "Click to switch on / off";

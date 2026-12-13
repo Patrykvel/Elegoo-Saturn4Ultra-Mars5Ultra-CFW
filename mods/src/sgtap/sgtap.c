@@ -441,19 +441,23 @@ static void *writer(void *arg)
     (void)arg;
     snprintf(flag, sizeof flag, "%s/ENABLE", dir);
     clock_gettime(CLOCK_MONOTONIC, &next);
-    for (;;) {
-        int want = access(flag, F_OK) == 0;
-        sglog_tick();                 /* every 0.5 s: app log follower + CSV row */
-        if (want && out_fd < 0)
-            start_file();
-        drain();
-        if (!want && out_fd >= 0) {
-            capturing = 0;
+    for (unsigned half = 0;; half ^= 1) {
+        if (!half) {
+            int want = access(flag, F_OK) == 0;
+            sglog_tick();                 /* every 0.5 s: app log follower + CSV row + full web tick */
+            if (want && out_fd < 0)
+                start_file();
             drain();
-            real_close(out_fd);
-            out_fd = -1;
+            if (!want && out_fd >= 0) {
+                capturing = 0;
+                drain();
+                real_close(out_fd);
+                out_fd = -1;
+            }
+        } else {
+            sglog_fast_tick();            /* intermediate 0.25 s: 4 Hz live.json + cmd poll */
         }
-        next.tv_nsec += 500000000;    /* fixed 0.5 s grid, no drift */
+        next.tv_nsec += 250000000;        /* fixed 0.25 s grid (4 Hz live.json, 2 Hz CSV), no drift */
         if (next.tv_nsec >= 1000000000) {
             next.tv_nsec -= 1000000000;
             next.tv_sec++;

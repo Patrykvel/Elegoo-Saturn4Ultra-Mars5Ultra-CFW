@@ -1,0 +1,298 @@
+// ---------- printer API: SDCP V3 over the app's websocket ----------
+const SD = {ws: null, mb: "", pending: new Map(), t: 0};
+
+function sdcpSend(cmd, data = {}, id = hex32()) {
+  SD.ws.send(JSON.stringify({Id: "", Data: {Cmd: cmd, Data: data, RequestID: id, MainboardID: SD.mb,
+    TimeStamp: Math.floor(Date.now() / 1000), From: 0}, Topic: "sdcp/request/" + SD.mb}));
+  return id;
+}
+
+// a command and the printer's answer (its Data, Ack 0 = OK)
+function sdcp(cmd, data) {
+  return new Promise((res, rej) => {
+    if (!SD.ws || SD.ws.readyState !== 1) return rej(new Error("printer API not connected"));
+    const id = sdcpSend(cmd, data);
+    const t = setTimeout(() => { SD.pending.delete(id); rej(new Error("no answer from the printer")); }, 10000);
+    SD.pending.set(id, {res: d => { clearTimeout(t); res(d); }, rej: e => { clearTimeout(t); rej(e); }});
+  });
+}
+
+async function sdcpAck(cmd, data) {
+  const ack = (await sdcp(cmd, data)).Ack || 0;
+  if (ack) throw new Error(`the printer refused (code ${ack})`);
+}
+
+function sdcpConnect() {
+  const ws = new WebSocket(`ws://${location.host}/websocket`);
+  SD.ws = ws;
+  ws.onopen = () => { ST.sdcp = {ok: false, err: "waiting for status"}; sdcpSend(1); sdcpSend(0); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.MainboardID) SD.mb = m.MainboardID;          // the printer answers any id with its own
+    const d = m.Data;
+    if (d && d.RequestID && SD.pending.has(d.RequestID)) {
+      SD.pending.get(d.RequestID).res(d.Data || {}); SD.pending.delete(d.RequestID);
+    }
+    if (m.Status) {
+      status = m.Status; SD.t = Date.now(); ST.sdcp = {ok: true};
+      render(); calRender(); renderPrintCtl(); alertsStatus();
+    } else if (m.Attributes) attrs = m.Attributes;
+  };
+  ws.onclose = () => {
+    if (SD.ws !== ws) return;
+    SD.ws = null; ST.sdcp = {ok: false, err: "connection lost, retrying"};
+    for (const p of SD.pending.values()) p.rej(new Error("printer API connection lost"));
+    SD.pending.clear(); render();
+    setTimeout(sdcpConnect, 3000);
+  };
+}
+setInterval(() => {
+  if (SD.ws && SD.ws.readyState === 1) sdcpSend(0);
+  if (ST.sdcp.ok && Date.now() - SD.t > 10000) { ST.sdcp = {ok: false, err: "no status for 10 s"}; render(); }
+}, 2000);
+
+// ---------- live force: /tmp/sgweb/live.json (libsgtap, 4 Hz / 250 ms) ----------
+const PCODE = ["", "lift", "drop", "settle", "wait", "exposure", "rest", "calibrate", "probe", "level", "start"];
+let liveSame = 0;                                  // polls without a new live.json
+let layerTrend = new Map(), layerTrendCsv = null;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
+function layerTrendSave() {
+  try {
+    const arr = Array.from(layerTrend.values()).slice(-400);
+    sessionStorage.setItem("sgLayerTrend", JSON.stringify({csv: layerTrendCsv, d: arr}));
+  } catch (e) {}
+}
+try {
+  const lt = JSON.parse(sessionStorage.getItem("sgLayerTrend") || "null");
+  if (lt && Array.isArray(lt.d)) {
+    layerTrendCsv = lt.csv || null;
+    for (const o of lt.d) if (o && typeof o.layer === "number") layerTrend.set(o.layer, o);
+  }
+} catch (e) {}
+
+async function pollLive() {
+  try {
+    const r = await fetch(LIVE + "?" + Date.now(), {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status === 404 ? "no live feed (logger not running?)" : "HTTP " + r.status);
+    const j = await r.json();
+    if (typeof j.now === "number") {
+      clockOff = j.now - Date.now() / 1000; tickClock();
+      if (j.now < 1577836800) clockFromBrowser();
+    }
+    liveSame = L && j.now === L.now ? liveSame + 1 : 0;
+    if (j.seq < lastSeq) { readings = []; temps = []; lastSeq = 0; }   // the app restarted
+    const jb = j.job;
+    if (jb && jb.active && jb.csv && jb.csv !== layerTrendCsv) {
+      layerTrend = new Map();
+      layerTrendCsv = jb.csv;
+    }
+    const refRaw = j.ref ? j.ref.raw : null, kVal = j.k || 100;
+    let trendDirty = false;
+    for (const x of j.r) if (x[0] > lastSeq) {
+      const ph = x.length >= 4 ? (PCODE[x[3]] || "") : (jb.active ? jb.phase : "");
+      const ly = x.length >= 5 ? (x[4] >= 0 ? x[4] : "") : (jb.active && jb.layer >= 0 ? jb.layer : "");
+      readings.push([x[0], x[1], x[2], ph, ly, jb.active ? jb.csv : null]);
+      lastSeq = x[0];
+      if (jb.active && ly !== "" && refRaw != null) {
+        const g = (x[2] - refRaw) / kVal;
+        let e = layerTrend.get(+ly);
+        if (!e) { e = {layer: +ly, peak: g, min: g, cm2: null, wait: null}; layerTrend.set(+ly, e); }
+        if (g > e.peak) e.peak = g;
+        if (g < e.min) e.min = g;
+        trendDirty = true;
+      }
+    }
+    // Enrich per-layer trend with live cross-section area (sglayer.c), Dynamic Wait history, and Dynamic Lift peaks
+    if (jb && jb.active && jb.layer >= 0 && j.limg && j.limg.seq > 0 && j.limg.cm2 > 0) {
+      let e = layerTrend.get(jb.layer);
+      if (!e) { e = {layer: jb.layer, peak: 0, min: 0, cm2: j.limg.cm2, wait: null}; layerTrend.set(jb.layer, e); }
+      else e.cm2 = j.limg.cm2;
+      trendDirty = true;
+    }
+    if (j.dl && Array.isArray(j.dl.h)) {
+      for (const h of j.dl.h) {
+        if (!h || h[0] < 0) continue;
+        let e = layerTrend.get(h[0]);
+        if (!e) { e = {layer: h[0], peak: h[1], min: 0, cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
+        else if (h[1] > e.peak) { e.peak = h[1]; trendDirty = true; }
+      }
+    }
+    if (j.wait && Array.isArray(j.wait.last)) {
+      for (const w of j.wait.last) {
+        if (!w || w[0] < 0) continue;
+        let e = layerTrend.get(w[0]);
+        if (!e) { e = {layer: w[0], peak: 0, min: 0, cm2: null, wait: w[1]}; layerTrend.set(w[0], e); trendDirty = true; }
+        else if (e.wait !== w[1]) { e.wait = w[1]; trendDirty = true; }
+      }
+    }
+    if (trendDirty) layerTrendSave();
+    if (readings.length && readings[0][1] < readings[readings.length - 1][1] - 900)
+      readings = readings.filter(x => x[1] >= readings[readings.length - 1][1] - 900);
+    fxClass(j.flex);
+    const firstL = !L;
+    L = j;
+    if (firstL && typeof tabAutoOpen === "function") tabAutoOpen(curTab);
+    fcSave(false);
+    if (j.heat && j.heat.t != null && (!temps.length || temps[temps.length - 1][0] !== j.now)) {
+      temps.push([j.now, j.heat.t]);
+      if (temps[0][0] < j.now - 900) temps = temps.filter(p => p[0] >= j.now - 900);
+    }
+    ST.sensor = liveSame >= 20 ? {ok: false, err: "the logger stopped updating"} :
+      !j.have ? {ok: false, err: "no readings from the gauge board yet"} : {ok: true};
+  } catch (e) {
+    ST.sensor = {ok: false, err: e.message};
+  }
+  render(); calAutoCheck(); calTick(); calRender();
+  setTimeout(pollLive, 250);
+}
+
+// ---------- controls: sgwebd.tcl on port 8080 ----------
+// Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
+// expired one = 401 and the login dialog opens (the action is not repeated by itself). Reads stay open.
+const AUTH = {tok: "", in: false, left: 0, ttl: 1800};
+const tokGet = () => { try { return sessionStorage.getItem("sgtok") || localStorage.getItem("sgtok") || ""; } catch (e) { return ""; } };
+const tokPut = (t, stay) => {                              // stay = keep it after closing the browser (localStorage), else this tab only
+  try { sessionStorage.removeItem("sgtok"); localStorage.removeItem("sgtok"); if (t) (stay ? localStorage : sessionStorage).setItem("sgtok", t); } catch (e) {}
+  AUTH.tok = t;
+};
+AUTH.tok = tokGet(); AUTH.in = !!AUTH.tok; AUTH.left = AUTH.ttl;   // until the first session check
+const NOAUTH = ["/api/clock", "/api/login", "/api/logout", "/api/calskip"];
+async function helper(path, body) {
+  if (!AUTH.tok && !NOAUTH.includes(path)) { loginAsk(); throw new Error("log in first"); }
+  let r;
+  try {
+    r = await fetch(HELPER + path, {method: "POST", headers: AUTH.tok ? {"Content-Type": "text/plain", "X-SG-Token": AUTH.tok} : {"Content-Type": "text/plain"}, body});
+  } catch (e) { throw new Error("controls not reachable (port 8080)"); }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401) { tokPut(""); AUTH.in = false; AUTH.left = 0; authUi(); loginAsk(); throw new Error("log in first"); }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (AUTH.in && !NOAUTH.includes(path)) { AUTH.left = AUTH.ttl; authUi(); }
+  return j;
+}
+
+// wait until libsgtap has run the command (its result shows up in live.json)
+function waitCmd(id) {
+  return new Promise((res, rej) => {
+    const t0 = Date.now(), tick = () => {
+      if (L && L.cmd && L.cmd.id === id) return /^error/.test(L.cmd.res) ? rej(new Error(L.cmd.res.replace(/^error: /, ""))) : res();
+      if (Date.now() - t0 > 6000) return rej(new Error("the logger did not take the command"));
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
+const cmd = async line => waitCmd((await helper("/api/cmd", line)).id);
+
+async function pingHelper() {
+  try {
+    const r = await fetch(HELPER + "/api/ping", {cache: "no-store"});
+    ST.helper = r.ok ? {ok: true} : {ok: false, err: "HTTP " + r.status};
+  } catch (e) { ST.helper = {ok: false, err: "not reachable"}; }
+  authPoll();
+}
+setInterval(pingHelper, 10000);
+
+// ---------- login: header button, session state, dialog ----------
+const ICON_LOCK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const ICON_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
+function authUi() {
+  const b = $("loginbtn"), t = AUTH.in ? "Login options" : "Log in";
+  b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.title = t; b.setAttribute("aria-label", t);
+  b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : "Log in"}</span>`;
+  $("vonly").hidden = AUTH.in;
+  document.body.classList.toggle("out", !AUTH.in);
+  $("loginfo").textContent = AUTH.in ? "Logged in" : "Logged out (view only)";
+  if (!AUTH.in && $("accdlg").open) $("accdlg").close();         // the session ended while the dialog was open
+}
+async function authPoll() {
+  try {
+    const r = await fetch(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}});
+    const j = await r.json();
+    AUTH.ttl = j.ttl;
+    if (j.in) { AUTH.in = true; AUTH.left = j.left; } else { if (AUTH.tok) tokPut(""); AUTH.in = false; AUTH.left = 0; }
+    authUi();
+  } catch (e) {}
+}
+// Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
+// Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
+// print control, file delete and upload (SDCP on :3030).
+const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
+  "#dlapply", "#dlreset", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
+  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
+// The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
+// that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
+const WRITE_CARDS = "#xmcard, #wtcard, #excard, #rpcard, #mxcard, #fxcard, #heatcard, #fancard, #dwcard, #gscard, #dlcard, #spcard, #tiltcard, #slsetcard, #slowcard, #setcard, #machcard";
+const GFX = 'canvas, svg[role="img"]', GREY = "opacity: .45; filter: grayscale(.8);";
+document.head.insertAdjacentHTML("beforeend", `<style>
+  body.out :is(${WRITE_SEL}):not(:is(${WRITE_CARDS}) *) { opacity: .45; cursor: default; }
+  body.out :is(${WRITE_CARDS}):not(:has(${GFX})) { ${GREY} }
+  body.out :is(${WRITE_CARDS}):has(${GFX}) > :not(:has(${GFX})):not(${GFX}),
+  body.out :is(${WRITE_CARDS}):has(${GFX}) :has(${GFX}) > :not(:has(${GFX})):not(${GFX}) { ${GREY} }
+  body.out :is(${WRITE_SEL}) { cursor: default; }
+</style>`);
+document.addEventListener("click", e => {
+  if (AUTH.in || !e.target.closest(WRITE_SEL)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); loginAsk();
+}, true);
+const authOut = () => { tokPut(""); AUTH.in = false; AUTH.left = 0; authUi(); };
+let loginBusy = false;
+async function loginAsk() {                                // true = logged in
+  if (loginBusy || $("dlg").open) return false;
+  loginBusy = true;
+  try {
+    let msg = "";
+    for (;;) {
+      if (!await ask({title: "Log in", ok: "Log in",
+          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></div>
+            <div class="sub qnote" hidden>The printer password is the same as the telnet root password. Five wrong tries lock the login for 5 minutes. "Stay logged in" keeps the login after closing the browser (it ends at the session length); unchecked, it ends when this tab is closed.</div>` +
+            pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
+            `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
+          init: () => { $("lpw").focus(); pwEnter(["lpw"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
+          check: () => $("lpw").value ? "" : "Enter the printer password"})) { pwTake("lpw"); return false; }
+      const pw = pwTake("lpw"), stay = $("lstay").checked;
+      try {
+        const r = await fetch(HELPER + "/api/login", {method: "POST", headers: {"Content-Type": "text/plain"}, body: pw});
+        let j = {}; try { j = await r.json(); } catch (e) {}
+        if (!r.ok) { msg = j.error || r.statusText; continue; }
+        tokPut(j.token, stay); AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+        if (C.open && C.autoWas && !C.autoPaused) { C.autoPaused = true; cmd("auto 0").catch(() => {}); }
+        toast("Logged in");
+        return true;
+      } catch (e) { msg = "controls not reachable (port 8080)"; }
+    }
+  } finally { loginBusy = false; }
+}
+// the header button: logged out = the login form, logged in = the Login dialog (session length, log out, log out all browsers, change password)
+$("loginbtn").addEventListener("click", () => {
+  if (!AUTH.in) return void loginAsk();
+  for (const n of $("accdlg").querySelectorAll(".qnote")) n.hidden = true;
+  $("accdlg").querySelector(".qbtn").setAttribute("aria-expanded", "false");
+  $("accdlg").showModal();
+});
+$("accdlg").addEventListener("click", e => { if (e.target === $("accdlg")) $("accdlg").close(); });   // a click on the backdrop closes it
+$("logbtn").addEventListener("click", async () => {
+  try { await fetch(HELPER + "/api/logout", {method: "POST", headers: {"Content-Type": "text/plain", "X-SG-Token": AUTH.tok}, body: ""}); } catch (e) {}
+  authOut(); $("accdlg").close(); toast("Logged out");
+});
+$("logall").addEventListener("click", async () => {
+  try { await helper("/api/logout_all", ""); authOut(); $("accdlg").close(); toast("All logins ended"); } catch (e) { toast("Log out all: " + e.message, true); }
+});
+authUi();
+
+// ---------- tare ----------
+// Tare = tare in the wait (on/off): the zero follows the settled level of each wait after retract
+$("tare").addEventListener("click", async () => {
+  const W = wait(); if (!W) return;
+  try {
+    await cmd(waitLine(W.dw, W.wh, W.grad, W.win, W.min, W.db, !W.wt));
+    toast(!W.wt ? `Tare in the wait on: zero = settled level of each wait (< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s)` :
+      "Tare in the wait off: zero = the job's calibrate average");
+  } catch (e) { toast("Tare: " + e.message, true); }
+});
+
+$("auto").addEventListener("change", async e => {
+  try { await cmd("auto " + (e.target.checked ? 1 : 0)); }
+  catch (err) { toast("Auto-tare: " + err.message, true); e.target.checked = !e.target.checked; }
+});
+

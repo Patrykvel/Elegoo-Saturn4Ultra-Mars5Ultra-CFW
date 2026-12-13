@@ -1,0 +1,48 @@
+<dialog id="accdlg">
+  <form method="dialog">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
+      <div><h3>Login</h3><div class="phase" id="loginfo">Logged out (view only)</div></div>
+      <button class="qbtn" type="button" data-q="accdlg" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button>
+    </div>
+    <div class="dbody">
+      <div class="fbtns lgrow">
+        <button class="btn primary" type="button" id="logbtn">Log out</button>
+        <button class="btn" type="button" id="logall">Log out all browsers</button>
+        <button class="btn" type="button" id="pwchange">Change password…</button>
+      </div>
+      <div class="tnote qnote" hidden>Log in with the printer password to change settings; reading stays open. The login has no time limit: it ends when you log out, when the printer restarts, or when the password is changed. "Log out all browsers" ends every login, also on other devices. The password is the printer's telnet root password: changing it ends all logins, and it is asked again before critical actions (now: Return to stock firmware).</div>
+    </div>
+    <div class="actions"><button class="btn" value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="alertdlg">
+  <form method="dialog">
+    <h3 style="color: var(--bad)">⚠ Print alert</h3>
+    <div class="dbody" id="alertbody"></div>
+    <div class="actions"><button class="btn primary" value="ok">OK</button></div>
+  </form>
+</dialog>
+
+<dialog id="lpmodal" class="lpmodal">
+  <form method="dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h3 id="lpmtitle" style="margin:0">Current layer</h3>
+      <button class="btn" value="close">Close</button>
+    </div>
+    <div class="lpzoomwrap"><canvas id="lpzoom" width="320" height="180"></canvas></div>
+    <div class="lpmeta"><span id="lpmarea"></span><span id="lpmplate"></span><span>rear ▲ · front ▼</span></div>
+  </form>
+</dialog>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h3 id="dtitle"></h3>
+    <div class="dbody" id="dbody"></div>
+    <div class="checks" id="dchecks"></div>
+    <div class="actions">
+      <button class="btn" value="cancel" id="dcancel">Cancel</button>
+      <button class="btn primary" value="ok" id="dok">OK</button>
+    </div>
+  </form>
+</dialog>

@@ -1,0 +1,636 @@
+// ---------- CPU, RAM, storage (live.json "sys", sgsys.c) ----------
+const FSNAME = {files: "Print files", logs: "Logs and job CSVs", machine: "Thumbnails, machine data", app: "App volume"};
+const fmtKB = kb => kb >= 1048576 ? (kb / 1048576).toFixed(1) + " GB" : Math.round(kb / 1024) + " MB";
+function meter(id, pct) {
+  const p = Math.max(0, Math.min(100, pct));
+  $(id).firstElementChild.style.width = p + "%"; $(id).setAttribute("aria-valuenow", Math.round(p));
+}
+function sysRender() {
+  const S = L && L.sys;
+  $("sys").hidden = !S; $("hdrmeters").hidden = !S; if (!S) { $("sysfs").hidden = true; return; }
+  $("scpu").textContent = Math.round(S.cpu) + " %"; meter("mcpu", S.cpu);
+  $("hcpu").textContent = Math.round(S.cpu) + "%";
+  $("scpus").textContent = `${S.cores} core${S.cores === 1 ? "" : "s"} · load ${S.load.toFixed(1)}` + (S.ui && S.ui.ok ? ` · UI ${S.ui.cur} ms` : "");
+  uiRender(S.ui);
+  const used = S.mt - S.ma, rp = S.mt ? used / S.mt * 100 : 0;
+  $("sram").textContent = Math.round(rp) + " %"; meter("mram", rp);
+  $("hram").textContent = Math.round(rp) + "%";
+  $("srams").textContent = `${Math.round(used / 1024)} of ${Math.round(S.mt / 1024)} MB`;
+  const f = S.fs.find(x => x[0] === "files");
+  const dp = f && f[2] ? f[1] / f[2] * 100 : 0;
+  $("sdisk").textContent = f ? Math.round(dp) + " %" : "–"; meter("mdisk", dp);
+  $("hdisk").textContent = f ? Math.round(dp) + "%" : "–";
+  $("sdisks").textContent = f ? `${fmtKB(f[1])} / ${fmtKB(f[2])}` : "";
+  const html = S.fs.map(x => `<span>${FSNAME[x[0]] || x[0]}</span><b>${fmtKB(x[1])} / ${fmtKB(x[2])} · ${Math.round(x[2] ? x[1] / x[2] * 100 : 0)} %</b>`).join("");
+  if ($("sysfs").innerHTML !== html) $("sysfs").innerHTML = html;
+}
+$("sysdisk").addEventListener("click", () => {
+  const open = $("sysfs").hidden; $("sysfs").hidden = !open; $("sysdisk").setAttribute("aria-expanded", open);
+});
+$("syscpu").addEventListener("click", () => {
+  const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
+});
+$("hcpubtn").addEventListener("click", () => {
+  if (typeof tabSet === "function") tabSet("overview");
+  const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
+  if (open) requestAnimationFrame(() => $("sysui").scrollIntoView({behavior: "smooth", block: "nearest"}));
+});
+$("hdiskbtn").addEventListener("click", () => {
+  if (typeof tabSet === "function") tabSet("overview");
+  const open = $("sysfs").hidden; $("sysfs").hidden = !open; $("sysdisk").setAttribute("aria-expanded", open);
+  if (open) requestAnimationFrame(() => $("sysfs").scrollIntoView({behavior: "smooth", block: "nearest"}));
+});
+
+// ---------- UI loop sleep (8.22, sgsys.c): "uisleep IDLE PRINT" ms ----------
+const USTEPS = [5, 10, 20, 50, 100, 200, 500];
+const UI = {d: null, dirty: false, busy: false};
+function uiRender(U) {
+  if (!U) return;
+  if (!UI.dirty || !UI.d) UI.d = [U.idle, U.print];
+  $("uidle").textContent = UI.d[0] + " ms"; $("uprint").textContent = UI.d[1] + " ms";
+  $("uidle").classList.toggle("hi", UI.d[0] > 50); $("uprint").classList.toggle("hi", UI.d[1] > 50);
+  const printing = curStatus() === 1;
+  $("uinow").textContent = U.ok ? `now: ${printing ? "printing" : "idle"} · ${U.cur} ms in use` : "not available";
+  $("sysui").querySelectorAll("button").forEach(b => b.disabled = UI.busy || !U.ok);
+  $("uapply").disabled = UI.busy || !U.ok || !UI.dirty;
+  $("ures").textContent = !U.ok ? "This chitu has no CPU patch (or sguisleep_disable is set)" : UI.dirty ? "Changed, not applied" : "";
+}
+$("sysui").addEventListener("click", e => {
+  const b = e.target.closest("button[data-u]"); if (!b || b.disabled || !UI.d) return;
+  const i = +b.dataset.u, d = +b.dataset.d, v = UI.d[i];
+  const k = d > 0 ? USTEPS.find(x => x > v) : [...USTEPS].reverse().find(x => x < v);
+  if (k !== undefined) { UI.d[i] = k; UI.dirty = true; uiRender(L.sys.ui); }
+});
+$("udef").addEventListener("click", () => { UI.d = [50, 200]; UI.dirty = true; uiRender(L.sys.ui); });
+$("uapply").addEventListener("click", async () => {
+  UI.busy = true; uiRender(L.sys.ui);
+  try { await cmd(`uisleep ${UI.d[0]} ${UI.d[1]}`); UI.dirty = false; toast(`UI loop sleep: ${UI.d[0]} ms idle, ${UI.d[1]} ms printing`); }
+  catch (e) { toast("UI sleep: " + e.message, true); }
+  UI.busy = false; uiRender(L.sys.ui);
+});
+
+// ---------- tilt card (sgtilt.c, "tilt N A B C D E F S P R T X Y" | "tilt stock") ----------
+// Draft D = [N, A..Y] as in the machine file's I200 (A/B return stage 1/2 speed, C/D release
+// stage 1/2 speed, E return stage-2 angle, F release stage-1 angle; S P R T X Y the same after
+// N layers). It follows live.json until a value is changed; Apply sends it, libsgtap writes it in
+// the next wait after retract (or at once when idle) and saves it with the app's own saver.
+// Angles are the tilting motor's (eccentric to the vat); angle 0 = one stage (the firmware then
+// uses D for the release, A for the return).
+const TSTOCK = [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0];
+const TL = {d: null, dirty: false, sent: false, busy: false, html: {}};
+// per dial: [angle, stage 1 speed, stage 2 speed] indexes into D
+const TDIAL = {r0: [6, 3, 4], r1: [12, 9, 10], t0: [5, 1, 2], t1: [11, 7, 8]};
+// the values of the card = the custom profile (T.cv = [N, A..Y]); before the first one exists the printer's live profile
+const tiltNow = () => { const T = L && L.tilt; return T && T.cv && !T.cnone ? T.cv.slice() : T && T.prof ? [T.n, ...T.prof] : null; };
+const isAng = i => i === 5 || i === 6 || i === 11 || i === 12;
+function tStep(i, dir) {
+  const D = TL.d; let v = D[i];
+  if (i === 0) v = Math.max(0, Math.min(999, Math.round(v) + dir));
+  else if (isAng(i)) v = dir < 0 && v <= 10 ? 0 : dir > 0 && v < 10 ? 10 : Math.max(10, Math.min(120, 2 * Math.round(v / 2) + 2 * dir));
+  else v = Math.max(10, Math.min(144, 2 * Math.round(v / 2) + 2 * dir));
+  D[i] = v; TL.dirty = true; TL.sent = false; tiltRender();
+}
+// the values the firmware accepts (sgtilt.c tp_valid): even, in range
+const tNorm = D => D.map((v, i) => i === 0 ? Math.max(0, Math.min(999, Math.round(v))) :
+  isAng(i) ? (v < 5 ? 0 : Math.max(10, Math.min(120, 2 * Math.round(v / 2)))) : Math.max(10, Math.min(144, 2 * Math.round(v / 2))));
+const tPt = a => { const r = a * Math.PI / 180; return [(86 + 70 * Math.cos(r)).toFixed(1), (24 + 70 * Math.sin(r)).toFixed(1)]; };
+function tPill(cls, left, top, i, txt, label, attr = "f") {
+  return `<div class="tpill ${cls}" style="left:${left}px;top:${top}px"><button data-${attr}="${i}" data-d="-1" aria-label="${label} minus">−</button>` +
+    `<output>${txt}</output><button data-${attr}="${i}" data-d="1" aria-label="${label} plus">+</button></div>`;
+}
+// Big arrowhead (1.5 x the size of build 33) on the dial arc: the tip at angle tipA, the base `len` units back along the arc
+// (dir +1 = towards larger angles = release, -1 = return), `w` wide. The tip stops short of the dotted orange lines so nothing overlaps;
+// `end` = the angle of the base: the arc is drawn up to there.
+function bigArrowAt(tipA, dir, len, w) {
+  const rad = x => x * Math.PI / 180, baseA = tipA - dir * len / 70 / Math.PI * 180;
+  const P = a => [86 + 70 * Math.cos(rad(a)), 24 + 70 * Math.sin(rad(a))], t = P(tipA), b = P(baseA), n = [Math.cos(rad(baseA)), Math.sin(rad(baseA))];
+  const f = v => v.toFixed(1);
+  return {end: baseA, pts: `${f(t[0])},${f(t[1])} ${f(b[0] + w / 2 * n[0])},${f(b[1] + w / 2 * n[1])} ${f(b[0] - w / 2 * n[0])},${f(b[1] - w / 2 * n[1])}`};
+}
+// Reuse the live card's 246 x 136 dial and its exact pill coordinates in each panel (bigArrow = the big arrowheads).
+function tmPanel(key) {
+  const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t", auto = !ret && !!(L && L.dl && L.dl.on);
+  const blk = key[1] === "0" ? `N below ${D[0]}` : `N ${D[0]} and up`;
+  return dialSvg(D, ia, i1, i2, ret, blk, "f", auto, true);
+}
+// one dial: D[ia] stage angle, D[i1] / D[i2] stage 1 / 2 speed; attr = the pills' data-* name
+function dialSvg(D, ia, i1, i2, ret, blk, attr, auto, bigArrow = false) {
+  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release";     // auto: Dynamic lift decides the switch (drawn two-stage, no fixed angle)
+  const p0 = tPt(0), pa = tPt(a), p140 = tPt(140), two = a > 0;
+  const ar = bigArrow ? (ret ? bigArrowAt(2.3, -1, 15, 16.5) : bigArrowAt(135.9, 1, 13.5, 14.9)) : null;
+  const pEnd = ar ? tPt(ar.end) : ret ? tPt(6) : p140;                       // where the arc stops (the arrowhead base)
+  const paArc = ar ? tPt(ret ? Math.max(a, ar.end) : Math.min(a, ar.end)) : pa;   // the stage point on the arc, kept before the arrowhead
+  const G = "var(--cgreen)", B = "var(--cblue)", Y = "var(--cyellow)";
+  let svg = `<svg viewBox="0 0 246 136" width="246" height="136" aria-hidden="true">` +
+    `<line x1="86" y1="24" x2="164" y2="24" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>` +
+    `<line x1="86" y1="24" x2="${p140[0]}" y2="${p140[1]}" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>`;
+  const arc = (from, to, sweep, col, dash) => `<path d="M${from[0]} ${from[1]} A70 70 0 0 ${sweep} ${to[0]} ${to[1]}" fill="none" stroke="${col}" stroke-width="4"${dash ? ' stroke-dasharray="7 5"' : ' stroke-linecap="round"'}/>`;
+  if (!ret) {                          // release: 0 -> angle (stage 1) -> 140 (stage 2), clockwise
+    svg += two ? arc(p0, paArc, 1, G, 0) + arc(paArc, pEnd, 1, B, 1) : arc(p0, pEnd, 1, B, 1);
+    svg += `<polygon points="${ar ? ar.pts : "32.4,69 42,72.7 34.4,79.1"}" fill="${B}"/>`;
+  } else {                             // return: 140 -> angle (stage 1) -> 0 (stage 2)
+    const pe = pEnd;
+    svg += two ? arc(p140, paArc, 0, G, 0) + arc(paArc, pe, 0, B, 1) : arc(p140, pe, 0, G, 0);
+    svg += `<polygon points="${ar ? ar.pts : "156,22 150.5,32 161.5,32"}" fill="${two ? B : G}"/>`;
+  }
+  if (two && !auto) svg += `<line x1="86" y1="24" x2="${pa[0]}" y2="${pa[1]}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${pa[0]}" cy="${pa[1]}" r="4.5" fill="var(--ink)"/>`;
+  svg += `<circle cx="86" cy="24" r="3" fill="var(--muted2)"/><text x="168" y="29" fill="${Y}" font-size="13" font-weight="500">0°</text>` +
+    `<text x="30" y="64" fill="${Y}" font-size="13" font-weight="500" text-anchor="end">140°</text></svg>`;
+  // pills: stage 1 on its arc (release right, return lower left), stage 2 on the other
+  const right = [154, 46], left = [14, 104];
+  const s1pos = ret ? left : right, s2pos = ret ? right : left;
+  let pills = auto ? `<div class="tpill auto" style="left:128px;top:92px"><output>auto</output></div>` :
+    tPill("", 128, 92, ia, two ? a + "°" : "off", `${what} stage angle, ${blk}`, attr);
+  if (two || ret) pills += tPill("s1", s1pos[0], s1pos[1], i1, D[i1], `${what} stage 1 speed, ${blk}`, attr);
+  if (two || !ret) pills += tPill("s2", s2pos[0], s2pos[1], i2, D[i2], `${what} stage 2 speed, ${blk}`, attr);
+  return svg + pills;
+}
+function liveSharedN() {
+  const P = L && L.peel, now = tiltNow();
+  return P && P.ok ? P.bl : now ? now[0] : 30;
+}
+function sharedN() {
+  return TL.nVal !== undefined && TL.nVal !== null ? TL.nVal : liveSharedN();
+}
+function setSharedN(v) {
+  const n = Math.max(0, Math.min(999, Math.round(Number.isFinite(v) ? v : liveSharedN())));
+  TL.nVal = n;
+  if (TL.d) TL.d[0] = n;
+  $("tN").value = n;
+  const dirtyN = n !== liveSharedN();
+  TL.nDirty = dirtyN;
+  $("tnapply").hidden = !dirtyN;
+  tiltRender();
+  spRender();
+}
+function tiltRender() {
+  const T = L && L.tilt, now = tiltNow();
+  const pane = $("tspdpanel");
+  if (!now) {
+    pane.querySelectorAll("button").forEach(b => b.disabled = true);
+    $("tres").textContent = T === undefined || !L ? "" : "Not available (logger not running, or unknown app version)";
+    return;
+  }
+  if (TL.sent && !T.pend) { TL.sent = false; TL.dirty = false; TL.nDirty = false; TL.nVal = null; }
+  if (!TL.dirty || !TL.d) TL.d = now.slice();
+  if (!TL.nDirty) {
+    TL.nVal = liveSharedN();
+    TL.d[0] = TL.nVal;
+  } else if (TL.nVal !== null && TL.nVal !== undefined) {
+    TL.d[0] = TL.nVal;
+  }
+  const D = TL.d, fix = !!(T.on && T.inst), dlOn = !!(L.dl && L.dl.on);
+  $("tcon").checked = !!T.cust;
+  $("tcnote").textContent = T.cust ? "· on: custom speeds active" : dlOn ? "· off, but Dynamic Lift uses these speeds" : "· off: stock speeds";
+  if (document.activeElement !== $("tN")) $("tN").value = D[0];
+  $("tnapply").hidden = !TL.nDirty;
+  $("tnapply").disabled = TL.busy || SPU.busy;
+  $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
+  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? `L ≤ ${D[0]}` : `L > ${D[0]}`);
+  for (const k of Object.keys(TDIAL)) {
+    const html = tmPanel(k);
+    if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
+  }
+  tFit();
+  const two = [5, 6, 11, 12].some(i => D[i] > 0);
+  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy || SW.busy);
+  $("tcon").disabled = TL.busy;
+  $("slsetopen").disabled = false;
+  $("tapply").disabled = TL.busy || (!TL.dirty && !TL.nDirty) || TL.sent || (two && !fix);
+  $("tstock").disabled = TL.busy;
+  $("treload").disabled = TL.busy || (!TL.dirty && !TL.nDirty);
+  slowRender(fix);
+  $("tres").textContent = two && !fix ? "A stage angle needs the two-stage fix (not installed yet)" :
+    T.pend ? "Waiting for the next wait after retract…" :
+    (TL.dirty || TL.nDirty) ? "Changed, not applied" : !T.eff && T.cv ? "Custom speeds are off: values stored, stock speeds active" :
+    (T.res ? T.res[0].toUpperCase() + T.res.slice(1) : "") +
+    (T.s2o ? " · overriding Fast mode" : T.s2 ? " · Fast mode (stock speeds)" : "");
+}
+// All six dials use the live card's compact 246 x 136 px coordinate system.
+function tFit() {
+  for (const k of [...Object.keys(TDIAL), "sr", "st"]) {
+    const b = $("dial-" + k), w = b.parentElement.clientWidth - 12;
+    const z = w > 0 ? Math.min(1, w / 246) : 1;
+    if (b.style.zoom !== String(z)) b.style.zoom = z;
+  }
+}
+addEventListener("resize", tFit);
+$("slsetcard").addEventListener("click", e => {
+  const s = e.target.closest("button[data-s]");
+  if (s && !s.disabled && SW.d) sStep(+s.dataset.s, +s.dataset.d);
+});
+$("tiltcard").addEventListener("click", e => {
+  const s = e.target.closest("button[data-s]");
+  if (s && !s.disabled && SW.d) return sStep(+s.dataset.s, +s.dataset.d);
+  const b = e.target.closest("button[data-f]");
+  if (!b || b.disabled || !TL.d) return;
+  tStep(+b.dataset.f, +b.dataset.d);
+});
+
+// ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true};
+const DLB = {lim: [100, 20000, 100]};
+const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
+const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
+const dlLine = (on, d) => `dynlift ${on ? 1 : 0} ${d.lim}`;
+function dlStep(k, dir) {
+  const d = DLS.d; d[k] = dlClamp(k, d[k] + dir * DLB[k][2]);
+  DLS.dirty = true; dlRender();
+}
+// the release speeds of the block the next layer uses: [stage 1, stage 2] °/s
+function dlSpeeds() {
+  const T = L && L.tilt, p = T && T.prof; if (!p) return null;
+  const lay = L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0, b = lay < T.n ? 0 : 1;
+  return b === 0 ? [p[2], p[3]] : [p[8], p[9]];
+}
+function dlChart(D) {
+  const low = D.low || dlLow(D.lim);
+  const h = D.h, ymax = Math.max(D.lim * 1.3, ...h.map(e => e[1] * 1.1), 100), y = v => 60 - v / ymax * 52, col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
+  let svg = `<svg viewBox="0 0 520 90" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer">` +
+    `<line x1="0" y1="60.5" x2="480" y2="60.5" stroke="var(--axis)"/>` +
+    `<line x1="0" y1="${y(D.lim).toFixed(1)}" x2="480" y2="${y(D.lim).toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 4"/><text x="484" y="${(y(D.lim) + 4).toFixed(1)}" fill="var(--orange)" font-size="11">${D.lim} g</text>` +
+    `<line x1="0" y1="${y(low).toFixed(1)}" x2="480" y2="${y(low).toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".7" stroke-dasharray="3 4"/><text x="484" y="${(y(low) + 4).toFixed(1)}" fill="var(--cgreen)" font-size="11">${low} g</text>`;
+  h.forEach((e, i) => { const x = 2 + (14 - h.length + i) * 34.3;
+    svg += `<rect x="${x.toFixed(1)}" y="${y(e[1]).toFixed(1)}" width="30.3" height="${Math.max(1, 60 - y(e[1])).toFixed(1)}" fill="${col(e[1])}"><title>layer ${e[0]}: peak ${e[1]} g, start ${e[2]} °/s</title></rect>` +
+      `<text x="${(x + 15).toFixed(1)}" y="82" fill="var(--ink2)" font-size="10" text-anchor="middle">${+e[2].toFixed(1)}</text>`; });
+  if (!h.length) svg += `<text x="240" y="38" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  return svg + `<text x="484" y="82" fill="var(--ink2)" font-size="10">°/s</text></svg>`;
+}
+function dlRender(fix) {
+  const D = L && L.dl, P = L && L.peel, box = $("dlcard");
+  $("dlopen").hidden = !D;
+  if (!D) { if (DLS.open) dlOpen(false); return; }
+  if (!DLS.open) return;
+  if (!DLS.dirty || !DLS.d) DLS.d = {lim: D.lim};
+  const d = DLS.d, busy = DLS.busy || TL.busy;
+  if (document.activeElement !== $("dl-lim")) $("dl-lim").value = d.lim;
+  const bandLo = dlLow(d.lim);
+  const rebTxt = P && P.ok ? ` · Rebound ${P.grad}% · Gate ${P.vis ? "On" : "Off"}` : "";
+  const flr = (P && P.pmin) || (L && L.cal && L.cal.pmin) || 0;
+  const flrTxt = flr > 0 ? ` · Floor ${Math.round(flr)} g` : "";
+  $("dlband").textContent = `Steady deadband: ${bandLo}–${d.lim} g${rebTxt}${flrTxt}`;
+  const red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
+  $("dlpill").hidden = !D.on;
+  $("dlpill").textContent = !D.on ? "OFF" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
+  $("dlpill").className = "dlpill" + (!D.on ? "" : red ? " red" : " on");
+  box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
+  $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
+  const st = $("dlstat"); st.hidden = false;
+  if (!st.hidden) {
+    let html = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px"><span class="label">Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers</span>` +
+      `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
+      `<div style="margin-top:6px">${dlChart({...D, lim: d.lim, low: bandLo})}</div>`;
+    const e = D.h[D.h.length - 1], sp = dlSpeeds();
+    let next = sp ? sp[0] * D.f : 0;
+    if (sp) next = Math.min(sp[0], Math.max(10, next));
+    html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
+      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `no peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `no peel seen` : `separation not seen`) +
+      (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
+      (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
+        (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
+    if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
+  }
+  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
+}
+$("dlcard").addEventListener("click", e => {
+  const b = e.target.closest("button[data-dl]"); if (!b || b.disabled || !DLS.d) return;
+  dlStep(b.dataset.dl, +b.dataset.d);
+});
+$("dl-lim").addEventListener("change", () => {
+  const v = parseFloat($("dl-lim").value); if (!DLS.d) return;
+  DLS.d.lim = dlClamp("lim", isNaN(v) ? DLS.d.lim : v); DLS.dirty = true; dlRender();
+});
+async function dlSend(line, done) {
+  DLS.busy = true; dlRender();
+  try { await cmd(line); toast(done); return true; } catch (e) { toast("Dynamic lift: " + e.message, true); return false; }
+  finally { DLS.busy = false; dlRender(); }
+}
+$("dlapply").addEventListener("click", async () => {
+  const D = L && L.dl, d = DLS.d; if (!D || !d) return;
+  if (await dlSend(dlLine(D.on, d), "Dynamic lift saved on the printer")) DLS.dirty = false;
+});
+$("dlreset").addEventListener("click", () => dlSend("dynlift reset", "Start speed reset to the lowest safe speed"));
+function dlOpen(open) {
+  if (open && !(L && L.dl)) return toast("Dynamic lift is not available (an older library)", true);
+  DLS.open = open;
+  if (open) tiltTab("dl", true);
+  $("dlopen").setAttribute("aria-expanded", open);
+}
+$("dlopen").addEventListener("click", () => dlOpen(!DLS.open));
+$("dlclose").addEventListener("click", () => dlOpen(false));
+// ---------- Z monitor (sgzmon.c): live.json "zm" {now, n, max, ref, h: [[layer, z mm, step um | null] x14]}; read-only ----------
+const ZM = {open: false, html: "", th: ""};
+function zmChart(h) {
+  // bars = the Z step per layer (um); dotted lines = the layer heights of the file (per layer, from the app's layer block, e[4]); bars thicker than the thinnest layer height are yellow, the thinnest ones green
+  const lhs = [...new Set(h.map(e => e[4]).filter(v => v > 0))].sort((a, b) => a - b), low = lhs.length > 1 ? lhs[0] : 0;
+  const st = h.map(e => e[2]).filter(v => v !== null), ymax = Math.max(...lhs.map(v => v * 1.4), ...st.map(v => Math.abs(v) * 1.1), 20), y = v => 60 - Math.max(0, v) / ymax * 52;
+  let svg = `<svg viewBox="0 0 520 100" role="img" aria-label="Z step per layer of the last layers against the layer heights of the file, with the Z position under each bar"><line x1="0" y1="60.5" x2="480" y2="60.5" stroke="var(--axis)"/>`;
+  for (const v of lhs) svg += `<line x1="0" y1="${y(v).toFixed(1)}" x2="480" y2="${y(v).toFixed(1)}" stroke="var(--ink2)" stroke-opacity=".8" stroke-dasharray="1.5 4" stroke-linecap="round" stroke-width="1.5"/><text x="483" y="${(y(v) + 3.5).toFixed(1)}" fill="var(--ink2)" font-size="9.5">${v} µm</text>`;
+  h.forEach((e, i) => { const x = 2 + (14 - h.length + i) * 34.3, c = x + 15;
+    if (e[2] !== null) svg += `<rect x="${x.toFixed(1)}" y="${y(e[2]).toFixed(1)}" width="30.3" height="${Math.max(1, 60 - y(e[2])).toFixed(1)}" fill="${low && e[4] > low ? "var(--cyellow)" : "var(--cgreen)"}"><title>layer ${e[0]}: height ${e[1].toFixed(3)} mm, ${e[3] ? "height above the floor contact" : "step"} ${e[2]} µm` + (e[4] ? `, file layer height ${e[4]} µm` : "") + `</title></rect>`;
+    svg += `<text x="${c.toFixed(1)}" y="76" fill="var(--ink2)" font-size="9" text-anchor="middle">${e[1].toFixed(2)}</text><text x="${c.toFixed(1)}" y="90" fill="var(--muted)" font-size="9" text-anchor="middle">${e[0]}</text>`; });
+  if (!h.length) svg += `<text x="240" y="38" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  return svg + `<text x="484" y="76" fill="var(--ink2)" font-size="10">mm</text><text x="484" y="90" fill="var(--muted)" font-size="10">layer</text></svg>`;
+}
+function zmRender() {
+  const Z = L && L.zm;
+  $("fzm").hidden = !Z;
+  if (!ZM.open) return;
+  if (!Z) { zmOpen(false); return; }
+  const h = Z.h || [], e = h[h.length - 1], run = !!(L.job && L.job.active);
+  $("zmstate").textContent = e ? `Layer ${e[0]} · height ${e[1].toFixed(3)} mm` : Z.now !== null ? `Plate at ${Z.now.toFixed(3)} mm (machine position)` : "Z not homed";
+  $("zmpill").textContent = run ? "PRINTING" : "IDLE"; $("zmpill").className = "dlpill" + (run ? " on" : "");
+  const html = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px"><span class="label">Z step per layer, last ${h.length || 14} layers</span></div>` +
+    `<div style="margin-top:6px">${zmChart(h)}</div>`;
+  if (ZM.html !== html) { $("zmstat").innerHTML = html; ZM.html = html; }
+  const tl = `<div><b>${e ? e[1].toFixed(3) + " mm" : "–"}</b><span>print height after the last retract</span></div>` +
+    `<div><b>${e && e[2] !== null ? e[2].toFixed(1) + " µm" : "–"}</b><span>${e && e[3] ? "height above the floor contact (first layer)" : "step from the layer before"}${e && e[4] ? " · file: " + e[4] + " µm" : ""}</span></div>` +
+    `<div><b>${Z.n > 0 && e && e[4] ? "±" + Z.max.toFixed(1) + " µm" : "–"}</b><span>largest deviation from the file, this job</span></div>`;
+  if (ZM.th !== tl) { $("zmtiles").innerHTML = tl; ZM.th = tl; }
+}
+function zmOpen(open) {
+  if (open && !(L && L.zm)) return toast("Z monitor is not available (an older library)", true);
+  ZM.open = open; $("zmcard").hidden = !open; $("zmopen").setAttribute("aria-expanded", open);
+  if (open) { ZM.html = ZM.th = ""; zmRender(); }
+}
+$("zmopen").addEventListener("click", () => zmOpen(!ZM.open));
+$("zmclose").addEventListener("click", () => zmOpen(false));
+
+// ---------- Camera (sgcam on the printer, port 8091): fragmented MP4 over HTTP -> MediaSource; live view only while the printer is idle ----------
+// The stream starts when the card opens (or the On / Off line is switched on) and ends when the card closes, it is switched off, the page
+// closes or a print starts. Leaving the stream = aborting the fetch = sgcam closes the camera session (TEARDOWN) at once.
+const CAM = {open: false, on: false, ac: null, avail: false, probed: 0};
+const camBase = () => "http://" + location.hostname + ":8091";
+function camUi(state, msg) {
+  const st = $("camstate");
+  st.textContent = state; st.className = "status" + (CAM.on ? " printing" : "");
+  st.setAttribute("aria-checked", String(CAM.on));
+  $("cammsg").textContent = msg || "";
+}
+async function camProbe() {                                   // is sgcam there? (shows the Camera button in the Developer card)
+  CAM.probed = Date.now();
+  try { const r = await fetch(camBase() + "/status", {cache: "no-store"}); CAM.avail = r.ok; } catch (e) { CAM.avail = false; }
+  $("fcam").hidden = !CAM.avail;
+}
+async function camStart() {
+  if (CAM.on) return;
+  const v = $("camvid"), ac = new AbortController();
+  CAM.on = true; CAM.ac = ac; camUi("On", "Connecting…");
+  try {
+    const r = await fetch(camBase() + "/cam?print=1", {signal: ac.signal, cache: "no-store"});
+    if (!r.ok) throw new Error((await r.text()) || r.status);
+    const ms = new MediaSource(), codec = r.headers.get("X-Codec") || "avc1.64001f";
+    v.src = URL.createObjectURL(ms);
+    await new Promise(o => ms.addEventListener("sourceopen", o, {once: true}));
+    const sb = ms.addSourceBuffer(`video/mp4; codecs="${codec}"`), q = [];
+    const pump = () => { if (!q.length || sb.updating || ms.readyState !== "open") return; try { sb.appendBuffer(q.shift()); } catch (e) { q.length = 0; } };
+    sb.addEventListener("updateend", () => {
+      if (v.buffered.length) {
+        const e = v.buffered.end(v.buffered.length - 1), s0 = v.buffered.start(0);
+        if (e - v.currentTime > 1.5) v.currentTime = e - 0.3;                // stay at the live edge
+        if (e - s0 > 20 && !sb.updating) { try { sb.remove(s0, e - 10); } catch (x) {} }
+      }
+      pump();
+    });
+    v.play().catch(() => {});
+    camUi("On", "");
+    const rd = r.body.getReader();
+    for (;;) { const {done, value} = await rd.read(); if (done) break; q.push(value); pump(); }
+    camUi("Off", "The stream ended");
+  } catch (e) {
+    if (e.name !== "AbortError") camUi("Off", "Camera: " + e.message);
+  }
+  CAM.on = false; CAM.ac = null;
+  try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+  if (CAM.open && !$("cammsg").textContent) camUi("Off", "");
+  else camUi("Off", $("cammsg").textContent);
+}
+function camStop() { if (CAM.ac) CAM.ac.abort(); }
+function camOpen(open) {
+  CAM.open = open; $("camcard").hidden = !open; $("camopen").setAttribute("aria-expanded", open);
+  if (open) { camUi("Off", ""); camStart(); } else camStop();
+}
+$("camopen").addEventListener("click", () => camOpen(!CAM.open));
+$("camclose").addEventListener("click", () => camOpen(false));
+$("camsw").addEventListener("change", () => camOpen($("camsw").checked));       // the Status card switch = opens the card and starts the stream / stops it and closes the card
+{ const st = $("camstate"); st.dataset.tg = "1"; st.setAttribute("role", "switch"); st.tabIndex = 0;
+  const go = () => { if (CAM.on) camStop(); else camStart(); };
+  st.addEventListener("click", go);
+  st.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); }
+window.addEventListener("pagehide", camStop);
+// Timelapse (sgcam GET /tl): the switch = the file TIMELAPSE on the printer (command "tl on|off", needs the login), read at the start of a job
+const TLS = {last: null, t: 0, busy: false};
+async function tlPoll() {
+  TLS.t = Date.now();
+  try {
+    const j = await (await fetch(camBase() + "/tl", {cache: "no-store"})).json();
+    TLS.last = j;
+    if (!TLS.busy) $("tlsw").checked = !!j.on;
+    const act = L && L.job && L.job.active && j.job && L.job.csv && L.job.csv.replace(/\.csv$/, "") === j.job;
+    const lim = j.limit_mb ? ` · timelapses ${fmtSize(j.total_mb * 1048576)} of ${fmtSize(j.limit_mb * 1048576)}` : "";
+    $("tlinfo").textContent = act ? `· recording: ${j.frames} pictures${j.skipped ? `, ${j.skipped} skipped` : ""}${j.failed ? `, ${j.failed} failed` : ""} · ${fmtSize(j.bytes)}` +
+      (j.free_mb >= 0 ? ` · ${fmtSize(j.free_mb * 1048576)} free` : "") : "· one picture per layer, for the next jobs" + (j.free_mb >= 0 ? ` · ${fmtSize(j.free_mb * 1048576)} free` : "");
+    $("tlinfo").textContent += lim;
+    const tw = $("tlwarn");
+    tw.hidden = !j.deleted;
+    if (j.deleted) tw.textContent = `⚠ Timelapse limit ${fmtSize(j.limit_mb * 1048576)} reached: the oldest timelapse${j.deleted > 1 ? "s were" : " was"} deleted (${j.deleted}, last: ${j.last_deleted})`;
+  } catch (e) { $("tlinfo").textContent = "· not available"; }
+}
+$("tlsw").addEventListener("change", async () => {
+  TLS.busy = true; const want = $("tlsw").checked;
+  try { await cmd(want ? "tl on" : "tl off"); toast(want ? "Timelapse on: it records the next job" : "Timelapse off"); }
+  catch (e) { toast("Timelapse: " + e.message, true); $("tlsw").checked = !want; }
+  TLS.busy = false; tlPoll();
+});
+setInterval(() => {
+  $("camrow").hidden = !CAM.avail; $("camsw").checked = CAM.open;
+  if (!CAM.probed || (!CAM.avail && Date.now() - CAM.probed > 30000)) camProbe();
+  if (CAM.open && CAM.avail && Date.now() - TLS.t > 3000) tlPoll();
+}, 1000);
+// ---------- X Move (manual tilt, a test tool): "xmove DEG", 0-140, printer idle only ----------
+const XM = {open: false, sel: "c", val: null, busy: false};
+const xmClamp = v => Math.max(0, Math.min(140, v));
+function xmOpen(open) {
+  if (open && !(L && L.xm)) return toast("Tilt Move is not available (an older library)", true);
+  XM.open = open; $("xmcard").hidden = !open; $("xmopen").setAttribute("aria-expanded", open);
+  if (open) { XM.val = null; xmRender(); }
+}
+function xmTrack(pos) {
+  const x = 2 + xmClamp(pos) / 140 * 516;
+  return `<svg viewBox="0 0 520 44" role="img" aria-label="Tilt position ${pos.toFixed(1)} degrees of 140"><rect x="2" y="14" width="516" height="8" rx="4" fill="var(--btnbg)"/>` +
+    `<rect x="2" y="14" width="${(x - 2).toFixed(1)}" height="8" rx="4" fill="var(--cgreen)" opacity=".75"/><circle cx="${x.toFixed(1)}" cy="18" r="9" fill="var(--cgreen)"/>` +
+    `<text x="2" y="42" fill="var(--ink2)" font-size="11">0°</text><text x="259" y="42" fill="var(--ink2)" font-size="11" text-anchor="middle">70°</text><text x="518" y="42" fill="var(--ink2)" font-size="11" text-anchor="end">140°</text></svg>`;
+}
+function xmRender() {
+  if (!XM.open) return;
+  const X = L && L.xm, ok = !!(X && X.idle) && !XM.busy && !(X && X.busy);
+  $("xmnow").textContent = X ? X.pos.toFixed(1) + "°" : "–";
+  const moving = !!(X && X.busy) || XM.busy;
+  $("xmpill").textContent = !X ? "N/A" : moving ? "MOVING" : X.idle ? "IDLE" : "LOCKED";
+  $("xmpill").className = "dlpill" + (moving ? " red" : X && X.idle ? " on" : "");
+  $("xmsub").textContent = !X ? "not available (an older library)" : X.idle ? "now · tilt position (0° = vat flat, 140° = fully tilted)" : `locked: ${X.why}`;
+  const tr = X ? xmTrack(X.pos) : ""; if ($("xmtrack").innerHTML !== tr) $("xmtrack").innerHTML = tr;
+  if (XM.val === null && X) XM.val = xmClamp(Math.round(X.pos / 2) * 2);
+  if (document.activeElement !== $("xmval") && XM.val !== null) $("xmval").value = +XM.val.toFixed(1);
+  for (const b of $("xmseg").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.xm === XM.sel); b.disabled = !ok; }
+  for (const id of ["xmminus", "xmplus", "xmgo", "xmval"]) $(id).disabled = !ok;
+  $("xmqwrap").hidden = !(X && X.qok);
+  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
+}
+async function xmGo(deg) {
+  deg = Math.round(xmClamp(deg) * 10) / 10; XM.val = deg;
+  XM.busy = true; xmRender();
+  try { await cmd("xmove " + deg); } catch (e) { toast("Tilt Move: " + e.message, true); }
+  XM.busy = false; xmRender();
+}
+$("xmseg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-xm]"); if (!b || b.disabled) return;
+  XM.sel = b.dataset.xm;
+  if (b.dataset.xm !== "c") xmGo(+b.dataset.xm); else xmRender();
+});
+$("xmminus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) - 2); });
+$("xmplus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) + 2); });
+$("xmgo").addEventListener("click", () => { XM.sel = "c"; const v = parseFloat($("xmval").value); if (isNaN(v)) return toast("Tilt Move: type an angle from 0 to 140", true); xmGo(v); });
+$("xmval").addEventListener("keydown", e => { if (e.key === "Enter") $("xmgo").click(); });
+$("xmopen").addEventListener("click", () => xmOpen(!XM.open));
+$("xmclose").addEventListener("click", () => xmOpen(false));
+$("xmqsw").addEventListener("change", async () => {
+  const on = $("xmqsw").checked ? 1 : 0;
+  XM.busy = true; xmRender();
+  try {
+    const r = await cmd("quiettilt " + on);
+    if (r && r.res) toast(r.res);
+  } catch (e) { toast("Quiet Tilt PWM: " + e.message, true); }
+  XM.busy = false; xmRender();
+});
+
+// ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
+const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
+const WTPH = {prep: "Preparing", calibrate: "Calibrating (zero in air)", probe: "Probing for the resin", level: "Levelling", release: "Release", "return": "Return",
+              wait: "Waiting for the resin", end: "Finishing", abort: "Stopping"};
+const wtH = () => Math.round(Math.max(0.01, +$("wth").value || 0.05) * 1000) / 1000;
+const wtN = () => Math.max(1, Math.min(999, Math.floor(+$("wtn").value) || 20));
+function wtOpen(open) {
+  if (open && !(L && L.wt)) return toast("Wait Times Testing is not available (an older library)", true);
+  WT.open = open; $("wtcard").hidden = !open; $("wtopen").setAttribute("aria-expanded", open);
+  if (open) { WT.init = false; wtLoadLogs(); wtRender(); }
+}
+async function wtLoadLogs() {
+  WT.logT = Date.now();
+  try {
+    WT.logs = (await listDir(WT.dir)).filter(f => f.size >= 0 && /^waittest_\d\.\d{3}mm_.+\.csv$/.test(f.name)).sort((a, b) => b.mtime - a.mtime);
+  } catch (e) { WT.logs = []; }
+  for (const n of [...WT.sel]) if (!WT.logs.some(f => f.name === n)) WT.sel.delete(n);
+  wtRenderLogs();
+}
+function wtRunFile() { const T = L && L.wt; return T && T.st === 1 ? T.file : ""; }
+function wtRenderLogs() {
+  const run = wtRunFile(), tot = WT.logs.reduce((a, f) => a + f.size, 0);
+  $("wtlogsub").textContent = WT.logs.length ? `sglog/waittest · ${WT.logs.length} file${WT.logs.length === 1 ? "" : "s"} · ${fmtSize(tot)}` : "";
+  $("wtlogs").innerHTML = WT.logs.length ? WT.logs.map(f => {
+    const h = f.name.match(/^waittest_(\d\.\d{3})mm_/)[1], isRun = f.name === run, sel = WT.sel.has(f.name);
+    return `<li><input type="checkbox" data-n="${esc(f.name)}" ${sel ? "checked" : ""} ${isRun ? "disabled" : ""} aria-label="Select ${esc(f.name)}">
+      <div><div class="fn">${esc(f.name)}${isRun ? ' <span class="pill">running</span>' : ""}</div><div class="sub">layer height ${h} mm · ${hDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
+      <a class="ib" href="${WT.dir + encodeURIComponent(f.name)}" download="${esc(f.name)}" title="Download this log" aria-label="Download ${esc(f.name)}">⬇</a></li>`;
+  }).join("") : '<li class="empty">No test logs on the printer yet.</li>';
+  const n = WT.sel.size;
+  $("wtdl").textContent = n ? `Download ${n}` : "Download"; $("wtdl").disabled = !n;
+  $("wtdel").textContent = n ? `Delete ${n}` : "Delete"; $("wtdel").disabled = !n;
+}
+function wtChart(T) {
+  const slots = Math.max(1, Math.min(T.n, 60)), first = Math.max(0, T.res.length + (T.ph === "wait" ? 1 : 0) - slots), X0 = 28, X1 = 514, Y0 = 100, YT = 8;
+  const cur = T.st === 1 && T.ph === "wait" ? T.el : -1, vals = T.res.slice(first);
+  const vmax = Math.max(10, ...vals, cur), ymax = Math.ceil(vmax * 1.1 / 10) * 10, bw = (X1 - X0) / slots;
+  const y = v => Y0 - (Y0 - YT) * Math.min(v, ymax) / ymax;
+  let o = `<line x1="${X0}" y1="${Y0}" x2="${X1}" y2="${Y0}" stroke="var(--line)"/><text x="2" y="${Y0 + 3}">0</text><text x="2" y="${y(ymax) + 8}">${ymax} s</text>`;
+  vals.forEach((v, i) => { o += `<rect x="${(X0 + i * bw + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${(Y0 - y(v)).toFixed(1)}" fill="var(--cgreen)"/><rect class="wtbar" data-tip="Layer ${first + i + 1}: ${v.toFixed(1)} s" x="${(X0 + i * bw).toFixed(1)}" y="${YT}" width="${bw.toFixed(1)}" height="${Y0 - YT}" fill="transparent"/>`; });
+  if (cur >= 0) { const i = vals.length; o += `<rect x="${(X0 + i * bw + 1).toFixed(1)}" y="${y(cur).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${(Y0 - y(cur)).toFixed(1)}" fill="var(--cblue)" opacity=".75"/><rect class="wtbar" data-tip="Layer ${first + i + 1}: ${cur.toFixed(1)} s (running)" x="${(X0 + i * bw).toFixed(1)}" y="${YT}" width="${bw.toFixed(1)}" height="${Y0 - YT}" fill="transparent"/>`; }
+  const step = slots > 30 ? 10 : slots > 12 ? 5 : 1;
+  for (let i = 0; i < slots; i++) if ((first + i + 1) % step === 0 || i === 0) o += `<text x="${(X0 + i * bw + bw / 2).toFixed(1)}" y="${Y0 + 12}" text-anchor="middle">${first + i + 1}</text>`;
+  return o;
+}
+function wtRender() {
+  const T = L && L.wt;
+  $("fwt").hidden = !T;
+  if (!T) { if (WT.open) wtOpen(false); return; }
+  if (T.st !== WT.st) { if (WT.st === 1) wtLoadLogs(); WT.st = T.st; }
+  if (!WT.open) return;
+  const run = T.st === 1, locked = !run && !!T.why;
+  if (!WT.init) { WT.init = true; try { if (localStorage.sgwth) $("wth").value = localStorage.sgwth; if (localStorage.sgwtn) $("wtn").value = localStorage.sgwtn; } catch (e) {} if (!run && T.h > 0) { /* keep the typed values */ } }
+  $("wtstate").textContent = run ? (T.ph === "wait" || T.ph === "return" || T.ph === "release" ? `Layer ${T.layer + 1} of ${T.n} · ${(WTPH[T.ph] || T.ph).toLowerCase()}` : WTPH[T.ph] || T.ph)
+    : T.st === 2 ? "Finished" : T.st === 3 ? "Stopped" : locked ? "Locked" : "Ready";
+  $("wtsub").textContent = run ? `layer height ${T.h.toFixed(3)} mm · plate at ${T.z.toFixed(2)} mm · tilt ${T.x.toFixed(0)}°`
+    : T.st === 2 ? `${T.res.length} layers · longest wait ${Math.max(0, ...T.res).toFixed(1)} s · shortest ${T.res.length ? Math.min(...T.res).toFixed(1) : "–"} s`
+    : T.st === 3 && T.msg ? T.msg : locked ? T.why : "Dry run, no UV · no maximum wait";
+  $("wtpill").textContent = run ? "RUNNING" : locked ? "LOCKED" : "IDLE";
+  $("wtpill").className = "dlpill" + (run ? " red" : locked ? "" : " on");
+  const ph = T.ph, order = ["calibrate", "probe", "level"], idx = order.indexOf(ph === "prep" ? "calibrate" : ph);
+  $("wtchips").hidden = !run;
+  if (run) $("wtchips").innerHTML = order.map((p, i) => `<span class="${ph === "prep" ? "" : i < idx || idx < 0 ? "done" : i === idx ? "now" : ""}">${p[0].toUpperCase() + p.slice(1)}</span>`).join("") +
+    `<span class="${idx < 0 && ph !== "prep" ? "now" : ""}">Layers ${T.layer + 1} / ${T.n}</span>`;
+  $("wtlive").hidden = !(run && ph === "wait");
+  if (run && ph === "wait") $("wtlive").innerHTML = `<div><b>${T.el.toFixed(1)}</b><small>s since the retract</small></div><div><b style="font-size:22px">${T.g >= 0 ? T.g.toFixed(2) : "–"}</b><small>g between the last two ${Math.min(T.win, 380).toFixed(0)} s averages (needs &lt; ${T.grad.toFixed(2)})${T.g < 0 ? " · needs " + (2 * Math.min(T.win, 380)).toFixed(0) + " s of readings" : ""}</small></div>`;
+  const showChart = run || T.st === 2 || T.st === 3 && T.res.length;
+  $("wtchart").style.display = showChart ? "block" : "none"; if (showChart) { const c = wtChart(T); if ($("wtchart").innerHTML !== c) $("wtchart").innerHTML = c; }
+  $("wtset").textContent = `Settled when the average of the last ${Math.min(T.win, 380).toFixed(0)} s differs from the average of the ${Math.min(T.win, 380).toFixed(0)} s before by less than ${T.grad.toFixed(2)} g (the Dynamic wait window and change values) · at least ${(2 * Math.min(T.win, 380)).toFixed(0)} s · no maximum wait · the minimum wait is not used · tilt always 36°/s, Wait & heat as set` + (run && T.file ? ` · log ${T.file}` : "");
+  const off = run || locked || WT.busy;
+  for (const id of ["wth", "wtn", "wthm", "wthp", "wtnm", "wtnp"]) $(id).disabled = run;
+  for (const b of $("wtpre").querySelectorAll("button")) { b.disabled = run; b.classList.toggle("on", Math.abs(+b.dataset.h - wtH()) < 0.0005); }
+  $("wtgo").textContent = run ? "Stop test" : "Start test"; $("wtgo").className = "btn " + (run ? "danger" : "primary");
+  $("wtgo").disabled = WT.busy || (!run && locked);
+  if (T.st === 1 || Date.now() - WT.logT > 15000) { if (T.st === 1 && Date.now() - WT.logT > 5000 || T.st !== 1) wtLoadLogs(); }
+}
+(() => {
+  const tip = document.createElement("div");
+  tip.style.cssText = "position:fixed;z-index:9999;pointer-events:none;padding:3px 8px;border-radius:6px;font-size:12px;background:var(--card,#222);color:var(--ink,#fff);border:1px solid var(--line,#555);box-shadow:0 2px 8px rgba(0,0,0,.4);display:none;white-space:nowrap";
+  document.body.appendChild(tip);
+  const ch = $("wtchart");
+  ch.addEventListener("mousemove", e => { const r = e.target.closest && e.target.closest(".wtbar"); if (!r) { tip.style.display = "none"; return; }
+    tip.textContent = r.dataset.tip; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px"; tip.style.top = (e.clientY - 30) + "px"; });
+  ch.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+})();
+function wtSave() { try { localStorage.sgwth = $("wth").value; localStorage.sgwtn = $("wtn").value; } catch (e) {} }
+$("wtopen").addEventListener("click", () => wtOpen(!WT.open));
+$("wtclose").addEventListener("click", () => wtOpen(false));
+$("wthm").addEventListener("click", () => { $("wth").value = (Math.max(0.01, wtH() - (wtH() > 0.2 ? 0.1 : 0.005))).toFixed(3); wtSave(); wtRender(); });
+$("wthp").addEventListener("click", () => { $("wth").value = (wtH() + (wtH() >= 0.2 ? 0.1 : 0.005)).toFixed(3); wtSave(); wtRender(); });
+$("wth").addEventListener("change", () => { $("wth").value = wtH().toFixed(3); wtSave(); wtRender(); });
+$("wtnm").addEventListener("click", () => { $("wtn").value = Math.max(1, wtN() - 1); wtSave(); });
+$("wtnp").addEventListener("click", () => { $("wtn").value = Math.min(999, wtN() + 1); wtSave(); });
+$("wtn").addEventListener("change", () => { $("wtn").value = wtN(); wtSave(); });
+$("wtpre").addEventListener("click", e => { const b = e.target.closest("button[data-h]"); if (!b || b.disabled) return; $("wth").value = (+b.dataset.h).toFixed(3); wtSave(); wtRender(); });
+$("wtgo").addEventListener("click", async () => {
+  const T = L && L.wt; if (!T) return;
+  if (T.st === 1) {
+    try { await cmd("wtest stop"); toast("Stopping the test: the plate goes up to 50 mm"); } catch (e) { toast("Wait test: " + e.message, true); }
+    return;
+  }
+  const h = wtH(), n = wtN();
+  if (!await ask({title: "Start the wait test?", body: `Layer height <b>${h.toFixed(3)} mm</b>, <b>${n}</b> layers, no UV.<ul style="margin: 8px 0 0; padding-left: 18px"><li>Resin in the vat, build plate fitted and tight, lid closed</li><li>The plate goes down into the resin and presses on the vat floor (levelling), then the tilt works every layer</li><li>There is no maximum wait: Stop ends the test</li></ul>`, ok: "Start test"})) return;
+  WT.busy = true; wtRender();
+  try { await cmd(`wtest start ${h.toFixed(3)} ${n}`); toast("Wait test started"); } catch (e) { toast("Wait test: " + e.message, true); }
+  WT.busy = false; wtRender();
+});
+$("wtlogs").addEventListener("change", e => {
+  const c = e.target.closest("input[data-n]"); if (!c) return;
+  c.checked ? WT.sel.add(c.dataset.n) : WT.sel.delete(c.dataset.n); wtRenderLogs();
+});
+$("wtdl").addEventListener("click", async () => {
+  for (const n of [...WT.sel]) {
+    const a = document.createElement("a"); a.href = WT.dir + encodeURIComponent(n); a.download = n;
+    document.body.appendChild(a); a.click(); a.remove();
+    await new Promise(res => setTimeout(res, 400));
+  }
+});
+$("wtdel").addEventListener("click", async () => {
+  const sel = WT.logs.filter(f => WT.sel.has(f.name) && f.name !== wtRunFile()); if (!sel.length) return;
+  const list = sel.slice(0, 12).map(f => `<li>${esc(f.name)} · ${fmtSize(f.size)}</li>`).join("") + (sel.length > 12 ? `<li>… and ${sel.length - 12} more</li>` : "");
+  if (!await ask({title: `Delete ${sel.length} test log${sel.length === 1 ? "" : "s"}?`, body: `${fmtSize(sel.reduce((a, f) => a + f.size, 0))} will be freed. This cannot be undone.<ul style="margin: 8px 0 0; padding-left: 18px">${list}</ul>`,
+      ok: `Delete ${sel.length}`, danger: true})) return;
+  try {
+    const r = await helper("/api/wtdel", sel.map(x => x.name).join("\n"));
+    toast(`Deleted ${r.deleted} test log${r.deleted === 1 ? "" : "s"}` + (r.skipped ? `, ${r.skipped} skipped` : ""));
+  } catch (e) { toast("Delete failed: " + e.message, true); }
+  WT.sel.clear(); wtLoadLogs();
+});
+

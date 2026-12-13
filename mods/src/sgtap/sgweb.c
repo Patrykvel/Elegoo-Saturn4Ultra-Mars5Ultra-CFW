@@ -623,7 +623,7 @@ static void write_live(void)
 {
     static char buf[16384];
     char path[160], tmp[168], csv[128], file[160];
-    struct { unsigned seq; uint64_t ts; int32_t raw; } r[LIVE_N];
+    struct { unsigned seq; uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } r[LIVE_N];
     unsigned seq, frames, bad;
     int n = 0, len, have, fd;
     uint64_t now = now_us();
@@ -640,6 +640,8 @@ static void write_live(void)
         r[n].seq = k + 1;
         r[n].ts = hist[k % HIST].ts;
         r[n].raw = hist[k % HIST].raw;
+        r[n].phase = hist[k % HIST].phase;
+        r[n].layer = hist[k % HIST].layer;
         n++;
     }
     snprintf(file, sizeof file, "%s", print_file);
@@ -655,9 +657,10 @@ static void write_live(void)
     len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"have\":%d,\"frames\":%u,"
                    "\"crc_bad\":%u,\"k\":%.3f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
                    wall, seq, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
-    for (int i = n - 1; i >= 0; i--)              /* oldest first */
-        len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d]%s", r[i].seq,
-                        wall - (now - r[i].ts) / 1e6, (int)r[i].raw, i ? "," : "");
+    for (int i = n - 1; i >= 0; i--)              /* oldest first: [seq, wall_s, raw, phase_code, layer] */
+        len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d,%u,%d]%s", r[i].seq,
+                        wall - (now - r[i].ts) / 1e6, (int)r[i].raw, (unsigned)r[i].phase,
+                        (int)r[i].layer, i ? "," : "");
     len += snprintf(buf + len, sizeof buf - (size_t)len, "],\"ref\":");
     if (cur_ref(&ref, &src))
         len += snprintf(buf + len, sizeof buf - (size_t)len,
@@ -746,5 +749,14 @@ static void sgweb_tick(void)
     }
     poll_cmds();
     auto_tare();
+    write_live();
+}
+
+/* intermediate 0.25 s tick (4 Hz live.json + command poll; leaves all 0.5 s / 10 s timers untouched) */
+static void sgweb_fast_tick(void)
+{
+    if (!w_init)
+        return;
+    poll_cmds();
     write_live();
 }

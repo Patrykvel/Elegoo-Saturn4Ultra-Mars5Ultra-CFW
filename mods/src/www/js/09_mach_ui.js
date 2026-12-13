@@ -1,0 +1,336 @@
+// ---------- machine settings file ----------
+const MS_FILE = "/media/mmcblk0p1/machine_param_ref.bin", MS_BAK = "/media/mmcblk0p2/sglog/machine_backups/";
+// gcode line -> setting, saved (machine_param_ref.bin) and live (libsgtap sgmach.c). Names, ranges = sgmach.c, machlib.tcl
+const MSET = [
+  {g: "6", l: "A", key: "i_hold", name: "X hold current", code: "I6 A", lo: 0, hi: 31},
+  {g: "6", l: "B", key: "i_run", name: "X run current", code: "I6 B", lo: 0, hi: 31},
+  {g: "6", l: "P", key: "i_change_interval", name: "Current change step", code: "I6 P", lo: 1, hi: 31},
+  {g: "6", l: "R", key: "i_change_time", name: "Current change interval (ms)", code: "I6 R", lo: 100, hi: 10000},
+  {g: "6", l: "F", key: "z_i_hold", name: "Z hold current", code: "I6 F", lo: 0, hi: 31},
+  {g: "6", l: "S", key: "z_i_run", name: "Z run current", code: "I6 S", lo: 0, hi: 31},
+  {g: "205", l: "E", key: "sg_leveing_ths", name: "Levelling force", code: "I205 E", lo: 0, hi: 100000},
+  {g: "206", l: "C", key: "sg_foregin_triger_ths", name: "Foreign matter limit", code: "I206 C", lo: 0, hi: 100000, note: "must stay above the level target"},
+  {g: "212", l: "A", key: "before_n_layer_x_time_slow_mode", name: "X move time, slow, first N layers (ms)", code: "I212 A", lo: 0, hi: 60000},
+  {g: "212", l: "B", key: "after_n_layer_x_time_slow_mode", name: "X move time, slow, after N layers (ms)", code: "I212 B", lo: 0, hi: 60000},
+  {g: "212", l: "C", key: "before_n_layer_x_time_fast_mode", name: "X move time, fast, first N layers (ms)", code: "I212 C", lo: 0, hi: 60000},
+  {g: "212", l: "D", key: "after_n_layer_x_time_fast_mode", name: "X move time, fast, after N layers (ms)", code: "I212 D", lo: 0, hi: 60000},
+];
+// Tilt card profile = I200 letters in the order of live.json tilt.prof, N = I201 E (applied through the Tilt card's command)
+const MTILT = "ABCDEFSPRTXY";
+const MTN = {A: "return speed 1", B: "return speed 2", C: "release speed 1", D: "release speed 2", E: "return stage angle", F: "release stage angle"};
+const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first N layers" : "after N layers"}: ${MTN["ABCDEF"[i % 6]]} (${"EFXY".includes(l) ? "°" : "°/s"})`; };
+const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
+const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false};
+
+function msParse(text) {
+  const o = {lines: 0, save: false, set: {}, tilt: {}, n: null, ignored: 0, errors: []};
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const s = raw.replace(/;.*$/, "").trim();
+    if (!s) return;
+    if (/^M5999\s+I0$/.test(s)) { o.save = true; return; }
+    const m = s.match(/^M5000\s+I(\d+)\s+(?:A(\d+)\s+)?([A-Z])\s*(-?\d+(?:\.\d+)?)$/);
+    if (!m) return;
+    o.lines++;
+    const [, g, ax, l, vs] = m, v = +vs, d = MSET.find(x => x.g === g && x.l === l && ax === undefined);
+    if (d) {
+      if (v !== Math.round(v) || v < d.lo || v > d.hi) o.errors.push(`line ${i + 1}: ${d.code} ${vs} is outside ${d.lo}–${d.hi} (nothing is written)`);
+      else o.set[d.key] = v;
+    } else if (g === "200" && ax === undefined && MTILT.includes(l)) o.tilt[l] = v;
+    else if (g === "201" && l === "E" && ax === undefined) o.n = v;
+    else o.ignored++;
+  });
+  return o;
+}
+
+async function msSaved() {
+  const buf = new Uint8Array(await (await fetch(MS_FILE, {cache: "no-store"})).arrayBuffer());
+  const a = buf.indexOf(0x7b);                                   // the header (00 01 ..) has no '{': its length is 22 or 23 bytes (the app changes it), so find the JSON
+  if (a < 10 || a > 40) throw new Error("unexpected header in the machine settings file");
+  let s = ""; for (let i = a; i < buf.length - 5; i++) s += String.fromCharCode(buf[i]);
+  return JSON.parse(s);
+}
+const msLive = () => L && L.mach && L.mach.ok ? L.mach.v : null;
+
+// rows = supported settings in the file with their state; changed = differs from the running or the saved value
+function msRows() {
+  const P = MS.parsed, sv = MS.saved, lv = msLive(), rows = [];
+  if (!P || !sv) return rows;
+  for (const d of MSET) if (d.key in P.set) {
+    const now = lv ? lv[d.key] : sv[d.key], v = P.set[d.key];
+    rows.push({id: d.key, kind: "set", d, name: d.name, code: d.code, note: d.note, now, saved: sv[d.key], v,
+      changed: v !== now || v !== sv[d.key], tag: lv ? "now" : "restart"});
+  }
+  const tl = L && L.tilt && L.tilt.prof && L.tilt.inst ? L.tilt : null;
+  for (const l of MTILT) if (l in P.tilt) {
+    const now = tl ? tl.prof[MTILT.indexOf(l)] : null, v = P.tilt[l], ok = mtValid(l, v);
+    rows.push({id: "t:" + l, kind: "tilt", name: mtName(l), code: "I200 " + l, now, v, changed: tl ? v !== now : false, bad: !ok,
+      note: ok ? "" : "outside the Tilt card's range", tag: "now"});
+  }
+  if (P.n !== null) {
+    const now = L && L.tilt ? L.tilt.n : null, ok = P.n === Math.round(P.n) && P.n >= 0 && P.n <= 999;
+    rows.push({id: "t:N", kind: "tilt", name: "Tilt: N (layers with the first-N values)", code: "I201 E", now, v: P.n, changed: now !== null && P.n !== now, bad: !ok,
+      note: ok ? "" : "outside 0–999", tag: "now"});
+  }
+  return rows;
+}
+
+function msRender() {
+  const P = MS.parsed;
+  $("mtblwrap").hidden = !P || !MS.saved;
+  if (!P) { $("mchk").innerHTML = ""; return; }
+  const rows = MS.rows = msRows(), ch = rows.filter(r => r.changed), supported = rows.length;
+  const chk = [];
+  if (P.errors.length) chk.push(...P.errors.map(e => `<div class="er">${esc(e)}</div>`));
+  else chk.push(`<div class="ok">✓ ${P.lines} M5000 lines read${P.save ? ", M5999 I0 (save) found" : ", no M5999 I0 line"}, all values inside the allowed ranges</div>`);
+  chk.push(`<div>${supported} lines match settings this page can write; ${P.ignored} other lines are not supported yet and are ignored.</div>`);
+  if (!msLive()) chk.push(`<div class="er">The live settings of the running printer are not available (older logger or switched off): changes apply after a restart.</div>`);
+  $("mchk").innerHTML = chk.join("");
+  const show = MS.all ? rows : ch;
+  $("mcount").textContent = `${ch.length} change${ch.length === 1 ? "" : "s"}`;
+  $("mall").textContent = MS.all ? "Show only changes" : `Show ${supported - ch.length} unchanged line${supported - ch.length === 1 ? "" : "s"}`;
+  $("mall").hidden = supported === ch.length && !MS.all;
+  $("mtbl").innerHTML = `<div class="mrow head"><span></span><span>Setting</span><span class="nv">Now</span><span></span><span>File</span><span style="text-align: center">Applies</span></div>` +
+    show.map(r => `<div class="mrow${r.bad ? " bad" : ""}">
+      <input type="checkbox" data-m="${esc(r.id)}" ${MS.sel.has(r.id) ? "checked" : ""} ${r.bad || !r.changed || P.errors.length ? "disabled" : ""} aria-label="Apply ${esc(r.code)}">
+      <div class="nm"><div style="font-weight: 500">${esc(r.name)}</div><div class="cd">${esc(r.code)}${r.note ? " · " + esc(r.note) : ""}</div></div>
+      <div class="nv">${r.now === null || r.now === undefined ? "–" : r.now}${r.kind === "set" && r.saved !== r.now ? `<div class="cd">saved ${r.saved}</div>` : ""}</div>
+      <div class="ar">→</div><div class="fv">${r.v}</div>
+      <span class="mtag${r.tag === "now" ? "" : " rs"}">${r.tag}</span></div>`).join("");
+  $("mtiltnote").hidden = !rows.some(r => r.kind === "tilt" && r.changed);
+  const n = [...MS.sel].filter(id => rows.some(r => r.id === id && r.changed && !r.bad)).length;
+  $("mapply").textContent = `Apply ${n} change${n === 1 ? "" : "s"}`;
+  $("mapply").disabled = !n || P.errors.length > 0 || MS.busy;
+}
+
+async function msLoadFile(name, text) {
+  MS.file = name; $("mname").textContent = name; MS.parsed = msParse(text); MS.all = false; $("mres").innerHTML = "";
+  try { MS.saved = await msSaved(); } catch (e) { MS.saved = null; $("mchk").innerHTML = `<div class="er">Could not read the printer's saved settings: ${esc(e.message)}</div>`; return; }
+  MS.sel = new Set(msRows().filter(r => r.changed && !r.bad).map(r => r.id));
+  msRender();
+}
+$("mup").addEventListener("change", async () => {
+  const f = $("mup").files[0]; $("mup").value = ""; if (!f) return;
+  if (f.size > 64000) return toast("Machine settings: the file is too big", true);
+  await msLoadFile(f.name, await f.text());
+});
+$("mtbl").addEventListener("change", e => {
+  const c = e.target.closest("input[data-m]"); if (!c) return;
+  c.checked ? MS.sel.add(c.dataset.m) : MS.sel.delete(c.dataset.m); msRender();
+});
+$("mall").addEventListener("click", () => { MS.all = !MS.all; msRender(); });
+function msOpen(open) {
+  $("machcard").hidden = !open; $("machopen").setAttribute("aria-expanded", open);
+  if (open) { loadMachBaks(); $("machcard").scrollIntoView({behavior: "smooth", block: "nearest"}); }
+}
+$("machopen").addEventListener("click", () => msOpen($("machcard").hidden));
+$("mclose").addEventListener("click", () => msOpen(false));
+$("mcancel").addEventListener("click", () => { MS.parsed = null; MS.sel = new Set(); $("mname").textContent = "No file chosen"; msRender(); $("mchk").innerHTML = ""; });
+
+// the current values as a machine .gcode (only the lines this page can write) for editing and re-uploading
+$("mdl").addEventListener("click", async () => {
+  try {
+    const sv = await msSaved(), lv = msLive(), tl = L && L.tilt && L.tilt.prof ? L.tilt : null, out = [];
+    for (const d of MSET) out.push(`M5000 I${d.g} ${d.l}${lv ? lv[d.key] : sv[d.key]}\t;${d.name}`);
+    if (tl) { for (const l of MTILT) out.push(`M5000 I200 ${l}${tl.prof[MTILT.indexOf(l)].toFixed(6)}\t;${mtName(l)}`); out.push(`M5000 I201 E${tl.n}\t;Tilt N`); }
+    out.push("M5999 I0\t;Save machine parameters");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([out.join("\n") + "\n"], {type: "text/plain"}));
+    a.download = "machine_settings.gcode"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { toast("Download failed: " + e.message, true); }
+});
+
+$("mapply").addEventListener("click", async () => {
+  const rows = MS.rows.filter(r => MS.sel.has(r.id) && r.changed && !r.bad); if (!rows.length || MS.busy) return;
+  MS.busy = true; msRender();
+  const res = [], live = $("mlive").checked, setRows = rows.filter(r => r.kind === "set"), tiltRows = rows.filter(r => r.kind === "tilt");
+  const label = MS.file.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 30) || "manual";
+  try {
+    // 1. tilt profile through the Tilt card's command (live now, saved by the app itself)
+    if (tiltRows.length) {
+      const tl = L && L.tilt && L.tilt.inst ? L.tilt : null; if (!tl) throw new Error("the Tilt card is not available");
+      const prof = tl.prof.slice(); let n = tl.n;
+      for (const r of tiltRows) r.id === "t:N" ? n = r.v : prof[MTILT.indexOf(r.id.slice(2))] = r.v;
+      await cmd(`tilt ${n} ${prof.join(" ")}`); res.push(`${tiltRows.length} tilt value${tiltRows.length === 1 ? "" : "s"} applied and saved`);
+    }
+    // 2. saved file (backup, patch, CRC, read back) after the tilt save, so that the app's save cannot undo it
+    if (setRows.length) {
+      const r = await helper("/api/machine", label + "\n" + setRows.map(x => `${x.id} ${x.v}`).join("\n"));
+      res.push(`${r.n} setting${r.n === 1 ? "" : "s"} saved (backup ${r.backup})`);
+      // 3. running printer
+      if (live && msLive()) {
+        let ok = 0;
+        for (const x of setRows) if (x.now !== x.v) { await cmd(`mset ${x.id} ${x.now} ${x.v}`); ok++; }
+        if (ok) res.push(`${ok} applied to the running printer`);
+      } else if (!live) res.push("running printer not changed (switch off)");
+    }
+    $("mres").innerHTML = `<div class="mchk ok"><div class="ok">✓ ${esc(res.join(" · "))}</div></div>`;
+  } catch (e) {
+    $("mres").innerHTML = `<div class="mchk"><div class="er">${esc(res.length ? res.join(" · ") + " — then: " : "")}${esc(e.message)}</div></div>`;
+  }
+  MS.busy = false;
+  try { MS.saved = await msSaved(); } catch (e) {}
+  MS.sel = new Set(); setTimeout(() => { msRender(); loadMachBaks(); }, 1200);
+});
+
+async function loadMachBaks() {
+  let list = [];
+  try { list = (await listDir(MS_BAK)).filter(f => f.size >= 0 && /^\d{8}_\d{6}_.*\.bin$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name)); } catch (e) {}
+  $("machinfo").textContent = `Printer's saved settings · ${list.length} backup${list.length === 1 ? "" : "s"}`;
+  $("mbaks").innerHTML = list.length ? list.map(f => {
+    const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_(.*)\.bin$/);
+    return `<div class="mbak"><div style="min-width: 0"><div style="font-weight: 500">${hDate(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000)}</div>
+      <div class="sub">${esc(m[7].replace(/_/g, " ") || "backup")}</div></div>
+      <span style="display: flex; gap: 6px; flex: none"><button class="btn" data-restore="${esc(f.name)}">Restore</button><button class="btn danger" data-delbak="${esc(f.name)}" title="Delete this backup">Delete</button></span></div>`;
+  }).join("") : `<div class="sub">No backups yet. One is made before every change.</div>`;
+}
+$("mbaks").addEventListener("click", async e => {
+  const d = e.target.closest("button[data-delbak]");
+  if (d) {
+    if (!await ask({title: "Delete this backup?", body: `The backup <b>${esc(d.dataset.delbak)}</b> is deleted. The printer's saved settings are not changed.`, ok: "Delete", danger: true})) return;
+    try { await helper("/api/machine/delete", d.dataset.delbak); toast("Backup deleted"); loadMachBaks(); }
+    catch (err) { toast("Delete failed: " + err.message, true); }
+    return;
+  }
+  const b = e.target.closest("button[data-restore]"); if (!b) return;
+  if (!await ask({title: "Restore these machine settings?", body: `The printer's saved settings become the copy <b>${esc(b.dataset.restore)}</b>. A copy of the current file is kept first. Settings this page can apply live are applied to the running printer; tilt values apply after a restart.`, ok: "Restore"})) return;
+  try {
+    const r = await helper("/api/machine/restore", b.dataset.restore), sv = await msSaved(), lv = msLive(); let n = 0;
+    if (lv) for (const d of MSET) if (lv[d.key] !== sv[d.key]) { await cmd(`mset ${d.key} ${lv[d.key]} ${sv[d.key]}`); n++; }
+    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; loadMachBaks();
+  } catch (err) { toast("Restore failed: " + err.message, true); }
+});
+
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cfwLoadInfo();
+setInterval(telnetPoll, 10000);
+if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
+// ---------- print alerts ----------
+// The printer stopped or refused a job: foreign matter, too much / too little resin, probe / level / calibration / homing failed, "print error".
+// libsgtap reads these lines in the app log (live.json "alerts", only while a job session is open) and the page shows a pop-up for every alert it
+// has not shown yet; the alerts shown are remembered in this browser (localStorage sgAlertSeen = unix time * 1000 + number of the newest one), so
+// an alert that came while no page was open pops up at the next visit. First visit of a browser: older alerts are not shown.
+// Fallback: the printer's own status stream (PrintInfo.ErrorNumber) changing to a new non-zero value while the page is open.
+const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, at: 0, title: document.title};
+const alKey = a => a.t * 1000 + a.n % 1000;
+function alertsCheck() {
+  if (!L || !L.alerts) return;
+  if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
+  const fresh = L.alerts.filter(a => alKey(a) > AL.seen);
+  if (fresh.length) alertShow(fresh.map(a => ({key: alKey(a), t: a.t, m: a.m, d: a.d, layer: a.layer})));
+}
+function alertsStatus() {
+  const p = status && status.PrintInfo; if (!p) return;
+  const e = p.ErrorNumber || 0;
+  if (AL.err === null) { AL.err = e; return; }
+  if (e && e !== AL.err && Date.now() - AL.at > 60000)
+    alertShow([{key: -1, t: null, m: `The printer reports a print error (number ${e}) for ${p.Filename || "the job"}`, d: "", layer: p.CurrentLayer}]);
+  AL.err = e;
+}
+function alertShow(items) {
+  for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
+  AL.at = Date.now();
+  const file = status && status.PrintInfo && status.PrintInfo.Filename;
+  $("alertbody").innerHTML = AL.shown.map(i => `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
+    `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
+    (i.d ? `<div class="sub" style="font-family: monospace; overflow-wrap: anywhere">${esc(i.d)}</div>` : "") + `</div>`).join("");
+  document.title = "⚠ " + AL.title;
+  if (!$("alertdlg").open) $("alertdlg").showModal();
+}
+$("alertdlg").addEventListener("close", () => {
+  const ks = AL.shown.map(i => i.key).filter(k => k > 0);
+  if (ks.length) { AL.seen = Math.max(AL.seen, ...ks); lsSet("sgAlertSeen", String(AL.seen)); }
+  AL.shown = []; document.title = AL.title;
+});
+
+// ---------- ON / OFF cards ----------
+// ON / OFF text on the left of the card header (the big status line, as in the Dynamic wait card); the settings of a card fold away when its function is off and open when it is on; a click on the
+// graph or on the Settings line opens / closes them by hand (either way, not remembered: a reload follows the function again).
+// A group = a function with its own part of the card (Resin heating has two: pre-heat, heating during print); the elements of a group
+// carry the class given in sel; cxf = the footer, open while any group is open.
+const CXD = {
+  dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
+             tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
+  gscard:   {fn: [() => { const G = gsync(); return !!(G && G.on); }], graph: "#gschart", status: "gsstate", own: true,
+             tog: async () => { const G = gsync(); if (!G) return; GS.busy = true; gsRender();
+               try { await cmd(`gsync ${G.on ? 0 : 1} ${G.auto ? 1 : 0} ${G.off}`); toast("Gauge sync " + (G.on ? "off" : "on")); } catch (e) { toast("Gauge sync: " + e.message, true); }
+               GS.busy = false; gsRender(); },
+             dis: () => { const G = gsync(); return !G || GS.busy || (!G.fix && !G.on); }},
+  mxcard:   {fn: [() => !!(L && L.mx && L.mx.on)], status: "mxstate", own: true, tog: () => $("mxsw").click(), dis: () => $("mxsw").disabled},
+  dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
+             tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
+             dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
+  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
+  excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], graph: "#exchart", status: "exstate", tog: () => $("exsw").click(), dis: () => $("exsw").disabled},
+  // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
+  // off = Heating during print on (never a pre-heat or a plate move by accident)
+  heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cxa", ".cxb"], foot: ".cxf",
+             status: "hstate", own: true, dis: () => { const H = heat(); return !H || FEAT.busy || (!hasHeater(H) && (HT.busy || (!H.mix && (H.printing || !!H.zmove)))); },
+             tog: () => { const H = heat(), W = wait(); if (!H) return;
+               if (!hasHeater(H)) { $("mixgo").click(); return; }
+               const any = !!(H.pre || H.hp), z = H.zopt !== undefined ? ` ${H.zopt}` : "";
+               featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
+                 .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, W.wt)] : []), any ? "Resin heating off" : "Heating during print on"); }},
+  fxcard:   {fn: [() => !!(L && L.flex && L.flex.st !== 0)], status: "fxstate", tog: () => $("fxsw").click(), dis: () => $("fxsw").disabled, word: on => on ? (L.flex.st === 2 ? "Custom" : "On") : "Off"},
+  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: ["#tspdpanel > .cx"], bar: "#tspdpanel > .cxbar", status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
+};
+for (const [id, c] of Object.entries(CXD)) {
+  const card = $(id);
+  c.card = card; c.groups = c.fn.map((f, i) => ({f, sel: (c.sel || [".cx"])[i], open: false, last: null}));
+  c.bar = c.bar ? card.querySelector(c.bar) : card.querySelector(".cxbar");
+  c.st = c.status ? $(c.status) : null;
+  if (c.st && c.tog) {                                                       // the On / Off status line is the card's switch
+    c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; c.st.title = "Click to switch on / off";
+    const go = () => { if (!c.st.dataset.dis) c.tog(); };
+    c.st.addEventListener("click", go);
+    c.st.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  }
+  const toggle = () => { const any = c.groups.some(g => g.open); c.groups.forEach(g => { g.open = !any; }); cxApply(c); };
+  if (c.bar) c.bar.addEventListener("click", toggle);          // Multi Exposure has no Settings bar (the mirror switches were removed)
+  if (c.graph) { const g = card.querySelector(c.graph); g.classList.add("cxg"); g.addEventListener("click", toggle); }
+}
+function cxApply(c) {
+  const anyOpen = c.groups.some(g => g.open), anyOn = c.groups.some(g => g.last);
+  for (const g of c.groups) c.card.querySelectorAll(g.sel).forEach(e => e.classList.toggle("cxfold", !g.open));
+  if (c.foot) c.card.querySelectorAll(c.foot).forEach(e => e.classList.toggle("cxfold", !anyOpen));
+  if (c.st && c.tog) { c.st.setAttribute("aria-checked", String(anyOn)); c.st.dataset.dis = c.dis() ? "1" : ""; }
+  if (c.bar) { c.bar.setAttribute("aria-expanded", String(anyOpen)); c.bar.lastChild.textContent = anyOpen ? "▴" : "▾"; }
+  if (c.st && !c.own) { c.st.textContent = c.word ? c.word(anyOn) : anyOn ? "On" : "Off"; c.st.className = "status" + (anyOn ? " printing" : ""); }
+}
+function cxTick() {
+  for (const c of Object.values(CXD)) {
+    try {
+      for (const g of c.groups) { const v = g.f(); if (v !== g.last) { g.last = v; g.open = v; } }   // switching on opens, switching off closes
+      cxApply(c);
+    } catch (e) {}
+  }
+  const sw = $("exsw");
+  try {                                                                                  // the Manual Exposure switch = its row in the Features list
+    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex");
+    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; sw.title = r.dis || ""; } else sw.disabled = true;
+  } catch (e) { sw.disabled = true; }
+  const ms = $("mxsw");
+  try {                                                                                  // the Multi Exposure switch = its row in the Features list
+    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mxe");
+    if (r) { ms.checked = !!r.on; ms.disabled = !!r.dis; ms.title = r.dis || ""; } else ms.disabled = true;
+  } catch (e) { ms.disabled = true; }
+}
+// Job logging switch (Developer card): live.json job.log; the printer's answer sets it back on the next refresh
+setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);
+$("jlsw").addEventListener("click", e => { e.preventDefault(); const J = L && L.job; if (!J || J.log === undefined) return;
+  featSend("Job logging", ["joblog " + (J.log ? 0 : 1)], "Job logging " + (J.log ? "off" : "on")); });
+$("exsw").addEventListener("click", e => { e.preventDefault(); const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex"); if (r && !r.dis) r.go(); });
+// Dynamic wait and Dynamic lift: shown as soon as the logger data has them (the old open / close buttons are hidden)
+function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
+setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
+
+// ---------- theme: dark (default) / light; the header button, kept in this browser (localStorage sgtheme) ----------
+const ICON_SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICON_MOON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
+function themeSet(light, save) {
+  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+  if (save) { try { localStorage.setItem("sgtheme", light ? "light" : "dark"); } catch (e) {} }
+  const b = $("themebtn"), t = light ? "Switch to dark theme" : "Switch to light theme";
+  b.innerHTML = light ? ICON_MOON : ICON_SUN; b.title = t; b.setAttribute("aria-label", t);
+  themeRead(); try { drawChart(); } catch (e) {}      // the canvas does not follow the CSS by itself
+}
+$("themebtn").addEventListener("click", () => themeSet(document.documentElement.dataset.theme !== "light", true));
+themeSet(document.documentElement.dataset.theme === "light", false);

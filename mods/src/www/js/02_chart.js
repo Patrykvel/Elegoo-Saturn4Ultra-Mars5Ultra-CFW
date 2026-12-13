@@ -1,0 +1,374 @@
+function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw); }
+
+// theme colours for the canvas drawing (the CSS variables of the dark / light set), read again when the theme changes
+const TH = {};
+function themeRead() {
+  const s = getComputedStyle(document.documentElement);
+  for (const k of ["cyellow", "axis", "grid", "cgreen", "muted", "yline", "axis2", "card", "st0", "st1", "st2", "st3", "st4", "cblue", "orange", "warn"]) TH[k] = s.getPropertyValue("--" + k).trim();
+}
+themeRead();
+
+// print stages in the chart: per-sample 25ms-accurate phase (or live.json job.phase fallback) -> a stage
+let STG_ON = (() => { try { return localStorage.getItem("sgStages") !== "0"; } catch (e) { return true; } })();
+let CDL_ON = (() => { try { return localStorage.getItem("sgDlLimit") !== "0"; } catch (e) { return true; } })();
+let chartMode = "live";   // "live" | "layer"
+let chartPaused = false, pauseSnap = null;
+let winL = 100;           // Per Layer window: 50, 100, 9999
+const STAGES = [["Lift", "st0", "LIFT"], ["Retract", "st1", "RETRACT"], ["Wait before exposure", "st2", "WAIT"],
+                ["Exposure", "st3", "EXPOSURE"], ["Wait after exposure", "st4", "REST"]];
+const STAGE_OF = {lift: 0, drop: 1, settle: 1, layer: 2, wait: 2, exposure: 3, rest: 4};
+
+// Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings
+function layerTimings() {
+  const expSpan = new Map(), cycles = new Map();
+  let last = null, prevCsv = null, prevLayer = null, prevExpStart = null;
+  for (let i = 0; i < readings.length; i++) {
+    const r = readings[i];
+    if (r[3] !== "exposure" || !r[5] || r[4] === "") continue;
+    const key = r[5] + "|" + r[4];
+    let sp = expSpan.get(key);
+    if (!sp) {
+      sp = {t0: r[1], t1: r[1]};
+      expSpan.set(key, sp);
+      const ln = +r[4];
+      if (prevCsv === r[5] && prevExpStart != null && ln === prevLayer + 1 && r[1] > prevExpStart) {
+        const sec = r[1] - prevExpStart;
+        cycles.set(key, sec);
+        last = {layer: ln, sec};
+      }
+      prevCsv = r[5]; prevLayer = ln; prevExpStart = r[1];
+    } else if (r[1] > sp.t1) {
+      sp.t1 = r[1];
+    }
+  }
+  return {expSpan, cycles, last};
+}
+
+function chartModeSync() {
+  const isLive = chartMode === "live";
+  for (const b of $("cmode").children) b.classList.toggle("on", b.dataset.m === chartMode);
+  $("win").hidden = !isLive;
+  $("winl").hidden = isLive;
+  $("cpause").hidden = !isLive;
+  $("stgwrap").hidden = !isLive;
+  $("lg-mm").hidden = !isLive;
+  $("lg-set").hidden = !isLive;
+  $("lg-area").hidden = isLive;
+  $("lg-f").innerHTML = isLive ? '<i class="lg-f"></i>Force, g' : '<i class="lg-f"></i>Peak peel force, g';
+  if (!isLive) $("stglg").hidden = true;
+}
+
+function drawChart() {
+  const cv = $("chart"), box = $("chartbox"), dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+  const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  if (chartMode === "layer") { drawLayerChart(c, W, H); return; }
+
+  const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
+  const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
+  const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
+  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0).map(r => [r[1], grams(r[2]), r]) : [];
+  const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
+  const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
+  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+
+  const L_ = 48, R = showTempAxis ? 34 : 12, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
+  let lo = 0, hi = 10;
+  for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
+  const showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
+  if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
+  const step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const X = t => L_ + (t - t0) / winS * pw, Y = g => T + (hi - g) / (hi - lo) * ph;
+  const YT = d => T + (TMAX - d) / TMAX * ph;               // vat C, fixed 0..50 on the right
+
+  c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+  // right axis: vat temperature ONLY on heater-equipped printers (hidden on 12K / M5U!)
+  if (showTempAxis) {
+    c.fillStyle = TH.cyellow; c.textAlign = "left";
+    for (let d = 0; d <= TMAX; d += 10) c.fillText(d + "°", W - R + 6, YT(d));
+  }
+  // recessive grid + y labels (force green, like its line)
+  for (let g = lo; g <= hi + 1e-9; g += step) {
+    c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(L_, Math.round(Y(g)) + .5); c.lineTo(W - R, Math.round(Y(g)) + .5); c.stroke();
+    c.fillStyle = TH.cgreen; c.textAlign = "right"; c.fillText(step < 1 ? g.toFixed(1) : Math.round(g).toLocaleString("en-US"), L_ - 6, Y(g));
+  }
+  // x labels: seconds ago
+  c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
+  const xs = winS <= 15 ? 5 : winS <= 30 ? 10 : winS <= 120 ? 30 : 120;
+  for (let a = 0; a <= winS; a += xs) c.fillText(a ? `-${a >= 60 ? a / 60 + "m" : a + "s"}` : "now", X(tEnd - a), H - B + 6);
+
+  // stages: shaded bands behind the lines, faint dotted separators, short labels
+  $("stglg").hidden = !STG_ON;
+  if (STG_ON && pts.length) {
+    const segs = [];                                         // [stage, x0, x1]
+    pts.forEach((p, i) => {
+      const st = STAGE_OF[p[2][3]] ?? -1, xa = i ? (X(pts[i - 1][0]) + X(p[0])) / 2 : X(p[0]), last = segs[segs.length - 1];
+      if (last && last[0] === st) last[2] = X(p[0]); else { if (last) last[2] = xa; segs.push([st, xa, X(p[0])]); }
+    });
+    if (segs.length) segs[segs.length - 1][2] = Math.min(X(tEnd), L_ + pw);
+    c.textAlign = "center"; c.textBaseline = "top"; c.font = "bold 10px Roboto, system-ui, sans-serif";
+    segs.forEach((g, k) => {
+      const x0 = Math.max(L_, g[1]), x1 = Math.min(L_ + pw, g[2]);
+      if (g[0] >= 0 && x1 > x0) {
+        c.fillStyle = TH[STAGES[g[0]][1]] + "26"; c.fillRect(x0, T, x1 - x0, ph);
+        if (x1 - x0 > 34) { c.fillStyle = TH[STAGES[g[0]][1]]; c.fillText(STAGES[g[0]][2], (x0 + x1) / 2, T + 3); }
+      }
+      if (k && g[1] > L_ && g[1] < L_ + pw) {
+        c.strokeStyle = TH.yline; c.lineWidth = 1; c.setLineDash([2, 3]); c.beginPath();
+        c.moveTo(Math.round(g[1]) + .5, T); c.lineTo(Math.round(g[1]) + .5, T + ph); c.stroke(); c.setLineDash([]);
+      }
+    });
+    c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+  }
+
+  // Dynamic Lift limit + 75-100% steady deadband
+  $("lg-lim").hidden = !showDlLine;
+  if (showDlLine) {
+    const yLim = Y(dlLim), yBand = Y(dlLim * 0.75);
+    c.fillStyle = (TH.warn || "#f59e0b") + "18";
+    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
+    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+    c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
+    c.fillText(`DL max ${dlLim} g`, W - R - 4, yLim - 2);
+    c.textBaseline = "middle";
+  }
+
+  // vat temperature: target dashed, measured line in yellow (drawn under the force line)
+  if (tgt != null) {
+    c.strokeStyle = TH.yline; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.beginPath();
+    c.moveTo(L_, YT(tgt)); c.lineTo(W - R, YT(tgt)); c.stroke(); c.setLineDash([]);
+  }
+  if (tp.length) {
+    c.strokeStyle = TH.cyellow; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+    tp.forEach((p, i) => { const x = X(p[0]), y = YT(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  }
+  $("lg-t").hidden = !tp.length; $("lg-tt").hidden = tgt == null;
+  if (!pts.length) {
+    c.fillStyle = TH.muted; c.textBaseline = "middle"; c.textAlign = "center";
+    c.fillText(L && !L.ref ? "Waiting for a zero reference" : "Waiting for readings…", L_ + pw / 2, T + ph / 2);
+    $("tip").style.display = "none";
+    return;
+  }
+
+  // the force line: emerald green, 2px
+  c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+
+  // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
+  {
+    const wMap = new Map();
+    if (L && L.wait && Array.isArray(L.wait.last)) for (const w of L.wait.last) wMap.set(w[0], w[1]);
+    for (let i = 1; i < pts.length; i++) {
+      const prevPh = pts[i - 1][2][3], curPh = pts[i][2][3];
+      if ((prevPh === "wait" || prevPh === "layer") && curPh === "exposure") {
+        const xs_ = X(pts[i][0]), ys_ = Y(pts[i][1]);
+        if (xs_ >= L_ && xs_ <= L_ + pw) {
+          c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+          c.beginPath(); c.arc(xs_, ys_, 4, 0, 7); c.fill(); c.stroke();
+          if (winS <= 30) {
+            const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
+            const ws = wMap.get(ln);
+            c.fillStyle = TH.cgreen; c.font = "600 10px Roboto, system-ui, sans-serif";
+            c.textAlign = "left"; c.textBaseline = "bottom";
+            c.fillText(ws != null ? `✓ ${ws.toFixed(1)}s` : "✓", xs_ + 5, ys_ - 3);
+            c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+          }
+        }
+      }
+    }
+  }
+
+  // per layer: ▲ at the highest and ▼ at the lowest reading (only layers with a clear spread, so the idle noise stays clean)
+  { const ext = layerExt(), top = r => X(r[1]) >= L_ && X(r[1]) <= L_ + pw;
+    c.lineWidth = 1.5; c.strokeStyle = TH.card;
+    for (const e of ext.values()) {
+      if (e.mx[2] - e.mn[2] < 2 * (L && L.k ? L.k : 100)) continue;                  // spread under ~2 g: no marks
+      if (top(e.mx)) { const x = X(e.mx[1]), y = Y(grams(e.mx[2])) - 6; c.fillStyle = TH.orange;
+        c.beginPath(); c.moveTo(x, y + 5); c.lineTo(x - 4, y - 3); c.lineTo(x + 4, y - 3); c.closePath(); c.stroke(); c.fill(); }
+      if (top(e.mn)) { const x = X(e.mn[1]), y = Y(grams(e.mn[2])) + 6; c.fillStyle = TH.cblue;
+        c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x - 4, y + 3); c.lineTo(x + 4, y + 3); c.closePath(); c.stroke(); c.fill(); }
+    } }
+
+  // crosshair + tooltip
+  const tip = $("tip");
+  if (hover != null) {
+    const tx = t0 + (hover - L_) / pw * winS;
+    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - tx) < Math.abs(best[0] - tx)) best = p;
+    const x = X(best[0]), y = Y(best[1]);
+    c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
+    c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+    c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill(); c.stroke();
+    const r = best[2];
+    let tc = null;
+    for (const p of tp) if (tc == null || Math.abs(p[0] - best[0]) < Math.abs(tc[0] - best[0])) tc = p;
+    if (tc && Math.abs(tc[0] - best[0]) > 2) tc = null;
+    if (tc) {
+      c.fillStyle = TH.cyellow; c.strokeStyle = TH.card; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, YT(tc[1]), 4.5, 0, 7); c.fill(); c.stroke();
+    }
+    tip.innerHTML = `<b class="ok-txt">${fmtG(best[1])} g</b>` + (tc ? ` · <b class="warm">${tc[1].toFixed(1)} °C</b>` : "") +
+      `<br>${clock(best[0])}` +
+      (r[3] ? `<br>${STG_ON && STAGE_OF[r[3]] !== undefined ? STAGES[STAGE_OF[r[3]]][0] : PHASE[r[3]] || r[3]}${r[4] !== "" ? " · layer " + r[4] : ""}` : "") +
+      (() => {
+        const key = r[5] && r[4] !== "" ? r[5] + "|" + r[4] : null;
+        const lt = key ? layerTimings() : null;
+        let extra = "";
+        if (r[3] === "exposure" && key) {
+          const ln = +r[4], E = L && L.expo;
+          const run = E && E.runs ? E.runs.find(x => ln >= x[0] && ln <= x[1]) : null;
+          if (run && run[4] > 0) {
+            const meas = (run[4] / 1000).toFixed(2) + " s";
+            const plan = run[3] >= 0 ? `set ${(run[3] / 1000).toFixed(2)} s` : run[2] >= 0 ? `file ${(run[2] / 1000).toFixed(2)} s` : "";
+            extra += `<br>exposure <b>${meas}</b>${plan ? ` (${plan})` : ""}`;
+          } else {
+            const sp = lt.expSpan.get(key);
+            if (sp && sp.t1 > sp.t0) extra += `<br>exposure <b>${(sp.t1 - sp.t0).toFixed(1)} s</b>`;
+          }
+        }
+        const cyc = lt ? lt.cycles.get(key) : null;
+        const e = key ? layerExt().get(key) : null;
+        const tr = r[4] !== "" ? layerTrend.get(+r[4]) : null;
+        if (tr && tr.cm2 != null) extra += `<br>area <b>${tr.cm2.toFixed(1)} cm²</b>` + (tr.wait != null ? ` · wait <b>${tr.wait.toFixed(2)} s</b>` : "");
+        if (e || cyc != null)
+          extra += `<br>` + (e ? `layer max <b>${fmtG(grams(e.mx[2]))}</b> · min <b>${fmtG(grams(e.mn[2]))}</b> g` : "") +
+            (cyc != null ? `${e ? " · " : ""}cycle <b>${cyc.toFixed(1)} s</b>` : "");
+        return extra;
+      })();
+    tip.style.display = "block";
+    tip.style.left = Math.min(Math.max(x + 10, 0), W - tip.offsetWidth) + "px";
+    tip.style.top = Math.max(0, y - tip.offsetHeight - 8) + "px";
+  } else tip.style.display = "none";
+}
+
+function drawLayerChart(c, W, H) {
+  $("lg-t").hidden = true; $("lg-tt").hidden = true;
+  const all = Array.from(layerTrend.values()).sort((a, b) => a.layer - b.layer);
+  const slice = winL >= all.length ? all : all.slice(all.length - winL);
+  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+  $("lg-lim").hidden = !(dlLim > 0);
+  if (slice.length < 2) {
+    c.fillStyle = TH.muted; c.font = "12px Roboto, system-ui, sans-serif";
+    c.textBaseline = "middle"; c.textAlign = "center";
+    c.fillText("Per-layer trend builds automatically during a print (need ≥ 2 layers)", W / 2, H / 2);
+    $("tip").style.display = "none";
+    return;
+  }
+  const hasArea = slice.some(d => d.cm2 != null && d.cm2 > 0);
+  const L_ = 48, R = hasArea ? 46 : 14, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
+  let hiG = Math.max(200, dlLim ? dlLim * 1.1 : 0), hiA = 10;
+  for (const d of slice) {
+    if (d.peak > hiG) hiG = d.peak;
+    if (d.cm2 != null && d.cm2 > hiA) hiA = d.cm2;
+  }
+  const stepG = niceStep(hiG, 4); hiG = Math.ceil(hiG / stepG) * stepG;
+  const stepA = niceStep(hiA, 4); hiA = Math.ceil(hiA / stepA) * stepA;
+  const lMin = slice[0].layer, lMax = slice[slice.length - 1].layer, lSpan = Math.max(1, lMax - lMin);
+  const X = l => L_ + (l - lMin) / lSpan * pw;
+  const YG = g => T + (hiG - g) / hiG * ph;
+  const YA = a => T + (hiA - a) / hiA * ph;
+
+  c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+  for (let g = 0; g <= hiG + 1e-9; g += stepG) {
+    const y = Math.round(YG(g)) + .5;
+    c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(L_, y); c.lineTo(W - R, y); c.stroke();
+    c.fillStyle = TH.cgreen; c.textAlign = "right";
+    c.fillText(Math.round(g).toLocaleString("en-US"), L_ - 6, y);
+  }
+  if (hasArea) {
+    c.fillStyle = TH.cblue; c.textAlign = "left";
+    for (let a = 0; a <= hiA + 1e-9; a += stepA) c.fillText(`${Math.round(a)}cm²`, W - R + 6, YA(a));
+  }
+  // X layer ticks
+  c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
+  const ls = Math.max(1, Math.round(niceStep(lSpan, 5)));
+  const firstL = Math.ceil(lMin / ls) * ls;
+  for (let l = firstL; l <= lMax; l += ls) c.fillText("L" + l, X(l), H - B + 6);
+
+  // Shaded Area (cm²) silhouette
+  if (hasArea) {
+    const aPts = slice.filter(d => d.cm2 != null);
+    if (aPts.length > 1) {
+      c.beginPath();
+      c.moveTo(X(aPts[0].layer), YA(0));
+      for (const d of aPts) c.lineTo(X(d.layer), YA(d.cm2));
+      c.lineTo(X(aPts[aPts.length - 1].layer), YA(0));
+      c.closePath();
+      c.fillStyle = TH.cblue + "26"; c.fill();
+      c.strokeStyle = TH.cblue + "99"; c.lineWidth = 1.4; c.beginPath();
+      aPts.forEach((d, i) => { const x = X(d.layer), y = YA(d.cm2); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.stroke();
+    }
+  }
+  // Dynamic Lift limit + 75-100% deadband
+  if (dlLim > 0) {
+    const yLim = YG(dlLim), yBand = YG(dlLim * 0.75);
+    c.fillStyle = (TH.warn || "#f59e0b") + "18";
+    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
+    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+  }
+  // Peak Peel Force line
+  c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  slice.forEach((d, i) => { const x = X(d.layer), y = YG(d.peak); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+
+  // Hover crosshair + tooltip
+  const tip = $("tip");
+  if (hover != null && hover >= L_ && hover <= L_ + pw) {
+    const tl = lMin + (hover - L_) / pw * lSpan;
+    let best = slice[0]; for (const d of slice) if (Math.abs(d.layer - tl) < Math.abs(best.layer - tl)) best = d;
+    const x = X(best.layer), yG = YG(best.peak);
+    c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
+    if (best.cm2 != null) {
+      c.fillStyle = TH.cblue; c.strokeStyle = TH.card; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, YA(best.cm2), 4, 0, 7); c.fill(); c.stroke();
+    }
+    c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+    c.beginPath(); c.arc(x, yG, 4.5, 0, 7); c.fill(); c.stroke();
+    tip.innerHTML = `<b>Layer ${best.layer}</b>` +
+      `<br>Peak: <b class="ok-txt">${Math.round(best.peak)} g</b> · Min: <b>${Math.round(best.min)} g</b>` +
+      (best.cm2 != null ? `<br>Area: <b style="color:var(--cblue)">${best.cm2.toFixed(1)} cm²</b>` : "") +
+      (best.wait != null ? `<br>Dynamic Wait: <b>${best.wait.toFixed(2)} s</b>` : "");
+    tip.style.display = "block";
+    tip.style.left = Math.min(Math.max(x + 10, 0), W - tip.offsetWidth) + "px";
+    tip.style.top = Math.max(0, yG - tip.offsetHeight - 8) + "px";
+  } else tip.style.display = "none";
+}
+
+const box = $("chartbox");
+box.addEventListener("pointermove", e => { hover = e.clientX - box.getBoundingClientRect().left; drawChart(); });
+box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
+$("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
+$("cpause").addEventListener("click", () => {
+  chartPaused = !chartPaused;
+  pauseSnap = chartPaused ? {readings: readings.slice(), temps: temps.slice()} : null;
+  $("cpause").textContent = chartPaused ? "▶ Resume" : "⏸ Pause";
+  $("cpause").classList.toggle("paused", chartPaused);
+  drawChart();
+});
+$("win").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  winS = +b.dataset.s; for (const x of $("win").children) x.classList.toggle("on", x === b); drawChart(); });
+$("winl").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  winL = +b.dataset.l; for (const x of $("winl").children) x.classList.toggle("on", x === b); drawChart(); });
+window.addEventListener("resize", drawChart);
+$("stglg").innerHTML = STAGES.map(g => `<span><i style="background:var(--${g[1]})"></i>${g[0]}</span>`).join("");
+$("stg").checked = STG_ON;
+$("stg").addEventListener("change", () => { STG_ON = $("stg").checked; try { localStorage.setItem("sgStages", STG_ON ? "1" : "0"); } catch (e) {} drawChart(); });
+$("cdl").checked = CDL_ON;
+$("cdl").addEventListener("change", () => { CDL_ON = $("cdl").checked; try { localStorage.setItem("sgDlLimit", CDL_ON ? "1" : "0"); } catch (e) {} drawChart(); });
+chartModeSync();
+
+function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");
+  t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 8000); }

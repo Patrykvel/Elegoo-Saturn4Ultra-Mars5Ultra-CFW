@@ -10,22 +10,22 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem("sgtheme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
 <style>
-  /* colours sampled from the printer's own UI images; dark = the default, light = the header button (data-theme on <html>) */
+  /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
   :root {
-    --bg: #000; --card: #1a1a1a; --card2: #232323; --line: #2c2c2c; --ink: #ffffff; --ink2: #b4b4b4; --muted: #8f8f8f;
-    --green: #79d853; --green-deep: #1bb83d; --blue: #799fff; --grey: #4e4e4e; --warn: #f0b429; --bad: #ff5c5c;
-    --gfill: #79d853; --gtxt: #79d853; --swon: #79d853; --swoff: #4e4e4e; --knob: #b4b4b4; --knobon: #0b1a05;
-    --warnfill: #f0b429; --bgimg: url(/customer/resources/image/2041.png); --thumbbg: #000; --thumbbg2: #111;
-    --cardbd: #222; --fill1: #2a2a2a; --btnbg: #2e2e2e; --btnhov: #383838; --pilltxt: #a3a3a3; --pillbd: #a3a3a366;
-    --onbg: #1f3a17; --onbg2: #1d3313; --onbg3: #233a19; --gtxt2: #8fe36a; --gbd: #8fe36a66; --selsub: #a8bba0;
-    --seltag: #a8e08a; --pu: #c79bff; --pubg: #2a1d3d; --cblue: #4da3ff; --bluebg: #10263d; --lobg: #14233b; --dlo: #223f6a; --dhi: #5c3a17; --dpu: #46306b;
-    --hibg: #35220f; --lotag: #0d1828; --lotagtxt: #9cc2ff; --hitag: #241508; --hitagtxt: #ffb877; --errtxt: #ff8a8a;
-    --dangerbg: #3a1c1c; --errbg: #2a1414; --orange: #ff8a5c; --cyellow: #f0b429; --yline: #f0b4298c;
-    --yline2: #f0b42988; --warnbgb: #2a2210; --warnbg: #2a2310; --cbg: #3a2a14; --cbg2: #3a2e10; --mbg: #2e2410;
-    --exbantxt: #e6d3a3; --mnotetxt: #f0d58a; --cgreen: #79d853; --ringtrack: #79d85322; --muted2: #8a8a8a;
-    --ink3: #d0d0d0; --axis: #555; --grid: #262626; --axis2: #787878; --bd2: #333; --bd3: #444; --input: #111;
-    --input2: #0d0d0d; --tipbg: #000d; --backdrop: #000a; --st0: #799fff; --st1: #5ce1e6; --st2: #8f8f8f;
-    --st3: #c79bff; --st4: #f0b429;
+    --bg: #0b0e11; --card: #13171d; --card2: #191f28; --line: #222831; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #7c8798;
+    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #f87171;
+    --gfill: #4ade80; --gtxt: #4ade80; --swon: #22c55e; --swoff: #3a4352; --knob: #cbd5e1; --knobon: #052e16;
+    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e11; --thumbbg2: #0f1318;
+    --cardbd: #222831; --fill1: #1d2430; --btnbg: #1f2631; --btnhov: #2a3342; --pilltxt: #94a3b8; --pillbd: #94a3b855;
+    --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
+    --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
+    --hibg: #32200e; --lotag: #0c1828; --lotagtxt: #93c5fd; --hitag: #221407; --hitagtxt: #fdba74; --errtxt: #fca5a5;
+    --dangerbg: #3b181b; --errbg: #2a1316; --orange: #fb923c; --cyellow: #f59e0b; --yline: #f59e0b8c;
+    --yline2: #f59e0b88; --warnbgb: #29200e; --warnbg: #271f0e; --cbg: #362712; --cbg2: #362a0f; --mbg: #2b210e;
+    --exbantxt: #fde68a; --mnotetxt: #fcd34d; --cgreen: #4ade80; --ringtrack: #4ade8024; --muted2: #7c8798;
+    --ink3: #cbd5e1; --axis: #475569; --grid: #1e2530; --axis2: #64748b; --bd2: #2a3240; --bd3: #384354; --input: #0e1217;
+    --input2: #0a0d11; --tipbg: #0f131ae8; --backdrop: #000b; --st0: #3b82f6; --st1: #06b6d4; --st2: #f59e0b;
+    --st3: #a855f7; --st4: #64748b;
   }
   :root[data-theme="light"] {
     --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
@@ -87,7 +87,7 @@
     background: var(--bg) var(--bgimg) top center / 480px auto no-repeat; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
   @media (min-width: 900px) {
-    .screen { max-width: 1180px; padding: 22px 24px 32px; background-size: 640px auto; }
+    .screen { max-width: 1440px; padding: 18px 24px 32px; background-size: 640px auto; }
     .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
   @media (max-width: 380px) {
@@ -97,20 +97,39 @@
     .pclock { font-size: 13px; }
     header > .sub { display: none; }
   }
-  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 4px 2px 14px; }
-  h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: .2px; }
-  .trow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
-  .pclock { color: var(--ink2); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px;
+    margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .hbrand { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: .1px; }
+  .trow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+  .pclock { color: var(--ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pclock.unset { color: var(--warn); }
-  .build { color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; letter-spacing: 0; }
+  .build { color: var(--muted); font-size: 11px; font-weight: 500; background: var(--card2); border: 1px solid var(--line);
+    padding: 2px 7px; border-radius: 6px; letter-spacing: .2px; white-space: nowrap; }
+  .build:empty { display: none; }
+  .navtabs { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 3px; overflow-x: auto; max-width: 100%; }
+  .navtabs button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500;
+    padding: 6px 13px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+  .navtabs button:hover { color: var(--ink); background: var(--card2); }
+  .navtabs button.on { background: var(--card2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--bd2); }
+  .hdrmeters { display: inline-flex; align-items: center; gap: 6px; }
+  .hmpill { display: inline-flex; align-items: center; gap: 5px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 9px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+    cursor: pointer; font-family: inherit; transition: border-color .15s; }
+  .hmpill:hover { border-color: var(--bd3); color: var(--ink2); }
+  .hmpill b { color: var(--ink); font-weight: 600; }
+  .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
+  .tab-off { display: none !important; }
   .sub { color: var(--muted); font-size: 13px; }
-  .chips { display: flex; gap: 10px; margin: 0 2px 14px; flex-wrap: wrap; align-items: center; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--swoff); }
+  .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); }
   .dot.ok { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .dot.bad { background: var(--bad); }
-  .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px;
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
     border: 1px solid var(--cardbd); }
+  @media (max-width: 1120px) { .hdrmeters { display: none; } }
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
   .card.fsel { scroll-margin-top: 10px; animation: fselfade 10s ease-out forwards; }
@@ -158,25 +177,36 @@
   .meta b { display: block; color: var(--ink); font-weight: 500; font-size: 15px; }
 
   /* force */
-  .force-top { margin-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-  .hero { font-size: 52px; font-weight: 700; line-height: 1; letter-spacing: -1px;
+  .force-top { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+  .hero { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -1px;
     font-variant-numeric: tabular-nums; }
-  .hero small { font-size: 22px; font-weight: 500; color: var(--ink2); margin-left: 4px; letter-spacing: 0; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .stat { background: var(--card2); border-radius: 8px; padding: 8px 10px; }
-  .stat b { display: block; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .hero small { font-size: 20px; font-weight: 500; color: var(--ink2); margin-left: 4px; letter-spacing: 0; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .stats.fstats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+  @media (max-width: 1100px) { .stats.fstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .stats.fstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  .stat b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ref { margin-top: 10px; font-size: 12px; color: var(--muted); }
-  .seg { display: inline-flex; background: var(--card2); border-radius: 8px; padding: 2px; }
-  .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 12px;
-    padding: 5px 9px; border-radius: 6px; cursor: pointer; }
-  .seg button.on { background: var(--grey); color: var(--ink); }
-  .chart-head { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 8px; }
-  .chart { position: relative; height: 210px; }
-  .stgbar { display: flex; justify-content: flex-end; margin-top: 8px; }
-  .hsw.stgsw { margin: 0; padding: 0; border: 0; min-height: 0; font-size: 13px; font-weight: 400; color: var(--ink2); gap: 8px; }
-  .stglg { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink2); font-size: 12px; margin-top: 8px; }
+  .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 1px; }
+  .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 12px; font-weight: 500;
+    padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .seg button.on { background: var(--onbg); color: var(--gtxt); box-shadow: inset 0 0 0 1px var(--gbd); }
+  .chart-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
+  .btn.sm.paused { border-color: var(--warn); color: var(--warn); background: var(--warnbg); }
+  .chart-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 8px; gap: 8px; flex-wrap: wrap; }
+  .chart { position: relative; height: 280px; }
+  @media (min-width: 900px) { .chart { height: 380px; } }
+  .stgbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+  .stgtogs { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-left: auto; }
+  .hsw.stgsw { margin: 0; padding: 0; border: 0; min-height: 0; font-size: 12px; font-weight: 500; color: var(--ink2); gap: 7px; }
+  .stglg { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: 12px; margin-top: 4px; }
   .stglg span { display: inline-flex; align-items: center; gap: 5px; }
   .stglg i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; opacity: .85; }
+  .legend i.lg-area { width: 12px; height: 9px; border: 1px solid var(--cblue); background: #38bdf82e; border-radius: 2px; }
+  .legend i.lg-lim { border-top: 2px dashed var(--warn); }
+  .legend i.lg-set { width: 8px; height: 8px; border-radius: 50%; border: 0; background: var(--gfill); }
   canvas { width: 100%; height: 100%; display: block; }
   .tip { position: absolute; pointer-events: none; background: var(--tipbg); border: 1px solid var(--grey);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; white-space: nowrap; display: none; }
@@ -363,12 +393,12 @@
   .fhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .fhead .cnt { color: var(--ink2); font-size: 13px; margin-left: 10px; }
   .fhead .cnt b { color: var(--gtxt2); font-weight: 500; }
-  .featlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin-top: 12px; }
-  @media (max-width: 560px) { .featlist { grid-template-columns: minmax(0, 1fr); } }
-  .fcol { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .fgrp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fgrp > .flabel { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; padding: 0 2px; }
-  .frow { border-radius: 8px; padding: 7px 10px; background: var(--card2); }
+  .featlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+  .fcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .fgrp { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .fgrp > .flabel { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; padding: 0 2px; }
+  .frow { border-radius: 9px; padding: 7px 11px; background: var(--card2); border: 1px solid var(--line); transition: border-color .15s; }
+  .frow:hover { border-color: var(--bd2); }
   .frow .ftop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .fname { flex-grow: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; }
   .fname b { display: block; font-size: 14px; font-weight: 500; }
@@ -547,11 +577,28 @@
   .wtoggle input:checked::after { left: 23px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
-  body.wide-on .screen { max-width: none; padding: 22px 24px 32px; }
+  body.wide-on .screen { max-width: 1520px; padding: 16px 24px 32px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
   body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; }
-  @media (min-width: 1200px) { body.wide-on .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+  @media (min-width: 1200px) { body.wide-on .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 2.05fr); } }
+  body.wide-on[data-tab="tuning"] .layout,
+  body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
+  body.wide-on[data-tab="tuning"] #wza,
+  body.wide-on[data-tab="system"] #wza { display: none; }
+  body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.5fr); grid-template-areas: "za zb"; }
+  body.wide-on[data-tab="tuning"] #tiltcard { order: 10; }
+  body.wide-on[data-tab="tuning"] #dwcard { order: 20; }
+  body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
+  body.wide-on[data-tab="tuning"] #fancard { order: 40; }
+  body.wide-on[data-tab="tuning"] #fxcard { order: 50; }
+  body.wide-on[data-tab="files"] #excard { order: 10; }
+  body.wide-on[data-tab="files"] #rpcard { order: 20; }
+  body.wide-on[data-tab="files"] #mxcard { order: 30; }
+  @media (min-width: 1120px) {
+    body.wide-on #statuscard #sys > .srow { display: none; }
+    body.wide-on #statuscard #sys { margin-top: 0; padding-top: 0; border-top: 0; }
+  }
   #wza { grid-area: za; } #wzb { grid-area: zb; }
   .wzone { display: flex; flex-direction: column; min-width: 0; }
   /* work area: every card except Force is half width (as Dynamic wait / Dynamic lift) and the cards are packed in two columns, each as
@@ -757,11 +804,27 @@
 <body>
 <div class="screen">
   <header>
-    <div>
-      <div class="trow"><h1 id="name">Saturn 4 Ultra 16K</h1><time class="pclock" id="pclock" hidden></time></div>
-      <div class="build" id="build"></div>
+    <div class="hbrand">
+      <div class="trow"><h1 id="name">Saturn 4 Ultra 16K</h1><span class="build" id="build"></span></div>
+      <div class="chips">
+        <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
+        <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
+        <span class="chip" title="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
+      </div>
     </div>
+    <nav class="navtabs" id="navtabs" aria-label="Dashboard sections">
+      <button type="button" data-tab="overview" class="on">Overview</button>
+      <button type="button" data-tab="tuning">Print Tuning</button>
+      <button type="button" data-tab="files">Files &amp; Exposure</button>
+      <button type="button" data-tab="system">System</button>
+    </nav>
     <div class="hdrbtns">
+      <div class="hdrmeters" id="hdrmeters" hidden>
+        <button type="button" class="hmpill" id="hcpubtn" title="CPU load — click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
+        <span class="hmpill" title="Printer RAM usage">RAM <b id="hram">–</b></span>
+        <button type="button" class="hmpill" id="hdiskbtn" title="Storage usage — click for partition details">DISK <b id="hdisk">–</b></button>
+      </div>
+      <time class="pclock" id="pclock" hidden></time>
       <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" title="Log in"></button>
       <button class="themebtn" id="themebtn" type="button" aria-label="Switch to light theme" title="Switch to light theme"></button>
     </div>
@@ -769,11 +832,6 @@
   <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>
     <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button>
     <div class="tnote qnote" hidden>Reading stays open. Controls that write to the printer (settings, tare, tilt, profiles) need the printer password. Print control, file delete and upload use the printer's own interface and are not covered by this login.</div></div>
-  <div class="chips">
-    <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
-    <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
-    <span class="chip" title="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
-  </div>
 
   <div class="layout">
   <div class="col">
@@ -1122,16 +1180,33 @@
   </section>
 
   <section class="card" id="forcecard">
-    <div class="cal-head"><div><div class="label">Force</div></div><span class="hbtns"></span></div>
+    <div class="cal-head">
+      <div class="chart-ctl">
+        <div class="label">Live Force Telemetry</div>
+        <span class="seg" id="cmode">
+          <button type="button" data-m="live" class="on">Live</button><button type="button" data-m="layer">Per Layer</button>
+        </span>
+      </div>
+      <div class="chart-ctl">
+        <button type="button" class="btn sm" id="cpause" title="Freeze chart to inspect peel peaks">⏸ Pause</button>
+        <span class="seg" id="win">
+          <button type="button" data-s="15">15 s</button><button type="button" data-s="30">30 s</button><button type="button" data-s="120" class="on">2 min</button><button type="button" data-s="600">10 min</button>
+        </span>
+        <span class="seg" id="winl" hidden>
+          <button type="button" data-l="50">50 L</button><button type="button" data-l="100" class="on">100 L</button><button type="button" data-l="9999">All</button>
+        </span>
+        <span class="hbtns"></span>
+      </div>
+    </div>
     <div class="chart-head">
       <span class="legend">
-        <span><i class="lg-f"></i>Force, g</span>
-        <span title="Highest and lowest reading of each layer"><i class="lg-mm">▲▼</i>Layer max / min</span>
-        <span id="lg-t"><i class="lg-t"></i>Vat, °C (right)</span>
-        <span id="lg-tt"><i class="lg-tt"></i>Target</span>
-      </span>
-      <span class="seg" id="win">
-        <button data-s="30">30 s</button><button data-s="120" class="on">2 min</button><button data-s="600">10 min</button>
+        <span id="lg-f"><i class="lg-f"></i>Force, g</span>
+        <span id="lg-mm" title="Highest and lowest reading of each layer"><i class="lg-mm">▲▼</i>Layer max / min</span>
+        <span id="lg-set" title="Exact moment Dynamic Wait settled"><i class="lg-set"></i>DW settled</span>
+        <span id="lg-area" hidden><i class="lg-area"></i>Layer area, cm² (right)</span>
+        <span id="lg-lim" hidden><i class="lg-lim"></i>DL max</span>
+        <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
+        <span id="lg-tt" hidden><i class="lg-tt"></i>Target</span>
       </span>
     </div>
     <div class="chart" id="chartbox">
@@ -1139,21 +1214,22 @@
       <div class="tip" id="tip"></div>
     </div>
     <div class="stgbar">
-      <label class="hsw stgsw" title="Shade the stage of each layer behind the force line"><span>Show stages</span><input type="checkbox" id="stg" role="switch"></label>
+      <div class="stglg" id="stglg" hidden></div>
+      <div class="stgtogs">
+        <label class="hsw stgsw" id="stgwrap" title="Shade the stage of each layer behind the force line"><span>Show stages</span><input type="checkbox" id="stg" role="switch"></label>
+        <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>DL limit</span><input type="checkbox" id="cdl" role="switch"></label>
+      </div>
     </div>
-    <div class="stglg" id="stglg" hidden></div>
     <div class="force-top">
       <div>
         <div class="hero"><span id="g">–</span><small>g</small></div>
       </div>
       <div class="sub" id="raw" style="text-align:right"></div>
     </div>
-    <div class="stats">
+    <div class="stats fstats">
       <div class="stat"><span class="label">Job peak</span><b id="peak">–</b></div>
       <div class="stat"><span class="label">Job min</span><b id="min">–</b></div>
       <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
-    </div>
-    <div class="stats" style="grid-template-columns:repeat(3,1fr);margin-top:8px">
       <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
       <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
       <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
@@ -2154,15 +2230,20 @@ function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(M
 const TH = {};
 function themeRead() {
   const s = getComputedStyle(document.documentElement);
-  for (const k of ["cyellow", "axis", "grid", "cgreen", "muted", "yline", "axis2", "card", "st0", "st1", "st2", "st3", "st4", "cblue", "orange"]) TH[k] = s.getPropertyValue("--" + k).trim();
+  for (const k of ["cyellow", "axis", "grid", "cgreen", "muted", "yline", "axis2", "card", "st0", "st1", "st2", "st3", "st4", "cblue", "orange", "warn"]) TH[k] = s.getPropertyValue("--" + k).trim();
 }
 themeRead();
 
-// print stages in the chart: the job phase of each reading (live.json job.phase when the page got it) -> a stage
-let STG_ON = (() => { try { return localStorage.getItem("sgStages") === "1"; } catch (e) { return false; } })();
+// print stages in the chart: per-sample 25ms-accurate phase (or live.json job.phase fallback) -> a stage
+let STG_ON = (() => { try { return localStorage.getItem("sgStages") !== "0"; } catch (e) { return true; } })();
+let CDL_ON = (() => { try { return localStorage.getItem("sgDlLimit") !== "0"; } catch (e) { return true; } })();
+let chartMode = "live";   // "live" | "layer"
+let chartPaused = false, pauseSnap = null;
+let winL = 100;           // Per Layer window: 50, 100, 9999
 const STAGES = [["Lift", "st0", "LIFT"], ["Retract", "st1", "RETRACT"], ["Wait before exposure", "st2", "WAIT"],
                 ["Exposure", "st3", "EXPOSURE"], ["Wait after exposure", "st4", "REST"]];
-const STAGE_OF = {lift: 0, drop: 1, settle: 1, layer: 2, exposure: 3, rest: 4};
+const STAGE_OF = {lift: 0, drop: 1, settle: 1, layer: 2, wait: 2, exposure: 3, rest: 4};
+
 // Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings
 function layerTimings() {
   const expSpan = new Map(), cycles = new Map();
@@ -2188,24 +2269,55 @@ function layerTimings() {
   }
   return {expSpan, cycles, last};
 }
+
+function chartModeSync() {
+  const isLive = chartMode === "live";
+  for (const b of $("cmode").children) b.classList.toggle("on", b.dataset.m === chartMode);
+  $("win").hidden = !isLive;
+  $("winl").hidden = isLive;
+  $("cpause").hidden = !isLive;
+  $("stgwrap").hidden = !isLive;
+  $("lg-mm").hidden = !isLive;
+  $("lg-set").hidden = !isLive;
+  $("lg-area").hidden = isLive;
+  $("lg-f").innerHTML = isLive ? '<i class="lg-f"></i>Force, g' : '<i class="lg-f"></i>Peak peel force, g';
+  if (!isLive) $("stglg").hidden = true;
+}
+
 function drawChart() {
   const cv = $("chart"), box = $("chartbox"), dpr = window.devicePixelRatio || 1;
   const W = box.clientWidth, H = box.clientHeight;
-  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  const L_ = 46, R = 34, T = 8, B = 22, pw = W - L_ - R, ph = H - T - B;
-  const tEnd = readings.length ? readings[readings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
-  const pts = L && L.ref ? readings.filter(r => r[1] >= t0).map(r => [r[1], grams(r[2]), r]) : [];
+  if (chartMode === "layer") { drawLayerChart(c, W, H); return; }
+
+  const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
+  const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
+  const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
+  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0).map(r => [r[1], grams(r[2]), r]) : [];
+  const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
+  const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
+  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+
+  const L_ = 48, R = showTempAxis ? 34 : 12, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
   let lo = 0, hi = 10;
   for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
+  const showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
+  if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
   const step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const X = t => L_ + (t - t0) / winS * pw, Y = g => T + (hi - g) / (hi - lo) * ph;
   const YT = d => T + (TMAX - d) / TMAX * ph;               // vat C, fixed 0..50 on the right
-  const tp = temps.filter(p => p[0] >= t0), tgt = heatTarget();
+
   c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
-  // right axis: vat temperature, fixed scale, labels only (the grid belongs to the force axis)
-  c.fillStyle = TH.cyellow; c.textAlign = "left";
-  for (let d = 0; d <= TMAX; d += 10) c.fillText(d + "°", W - R + 6, YT(d));
+  // right axis: vat temperature ONLY on heater-equipped printers (hidden on 12K / M5U!)
+  if (showTempAxis) {
+    c.fillStyle = TH.cyellow; c.textAlign = "left";
+    for (let d = 0; d <= TMAX; d += 10) c.fillText(d + "°", W - R + 6, YT(d));
+  }
   // recessive grid + y labels (force green, like its line)
   for (let g = lo; g <= hi + 1e-9; g += step) {
     c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
@@ -2214,9 +2326,10 @@ function drawChart() {
   }
   // x labels: seconds ago
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
-  const xs = winS <= 30 ? 10 : winS <= 120 ? 30 : 120;
+  const xs = winS <= 15 ? 5 : winS <= 30 ? 10 : winS <= 120 ? 30 : 120;
   for (let a = 0; a <= winS; a += xs) c.fillText(a ? `-${a >= 60 ? a / 60 + "m" : a + "s"}` : "now", X(tEnd - a), H - B + 6);
-  // stages: shaded bands behind the lines, faint dotted yellow separators, short labels
+
+  // stages: shaded bands behind the lines, faint dotted separators, short labels
   $("stglg").hidden = !STG_ON;
   if (STG_ON && pts.length) {
     const segs = [];                                         // [stage, x0, x1]
@@ -2229,8 +2342,8 @@ function drawChart() {
     segs.forEach((g, k) => {
       const x0 = Math.max(L_, g[1]), x1 = Math.min(L_ + pw, g[2]);
       if (g[0] >= 0 && x1 > x0) {
-        c.fillStyle = TH[STAGES[g[0]][1]] + "29"; c.fillRect(x0, T, x1 - x0, ph);
-        if (x1 - x0 > 30) { c.fillStyle = TH[STAGES[g[0]][1]]; c.fillText(STAGES[g[0]][2], (x0 + x1) / 2, T + 3); }
+        c.fillStyle = TH[STAGES[g[0]][1]] + "26"; c.fillRect(x0, T, x1 - x0, ph);
+        if (x1 - x0 > 34) { c.fillStyle = TH[STAGES[g[0]][1]]; c.fillText(STAGES[g[0]][2], (x0 + x1) / 2, T + 3); }
       }
       if (k && g[1] > L_ && g[1] < L_ + pw) {
         c.strokeStyle = TH.yline; c.lineWidth = 1; c.setLineDash([2, 3]); c.beginPath();
@@ -2239,6 +2352,20 @@ function drawChart() {
     });
     c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
   }
+
+  // Dynamic Lift limit + 75-100% steady deadband
+  $("lg-lim").hidden = !showDlLine;
+  if (showDlLine) {
+    const yLim = Y(dlLim), yBand = Y(dlLim * 0.75);
+    c.fillStyle = (TH.warn || "#f59e0b") + "18";
+    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
+    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+    c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
+    c.fillText(`DL max ${dlLim} g`, W - R - 4, yLim - 2);
+    c.textBaseline = "middle";
+  }
+
   // vat temperature: target dashed, measured line in yellow (drawn under the force line)
   if (tgt != null) {
     c.strokeStyle = TH.yline; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.beginPath();
@@ -2249,17 +2376,43 @@ function drawChart() {
     tp.forEach((p, i) => { const x = X(p[0]), y = YT(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
     c.stroke();
   }
-  $("lg-t").hidden = !temps.length; $("lg-tt").hidden = tgt == null;
+  $("lg-t").hidden = !tp.length; $("lg-tt").hidden = tgt == null;
   if (!pts.length) {
     c.fillStyle = TH.muted; c.textBaseline = "middle"; c.textAlign = "center";
     c.fillText(L && !L.ref ? "Waiting for a zero reference" : "Waiting for readings…", L_ + pw / 2, T + ph / 2);
     $("tip").style.display = "none";
     return;
   }
-  // the line: printer green, 2px
+
+  // the force line: emerald green, 2px
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
   pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); i ? c.lineTo(x, y) : c.moveTo(x, y); });
   c.stroke();
+
+  // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
+  {
+    const wMap = new Map();
+    if (L && L.wait && Array.isArray(L.wait.last)) for (const w of L.wait.last) wMap.set(w[0], w[1]);
+    for (let i = 1; i < pts.length; i++) {
+      const prevPh = pts[i - 1][2][3], curPh = pts[i][2][3];
+      if ((prevPh === "wait" || prevPh === "layer") && curPh === "exposure") {
+        const xs_ = X(pts[i][0]), ys_ = Y(pts[i][1]);
+        if (xs_ >= L_ && xs_ <= L_ + pw) {
+          c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+          c.beginPath(); c.arc(xs_, ys_, 4, 0, 7); c.fill(); c.stroke();
+          if (winS <= 30) {
+            const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
+            const ws = wMap.get(ln);
+            c.fillStyle = TH.cgreen; c.font = "600 10px Roboto, system-ui, sans-serif";
+            c.textAlign = "left"; c.textBaseline = "bottom";
+            c.fillText(ws != null ? `✓ ${ws.toFixed(1)}s` : "✓", xs_ + 5, ys_ - 3);
+            c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+          }
+        }
+      }
+    }
+  }
+
   // per layer: ▲ at the highest and ▼ at the lowest reading (only layers with a clear spread, so the idle noise stays clean)
   { const ext = layerExt(), top = r => X(r[1]) >= L_ && X(r[1]) <= L_ + pw;
     c.lineWidth = 1.5; c.strokeStyle = TH.card;
@@ -2270,6 +2423,7 @@ function drawChart() {
       if (top(e.mn)) { const x = X(e.mn[1]), y = Y(grams(e.mn[2])) + 6; c.fillStyle = TH.cblue;
         c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x - 4, y + 3); c.lineTo(x + 4, y + 3); c.closePath(); c.stroke(); c.fill(); }
     } }
+
   // crosshair + tooltip
   const tip = $("tip");
   if (hover != null) {
@@ -2308,6 +2462,8 @@ function drawChart() {
         }
         const cyc = lt ? lt.cycles.get(key) : null;
         const e = key ? layerExt().get(key) : null;
+        const tr = r[4] !== "" ? layerTrend.get(+r[4]) : null;
+        if (tr && tr.cm2 != null) extra += `<br>area <b>${tr.cm2.toFixed(1)} cm²</b>` + (tr.wait != null ? ` · wait <b>${tr.wait.toFixed(2)} s</b>` : "");
         if (e || cyc != null)
           extra += `<br>` + (e ? `layer max <b>${fmtG(grams(e.mx[2]))}</b> · min <b>${fmtG(grams(e.mn[2]))}</b> g` : "") +
             (cyc != null ? `${e ? " · " : ""}cycle <b>${cyc.toFixed(1)} s</b>` : "");
@@ -2319,19 +2475,128 @@ function drawChart() {
   } else tip.style.display = "none";
 }
 
+function drawLayerChart(c, W, H) {
+  $("lg-t").hidden = true; $("lg-tt").hidden = true;
+  const all = Array.from(layerTrend.values()).sort((a, b) => a.layer - b.layer);
+  const slice = winL >= all.length ? all : all.slice(all.length - winL);
+  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+  $("lg-lim").hidden = !(dlLim > 0);
+  if (slice.length < 2) {
+    c.fillStyle = TH.muted; c.font = "12px Roboto, system-ui, sans-serif";
+    c.textBaseline = "middle"; c.textAlign = "center";
+    c.fillText("Per-layer trend builds automatically during a print (need ≥ 2 layers)", W / 2, H / 2);
+    $("tip").style.display = "none";
+    return;
+  }
+  const hasArea = slice.some(d => d.cm2 != null && d.cm2 > 0);
+  const L_ = 48, R = hasArea ? 46 : 14, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
+  let hiG = Math.max(200, dlLim ? dlLim * 1.1 : 0), hiA = 10;
+  for (const d of slice) {
+    if (d.peak > hiG) hiG = d.peak;
+    if (d.cm2 != null && d.cm2 > hiA) hiA = d.cm2;
+  }
+  const stepG = niceStep(hiG, 4); hiG = Math.ceil(hiG / stepG) * stepG;
+  const stepA = niceStep(hiA, 4); hiA = Math.ceil(hiA / stepA) * stepA;
+  const lMin = slice[0].layer, lMax = slice[slice.length - 1].layer, lSpan = Math.max(1, lMax - lMin);
+  const X = l => L_ + (l - lMin) / lSpan * pw;
+  const YG = g => T + (hiG - g) / hiG * ph;
+  const YA = a => T + (hiA - a) / hiA * ph;
+
+  c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+  for (let g = 0; g <= hiG + 1e-9; g += stepG) {
+    const y = Math.round(YG(g)) + .5;
+    c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(L_, y); c.lineTo(W - R, y); c.stroke();
+    c.fillStyle = TH.cgreen; c.textAlign = "right";
+    c.fillText(Math.round(g).toLocaleString("en-US"), L_ - 6, y);
+  }
+  if (hasArea) {
+    c.fillStyle = TH.cblue; c.textAlign = "left";
+    for (let a = 0; a <= hiA + 1e-9; a += stepA) c.fillText(`${Math.round(a)}cm²`, W - R + 6, YA(a));
+  }
+  // X layer ticks
+  c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
+  const ls = Math.max(1, Math.round(niceStep(lSpan, 5)));
+  const firstL = Math.ceil(lMin / ls) * ls;
+  for (let l = firstL; l <= lMax; l += ls) c.fillText("L" + l, X(l), H - B + 6);
+
+  // Shaded Area (cm²) silhouette
+  if (hasArea) {
+    const aPts = slice.filter(d => d.cm2 != null);
+    if (aPts.length > 1) {
+      c.beginPath();
+      c.moveTo(X(aPts[0].layer), YA(0));
+      for (const d of aPts) c.lineTo(X(d.layer), YA(d.cm2));
+      c.lineTo(X(aPts[aPts.length - 1].layer), YA(0));
+      c.closePath();
+      c.fillStyle = TH.cblue + "26"; c.fill();
+      c.strokeStyle = TH.cblue + "99"; c.lineWidth = 1.4; c.beginPath();
+      aPts.forEach((d, i) => { const x = X(d.layer), y = YA(d.cm2); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.stroke();
+    }
+  }
+  // Dynamic Lift limit + 75-100% deadband
+  if (dlLim > 0) {
+    const yLim = YG(dlLim), yBand = YG(dlLim * 0.75);
+    c.fillStyle = (TH.warn || "#f59e0b") + "18";
+    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
+    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+  }
+  // Peak Peel Force line
+  c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  slice.forEach((d, i) => { const x = X(d.layer), y = YG(d.peak); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+
+  // Hover crosshair + tooltip
+  const tip = $("tip");
+  if (hover != null && hover >= L_ && hover <= L_ + pw) {
+    const tl = lMin + (hover - L_) / pw * lSpan;
+    let best = slice[0]; for (const d of slice) if (Math.abs(d.layer - tl) < Math.abs(best.layer - tl)) best = d;
+    const x = X(best.layer), yG = YG(best.peak);
+    c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
+    if (best.cm2 != null) {
+      c.fillStyle = TH.cblue; c.strokeStyle = TH.card; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, YA(best.cm2), 4, 0, 7); c.fill(); c.stroke();
+    }
+    c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+    c.beginPath(); c.arc(x, yG, 4.5, 0, 7); c.fill(); c.stroke();
+    tip.innerHTML = `<b>Layer ${best.layer}</b>` +
+      `<br>Peak: <b class="ok-txt">${Math.round(best.peak)} g</b> · Min: <b>${Math.round(best.min)} g</b>` +
+      (best.cm2 != null ? `<br>Area: <b style="color:var(--cblue)">${best.cm2.toFixed(1)} cm²</b>` : "") +
+      (best.wait != null ? `<br>Dynamic Wait: <b>${best.wait.toFixed(2)} s</b>` : "");
+    tip.style.display = "block";
+    tip.style.left = Math.min(Math.max(x + 10, 0), W - tip.offsetWidth) + "px";
+    tip.style.top = Math.max(0, yG - tip.offsetHeight - 8) + "px";
+  } else tip.style.display = "none";
+}
+
 const box = $("chartbox");
 box.addEventListener("pointermove", e => { hover = e.clientX - box.getBoundingClientRect().left; drawChart(); });
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
+$("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
+$("cpause").addEventListener("click", () => {
+  chartPaused = !chartPaused;
+  pauseSnap = chartPaused ? {readings: readings.slice(), temps: temps.slice()} : null;
+  $("cpause").textContent = chartPaused ? "▶ Resume" : "⏸ Pause";
+  $("cpause").classList.toggle("paused", chartPaused);
+  drawChart();
+});
 $("win").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   winS = +b.dataset.s; for (const x of $("win").children) x.classList.toggle("on", x === b); drawChart(); });
+$("winl").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  winL = +b.dataset.l; for (const x of $("winl").children) x.classList.toggle("on", x === b); drawChart(); });
 window.addEventListener("resize", drawChart);
 $("stglg").innerHTML = STAGES.map(g => `<span><i style="background:var(--${g[1]})"></i>${g[0]}</span>`).join("");
 $("stg").checked = STG_ON;
 $("stg").addEventListener("change", () => { STG_ON = $("stg").checked; try { localStorage.setItem("sgStages", STG_ON ? "1" : "0"); } catch (e) {} drawChart(); });
+$("cdl").checked = CDL_ON;
+$("cdl").addEventListener("change", () => { CDL_ON = $("cdl").checked; try { localStorage.setItem("sgDlLimit", CDL_ON ? "1" : "0"); } catch (e) {} drawChart(); });
+chartModeSync();
 
 function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");
   t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 8000); }
-
 // ---------- printer API: SDCP V3 over the app's websocket ----------
 const SD = {ws: null, mb: "", pending: new Map(), t: 0};
 
@@ -2385,8 +2650,24 @@ setInterval(() => {
   if (ST.sdcp.ok && Date.now() - SD.t > 10000) { ST.sdcp = {ok: false, err: "no status for 10 s"}; render(); }
 }, 2000);
 
-// ---------- live force: /tmp/sgweb/live.json (libsgtap, every 0.5 s) ----------
+// ---------- live force: /tmp/sgweb/live.json (libsgtap, 4 Hz / 250 ms) ----------
+const PCODE = ["", "lift", "drop", "settle", "wait", "exposure", "rest", "calibrate", "probe", "level", "start"];
 let liveSame = 0;                                  // polls without a new live.json
+let layerTrend = new Map(), layerTrendCsv = null;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
+function layerTrendSave() {
+  try {
+    const arr = Array.from(layerTrend.values()).slice(-400);
+    sessionStorage.setItem("sgLayerTrend", JSON.stringify({csv: layerTrendCsv, d: arr}));
+  } catch (e) {}
+}
+try {
+  const lt = JSON.parse(sessionStorage.getItem("sgLayerTrend") || "null");
+  if (lt && Array.isArray(lt.d)) {
+    layerTrendCsv = lt.csv || null;
+    for (const o of lt.d) if (o && typeof o.layer === "number") layerTrend.set(o.layer, o);
+  }
+} catch (e) {}
+
 async function pollLive() {
   try {
     const r = await fetch(LIVE + "?" + Date.now(), {cache: "no-store"});
@@ -2399,26 +2680,68 @@ async function pollLive() {
     liveSame = L && j.now === L.now ? liveSame + 1 : 0;
     if (j.seq < lastSeq) { readings = []; temps = []; lastSeq = 0; }   // the app restarted
     const jb = j.job;
-    for (const x of j.r) if (x[0] > lastSeq) {
-      readings.push([x[0], x[1], x[2], jb.active ? jb.phase : "", jb.active && jb.layer >= 0 ? jb.layer : "", jb.active ? jb.csv : null]);
-      lastSeq = x[0];
+    if (jb && jb.active && jb.csv && jb.csv !== layerTrendCsv) {
+      layerTrend = new Map();
+      layerTrendCsv = jb.csv;
     }
+    const refRaw = j.ref ? j.ref.raw : null, kVal = j.k || 100;
+    let trendDirty = false;
+    for (const x of j.r) if (x[0] > lastSeq) {
+      const ph = x.length >= 4 ? (PCODE[x[3]] || "") : (jb.active ? jb.phase : "");
+      const ly = x.length >= 5 ? (x[4] >= 0 ? x[4] : "") : (jb.active && jb.layer >= 0 ? jb.layer : "");
+      readings.push([x[0], x[1], x[2], ph, ly, jb.active ? jb.csv : null]);
+      lastSeq = x[0];
+      if (jb.active && ly !== "" && refRaw != null) {
+        const g = (x[2] - refRaw) / kVal;
+        let e = layerTrend.get(+ly);
+        if (!e) { e = {layer: +ly, peak: g, min: g, cm2: null, wait: null}; layerTrend.set(+ly, e); }
+        if (g > e.peak) e.peak = g;
+        if (g < e.min) e.min = g;
+        trendDirty = true;
+      }
+    }
+    // Enrich per-layer trend with live cross-section area (sglayer.c), Dynamic Wait history, and Dynamic Lift peaks
+    if (jb && jb.active && jb.layer >= 0 && j.limg && j.limg.seq > 0 && j.limg.cm2 > 0) {
+      let e = layerTrend.get(jb.layer);
+      if (!e) { e = {layer: jb.layer, peak: 0, min: 0, cm2: j.limg.cm2, wait: null}; layerTrend.set(jb.layer, e); }
+      else e.cm2 = j.limg.cm2;
+      trendDirty = true;
+    }
+    if (j.dl && Array.isArray(j.dl.h)) {
+      for (const h of j.dl.h) {
+        if (!h || h[0] < 0) continue;
+        let e = layerTrend.get(h[0]);
+        if (!e) { e = {layer: h[0], peak: h[1], min: 0, cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
+        else if (h[1] > e.peak) { e.peak = h[1]; trendDirty = true; }
+      }
+    }
+    if (j.wait && Array.isArray(j.wait.last)) {
+      for (const w of j.wait.last) {
+        if (!w || w[0] < 0) continue;
+        let e = layerTrend.get(w[0]);
+        if (!e) { e = {layer: w[0], peak: 0, min: 0, cm2: null, wait: w[1]}; layerTrend.set(w[0], e); trendDirty = true; }
+        else if (e.wait !== w[1]) { e.wait = w[1]; trendDirty = true; }
+      }
+    }
+    if (trendDirty) layerTrendSave();
     if (readings.length && readings[0][1] < readings[readings.length - 1][1] - 900)
       readings = readings.filter(x => x[1] >= readings[readings.length - 1][1] - 900);
     fxClass(j.flex);
+    const firstL = !L;
     L = j;
+    if (firstL && typeof tabAutoOpen === "function") tabAutoOpen(curTab);
     fcSave(false);
     if (j.heat && j.heat.t != null && (!temps.length || temps[temps.length - 1][0] !== j.now)) {
       temps.push([j.now, j.heat.t]);
       if (temps[0][0] < j.now - 900) temps = temps.filter(p => p[0] >= j.now - 900);
     }
-    ST.sensor = liveSame >= 10 ? {ok: false, err: "the logger stopped updating"} :
+    ST.sensor = liveSame >= 20 ? {ok: false, err: "the logger stopped updating"} :
       !j.have ? {ok: false, err: "no readings from the gauge board yet"} : {ok: true};
   } catch (e) {
     ST.sensor = {ok: false, err: e.message};
   }
   render(); calAutoCheck(); calTick(); calRender();
-  setTimeout(pollLive, 500);
+  setTimeout(pollLive, 250);
 }
 
 // ---------- controls: sgwebd.tcl on port 8080 ----------
@@ -3317,16 +3640,19 @@ function meter(id, pct) {
 }
 function sysRender() {
   const S = L && L.sys;
-  $("sys").hidden = !S; if (!S) { $("sysfs").hidden = true; return; }
+  $("sys").hidden = !S; $("hdrmeters").hidden = !S; if (!S) { $("sysfs").hidden = true; return; }
   $("scpu").textContent = Math.round(S.cpu) + " %"; meter("mcpu", S.cpu);
+  $("hcpu").textContent = Math.round(S.cpu) + "%";
   $("scpus").textContent = `${S.cores} core${S.cores === 1 ? "" : "s"} · load ${S.load.toFixed(1)}` + (S.ui && S.ui.ok ? ` · UI ${S.ui.cur} ms` : "");
   uiRender(S.ui);
   const used = S.mt - S.ma, rp = S.mt ? used / S.mt * 100 : 0;
   $("sram").textContent = Math.round(rp) + " %"; meter("mram", rp);
+  $("hram").textContent = Math.round(rp) + "%";
   $("srams").textContent = `${Math.round(used / 1024)} of ${Math.round(S.mt / 1024)} MB`;
   const f = S.fs.find(x => x[0] === "files");
   const dp = f && f[2] ? f[1] / f[2] * 100 : 0;
   $("sdisk").textContent = f ? Math.round(dp) + " %" : "–"; meter("mdisk", dp);
+  $("hdisk").textContent = f ? Math.round(dp) + "%" : "–";
   $("sdisks").textContent = f ? `${fmtKB(f[1])} / ${fmtKB(f[2])}` : "";
   const html = S.fs.map(x => `<span>${FSNAME[x[0]] || x[0]}</span><b>${fmtKB(x[1])} / ${fmtKB(x[2])} · ${Math.round(x[2] ? x[1] / x[2] * 100 : 0)} %</b>`).join("");
   if ($("sysfs").innerHTML !== html) $("sysfs").innerHTML = html;
@@ -3336,6 +3662,16 @@ $("sysdisk").addEventListener("click", () => {
 });
 $("syscpu").addEventListener("click", () => {
   const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
+});
+$("hcpubtn").addEventListener("click", () => {
+  if (typeof tabSet === "function") tabSet("overview");
+  const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
+  if (open) requestAnimationFrame(() => $("sysui").scrollIntoView({behavior: "smooth", block: "nearest"}));
+});
+$("hdiskbtn").addEventListener("click", () => {
+  if (typeof tabSet === "function") tabSet("overview");
+  const open = $("sysfs").hidden; $("sysfs").hidden = !open; $("sysdisk").setAttribute("aria-expanded", open);
+  if (open) requestAnimationFrame(() => $("sysfs").scrollIntoView({behavior: "smooth", block: "nearest"}));
 });
 
 // ---------- UI loop sleep (8.22, sgsys.c): "uisleep IDLE PRINT" ms ----------
@@ -4660,7 +4996,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -4713,6 +5049,85 @@ function wideApply() {
 }
 WIDE.mq.addEventListener("change", wideApply);
 wideApply();
+
+// ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
+const TAB_CARDS = {
+  overview: ["statuscard", "camcard", "forcecard", "heatcard", "calcard", "gscard"],
+  tuning:   ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
+  files:    ["filescard", "histcard", "slowcard", "excard", "rpcard", "mxcard"],
+  system:   ["setcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
+};
+const CARD_PRIMARY_TAB = {
+  statuscard: "overview", camcard: "overview", forcecard: "overview", heatcard: "overview",
+  tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
+  filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
+  setcard: "system", machcard: "system", devcard: "system", xmcard: "system",
+  zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
+};
+const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
+let curTab = "overview";
+try { const savedTab = sessionStorage.getItem("sgTab"); if (savedTab && TAB_CARDS[savedTab]) curTab = savedTab; } catch (e) {}
+
+function tabAutoOpen(tab) {
+  if (!L) return;
+  if (tab === "tuning") {
+    if (L.tilt && $("slsetcard").hidden) slsetOpen(true);
+    if (L.fan && !FANU.open) fanOpen(true);
+    if (L.flex && !FX.open) fxOpen(true);
+  } else if (tab === "files") {
+    if (L.expo && !EX.open) exOpen(true);
+    if (L.expo && L.expo.rp && !RP.open) rpOpen(true);
+    if (L.mx && !MX.open) mxOpen(true);
+  }
+}
+
+function tabSet(tab, save = true) {
+  if (!TAB_CARDS[tab]) tab = "overview";
+  curTab = tab;
+  document.body.dataset.tab = tab;
+  if (save) { try { sessionStorage.setItem("sgTab", tab); } catch (e) {} }
+  for (const b of $("navtabs").querySelectorAll("button[data-tab]")) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-current", on ? "page" : "false");
+  }
+  const allow = new Set(TAB_CARDS[tab]);
+  for (const id of ALL_TAB_CARDS) {
+    const el = $(id);
+    if (el) el.classList.toggle("tab-off", !allow.has(id));
+  }
+  tabAutoOpen(tab);
+  if (WIDE.active) {
+    requestAnimationFrame(() => {
+      for (const el of WIDE.work.children) WIDE.masSpan(el);
+      if (tab === "overview") drawChart();
+    });
+  } else if (tab === "overview") {
+    requestAnimationFrame(drawChart);
+  }
+}
+function tabEnsureCard(id) {
+  if (!id || !CARD_PRIMARY_TAB[id]) return;
+  const allow = TAB_CARDS[curTab] || [];
+  if (!allow.includes(id)) tabSet(CARD_PRIMARY_TAB[id]);
+}
+$("navtabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]");
+  if (b) tabSet(b.dataset.tab);
+});
+// Auto-switch tab when any hidden card is opened via a button
+const tabOpenObs = new MutationObserver(ms => {
+  for (const m of ms) {
+    const el = m.target;
+    if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
+  }
+});
+for (const id of ALL_TAB_CARDS) {
+  const el = $(id);
+  if (el) tabOpenObs.observe(el, {attributes: true, attributeFilter: ["hidden"]});
+}
+WIDE.mq.addEventListener("change", () => tabSet(curTab, false));
+tabSet(curTab, false);
 
 // Slow layers card (the slow tilt set), opened from the Tilt speed card
 function slsetOpen(open) {
@@ -4942,8 +5357,7 @@ function featRender(force) {
       `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
   };
   const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div>${x.rows.map(rowHtml).join("")}</div>`;
-  // left: everything except Tilt (Heating, Wait after retract, System), right: Tilt: the two columns have about the same length
-  const html = `<div class="fcol">${g.filter(x => x.t !== "Tilt").map(grp).join("")}</div><div class="fcol">${g.filter(x => x.t === "Tilt").map(grp).join("")}</div>`;
+  const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
   if (force || html !== FEAT.html) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
@@ -4961,6 +5375,7 @@ const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fanca
                    xmopen: "xmcard", zmopen: "zmcard", fxopen: "fxcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {
+  if (typeof tabEnsureCard === "function") tabEnsureCard(id);
   const c = $(id);
   for (const o of document.querySelectorAll(".card.fsel, .card.fsoff")) if (o !== c) o.classList.remove("fsel", "fsoff");
   FSEL = null;

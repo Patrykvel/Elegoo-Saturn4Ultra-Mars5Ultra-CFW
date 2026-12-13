@@ -1,0 +1,33 @@
+<div class="screen">
+  <header>
+    <div class="hbrand">
+      <div class="trow"><h1 id="name">Saturn 4 Ultra 16K</h1><span class="build" id="build"></span></div>
+      <div class="chips">
+        <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
+        <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
+        <span class="chip" title="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
+      </div>
+    </div>
+    <nav class="navtabs" id="navtabs" aria-label="Dashboard sections">
+      <button type="button" data-tab="overview" class="on">Overview</button>
+      <button type="button" data-tab="tuning">Print Tuning</button>
+      <button type="button" data-tab="files">Files &amp; Exposure</button>
+      <button type="button" data-tab="system">System</button>
+    </nav>
+    <div class="hdrbtns">
+      <div class="hdrmeters" id="hdrmeters" hidden>
+        <button type="button" class="hmpill" id="hcpubtn" title="CPU load — click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
+        <span class="hmpill" title="Printer RAM usage">RAM <b id="hram">–</b></span>
+        <button type="button" class="hmpill" id="hdiskbtn" title="Storage usage — click for partition details">DISK <b id="hdisk">–</b></button>
+      </div>
+      <time class="pclock" id="pclock" hidden></time>
+      <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" title="Log in"></button>
+      <button class="themebtn" id="themebtn" type="button" aria-label="Switch to light theme" title="Switch to light theme"></button>
+    </div>
+  </header>
+  <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>
+    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button>
+    <div class="tnote qnote" hidden>Reading stays open. Controls that write to the printer (settings, tare, tilt, profiles) need the printer password. Print control, file delete and upload use the printer's own interface and are not covered by this login.</div></div>
+
+  <div class="layout">
+  <div class="col">

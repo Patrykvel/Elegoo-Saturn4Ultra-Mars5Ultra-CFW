@@ -1,0 +1,232 @@
+  /* Two columns: from 900 px the cards are moved by script into a left column (Status, Files list, Job history, Slow layers list) and a right one (Force, the opened cards, Tilt speed, Settings); the .col boxes stay empty */
+  .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+  .wtoggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink2); background: var(--card); border: 1px solid var(--bd2); border-radius: 999px; padding: 4px 6px 4px 12px; cursor: pointer; white-space: nowrap; }
+  .wtoggle input { appearance: none; -webkit-appearance: none; width: 44px; height: 24px; border-radius: 12px; background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
+  .wtoggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--knob); transition: left .15s; }
+  .wtoggle input:checked { background: var(--swon); }
+  .wtoggle input:checked::after { left: 23px; background: var(--knobon); }
+  .wtoggle.dis { opacity: .45; cursor: default; }
+  .wtoggle.dis input { cursor: default; }
+  body.wide-on .screen { max-width: 1520px; padding: 16px 24px 32px; }
+  body.wide-on .layout > .col { display: none; }
+  body.wide-on #setcard { width: auto; }
+  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; }
+  @media (min-width: 1200px) { body.wide-on .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 2.05fr); } }
+  body.wide-on[data-tab="tuning"] .layout,
+  body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
+  body.wide-on[data-tab="tuning"] #wza,
+  body.wide-on[data-tab="system"] #wza { display: none; }
+  body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.5fr); grid-template-areas: "za zb"; }
+  body.wide-on[data-tab="tuning"] #tiltcard { order: 10; }
+  body.wide-on[data-tab="tuning"] #dwcard { order: 20; }
+  body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
+  body.wide-on[data-tab="tuning"] #fancard { order: 40; }
+  body.wide-on[data-tab="tuning"] #fxcard { order: 50; }
+  body.wide-on[data-tab="files"] #excard { order: 10; }
+  body.wide-on[data-tab="files"] #rpcard { order: 20; }
+  body.wide-on[data-tab="files"] #mxcard { order: 30; }
+  @media (min-width: 1120px) {
+    body.wide-on #statuscard #sys > .srow { display: none; }
+    body.wide-on #statuscard #sys { margin-top: 0; padding-top: 0; border-top: 0; }
+  }
+  #wza { grid-area: za; } #wzb { grid-area: zb; }
+  .wzone { display: flex; flex-direction: column; min-width: 0; }
+  /* work area: every card except Force is half width (as Dynamic wait / Dynamic lift) and the cards are packed in two columns, each as
+     tall as it needs to be, so there are no empty pockets (before: a grid with equal row heights and the Tilt speed /
+     Slow layers / Login / Settings / Machine settings cards full width). #wfull stays in the script but is no longer used. */
+  /* Camera card (live view on): single column = right under the Status card (DOM order); two columns (900-1199 px) = on top of the right column,
+     next to the Status card; three columns (from 1200 px) = beside the Force card (both are the first two cards of the masonry, script WIDE.camPlace) */
+  #wfc { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  #wfc > .card { margin: 0 0 12px; min-width: 0; }
+  #wfc > #camcard { order: -1; }
+  #wwork { display: block; }
+  /* masonry: from 1200 px a grid of two columns with 4 px rows; the script gives every card "grid-row-end: span N" from its own height
+     (masSpan), and the dense auto placement puts the next card into the column that is shorter at that moment: no empty pockets under a short card.
+     Dynamic wait and Dynamic lift are the first cards of this area (left / right). */
+  @media (min-width: 1200px) { #wwork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; align-items: start; } }
+  #wfull { display: none; }
+  #wwork > .card { margin: 0 0 12px; min-width: 0; break-inside: avoid; }
+  #wwork:has(> .card:not([hidden])) { margin-bottom: 0; }
+  .dlpill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--fill1); color: var(--pilltxt); white-space: nowrap; }
+  .dlpill.red { background: var(--cbg); color: var(--warn); }
+  .dlpill.on { background: var(--onbg); color: var(--gtxt2); }
+  .zmt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .zmt div { background: var(--card2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .zmt b { display: block; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .zmt span { color: var(--muted); font-size: 12px; }
+  .dlstat { margin: 12px 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .dlstat svg { display: block; width: 100%; height: auto; }
+  .dlleg { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: 12px; }
+  .dlleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  .tpill.auto { background: var(--onbg); color: var(--gtxt2); border-color: var(--gbd); justify-content: center; min-width: 52px; }
+  .slhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 14px;
+    padding-top: 12px; border-top: 1px solid var(--line); }
+  .slhead .label { color: var(--pu); font-weight: 500; }
+  .dial.sl { background: var(--dpu); }
+
+  /* UI loop sleep (8.22), opened from the CPU meter */
+  #syscpu { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #syscpu:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; border-radius: 4px; }
+  .sysui { margin-top: 10px; background: var(--card2); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+  .sysui .uirow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+  .sysui .step { margin: 0; gap: 4px; }
+  .sysui .sb { width: 36px; height: 36px; font-size: 18px; }
+  .sysui output { min-width: 64px; text-align: center; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .sysui output.hi { color: var(--warn); }
+
+  /* buttons, like the printer's */
+  /* every button the size of Upload, in right-aligned rows */
+  .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .btn { border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500;
+    font-size: 14px; cursor: pointer; color: var(--ink); background: var(--grey); }
+  .btn.primary { background: var(--green); color: #0b1a05; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2);
+    font-size: 13px; color: var(--ink2); display: none; }
+  .toast.err { color: var(--bad); }
+  .err-line { color: var(--bad); font-size: 12px; margin-top: 6px; }
+  .auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px;
+    color: var(--ink2); cursor: pointer; flex-wrap: wrap; }
+  .auto input { accent-color: var(--gfill); width: 16px; height: 16px; margin: 0; }
+  .auto span { color: var(--muted); font-size: 12px; }
+
+  /* calibration wizard */
+  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .fxt { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; }
+  .fxt th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; font-weight: 500; text-align: right; padding: 4px 6px 6px; }
+  .fxt th:first-child, .fxt td:first-child { text-align: left; padding-left: 0; }
+  .fxt td { padding: 7px 6px; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .fxt td:first-child { color: var(--ink); }
+  .fxt td small { display: block; color: var(--muted); font-size: 11px; }
+  .fxt tr.grp td { border-top: 0; padding: 12px 0 2px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+  .fxt td.act { color: var(--gtxt2); font-weight: 500; }
+  .fxt td.dim { color: var(--muted); }
+  .fxwarn { background: var(--warnbg); border-radius: 8px; padding: 10px 12px; color: var(--warn); font-size: 13px; line-height: 1.45; margin-top: 10px; }
+  .card.folded > :not(.cal-head):not(.files-head) { display: none !important; }
+  .foldbtn { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .foldbtn:hover { background: var(--line); }
+  .hbtns { display: flex; align-items: center; gap: 6px; }
+  .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+  .qbtn:hover { color: var(--ink); background: var(--fill1); }
+  .qbtn[aria-expanded="true"] { border-color: var(--gfill); color: var(--gtxt); }
+  .x { background: var(--card2); border: 0; color: var(--ink2); width: 32px; height: 32px;
+    border-radius: 8px; font-size: 18px; cursor: pointer; }
+  .weights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 12px; }
+  .weights label { font-size: 12px; color: var(--muted); }
+  .weights input { width: 100%; margin-top: 4px; background: var(--card2); border: 1px solid var(--bd2);
+    border-radius: 8px; color: var(--ink); font: inherit; font-size: 16px; padding: 8px 10px; }
+  .weights input:focus { outline: none; border-color: var(--gfill); }
+  .steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+  .steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center;
+    font-size: 13px; color: var(--muted); padding: 6px 8px; border-radius: 8px; }
+  .steps li.cur { background: var(--card2); color: var(--ink); }
+  .steps li.done { color: var(--ink2); }
+  .steps .n { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--grey);
+    display: grid; place-items: center; font-size: 11px; }
+  .steps li.cur .n { border-color: var(--gfill); color: var(--gtxt); }
+  .steps li.done .n { background: var(--green); border-color: var(--green); color: #0b1a05; }
+  .steps .v { font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .instr { background: var(--card2); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 10px; }
+  .prog { height: 6px; border-radius: 3px; background: var(--fill1); overflow: hidden; margin: 2px 0 6px; }
+  .prog div { height: 100%; width: 0; background: var(--gfill); transition: width .3s; }
+  table.res { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 10px;
+    font-variant-numeric: tabular-nums; }
+  .res th { color: var(--muted); font-weight: 400; text-align: right; padding: 4px 6px; font-size: 12px; }
+  .res td { text-align: right; padding: 5px 6px; border-top: 1px solid var(--line); }
+  .res th:first-child, .res td:first-child { text-align: left; }
+  .kbig { font-size: 30px; font-weight: 700; }
+  .ok-txt { color: var(--gtxt); } .warn-txt { color: var(--warn); }
+
+  /* print controls */
+  .pctl { margin-top: 14px; }
+  .btn.danger { background: var(--dangerbg); color: var(--errtxt); }
+
+  /* files */
+  .files-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .fbtns { display: flex; gap: 8px; }
+  .fbtns label.btn { display: inline-flex; align-items: center; }
+  .flist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px;
+    max-height: 520px; overflow-y: auto; }
+  .flist li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    background: var(--card2); border-radius: 10px; padding: 6px 8px 6px 6px; }
+  .flist li.now { background: var(--onbg); }                     /* selected row = the dark green of the "on" switches (.fsw.on), no outline */
+  .flist li.now .sub, .hlist li.sel .sub { color: var(--selsub); }
+  .th { width: 64px; height: 48px; border-radius: 6px; background: var(--thumbbg2); object-fit: cover; display: block; }
+  .fn { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fa { display: flex; gap: 6px; align-items: center; }
+  .ib { width: 36px; height: 36px; border-radius: 8px; border: 0; background: var(--btnbg); color: var(--ink2);
+    display: grid; place-items: center; cursor: pointer; text-decoration: none; }
+  .ib:hover { color: var(--ink); background: var(--btnhov); }
+  .ib.del:hover { color: var(--errtxt); }
+  .ib:disabled { opacity: .35; cursor: default; }
+  .ib svg { width: 18px; height: 18px; }
+  .pill { font-size: 11px; color: #0b1a05; background: var(--green); border-radius: 6px; padding: 1px 6px;
+    margin-left: 6px; vertical-align: 1px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+  @media (max-width: 420px) {
+    .flist li { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; }
+    .th { width: 52px; height: 39px; }
+    .fa { gap: 4px; }
+    .ib { width: 32px; height: 32px; }
+  }
+  @media (max-width: 350px) {
+    .flist li { grid-template-columns: 52px minmax(0, 1fr); }
+    .th { width: 52px; height: 39px; }
+    .fa { grid-column: 1 / -1; justify-content: flex-end; }
+  }
+
+  /* print job history + machine settings (8.24) */
+  .hbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; background: var(--card2);
+    border-radius: 10px; padding: 8px 10px; margin-top: 12px; }
+  .hbar label { display: flex; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
+  .hbar .sp { flex: 1; }
+  .hbar input[type=checkbox], .hlist input[type=checkbox], .mrow input[type=checkbox] {
+    accent-color: var(--gfill); width: 18px; height: 18px; margin: 0; flex: none; }
+  .hlist li { grid-template-columns: 22px 64px minmax(0, 1fr) auto; }
+  .hlist li.sel { background: var(--onbg); }
+  .hlist li.run { outline: 1px solid var(--grey); }
+  .th.blank { background: var(--fill1); }
+  .hd { color: var(--muted); font-size: 12px; }
+  .hd.warn { color: var(--warn); }
+  .hmore { margin-top: 10px; }
+  .msrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--card2);
+    border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+  .mrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) 56px 14px 56px 64px; gap: 8px; align-items: center;
+    padding: 8px 0; border-top: 1px solid var(--line); }
+  .mrow.head { border-top: 0; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; padding-bottom: 6px; }
+  .mrow .nm { min-width: 0; }
+  .mrow .cd { color: var(--muted); font-size: 12px; font-family: "Roboto Mono", monospace; overflow-wrap: anywhere; }
+  .mrow .nv { text-align: right; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .mrow .fv { font-weight: 500; color: var(--warn); font-variant-numeric: tabular-nums; }
+  .mrow .ar { color: var(--muted); text-align: center; }
+  .mrow.bad .fv { color: var(--bad); }
+  .mtag { text-align: center; border: 1px solid var(--gfill); color: var(--gtxt); border-radius: 999px; padding: 1px 0; font-size: 12px; }
+  .mtag.rs { border-color: var(--grey); color: var(--ink2); }
+  .mnote { background: var(--mbg); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--mnotetxt); }
+  .mchk div { margin: 2px 0; }
+  .mchk .ok { color: var(--gtxt); }
+  .mchk .er { color: var(--errtxt); }
+  .mbak { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--card2);
+    border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+  @media (max-width: 420px) {
+    .hlist li { grid-template-columns: 22px 52px minmax(0, 1fr) auto; }
+    .mrow { grid-template-columns: 24px minmax(0, 1fr) 44px 10px 44px 54px; gap: 6px; }
+  }
+
+  /* dialog */
+  dialog { background: var(--card); color: var(--ink); border: 1px solid var(--bd2); border-radius: 14px;
+    padding: 18px; width: min(420px, calc(100vw - 32px)); }
+  dialog::backdrop { background: var(--backdrop); }
+  dialog h3 { margin: 0 0 6px; font-size: 18px; }
+  dialog .dbody { color: var(--ink2); font-size: 14px; }
+  dialog .dthumb { width: 100%; max-height: 200px; object-fit: contain; background: var(--thumbbg);
+    border-radius: 8px; margin: 10px 0; }
+  dialog .checks { display: grid; gap: 8px; margin: 12px 0 4px; }
+  dialog .checks label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+  dialog .checks input { accent-color: var(--gfill); width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+  dialog .notes { display: grid; gap: 6px; margin: 12px 0 4px; font-size: 14px; color: var(--ink2); }
+  dialog .notes div { position: relative; padding-left: 16px; }
+  dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
+  dialog .actions { margin-top: 14px; }

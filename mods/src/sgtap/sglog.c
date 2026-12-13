@@ -45,6 +45,7 @@
 static void sgweb_session_start(void);
 static void sgweb_calib(double ref);
 static void sgweb_tick(void);
+static void sgweb_fast_tick(void);
 static double parse_sk(const char *p);
 static int k_ok(double k);
 /* sgheat.c */
@@ -75,7 +76,9 @@ static int g_have;
 static int32_t g_last, w_min, w_max;
 static int w_n;
 static uint32_t g_crc_bad, g_frames;
-static struct { uint64_t ts; int32_t raw; } hist[HIST];
+static struct { uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } hist[HIST];
+static volatile uint8_t s_phase_code;
+static volatile int16_t s_layer_live = -1;
 static unsigned hpos;
 /* the gauge readings for the tilt code (Dynamic lift, sgtilt.c): position counter, readings since a position, mean of the last n */
 static unsigned sg_hist_pos(void)
@@ -226,6 +229,8 @@ static void sglog_push_raw_locked(int32_t v)
     g_frames++;
     hist[hpos % HIST].ts = now_us();
     hist[hpos % HIST].raw = v;
+    hist[hpos % HIST].phase = s_phase_code;
+    hist[hpos % HIST].layer = s_layer_live;
     hpos++;
 }
 
@@ -489,6 +494,8 @@ static void session_start(uint64_t start_us)
     s_start_us = start_us;
     s_wait0_us = 0;                               /* t_wait_hms counts from the first wait of the session */
     s_layer = -1;
+    s_layer_live = -1;
+    s_phase_code = 10;
     snprintf(s_phase, sizeof s_phase, "start");
     /* zero = median of raw/100 over the 2 s before the start line */
     pthread_mutex_lock(&glock);
@@ -641,6 +648,8 @@ static void session_end(void)
         real_close(csv_fd);
     csv_fd = -1;
     s_active = s_pending = 0;
+    s_phase_code = 0;
+    s_layer_live = -1;
 }
 
 static void csv_row(void)
@@ -713,9 +722,26 @@ static char lf_target[160];
 static char lf_part[512];
 static int lf_partlen;
 
+static uint8_t phase_to_code(const char *p)
+{
+    if (!p || !*p) return 0;
+    if (strcmp(p, "lift") == 0) return 1;
+    if (strcmp(p, "drop") == 0) return 2;
+    if (strcmp(p, "settle") == 0) return 3;
+    if (strcmp(p, "wait") == 0) return 4;
+    if (strcmp(p, "exposure") == 0) return 5;
+    if (strcmp(p, "rest") == 0) return 6;
+    if (strcmp(p, "calibrate") == 0) return 7;
+    if (strcmp(p, "probe") == 0) return 8;
+    if (strcmp(p, "level") == 0) return 9;
+    if (strcmp(p, "start") == 0) return 10;
+    return 0;
+}
+
 static void set_phase(const char *p)
 {
     snprintf(s_phase, sizeof s_phase, "%s", p);
+    s_phase_code = s_active ? phase_to_code(p) : 0;
 }
 
 /* ---- alerts: lines of the app log that mean a job was stopped or refused (foreign matter, resin too high / too low, probe /
@@ -820,6 +846,7 @@ static void log_line(char *l)
         session_end();
     } else if (strncmp(m, "layer ", 6) == 0 && strchr(m, ':')) {
         s_layer = (int)parse_u(m + 6);
+        s_layer_live = (s_layer >= 0 && s_layer <= 32767) ? (int16_t)s_layer : -1;
         set_phase("wait");                 /* user: the CSV phase after "layer N:" is the wait after the retract, shown as "wait" (was "layer") */
     } else if (strstr(m, "curr : printer->")) {
         /* the app logs its state every 10 s. After a stop / finish it can take minutes until "main_routine exit"
@@ -948,6 +975,13 @@ static void sglog_tick(void)
     sgweb_tick();
 }
 
+/* on the intermediate 0.25 s tick (4 Hz live.json + snappy cmd response, no eMMC CSV write) */
+static void sglog_fast_tick(void)
+{
+    follow_log();
+    sgweb_fast_tick();
+}
+
 static void sglog_atfork_child(void)
 {
     pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER;
@@ -958,6 +992,8 @@ static void sglog_atfork_child(void)
     cs1237_reset_locked();
     glen = 0;
     s_active = s_pending = 0;
+    s_phase_code = 0;
+    s_layer_live = -1;
     if (csv_fd >= 0)
         real_close(csv_fd);
     csv_fd = -1;

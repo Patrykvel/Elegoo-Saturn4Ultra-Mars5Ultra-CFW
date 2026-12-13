@@ -1,0 +1,126 @@
+  /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
+  :root {
+    --bg: #0b0e11; --card: #13171d; --card2: #191f28; --line: #222831; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #7c8798;
+    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #f87171;
+    --gfill: #4ade80; --gtxt: #4ade80; --swon: #22c55e; --swoff: #3a4352; --knob: #cbd5e1; --knobon: #052e16;
+    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e11; --thumbbg2: #0f1318;
+    --cardbd: #222831; --fill1: #1d2430; --btnbg: #1f2631; --btnhov: #2a3342; --pilltxt: #94a3b8; --pillbd: #94a3b855;
+    --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
+    --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
+    --hibg: #32200e; --lotag: #0c1828; --lotagtxt: #93c5fd; --hitag: #221407; --hitagtxt: #fdba74; --errtxt: #fca5a5;
+    --dangerbg: #3b181b; --errbg: #2a1316; --orange: #fb923c; --cyellow: #f59e0b; --yline: #f59e0b8c;
+    --yline2: #f59e0b88; --warnbgb: #29200e; --warnbg: #271f0e; --cbg: #362712; --cbg2: #362a0f; --mbg: #2b210e;
+    --exbantxt: #fde68a; --mnotetxt: #fcd34d; --cgreen: #4ade80; --ringtrack: #4ade8024; --muted2: #7c8798;
+    --ink3: #cbd5e1; --axis: #475569; --grid: #1e2530; --axis2: #64748b; --bd2: #2a3240; --bd3: #384354; --input: #0e1217;
+    --input2: #0a0d11; --tipbg: #0f131ae8; --backdrop: #000b; --st0: #3b82f6; --st1: #06b6d4; --st2: #f59e0b;
+    --st3: #a855f7; --st4: #64748b;
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
+    --muted: #666a5f; --blue: #2450c0; --grey: #d9dcd4; --warn: #8a5a00; --bad: #c02424; --gfill: #3c9a20;
+    --gtxt: #2a7414; --swon: #3c9a20; --swoff: #868a80; --knob: #ffffff; --knobon: #ffffff; --warnfill: #f0b429;
+    --bgimg: none; --thumbbg: #e3e5df; --thumbbg2: #e3e5df; --cardbd: #d8dbd3; --fill1: #e7e9e3; --btnbg: #d9dcd4;
+    --btnhov: #c9ccc3; --pilltxt: #55584f; --pillbd: #55584f66; --onbg: #dff3d6; --onbg2: #e1f2da; --onbg3: #dff3d6;
+    --gtxt2: #2a7414; --gbd: #2a741499; --selsub: #4a6a40; --seltag: #1f5a10; --pu: #6b2fb3; --pubg: #efe4fb;
+    --cblue: #1f5fcf; --bluebg: #dbe8fb; --lobg: #e3ecfb; --dlo: #e3ecfb; --dhi: #fdeedd; --dpu: #efe4fb; --hibg: #fdeedd; --lotag: #cfdcf5; --lotagtxt: #1d47a8;
+    --hitag: #f6d9b8; --hitagtxt: #8a4a00; --errtxt: #c02424; --dangerbg: #fbdada; --errbg: #fbe3e3;
+    --orange: #c2410c; --cyellow: #a86f00; --yline: #a86f008c; --yline2: #a86f0088; --warnbgb: #fdf0cc;
+    --warnbg: #fdf0cc; --cbg: #fbe7bd; --cbg2: #fbe7bd; --mbg: #fdf0cc; --exbantxt: #5a3d00; --mnotetxt: #6b4700;
+    --cgreen: #2a8a16; --ringtrack: #3c9a2022; --muted2: #666a5f; --ink3: #33362d; --axis: #868a80; --grid: #e3e5df;
+    --axis2: #8a8d83; --bd2: #c9ccc3; --bd3: #b6b9b0; --input: #f3f4f1; --input2: #f3f4f1; --tipbg: #ffffffee;
+    --backdrop: #0006; --st0: #3a5fd0; --st1: #0e8f96; --st2: #868a80; --st3: #8a45d0; --st4: #a86f00;
+  }
+  .themebtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 40px; height: 40px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; padding: 0; }
+  .themebtn:hover { background: var(--card2); }
+  .themebtn:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  .hdrbtns { display: flex; gap: 8px; flex: none; }
+  /* ON / OFF cards: ON / OFF text in the header, the settings fold away; a click on the graph or on the Settings line opens / closes them */
+  .cxfold { display: none !important; }
+  #heatcard.mixonly .honly { display: none !important; }
+  #heatcard.mixonly #mixbox.cxfold { display: block !important; }
+  .cxbar { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-top: 1px solid var(--line);
+    color: var(--ink2); font: inherit; font-size: 12px; padding: 8px 0 0; margin-top: 8px; cursor: pointer; }
+  .cxbar:hover { color: var(--ink); }
+  .cxbar i { font-style: normal; font-size: 14px; }
+  .cxg { cursor: pointer; }
+  .cxhide { display: none !important; }
+  /* the On / Off status line of a card is its switch (set up by script: data-tg) */
+  [data-tg] { display: flex; align-items: center; gap: 12px; cursor: pointer; width: fit-content; user-select: none; }
+  [data-tg]::after { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
+    background: radial-gradient(circle at 12px 50%, var(--knob) 9px, transparent 10px), var(--swoff); }
+  [data-tg][aria-checked="true"]::after { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
+  [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
+  [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
+  /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */
+  #dwopen, #dlopen, #dwclose, #dlclose { display: none !important; }
+  #wtop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; align-items: start; margin-bottom: 12px; }
+  @media (min-width: 1200px) { #wtop { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #wtop > .card { margin: 0; min-width: 0; }
+  #wtop:not(:has(> .card:not([hidden]))) { display: none; }
+  .loginbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); height: 40px; min-width: 40px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
+  .loginbtn:hover { background: var(--card2); }
+  .loginbtn:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  .loginbtn.in { border-color: var(--gbd); color: var(--gtxt); }
+  .vonly { background: var(--card2); border-radius: 8px; padding: 10px 12px; color: var(--ink2); font-size: 13px; margin: 0 2px 12px; }
+  .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .vonly .tnote { flex-basis: 100%; }
+  .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; }
+  .screen { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: 18px 16px 28px;
+    background: var(--bg) var(--bgimg) top center / 480px auto no-repeat; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  @media (min-width: 900px) {
+    .screen { max-width: 1440px; padding: 18px 24px 32px; background-size: 640px auto; }
+    .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  @media (max-width: 380px) {
+    .hero { font-size: 44px !important; }
+    h1 { font-size: 20px; }
+    .trow { gap: 4px 10px; }
+    .pclock { font-size: 13px; }
+    header > .sub { display: none; }
+  }
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px;
+    margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .hbrand { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: .1px; }
+  .trow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+  .pclock { color: var(--ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pclock.unset { color: var(--warn); }
+  .build { color: var(--muted); font-size: 11px; font-weight: 500; background: var(--card2); border: 1px solid var(--line);
+    padding: 2px 7px; border-radius: 6px; letter-spacing: .2px; white-space: nowrap; }
+  .build:empty { display: none; }
+  .navtabs { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 3px; overflow-x: auto; max-width: 100%; }
+  .navtabs button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500;
+    padding: 6px 13px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+  .navtabs button:hover { color: var(--ink); background: var(--card2); }
+  .navtabs button.on { background: var(--card2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--bd2); }
+  .hdrmeters { display: inline-flex; align-items: center; gap: 6px; }
+  .hmpill { display: inline-flex; align-items: center; gap: 5px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 5px 9px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+    cursor: pointer; font-family: inherit; transition: border-color .15s; }
+  .hmpill:hover { border-color: var(--bd3); color: var(--ink2); }
+  .hmpill b { color: var(--ink); font-weight: 600; }
+  .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
+  .tab-off { display: none !important; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); }
+  .dot.ok { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
+  .dot.bad { background: var(--bad); }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
+    border: 1px solid var(--cardbd); }
+  @media (max-width: 1120px) { .hdrmeters { display: none; } }
+  /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
+  @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
+  .card.fsel { scroll-margin-top: 10px; animation: fselfade 10s ease-out forwards; }
+  .card.fsoff { scroll-margin-top: 10px; background: var(--fill1); }   /* a feature that is OFF: its card greyed like the OFF switch, no fade */
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+

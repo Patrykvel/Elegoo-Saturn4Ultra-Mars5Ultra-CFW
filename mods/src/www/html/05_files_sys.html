@@ -1,0 +1,175 @@
+  <div class="col">
+  <section class="card" id="filescard">
+    <div class="files-head">
+      <div><div class="label">Files</div><div class="sub" id="finfo">Loading…</div></div>
+      <div class="fbtns">
+        <button class="btn" id="hopen" aria-expanded="false" title="Print job history: the logs of the printed jobs">Job history</button>
+        <button class="btn" id="frefresh" title="Refresh">↻</button>
+        <label class="btn primary" for="fup" id="fuplabel">Upload</label>
+        <input type="file" id="fup" accept=".ctb,.goo" hidden>
+      </div>
+    </div>
+    <div id="upl" hidden>
+      <div class="sub" id="upltxt" style="margin-top:12px"></div>
+      <div class="prog"><div id="uplbar"></div></div>
+    </div>
+    <ul class="flist" id="flist"></ul>
+  </section>
+
+  <section class="card" id="histcard" hidden>
+    <div class="cal-head">
+      <div><div class="label">Print job history</div><div class="sub" id="hinfo">Loading…</div></div>
+      <div class="fbtns"><button class="btn" id="hrefresh" title="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
+    </div>
+    <div class="hbar">
+      <label><input type="checkbox" id="hall" aria-label="Select all logs"><span id="hsel">0 selected</span></label>
+      <span class="sp"></span>
+      <button class="btn primary" id="hdl" disabled>Download</button>
+      <button class="btn danger" id="htldel" disabled title="Delete only the time-lapses of the selected jobs; the logs stay">Delete timelapse</button>
+      <button class="btn danger" id="hdel" disabled>Delete</button>
+    </div>
+    <ul class="flist hlist" id="hlist"></ul>
+    <button class="btn hmore" id="hmore" hidden>Show more</button>
+    <div class="desc">One row per print the logger recorded, with the print file's thumbnail while that file is still on the printer. Download starts one download per ticked log (the browser may ask once to allow several). The running job cannot be ticked, its log can be downloaded so far. Jobs without a date were recorded while the printer clock was not set.</div>
+  </section>
+
+  <section class="card" id="slowcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0">
+        <div class="label">Slow layer list</div>
+        <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="slname"></div>
+        <div class="sub">These layers tilt with the slow set (Slow layers card), all others with the normal profile</div>
+      </div>
+      <button class="x" id="slclose" aria-label="Close">×</button>
+    </div>
+    <div id="slbrow" hidden style="margin-top: 12px">
+      <label class="hsw"><span>Beep before slow layers <span class="sub" style="font-weight:400">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
+      <div class="wnote">
+        <span>The buzzer beeps twice <b>2 layers before</b> the first layer of each slow range (once per range, not for consecutive layers), at the start of that layer's wait. It uses the printer's beep frequency and volume and works even with the printer's own beep switch off.</span>
+        <span><button class="btn" id="slbtest">Test beep</button></span>
+      </div>
+    </div>
+    <div class="fbtns" style="flex-wrap: wrap; margin-top: 12px">
+      <label class="btn" for="slup">Upload .txt</label>
+      <input type="file" id="slup" accept=".txt,text/plain" hidden>
+      <button class="btn" id="sldl">Download</button>
+      <button class="btn danger" id="sldel">Delete</button>
+    </div>
+    <label class="sub" style="display: block; margin-top: 12px" for="sltext">Layers, 1-based as in Chitubox (one per line or comma separated, # comments)</label>
+    <textarea class="sltext" id="sltext" rows="5" spellcheck="false" placeholder="# overhang under the arch&#10;20-35&#10;120&#10;200-210"></textarea>
+    <div class="slchips" id="slchips"></div>
+    <div class="sub" id="slchk" role="status" style="margin-top: 8px"></div>
+    <div class="fbtns" style="justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+      <button class="btn" id="slcancel">Cancel</button>
+      <button class="btn primary" id="slsave">Save</button>
+    </div>
+  </section>
+
+
+
+  </div>
+  </div>
+  <section class="card" id="setcard">
+    <div class="files-head">
+      <div class="label">Settings</div>
+      <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
+    </div>
+    <div class="phase" id="setinfo">–</div>
+    <div id="setbody" hidden>
+    <ul class="plist" id="plist" hidden></ul>
+    <div class="label sumhead" id="sumhead" hidden></div>
+    <div class="setsum" id="setsum"></div>
+    <div class="fbtns bottom">
+      <button class="btn primary" id="setsave">Save settings</button>
+      <button class="btn" id="setrestore">Restore saved</button>
+      <button class="btn danger" id="setdef">Restore defaults</button>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
+      <button class="btn" id="machopen" aria-expanded="false">Machine settings…</button>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Plate thickness compensation: the Z positions and the resin volume compensation of the machine settings</div></div>
+      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Flex Plate…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> package over Wi-Fi (checks target, board &amp; MD5s; keeps your password and settings).</div></div>
+      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update CFW…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Checks the original stock image stored inside this printer, then restarts to install it. No USB or internet needed. The printer must be idle, homed, with any resin heating off and no USB stick inserted.</div></div>
+      <button class="btn danger" id="stockrestore">Return to stock…</button>
+    </div>
+    </div>
+  </section>
+
+  <section class="card" id="machcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0">
+        <div class="label">Machine settings</div>
+        <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="mname">No file chosen</div>
+        <div class="sub">Only the lines in the file are changed. Lines that already match are left alone.</div>
+      </div>
+      <button class="x" id="mclose" aria-label="Close">×</button>
+    </div>
+    <div class="fbtns" style="flex-wrap: wrap; margin-top: 12px">
+      <label class="btn" for="mup">Upload .gcode</label>
+      <input type="file" id="mup" accept=".gcode,.txt" hidden>
+      <button class="btn" id="mdl">Download current</button>
+    </div>
+    <div class="mchk sub" id="mchk" role="status" style="margin-top: 10px"></div>
+    <div id="mtblwrap" hidden>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 10px">
+        <div style="font-weight: 500" id="mcount">0 changes</div>
+        <button class="linkbtn" id="mall" style="background: none; border: 0; padding: 0; color: var(--gtxt); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline"></button>
+      </div>
+      <div id="mtbl" style="margin-top: 6px"></div>
+      <div class="mnote" id="mtiltnote" hidden style="margin-top: 10px"><b style="font-weight: 500">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
+      <label class="hsw" style="margin-top: 12px"><span>Apply to the running printer now<span class="sub" style="display: block">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
+      <div class="desc">Before writing, the printer keeps a copy of its current settings (the last 10 are kept). The new file is written with its checksum and read back. If the saved file is ever invalid at start-up, the printer puts the last good copy back.</div>
+      <div class="fbtns bottom" style="justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
+        <button class="btn" id="mcancel">Cancel</button>
+        <button class="btn primary" id="mapply" disabled>Apply</button>
+      </div>
+    </div>
+    <div id="mres" role="status" style="margin-top: 10px"></div>
+    <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
+      <div class="label">Backups</div>
+      <div id="mbaks"></div>
+    </div>
+  </section>
+
+  <section class="card" id="devcard">
+    <div class="files-head">
+      <div class="label">Developer</div>
+      <div class="fbtns"></div>
+    </div>
+    <div class="phase">Test and diagnostic tools</div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Tilt Move</div><div class="sub" id="xmdevinfo">Move the tilt by hand (test tool, printer idle only)</div></div>
+      <span id="fxm" hidden><button class="btn" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Tilt Move…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Z monitor</div><div class="sub" id="zmdevinfo">Print height after each retract, per layer</div></div>
+      <span id="fzm" hidden><button class="btn" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Z monitor…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Wait Times Testing</div><div class="sub">Settling time of the resin after each retract, per layer height</div></div>
+      <span id="fwt" hidden><button class="btn" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Wait test…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Camera</div><div class="sub">Live view of the printer's camera</div></div>
+      <span id="fcam" hidden><button class="btn" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Camera…</button></span>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Job logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Telnet (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
+    </div>
+  </section>
+  <div class="toast" id="toast"></div>
+</div>
+

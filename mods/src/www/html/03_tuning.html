@@ -1,0 +1,243 @@
+  <section class="card" id="xmcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Tilt Move <span class="sub" style="text-transform: none; letter-spacing: 0">· test tool</span></div></div>
+      <span class="dlpill" id="xmpill">–</span>
+      <button class="x" id="xmclose" aria-label="Close Tilt Move">×</button>
+    </div>
+    <div class="xmnow"><b id="xmnow">–</b><span class="sub" id="xmsub"></span></div>
+    <div id="xmtrack"></div>
+    <div class="seg" id="xmseg" role="group" aria-label="Target">
+      <button data-xm="0">0°</button><button data-xm="c">Custom</button><button data-xm="140">140°</button>
+    </div>
+    <div class="xmcustom">
+      <button class="sb" id="xmminus" aria-label="2 degrees back">−</button>
+      <label><input id="xmval" type="number" min="0" max="140" step="2" inputmode="decimal" aria-label="Custom angle"><span>°</span></label>
+      <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
+      <button class="btn primary" id="xmgo">Move</button>
+    </div>
+    <label class="hsw" id="xmqwrap" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line)" hidden>
+      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop Freq 0 (~31 kHz vs ~47 kHz stock; saved across reboots)</span></span>
+      <input type="checkbox" id="xmqsw" role="switch">
+    </label>
+    <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
+    <div class="tnote" style="color: var(--warn)">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
+  </section>
+
+  <section class="card" id="excard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Manual Exposure</div><div class="status" id="exstate">Off</div><div class="sub">Use the times below instead of the file · until the job ends</div></div>
+      <span class="dlpill" id="expill2">–</span>
+      <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
+    </div>
+    <div class="xmnow"><b id="exnow">–</b><span class="sub" id="exsub"></span></div>
+    <div class="exban" id="exban" hidden></div>
+    <div class="exban" id="exmxban" hidden>Multi Exposure is on. Switch it off first: both change the layer exposure time.</div>
+    <div class="exhead"><span class="label">Exposure per layer (s)</span>
+      <span class="exleg"><span><i class="ld"></i>file</span><span><i class="lg"></i>used</span><span id="exlegy"><i class="ly"></i>edited</span><span><i class="ln"></i>now</span></span></div>
+    <div id="exwrap"><div id="exchart"></div><div class="tip" id="extip"></div></div>
+    <div class="stats" id="extiles"></div>
+    <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub" style="font-weight:400">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
+    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
+    <div class="cx label" style="margin-top: 16px">Set the exposure time of the next layers</div>
+    <div class="cx exfields">
+      <div class="exfield"><div style="min-width: 0"><div style="font-weight: 500">Bottom layers</div><div class="sub" id="exfb"></div></div>
+        <div class="exctl"><button class="sb" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
+          <label><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><span>s</span></label>
+          <button class="sb" id="exbp" aria-label="0.1 s longer, bottom layers">+</button></div></div>
+      <div class="exfield"><div style="min-width: 0"><div style="font-weight: 500">Normal layers</div><div class="sub" id="exfn"></div></div>
+        <div class="exctl"><button class="sb" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
+          <label><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><span>s</span></label>
+          <button class="sb" id="exnp" aria-label="0.1 s longer, normal layers">+</button></div></div>
+    </div>
+    <div class="cx exbtns"><button class="btn primary" id="exapply">Apply</button><button class="btn" id="exrevert">Revert to file</button></div>
+    <div class="cx tnote" id="exnote">0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
+    <div class="cx tnote" id="exwarn" style="color: var(--warn)" hidden></div>
+  </section>
+
+  <section class="card" id="rpcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure &amp; max wait before print per layer thickness · follows variable layer heights</div></div>
+      <span class="dlpill" id="rppill">OFF</span>
+      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
+    </div>
+    <div class="xmnow"><b id="rpnow">–</b><span class="sub" id="rpsub"></span></div>
+    <div class="exban" id="rpban" hidden></div>
+    <label class="hsw"><span>Use the selected profile <span class="sub" style="font-weight:400">· off = the times of the print file</span></span><input type="checkbox" id="rpsw" role="switch"></label>
+    <div class="rpbar">
+      <div style="flex: 1; min-width: 160px"><label class="label" for="rpsel">Profile</label><select id="rpsel" class="dfield"></select></div>
+      <button class="btn" id="rpnew">New</button><button class="btn danger" id="rpdel">Delete</button>
+    </div>
+    <label class="label" for="rpname" style="display: block; margin-top: 10px">Resin name</label>
+    <input id="rpname" class="dfield" maxlength="32" autocomplete="off" spellcheck="false" placeholder="e.g. Siraya Tech Fast Grey">
+    <table class="rptab" id="rptab"></table>
+    <div class="fbtns" style="justify-content: space-between; flex-wrap: wrap"><button class="btn" id="rpadd">+ Add thickness</button><span class="sub" id="rpchk" role="status"></span></div>
+    <div class="exban" id="rpmiss" hidden></div>
+    <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
+    <div class="fbtns" style="justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+      <button class="btn" id="rpcancel">Revert</button><button class="btn primary" id="rpsave">Save profile</button>
+    </div>
+  </section>
+
+  <section class="card" id="mxcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Multi Exposure</div><div class="status" id="mxstate">Off</div><div class="sub">Own UV time per screen quadrant · normal layers · until the job ends</div></div>
+      <span class="hbtns"><button class="qbtn" data-q="mxcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="mxclose" aria-label="Close Multi Exposure">×</button></span>
+    </div>
+    <div class="mxban warn" id="mxexcl" hidden>Manual Exposure is on. Switch it off first: both change the layer exposure time.</div>
+    <div class="mxban" id="mxnow" hidden></div>
+    <label class="cxhide hsw" style="margin-top: 12px"><span>Use the quadrant times below <span class="sub" style="font-weight: 400">· normal layers, until the job ends</span></span><input type="checkbox" id="mxsw" role="switch"></label>
+    <div class="msrow" id="mxfromrow" style="margin-top: 12px" hidden>
+      <div style="min-width: 0"><label for="mxfrom" style="font-weight: 500">Start at layer</label><div class="sub">Earlier layers keep the time of the file · 1 = from the first normal layer</div></div>
+      <div class="step"><button class="sb" id="mxfromm" aria-label="Lower start layer">−</button><span class="sv g"><input id="mxfrom" type="number" min="1" max="99999" step="1" inputmode="numeric"></span><button class="sb" id="mxfromp" aria-label="Higher start layer">+</button></div>
+    </div>
+    <div class="label" style="margin-top: 14px">Exposure time per quadrant (s) <span class="sub" style="font-weight: 400">· Parts order as seen on the Slicer</span></div>
+    <div class="qmap" id="qmap"></div>
+    <div class="qaxis"><span>◀ printer right</span><span>rear ▲ · front ▼ (like the build plate in the slicer)</span><span>printer left ▶</span></div>
+    <button class="cxbar" type="button" id="mxmorebar" aria-expanded="true" aria-controls="mxmore"><span>Stages and last layers</span><i>▴</i></button>
+    <div id="mxmore">
+    <div class="label" style="margin-top: 16px">Per layer: stages</div>
+    <table class="stg" id="mxstg" aria-label="Stages of one layer"></table>
+    <div class="label" style="margin-top: 16px">Last layers: UV-on time seen by each quadrant (s)</div>
+    <table class="stg" id="mxlast" aria-label="Measured times of the last layers"></table>
+    </div>
+    <div class="tnote qnote" hidden>The quadrants are numbered as the screen image reaches the display board and drawn like the build plate in your slicer (rear row on top, left and right swapped against the view from the front of the printer): 1 front right, 2 front left, 3 rear right, 4 rear left (measured in a dry run). Place the bodies in your slicer at those positions.</div>
+    <div class="tnote qnote" hidden>Normal layers from the start layer on get the four times; bottom and transition layers, and normal layers before the start layer, keep the time of the file. Equal times share a stage; a quadrant with nothing on a layer is skipped. Between two stages the UV is off for about 0.6 s while the screen image is swapped (no dose). The bodies of a test must lie completely inside their quadrant: the split is at the screen centre. Stop or pause of the print switches everything back to the file's time. Needs the AA firmware build.</div>
+  </section>
+
+  <section class="card" id="fxcard" hidden>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Flex Plate</div><div class="status" id="fxstate">Off</div><div class="sub">Plate thickness compensation · +3.0 mm</div></div>
+      <span class="dlpill" id="fxpill2">–</span>
+      <button class="x" id="fxclose" aria-label="Close Flex Plate">×</button>
+    </div>
+    <label class="cxhide hsw" style="margin-top: 8px"><span>Flex Plate thickness compensation <span class="sub" style="font-weight: 400">· +3.0 mm</span></span><input type="checkbox" id="fxsw" role="switch"></label>
+    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
+    <div class="cx tnote" id="fxinfo">OFF writes the factory Z values (standard plate). ON writes the factory values plus 3.0 mm (flex plate). The column “Printer now” is what the printer holds at the moment. Only Z positions and the resin volume compensation differ; no speed does.</div>
+    <div class="cx fxwarn" id="fxcustom" hidden>The values of this printer match neither set. Write: <button class="btn" id="fxoff" style="margin-left: 8px">Factory values</button> <button class="btn" id="fxon" style="margin-left: 4px">Flex plate values (+3.0 mm)</button></div>
+    <div class="tnote" id="fxbusy" hidden role="status" style="color: var(--warn)">Locked: a print job is running, or the printer is still in the print state after a stop (for example after a foreign matter error). Close the message on the printer's screen, or wait until the job has ended; then the switch works again.</div>
+    <div class="cx fxwarn" id="fxaxis" hidden></div>
+    <table class="cx fxt" id="fxtab" aria-label="Parameters changed by the switch"></table>
+    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Why the compensation goes up:</b> it is the amount subtracted from the printer's resin volume estimate (143 × 244 mm × the plate position at the resin surface). With the flex plate the plate reaches the surface 3.0 mm higher in the printer's numbers, so the estimate is 104.7 ml too high; subtracting 104.7 ml more takes it back to the right value.</div>
+    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the strain-gauge thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
+    <div class="cx tnote">The factory values come from the default table of the printer software. It has no value for the two resin lines (I4 X / Y): the printer's 8 / 32 are taken as factory.</div>
+    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Why “Printer now” shows another Z-axis zero position:</b> after every auto-leveling the printer replaces the Z zero position (I0 A0 Y) with the floor contact it has just measured, so the value in “Printer now” is usually not the 0.0 / 3.0 mm of the table (for example 5.85 mm after a leveling with the flex plate). This is normal. The dashboard does not use the Z zero to decide between OFF, ON and CUSTOM: only the other values of the table decide. Switching Flex Plate on or off writes the table value again, until the next leveling.</div>
+  </section>
+
+  <section class="card" id="heatcard" hidden>
+    <div class="cal-head">
+      <div>
+        <div class="label" id="hlabel">Resin heating</div>
+        <div class="status" id="hstate">–</div>
+        <div class="phase" id="hsub"></div>
+      </div>
+      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+    </div>
+    <div class="prog hbar honly"><div id="hbar"></div></div>
+    <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
+
+    <label class="hsw honly"><span>Pre-heat</span><input type="checkbox" id="hpre" role="switch"></label>
+    <div class="cxa hrow honly">
+      <div class="hbox">
+        <label class="label" for="htpre">Pre-heat temperature</label>
+        <div class="step">
+          <button class="sb" data-t="htpre" data-d="-1" aria-label="Lower pre-heat temperature">−</button>
+          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <button class="sb" data-t="htpre" data-d="1" aria-label="Raise pre-heat temperature">+</button>
+        </div>
+      </div>
+      <div class="hbox"><span class="label">Presets</span>
+        <div class="presets" data-t="htpre"><button>25</button><button>30</button></div></div>
+    </div>
+    <div class="cxa hwarn honly" id="hwarn" hidden role="note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>
+      <span>With a pre-heat temperature above 30 °C, also use the Resin Mixing function: otherwise the resin is not stirred and the VAT can get very hot.</span>
+    </div>
+
+    <div id="mixbox" hidden class="cxa">
+      <div class="hrow">
+        <div class="hbox">
+          <label class="label" for="hmin">Resin mixing</label>
+          <div class="step">
+            <button class="sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
+            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10">min</span>
+            <button class="sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
+          </div>
+        </div>
+        <div class="hbox"><button class="btn" id="mixgo">Start mixing</button></div>
+      </div>
+      <div class="wnote">
+        <span class="sub" id="mixz"></span>
+        <span class="qnote" hidden>The build plate moves between Z low and Z high (Z low + 30 mm) for the set time, so the resin is stirred. Stop, or switching pre-heat off, halts the plate at once; when the time is over, or after a stop, the plate rises to Z = 50 mm. The foreign matter guard acts on the way down. Only with the printer idle, Z homed, the guard armed (about a minute after the boot) and the tank in place.</span>
+        <span id="hzmsg" class="sub"></span>
+      </div>
+    </div>
+
+    <label class="hsw honly"><span>Heating during print</span><input type="checkbox" id="hhp" role="switch"></label>
+    <button class="cxbar honly" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
+    <div class="cxb hrow honly">
+      <div class="hbox">
+        <label class="label" for="htprint">Print temperature</label>
+        <div class="step">
+          <button class="sb" data-t="htprint" data-d="-1" aria-label="Lower print temperature">−</button>
+          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <button class="sb" data-t="htprint" data-d="1" aria-label="Raise print temperature">+</button>
+        </div>
+      </div>
+      <div class="hbox"><span class="label">Presets</span>
+        <div class="presets" data-t="htprint"><button>25</button><button>30</button><button>35</button><button>40</button></div></div>
+    </div>
+
+    <label class="cxb hsw honly"><span>Wait &amp; heat <span class="sub" style="font-weight:400">· heat the vat during the wait after retract</span></span><input type="checkbox" id="hwait" role="switch"></label>
+    <div class="cxb wbox honly" id="hwbox" hidden>
+      <div class="wrow"><span><span class="wtag h">HEAT IN WAIT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
+      <div class="wrow"><span id="hwcount"></span></div>
+    </div>
+    <div class="cxb wnote honly">
+      <span id="hwneed" class="warm" hidden></span>
+      <span class="qnote" hidden>With the dynamic wait: heats from the start of the wait while the last wait was <b>3 s or longer</b>; when the resin has settled the heater goes off and the exposure starts <b>1 s later</b>. Below 3 s: printer default (heats only while the vat tilts).</span>
+      <span class="qnote" hidden>With the slicer wait (dynamic wait off, or bottom layers without it): heats while the wait is longer than 3 s, until <b>1.2 s</b> before it ends. The heater and the UV are never on together. Uses the print temperature and limits above.</span>
+    </div>
+    <div class="cxf hfoot honly">
+      <span class="sub">The print starts when the vat reaches the target temperature · settings saved on the printer</span>
+      <button class="btn primary" id="heatapply">Apply</button>
+    </div>
+  </section>
+
+  <section class="card" id="fancard" hidden>
+    <div class="cal-head">
+      <div>
+        <div class="label">Cooling Fan</div>
+        <div class="status" id="fanstate">Off</div>
+        <div class="phase" id="fansub">Stock 100% fan control</div>
+      </div>
+      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
+    </div>
+    <div class="tnote qnote" hidden>Manual PWM speed for the cooling fan (OFF by default). When enabled, the fan runs at the selected speed (20–100%) using 25 kHz ultrasonic PWM while printing, and stops when idle. Turning manual mode off immediately restores the original stock fan mode.</div>
+    <label class="hsw"><span>Manual fan speed</span><input type="checkbox" id="fanen" role="switch"></label>
+    <div class="hrow">
+      <div class="hbox" style="flex: 1">
+        <label class="label" for="fanspeed">Speed (20–100%)</label>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1; accent-color: var(--accent)">
+          <div class="step"><span class="sv"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60">%</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="fbtns" style="justify-content: flex-end; margin-top: 8px">
+      <button class="btn primary" id="fansave">Apply</button>
+    </div>
+    <div class="sub" id="fanres" style="margin-top: 4px"></div>
+    <div id="fantestrow" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line)">
+      <div class="label" style="margin-bottom: 6px">Idle test (25 kHz, 10 s auto-stop)</div>
+      <div class="fbtns" style="flex-wrap: wrap">
+        <button class="btn" data-fantest="40">40%</button>
+        <button class="btn" data-fantest="50">50%</button>
+        <button class="btn" data-fantest="65">65%</button>
+        <button class="btn" data-fantest="80">80%</button>
+        <button class="btn" data-fantest="100">100%</button>
+        <button class="btn" data-fantest="0">Stop</button>
+      </div>
+      <div class="sub" id="fantestmsg" style="margin-top: 4px"></div>
+    </div>
+  </section>
+

@@ -1,0 +1,362 @@
+/* Dashboard hosted on the printer itself (step 8.6). Served by the app's own web server
+ * (port 3030, read only), like everything it reads:
+ *   - status / job / temperatures + file commands: the SDCP V3 websocket ws://<host>:3030/websocket
+ *   - files: the server's directory index of /media/mmcblk0p3 (local) and /media/sd* (USB),
+ *     thumbnails /media/mmcblk0p1/file_info/<stem>_<ext>.bmp, upload POST /uploadFile/upload
+ *   - live force: /tmp/sgweb/live.json, written every 0.5 s by libsgtap (zero reference,
+ *     k, auto-tare and job phase included), job logs in /media/mmcblk0p2/sglog/
+ *   - vat heating state + temperature: live.json "heat" (sgheat.c), null if not available
+ *   - dynamic wait after retract + Wait & heat: live.json "wait" (sgwait.c), null if not available
+ *   - tilt profile + two-stage fix: live.json "tilt" (sgtilt.c); CPU/RAM/storage: "sys" (sgsys.c)
+ * Writes (tare, auto-tare, calibration k, heating, dynamic wait) go to sgwebd.tcl on port 8080. */
+if (location.port !== "3030") location.replace(`http://${location.hostname}:3030/customer/mod/www/index.html`);
+const $ = id => document.getElementById(id);
+const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); return /^\d*(?:\.\d+)?$/.test(t) && t !== "" && t !== "." ? Number(t) : NaN; };
+const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
+// ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
+const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
+             seq: 0, fetching: false, img: null, w: 320, h: 180};
+function lpDrawCanvas(cv, drawBorder) {
+  if (!LPV.img) return;
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const iw = LPV.w, ih = LPV.h;
+  const off = document.createElement("canvas"); off.width = iw; off.height = ih;
+  const octx = off.getContext("2d"), id = octx.createImageData(iw, ih), d = id.data, s = LPV.img;
+  for (let i = 0, j = 0; i < s.length; i++, j += 4) {
+    const v = s[i];
+    if (v) { d[j] = Math.min(255, v + 8); d[j + 1] = Math.min(255, v + 14); d[j + 2] = 255; d[j + 3] = 255; }
+    else { d[j] = d[j + 1] = d[j + 2] = 0; d[j + 3] = 255; }
+  }
+  octx.putImageData(id, 0, 0);
+  const sc = Math.min(W / iw, H / ih), dw = Math.round(iw * sc), dh = Math.round(ih * sc);
+  const ox = Math.floor((W - dw) / 2), oy = Math.floor((H - dh) / 2);
+  ctx.drawImage(off, ox, oy, dw, dh);
+  ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
+  for (let i = 1; i < 8; i++) { const x = ox + dw * i / 8; ctx.beginPath(); ctx.moveTo(x, oy); ctx.lineTo(x, oy + dh); ctx.stroke(); }
+  for (let i = 1; i < 4; i++) { const y = oy + dh * i / 4; ctx.beginPath(); ctx.moveTo(ox, y); ctx.lineTo(ox + dw, y); ctx.stroke(); }
+  if (drawBorder) { ctx.strokeStyle = "rgba(121,216,83,0.3)"; ctx.strokeRect(ox + 0.5, oy + 0.5, dw - 1, dh - 1); }
+}
+async function lpFetch(seq) {
+  if (LPV.fetching) return;
+  LPV.fetching = true;
+  try {
+    const r = await fetch(`${LAYER_PGM}?s=${seq}`, {cache: "no-store"});
+    if (!r.ok) return;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    let p = 0, tok = [];
+    while (p < buf.length && tok.length < 4) {
+      while (p < buf.length && (buf[p] <= 32 || buf[p] === 35)) {
+        if (buf[p] === 35) while (p < buf.length && buf[p] !== 10) p++;
+        else p++;
+      }
+      let q = p; while (q < buf.length && buf[q] > 32) q++;
+      if (q > p) tok.push(new TextDecoder().decode(buf.subarray(p, q)));
+      p = q;
+    }
+    if (p < buf.length && buf[p] <= 32) p++;
+    const w = +tok[1], h = +tok[2];
+    if (tok[0] === "P5" && w > 0 && h > 0 && p + w * h <= buf.length) {
+      LPV.w = w; LPV.h = h; LPV.img = buf.subarray(p, p + w * h); LPV.seq = seq;
+      lpDrawCanvas($("jlayer"), true);
+      if ($("lpmodal").open) lpDrawCanvas($("lpzoom"), false);
+    }
+  } catch (e) {} finally { LPV.fetching = false; }
+}
+function lpRender() {
+  const active = curStatus() === 1 || !!(L && L.job && L.job.active);
+  const li = L && L.limg && L.limg.seq > 0 ? L.limg : null;
+  const has3d = !!$("jthumb").dataset.src && $("jthumb").dataset.err !== "1";
+  const canLayer = active && !!li;
+  if (canLayer && li.seq !== LPV.seq) lpFetch(li.seq);
+  const showLayer = canLayer && (LPV.mode !== "3d" || !has3d);
+  $("jlayer").hidden = !showLayer;
+  $("jlbar").hidden = !showLayer;
+  $("jthumb").hidden = showLayer || !has3d;
+  $("jltog").hidden = !(canLayer && has3d);
+  $("jltog").textContent = showLayer ? "3D" : "LAYER";
+  $("jthumbwrap").hidden = $("jthumb").hidden && $("jlayer").hidden;
+  if (li) {
+    const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
+    $("jlarea").textContent = areaStr;
+    if ($("lpmodal").open) {
+      const pi = status && status.PrintInfo, ln = pi && pi.TotalLayer ? `${pi.CurrentLayer} / ${pi.TotalLayer}` : (L && L.job && L.job.layer >= 0 ? String(L.job.layer + 1) : "–");
+      $("lpmtitle").textContent = `Current layer ${ln}`;
+      $("lpmarea").textContent = `Lit area: ${areaStr}`;
+      $("lpmplate").textContent = `${li.mmw.toFixed(1)} × ${li.mmh.toFixed(1)} mm`;
+    }
+  }
+}
+$("jltog").addEventListener("click", e => {
+  e.stopPropagation();
+  LPV.mode = LPV.mode === "3d" ? "layer" : "3d";
+  try { localStorage.setItem("sglpmode", LPV.mode); } catch (e) {}
+  lpRender();
+});
+function lpOpenZoom() {
+  if (!LPV.img) return;
+  const dlg = $("lpmodal");
+  if (!dlg.open) dlg.showModal();
+  lpRender();
+  lpDrawCanvas($("lpzoom"), false);
+}
+$("jlayer").addEventListener("click", lpOpenZoom);
+$("jlbar").addEventListener("click", lpOpenZoom);
+$("lpmodal").addEventListener("click", e => { if (e.target === $("lpmodal")) $("lpmodal").close(); });
+const THUMBS = "/media/mmcblk0p1/file_info/";
+const CUR = {0: "Idle", 1: "Printing", 2: "File transfer", 3: "Exposure test", 4: "Device test"};
+const PRINT = {0: "", 1: "Homing", 2: "Dropping", 3: "Exposing", 4: "Lifting", 5: "Pausing",
+               6: "Paused", 7: "Stopping", 8: "Stopped", 9: "Complete", 10: "Checking file"};
+const PHASE = {start: "Start", calibrate: "Calibrate", probe: "Probe", level: "Level", layer: "Wait", wait: "Wait",
+               exposure: "Exposure", rest: "Rest", lift: "Lift", drop: "Retract", settle: "Settle"};
+// readings: [seq, t, raw, phase, layer, job csv]; L = last live.json
+// highest / lowest reading of each layer (of the readings kept, ~15 min): Map "csv|layer" -> {mx: reading, mn: reading}
+function layerExt() {
+  const m = new Map();
+  for (const r of readings) {
+    if (!r[5] || r[4] === "") continue;
+    const k = r[5] + "|" + r[4]; let e = m.get(k);
+    if (!e) { e = {layer: r[4], mx: r, mn: r}; m.set(k, e); }
+    else { if (r[2] > e.mx[2]) e.mx = r; if (r[2] < e.mn[2]) e.mn = r; }
+  }
+  return m;
+}
+let readings = [], lastSeq = 0, L = null, winS = 120, hover = null;
+let temps = [];                                    // [t, vat C] from live.json "heat" (sgheat.c)
+// the Force card history (readings + vat temperatures, last 15 min) survives a page reload: kept in localStorage of this browser
+const FC_KEY = "sgfc:" + location.host;
+let fcSaved = 0;
+function fcRestore() {
+  try {
+    const d = JSON.parse(localStorage.getItem(FC_KEY) || "null");
+    if (!d || !Array.isArray(d.r) || !d.r.length || !Array.isArray(d.t)) return;
+    if (Date.now() / 1000 - d.at > 900) return;                    // saved over 15 min ago (browser clock): nothing worth showing
+    readings = d.r; temps = d.t; lastSeq = readings[readings.length - 1][0];
+  } catch (e) {}
+}
+function fcSave(force) {
+  const n = Date.now();
+  if (!force && n - fcSaved < 5000) return;
+  fcSaved = n;
+  try { localStorage.setItem(FC_KEY, JSON.stringify({at: n / 1000, r: readings, t: temps})); } catch (e) {}   // a full / blocked storage just means no memory
+}
+fcRestore();
+window.addEventListener("pagehide", () => fcSave(true));
+const TMAX = 50;
+let status = null, attrs = null;
+const ST = {sdcp: {ok: false, err: "connecting"}, sensor: {ok: false, err: "connecting"}, helper: {ok: false, err: "connecting"}};
+
+const fmtT = ms => { if (ms == null || ms < 0) return "–"; const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(x).padStart(2, "0")}s`; };
+const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? Math.round(g).toLocaleString("en-US") : g.toFixed(Math.abs(g) < 10 ? 1 : 0));
+const grams = raw => L && L.ref ? (raw - L.ref.raw) / L.k : null;
+// printer timestamps are the printer's wall clock (= the router's time, 8.23): print them as they are, no browser zone
+const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false, timeZone: "UTC"});
+const curStatus = () => status ? (status.CurrentStatus || [0])[0] : null;
+const heat = () => L && L.heat ? L.heat : null;
+const hasHeater = H => !!(H && H.has_heater !== 0);
+const wait = () => L && L.wait ? L.wait : null;
+// the target the heater works to now: printing -> print target (if heating during print is on),
+// idle -> pre-heat target (if pre-heating); without sgheat: what the printer reports
+function heatTarget() {
+  const H = heat();
+  if (H && !hasHeater(H)) return null;
+  if (!H) return status && status.TempTargetTank ? status.TempTargetTank : null;
+  return H.printing ? (H.hp ? H.tprint : null) : (H.pre ? H.tpre : null);
+}
+// firmware build next to the printer's name: /customer/mod/BUILD (written by tools/build_mod.sh,
+// "<n>_<name>" + build date) and the mod version from /customer/mod/VERSION
+(async () => {
+  const get = async u => { try { const r = await fetch(u, {cache: "no-store"}); return r.ok ? await r.text() : ""; } catch (e) { return ""; } };
+  const [b, v] = await Promise.all([get("/customer/mod/BUILD"), get("/customer/mod/VERSION")]);
+  const n = (b.match(/^(\d+)_/) || [])[1], ver = (v.match(/mod ([0-9][0-9a-z.]*)/) || [])[1];
+  const rel = (v.match(/RELEASE (V[0-9][0-9.]*)/) || [])[1];            // a release mark in VERSION ("RELEASE V1.0") shows first
+  $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
+  $("build").title = b.trim().replace(/\n/, " · built ");
+})();
+const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toString(16)).join("");
+
+function dot(id, st) { $(id).className = "dot " + (st.ok ? "ok" : st.err === "connecting" ? "" : "bad"); }
+
+// Remaining time. The app's TotalTicks estimate keeps the slicer's waits and runs long when the dynamic wait
+// shortens them, so use the pace of the last layers instead. History entries = [layer, CurrentTicks when the
+// page first saw the layer, exact]; the layer the page meets first is not exact (it may have started earlier).
+const LP = {file: "", hist: []};
+try { const s = JSON.parse(localStorage.getItem("sgLayerPace") || "null");
+  if (s && typeof s.file === "string" && Array.isArray(s.hist)) { LP.file = s.file; LP.hist = s.hist; } } catch (e) {}
+function remainingMs(pi) {
+  const c = pi.CurrentLayer, tl = pi.TotalLayer, now = pi.CurrentTicks, file = pi.Filename || "";
+  if (!tl || !(c >= 1) || !(now >= 0)) return null;
+  let h = LP.hist, last = h[h.length - 1];
+  if (LP.file !== file || (last && (c < last[0] || now < last[1]))) { LP.file = file; h = LP.hist = []; last = null; }
+  if (!last || last[0] !== c) {
+    h.push([c, now, h.length ? 1 : 0]); if (h.length > 12) h.shift();
+    try { localStorage.setItem("sgLayerPace", JSON.stringify({file, hist: h})); } catch (e) {}
+    last = h[h.length - 1];
+  }
+  const ex = h.filter(x => x[2]).slice(-6), n = ex.length - 1;      // pace of the last 5 whole layers
+  let rate, est = false;
+  if (n >= 1) { rate = (ex[n][1] - ex[0][1]) / (ex[n][0] - ex[0][0]); est = n < 3; }
+  else if (c > 1) { rate = now / (c - 1); est = true; }
+  else return null;
+  const inLayer = last[2] ? now - last[1] : 0;
+  return {ms: Math.max(0, rate * (tl - c + 1) - inLayer), est};
+}
+
+// Printer clock next to the title. live.json "now" is the printer's wall clock (epoch s); it is shown as the
+// printer's own time (UTC fields: the printer's clock is the router's local time), counted every second in the
+// page and re-aligned at each live.json fetch. Before 2020 = the printer has no time yet.
+let clockOff = null;                                // printer epoch - browser epoch (s)
+const pad2 = n => String(n).padStart(2, "0");
+function tickClock() {
+  const el = $("pclock");
+  if (clockOff == null) { el.hidden = true; return; }
+  const t = Date.now() / 1000 + clockOff;
+  el.hidden = false;
+  if (t < 1577836800) {
+    el.textContent = "clock not set"; el.className = "pclock unset";
+    el.title = "The printer has no time yet. It takes it from the router, else from this browser."; return;
+  }
+  const d = new Date(t * 1000);
+  el.textContent = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} ` +
+    `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+  el.className = "pclock"; el.title = "Printer clock";
+}
+setInterval(tickClock, 1000);
+
+// Clock fallback: the printer takes its time from the router (hook.sh). If it still has none (before 2020), this page
+// gives it the browser's wall time (no time zone, same convention as the router time); sgwebd only accepts it while
+// the clock is unset, and a later router sync wins. Tried at most every 20 s.
+let clockSent = 0;
+async function clockFromBrowser() {
+  if (Date.now() - clockSent < 20000) return;
+  clockSent = Date.now();
+  const d = new Date();
+  try {
+    await helper("/api/clock", `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`);
+  } catch (e) {}
+}
+
+function render() {
+  dot("d-sdcp", ST.sdcp); dot("d-sensor", ST.sensor); dot("d-helper", ST.helper);
+  if (attrs && attrs.MachineName) $("name").textContent = attrs.MachineName;
+  $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
+  $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :
+    !ST.helper.ok && ST.helper.err !== "connecting" ? "Controls (port 8080): " + ST.helper.err : "";
+
+  // status + job (SDCP)
+  const st = status, pi = st && st.PrintInfo;
+  if (st) {
+    const cur = curStatus(), active = cur === 1;
+    $("status").textContent = CUR[cur] ?? `Status ${cur}`;
+    $("status").className = "status" + (active ? " printing" : "");
+    const ps = pi ? (PRINT[pi.Status] ?? `State ${pi.Status}`) : "";
+    $("phase").textContent = active ? ps : (pi && pi.Filename ? "Last job" + (ps ? " · " + ps : "") : "");
+    $("file").textContent = pi && pi.Filename ? pi.Filename : "No job";
+    const fname = pi && pi.Filename ? pi.Filename.split("/").pop() : "";
+    const jf = files.find(f => f.name === fname);
+    const turl = fname ? thumbUrl({name: fname, mtime: jf ? jf.mtime : ""}) : "";
+    if ($("jthumb").dataset.src !== turl) {
+      $("jthumb").dataset.src = turl;
+      $("jthumb").dataset.err = "";
+      if (turl) { $("jthumb").hidden = false; $("jthumb").src = turl; } else $("jthumb").hidden = true;
+    }
+    $("jthumb").classList.toggle("idle", !active);
+    lpRender();
+    $("file").style.color = active ? "var(--ink)" : "var(--muted)";
+    const tl = pi ? pi.TotalLayer : 0;
+    $("layer").textContent = tl ? `${pi.CurrentLayer} / ${tl}` : "–";
+    // same as the printer screen: current layer / total layers (the app's time estimate lags when the dynamic wait shortens the waits)
+    const p = tl ? Math.min(1, pi.CurrentLayer / tl) : 0;
+    $("pct").textContent = tl ? Math.min(100, Math.floor(100 * pi.CurrentLayer / tl)) + "%" : "–";
+    $("arc").setAttribute("stroke-dasharray", `${(p * 314.16).toFixed(1)} 400`);
+    $("arc").style.stroke = active ? "var(--gfill)" : "var(--swoff)";
+    $("elapsed").textContent = pi && pi.TotalTicks ? fmtT(pi.CurrentTicks) : "–";
+    const rm = active && pi ? remainingMs(pi) : null;
+    $("remain").textContent = rm ? (rm.est ? "~" : "") + fmtT(rm.ms) : "–";
+    $("remain").title = rm ? "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : "") : "";
+    $("tuv").textContent = st.TempOfUVLED != null ? st.TempOfUVLED.toFixed(1) + " °C" : "–";
+    const H = heat(), hasH = hasHeater(H), tgt = heatTarget();
+    const noVat = !!H && !hasH;
+    $("ttankbox").hidden = noVat;
+    $("tempsrow").classList.toggle("noheat", noVat);
+    const tv = hasH && H.t != null ? H.t.toFixed(1) : !noVat && st.TempOfTank != null ? st.TempOfTank : null;
+    const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
+    $("ttank").innerHTML = (tv != null ? `${tv} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
+      (hon ? '<i class="hdot" title="Heater on" aria-label="Heater on"></i>' : "");
+    const Wt = wait();
+    if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
+    else if (active && Wt && Wt.heating) { $("phase").textContent = `Heating in the wait · layer ${Wt.layer}`; $("phase").className = "phase warm"; }
+    else $("phase").className = "phase";
+    { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
+      const ok = Z && Z.now != null && Z.zero != null;
+      $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
+      $("zpos").title = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
+    $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
+      (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
+  }
+
+  // force (live.json)
+  const last = readings[readings.length - 1];
+  $("g").textContent = last ? fmtG(grams(last[2])) : "–";
+  $("raw").innerHTML = last ? `raw ${last[2].toLocaleString("en-US")}<br>${clock(last[1])}` : "";
+  const jobCsv = L && L.job.csv;
+  const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
+  if (L && L.ref && jobR.length) {
+    let mx = -Infinity, mn = Infinity;
+    for (const r of jobR) { const g = grams(r[2]); if (g > mx) mx = g; if (g < mn) mn = g; }
+    $("peak").textContent = fmtG(mx) + " g"; $("min").textContent = fmtG(mn) + " g";
+  } else { $("peak").textContent = "–"; $("min").textContent = "–"; }
+  { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs, else the last layer of the last job
+    let e = null;
+    if (jb && jb.active && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
+    if (!e && ext.size) e = [...ext.values()].pop();
+    const ok = e && L && L.ref;
+    $("lmx").textContent = ok ? fmtG(grams(e.mx[2])) + " g" : "–"; $("lmn").textContent = ok ? fmtG(grams(e.mn[2])) + " g" : "–";
+    $("lmxl").textContent = ok ? `Layer ${e.layer} max` : "Layer max"; $("lmnl").textContent = ok ? `Layer ${e.layer} min` : "Layer min"; }
+  { const lt = layerTimings(), lc = lt.last;
+    $("lcyc").textContent = lc ? lc.sec.toFixed(1) + " s" : "–";
+    $("lcycl").textContent = lc ? `Layer ${lc.layer} cycle` : "Layer cycle"; }
+  const job = L && L.job;
+  $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + job.layer : "") : "–";
+  const r = L && L.ref, k = L ? L.k : "";
+  $("ref").textContent = !L ? "" : !r ? "Zero: none yet (auto-tare after 10 s idle, or Tare)" :
+    r.src === "calibrate" ? `Zero: calibrate average of the last job · ${k} raw/g` :
+    r.src === "job start" ? `Zero: job start, until its calibrate phase is over · ${k} raw/g` :
+    r.src === "tare" ? `Zero: manual tare at ${clock(r.t)} · ${k} raw/g` :
+    r.src === "wait tare" ? `Zero: settled level of layer ${r.layer} (tare in the wait${L.wait ? `, < ${effGrad(L.wait, r.layer).toFixed(2)} g over ${effWin(L.wait, r.layer).toFixed(1)} s` : ""}) · ${k} raw/g` :
+    `Zero: auto-tare at ${clock(r.t)} · ${k} raw/g`;
+  const Wt = wait();
+  $("tare").disabled = !Wt;
+  $("tare").className = "btn" + (Wt && Wt.wt ? " primary" : "");
+  $("dwopen").classList.toggle("primary", !!(Wt && Wt.dw));               // Dynamic wait / Dynamic lift on = the button is green
+  $("dlopen").classList.toggle("primary", !!(L && L.dl && L.dl.on));
+  $("tare").setAttribute("aria-pressed", !!(Wt && Wt.wt));
+  if (L) {
+    if (document.activeElement !== $("auto") && !C.open) $("auto").checked = !!L.auto.on;
+    $("autonote").textContent = L.auto.on && L.auto.note ? "· " + L.auto.note : "";
+  }
+  featRender();
+  gsRender();
+  heatRender();
+  waitRender();
+  setRender();
+  sysRender();
+  tiltRender();
+  dlRender();
+  xmRender();
+  zmRender();
+  wtRender();
+  exRender(); rpRender();
+  mxRender();
+  fxRender();
+  fanRender();
+  spRender();
+  tiltTabsSync();
+  lpRender();
+  alertsCheck();
+  drawChart();
+}
+

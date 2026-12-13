@@ -273,6 +273,42 @@ static void test_calibrated_plate_weight_peakmin(void)
     printf("PASS test_calibrated_plate_weight_peakmin: m5u=%.1fg 12k=%.1fg\n", pm_m5u, pm_12k);
 }
 
+static void test_buoyancy_drain_release(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 0.25, 0.50, 0.62, 1};
+    struct sp_det d;
+    int trig = 0;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 0;
+    cfg.base_layers = 15;
+    sp_cfg_clamp(&cfg);
+    sp_det_start(&d, &cfg, &gm, 94, 0.0, 1.0);
+    d.peak_min = 321.3;
+
+    /* Submerged build plate: -470 g at 12 deg (above peak_min 321.3 g), then slow drain
+     * recovering ~20% (not 35%) over 15..50 deg -> should confirm peak_sep around 32 deg & stop at ~45 deg */
+    for (int deg = 2; deg <= 140; deg += 2) {
+        double g = (deg <= 12) ? -470.0 * (deg / 12.0)
+                               : -470.0 + 95.0 * ((deg - 12.0) / 20.0);
+        if (g > -360.0) g = -360.0; /* stays below 35% rebound (-305 g) */
+        if (sp_det_feed(&d, &cfg, g, (double)deg) & 1) {
+            trig = 1;
+            break;
+        }
+    }
+    assert(trig == 1 && d.peak_sep && !d.nopeel);
+    assert(d.vfast_deg >= 32.0 && d.vfast_deg <= 42.0);
+    assert(d.trig_deg >= 45.0 && d.trig_deg <= 55.0);
+    assert(sp_peakmin_with_buoy(321.3, 0.0) == 321.3);
+    assert(sp_peakmin_with_buoy(321.3, -50.0) == 321.3);
+    assert(sp_peakmin_with_buoy(321.3, 195.0) > 516.0 && sp_peakmin_with_buoy(321.3, 195.0) < 516.5);
+    assert(sp_peakmin_with_buoy(321.3, 500.0) < 562.5);
+    printf("PASS test_buoyancy_drain_release: vfast_deg=%.1f trig_deg=%.1f\n", d.vfast_deg, d.trig_deg);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -283,6 +319,7 @@ int main(void)
     test_16k_5hz_sparse_samples();
     test_large_flat_rebound_guard();
     test_calibrated_plate_weight_peakmin();
+    test_buoyancy_drain_release();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

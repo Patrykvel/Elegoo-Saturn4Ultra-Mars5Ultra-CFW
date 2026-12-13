@@ -68,6 +68,12 @@ function renderClosedLoopPills() {
   if (L && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
   }
+  if (L && L.wait && Array.isArray(L.wait.last) && L.wait.last.length) {
+    const lw = L.wait.last[L.wait.last.length - 1];
+    if (lw && typeof lw[1] === "number") {
+      pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
+    }
+  }
   if (L && L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
@@ -106,14 +112,25 @@ function drawChart() {
   const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
 
   const L_ = 48, R = showTempAxis ? 34 : 12, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
-  let lo = 0, hi = 10, step, showDlLine = false;
+  let lo = 0, hi = 10, step, showDlLine = false, waitCenter = 0;
   if (waitZoom) {
-    lo = -150; hi = 150; step = 50;
+    // Auto-center Wait Zoom on the actual settled baseline (median of exposure samples, fallback wait/last)
+    let wv = pts.filter(p => p[2][3] === "exposure").map(p => p[1]);
+    if (!wv.length) wv = pts.filter(p => p[2][3] === "wait" || p[2][3] === "layer").map(p => p[1]);
+    if (wv.length) {
+      wv.sort((a, b) => a - b);
+      waitCenter = wv[wv.length >> 1];
+    } else if (pts.length) {
+      waitCenter = pts[pts.length - 1][1];
+    }
+    step = 50;
+    const mid = Math.round(waitCenter / step) * step;
+    lo = mid - 150; hi = mid + 150;
   } else {
     for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-    // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
-    showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
-    if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
+    // Include Dynamic Lift limit (-dlLim, peel is negative) in Y scale only during active printing forces so idle noise stays readable
+    showDlLine = dlLim > 0 && (-lo >= dlLim * 0.25 || hi >= dlLim * 0.4);
+    if (showDlLine && lo > -dlLim * 1.08) lo = -dlLim * 1.08;
     step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   }
   const X = t => L_ + (t - t0) / winS * pw, Y = g => T + (hi - g) / (hi - lo) * ph;
@@ -160,17 +177,22 @@ function drawChart() {
     c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
   }
 
-  // Dynamic Lift limit + 75-100% steady deadband
+  // Dynamic Lift limit + 75-100% steady deadband (peel force is negative on the live chart)
   $("lg-lim").hidden = !showDlLine;
   if (showDlLine) {
-    const yLim = Y(dlLim), yBand = Y(dlLim * 0.75);
-    c.fillStyle = (TH.warn || "#f59e0b") + "18";
-    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
-    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
-    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
-    c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
-    c.fillText(`DL max ${dlLim} g`, W - R - 4, yLim - 2);
-    c.textBaseline = "middle";
+    const yLim = Y(-dlLim), yBand = Y(-dlLim * 0.75);
+    const yTop = Math.max(T, yBand), yBot = Math.min(T + ph, yLim);
+    if (yBot > yTop) {
+      c.fillStyle = (TH.warn || "#f59e0b") + "18";
+      c.fillRect(L_, yTop, pw, yBot - yTop);
+    }
+    if (yLim >= T && yLim <= T + ph) {
+      c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+      c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+      c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
+      c.fillText(`DL max -${dlLim} g`, W - R - 4, yLim - 2);
+      c.textBaseline = "middle";
+    }
   }
 
   // vat temperature: target dashed, measured line in yellow (drawn under the force line)
@@ -191,9 +213,9 @@ function drawChart() {
     return;
   }
 
-  // In Wait Zoom mode, draw the Dynamic Wait target band (±grad) around 0 g
+  // In Wait Zoom mode, draw the Dynamic Wait target band (±grad) centered on the actual settled baseline
   if (waitZoom && L && L.wait && L.wait.dw && L.wait.grad > 0) {
-    const gr = L.wait.grad, yTop = Y(gr), yBot = Y(-gr);
+    const gr = L.wait.grad, yTop = Y(waitCenter + gr), yBot = Y(waitCenter - gr);
     c.fillStyle = (TH.cgreen || "#4ade80") + "1a";
     c.fillRect(L_, yTop, pw, yBot - yTop);
     c.strokeStyle = (TH.cgreen || "#4ade80") + "88"; c.lineWidth = 1; c.setLineDash([4, 3]);
@@ -282,8 +304,8 @@ function drawChart() {
             const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
             const ws = wMap.get(ln);
             c.fillStyle = TH.cgreen; c.font = "600 10px Roboto, system-ui, sans-serif";
-            c.textAlign = "left"; c.textBaseline = "bottom";
-            c.fillText(ws != null ? `✓ ${ws.toFixed(1)}s` : "✓", xs_ + 5, ys_ - 3);
+            c.textAlign = "right"; c.textBaseline = "bottom";
+            c.fillText(ws != null ? `${ws.toFixed(1)}s` : "✓", xs_ - 6, ys_ - 3);
             c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
           }
         }
@@ -368,9 +390,11 @@ function drawLayerChart(c, W, H) {
   }
   const hasArea = slice.some(d => d.cm2 != null && d.cm2 > 0);
   const L_ = 48, R = hasArea ? 46 : 14, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
+  const peelOf = d => d.peel != null ? d.peel : Math.max(0, -(d.min || 0));
   let hiG = Math.max(200, dlLim ? dlLim * 1.1 : 0), hiA = 10;
   for (const d of slice) {
-    if (d.peak > hiG) hiG = d.peak;
+    const pv = peelOf(d);
+    if (pv > hiG) hiG = pv;
     if (d.cm2 != null && d.cm2 > hiA) hiA = d.cm2;
   }
   const stepG = niceStep(hiG, 4); hiG = Math.ceil(hiG / stepG) * stepG;
@@ -423,7 +447,7 @@ function drawLayerChart(c, W, H) {
   }
   // Peak Peel Force line
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-  slice.forEach((d, i) => { const x = X(d.layer), y = YG(d.peak); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  slice.forEach((d, i) => { const x = X(d.layer), y = YG(peelOf(d)); i ? c.lineTo(x, y) : c.moveTo(x, y); });
   c.stroke();
 
   // Hover crosshair + tooltip
@@ -431,7 +455,7 @@ function drawLayerChart(c, W, H) {
   if (hover != null && hover >= L_ && hover <= L_ + pw) {
     const tl = lMin + (hover - L_) / pw * lSpan;
     let best = slice[0]; for (const d of slice) if (Math.abs(d.layer - tl) < Math.abs(best.layer - tl)) best = d;
-    const x = X(best.layer), yG = YG(best.peak);
+    const x = X(best.layer), pv = peelOf(best), yG = YG(pv);
     c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
     if (best.cm2 != null) {
       c.fillStyle = TH.cblue; c.strokeStyle = TH.card; c.lineWidth = 2;
@@ -440,7 +464,7 @@ function drawLayerChart(c, W, H) {
     c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
     c.beginPath(); c.arc(x, yG, 4.5, 0, 7); c.fill(); c.stroke();
     tip.innerHTML = `<b>Layer ${best.layer}</b>` +
-      `<br>Peak: <b class="ok-txt">${Math.round(best.peak)} g</b> · Min: <b>${Math.round(best.min)} g</b>` +
+      `<br>Peel: <b class="ok-txt">${Math.round(pv)} g</b> · Squeeze: <b>${Math.round(best.peak || 0)} g</b>` +
       (best.cm2 != null ? `<br>Area: <b style="color:var(--cblue)">${best.cm2.toFixed(1)} cm²</b>` : "") +
       (best.wait != null ? `<br>Dynamic Wait: <b>${best.wait.toFixed(2)} s</b>` : "");
     tip.style.display = "block";

@@ -93,7 +93,7 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="hsw"><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
+    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <label class="cx hsw"><span>Also on bottom layers <span class="sub" style="font-weight:400" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
@@ -298,12 +298,12 @@
     </div>
 
     <div class="hbox" style="margin-bottom: 10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="min-width:0">
-          <label class="label" for="tN">Layer switch (N) · base / transition layers</label>
-          <div class="sub">Layers 1..N: slow speed dials &amp; full 140° stroke · After N: fast dials &amp; Dynamic Tilt</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div style="flex:1 1 0;min-width:0">
+          <label class="label" for="tN">Layer switch (N) · base / transition</label>
+          <div class="sub">1..N: slow dials &amp; 140° · &gt;N: fast dials &amp; Dynamic Tilt</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px">
           <div class="step">
             <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
             <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:54px"></span>
@@ -313,6 +313,11 @@
         </div>
       </div>
     </div>
+
+    <label class="hsw" id="xmqwrap" style="margin-bottom: 10px" hidden>
+      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop ~31 kHz (saved across reboots)</span></span>
+      <input type="checkbox" id="xmqsw" role="switch">
+    </label>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
@@ -328,7 +333,7 @@
           <div class="sub">Release and return, one or two stages</div>
         </div>
       </div>
-      <label class="hsw" style="margin-top: 4px"><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
+      <label class="hsw" style="margin-top: 4px" hidden><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
       <div class="cx slstrip" id="slstrip" hidden>
         <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
@@ -399,7 +404,7 @@
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <label class="hsw" style="margin-top: 6px"><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
+      <label class="hsw" style="margin-top: 6px" hidden><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>

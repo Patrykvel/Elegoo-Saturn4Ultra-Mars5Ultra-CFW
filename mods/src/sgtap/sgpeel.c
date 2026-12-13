@@ -88,6 +88,7 @@ struct sp_det {
     double prev_g;             /* previous sample (g) */
     int n;                     /* total samples fed */
     int reb_hold;              /* consecutive samples held above rebound_pct threshold */
+    int buoy_hold;             /* consecutive samples held on post-peak buoyancy drain (>=15% reb, >=20 deg past peak) */
     int peak_sep;              /* 1 = peak-recovery seen (-min >= peak_min + reb_hold >= NRISE) */
     int nopeel;                /* 1 = no-peel seen (deg >= nopeel_deg & -min < peak_min) */
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
@@ -205,6 +206,21 @@ static double sp_peakmin_from_plate(double plate_g)
     return pm;
 }
 
+/* Buoyancy-compensated peel floor (g): when the build plate is submerged in resin during
+ * exposure, base_raw sits above the air/idle zero reference by +buoy_g (e.g. +195 g at Z=3 mm).
+ * Losing that upward buoyancy as the vat tilts away drops the reading by -buoy_g before any
+ * real FEP suction occurs; adding clamp(buoy_g, 0, 0.75 * base_pmin) keeps nopeel accurate at
+ * low Z while returning to the exact base_pmin once the plate clears the resin surface. */
+static double sp_peakmin_with_buoy(double base_pmin, double buoy_g)
+{
+    double max_add = base_pmin * 0.75;
+    if (buoy_g <= 0.0)
+        return base_pmin;
+    if (buoy_g > max_add)
+        buoy_g = max_add;
+    return base_pmin + buoy_g;
+}
+
 static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                          const struct sp_geom *gm, int layer1,
                          double base_raw, double k)
@@ -306,6 +322,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
         d->layer_min_g = g;
         d->peak_deg = deg;
         d->reb_hold = 0;
+        d->buoy_hold = 0;
     }
     d->prev_g = g;
     d->last_g = g;
@@ -319,7 +336,16 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     else
         d->reb_hold = 0;
 
-    if (!d->peak_sep && -d->layer_min_g >= pmin && d->reb_hold >= SP_DL_NRISE) {
+    /* Buoyancy-floor drain release: near-threshold submerged-plate wave (pmin..2*pmin) that has
+     * stopped pulling deeper for >= 20 deg and already recovered >= 15% (draining, not stuck to FEP). */
+    if (-d->layer_min_g >= pmin && -d->layer_min_g <= pmin * 2.0 &&
+        deg - d->peak_deg >= 20.0 && (g - d->layer_min_g) >= 0.15 * (-d->layer_min_g))
+        d->buoy_hold++;
+    else
+        d->buoy_hold = 0;
+
+    if (!d->peak_sep && -d->layer_min_g >= pmin &&
+        (d->reb_hold >= SP_DL_NRISE || d->buoy_hold >= SP_DL_NRISE)) {
         d->peak_sep = 1;
         d->sep_min_g = d->layer_min_g;
     }

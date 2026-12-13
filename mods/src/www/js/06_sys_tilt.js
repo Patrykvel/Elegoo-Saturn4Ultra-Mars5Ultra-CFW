@@ -284,7 +284,7 @@ function dlRender(fix) {
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
     html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
-      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `no peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `no peel seen` : `separation not seen`) +
+      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
       (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
       (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
         (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
@@ -462,8 +462,10 @@ function xmTrack(pos) {
     `<text x="2" y="42" fill="var(--ink2)" font-size="11">0°</text><text x="259" y="42" fill="var(--ink2)" font-size="11" text-anchor="middle">70°</text><text x="518" y="42" fill="var(--ink2)" font-size="11" text-anchor="end">140°</text></svg>`;
 }
 function xmRender() {
-  if (!XM.open) return;
   const X = L && L.xm, ok = !!(X && X.idle) && !XM.busy && !(X && X.busy);
+  $("xmqwrap").hidden = !(X && X.qok);
+  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
+  if (!XM.open) return;
   $("xmnow").textContent = X ? X.pos.toFixed(1) + "°" : "–";
   const moving = !!(X && X.busy) || XM.busy;
   $("xmpill").textContent = !X ? "N/A" : moving ? "MOVING" : X.idle ? "IDLE" : "LOCKED";
@@ -474,8 +476,6 @@ function xmRender() {
   if (document.activeElement !== $("xmval") && XM.val !== null) $("xmval").value = +XM.val.toFixed(1);
   for (const b of $("xmseg").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.xm === XM.sel); b.disabled = !ok; }
   for (const id of ["xmminus", "xmplus", "xmgo", "xmval"]) $(id).disabled = !ok;
-  $("xmqwrap").hidden = !(X && X.qok);
-  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
 }
 async function xmGo(deg) {
   deg = Math.round(xmClamp(deg) * 10) / 10; XM.val = deg;

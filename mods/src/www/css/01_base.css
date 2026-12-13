@@ -48,10 +48,10 @@
   .cxg { cursor: pointer; }
   .cxhide { display: none !important; }
   /* the On / Off status line of a card is its switch (set up by script: data-tg) */
-  [data-tg] { display: flex; align-items: center; gap: 12px; cursor: pointer; width: fit-content; user-select: none; }
-  [data-tg]::after { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
+  [data-tg] { display: flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; user-select: none; }
+  [data-tg]::before { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
     background: radial-gradient(circle at 12px 50%, var(--knob) 9px, transparent 10px), var(--swoff); }
-  [data-tg][aria-checked="true"]::after { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
+  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
   [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
   [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
   /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */

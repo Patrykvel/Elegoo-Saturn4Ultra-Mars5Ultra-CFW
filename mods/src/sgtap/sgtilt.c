@@ -963,8 +963,18 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     span = (double)(target >= x0 ? target - x0 : x0 - target) * T_DEG;
     v = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
     sp.deadline_us = raw_us() + (uint64_t)((span / v * 1.5 + 2.0) * 1e6);
-    sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, s_active ? s_k : w_k);
-    sp.det.peak_min = sg_peel_peakmin();
+    {
+        double k_eff = s_active ? s_k : w_k;
+        double pmin = sg_peel_peakmin();
+        double ref_raw = 0.0;
+        const char *ref_src = NULL;
+        sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, k_eff);
+        if (k_eff != 0.0 && cur_ref(&ref_raw, &ref_src)) {
+            double buoy_g = (dl.base_raw - ref_raw) / k_eff;
+            pmin = sp_peakmin_with_buoy(pmin, buoy_g);
+        }
+        sp.det.peak_min = pmin;
+    }
 }
 
 static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop_deg)
@@ -1010,19 +1020,26 @@ static void sp_fill_dl(struct dl_fin *df)
 static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTEX held */
 {
     if ((ev & 2) && dl.armed && dl.gen == sp.gen) {
-        int skip_vfast = 0;
-        /* Avoid accelerating to vfast for ~80 ms right before Dynamic Tilt brakes to VMAX=0 */
+        uint32_t vf = dl.vfast;
+        /* Avoid jerking to high vfast (e.g. 144 deg/s) right before Dynamic Tilt brakes to VMAX=0,
+         * which creates a >150 g hydrodynamic drag spike that trips sec_pull and overshoots to ~90 deg.
+         * When <= 45 deg remain before stop_target: skip vfast if already >= 50 deg/s, else cap at 50 deg/s. */
         if (sp.active && !sp.det.full_stroke) {
             double stop_target = deg + sp.cfg.win_deg;
             if (sp.det.gate_deg > stop_target)
                 stop_target = sp.det.gate_deg;
-            if (stop_target < SP_MAX_DEG - 6.0 && stop_target - deg <= 22.0)
-                skip_vfast = 1;
+            if (stop_target < SP_MAX_DEG - 6.0 && stop_target - deg <= 45.0) {
+                uint32_t cap = (uint32_t)(50.0 / T_DEG + 0.5);
+                if (dl.start_ds >= 49.5 || stop_target - deg <= 12.0)
+                    vf = 0;
+                else if (vf > cap)
+                    vf = cap;
+            }
         }
-        if (!skip_vfast && !dl.switched && dl.vfast && !sp.braking && t_read(R_XTARGET) == dl.target) {
-            t_write(R_VMAX, (int32_t)dl.vfast);
+        if (vf && !dl.switched && !sp.braking && t_read(R_XTARGET) == dl.target) {
+            t_write(R_VMAX, (int32_t)vf);
             dl.switched = 1;
-            t_row("DLU", x, dl.target, (long)dl.vfast);
+            t_row("DLU", x, dl.target, (long)vf);
         }
     }
     if ((ev & 1) && sp.active && deg < SP_MAX_DEG - 6.0 && t_read(R_XTARGET) == sp.target) {

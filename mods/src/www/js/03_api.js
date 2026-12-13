@@ -102,7 +102,7 @@ async function pollLive() {
       if (jb.active && ly !== "" && refRaw != null) {
         const g = (x[2] - refRaw) / kVal;
         let e = layerTrend.get(+ly);
-        if (!e) { e = {layer: +ly, peak: g, min: g, cm2: null, wait: null}; layerTrend.set(+ly, e); }
+        if (!e) { e = {layer: +ly, peak: g, min: g, peel: null, cm2: null, wait: null}; layerTrend.set(+ly, e); }
         if (g > e.peak) e.peak = g;
         if (g < e.min) e.min = g;
         trendDirty = true;
@@ -119,8 +119,8 @@ async function pollLive() {
       for (const h of j.dl.h) {
         if (!h || h[0] < 0) continue;
         let e = layerTrend.get(h[0]);
-        if (!e) { e = {layer: h[0], peak: h[1], min: 0, cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
-        else if (h[1] > e.peak) { e.peak = h[1]; trendDirty = true; }
+        if (!e) { e = {layer: h[0], peak: 0, min: -h[1], peel: h[1], cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
+        else if (e.peel == null || h[1] > e.peel) { e.peel = h[1]; trendDirty = true; }
       }
     }
     if (j.wait && Array.isArray(j.wait.last)) {

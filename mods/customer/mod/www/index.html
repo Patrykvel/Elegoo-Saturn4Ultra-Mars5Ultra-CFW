@@ -60,10 +60,10 @@
   .cxg { cursor: pointer; }
   .cxhide { display: none !important; }
   /* the On / Off status line of a card is its switch (set up by script: data-tg) */
-  [data-tg] { display: flex; align-items: center; gap: 12px; cursor: pointer; width: fit-content; user-select: none; }
-  [data-tg]::after { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
+  [data-tg] { display: flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; user-select: none; }
+  [data-tg]::before { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
     background: radial-gradient(circle at 12px 50%, var(--knob) 9px, transparent 10px), var(--swoff); }
-  [data-tg][aria-checked="true"]::after { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
+  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
   [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
   [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
   /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */
@@ -226,11 +226,13 @@
   .legend i.lg-lim { border-top: 2px dashed var(--warn); }
   .legend i.lg-set { width: 8px; height: 8px; border-radius: 50%; border: 0; background: var(--gfill); }
   .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
-  .clpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .clpill { display: inline-flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--line);
-    border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
-  .clpill b { color: var(--ink); font-weight: 600; }
+  .clpills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; width: 100%; }
+  .clpill { flex: 1 1 160px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+    font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clpill b { color: var(--ink); font-weight: 600; font-size: 14px; }
   .clpill.area { border-color: #38bdf844; } .clpill.area b { color: var(--cblue); }
+  .clpill.wait { border-color: #f59e0b44; } .clpill.wait b { color: var(--warn); }
   .clpill.lift { border-color: #60a5fa44; } .clpill.lift b { color: var(--blue); }
   .clpill.tilt { border-color: #c084fc44; } .clpill.tilt b { color: var(--pu); }
   canvas { width: 100%; height: 100%; display: block; }
@@ -462,8 +464,8 @@
   .tn output { min-width: 48px; text-align: center; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; }
   @media (max-width: 600px) { .tgrid { grid-template-columns: minmax(0, 1fr); } }
-  .tm-panel { min-width: 0; border-radius: 8px; padding: 12px; background: var(--dlo); }
-  .tm-panel.hi { background: var(--dhi); }
+  .tm-panel { min-width: 0; border-radius: 10px; padding: 12px; background: var(--card2); border: 1px solid var(--line); border-top: 2px solid var(--blue); }
+  .tm-panel.hi { background: var(--card2); border-top-color: var(--warn); }
   .tm-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
   .tm-head b { font-size: 16px; font-weight: 600; }
   .tm-head .dtag { margin: 0; flex: none; }
@@ -1001,10 +1003,6 @@
       <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
       <button class="btn primary" id="xmgo">Move</button>
     </div>
-    <label class="hsw" id="xmqwrap" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line)" hidden>
-      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop Freq 0 (~31 kHz vs ~47 kHz stock; saved across reboots)</span></span>
-      <input type="checkbox" id="xmqsw" role="switch">
-    </label>
     <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
     <div class="tnote" style="color: var(--warn)">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
   </section>
@@ -1322,7 +1320,7 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="hsw"><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
+    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <label class="cx hsw"><span>Also on bottom layers <span class="sub" style="font-weight:400" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
@@ -1527,12 +1525,12 @@
     </div>
 
     <div class="hbox" style="margin-bottom: 10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="min-width:0">
-          <label class="label" for="tN">Layer switch (N) · base / transition layers</label>
-          <div class="sub">Layers 1..N: slow speed dials &amp; full 140° stroke · After N: fast dials &amp; Dynamic Tilt</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div style="flex:1 1 0;min-width:0">
+          <label class="label" for="tN">Layer switch (N) · base / transition</label>
+          <div class="sub">1..N: slow dials &amp; 140° · &gt;N: fast dials &amp; Dynamic Tilt</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px">
           <div class="step">
             <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
             <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:54px"></span>
@@ -1542,6 +1540,11 @@
         </div>
       </div>
     </div>
+
+    <label class="hsw" id="xmqwrap" style="margin-bottom: 10px" hidden>
+      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop ~31 kHz (saved across reboots)</span></span>
+      <input type="checkbox" id="xmqsw" role="switch">
+    </label>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
@@ -1557,7 +1560,7 @@
           <div class="sub">Release and return, one or two stages</div>
         </div>
       </div>
-      <label class="hsw" style="margin-top: 4px"><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
+      <label class="hsw" style="margin-top: 4px" hidden><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
       <div class="cx slstrip" id="slstrip" hidden>
         <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
@@ -1628,7 +1631,7 @@
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <label class="hsw" style="margin-top: 6px"><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
+      <label class="hsw" style="margin-top: 6px" hidden><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>
@@ -1770,6 +1773,7 @@
     <div class="fbtns bottom">
       <button class="btn primary" id="setsave">Save settings</button>
       <button class="btn" id="setrestore">Restore saved</button>
+      <button class="btn" id="setexport">Export config…</button>
       <button class="btn danger" id="setdef">Restore defaults</button>
     </div>
     <div class="msrow">
@@ -2345,6 +2349,12 @@ function renderClosedLoopPills() {
   if (L && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
   }
+  if (L && L.wait && Array.isArray(L.wait.last) && L.wait.last.length) {
+    const lw = L.wait.last[L.wait.last.length - 1];
+    if (lw && typeof lw[1] === "number") {
+      pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
+    }
+  }
   if (L && L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
@@ -2383,14 +2393,25 @@ function drawChart() {
   const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
 
   const L_ = 48, R = showTempAxis ? 34 : 12, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
-  let lo = 0, hi = 10, step, showDlLine = false;
+  let lo = 0, hi = 10, step, showDlLine = false, waitCenter = 0;
   if (waitZoom) {
-    lo = -150; hi = 150; step = 50;
+    // Auto-center Wait Zoom on the actual settled baseline (median of exposure samples, fallback wait/last)
+    let wv = pts.filter(p => p[2][3] === "exposure").map(p => p[1]);
+    if (!wv.length) wv = pts.filter(p => p[2][3] === "wait" || p[2][3] === "layer").map(p => p[1]);
+    if (wv.length) {
+      wv.sort((a, b) => a - b);
+      waitCenter = wv[wv.length >> 1];
+    } else if (pts.length) {
+      waitCenter = pts[pts.length - 1][1];
+    }
+    step = 50;
+    const mid = Math.round(waitCenter / step) * step;
+    lo = mid - 150; hi = mid + 150;
   } else {
     for (const p of pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-    // Include Dynamic Lift limit in Y scale only when already near active printing forces (>40% of limit) so idle noise stays readable
-    showDlLine = dlLim > 0 && hi >= dlLim * 0.4;
-    if (showDlLine && hi < dlLim * 1.08) hi = dlLim * 1.08;
+    // Include Dynamic Lift limit (-dlLim, peel is negative) in Y scale only during active printing forces so idle noise stays readable
+    showDlLine = dlLim > 0 && (-lo >= dlLim * 0.25 || hi >= dlLim * 0.4);
+    if (showDlLine && lo > -dlLim * 1.08) lo = -dlLim * 1.08;
     step = niceStep(hi - lo || 1, 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   }
   const X = t => L_ + (t - t0) / winS * pw, Y = g => T + (hi - g) / (hi - lo) * ph;
@@ -2437,17 +2458,22 @@ function drawChart() {
     c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
   }
 
-  // Dynamic Lift limit + 75-100% steady deadband
+  // Dynamic Lift limit + 75-100% steady deadband (peel force is negative on the live chart)
   $("lg-lim").hidden = !showDlLine;
   if (showDlLine) {
-    const yLim = Y(dlLim), yBand = Y(dlLim * 0.75);
-    c.fillStyle = (TH.warn || "#f59e0b") + "18";
-    c.fillRect(L_, Math.max(T, yLim), pw, Math.min(T + ph, yBand) - Math.max(T, yLim));
-    c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
-    c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
-    c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
-    c.fillText(`DL max ${dlLim} g`, W - R - 4, yLim - 2);
-    c.textBaseline = "middle";
+    const yLim = Y(-dlLim), yBand = Y(-dlLim * 0.75);
+    const yTop = Math.max(T, yBand), yBot = Math.min(T + ph, yLim);
+    if (yBot > yTop) {
+      c.fillStyle = (TH.warn || "#f59e0b") + "18";
+      c.fillRect(L_, yTop, pw, yBot - yTop);
+    }
+    if (yLim >= T && yLim <= T + ph) {
+      c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
+      c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
+      c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
+      c.fillText(`DL max -${dlLim} g`, W - R - 4, yLim - 2);
+      c.textBaseline = "middle";
+    }
   }
 
   // vat temperature: target dashed, measured line in yellow (drawn under the force line)
@@ -2468,9 +2494,9 @@ function drawChart() {
     return;
   }
 
-  // In Wait Zoom mode, draw the Dynamic Wait target band (±grad) around 0 g
+  // In Wait Zoom mode, draw the Dynamic Wait target band (±grad) centered on the actual settled baseline
   if (waitZoom && L && L.wait && L.wait.dw && L.wait.grad > 0) {
-    const gr = L.wait.grad, yTop = Y(gr), yBot = Y(-gr);
+    const gr = L.wait.grad, yTop = Y(waitCenter + gr), yBot = Y(waitCenter - gr);
     c.fillStyle = (TH.cgreen || "#4ade80") + "1a";
     c.fillRect(L_, yTop, pw, yBot - yTop);
     c.strokeStyle = (TH.cgreen || "#4ade80") + "88"; c.lineWidth = 1; c.setLineDash([4, 3]);
@@ -2559,8 +2585,8 @@ function drawChart() {
             const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
             const ws = wMap.get(ln);
             c.fillStyle = TH.cgreen; c.font = "600 10px Roboto, system-ui, sans-serif";
-            c.textAlign = "left"; c.textBaseline = "bottom";
-            c.fillText(ws != null ? `✓ ${ws.toFixed(1)}s` : "✓", xs_ + 5, ys_ - 3);
+            c.textAlign = "right"; c.textBaseline = "bottom";
+            c.fillText(ws != null ? `${ws.toFixed(1)}s` : "✓", xs_ - 6, ys_ - 3);
             c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
           }
         }
@@ -2645,9 +2671,11 @@ function drawLayerChart(c, W, H) {
   }
   const hasArea = slice.some(d => d.cm2 != null && d.cm2 > 0);
   const L_ = 48, R = hasArea ? 46 : 14, T = 10, B = 22, pw = W - L_ - R, ph = H - T - B;
+  const peelOf = d => d.peel != null ? d.peel : Math.max(0, -(d.min || 0));
   let hiG = Math.max(200, dlLim ? dlLim * 1.1 : 0), hiA = 10;
   for (const d of slice) {
-    if (d.peak > hiG) hiG = d.peak;
+    const pv = peelOf(d);
+    if (pv > hiG) hiG = pv;
     if (d.cm2 != null && d.cm2 > hiA) hiA = d.cm2;
   }
   const stepG = niceStep(hiG, 4); hiG = Math.ceil(hiG / stepG) * stepG;
@@ -2700,7 +2728,7 @@ function drawLayerChart(c, W, H) {
   }
   // Peak Peel Force line
   c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-  slice.forEach((d, i) => { const x = X(d.layer), y = YG(d.peak); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  slice.forEach((d, i) => { const x = X(d.layer), y = YG(peelOf(d)); i ? c.lineTo(x, y) : c.moveTo(x, y); });
   c.stroke();
 
   // Hover crosshair + tooltip
@@ -2708,7 +2736,7 @@ function drawLayerChart(c, W, H) {
   if (hover != null && hover >= L_ && hover <= L_ + pw) {
     const tl = lMin + (hover - L_) / pw * lSpan;
     let best = slice[0]; for (const d of slice) if (Math.abs(d.layer - tl) < Math.abs(best.layer - tl)) best = d;
-    const x = X(best.layer), yG = YG(best.peak);
+    const x = X(best.layer), pv = peelOf(best), yG = YG(pv);
     c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
     if (best.cm2 != null) {
       c.fillStyle = TH.cblue; c.strokeStyle = TH.card; c.lineWidth = 2;
@@ -2717,7 +2745,7 @@ function drawLayerChart(c, W, H) {
     c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
     c.beginPath(); c.arc(x, yG, 4.5, 0, 7); c.fill(); c.stroke();
     tip.innerHTML = `<b>Layer ${best.layer}</b>` +
-      `<br>Peak: <b class="ok-txt">${Math.round(best.peak)} g</b> · Min: <b>${Math.round(best.min)} g</b>` +
+      `<br>Peel: <b class="ok-txt">${Math.round(pv)} g</b> · Squeeze: <b>${Math.round(best.peak || 0)} g</b>` +
       (best.cm2 != null ? `<br>Area: <b style="color:var(--cblue)">${best.cm2.toFixed(1)} cm²</b>` : "") +
       (best.wait != null ? `<br>Dynamic Wait: <b>${best.wait.toFixed(2)} s</b>` : "");
     tip.style.display = "block";
@@ -2862,7 +2890,7 @@ async function pollLive() {
       if (jb.active && ly !== "" && refRaw != null) {
         const g = (x[2] - refRaw) / kVal;
         let e = layerTrend.get(+ly);
-        if (!e) { e = {layer: +ly, peak: g, min: g, cm2: null, wait: null}; layerTrend.set(+ly, e); }
+        if (!e) { e = {layer: +ly, peak: g, min: g, peel: null, cm2: null, wait: null}; layerTrend.set(+ly, e); }
         if (g > e.peak) e.peak = g;
         if (g < e.min) e.min = g;
         trendDirty = true;
@@ -2879,8 +2907,8 @@ async function pollLive() {
       for (const h of j.dl.h) {
         if (!h || h[0] < 0) continue;
         let e = layerTrend.get(h[0]);
-        if (!e) { e = {layer: h[0], peak: h[1], min: 0, cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
-        else if (h[1] > e.peak) { e.peak = h[1]; trendDirty = true; }
+        if (!e) { e = {layer: h[0], peak: 0, min: -h[1], peel: h[1], cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
+        else if (e.peel == null || h[1] > e.peel) { e.peel = h[1]; trendDirty = true; }
       }
     }
     if (j.wait && Array.isArray(j.wait.last)) {
@@ -3253,9 +3281,14 @@ $("wbars").parentElement.addEventListener("pointermove", wbMove);
 $("wbars").parentElement.addEventListener("pointerleave", () => { DW.hov = null; const W = wait(); if (W) waitBars(W); });
 function waitBars(W) {
   const svg = $("wbars"), w = svg.clientWidth || 520, h = 84, top = 10, base = 70;
-  const last = W.last || [], mx = Math.max(W.max || 0, ...last.map(x => x[1]), 1), n = 30, bw = (w - 46) / n;
-  let o = `<line x1="0" y1="${top}" x2="${w - 46}" y2="${top}" stroke="var(--cyellow)" stroke-opacity=".5" stroke-dasharray="4 4"/>` +
-    `<text x="${w - 40}" y="${top + 4}" fill="var(--cyellow)" font-size="11">${mx.toFixed(0)} s</text>` +
+  const last = W.last || [], maxBar = last.length ? Math.max(...last.map(x => x[1])) : 0;
+  const wMax = W.max || 0;
+  const mx = last.length ? Math.max(2, maxBar * 1.25) : Math.max(wMax, 1);
+  const showMax = wMax > 0 && wMax <= mx * 1.05;
+  const n = 30, bw = (w - 46) / n;
+  const yMax = showMax ? Math.max(top, base - (wMax / mx) * (base - top)) : top;
+  let o = `<line x1="0" y1="${yMax.toFixed(1)}" x2="${w - 46}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".55" : ".9"}" stroke-dasharray="4 4"/>` +
+    `<text x="${w - 40}" y="${(yMax + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted2)"}" font-size="11">${showMax ? wMax.toFixed(0) : (mx < 10 ? mx.toFixed(1) : mx.toFixed(0))} s</text>` +
     `<line x1="0" y1="${base + .5}" x2="${w - 46}" y2="${base + .5}" stroke="var(--axis)"/>`;
   last.forEach((x, i) => {
     const bh = Math.max(1, x[1] / mx * (base - top)), xx = i * bw + 2;
@@ -3344,7 +3377,7 @@ function waitRender() {
   const earlyOff = !(+$("dwen").value > 0);
   for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
   document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy; });
-  $("dwearlygrid").style.opacity = earlyOff ? ".45" : "";
+  $("dwearlygrid").hidden = earlyOff;
   for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
   document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
   waitBars(W);
@@ -3730,9 +3763,12 @@ function profRender() {
   $("setinfo").textContent = all.length ? `${all.length} profile${all.length === 1 ? "" : "s"} saved on the printer · Restore uses the one you select` : "No settings saved on the printer yet";
   $("plist").hidden = !all.length;
   const html = all.map(p => {
-    const u = profUsed(p.name), sel = p.name === PF.sel;
+    const u = profUsed(p.name), sel = p.name === PF.sel, diffs = W ? setDiff(p.snap).length : -1;
+    const st = diffs === 0 ? "active now" : diffs > 0 ? `${diffs} change${diffs === 1 ? "" : "s"} from current` : "";
+    const lnk = u ? `linked to ${u} file${u === 1 ? "" : "s"}` : "";
+    const meta = [st, lnk].filter(Boolean).join(" · ");
     return `<li class="${sel ? "sel" : ""}" data-p="${esc(p.name)}"><input type="radio" name="prof" ${sel ? "checked" : ""} aria-label="Select profile ${esc(p.name)}">
-      <div style="min-width: 0"><div class="fn">${esc(p.name)}</div><div class="sub">Saved ${fmtSaved(p.snap.t)} · ${u ? "used by " + u + " file" + (u === 1 ? "" : "s") : "not used"}</div></div>
+      <div style="min-width: 0"><div class="fn">${esc(p.name)}</div><div class="sub">Saved ${fmtSaved(p.snap.t)}${meta ? " · " + meta : ""}</div></div>
       <div class="fa"><button class="ib" data-pa="over" title="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
       (p.name === STD ? "" : `<button class="ib del" data-pa="del" title="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
   }).join("");
@@ -3763,6 +3799,25 @@ $("plist").addEventListener("click", async e => {
     try { await helper("/api/profdel", name); toast(`Profile ${name} deleted`); } catch (err) { toast("Profile: " + err.message, true); }
   }
   loadProfiles();
+});
+$("setexport").addEventListener("click", () => {
+  if (!L) return toast("Waiting for printer data…", true);
+  const now = new Date(), pad = n => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+  const payload = {
+    exported: now.toISOString(),
+    version: $("ver") ? $("ver").textContent.trim() : "",
+    calibration: { k: L.k, plate_g: L.cal ? L.cal.plate : null, peak_min_g: L.cal ? L.cal.pmin : null },
+    current: wait() ? setNow() : null,
+    profiles: profAll().map(p => ({ name: p.name, saved: p.snap.t, values: p.snap }))
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `s4u_cfw_config_${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`Exported ${a.download}`);
 });
 async function profSaveAs() {
   const exists = n => profAll().find(p => p.name.toLowerCase() === n.toLowerCase());
@@ -4072,7 +4127,7 @@ function dlRender(fix) {
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
     html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
-      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `no peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `no peel seen` : `separation not seen`) +
+      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
       (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
       (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
         (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
@@ -4250,8 +4305,10 @@ function xmTrack(pos) {
     `<text x="2" y="42" fill="var(--ink2)" font-size="11">0°</text><text x="259" y="42" fill="var(--ink2)" font-size="11" text-anchor="middle">70°</text><text x="518" y="42" fill="var(--ink2)" font-size="11" text-anchor="end">140°</text></svg>`;
 }
 function xmRender() {
-  if (!XM.open) return;
   const X = L && L.xm, ok = !!(X && X.idle) && !XM.busy && !(X && X.busy);
+  $("xmqwrap").hidden = !(X && X.qok);
+  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
+  if (!XM.open) return;
   $("xmnow").textContent = X ? X.pos.toFixed(1) + "°" : "–";
   const moving = !!(X && X.busy) || XM.busy;
   $("xmpill").textContent = !X ? "N/A" : moving ? "MOVING" : X.idle ? "IDLE" : "LOCKED";
@@ -4262,8 +4319,6 @@ function xmRender() {
   if (document.activeElement !== $("xmval") && XM.val !== null) $("xmval").value = +XM.val.toFixed(1);
   for (const b of $("xmseg").querySelectorAll("button")) { b.classList.toggle("on", b.dataset.xm === XM.sel); b.disabled = !ok; }
   for (const id of ["xmminus", "xmplus", "xmgo", "xmval"]) $(id).disabled = !ok;
-  $("xmqwrap").hidden = !(X && X.qok);
-  if (X && X.qok) { $("xmqsw").checked = !!X.qf; $("xmqsw").disabled = !ok; }
 }
 async function xmGo(deg) {
   deg = Math.round(xmClamp(deg) * 10) / 10; XM.val = deg;

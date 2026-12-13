@@ -40,7 +40,8 @@
   #wfc { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 16px; align-items: start; }
   #wfc > .card { margin: 0 0 12px; min-width: 0; }
   #wfc > #camcard { order: -1; }
-  #wwork { display: block; }
+  #wwork { display: flex; flex-direction: column; }
+  .layout > .col { display: flex; flex-direction: column; min-width: 0; }
   /* masonry: from 1200 px a grid of two columns with 4 px rows; the script gives every card "grid-row-end: span N" from its own height
      (masSpan), and the dense auto placement puts the next card into the column that is shorter at that moment: no empty pockets under a short card.
      Dynamic wait and Dynamic lift are the first cards of this area (left / right). */
@@ -105,8 +106,17 @@
   .fxt td.dim { color: var(--muted); }
   .fxwarn { background: var(--warnbg); border-radius: 8px; padding: 10px 12px; color: var(--warn); font-size: 13px; line-height: 1.45; margin-top: 10px; }
   .card.folded > :not(.cal-head):not(.files-head) { display: none !important; }
-  .foldbtn { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
-  .foldbtn:hover { background: var(--line); }
+  .card.folded { padding-top: 12px; padding-bottom: 12px; }
+  .foldbtn { background: none; border: 1px solid var(--line); color: var(--ink2); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .foldbtn:hover { background: var(--card2); color: var(--ink); border-color: var(--bd2); }
+  .dragh { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 24px; margin-right: 4px;
+    border-radius: 6px; color: var(--muted); cursor: grab; user-select: none; flex: none; font-size: 14px; line-height: 1;
+    letter-spacing: -1px; opacity: .65; transition: opacity .15s, background .15s, color .15s; }
+  .dragh:hover { opacity: 1; background: var(--card2); color: var(--ink); }
+  .dragh:active { cursor: grabbing; }
+  .card.dragging { opacity: .45; outline: 1px dashed var(--gfill); }
+  .card.drag-over { outline: 2px solid var(--gfill); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ringtrack); }
+  .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .hbtns { display: flex; align-items: center; gap: 6px; }
   .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
   .qbtn:hover { color: var(--ink); background: var(--fill1); }

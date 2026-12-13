@@ -407,20 +407,7 @@ async function setDo(what, title, body, ok, danger, done) {
   if (!await ask({title, body, ok, danger})) return;
   try { await cmd("settings " + what); toast(done); } catch (e) { toast("Settings: " + e.message, true); }
 }
-// fully collapsible cards (Dynamic wait, Dynamic lift, Tilt speed, Files): a Hide / Show button in the header folds everything below it, like the Settings card
-for (const id of ["dwcard", "tiltcard", "filescard", "devcard", "forcecard"]) {
-  const card = $(id), host = card.querySelector(".hbtns, .fbtns"); if (!host) continue;
-  const b = document.createElement("button"); b.type = "button"; b.className = "foldbtn"; b.textContent = "Hide";
-  b.setAttribute("aria-expanded", "true"); b.setAttribute("aria-controls", id);
-  b.addEventListener("click", () => { const f = card.classList.toggle("folded"); b.textContent = f ? "Show" : "Hide"; b.setAttribute("aria-expanded", f ? "false" : "true"); });
-  host.insertBefore(b, host.firstChild);
-}
-$("setopen").addEventListener("click", () => {          // collapsed by default, opened by the user only
-  const open = $("setbody").hidden;
-  $("setbody").hidden = !open;
-  $("setopen").setAttribute("aria-expanded", open ? "true" : "false");
-  $("setopen").textContent = open ? "Hide" : "Show";
-});
+// Card Hide/Show & persistence are handled globally in 10_cards_ux.js
 $("setsave").addEventListener("click", () => {
   if (pfOn()) return profSaveAs();
   const W = wait();

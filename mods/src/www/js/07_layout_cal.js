@@ -84,14 +84,15 @@ try { const savedTab = sessionStorage.getItem("sgTab"); if (savedTab && TAB_CARD
 
 function tabAutoOpen(tab) {
   if (!L) return;
+  const closed = typeof cardClosedMap === "function" ? cardClosedMap() : {};
   if (tab === "tuning") {
-    if (L.tilt && $("slsetcard").hidden) slsetOpen(true);
-    if (L.fan && !FANU.open) fanOpen(true);
-    if (L.flex && !FX.open) fxOpen(true);
+    if (L.tilt && $("slsetcard").hidden && !closed.slsetcard) slsetOpen(true);
+    if (L.fan && !FANU.open && !closed.fancard) fanOpen(true);
+    if (L.flex && !FX.open && !closed.fxcard) fxOpen(true);
   } else if (tab === "files") {
-    if (L.expo && !EX.open) exOpen(true);
-    if (L.expo && L.expo.rp && !RP.open) rpOpen(true);
-    if (L.mx && !MX.open) mxOpen(true);
+    if (L.expo && !EX.open && !closed.excard) exOpen(true);
+    if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
+    if (L.mx && !MX.open && !closed.mxcard) mxOpen(true);
   }
 }
 
@@ -111,6 +112,7 @@ function tabSet(tab, save = true) {
     if (el) el.classList.toggle("tab-off", !allow.has(id));
   }
   tabAutoOpen(tab);
+  if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
     requestAnimationFrame(() => {
       for (const el of WIDE.work.children) WIDE.masSpan(el);

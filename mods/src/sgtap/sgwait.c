@@ -65,7 +65,6 @@
 #define WOV_FILE    "WAITOV"
 #define WEARLY_FILE "WAITEARLY"
 #define WOV_CEIL_DEF 45.0               /* default normal-layer max wait ceiling (s) */
-#define W_GUARD_US   150000ull          /* skip first 150 ms of motor stop ring-down after t0 */
 static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
 static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
@@ -935,10 +934,10 @@ static double wait_sqrt(double x)
     return r;
 }
 
-/* Effective instability rate (g/s) over the last win s inside the wait (after 150 ms motor stop guard):
+/* Effective instability rate (g/s) over the last win s inside the wait:
  * combines linear OLS drift |slope| and curvature/oscillation residual (2 * rms_resid / win) so a
- * squeeze-peak apex (parabola with slope == 0!) or vibration never falsely triggers early exposure.
- * Returns -1 when fewer than 3 readings or window has not elapsed past wc.us0 + W_GUARD_US. */
+ * squeeze-peak apex (parabola with slope == 0!) or motor-stop vibration never falsely triggers early exposure.
+ * Returns -1 when fewer than 3 readings or elapsed time has not reached win. */
 static double settle_grad(double win, double *mean_raw)
 {
     uint64_t now = now_us(), from;
@@ -946,7 +945,7 @@ static double settle_grad(double win, double *mean_raw)
     double k = w_k < 0 ? -w_k : w_k, raw0 = 0;
     double dt2, dtv, dv2, slope, slope_abs, resid2, rms_rate;
     int n = 0;
-    if (win <= 0.1 || k <= 0.0 || now <= wc.us0 + W_GUARD_US + (uint64_t)(win * 1e6))
+    if (win <= 0.1 || k <= 0.0 || now <= wc.us0 + (uint64_t)(win * 1e6))
         return -1;
     from = now - (uint64_t)(win * 1e6);
     pthread_mutex_lock(&glock);

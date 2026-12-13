@@ -267,8 +267,12 @@ static void sgfan_tick(void)
     if (cur > 100) cur = 100;
     fan_cur_pct = cur;
     /* Use s_active (logger job session), not SG_PSTATE == 10: chitu keeps SG_PSTATE == 10
-     * on the "Print Finished" screen until the user confirms on the touchscreen. */
-    printing = s_active;
+     * on the "Print Finished" screen until confirmed, and keeps s_active == 1 for ~36 s
+     * after last-layer Z lift while blocked cloud reporting times out. Once chitu turns the
+     * fan off after "last layer" (or logs print complete), stay off so the fan never restarts. */
+    if (lg_last_layer && cur == 0)
+        lg_print_done = 1;
+    printing = s_active && !lg_print_done;
 
     /* Idle 10 s manual test takes precedence only while not printing */
     if (fan_test_pct > 0) {

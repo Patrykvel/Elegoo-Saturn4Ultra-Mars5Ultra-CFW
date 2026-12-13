@@ -26,7 +26,7 @@
 #define AUTO_IDLE_US  10000000u
 #define AUTO_SD_G     1.0
 #define AUTO_MAX_G    25.0
-#define LIVE_N        20              /* readings per live.json, ~4 s at 5 Hz */
+#define LIVE_N        (SG_GAUGE_CS1237 ? 80 : 20) /* readings per live.json: ~2 s at 40 Hz (CS1237), ~4 s at 5 Hz (UART) */
 
 /* sgwait.c, #included after this file */
 static void sgwait_init(void);
@@ -621,7 +621,7 @@ static int sgalerts_json(char *buf, size_t len)
 
 static void write_live(void)
 {
-    static char buf[12288];
+    static char buf[16384];
     char path[160], tmp[168], csv[128], file[160];
     struct { unsigned seq; uint64_t ts; int32_t raw; } r[LIVE_N];
     unsigned seq, frames, bad;

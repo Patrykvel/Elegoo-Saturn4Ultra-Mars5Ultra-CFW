@@ -394,6 +394,7 @@ static void sglog_on_read(int fd, const unsigned char *p, size_t n)
 /* ---- session / CSV (writer thread only) ---- */
 static int s_active, s_pending;       /* pending: CSV opens 1 s after the start line */
 static volatile int lg_heat_on;                 /* the app's tank heater output: 1 after "heat_control on", 0 after "heat_control off" (shown as the yellow dot in the Status card) */
+static volatile int lg_last_layer, lg_print_done; /* post-print fan guard: chitu turns fan off after last-layer Z lift ~36 s before printer_main_routine exit */
 static volatile unsigned lg_z_idle, lg_x_idle, lg_z_trig;   /* app log: "axis 0 is idle" / "sg_trig" lines seen (sgheat.c plate move) */
 static uint64_t s_idle_tick;           /* log tick of the first of the consecutive IDLE state lines, 0 = none */
 static uint64_t s_start_us;
@@ -782,6 +783,8 @@ static void log_line(char *l)
     m += 2;
     if (strstr(m, "printer_main_routine enter")) {
         char flag[160];
+        lg_last_layer = 0;
+        lg_print_done = 0;
         if (s_active)
             session_end();
         snprintf(flag, sizeof flag, "%s/DISABLE", sg_csvdir);
@@ -801,6 +804,14 @@ static void log_line(char *l)
         lg_heat_on = 1;
     else if (strstr(m, "heat_control off"))
         lg_heat_on = 0;
+    if (strstr(m, "last layer"))
+        lg_last_layer = 1;
+    else if (strstr(m, "print complete") || strstr(m, "rtm_machine_status_unregister"))
+        lg_print_done = 1;
+    else if (strstr(m, "printer start exposure")) {
+        lg_last_layer = 0;
+        lg_print_done = 0;
+    }
     if (!s_active)
         return;
     alert_scan(m);

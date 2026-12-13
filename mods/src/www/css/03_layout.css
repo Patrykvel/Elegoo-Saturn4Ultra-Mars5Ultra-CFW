@@ -8,11 +8,38 @@
   .wtoggle input:checked::after { left: 23px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
-  body.wide-on .screen { max-width: 1520px; padding: 16px 24px 32px; }
+  @media (min-width: 900px) { body { zoom: 1.25; } }
+  body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
-  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; }
-  @media (min-width: 1200px) { body.wide-on .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 2.05fr); } }
+  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; justify-content: center; }
+  @media (min-width: 1200px) {
+    body.wide-on .layout { grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 0 16px; align-items: start; }
+    body.wide-on[data-tab="overview"] #wzb:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wfc { grid-column: 1; }
+    body.wide-on[data-tab="overview"] #wtop { grid-column: 1 / -1; }
+    body.wide-on[data-tab="overview"] #wwork { grid-column: 2; display: flex; flex-direction: column; }
+    body.wide-on[data-tab="overview"] #wwork > .card { grid-row-end: auto !important; }
+  }
+  @media (min-width: 1200px) {
+    body.wide-on[data-tab="tuning"] #wwork[data-n="1"],
+    body.wide-on[data-tab="system"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 740px); justify-content: center; }
+    body.wide-on[data-tab="tuning"] #wwork[data-n="2"],
+    body.wide-on[data-tab="system"] #wwork[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 720px)); justify-content: center; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 740px); grid-template-areas: "za"; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) #wzb { display: none; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="1"]) { grid-template-columns: repeat(2, minmax(0, 720px)); }
+    body.wide-on[data-tab="files"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="2"]),
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="3"]) { grid-template-columns: minmax(360px, 520px) minmax(0, 1fr); }
+    body.wide-on[data-tab="files"] #wwork[data-n="2"],
+    body.wide-on[data-tab="files"] #wwork[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1440px) {
+    body.wide-on[data-tab="tuning"] #wwork[data-n="3"],
+    body.wide-on[data-tab="system"] #wwork[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; }
+  }
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
   body.wide-on[data-tab="tuning"] #wza,
@@ -45,7 +72,7 @@
   /* masonry: from 1200 px a grid of two columns with 4 px rows; the script gives every card "grid-row-end: span N" from its own height
      (masSpan), and the dense auto placement puts the next card into the column that is shorter at that moment: no empty pockets under a short card.
      Dynamic wait and Dynamic lift are the first cards of this area (left / right). */
-  @media (min-width: 1200px) { #wwork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; align-items: start; } }
+  @media (min-width: 1200px) { #wwork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; align-items: start; justify-content: center; } }
   #wfull { display: none; }
   #wwork > .card { margin: 0 0 12px; min-width: 0; break-inside: avoid; }
   #wwork:has(> .card:not([hidden])) { margin-bottom: 0; }

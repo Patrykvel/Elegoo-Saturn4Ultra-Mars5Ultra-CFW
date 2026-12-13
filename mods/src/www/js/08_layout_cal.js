@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -29,14 +29,24 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.tri = window.matchMedia("(min-width: 1200px)");
   WIDE.camPlace = () => {
     if (!WIDE.active) return;
-    const cam = $("camcard"), f = $("forcecard"), merge = !cam.hidden && WIDE.tri.matches;
-    if (merge && f.parentNode !== WIDE.work) WIDE.work.prepend(f, cam);
-    else if (!merge && f.parentNode !== WIDE.fc) { f.style.gridRowEnd = cam.style.gridRowEnd = ""; WIDE.fc.append(f, cam); }
-    if (merge) { masSpan(f); masSpan(cam); }
+    const cam = $("camcard"), f = $("forcecard");
+    if (f.parentNode !== WIDE.fc) { f.style.gridRowEnd = cam.style.gridRowEnd = ""; WIDE.fc.append(f, cam); }
   };
   new MutationObserver(WIDE.camPlace).observe($("camcard"), {attributes: true, attributeFilter: ["hidden"]});
   WIDE.tri.addEventListener("change", WIDE.camPlace);
-  new MutationObserver(ms => { for (const m of ms) if (m.target.parentNode === WIDE.work) masSpan(m.target); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"], attributeOldValue: false});
+  WIDE.syncCols = () => {
+    if (!WIDE.work) return;
+    let vis = 0;
+    for (const el of WIDE.work.children) {
+      if (el.classList && el.classList.contains("card") && !el.hidden && !el.classList.contains("tab-off")) vis++;
+    }
+    WIDE.work.dataset.n = String(Math.min(3, vis));
+  };
+  new MutationObserver(ms => {
+    let ch = false;
+    for (const m of ms) if (m.target.parentNode === WIDE.work) { masSpan(m.target); ch = true; }
+    if (ch) WIDE.syncCols();
+  }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden", "class"], attributeOldValue: false});
   WIDE.masSpan = masSpan;
 })();
 function wideApply() {
@@ -58,7 +68,7 @@ function wideApply() {
     WIDE.za.remove(); WIDE.zb.remove(); WIDE.top.remove(); WIDE.fc.remove(); WIDE.work.remove(); WIDE.full.remove();
   }
   WIDE.active = want; document.body.classList.toggle("wide-on", want);
-  if (want) WIDE.camPlace();
+  if (want) { WIDE.camPlace(); WIDE.syncCols(); }
   window.dispatchEvent(new Event("resize"));
 }
 WIDE.mq.addEventListener("change", wideApply);
@@ -66,13 +76,13 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview: ["statuscard", "camcard", "forcecard", "heatcard", "calcard", "gscard"],
+  overview: ["statuscard", "camcard", "forcecard", "platecard", "heatcard", "calcard", "gscard"],
   tuning:   ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
   files:    ["filescard", "histcard", "slowcard", "excard", "rpcard", "mxcard"],
   system:   ["setcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
 };
 const CARD_PRIMARY_TAB = {
-  statuscard: "overview", camcard: "overview", forcecard: "overview", heatcard: "overview",
+  statuscard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", heatcard: "overview",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
   filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
   setcard: "system", machcard: "system", devcard: "system", xmcard: "system",
@@ -113,6 +123,7 @@ function tabSet(tab, save = true) {
   tabAutoOpen(tab);
   if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
+    WIDE.syncCols();
     requestAnimationFrame(() => {
       for (const el of WIDE.work.children) WIDE.masSpan(el);
       if (tab === "overview") drawChart();

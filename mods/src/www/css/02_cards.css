@@ -439,3 +439,23 @@
   .exctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
   .exbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  /* Plate Control card (Overview) */
+  .pc-zval { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .pc-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .pc-btn { width: 100%; border-radius: 10px; padding: 10px 12px; font-family: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--btnbd); background: var(--btn); color: var(--ink);
+    transition: background .12s, border-color .12s, opacity .12s; }
+  .pc-btn:hover:not(:disabled) { filter: brightness(1.12); }
+  .pc-btn:active:not(:disabled) { transform: translateY(1px); }
+  .pc-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pc-move { background: color-mix(in srgb, var(--amberbg) 80%, var(--card2)); border-color: var(--amberbd); color: var(--ambertxt); padding: 11px 12px; }
+  .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pc-step { border-radius: 8px; padding: 7px 4px; font-family: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--line); background: var(--card2); color: var(--ink2);
+    font-variant-numeric: tabular-nums; transition: border-color .12s, background .12s, color .12s; }
+  .pc-step:hover { border-color: var(--btnbd); color: var(--ink); }
+  .pc-step.on { background: var(--amberbg); border-color: var(--amberbd); color: var(--ambertxt); }
+  .pc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pc-nav { background: color-mix(in srgb, var(--blue) 14%, var(--card2)); border-color: color-mix(in srgb, var(--blue) 38%, var(--line)); color: var(--blue); }
+  .pc-stop { background: color-mix(in srgb, var(--bad) 16%, var(--card2)); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); }
+  .pc-msg { min-height: 16px; font-size: 12px; text-align: center; }

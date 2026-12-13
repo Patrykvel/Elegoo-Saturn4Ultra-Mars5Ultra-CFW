@@ -136,13 +136,13 @@
     border: 1px solid var(--cardbd); position: relative; }
   /* Subtle category accent colors on card titles & top edge (Athena2 / Concepts3D inspired) */
   #forcecard > .cal-head .label, #statuscard > .label { color: var(--gtxt); }
-  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label { color: var(--ambertxt); }
+  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label, #platecard > .cal-head .label { color: var(--ambertxt); }
   #tiltcard > .cal-head .label, #fancard > .cal-head .label, #fxcard > .cal-head .label, #zmcard > .cal-head .label, #xmcard > .cal-head .label { color: var(--blue); }
   #excard > .cal-head .label, #rpcard > .cal-head .label, #mxcard > .cal-head .label, #slsetcard > .cal-head .label, #slowcard > .cal-head .label { color: var(--pu); }
   #filescard > .files-head .label, #histcard > .cal-head .label, #camcard > .cal-head .label { color: var(--cblue); }
   #setcard > .cal-head .label, #machcard > .cal-head .label, #devcard > .cal-head .label, #calcard > .cal-head .label, #gscard > .cal-head .label { color: var(--orange); }
   #forcecard { border-top: 2px solid #4ade8066; }
-  #dwcard, #heatcard { border-top: 2px solid #f59e0b66; }
+  #dwcard, #heatcard, #platecard { border-top: 2px solid #f59e0b66; }
   #tiltcard, #fancard, #fxcard { border-top: 2px solid #60a5fa66; }
   #excard, #rpcard, #mxcard, #slsetcard { border-top: 2px solid #c084fc66; }
   #filescard, #histcard { border-top: 2px solid #38bdf866; }
@@ -595,6 +595,26 @@
   .exctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
   .exbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  /* Plate Control card (Overview) */
+  .pc-zval { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .pc-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .pc-btn { width: 100%; border-radius: 10px; padding: 10px 12px; font-family: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--btnbd); background: var(--btn); color: var(--ink);
+    transition: background .12s, border-color .12s, opacity .12s; }
+  .pc-btn:hover:not(:disabled) { filter: brightness(1.12); }
+  .pc-btn:active:not(:disabled) { transform: translateY(1px); }
+  .pc-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pc-move { background: color-mix(in srgb, var(--amberbg) 80%, var(--card2)); border-color: var(--amberbd); color: var(--ambertxt); padding: 11px 12px; }
+  .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pc-step { border-radius: 8px; padding: 7px 4px; font-family: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--line); background: var(--card2); color: var(--ink2);
+    font-variant-numeric: tabular-nums; transition: border-color .12s, background .12s, color .12s; }
+  .pc-step:hover { border-color: var(--btnbd); color: var(--ink); }
+  .pc-step.on { background: var(--amberbg); border-color: var(--amberbd); color: var(--ambertxt); }
+  .pc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pc-nav { background: color-mix(in srgb, var(--blue) 14%, var(--card2)); border-color: color-mix(in srgb, var(--blue) 38%, var(--line)); color: var(--blue); }
+  .pc-stop { background: color-mix(in srgb, var(--bad) 16%, var(--card2)); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); }
+  .pc-msg { min-height: 16px; font-size: 12px; text-align: center; }
   /* Two columns: from 900 px the cards are moved by script into a left column (Status, Files list, Job history, Slow layers list) and a right one (Force, the opened cards, Tilt speed, Settings); the .col boxes stay empty */
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
@@ -605,11 +625,38 @@
   .wtoggle input:checked::after { left: 23px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
-  body.wide-on .screen { max-width: 1520px; padding: 16px 24px 32px; }
+  @media (min-width: 900px) { body { zoom: 1.25; } }
+  body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
-  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; }
-  @media (min-width: 1200px) { body.wide-on .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 2.05fr); } }
+  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; justify-content: center; }
+  @media (min-width: 1200px) {
+    body.wide-on .layout { grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 0 16px; align-items: start; }
+    body.wide-on[data-tab="overview"] #wzb:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wfc { grid-column: 1; }
+    body.wide-on[data-tab="overview"] #wtop { grid-column: 1 / -1; }
+    body.wide-on[data-tab="overview"] #wwork { grid-column: 2; display: flex; flex-direction: column; }
+    body.wide-on[data-tab="overview"] #wwork > .card { grid-row-end: auto !important; }
+  }
+  @media (min-width: 1200px) {
+    body.wide-on[data-tab="tuning"] #wwork[data-n="1"],
+    body.wide-on[data-tab="system"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 740px); justify-content: center; }
+    body.wide-on[data-tab="tuning"] #wwork[data-n="2"],
+    body.wide-on[data-tab="system"] #wwork[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 720px)); justify-content: center; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 740px); grid-template-areas: "za"; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) #wzb { display: none; }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="1"]) { grid-template-columns: repeat(2, minmax(0, 720px)); }
+    body.wide-on[data-tab="files"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="2"]),
+    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="3"]) { grid-template-columns: minmax(360px, 520px) minmax(0, 1fr); }
+    body.wide-on[data-tab="files"] #wwork[data-n="2"],
+    body.wide-on[data-tab="files"] #wwork[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1440px) {
+    body.wide-on[data-tab="tuning"] #wwork[data-n="3"],
+    body.wide-on[data-tab="system"] #wwork[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; }
+  }
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
   body.wide-on[data-tab="tuning"] #wza,
@@ -642,7 +689,7 @@
   /* masonry: from 1200 px a grid of two columns with 4 px rows; the script gives every card "grid-row-end: span N" from its own height
      (masSpan), and the dense auto placement puts the next card into the column that is shorter at that moment: no empty pockets under a short card.
      Dynamic wait and Dynamic lift are the first cards of this area (left / right). */
-  @media (min-width: 1200px) { #wwork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; align-items: start; } }
+  @media (min-width: 1200px) { #wwork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 16px; align-items: start; justify-content: center; } }
   #wfull { display: none; }
   #wwork > .card { margin: 0 0 12px; min-width: 0; break-inside: avoid; }
   #wwork:has(> .card:not([hidden])) { margin-bottom: 0; }
@@ -984,6 +1031,30 @@
     <div id="tlwarn" class="sub" style="color: var(--warn); margin-top: 4px" hidden role="alert"></div>
     <div class="tnote qnote" hidden><b>Timelapse:</b> with the switch on at the start of a job, the printer saves one camera picture per layer, taken just after the retract while the plate is at rest, and only from the layer on where the plate is above Z = 40 mm. A separate low-priority program takes them: the print timing is never changed, and a layer whose picture is not ready in time is skipped. The pictures of a job are one H.264 file in the hidden folder .timelapse on the files partition (about 200 KB per picture); download it with the time-lapse button in the Print job history card (make the video on your PC: ffmpeg -framerate 30 -i JOB.h264 -c copy JOB.mp4). The timelapses together are kept under 2 GB: when a new picture would go over, the oldest timelapse is deleted automatically and a warning shows here. Deleting a job log deletes its timelapse too.</div>
     <div class="tnote qnote" hidden>The picture is the printer's own camera, relayed by a small program on the printer (sgcam, port 8091) as a standard video stream. It starts when you open the card or switch it on and stops when you close the card, switch it off or close the page. It also runs during a print (still being tried: it adds some load on the printer, so watch the force curve and switch it off if the prints show any change). Only one viewer at a time. The camera session on the printer is always closed again. The picture is delayed by about half a second, and starts 2 to 3 seconds after opening (it waits for the next key frame). Anyone on your network can open the video address; the printer's own camera port is open to the network in the same way.</div>
+  </section>
+
+  <section class="card" id="platecard">
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Plate Control</div></div>
+      <span class="hbtns"><span class="pc-zval" id="pcz">Z: –</span><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
+    </div>
+    <div class="pc-body">
+      <button type="button" class="pc-btn pc-move" id="pcup">▲ Move Up</button>
+      <div class="pc-steps" id="pcsteps" role="group" aria-label="Move step size">
+        <button type="button" class="pc-step" data-s="100">100 mm</button>
+        <button type="button" class="pc-step" data-s="10">10 mm</button>
+        <button type="button" class="pc-step on" data-s="1">1 mm</button>
+        <button type="button" class="pc-step" data-s="0.1">0.1 mm</button>
+      </div>
+      <button type="button" class="pc-btn pc-move" id="pcdn">▼ Move Down</button>
+      <div class="pc-quick">
+        <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
+        <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
+      </div>
+      <button type="button" class="pc-btn pc-stop" id="pcstop">■ Stop</button>
+      <div class="sub pc-msg" id="pcmsg"></div>
+    </div>
+    <div class="tnote qnote" hidden>Moves the build plate while the printer is idle and Z is homed. Downward moves below 50 mm run at 2.5 mm/s with the foreign matter guard active (requires guard armed, ~1 min after boot). <b>Floor</b> moves to 3 mm (or 6 mm when Flex Plate compensation is on). <b>Stop</b> halts the Z motor immediately.</div>
   </section>
 
   <section class="card" id="xmcard" hidden>
@@ -2260,6 +2331,7 @@ function render() {
   featRender();
   gsRender();
   heatRender();
+  plateRender();
   waitRender();
   setRender();
   sysRender();
@@ -2344,33 +2416,37 @@ function chartModeSync() {
 function renderClosedLoopPills() {
   const el = $("clpills");
   if (!el) return;
-  const active = !!(L && L.job && L.job.active);
+  if (!L) { el.hidden = true; return; }
   const pills = [];
-  if (L && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
+  if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
+  } else {
+    pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }
-  if (L && L.wait && Array.isArray(L.wait.last) && L.wait.last.length) {
-    const lw = L.wait.last[L.wait.last.length - 1];
-    if (lw && typeof lw[1] === "number") {
-      pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
-    }
+  const lw = L.wait && Array.isArray(L.wait.last) && L.wait.last.length ? L.wait.last[L.wait.last.length - 1] : null;
+  if (lw && typeof lw[1] === "number") {
+    pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
+  } else {
+    pills.push(`<span class="clpill wait">Last wait <b>–</b></span>`);
   }
-  if (L && L.dl && L.dl.on) {
+  if (L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
     const st = D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
     pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
+  } else {
+    pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);
   }
-  if (L && L.peel && L.peel.ok && L.peel.on) {
+  if (L.peel && L.peel.ok && L.peel.on) {
     const P = L.peel, last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
     const txt = last ? `${last[5].toFixed(0)}° <span style="opacity:.8">(saved ${(140 - last[5]).toFixed(0)}°)</span>` : `min ${P.min}°`;
     pills.push(`<span class="clpill tilt">Dynamic Tilt <b>${txt}</b></span>`);
+  } else {
+    pills.push(`<span class="clpill tilt">Dynamic Tilt <b>Off</b></span>`);
   }
-  el.hidden = !active && !pills.length;
-  if (!el.hidden) {
-    const html = pills.join("");
-    if (el.innerHTML !== html) el.innerHTML = html;
-  }
+  el.hidden = false;
+  const html = pills.join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 
 function drawChart() {
@@ -2755,7 +2831,7 @@ function drawLayerChart(c, W, H) {
 }
 
 const box = $("chartbox");
-box.addEventListener("pointermove", e => { hover = e.clientX - box.getBoundingClientRect().left; drawChart(); });
+box.addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); hover = r.width ? (e.clientX - r.left) * (box.clientWidth / r.width) : 0; drawChart(); });
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
 $("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
@@ -3017,7 +3093,7 @@ const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", 
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
-const WRITE_CARDS = "#xmcard, #wtcard, #excard, #rpcard, #mxcard, #fxcard, #heatcard, #fancard, #dwcard, #gscard, #dlcard, #spcard, #tiltcard, #slsetcard, #slowcard, #setcard, #machcard";
+const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #mxcard, #fxcard, #heatcard, #fancard, #dwcard, #gscard, #dlcard, #spcard, #tiltcard, #slsetcard, #slowcard, #setcard, #machcard";
 const GFX = 'canvas, svg[role="img"]', GREY = "opacity: .45; filter: grayscale(.8);";
 document.head.insertAdjacentHTML("beforeend", `<style>
   body.out :is(${WRITE_SEL}):not(:is(${WRITE_CARDS}) *) { opacity: .45; cursor: default; }
@@ -3228,6 +3304,53 @@ $("heatapply").addEventListener("click", async () => {
   } catch (e) { toast("Heating: " + e.message, true); }
   HT.busy = false; heatRender();
 });
+
+// ---------- Plate Control (Overview card: zmove / zstop in sgheat.c) ----------
+const PC = {step: 1, busy: false, err: ""};
+function plateRender() {
+  if (!$("platecard")) return;
+  const H = heat(), Z = L && L.zm;
+  const zNow = Z && Z.now !== null && Z.now !== undefined ? Z.now : null;
+  const zMax = Z && Z.max ? Math.round(Z.max) : 220;
+  const zFloor = H && H.mixlo ? H.mixlo : 3;
+  $("pcz").textContent = zNow !== null ? `Z: ${zNow.toFixed(2)} mm` : "Z: not homed";
+  $("pctop").textContent = `Top (${zMax} mm)`;
+  $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
+  const printing = !!(H && H.printing) || (typeof sdcpPrinting === "function" && sdcpPrinting());
+  const moving = !!(H && (H.zmove || H.mix));
+  const noMove = PC.busy || printing || !H || zNow === null || moving;
+  for (const id of ["pcup", "pcdn", "pctop", "pcfloor"]) $(id).disabled = noMove;
+  $("pcstop").disabled = PC.busy || printing || !H;
+  let msg = "";
+  if (PC.err) msg = PC.err;
+  else if (printing) msg = "Disabled while printing";
+  else if (!H) msg = "Plate control not available";
+  else if (zNow === null) msg = "Z is not homed";
+  else if (H.zmsg) msg = H.zmsg;
+  $("pcmsg").textContent = msg;
+  $("pcmsg").style.color = PC.err || (msg && msg.startsWith("stopped:")) ? "var(--warn)" : "";
+}
+for (const b of document.querySelectorAll("#pcsteps .pc-step")) {
+  b.addEventListener("click", () => {
+    PC.step = +b.dataset.s || 1;
+    for (const x of document.querySelectorAll("#pcsteps .pc-step")) x.classList.toggle("on", x === b);
+  });
+}
+async function plateSend(line) {
+  PC.busy = true; PC.err = ""; plateRender();
+  try {
+    await cmd(line);
+  } catch (e) {
+    PC.err = e.message;
+    toast("Plate: " + e.message, true);
+  }
+  PC.busy = false; plateRender();
+}
+$("pcup").addEventListener("click", () => plateSend(`zmove +${PC.step}`));
+$("pcdn").addEventListener("click", () => plateSend(`zmove -${PC.step}`));
+$("pctop").addEventListener("click", () => plateSend("zmove top"));
+$("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
+$("pcstop").addEventListener("click", () => plateSend("zstop"));
 
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
 const DW = {open: false, busy: false, hov: null};
@@ -5206,7 +5329,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -5225,14 +5348,24 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.tri = window.matchMedia("(min-width: 1200px)");
   WIDE.camPlace = () => {
     if (!WIDE.active) return;
-    const cam = $("camcard"), f = $("forcecard"), merge = !cam.hidden && WIDE.tri.matches;
-    if (merge && f.parentNode !== WIDE.work) WIDE.work.prepend(f, cam);
-    else if (!merge && f.parentNode !== WIDE.fc) { f.style.gridRowEnd = cam.style.gridRowEnd = ""; WIDE.fc.append(f, cam); }
-    if (merge) { masSpan(f); masSpan(cam); }
+    const cam = $("camcard"), f = $("forcecard");
+    if (f.parentNode !== WIDE.fc) { f.style.gridRowEnd = cam.style.gridRowEnd = ""; WIDE.fc.append(f, cam); }
   };
   new MutationObserver(WIDE.camPlace).observe($("camcard"), {attributes: true, attributeFilter: ["hidden"]});
   WIDE.tri.addEventListener("change", WIDE.camPlace);
-  new MutationObserver(ms => { for (const m of ms) if (m.target.parentNode === WIDE.work) masSpan(m.target); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden"], attributeOldValue: false});
+  WIDE.syncCols = () => {
+    if (!WIDE.work) return;
+    let vis = 0;
+    for (const el of WIDE.work.children) {
+      if (el.classList && el.classList.contains("card") && !el.hidden && !el.classList.contains("tab-off")) vis++;
+    }
+    WIDE.work.dataset.n = String(Math.min(3, vis));
+  };
+  new MutationObserver(ms => {
+    let ch = false;
+    for (const m of ms) if (m.target.parentNode === WIDE.work) { masSpan(m.target); ch = true; }
+    if (ch) WIDE.syncCols();
+  }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["hidden", "class"], attributeOldValue: false});
   WIDE.masSpan = masSpan;
 })();
 function wideApply() {
@@ -5254,7 +5387,7 @@ function wideApply() {
     WIDE.za.remove(); WIDE.zb.remove(); WIDE.top.remove(); WIDE.fc.remove(); WIDE.work.remove(); WIDE.full.remove();
   }
   WIDE.active = want; document.body.classList.toggle("wide-on", want);
-  if (want) WIDE.camPlace();
+  if (want) { WIDE.camPlace(); WIDE.syncCols(); }
   window.dispatchEvent(new Event("resize"));
 }
 WIDE.mq.addEventListener("change", wideApply);
@@ -5262,13 +5395,13 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview: ["statuscard", "camcard", "forcecard", "heatcard", "calcard", "gscard"],
+  overview: ["statuscard", "camcard", "forcecard", "platecard", "heatcard", "calcard", "gscard"],
   tuning:   ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
   files:    ["filescard", "histcard", "slowcard", "excard", "rpcard", "mxcard"],
   system:   ["setcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
 };
 const CARD_PRIMARY_TAB = {
-  statuscard: "overview", camcard: "overview", forcecard: "overview", heatcard: "overview",
+  statuscard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", heatcard: "overview",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
   filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
   setcard: "system", machcard: "system", devcard: "system", xmcard: "system",
@@ -5309,6 +5442,7 @@ function tabSet(tab, save = true) {
   tabAutoOpen(tab);
   if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
+    WIDE.syncCols();
     requestAnimationFrame(() => {
       for (const el of WIDE.work.children) WIDE.masSpan(el);
       if (tab === "overview") drawChart();

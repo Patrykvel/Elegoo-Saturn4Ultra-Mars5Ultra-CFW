@@ -523,6 +523,10 @@ static void run_cmd(const char *id, char *c)
         sgwtest_cmd(c + 6, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "xmove ", 6) == 0) {
         sgtilt_xmove_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "zmove ", 6) == 0) {
+        sgheat_zmove_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "zstop", 5) == 0) {
+        sgheat_zstop_cmd(cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "quiettilt ", 10) == 0) {
         sgtilt_quiet_cmd(c + 10, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tiltmode ", 9) == 0) {

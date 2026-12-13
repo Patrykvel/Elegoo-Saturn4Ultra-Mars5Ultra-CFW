@@ -343,6 +343,7 @@ function render() {
   featRender();
   gsRender();
   heatRender();
+  plateRender();
   waitRender();
   setRender();
   sysRender();

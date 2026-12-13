@@ -136,6 +136,53 @@ $("heatapply").addEventListener("click", async () => {
   HT.busy = false; heatRender();
 });
 
+// ---------- Plate Control (Overview card: zmove / zstop in sgheat.c) ----------
+const PC = {step: 1, busy: false, err: ""};
+function plateRender() {
+  if (!$("platecard")) return;
+  const H = heat(), Z = L && L.zm;
+  const zNow = Z && Z.now !== null && Z.now !== undefined ? Z.now : null;
+  const zMax = Z && Z.max ? Math.round(Z.max) : 220;
+  const zFloor = H && H.mixlo ? H.mixlo : 3;
+  $("pcz").textContent = zNow !== null ? `Z: ${zNow.toFixed(2)} mm` : "Z: not homed";
+  $("pctop").textContent = `Top (${zMax} mm)`;
+  $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
+  const printing = !!(H && H.printing) || (typeof sdcpPrinting === "function" && sdcpPrinting());
+  const moving = !!(H && (H.zmove || H.mix));
+  const noMove = PC.busy || printing || !H || zNow === null || moving;
+  for (const id of ["pcup", "pcdn", "pctop", "pcfloor"]) $(id).disabled = noMove;
+  $("pcstop").disabled = PC.busy || printing || !H;
+  let msg = "";
+  if (PC.err) msg = PC.err;
+  else if (printing) msg = "Disabled while printing";
+  else if (!H) msg = "Plate control not available";
+  else if (zNow === null) msg = "Z is not homed";
+  else if (H.zmsg) msg = H.zmsg;
+  $("pcmsg").textContent = msg;
+  $("pcmsg").style.color = PC.err || (msg && msg.startsWith("stopped:")) ? "var(--warn)" : "";
+}
+for (const b of document.querySelectorAll("#pcsteps .pc-step")) {
+  b.addEventListener("click", () => {
+    PC.step = +b.dataset.s || 1;
+    for (const x of document.querySelectorAll("#pcsteps .pc-step")) x.classList.toggle("on", x === b);
+  });
+}
+async function plateSend(line) {
+  PC.busy = true; PC.err = ""; plateRender();
+  try {
+    await cmd(line);
+  } catch (e) {
+    PC.err = e.message;
+    toast("Plate: " + e.message, true);
+  }
+  PC.busy = false; plateRender();
+}
+$("pcup").addEventListener("click", () => plateSend(`zmove +${PC.step}`));
+$("pcdn").addEventListener("click", () => plateSend(`zmove -${PC.step}`));
+$("pctop").addEventListener("click", () => plateSend("zmove top"));
+$("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
+$("pcstop").addEventListener("click", () => plateSend("zstop"));
+
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
 const DW = {open: false, busy: false, hov: null};
 const waitLine = (dw, wh, g, w, m, db, wt, maxw) => {

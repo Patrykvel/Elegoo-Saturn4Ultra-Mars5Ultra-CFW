@@ -621,6 +621,9 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
+            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop"} {
+            } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
+                if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {
             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5})$} $cmd -> dlo dll]} {
                 if {$dll < 100 || $dll > 20000} { return [err $c 400 "bad command"] }

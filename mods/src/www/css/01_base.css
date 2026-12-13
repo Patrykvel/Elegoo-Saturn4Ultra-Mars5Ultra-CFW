@@ -124,13 +124,13 @@
     border: 1px solid var(--cardbd); position: relative; }
   /* Subtle category accent colors on card titles & top edge (Athena2 / Concepts3D inspired) */
   #forcecard > .cal-head .label, #statuscard > .label { color: var(--gtxt); }
-  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label { color: var(--ambertxt); }
+  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label, #platecard > .cal-head .label { color: var(--ambertxt); }
   #tiltcard > .cal-head .label, #fancard > .cal-head .label, #fxcard > .cal-head .label, #zmcard > .cal-head .label, #xmcard > .cal-head .label { color: var(--blue); }
   #excard > .cal-head .label, #rpcard > .cal-head .label, #mxcard > .cal-head .label, #slsetcard > .cal-head .label, #slowcard > .cal-head .label { color: var(--pu); }
   #filescard > .files-head .label, #histcard > .cal-head .label, #camcard > .cal-head .label { color: var(--cblue); }
   #setcard > .cal-head .label, #machcard > .cal-head .label, #devcard > .cal-head .label, #calcard > .cal-head .label, #gscard > .cal-head .label { color: var(--orange); }
   #forcecard { border-top: 2px solid #4ade8066; }
-  #dwcard, #heatcard { border-top: 2px solid #f59e0b66; }
+  #dwcard, #heatcard, #platecard { border-top: 2px solid #f59e0b66; }
   #tiltcard, #fancard, #fxcard { border-top: 2px solid #60a5fa66; }
   #excard, #rpcard, #mxcard, #slsetcard { border-top: 2px solid #c084fc66; }
   #filescard, #histcard { border-top: 2px solid #38bdf866; }

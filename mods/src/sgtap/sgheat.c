@@ -86,7 +86,7 @@ static float z_pre_mm(void);   /* sgmach.c */
 
 static int z_opt;              /* the old plate option: always 0 now (kept for the settings snapshot) */
 static int z_quiet;            /* set by the settings restore: changing the option must not move the plate */
-static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop */
+static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop, 6 manual plate move (zmove) */
 static volatile int wt_busy;      /* 1 = a Wait Times Testing run owns the plate and the tilt (sgwtest.c) */
 static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: the guard is ignored */
 static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF */
@@ -157,7 +157,10 @@ static void z_go(float mm, float speed, double from, int st)
     z_st = st;
     z_tgt = mm;
     z_lastdown = mm < from;
-    snprintf(z_msg, sizeof z_msg, "%s %.0f mm", mm > from ? "going up to" : "going down to", (double)mm);
+    if (st == 6)
+        snprintf(z_msg, sizeof z_msg, "%s %.2f mm", mm > from ? "going up to" : "going down to", (double)mm);
+    else
+        snprintf(z_msg, sizeof z_msg, "%s %.0f mm", mm > from ? "going up to" : "going down to", (double)mm);
     move(0, 0, mm, speed);
 }
 
@@ -258,6 +261,101 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
     }
 }
 
+/* "zmove top" | "zmove floor" | "zmove +N" | "zmove -N" | "zmove N" */
+static void sgheat_zmove_cmd(const char *c, char *res, size_t len)
+{
+    double pos, d, max_z, tgt;
+    uint32_t p;
+    const char *why;
+    int rel = 0;
+    float spd;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
+    if (!h_ok) {
+        snprintf(res, len, "error: plate control not available");
+        return;
+    }
+    if (wt_busy) {
+        snprintf(res, len, "error: a wait test is running");
+        return;
+    }
+    if (mix_ph || z_st) {
+        snprintf(res, len, "error: the plate is still moving");
+        return;
+    }
+    while (*c == ' ')
+        c++;
+    if (!(p = z_axis(&d))) {
+        snprintf(res, len, "error: Z axis not found");
+        return;
+    }
+    max_z = HI(p + 0x3c) * d;
+    if (max_z > SG_Z_MAX_MM)
+        max_z = SG_Z_MAX_MM;
+    if (strncmp(c, "top", 3) == 0 && (unsigned char)c[3] <= ' ') {
+        tgt = max_z;
+    } else if (strncmp(c, "floor", 5) == 0 && (unsigned char)c[5] <= ' ') {
+        tgt = (double)z_pre_mm();
+    } else {
+        if (*c == '+') {
+            rel = 1;
+            c++;
+        } else if (*c == '-') {
+            rel = -1;
+            c++;
+        }
+        if (*c < '0' || *c > '9') {
+            snprintf(res, len, "error: zmove top|floor|[+-]MM");
+            return;
+        }
+        tgt = parse_k(c);
+    }
+    if ((why = z_why_not(0, &pos))) {
+        snprintf(res, len, "error: %s", why);
+        return;
+    }
+    if (rel)
+        tgt = pos + rel * tgt;
+    if (tgt < 0.0)
+        tgt = 0.0;
+    if (tgt > max_z)
+        tgt = max_z;
+    if (tgt < pos - 0.01 && (why = z_why_not(1, &pos))) {
+        snprintf(res, len, "error: %s", why);
+        return;
+    }
+    if (tgt > pos - 0.01 && tgt < pos + 0.01) {
+        snprintf(res, len, "ok: already at %.2f mm", pos);
+        return;
+    }
+    spd = (tgt < pos && tgt < 50.0) ? Z_CHK_SPD : Z_MIX_SPD;
+    z_late = 0;
+    z_go((float)tgt, spd, pos, 6);
+    snprintf(res, len, "ok: moving to %.2f mm", tgt);
+}
+
+/* "zstop": halt Z axis motion immediately (manual move or mixing) */
+static void sgheat_zstop_cmd(char *res, size_t len)
+{
+    if (!h_ok) {
+        snprintf(res, len, "error: plate control not available");
+        return;
+    }
+    if (HW(H_PSTATE) == 10 || s_active) {
+        snprintf(res, len, "error: a print job is running");
+        return;
+    }
+    guard_restore();
+    mix_ph = 0;
+    z_st = 0;
+    z_late = 0;
+    ((void (*)(int))(uintptr_t)Z_STOP)(0);
+    snprintf(z_msg, sizeof z_msg, "stopped");
+    snprintf(res, len, "ok: Z stopped");
+}
+
 /* every 0.5 s from the writer thread: next stroke when the app says the axis is idle */
 static void sgheat_tick(void)
 {
@@ -295,6 +393,9 @@ static void sgheat_tick(void)
         if (done) {
             if (z_st == 5) {
                 snprintf(z_msg, sizeof z_msg, "plate at %.0f mm", (double)z_tgt);
+                z_st = 0;
+            } else if (z_st == 6) {
+                snprintf(z_msg, sizeof z_msg, "plate at %.2f mm", (double)z_tgt);
                 z_st = 0;
             } else if ((why = z_why_not(1, &pos))) {
                 mix_ph = 0;

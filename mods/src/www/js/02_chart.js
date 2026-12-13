@@ -63,33 +63,37 @@ function chartModeSync() {
 function renderClosedLoopPills() {
   const el = $("clpills");
   if (!el) return;
-  const active = !!(L && L.job && L.job.active);
+  if (!L) { el.hidden = true; return; }
   const pills = [];
-  if (L && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
+  if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
+  } else {
+    pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }
-  if (L && L.wait && Array.isArray(L.wait.last) && L.wait.last.length) {
-    const lw = L.wait.last[L.wait.last.length - 1];
-    if (lw && typeof lw[1] === "number") {
-      pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
-    }
+  const lw = L.wait && Array.isArray(L.wait.last) && L.wait.last.length ? L.wait.last[L.wait.last.length - 1] : null;
+  if (lw && typeof lw[1] === "number") {
+    pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
+  } else {
+    pills.push(`<span class="clpill wait">Last wait <b>–</b></span>`);
   }
-  if (L && L.dl && L.dl.on) {
+  if (L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
     const st = D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
     pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
+  } else {
+    pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);
   }
-  if (L && L.peel && L.peel.ok && L.peel.on) {
+  if (L.peel && L.peel.ok && L.peel.on) {
     const P = L.peel, last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
     const txt = last ? `${last[5].toFixed(0)}° <span style="opacity:.8">(saved ${(140 - last[5]).toFixed(0)}°)</span>` : `min ${P.min}°`;
     pills.push(`<span class="clpill tilt">Dynamic Tilt <b>${txt}</b></span>`);
+  } else {
+    pills.push(`<span class="clpill tilt">Dynamic Tilt <b>Off</b></span>`);
   }
-  el.hidden = !active && !pills.length;
-  if (!el.hidden) {
-    const html = pills.join("");
-    if (el.innerHTML !== html) el.innerHTML = html;
-  }
+  el.hidden = false;
+  const html = pills.join("");
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 
 function drawChart() {
@@ -474,7 +478,7 @@ function drawLayerChart(c, W, H) {
 }
 
 const box = $("chartbox");
-box.addEventListener("pointermove", e => { hover = e.clientX - box.getBoundingClientRect().left; drawChart(); });
+box.addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); hover = r.width ? (e.clientX - r.left) * (box.clientWidth / r.width) : 0; drawChart(); });
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
 $("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });

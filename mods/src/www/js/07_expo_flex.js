@@ -540,7 +540,7 @@ const spClamp = (k, v) => {
   const n = k === "win" || k === "grad" ? Math.round(v * 10) / 10 : Math.round(v);
   return Math.max(lo, Math.min(hi, n));
 };
-const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0}`;
+const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 function spOpen(open) {
   SPU.open = true;
   if (open) tiltTab("sp", true);
@@ -555,8 +555,8 @@ function spStep(k, dir) {
 function spRender() {
   const P = L && L.peel, box = $("spcard");
   if (!P || !P.ok) return;
-  const vis = P.vis ? 1 : 0;
-  const visTxt = vis ? "on" : "off";
+  const vis = P.vis ? 1 : 0, snap = P.snap ? 1 : 0;
+  const visTxt = vis ? "on" : "off", snapTxt = snap ? " · snap on" : "";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
   $("spstate").textContent = P.on
     ? (last ? `On · last ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · waiting for print")
@@ -565,16 +565,18 @@ function spRender() {
   const pminTxt = pmin > 0 ? ` · floor ${Math.round(pmin)}g` : "";
   const blTxt = P.bl > 0 ? ` · base 140° (L1–${P.bl})` : "";
   $("spsub").textContent = P.on
-    ? `min ${P.min}°${blTxt} · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
-    : `Stock 140° · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
+    ? `min ${P.min}°${blTxt} · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    : `Stock 140° · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
   if (!SPU.dirty || !SPU.d) {
-    SPU.d = {min: P.min, win: P.win, grad: P.grad, vis};
+    SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
   }
   const d = SPU.d;
   $("spon").checked = !!P.on;
   $("spon").disabled = SPU.busy;
   $("spvis").checked = !!d.vis;
   $("spvis").disabled = SPU.busy;
+  $("spsnap").checked = !!d.snap;
+  $("spsnap").disabled = SPU.busy;
   for (const k of ["min", "win", "grad"]) {
     const el = $("sp" + k);
     if (document.activeElement !== el) el.value = d[k];
@@ -609,6 +611,12 @@ $("spvis").addEventListener("change", () => {
   SPU.dirty = true;
   spRender();
 });
+$("spsnap").addEventListener("change", () => {
+  if (!SPU.d) return;
+  SPU.d.snap = $("spsnap").checked ? 1 : 0;
+  SPU.dirty = true;
+  spRender();
+});
 for (const k of ["min", "win", "grad"]) {
   $("sp" + k).addEventListener("change", () => {
     if (!SPU.d) return;
@@ -636,7 +644,7 @@ async function spSend(line, done) {
 $("spon").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
   const want = $("spon").checked;
-  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0};
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0, snap: P.snap ? 1 : 0};
   if (!await spSend(spLine(want, cur), want ? "Dynamic Tilt enabled" : "Dynamic Tilt off (observe-only)")) $("spon").checked = !want;
 });
 $("spsave").addEventListener("click", async () => {

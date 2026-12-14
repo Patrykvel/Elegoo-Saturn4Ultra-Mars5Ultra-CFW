@@ -29,8 +29,8 @@
       $("setopen").textContent = open ? "Hide" : "Show";
       syncMasonry($("setcard"));
     };
-    // Default: folded unless user opened it (folded.setcard === false)
-    applySet(folded.setcard === false);
+    // Default: open unless user explicitly folded it
+    applySet(folded.setcard !== true);
     $("setopen").addEventListener("click", () => {
       const open = $("setbody").hidden;
       folded.setcard = !open;

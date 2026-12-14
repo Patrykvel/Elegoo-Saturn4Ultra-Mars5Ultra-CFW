@@ -64,6 +64,7 @@ struct sp_cfg {
     double band_g;     /* legacy reserved field (0.0) */
     int vis_mode;      /* Geometry gate: 0 = Off, 1 = On (smart hinge protection) */
     int geom_pct;      /* fixed 100 (kept for 9-field wire compatibility) */
+    int snap;          /* 0 = off (default), 1 = final 12 deg high-speed vfast snap-off burst before brake */
 };
 
 struct sp_geom {
@@ -92,6 +93,7 @@ struct sp_det {
     int peak_sep;              /* 1 = peak-recovery seen (-min >= peak_min + reb_hold >= NRISE) */
     int nopeel;                /* 1 = no-peel seen (deg >= nopeel_deg & -min < peak_min) */
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
+    int snap_fired;            /* 1 = final 12 deg high-speed snap-off burst fired (suppresses drag sec_pull) */
     double vfast_deg;          /* angle at which separation / vfast fired (sep_deg) */
     double sep_min_g;          /* layer_min_g at the moment separation confirmed */
     int triggered;             /* 1 = Dynamic Tilt early-stop condition met */
@@ -140,6 +142,7 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->band_g = 0.0;
     c->vis_mode = 1;   /* Geometry gate ON by default (switchable Off in GUI) */
     c->geom_pct = 100;
+    c->snap = 0;       /* Snap-off burst OFF by default (opt-in in Dynamic Tilt GUI) */
 }
 
 static void sp_cfg_clamp(struct sp_cfg *c)
@@ -157,6 +160,7 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     c->band_g = 0.0;
     c->vis_mode = c->vis_mode > 0 ? 1 : 0; /* migrate legacy 1|2 -> 1 (On), 0 -> 0 (Off) */
     c->geom_pct = 100;
+    c->snap = c->snap ? 1 : 0;
 }
 
 static double sp_hinge_lever(const struct sp_geom *gm)
@@ -278,7 +282,7 @@ static double sp_rebound_pct(const struct sp_det *d)
 static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, double deg, int rebounded)
 {
     int ev = 0;
-    int sec_pull = (d->peak_sep || d->nopeel) && (d->layer_min_g < d->sep_min_g - 150.0) && !rebounded;
+    int sec_pull = !d->snap_fired && (d->peak_sep || d->nopeel) && (d->layer_min_g < d->sep_min_g - 150.0) && !rebounded;
 
     /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
     if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {

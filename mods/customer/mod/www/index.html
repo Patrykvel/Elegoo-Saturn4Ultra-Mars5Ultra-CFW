@@ -12,12 +12,13 @@
 <style>
   /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
   :root {
-    --bg: #0b0e11; --card: #13171d; --card2: #191f28; --line: #222831; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #7c8798;
-    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #f87171;
-    --gfill: #4ade80; --gtxt: #4ade80; --swon: #22c55e; --swoff: #3a4352; --knob: #cbd5e1; --knobon: #052e16;
-    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e11; --thumbbg2: #0f1318;
-    --cardbd: #252c37; --fill1: #1d2430; --btnbg: #1c2638; --btnhov: #25344d; --btnbd: #2e405d;
-    --amberbg: #352712; --amberbd: #9a6c22; --ambertxt: #fbbf24;
+    color-scheme: dark;
+    --bg: #0b0e14; --card: #121721; --card2: #181f2c; --line: #232b3b; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #8b96a8;
+    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #ef4444;
+    --gfill: #22c55e; --gtxt: #4ade80; --swon: #22c55e; --swoff: #334155; --knob: #f8fafc; --knobon: #ffffff;
+    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e14; --thumbbg2: #0f131b;
+    --cardbd: #232b3b; --fill1: #1b2230; --btnbg: #1a2230; --btnhov: #232e42; --btnbd: #2d394e;
+    --amberbg: #33240f; --amberbd: #b47418; --ambertxt: #fbbf24;
     --pilltxt: #94a3b8; --pillbd: #94a3b855;
     --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
     --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
@@ -30,6 +31,7 @@
     --st3: #a855f7; --st4: #64748b;
   }
   :root[data-theme="light"] {
+    color-scheme: light;
     --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
     --muted: #666a5f; --blue: #2450c0; --grey: #d9dcd4; --warn: #8a5a00; --bad: #c02424; --gfill: #3c9a20;
     --gtxt: #2a7414; --swon: #3c9a20; --swoff: #868a80; --knob: #ffffff; --knobon: #ffffff; --warnfill: #f0b429;
@@ -61,9 +63,9 @@
   .cxhide { display: none !important; }
   /* the On / Off status line of a card is its switch (set up by script: data-tg) */
   [data-tg] { display: flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; user-select: none; }
-  [data-tg]::before { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
-    background: radial-gradient(circle at 12px 50%, var(--knob) 9px, transparent 10px), var(--swoff); }
-  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
+  [data-tg]::before { content: ""; flex: none; width: 40px; height: 22px; border-radius: 11px;
+    background: radial-gradient(circle at 11px 50%, var(--knob) 8px, transparent 8.5px), var(--swoff); transition: background .15s; }
+  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 29px 50%, var(--knobon) 8px, transparent 8.5px), var(--swon); }
   [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
   [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
   /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */
@@ -81,7 +83,11 @@
   .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .vonly .tnote { flex-basis: 100%; }
   .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--bd3); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; }
@@ -121,9 +127,6 @@
     cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s; }
   .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
   .hmpill b { color: var(--ink); font-weight: 600; }
-  #hcpu { color: var(--ambertxt); }
-  #hram { color: var(--blue); }
-  #hdisk { color: var(--gtxt); }
   .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
   .tab-off { display: none !important; }
   .sub { color: var(--muted); font-size: 13px; }
@@ -134,19 +137,8 @@
   .dot.bad { background: var(--bad); }
   .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
     border: 1px solid var(--cardbd); position: relative; }
-  /* Subtle category accent colors on card titles & top edge (Athena2 / Concepts3D inspired) */
-  #forcecard > .cal-head .label, #statuscard > .label { color: var(--gtxt); }
-  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label, #platecard > .cal-head .label { color: var(--ambertxt); }
-  #tiltcard > .cal-head .label, #fancard > .cal-head .label, #fxcard > .cal-head .label, #zmcard > .cal-head .label, #xmcard > .cal-head .label { color: var(--blue); }
-  #excard > .cal-head .label, #rpcard > .cal-head .label, #mxcard > .cal-head .label, #slsetcard > .cal-head .label, #slowcard > .cal-head .label { color: var(--pu); }
-  #filescard > .files-head .label, #histcard > .cal-head .label, #camcard > .cal-head .label { color: var(--cblue); }
-  #setcard > .cal-head .label, #machcard > .cal-head .label, #devcard > .cal-head .label, #calcard > .cal-head .label, #gscard > .cal-head .label { color: var(--orange); }
-  #forcecard { border-top: 2px solid #4ade8066; }
-  #dwcard, #heatcard, #platecard { border-top: 2px solid #f59e0b66; }
-  #tiltcard, #fancard, #fxcard { border-top: 2px solid #60a5fa66; }
-  #excard, #rpcard, #mxcard, #slsetcard { border-top: 2px solid #c084fc66; }
-  #filescard, #histcard { border-top: 2px solid #38bdf866; }
-  #setcard, #devcard, #machcard { border-top: 2px solid #fb923c66; }
+  /* Clean, restrained uppercase card headers */
+  section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
   @media (max-width: 1120px) { .hdrmeters { display: none; } }
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
@@ -155,11 +147,14 @@
   .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
 
   /* status / job */
-  /* status block: ring | text | preview (1.5 x the ring's height, 4:3 like the printer's previews) */
-  .job { --ring: 112px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "ring text thumb"; gap: 16px; align-items: center; }
-  .jthumbwrap { grid-area: thumb; position: relative; height: calc(var(--ring) * 1.5); width: calc(var(--ring) * 2);
-    border-radius: 10px; background: var(--thumbbg); overflow: hidden; }
+  .job { --ring: 96px; display: grid; grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "ring text"; gap: 14px; align-items: center; }
+  .pv-stage { margin-top: 10px; }
+  .jthumbwrap { position: relative; width: 100%; aspect-ratio: 16 / 10;
+    border-radius: 10px; background: #000; border: 1px solid var(--line); overflow: hidden; }
+  .pv-empty { width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; background: var(--card2);
+    border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
   .jthumb { width: 100%; height: 100%; object-fit: contain; display: block; }
   .jthumb.idle { opacity: .45; }
   .jlayer { width: 100%; height: 100%; display: block; cursor: pointer; background: #000; }
@@ -180,8 +175,7 @@
   .ring { grid-area: ring; position: relative; width: var(--ring); height: var(--ring); }
   .ring svg { width: var(--ring); height: var(--ring); transform: rotate(-90deg); }
   @media (max-width: 560px) {
-    .job { --ring: 84px; grid-template-columns: auto auto; justify-content: space-between;
-      grid-template-areas: "ring thumb" "text text"; row-gap: 10px; }
+    .job { --ring: 80px; }
     .ring .pct { font-size: 18px !important; }
   }
   .ring .pct { position: absolute; inset: 0; display: grid; place-items: center;
@@ -195,17 +189,31 @@
   .meta b { display: block; color: var(--ink); font-weight: 500; font-size: 15px; }
 
   /* force */
-  .force-top { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
-  .hero { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -1px;
+  .force-strip { margin-top: 12px; display: flex; align-items: center; gap: 16px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .force-hero { flex: 0 0 auto; padding-right: 16px; border-right: 1px solid var(--line); min-width: 132px; }
+  .force-hero .sub { font-size: 11px; margin-top: 3px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .hero { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: -.8px;
     font-variant-numeric: tabular-nums; }
-  .hero small { font-size: 20px; font-weight: 500; color: var(--ink2); margin-left: 4px; letter-spacing: 0; }
+  .hero small { font-size: 18px; font-weight: 500; color: var(--ink2); margin-left: 3px; letter-spacing: 0; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  .stats.fstats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-  @media (max-width: 1100px) { .stats.fstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .stats.fstats { flex: 1 1 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 10px; margin-top: 0; }
+  .stats.fstats .stat { background: none; border: 0; border-radius: 0; padding: 2px 4px; }
+  .stats.fstats .stat .label { font-size: 10.5px; letter-spacing: .5px; }
+  .stats.fstats .stat b { font-size: 14.5px; margin-top: 3px; }
+  @media (max-width: 1100px) {
+    .force-strip { flex-direction: column; align-items: stretch; gap: 10px; }
+    .force-hero { padding-right: 0; padding-bottom: 10px; border-right: 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; }
+    .stats.fstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   @media (max-width: 480px) { .stats.fstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
   .stat b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ref { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .ref { margin-top: 2px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .force-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .force-foot-l { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .force-foot .fbtns.bottom { margin-top: 0; }
   .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 1px; }
   .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 12px; font-weight: 500;
     padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
@@ -226,15 +234,16 @@
   .legend i.lg-lim { border-top: 2px dashed var(--warn); }
   .legend i.lg-set { width: 8px; height: 8px; border-radius: 50%; border: 0; background: var(--gfill); }
   .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
-  .clpills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; width: 100%; }
-  .clpill { flex: 1 1 160px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
-    font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .clpill b { color: var(--ink); font-weight: 600; font-size: 14px; }
-  .clpill.area { border-color: #38bdf844; } .clpill.area b { color: var(--cblue); }
-  .clpill.wait { border-color: #f59e0b44; } .clpill.wait b { color: var(--warn); }
-  .clpill.lift { border-color: #60a5fa44; } .clpill.lift b { color: var(--blue); }
-  .clpill.tilt { border-color: #c084fc44; } .clpill.tilt b { color: var(--pu); }
+  .clpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; width: 100%; }
+  .clpill { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+    font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clpill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--muted); }
+  .clpill b { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+  .clpill.area::before { background: var(--cblue); }
+  .clpill.wait::before { background: var(--warn); }
+  .clpill.lift::before { background: var(--blue); }
+  .clpill.tilt::before { background: var(--pu); }
   canvas { width: 100%; height: 100%; display: block; }
   .tip { position: absolute; pointer-events: none; background: var(--tipbg); border: 1px solid var(--grey);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; white-space: nowrap; display: none; }
@@ -243,7 +252,9 @@
   /* temps */
   .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .temps.noheat { grid-template-columns: repeat(2, 1fr); }
-  .temps b { display: block; font-size: 18px; font-weight: 500; }
+  .temps b { display: block; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .filmbar { height: 4px; background: var(--fill1); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .filmbar > div { height: 100%; width: 0; border-radius: 999px; transition: width .3s; }
   .card .temps { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .warm { color: var(--warn); }
   .hdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--cyellow); box-shadow: 0 0 6px var(--cyellow); margin-left: 7px; vertical-align: middle; }
@@ -261,12 +272,12 @@
   .hscale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
   .hsw { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
     margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 500; cursor: pointer; }
-  .hsw input { appearance: none; -webkit-appearance: none; width: 44px; height: 24px; border-radius: 12px;
+  .hsw input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: 11px;
     background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .hsw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; }
+  .hsw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: 0 1px 2px #0004; }
   .hsw input:checked { background: var(--swon); }
-  .hsw input:checked::after { left: 23px; background: var(--knobon); }
+  .hsw input:checked::after { left: 21px; background: var(--knobon); }
   .hsw input:disabled { opacity: .45; cursor: default; }
   .hsw input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
   .hrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
@@ -295,14 +306,14 @@
   .hfoot .btn { margin-left: auto; }
 
   /* dynamic wait after retract (Force card box + set-up card) and Wait & heat */
-  .wbox { margin-top: 12px; background: var(--card2); border-radius: 8px; padding: 10px 12px;
-    display: flex; flex-direction: column; gap: 6px; }
+  .wbox { margin-top: 10px; background: var(--card2); border: 1px solid var(--line); border-left: 3px solid var(--gfill);
+    border-radius: 8px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
   .wrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;
-    font-size: 13px; color: var(--ink2); }
+    font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
   .wrow b { color: var(--ink); font-weight: 500; }
-  .wtag { font-size: 11px; font-weight: 500; color: #0b1a05; background: var(--green); border-radius: 5px;
-    padding: 1px 6px; margin-right: 8px; }
-  .wtag.h { color: #1a1205; background: var(--warnfill); }
+  .wtag { font-size: 10.5px; font-weight: 600; color: var(--gtxt); background: var(--onbg); border: 1px solid var(--gbd);
+    border-radius: 5px; padding: 1px 6px; margin-right: 8px; letter-spacing: .3px; }
+  .wtag.h { color: var(--ambertxt); background: var(--amberbg); border-color: var(--amberbd); }
   .wbox .prog { margin: 0; }
   .wgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
   @media (max-width: 560px) { .wgrid { grid-template-columns: minmax(0, 1fr); } }
@@ -370,17 +381,28 @@
   .wtlogs li.empty { color: var(--muted); }
   /* settings block (bottom of the page, one column wide like the other cards) */
   @media (min-width: 900px) { #setcard { width: calc(50% - 8px); box-sizing: border-box; } }
-  .setsum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin-top: 10px;
-    background: var(--card2); border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--ink2); }
+  .setsum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin-top: 10px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  @media (min-width: 640px) {
+    .setsum { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px 14px; }
+    .setsum > :nth-child(4n+3) { padding-left: 14px; border-left: 1px solid var(--line); }
+  }
   .setsum span { white-space: nowrap; }
-  .setsum b { color: var(--ink); font-weight: 500; text-align: right; }
+  .setsum b { color: var(--ink); font-weight: 500; text-align: right; min-width: 0; overflow-wrap: anywhere; }
   .setsum b.off { color: var(--muted); font-weight: 400; }
-  .setsum b { min-width: 0; overflow-wrap: anywhere; }
   @media (max-width: 520px) {             /* phone: label above its value (long rows overflowed) */
     .setsum { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .setsum span { white-space: normal; }
     .setsum b { text-align: left; margin-bottom: 6px; }
   }
+  .devgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  @media (max-width: 520px) { .devgrid { grid-template-columns: minmax(0, 1fr); } }
+  .devtile { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .devtile-t { min-width: 0; }
+  .devtile-t b { display: block; font-size: 13.5px; font-weight: 500; color: var(--ink); }
+  .devtile-t .sub { display: block; font-size: 11.5px; margin-top: 1px; }
+  .devtile .btn { white-space: nowrap; flex: none; }
   .dbody ul { margin: 6px 0 0; padding-left: 18px; }
   .fbtns.bottom { justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
   /* settings profiles */
@@ -416,36 +438,44 @@
   .msub { color: var(--muted); font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #sysdisk { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #sysdisk:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; border-radius: 4px; }
-  /* feature overview (Status card bottom) */
-  .feat { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .fhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .fhead .cnt { color: var(--ink2); font-size: 13px; margin-left: 10px; }
-  .fhead .cnt b { color: var(--gtxt2); font-weight: 500; }
-  .featlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
-  .fcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .fgrp { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .fgrp > .flabel { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; padding: 0 2px; }
-  .frow { border-radius: 9px; padding: 7px 11px; background: var(--card2); border: 1px solid var(--line); transition: border-color .15s; }
-  .frow:hover { border-color: var(--bd2); }
+  /* Quick Features card (Overview right column) */
+  .fhead-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fhead-l .cnt { font-size: 11.5px; color: var(--ink2); background: var(--card2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fhead-l .cnt b { color: var(--gtxt2); font-weight: 600; }
+  .feat { margin-top: 10px; }
+  .featlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .fgrp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .fgrp > .flabel { color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; padding: 0 2px; }
+  .frow { border-radius: 9px; padding: 8px 11px; background: var(--card2); border: 1px solid var(--line); transition: border-color .15s, background .15s; }
+  .frow:hover { border-color: var(--bd3); }
   .frow .ftop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .fname { flex-grow: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; }
-  .fname b { display: block; font-size: 14px; font-weight: 500; }
-  .fname span { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
-  .frow.off .fname b { color: var(--pilltxt); }
-  .fsw { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 62px; border: 1px solid; border-radius: 999px;
-    padding: 4px 8px; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .5px; cursor: pointer; }
-  .fsw i { width: 14px; height: 14px; border-radius: 50%; display: block; }
-  .fsw.on { background: var(--onbg); color: var(--gtxt2); border-color: var(--gbd); justify-content: flex-end; }
-  .fsw.on i { background: var(--gtxt2); }
-  .fsw.off { background: var(--fill1); color: var(--pilltxt); border-color: var(--pillbd); }
-  .fsw.off i { background: var(--pilltxt); }
+  .fname b { display: block; font-size: 13.5px; font-weight: 500; line-height: 1.25; }
+  .fname span { display: block; color: var(--ink2); font-size: 11.5px; margin-top: 2px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; opacity: .88; }
+  .frow.off .fname b { color: var(--ink2); }
+  .frow.off .fname span { color: var(--muted); opacity: 1; }
+  .fsw { flex: none; position: relative; width: 40px; height: 22px; border: 0; border-radius: 11px;
+    padding: 0; cursor: pointer; transition: background .15s; }
+  .fsw i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--knob); transition: left .15s; box-shadow: 0 1px 2px #0004; display: block; }
+  .fsw.on { background: var(--swon); }
+  .fsw.on i { left: 21px; background: var(--knobon); }
+  .fsw.off { background: var(--swoff); }
   .fsw:disabled { opacity: .45; cursor: default; }
-  .ftag { flex: none; min-width: 44px; text-align: center; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
-  .ftag.custom { background: var(--cbg2); color: var(--warn); }
+  .fsw:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  .ftag { flex: none; min-width: 44px; text-align: center; border-radius: 999px; padding: 2px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .5px; }
+  .ftag.custom { background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .ftag.stock { background: var(--fill1); color: var(--pilltxt); }
-  .fnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px;
-    border-top: 1px solid var(--bd2); font-size: 13px; color: var(--ink3); cursor: pointer; }
-  .fnote input { width: 18px; height: 18px; accent-color: var(--gfill); margin: 0; flex: none; }
+  .fnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px;
+    border-top: 1px solid var(--line); font-size: 12px; color: var(--ink2); cursor: pointer; }
+  .fnote input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: 9px;
+    background: var(--swoff); position: relative; margin: 0; flex: none; cursor: pointer; transition: background .15s; }
+  .fnote input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--knob); transition: left .15s; }
+  .fnote input:checked { background: var(--swon); }
+  .fnote input:checked::after { left: 18px; background: var(--knobon); }
   .fnote.dis { opacity: .45; cursor: default; }
   .fnote.dis input { cursor: default; }
   .sysfs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-top: 10px;
@@ -475,8 +505,26 @@
   .dtag { display: block; width: max-content; margin: 0 auto 4px; border-radius: 6px; padding: 1px 8px;
     font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--lotagtxt); background: var(--lotag); }
   .dial.hi .dtag, .tm-panel.hi .dtag { color: var(--hitagtxt); background: var(--hitag); }
-  .dbox { position: relative; width: 246px; height: 136px; margin: 0 auto; }
-  .dbox svg { display: block; font-family: Roboto, system-ui, sans-serif; font-size: 11px; }
+  .dbox { position: relative; width: 100%; margin-top: 8px; }
+  .vat-fig { background: var(--input); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; margin-bottom: 8px; }
+  .vat-fig svg { display: block; width: 100%; height: auto; font-family: Roboto, system-ui, sans-serif; }
+  .vctls { display: grid; gap: 6px; align-items: end; }
+  .vctls.c3 { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1fr); }
+  .vctls.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vctl { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .vctl-l { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vstep { display: flex; align-items: center; justify-content: space-between; height: 30px; border-radius: 7px;
+    background: var(--btnbg); border: 1px solid var(--btnbd); overflow: hidden; }
+  .vstep button { width: 24px; height: 100%; border: 0; background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; flex: none; padding: 0; }
+  .vstep button:hover:not(:disabled) { background: var(--btnhov); color: var(--ink); }
+  .vstep button:disabled { opacity: .4; cursor: default; }
+  .vstep output { flex: 1; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vstep output small { font-size: 10px; font-weight: 400; color: var(--muted); margin-left: 1px; }
+  .vctl.s1 .vstep output { color: var(--gtxt); }
+  .vctl.s2 .vstep output { color: var(--cblue); }
+  .vauto { height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 7px;
+    background: var(--onbg); border: 1px solid var(--gbd); color: var(--gtxt2); font-size: 11px; font-weight: 600;
+    padding: 0 6px; white-space: nowrap; text-align: center; cursor: default; }
   .tpill { position: absolute; display: flex; align-items: center; height: 28px; border-radius: 999px;
     border: 1px solid var(--ink); background: var(--card); color: var(--ink); }
   .tpill.s1 { border-color: var(--gfill); background: var(--onbg2); color: var(--gtxt); }
@@ -513,11 +561,21 @@
   .slstrip.err { background: var(--errbg); border-color: var(--bad); }
   .col { display: flex; flex-direction: column; }            /* cards opened from the Force card stack below it, last clicked on top (order set by script) */
   #tiltcard { order: 10000000; }
-  .ttabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; padding: 4px; border-radius: 12px; background: var(--fill2, rgba(255,255,255,.05)); border: 1px solid var(--line); }
-  .ttabs button { appearance: none; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 8px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background .15s, color .15s; }
-  .ttabs button:hover { color: var(--ink); }
-  .ttabs button.on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.22); }
-  .ttdot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+  .tbar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; margin: 10px 0; }
+  .tbar:has(.tbar-q[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 560px) { .tbar { grid-template-columns: minmax(0, 1fr); } }
+  .tbar-n { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); padding: 8px 11px; }
+  .tbar-q { margin: 0 !important; padding: 8px 12px !important; min-height: 0 !important; border: 1px solid var(--line) !important; border-radius: 8px; font-size: 13px; }
+  .ttabs, .extabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0 12px; padding: 3px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
+  .extabs { margin: 0; padding: 6px; border-radius: 14px 14px 0 0; background: var(--card); border: 1px solid var(--cardbd); border-bottom: 1px solid var(--line); width: 100%; }
+  body[data-tab="files"] #rpcard,
+  body[data-tab="files"] #excard,
+  body[data-tab="files"] #mxcard { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
+  .ttabs button, .extabs button { appearance: none; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 8px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background .15s, color .15s; white-space: nowrap; }
+  .ttabs button:hover, .extabs button:hover { color: var(--ink); background: var(--fill1); }
+  .ttabs button.on, .extabs button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
+  .ex-tab-off { display: none !important; }
+  .ttdot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); flex: none; }
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .ttab-pane[hidden] { display: none !important; }
   .ttab-pane .cal-head { margin-top: 2px; }
@@ -551,6 +609,11 @@
   #exchart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
   #exwrap { position: relative; touch-action: pan-y; }
   .rpbar { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0 0; }
+  .dfield { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px;
+    background: var(--input); color: var(--ink); border: 1px solid var(--bd3); font: inherit; font-size: 13.5px;
+    transition: border-color .15s; }
+  .dfield:focus { outline: none; border-color: var(--amberbd); }
+  select.dfield option { background: var(--card); color: var(--ink); }
   .rptab { width: 100%; border-collapse: collapse; margin: 10px 0; }
   .rptab th { font-weight: 400; color: var(--ink2); font-size: 11px; text-align: left; padding: 4px 4px; }
   .rptab td { padding: 4px 4px; border-top: 1px solid var(--line); }
@@ -596,33 +659,38 @@
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
   .exbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   /* Plate Control card (Overview) */
-  .pc-zval { font-size: 13px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
-  .pc-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-  .pc-btn { width: 100%; border-radius: 10px; padding: 10px 12px; font-family: inherit; font-size: 14px; font-weight: 600;
-    cursor: pointer; border: 1px solid var(--btnbd); background: var(--btn); color: var(--ink);
+  .pc-zval { font-size: 12.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .pc-body { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .pc-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pc-btn { width: 100%; border-radius: 9px; padding: 9px 10px; font-family: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--btnbd); background: var(--btnbg); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     transition: background .12s, border-color .12s, opacity .12s; }
-  .pc-btn:hover:not(:disabled) { filter: brightness(1.12); }
+  .pc-btn:hover:not(:disabled) { background: var(--btnhov); border-color: var(--bd3); }
   .pc-btn:active:not(:disabled) { transform: translateY(1px); }
   .pc-btn:disabled { opacity: .45; cursor: not-allowed; }
-  .pc-move { background: color-mix(in srgb, var(--amberbg) 80%, var(--card2)); border-color: var(--amberbd); color: var(--ambertxt); padding: 11px 12px; }
-  .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .pc-step { border-radius: 8px; padding: 7px 4px; font-family: inherit; font-size: 12px; font-weight: 600;
-    cursor: pointer; border: 1px solid var(--line); background: var(--card2); color: var(--ink2);
+  .pc-move .pc-ico { color: var(--ambertxt); font-size: 11px; }
+  .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; background: var(--card2);
+    border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .pc-step { border-radius: 6px; padding: 6px 4px; font-family: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent; background: none; color: var(--ink2);
     font-variant-numeric: tabular-nums; transition: border-color .12s, background .12s, color .12s; }
-  .pc-step:hover { border-color: var(--btnbd); color: var(--ink); }
+  .pc-step:hover { color: var(--ink); background: var(--fill1); }
   .pc-step.on { background: var(--amberbg); border-color: var(--amberbd); color: var(--ambertxt); }
   .pc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pc-nav { background: color-mix(in srgb, var(--blue) 14%, var(--card2)); border-color: color-mix(in srgb, var(--blue) 38%, var(--line)); color: var(--blue); }
-  .pc-stop { background: color-mix(in srgb, var(--bad) 16%, var(--card2)); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); }
-  .pc-msg { min-height: 16px; font-size: 12px; text-align: center; }
+  .pc-nav { background: var(--card2); border-color: var(--line); color: var(--ink); font-weight: 500; }
+  .pc-nav:hover:not(:disabled) { background: var(--btnhov); border-color: var(--btnbd); }
+  .pc-stop { background: #dc2626; border-color: #ef4444; color: #ffffff; }
+  .pc-stop:hover:not(:disabled) { background: #b91c1c; border-color: #f87171; }
+  .pc-msg { min-height: 14px; font-size: 12px; text-align: center; }
   /* Two columns: from 900 px the cards are moved by script into a left column (Status, Files list, Job history, Slow layers list) and a right one (Force, the opened cards, Tilt speed, Settings); the .col boxes stay empty */
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
   .wtoggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink2); background: var(--card); border: 1px solid var(--bd2); border-radius: 999px; padding: 4px 6px 4px 12px; cursor: pointer; white-space: nowrap; }
-  .wtoggle input { appearance: none; -webkit-appearance: none; width: 44px; height: 24px; border-radius: 12px; background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .wtoggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--knob); transition: left .15s; }
+  .wtoggle input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: 11px; background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
+  .wtoggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: 0 1px 2px #0004; }
   .wtoggle input:checked { background: var(--swon); }
-  .wtoggle input:checked::after { left: 23px; background: var(--knobon); }
+  .wtoggle input:checked::after { left: 21px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
   @media (min-width: 900px) { body { zoom: 1.25; } }
@@ -631,37 +699,50 @@
   body.wide-on #setcard { width: auto; }
   body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; justify-content: center; }
   @media (min-width: 1200px) {
-    body.wide-on .layout { grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); }
-    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 0 16px; align-items: start; }
+    body.wide-on .layout { grid-template-columns: minmax(280px, 335px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 345px); gap: 0 16px; align-items: start; }
     body.wide-on[data-tab="overview"] #wzb:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 1fr); }
     body.wide-on[data-tab="overview"] #wfc { grid-column: 1; }
     body.wide-on[data-tab="overview"] #wtop { grid-column: 1 / -1; }
     body.wide-on[data-tab="overview"] #wwork { grid-column: 2; display: flex; flex-direction: column; }
     body.wide-on[data-tab="overview"] #wwork > .card { grid-row-end: auto !important; }
+    body.wide-on[data-tab="overview"] #platecard { order: 10; }
+    body.wide-on[data-tab="overview"] #featcard { order: 20; }
   }
   @media (min-width: 1200px) {
-    body.wide-on[data-tab="tuning"] #wwork[data-n="1"],
-    body.wide-on[data-tab="system"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 740px); justify-content: center; }
-    body.wide-on[data-tab="tuning"] #wwork[data-n="2"],
-    body.wide-on[data-tab="system"] #wwork[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 720px)); justify-content: center; }
-    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 740px); grid-template-areas: "za"; }
-    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="0"]) #wzb { display: none; }
-    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="1"]) { grid-template-columns: repeat(2, minmax(0, 720px)); }
-    body.wide-on[data-tab="files"] #wwork[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
-    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="2"]),
-    body.wide-on[data-tab="files"] .layout:has(#wwork[data-n="3"]) { grid-template-columns: minmax(360px, 520px) minmax(0, 1fr); }
-    body.wide-on[data-tab="files"] #wwork[data-n="2"],
-    body.wide-on[data-tab="files"] #wwork[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @media (min-width: 1440px) {
-    body.wide-on[data-tab="tuning"] #wwork[data-n="3"],
-    body.wide-on[data-tab="system"] #wwork[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: center; }
+    body.wide-on[data-tab="tuning"] #wwork { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: max-content max-content max-content 1fr; gap: 12px 16px; align-items: start; }
+    body.wide-on[data-tab="tuning"] #wwork > .card:not(#tiltcard) { grid-row-end: auto !important; margin-bottom: 0; }
+    body.wide-on[data-tab="tuning"] #tiltcard { grid-column: 1; grid-row: 1 / span 4 !important; margin-bottom: 0; }
+    body.wide-on[data-tab="tuning"] #dwcard,
+    body.wide-on[data-tab="tuning"] #fancard,
+    body.wide-on[data-tab="tuning"] #slsetcard,
+    body.wide-on[data-tab="tuning"] #fxcard { grid-column: 2; }
+
+    body.wide-on[data-tab="system"] #wwork { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: max-content max-content max-content max-content 1fr; gap: 12px 16px; align-items: start; }
+    body.wide-on[data-tab="system"] #wwork > .card:not(#setcard) { grid-row-end: auto !important; margin-bottom: 0; }
+    body.wide-on[data-tab="system"] #setcard { grid-column: 1; grid-row: 1 / span 5 !important; margin-bottom: 0; }
+    body.wide-on[data-tab="system"] #fwcard,
+    body.wide-on[data-tab="system"] #devcard,
+    body.wide-on[data-tab="system"] #machcard,
+    body.wide-on[data-tab="system"] #xmcard,
+    body.wide-on[data-tab="system"] #zmcard,
+    body.wide-on[data-tab="system"] #wtcard,
+    body.wide-on[data-tab="system"] #calcard,
+    body.wide-on[data-tab="system"] #gscard { grid-column: 2; }
+
+    body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
+    body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
+    body.wide-on[data-tab="files"] #wwork > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
   }
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
   body.wide-on[data-tab="tuning"] #wza,
   body.wide-on[data-tab="system"] #wza { display: none; }
-  body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.5fr); grid-template-areas: "za zb"; }
+  @media (max-width: 1199px) {
+    body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.2fr); grid-template-areas: "za zb"; }
+    body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
+    body.wide-on[data-tab="files"] #wwork > .card { width: 100%; }
+  }
   body.wide-on[data-tab="tuning"] #tiltcard { order: 10; }
   body.wide-on[data-tab="tuning"] #dwcard { order: 20; }
   body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
@@ -671,8 +752,7 @@
   body.wide-on[data-tab="files"] #rpcard { order: 20; }
   body.wide-on[data-tab="files"] #mxcard { order: 30; }
   @media (min-width: 1120px) {
-    body.wide-on #statuscard #sys > .srow { display: none; }
-    body.wide-on #statuscard #sys { margin-top: 0; padding-top: 0; border-top: 0; }
+    body.wide-on #statuscard #sys { display: none; }
   }
   #wza { grid-area: za; } #wzb { grid-area: zb; }
   .wzone { display: flex; flex-direction: column; min-width: 0; }
@@ -734,20 +814,24 @@
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
   .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
-  /* Stepper buttons: cool blue minus, warm coral plus (Athena2 / Concepts3D style) */
-  .step .sb:first-of-type { background: #18263d; border: 1px solid #2e4a73; color: #93c5fd; }
-  .step .sb:first-of-type:hover:not(:disabled) { background: #213554; }
-  .step .sb:last-of-type { background: #381e22; border: 1px solid #7a353e; color: #fca5a5; }
-  .step .sb:last-of-type:hover:not(:disabled) { background: #4a262b; }
+  /* Stepper buttons: clean unified neutral slate */
+  .step .sb { background: var(--btnbg); border: 1px solid var(--btnbd); color: var(--ink); font-weight: 600; transition: background .12s, border-color .12s; }
+  .step .sb:hover:not(:disabled) { background: var(--btnhov); border-color: var(--bd3); }
   .hbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2);
     font-size: 13px; color: var(--ink2); display: none; }
   .toast.err { color: var(--bad); }
   .err-line { color: var(--bad); font-size: 12px; margin-top: 6px; }
-  .auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px;
-    color: var(--ink2); cursor: pointer; flex-wrap: wrap; }
-  .auto input { accent-color: var(--gfill); width: 16px; height: 16px; margin: 0; }
-  .auto span { color: var(--muted); font-size: 12px; }
+  .auto { display: inline-flex; align-items: center; gap: 9px; margin-top: 0; font-size: 13px;
+    color: var(--ink); cursor: pointer; flex-wrap: wrap; }
+  .auto input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: 11px;
+    background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
+  .auto input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: 0 1px 2px #0004; }
+  .auto input:checked { background: var(--swon); }
+  .auto input:checked::after { left: 21px; background: var(--knobon); }
+  .auto input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  .auto em { font-style: normal; color: var(--muted); font-size: 12px; }
 
   /* calibration wizard */
   .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
@@ -857,8 +941,9 @@
   .hd { color: var(--muted); font-size: 12px; }
   .hd.warn { color: var(--warn); }
   .hmore { margin-top: 10px; }
-  .msrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--card2);
-    border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+  .msrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--card2);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+  .msrow .btn { white-space: nowrap; flex: none; }
   .mrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) 56px 14px 56px 64px; gap: 8px; align-items: center;
     padding: 8px 0; border-top: 1px solid var(--line); }
   .mrow.head { border-top: 0; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; padding-bottom: 6px; }
@@ -934,12 +1019,6 @@
   <div class="col">
   <section class="card" id="statuscard">
     <div class="job">
-      <div class="jthumbwrap" id="jthumbwrap" hidden>
-        <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
-        <canvas class="jlayer" id="jlayer" width="320" height="180" hidden title="Click to enlarge live layer preview"></canvas>
-        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
-        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
-      </div>
       <div class="ring">
         <svg viewBox="0 0 112 112" aria-hidden="true">
           <circle cx="56" cy="56" r="50" fill="none" stroke="var(--ringtrack)" stroke-width="10"/>
@@ -969,7 +1048,7 @@
     <div class="temps" id="tempsrow">
       <div><span class="label">UV LED</span><b id="tuv">–</b> <span id="tuvfan" class="sub" style="font-weight: 400"></span></div>
       <div id="ttankbox"><span class="label">Resin tank</span><b id="ttank">–</b></div>
-      <div><span class="label">Release film</span><b id="film">–</b></div>
+      <div><span class="label">Release film</span><b id="film">–</b><div class="filmbar" id="filmbar" hidden><div></div></div></div>
     </div>
     <label class="hsw" id="camrow" hidden style="margin-top: 4px"><span>Camera <span class="sub" style="font-weight: 400">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
     <div class="sys" id="sys" hidden>
@@ -1004,18 +1083,23 @@
         <button class="btn primary" id="uapply">Apply</button>
       </div>
     </div>
-    <div class="feat" id="feat" hidden>
-      <div class="fhead">
-        <div><span class="label">Features</span><span class="cnt" id="fcount"></span></div>
-        <button class="btn" id="fshow" aria-expanded="false" aria-controls="featlist">Show list</button>
-      </div>
-      <div class="featlist" id="featlist" hidden></div>
-      <div class="fbtnrow">
-        <span class="dlpill red" id="expill" hidden>EDITED</span>
-        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
-      </div>
-    </div>
     <div class="err-line" id="sdcp-err"></div>
+  </section>
+
+  <section class="card" id="previewcard">
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Print Preview</div></div>
+      <span class="hbtns"></span>
+    </div>
+    <div class="pv-stage">
+      <div class="jthumbwrap" id="jthumbwrap" hidden>
+        <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
+        <canvas class="jlayer" id="jlayer" width="320" height="180" hidden title="Click to enlarge live layer preview"></canvas>
+        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
+        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
+      </div>
+      <div class="pv-empty" id="pvempty">No active print · 3D &amp; live layer preview appears here</div>
+    </div>
   </section>
 
   <section class="card" id="camcard" hidden>
@@ -1039,14 +1123,16 @@
       <span class="hbtns"><span class="pc-zval" id="pcz">Z: –</span><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
     </div>
     <div class="pc-body">
-      <button type="button" class="pc-btn pc-move" id="pcup">▲ Move Up</button>
+      <div class="pc-moves">
+        <button type="button" class="pc-btn pc-move" id="pcup"><span class="pc-ico">▲</span> Move Up</button>
+        <button type="button" class="pc-btn pc-move" id="pcdn"><span class="pc-ico">▼</span> Move Down</button>
+      </div>
       <div class="pc-steps" id="pcsteps" role="group" aria-label="Move step size">
-        <button type="button" class="pc-step" data-s="100">100 mm</button>
-        <button type="button" class="pc-step" data-s="10">10 mm</button>
-        <button type="button" class="pc-step on" data-s="1">1 mm</button>
+        <button type="button" class="pc-step" data-s="100">100</button>
+        <button type="button" class="pc-step" data-s="10">10</button>
+        <button type="button" class="pc-step on" data-s="1">1</button>
         <button type="button" class="pc-step" data-s="0.1">0.1 mm</button>
       </div>
-      <button type="button" class="pc-btn pc-move" id="pcdn">▼ Move Down</button>
       <div class="pc-quick">
         <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
         <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
@@ -1055,6 +1141,20 @@
       <div class="sub pc-msg" id="pcmsg"></div>
     </div>
     <div class="tnote qnote" hidden>Moves the build plate while the printer is idle and Z is homed. Downward moves below 50 mm run at 2.5 mm/s with the foreign matter guard active (requires guard armed, ~1 min after boot). <b>Floor</b> moves to 3 mm (or 6 mm when Flex Plate compensation is on). <b>Stop</b> halts the Z motor immediately.</div>
+  </section>
+
+  <section class="card" id="featcard" hidden>
+    <div class="cal-head">
+      <div class="fhead-l"><div class="label">Quick Features</div><span class="cnt" id="fcount"></span></div>
+      <span class="hbtns"></span>
+    </div>
+    <div class="feat" id="feat">
+      <div class="featlist" id="featlist"></div>
+      <div class="fbtnrow">
+        <span class="dlpill red" id="expill" hidden>EDITED</span>
+        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
+      </div>
+    </div>
   </section>
 
   <section class="card" id="xmcard" hidden>
@@ -1338,19 +1438,19 @@
         <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>DL limit</span><input type="checkbox" id="cdl" role="switch"></label>
       </div>
     </div>
-    <div class="force-top">
-      <div>
+    <div class="force-strip">
+      <div class="force-hero">
         <div class="hero"><span id="g">–</span><small>g</small></div>
+        <div class="sub" id="raw"></div>
       </div>
-      <div class="sub" id="raw" style="text-align:right"></div>
-    </div>
-    <div class="stats fstats">
-      <div class="stat"><span class="label">Job peak</span><b id="peak">–</b></div>
-      <div class="stat"><span class="label">Job min</span><b id="min">–</b></div>
-      <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
-      <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
-      <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
-      <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
+      <div class="stats fstats">
+        <div class="stat"><span class="label">Job peak</span><b id="peak">–</b></div>
+        <div class="stat"><span class="label">Job min</span><b id="min">–</b></div>
+        <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
+        <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
+        <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
+        <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
+      </div>
     </div>
     <div class="clpills" id="clpills" hidden></div>
     <div class="wbox" id="dwbox" hidden>
@@ -1359,16 +1459,19 @@
       <div class="prog"><div id="dwbar"></div></div>
       <div class="wrow"><span id="dwgrad"></span><span id="dwsaved"></span></div>
     </div>
-    <div class="ref" id="ref"></div>
-    <label class="auto"><input type="checkbox" id="auto" checked> Auto-tare when idle
-      <span id="autonote"></span></label>
     <div class="err-line" id="sensor-err"></div>
-    <div class="fbtns bottom">
-      <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" title="Start the exposure when the resin has settled">Dynamic wait</button>
-      <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
-      <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
-      <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
-      <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
+    <div class="force-foot">
+      <div class="force-foot-l">
+        <label class="auto"><input type="checkbox" id="auto" role="switch" checked><span>Auto-tare when idle <em id="autonote"></em></span></label>
+        <div class="ref" id="ref"></div>
+      </div>
+      <div class="fbtns bottom">
+        <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" title="Start the exposure when the resin has settled">Dynamic wait</button>
+        <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
+        <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
+        <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
+        <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
+      </div>
     </div>
   </section>
   <section class="card" id="dwcard" hidden>
@@ -1595,27 +1698,26 @@
       <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button></span>
     </div>
 
-    <div class="hbox" style="margin-bottom: 10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div class="tbar">
+      <div class="hbox tbar-n">
         <div style="flex:1 1 0;min-width:0">
-          <label class="label" for="tN">Layer switch (N) · base / transition</label>
-          <div class="sub">1..N: slow dials &amp; 140° · &gt;N: fast dials &amp; Dynamic Tilt</div>
+          <label class="label" for="tN">Layer switch (N)</label>
+          <div class="sub">1..N slow · &gt;N fast &amp; Dyn Tilt</div>
         </div>
-        <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px">
-          <div class="step">
-            <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
-            <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:54px"></span>
-            <button class="sb" type="button" id="tnp" aria-label="N plus 5">+</button>
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px">
+          <div class="step" style="margin:0;gap:6px">
+            <button class="sb" type="button" id="tnm" aria-label="N minus 5" style="width:34px;height:34px;font-size:17px">−</button>
+            <span class="sv g" style="margin:0 4px;min-width:44px;font-size:20px"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:44px"></span>
+            <button class="sb" type="button" id="tnp" aria-label="N plus 5" style="width:34px;height:34px;font-size:17px">+</button>
           </div>
-          <button class="btn primary" type="button" id="tnapply" hidden>Apply N</button>
+          <button class="btn primary sm" type="button" id="tnapply" hidden>Apply</button>
         </div>
       </div>
+      <label class="hbox hsw tbar-q" id="xmqwrap" hidden>
+        <span>Quiet Tilt PWM <span class="sub" style="display:block;font-weight:400;font-size:11.5px">StealthChop ~31 kHz</span></span>
+        <input type="checkbox" id="xmqsw" role="switch">
+      </label>
     </div>
-
-    <label class="hsw" id="xmqwrap" style="margin-bottom: 10px" hidden>
-      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop ~31 kHz (saved across reboots)</span></span>
-      <input type="checkbox" id="xmqsw" role="switch">
-    </label>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
@@ -1638,10 +1740,10 @@
         <button class="btn" id="slstbtn">Layers</button>
       </div>
       <div class="cx tgrid">
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-r0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-r1"></div></article>
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-t0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-t1"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">Vat tilts down via cam (0° → 140° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-r0"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">Vat returns to level (140° → 0° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-t0"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">Vat tilts down via cam (0° → 140° motor)</div></div><span class="dtag" data-n="hi">Layers after 30</span></div><div class="dbox" id="dial-r1"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">Vat returns to level (140° → 0° motor)</div></div><span class="dtag" data-n="hi">Layers after 30</span></div><div class="dbox" id="dial-t1"></div></article>
       </div>
       <div class="cx tleg">
         <span><b style="color: var(--gtxt)">green</b> stage 1 speed °/s</span>
@@ -1706,6 +1808,7 @@
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>
+      <label class="cx hsw" style="margin-top: 4px"><span>Snap-off finish · final 12° burst <span class="sub" style="font-weight:400">· fast stage-2 speed on last 12° to break tiny details free</span></span><input type="checkbox" id="spsnap" role="switch"></label>
       <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
         <div class="hbox">
           <label class="label" for="spmin">Min angle (40–130°)</label>
@@ -1833,10 +1936,9 @@
   </div>
   <section class="card" id="setcard">
     <div class="files-head">
-      <div class="label">Settings</div>
+      <div><div class="label">Configuration Profiles</div><div class="sub" id="setinfo">–</div></div>
       <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
     </div>
-    <div class="phase" id="setinfo">–</div>
     <div id="setbody" hidden>
     <ul class="plist" id="plist" hidden></ul>
     <div class="label sumhead" id="sumhead" hidden></div>
@@ -1847,22 +1949,29 @@
       <button class="btn" id="setexport">Export config…</button>
       <button class="btn danger" id="setdef">Restore defaults</button>
     </div>
+    </div>
+  </section>
+
+  <section class="card" id="fwcard">
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
+      <span class="hbtns"></span>
+    </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
-      <button class="btn" id="machopen" aria-expanded="false">Machine settings…</button>
+      <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Plate thickness compensation: the Z positions and the resin volume compensation of the machine settings</div></div>
-      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Flex Plate…</button></span>
+      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
+      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> package over Wi-Fi (checks target, board &amp; MD5s; keeps your password and settings).</div></div>
-      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update CFW…</button></span>
+      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
+      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Checks the original stock image stored inside this printer, then restarts to install it. No USB or internet needed. The printer must be idle, homed, with any resin heating off and no USB stick inserted.</div></div>
-      <button class="btn danger" id="stockrestore">Return to stock…</button>
-    </div>
+      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
+      <button class="btn danger" id="stockrestore">Restore stock…</button>
     </div>
   </section>
 
@@ -1903,34 +2012,35 @@
   </section>
 
   <section class="card" id="devcard">
-    <div class="files-head">
-      <div class="label">Developer</div>
-      <div class="fbtns"></div>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <span class="hbtns"></span>
     </div>
-    <div class="phase">Test and diagnostic tools</div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Tilt Move</div><div class="sub" id="xmdevinfo">Move the tilt by hand (test tool, printer idle only)</div></div>
-      <span id="fxm" hidden><button class="btn" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Tilt Move…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Z monitor</div><div class="sub" id="zmdevinfo">Print height after each retract, per layer</div></div>
-      <span id="fzm" hidden><button class="btn" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Z monitor…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Wait Times Testing</div><div class="sub">Settling time of the resin after each retract, per layer height</div></div>
-      <span id="fwt" hidden><button class="btn" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Wait test…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Camera</div><div class="sub">Live view of the printer's camera</div></div>
-      <span id="fcam" hidden><button class="btn" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Camera…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Job logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+    <div class="devgrid">
+      <div class="devtile">
+        <div class="devtile-t"><b>Tilt Move</b><span class="sub" id="xmdevinfo">Manual tilt test (idle only)</span></div>
+        <span id="fxm" hidden><button class="btn sm" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Z Monitor</b><span class="sub" id="zmdevinfo">Height after each retract</span></div>
+        <span id="fzm" hidden><button class="btn sm" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Wait Test</b><span class="sub">Resin settling test</span></div>
+        <span id="fwt" hidden><button class="btn sm" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Camera</b><span class="sub">Live stream view</span></div>
+        <span id="fcam" hidden><button class="btn sm" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Open…</button></span>
+      </div>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Telnet (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
+      <div style="min-width: 0"><div style="font-weight: 500">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
   </section>
   <div class="toast" id="toast"></div>
@@ -2064,6 +2174,7 @@ function lpRender() {
   $("jltog").hidden = !(canLayer && has3d);
   $("jltog").textContent = showLayer ? "3D" : "LAYER";
   $("jthumbwrap").hidden = $("jthumb").hidden && $("jlayer").hidden;
+  if ($("pvempty")) $("pvempty").hidden = !$("jthumbwrap").hidden;
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
     $("jlarea").textContent = areaStr;
@@ -2286,6 +2397,15 @@ function render() {
       $("zpos").title = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
     $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
+    if ($("filmbar")) {
+      const hasMax = st.ReleaseFilm != null && attrs && attrs.ReleaseFilmMax > 0;
+      $("filmbar").hidden = !hasMax;
+      if (hasMax) {
+        const p = Math.max(0, Math.min(100, (st.ReleaseFilm / attrs.ReleaseFilmMax) * 100));
+        $("filmbar").firstElementChild.style.width = p.toFixed(1) + "%";
+        $("filmbar").firstElementChild.style.background = p >= 90 ? "var(--bad)" : p >= 75 ? "var(--warn)" : "var(--cblue)";
+      }
+    }
   }
 
   // force (live.json)
@@ -3087,7 +3207,7 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
-  "#dlapply", "#dlreset", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#dlapply", "#dlreset", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
@@ -4059,57 +4179,100 @@ function tStep(i, dir) {
 // the values the firmware accepts (sgtilt.c tp_valid): even, in range
 const tNorm = D => D.map((v, i) => i === 0 ? Math.max(0, Math.min(999, Math.round(v))) :
   isAng(i) ? (v < 5 ? 0 : Math.max(10, Math.min(120, 2 * Math.round(v / 2)))) : Math.max(10, Math.min(144, 2 * Math.round(v / 2))));
-const tPt = a => { const r = a * Math.PI / 180; return [(86 + 70 * Math.cos(r)).toFixed(1), (24 + 70 * Math.sin(r)).toFixed(1)]; };
-function tPill(cls, left, top, i, txt, label, attr = "f") {
-  return `<div class="tpill ${cls}" style="left:${left}px;top:${top}px"><button data-${attr}="${i}" data-d="-1" aria-label="${label} minus">−</button>` +
-    `<output>${txt}</output><button data-${attr}="${i}" data-d="1" aria-label="${label} plus">+</button></div>`;
+function tCtrl(lbl, cls, i, txt, unit, aria, attr = "f") {
+  return `<div class="vctl ${cls}"><span class="vctl-l">${lbl}</span><div class="vstep">` +
+    `<button type="button" data-${attr}="${i}" data-d="-1" aria-label="${aria} minus">−</button>` +
+    `<output>${txt}${unit ? `<small>${unit}</small>` : ""}</output>` +
+    `<button type="button" data-${attr}="${i}" data-d="1" aria-label="${aria} plus">+</button></div></div>`;
 }
-// Big arrowhead (1.5 x the size of build 33) on the dial arc: the tip at angle tipA, the base `len` units back along the arc
-// (dir +1 = towards larger angles = release, -1 = return), `w` wide. The tip stops short of the dotted orange lines so nothing overlaps;
-// `end` = the angle of the base: the arc is drawn up to there.
-function bigArrowAt(tipA, dir, len, w) {
-  const rad = x => x * Math.PI / 180, baseA = tipA - dir * len / 70 / Math.PI * 180;
-  const P = a => [86 + 70 * Math.cos(rad(a)), 24 + 70 * Math.sin(rad(a))], t = P(tipA), b = P(baseA), n = [Math.cos(rad(baseA)), Math.sin(rad(baseA))];
-  const f = v => v.toFixed(1);
-  return {end: baseA, pts: `${f(t[0])},${f(t[1])} ${f(b[0] + w / 2 * n[0])},${f(b[1] + w / 2 * n[1])} ${f(b[0] - w / 2 * n[0])},${f(b[1] - w / 2 * n[1])}`};
-}
-// Reuse the live card's 246 x 136 dial and its exact pill coordinates in each panel (bigArrow = the big arrowheads).
+// Reuse the side-view vat + eccentric cam diagram in both Tilt Control and Slow layers cards.
 function tmPanel(key) {
   const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t", auto = !ret && !!(L && L.dl && L.dl.on);
-  const blk = key[1] === "0" ? `N below ${D[0]}` : `N ${D[0]} and up`;
-  return dialSvg(D, ia, i1, i2, ret, blk, "f", auto, true);
+  const blk = key[1] === "0" ? `Layers 1-${D[0]}` : `Layers after ${D[0]}`;
+  return dialSvg(D, ia, i1, i2, ret, blk, "f", auto);
 }
-// one dial: D[ia] stage angle, D[i1] / D[i2] stage 1 / 2 speed; attr = the pills' data-* name
-function dialSvg(D, ia, i1, i2, ret, blk, attr, auto, bigArrow = false) {
-  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release";     // auto: Dynamic lift decides the switch (drawn two-stage, no fixed angle)
-  const p0 = tPt(0), pa = tPt(a), p140 = tPt(140), two = a > 0;
-  const ar = bigArrow ? (ret ? bigArrowAt(2.3, -1, 15, 16.5) : bigArrowAt(135.9, 1, 13.5, 14.9)) : null;
-  const pEnd = ar ? tPt(ar.end) : ret ? tPt(6) : p140;                       // where the arc stops (the arrowhead base)
-  const paArc = ar ? tPt(ret ? Math.max(a, ar.end) : Math.min(a, ar.end)) : pa;   // the stage point on the arc, kept before the arrowhead
-  const G = "var(--cgreen)", B = "var(--cblue)", Y = "var(--cyellow)";
-  let svg = `<svg viewBox="0 0 246 136" width="246" height="136" aria-hidden="true">` +
-    `<line x1="86" y1="24" x2="164" y2="24" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>` +
-    `<line x1="86" y1="24" x2="${p140[0]}" y2="${p140[1]}" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>`;
-  const arc = (from, to, sweep, col, dash) => `<path d="M${from[0]} ${from[1]} A70 70 0 0 ${sweep} ${to[0]} ${to[1]}" fill="none" stroke="${col}" stroke-width="4"${dash ? ' stroke-dasharray="7 5"' : ' stroke-linecap="round"'}/>`;
-  if (!ret) {                          // release: 0 -> angle (stage 1) -> 140 (stage 2), clockwise
-    svg += two ? arc(p0, paArc, 1, G, 0) + arc(paArc, pEnd, 1, B, 1) : arc(p0, pEnd, 1, B, 1);
-    svg += `<polygon points="${ar ? ar.pts : "32.4,69 42,72.7 34.4,79.1"}" fill="${B}"/>`;
-  } else {                             // return: 140 -> angle (stage 1) -> 0 (stage 2)
-    const pe = pEnd;
-    svg += two ? arc(p140, paArc, 0, G, 0) + arc(paArc, pe, 0, B, 1) : arc(p140, pe, 0, G, 0);
-    svg += `<polygon points="${ar ? ar.pts : "156,22 150.5,32 161.5,32"}" fill="${two ? B : G}"/>`;
+// Side-view resin vat + eccentric cam diagram + clean labeled steppers below (Wariant B)
+function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
+  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release", two = a > 0;
+  const G = "var(--cgreen)", B = "var(--cblue)", M = "var(--muted)", I = "var(--ink2)";
+  const camTxt = ret ? "140° → 0° cam" : "0° → 140° cam";
+  // Motion arrow on the left side of the vat (x=28, y=20..58)
+  let arrow = "";
+  if (!ret) {
+    if (two) {
+      arrow = `<path d="M30 20 Q24 30 26 39" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<path d="M26 41 Q27 49 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
+    } else {
+      arrow = `<path d="M30 20 Q23 38 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
+    }
+  } else {
+    if (two) {
+      arrow = `<path d="M30 58 Q25 49 26 40" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<path d="M26 38 Q26 30 30 23" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,18 25,26 34,27" fill="${B}"/>`;
+    } else {
+      arrow = `<path d="M30 58 Q23 40 30 23" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,18 25,26 34,27" fill="${G}"/>`;
+    }
   }
-  if (two && !auto) svg += `<line x1="86" y1="24" x2="${pa[0]}" y2="${pa[1]}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${pa[0]}" cy="${pa[1]}" r="4.5" fill="var(--ink)"/>`;
-  svg += `<circle cx="86" cy="24" r="3" fill="var(--muted2)"/><text x="168" y="29" fill="${Y}" font-size="13" font-weight="500">0°</text>` +
-    `<text x="30" y="64" fill="${Y}" font-size="13" font-weight="500" text-anchor="end">140°</text></svg>`;
-  // pills: stage 1 on its arc (release right, return lower left), stage 2 on the other
-  const right = [154, 46], left = [14, 104];
-  const s1pos = ret ? left : right, s2pos = ret ? right : left;
-  let pills = auto ? `<div class="tpill auto" style="left:128px;top:92px"><output>auto</output></div>` :
-    tPill("", 128, 92, ia, two ? a + "°" : "off", `${what} stage angle, ${blk}`, attr);
-  if (two || ret) pills += tPill("s1", s1pos[0], s1pos[1], i1, D[i1], `${what} stage 1 speed, ${blk}`, attr);
-  if (two || !ret) pills += tPill("s2", s2pos[0], s2pos[1], i2, D[i2], `${what} stage 2 speed, ${blk}`, attr);
-  return svg + pills;
+  const svg =
+    `<div class="vat-fig"><svg viewBox="0 0 280 94" aria-hidden="true">` +
+      arrow +
+      // Dashed horizontal reference line (Level = 0°)
+      `<line x1="48" y1="22" x2="220" y2="22" stroke="${M}" stroke-width="1.1" stroke-dasharray="4 3" opacity=".75"/>` +
+      `<text x="226" y="25" fill="${M}" font-size="9.5">Level</text>` +
+      // Realistic shallow-tilted vat silhouette pivoted on the right hinge (218, 42)
+      `<g transform="rotate(-4.8 218 42)">` +
+        `<path d="M50 25 L218 25 L218 30 L213 30 L213 46 L55 46 L55 30 L50 30 Z" fill="var(--card)" stroke="${I}" stroke-width="1.4" stroke-linejoin="round"/>` +
+        `<rect x="59" y="34" width="150" height="8" rx="1.5" fill="var(--fill1)" opacity=".85"/>` +
+      `</g>` +
+      // Right hinge pivot
+      `<circle cx="218" cy="43" r="3.2" fill="var(--card)" stroke="${I}" stroke-width="1.4"/>` +
+      `<text x="226" y="45" fill="${M}" font-size="9.5">Tilt (~5°)</text>` +
+      `<text x="226" y="56" fill="${M}" font-size="8.5" opacity=".75">Hinge</text>` +
+      // Eccentric cam mechanism under front-left edge of vat
+      `<g transform="translate(78, 72)">` +
+        `<path d="M-9,4 C-10,-8 -4,-14 0,-14 C5,-14 10,-7 9,4 C8,11 4,14 0,14 C-5,14 -8,11 -9,4 Z" fill="var(--card)" stroke="${I}" stroke-width="1.3"/>` +
+        `<circle cx="0" cy="4" r="3" fill="${M}"/>` +
+        `<circle cx="0" cy="-7" r="1.8" fill="${I}"/>` +
+        `<path d="M14 -4 A15 15 0 0 1 13 10" fill="none" stroke="${M}" stroke-width="1.1" stroke-linecap="round"/>` +
+      `</g>` +
+      `<text x="98" y="76" fill="${M}" font-size="9.5">${camTxt}</text>` +
+    `</svg></div>`;
+  let ctls = "";
+  if (!ret) {
+    if (two) {
+      const sw = auto
+        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" title="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
+        : tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
+      ctls = `<div class="vctls c3">` +
+        tCtrl("Stage 1 (peel)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+        sw +
+        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
+      `</div>`;
+    } else {
+      ctls = `<div class="vctls c2">` +
+        tCtrl("Release speed", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
+        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
+      `</div>`;
+    }
+  } else {
+    if (two) {
+      ctls = `<div class="vctls c3">` +
+        tCtrl("Stage 1 (start)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+        tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
+        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
+      `</div>`;
+    } else {
+      ctls = `<div class="vctls c2">` +
+        tCtrl("Return speed", "s1", i1, D[i1], "°/s", `${what} speed, ${blk}`, attr) +
+        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
+      `</div>`;
+    }
+  }
+  return svg + ctls;
 }
 function liveSharedN() {
   const P = L && L.peel, now = tiltNow();
@@ -4152,7 +4315,7 @@ function tiltRender() {
   $("tnapply").hidden = !TL.nDirty;
   $("tnapply").disabled = TL.busy || SPU.busy;
   $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
-  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? `L ≤ ${D[0]}` : `L > ${D[0]}`);
+  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? (D[0] > 0 ? `Layers 1–${D[0]}` : "Base layers (off)") : `Layers after ${D[0]}`);
   for (const k of Object.keys(TDIAL)) {
     const html = tmPanel(k);
     if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
@@ -5142,7 +5305,7 @@ const spClamp = (k, v) => {
   const n = k === "win" || k === "grad" ? Math.round(v * 10) / 10 : Math.round(v);
   return Math.max(lo, Math.min(hi, n));
 };
-const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0}`;
+const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 function spOpen(open) {
   SPU.open = true;
   if (open) tiltTab("sp", true);
@@ -5157,8 +5320,8 @@ function spStep(k, dir) {
 function spRender() {
   const P = L && L.peel, box = $("spcard");
   if (!P || !P.ok) return;
-  const vis = P.vis ? 1 : 0;
-  const visTxt = vis ? "on" : "off";
+  const vis = P.vis ? 1 : 0, snap = P.snap ? 1 : 0;
+  const visTxt = vis ? "on" : "off", snapTxt = snap ? " · snap on" : "";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
   $("spstate").textContent = P.on
     ? (last ? `On · last ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · waiting for print")
@@ -5167,16 +5330,18 @@ function spRender() {
   const pminTxt = pmin > 0 ? ` · floor ${Math.round(pmin)}g` : "";
   const blTxt = P.bl > 0 ? ` · base 140° (L1–${P.bl})` : "";
   $("spsub").textContent = P.on
-    ? `min ${P.min}°${blTxt} · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
-    : `Stock 140° · gate ${visTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
+    ? `min ${P.min}°${blTxt} · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    : `Stock 140° · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
   if (!SPU.dirty || !SPU.d) {
-    SPU.d = {min: P.min, win: P.win, grad: P.grad, vis};
+    SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
   }
   const d = SPU.d;
   $("spon").checked = !!P.on;
   $("spon").disabled = SPU.busy;
   $("spvis").checked = !!d.vis;
   $("spvis").disabled = SPU.busy;
+  $("spsnap").checked = !!d.snap;
+  $("spsnap").disabled = SPU.busy;
   for (const k of ["min", "win", "grad"]) {
     const el = $("sp" + k);
     if (document.activeElement !== el) el.value = d[k];
@@ -5211,6 +5376,12 @@ $("spvis").addEventListener("change", () => {
   SPU.dirty = true;
   spRender();
 });
+$("spsnap").addEventListener("change", () => {
+  if (!SPU.d) return;
+  SPU.d.snap = $("spsnap").checked ? 1 : 0;
+  SPU.dirty = true;
+  spRender();
+});
 for (const k of ["min", "win", "grad"]) {
   $("sp" + k).addEventListener("change", () => {
     if (!SPU.d) return;
@@ -5238,7 +5409,7 @@ async function spSend(line, done) {
 $("spon").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
   const want = $("spon").checked;
-  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0};
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0, snap: P.snap ? 1 : 0};
   if (!await spSend(spLine(want, cur), want ? "Dynamic Tilt enabled" : "Dynamic Tilt off (observe-only)")) $("spon").checked = !want;
 });
 $("spsave").addEventListener("click", async () => {
@@ -5329,7 +5500,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -5380,10 +5551,10 @@ function wideApply() {
     }
     WIDE.fc.append($("forcecard"), $("camcard")); WIDE.zb.insertBefore(WIDE.fc, WIDE.top);
     WIDE.work.prepend(...tops);                      // Dynamic wait, Dynamic lift: the first two cards of the masonry
-    WIDE.work.append($("setcard"), $("machcard"), $("devcard"));   // half width too, packed under the Tilt speed / Slow layers cards
+    WIDE.work.append($("setcard"), $("fwcard"), $("machcard"), $("devcard"));
   } else {
     for (const [col, kids] of WIDE.cols) for (const k of kids) col.append(k);
-    WIDE.tailParent.insertBefore($("setcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("machcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("devcard"), WIDE.tailNext);
+    WIDE.tailParent.insertBefore($("setcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("fwcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("machcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("devcard"), WIDE.tailNext);
     WIDE.za.remove(); WIDE.zb.remove(); WIDE.top.remove(); WIDE.fc.remove(); WIDE.work.remove(); WIDE.full.remove();
   }
   WIDE.active = want; document.body.classList.toggle("wide-on", want);
@@ -5395,16 +5566,16 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview: ["statuscard", "camcard", "forcecard", "platecard", "heatcard", "calcard", "gscard"],
+  overview: ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard", "gscard"],
   tuning:   ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
   files:    ["filescard", "histcard", "slowcard", "excard", "rpcard", "mxcard"],
-  system:   ["setcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
+  system:   ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
 };
 const CARD_PRIMARY_TAB = {
-  statuscard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", heatcard: "overview",
+  statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
   filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
-  setcard: "system", machcard: "system", devcard: "system", xmcard: "system",
+  setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
@@ -5424,6 +5595,55 @@ function tabAutoOpen(tab) {
   }
 }
 
+// Exposure Studio unified sub-tab switcher on Files & Exposure tab
+const EX_STUDIO_IDS = ["rpcard", "excard", "mxcard"];
+let curExTab = "rpcard";
+const exStudioBar = document.createElement("div");
+exStudioBar.id = "extabs";
+exStudioBar.className = "extabs";
+exStudioBar.setAttribute("role", "tablist");
+exStudioBar.innerHTML =
+  '<button type="button" role="tab" class="on" data-ex="rpcard" aria-selected="true"><span class="ttdot" id="edot-rp"></span>Resin Profiles</button>' +
+  '<button type="button" role="tab" data-ex="excard" aria-selected="false"><span class="ttdot" id="edot-ex"></span>Manual Override</button>' +
+  '<button type="button" role="tab" data-ex="mxcard" aria-selected="false"><span class="ttdot" id="edot-mx"></span>Multi Exposure</button>';
+function exStudioMount() {
+  const host = WIDE.active && WIDE.zb ? WIDE.zb : $("rpcard") && $("rpcard").parentNode;
+  if (host && exStudioBar.parentNode !== host) {
+    if (WIDE.active && WIDE.work && WIDE.work.parentNode === host) host.insertBefore(exStudioBar, WIDE.work);
+    else if ($("rpcard") && $("rpcard").parentNode === host) host.insertBefore(exStudioBar, $("rpcard"));
+  }
+}
+function exStudioSet(id) {
+  if (!EX_STUDIO_IDS.includes(id)) id = "rpcard";
+  curExTab = id;
+  for (const b of exStudioBar.querySelectorAll("button[data-ex]")) {
+    const on = b.dataset.ex === id;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const cid of EX_STUDIO_IDS) {
+    const el = $(cid);
+    if (el) el.classList.toggle("ex-tab-off", cid !== id);
+  }
+  if (WIDE.active && WIDE.work) requestAnimationFrame(() => { WIDE.syncCols(); for (const el of WIDE.work.children) WIDE.masSpan(el); });
+}
+exStudioBar.addEventListener("click", e => {
+  const b = e.target.closest("button[data-ex]");
+  if (!b) return;
+  const id = b.dataset.ex;
+  if (id === "rpcard" && typeof rpOpen === "function") rpOpen(true);
+  else if (id === "excard" && typeof exOpen === "function") exOpen(true);
+  else if (id === "mxcard" && typeof mxOpen === "function") mxOpen(true);
+  exStudioSet(id);
+});
+function exStudioSyncDots() {
+  const E = L && L.expo, R = E && E.rp, M = L && L.mx;
+  const dRp = $("edot-rp"), dEx = $("edot-ex"), dMx = $("edot-mx");
+  if (dRp) dRp.classList.toggle("live", !!(R && R.name));
+  if (dEx) dEx.classList.toggle("live", !!(E && (E.bon || E.non)));
+  if (dMx) dMx.classList.toggle("live", !!(M && M.on));
+}
+
 function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";
   curTab = tab;
@@ -5439,6 +5659,9 @@ function tabSet(tab, save = true) {
     const el = $(id);
     if (el) el.classList.toggle("tab-off", !allow.has(id));
   }
+  exStudioMount();
+  exStudioBar.hidden = tab !== "files";
+  if (tab === "files") exStudioSet(curExTab);
   tabAutoOpen(tab);
   if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
@@ -5453,6 +5676,7 @@ function tabSet(tab, save = true) {
 }
 function tabEnsureCard(id) {
   if (!id || !CARD_PRIMARY_TAB[id]) return;
+  if (EX_STUDIO_IDS.includes(id)) exStudioSet(id);
   const allow = TAB_CARDS[curTab] || [];
   if (!allow.includes(id)) tabSet(CARD_PRIMARY_TAB[id]);
 }
@@ -5564,7 +5788,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 // ---------- feature overview (Status card bottom): what is on / off, switches, collapsible ----------
 // Rows come from live.json; the pill is a switch (same commands and checks as the cards), the name opens the card.
-const FEAT = {open: lsGet("sgFeat") === "1", html: "", busy: false};
+const FEAT = {open: true, html: "", busy: false};
 const TILT_STOCK = [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0];
 const featSend = async (what, lines, after) => {
   if (FEAT.busy) return;
@@ -5681,24 +5905,23 @@ function featRows() {
   return g;
 }
 function featRender(force) {
+  exStudioSyncDots();
   featSelCheck();
   const g = featRows(), rows = g.flatMap(x => x.rows);
+  if ($("featcard")) $("featcard").hidden = !rows.length;
   $("feat").hidden = !rows.length;
   if (!rows.length) return;
   const on = rows.filter(r => r.on === true).length, off = rows.filter(r => r.on === false).length, cu = rows.filter(r => r.tag === "custom").length;
-  $("fcount").innerHTML = `<b>${on} on</b> · ${off} off` + (cu ? ` · ${cu} custom` : "");
+  $("fcount").innerHTML = `<b>${on} active</b>` + (cu ? ` · ${cu} custom` : "");
   if (!$("slowcard").hidden) slbeepSync();                  // the card switch shows the same setting
-  $("featlist").hidden = !FEAT.open;
+  $("featlist").hidden = false;
   $("fxm").hidden = !(L && L.xm);
-  $("fshow").textContent = FEAT.open ? "Hide list" : "Show list";
-  $("fshow").setAttribute("aria-expanded", FEAT.open);
-  if (!FEAT.open) return;
   const rowHtml = r => {
     const right = r.tag ? `<span class="ftag ${r.tag}">${r.tag.toUpperCase()}</span>` :
       `<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
-      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}>${r.on ? "ON<i></i>" : "<i></i>OFF"}</button>`;
+      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}><i></i></button>`;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}"${r.note.dis ? ` title="${esc(r.note.dis)}"` : ""}><span>${esc(r.note.label)}</span>` +
-      `<input type="checkbox" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
+      `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
     return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" title="Open its card">` +
       `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
   };
@@ -5707,7 +5930,6 @@ function featRender(force) {
   if (force || html !== FEAT.html) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
-$("fshow").addEventListener("click", () => { FEAT.open = !FEAT.open; lsSet("sgFeat", FEAT.open ? "1" : "0"); FEAT.html = ""; featRender(true); });
 $("featlist").addEventListener("click", e => {
   const sw = e.target.closest("[data-sw]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);
@@ -6945,8 +7167,8 @@ themeSet(document.documentElement.dataset.theme === "light", false);
       $("setopen").textContent = open ? "Hide" : "Show";
       syncMasonry($("setcard"));
     };
-    // Default: folded unless user opened it (folded.setcard === false)
-    applySet(folded.setcard === false);
+    // Default: open unless user explicitly folded it
+    applySet(folded.setcard !== true);
     $("setopen").addEventListener("click", () => {
       const open = $("setbody").hidden;
       folded.setcard = !open;

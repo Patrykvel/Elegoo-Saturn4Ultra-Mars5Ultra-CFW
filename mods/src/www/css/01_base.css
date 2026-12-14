@@ -1,11 +1,12 @@
   /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
   :root {
-    --bg: #0b0e11; --card: #13171d; --card2: #191f28; --line: #222831; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #7c8798;
-    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #f87171;
-    --gfill: #4ade80; --gtxt: #4ade80; --swon: #22c55e; --swoff: #3a4352; --knob: #cbd5e1; --knobon: #052e16;
-    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e11; --thumbbg2: #0f1318;
-    --cardbd: #252c37; --fill1: #1d2430; --btnbg: #1c2638; --btnhov: #25344d; --btnbd: #2e405d;
-    --amberbg: #352712; --amberbd: #9a6c22; --ambertxt: #fbbf24;
+    color-scheme: dark;
+    --bg: #0b0e14; --card: #121721; --card2: #181f2c; --line: #232b3b; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #8b96a8;
+    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #ef4444;
+    --gfill: #22c55e; --gtxt: #4ade80; --swon: #22c55e; --swoff: #334155; --knob: #f8fafc; --knobon: #ffffff;
+    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e14; --thumbbg2: #0f131b;
+    --cardbd: #232b3b; --fill1: #1b2230; --btnbg: #1a2230; --btnhov: #232e42; --btnbd: #2d394e;
+    --amberbg: #33240f; --amberbd: #b47418; --ambertxt: #fbbf24;
     --pilltxt: #94a3b8; --pillbd: #94a3b855;
     --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
     --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
@@ -18,6 +19,7 @@
     --st3: #a855f7; --st4: #64748b;
   }
   :root[data-theme="light"] {
+    color-scheme: light;
     --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
     --muted: #666a5f; --blue: #2450c0; --grey: #d9dcd4; --warn: #8a5a00; --bad: #c02424; --gfill: #3c9a20;
     --gtxt: #2a7414; --swon: #3c9a20; --swoff: #868a80; --knob: #ffffff; --knobon: #ffffff; --warnfill: #f0b429;
@@ -49,9 +51,9 @@
   .cxhide { display: none !important; }
   /* the On / Off status line of a card is its switch (set up by script: data-tg) */
   [data-tg] { display: flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; user-select: none; }
-  [data-tg]::before { content: ""; flex: none; width: 44px; height: 24px; border-radius: 12px;
-    background: radial-gradient(circle at 12px 50%, var(--knob) 9px, transparent 10px), var(--swoff); }
-  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 32px 50%, var(--knobon) 9px, transparent 10px), var(--swon); }
+  [data-tg]::before { content: ""; flex: none; width: 40px; height: 22px; border-radius: 11px;
+    background: radial-gradient(circle at 11px 50%, var(--knob) 8px, transparent 8.5px), var(--swoff); transition: background .15s; }
+  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 29px 50%, var(--knobon) 8px, transparent 8.5px), var(--swon); }
   [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
   [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
   /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */
@@ -69,7 +71,11 @@
   .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .vonly .tnote { flex-basis: 100%; }
   .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--bd3); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; }
@@ -109,9 +115,6 @@
     cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s; }
   .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
   .hmpill b { color: var(--ink); font-weight: 600; }
-  #hcpu { color: var(--ambertxt); }
-  #hram { color: var(--blue); }
-  #hdisk { color: var(--gtxt); }
   .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
   .tab-off { display: none !important; }
   .sub { color: var(--muted); font-size: 13px; }
@@ -122,19 +125,8 @@
   .dot.bad { background: var(--bad); }
   .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
     border: 1px solid var(--cardbd); position: relative; }
-  /* Subtle category accent colors on card titles & top edge (Athena2 / Concepts3D inspired) */
-  #forcecard > .cal-head .label, #statuscard > .label { color: var(--gtxt); }
-  #dwcard > .cal-head .label, #heatcard > .cal-head .label, #wtcard > .cal-head .label, #platecard > .cal-head .label { color: var(--ambertxt); }
-  #tiltcard > .cal-head .label, #fancard > .cal-head .label, #fxcard > .cal-head .label, #zmcard > .cal-head .label, #xmcard > .cal-head .label { color: var(--blue); }
-  #excard > .cal-head .label, #rpcard > .cal-head .label, #mxcard > .cal-head .label, #slsetcard > .cal-head .label, #slowcard > .cal-head .label { color: var(--pu); }
-  #filescard > .files-head .label, #histcard > .cal-head .label, #camcard > .cal-head .label { color: var(--cblue); }
-  #setcard > .cal-head .label, #machcard > .cal-head .label, #devcard > .cal-head .label, #calcard > .cal-head .label, #gscard > .cal-head .label { color: var(--orange); }
-  #forcecard { border-top: 2px solid #4ade8066; }
-  #dwcard, #heatcard, #platecard { border-top: 2px solid #f59e0b66; }
-  #tiltcard, #fancard, #fxcard { border-top: 2px solid #60a5fa66; }
-  #excard, #rpcard, #mxcard, #slsetcard { border-top: 2px solid #c084fc66; }
-  #filescard, #histcard { border-top: 2px solid #38bdf866; }
-  #setcard, #devcard, #machcard { border-top: 2px solid #fb923c66; }
+  /* Clean, restrained uppercase card headers */
+  section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
   @media (max-width: 1120px) { .hdrmeters { display: none; } }
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }

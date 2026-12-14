@@ -40,19 +40,19 @@
         <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>DL limit</span><input type="checkbox" id="cdl" role="switch"></label>
       </div>
     </div>
-    <div class="force-top">
-      <div>
+    <div class="force-strip">
+      <div class="force-hero">
         <div class="hero"><span id="g">–</span><small>g</small></div>
+        <div class="sub" id="raw"></div>
       </div>
-      <div class="sub" id="raw" style="text-align:right"></div>
-    </div>
-    <div class="stats fstats">
-      <div class="stat"><span class="label">Job peak</span><b id="peak">–</b></div>
-      <div class="stat"><span class="label">Job min</span><b id="min">–</b></div>
-      <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
-      <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
-      <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
-      <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
+      <div class="stats fstats">
+        <div class="stat"><span class="label">Job peak</span><b id="peak">–</b></div>
+        <div class="stat"><span class="label">Job min</span><b id="min">–</b></div>
+        <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
+        <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
+        <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
+        <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
+      </div>
     </div>
     <div class="clpills" id="clpills" hidden></div>
     <div class="wbox" id="dwbox" hidden>
@@ -61,16 +61,19 @@
       <div class="prog"><div id="dwbar"></div></div>
       <div class="wrow"><span id="dwgrad"></span><span id="dwsaved"></span></div>
     </div>
-    <div class="ref" id="ref"></div>
-    <label class="auto"><input type="checkbox" id="auto" checked> Auto-tare when idle
-      <span id="autonote"></span></label>
     <div class="err-line" id="sensor-err"></div>
-    <div class="fbtns bottom">
-      <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" title="Start the exposure when the resin has settled">Dynamic wait</button>
-      <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
-      <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
-      <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
-      <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
+    <div class="force-foot">
+      <div class="force-foot-l">
+        <label class="auto"><input type="checkbox" id="auto" role="switch" checked><span>Auto-tare when idle <em id="autonote"></em></span></label>
+        <div class="ref" id="ref"></div>
+      </div>
+      <div class="fbtns bottom">
+        <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" title="Start the exposure when the resin has settled">Dynamic wait</button>
+        <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
+        <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
+        <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
+        <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
+      </div>
     </div>
   </section>
   <section class="card" id="dwcard" hidden>
@@ -297,27 +300,26 @@
       <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button></span>
     </div>
 
-    <div class="hbox" style="margin-bottom: 10px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div class="tbar">
+      <div class="hbox tbar-n">
         <div style="flex:1 1 0;min-width:0">
-          <label class="label" for="tN">Layer switch (N) · base / transition</label>
-          <div class="sub">1..N: slow dials &amp; 140° · &gt;N: fast dials &amp; Dynamic Tilt</div>
+          <label class="label" for="tN">Layer switch (N)</label>
+          <div class="sub">1..N slow · &gt;N fast &amp; Dyn Tilt</div>
         </div>
-        <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px">
-          <div class="step">
-            <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
-            <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:54px"></span>
-            <button class="sb" type="button" id="tnp" aria-label="N plus 5">+</button>
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px">
+          <div class="step" style="margin:0;gap:6px">
+            <button class="sb" type="button" id="tnm" aria-label="N minus 5" style="width:34px;height:34px;font-size:17px">−</button>
+            <span class="sv g" style="margin:0 4px;min-width:44px;font-size:20px"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:44px"></span>
+            <button class="sb" type="button" id="tnp" aria-label="N plus 5" style="width:34px;height:34px;font-size:17px">+</button>
           </div>
-          <button class="btn primary" type="button" id="tnapply" hidden>Apply N</button>
+          <button class="btn primary sm" type="button" id="tnapply" hidden>Apply</button>
         </div>
       </div>
+      <label class="hbox hsw tbar-q" id="xmqwrap" hidden>
+        <span>Quiet Tilt PWM <span class="sub" style="display:block;font-weight:400;font-size:11.5px">StealthChop ~31 kHz</span></span>
+        <input type="checkbox" id="xmqsw" role="switch">
+      </label>
     </div>
-
-    <label class="hsw" id="xmqwrap" style="margin-bottom: 10px" hidden>
-      <span>Quiet Tilt PWM <span class="sub" style="font-weight:400">· StealthChop ~31 kHz (saved across reboots)</span></span>
-      <input type="checkbox" id="xmqsw" role="switch">
-    </label>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
@@ -340,10 +342,10 @@
         <button class="btn" id="slstbtn">Layers</button>
       </div>
       <div class="cx tgrid">
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-r0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">0° → 140°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-r1"></div></article>
-        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="lo">L ≤ 30</span></div><div class="dbox" id="dial-t0"></div></article>
-        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">140° → 0°</div></div><span class="dtag" data-n="hi">L &gt; 30</span></div><div class="dbox" id="dial-t1"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">Vat tilts down via cam (0° → 140° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-r0"></div></article>
+        <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">Vat returns to level (140° → 0° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-t0"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">Vat tilts down via cam (0° → 140° motor)</div></div><span class="dtag" data-n="hi">Layers after 30</span></div><div class="dbox" id="dial-r1"></div></article>
+        <article class="tm-panel hi"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">Vat returns to level (140° → 0° motor)</div></div><span class="dtag" data-n="hi">Layers after 30</span></div><div class="dbox" id="dial-t1"></div></article>
       </div>
       <div class="cx tleg">
         <span><b style="color: var(--gtxt)">green</b> stage 1 speed °/s</span>
@@ -408,6 +410,7 @@
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>
+      <label class="cx hsw" style="margin-top: 4px"><span>Snap-off finish · final 12° burst <span class="sub" style="font-weight:400">· fast stage-2 speed on last 12° to break tiny details free</span></span><input type="checkbox" id="spsnap" role="switch"></label>
       <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
         <div class="hbox">
           <label class="label" for="spmin">Min angle (40–130°)</label>

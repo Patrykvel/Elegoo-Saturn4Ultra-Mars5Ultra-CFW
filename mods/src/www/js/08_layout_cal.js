@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "machcard", "devcard"];   // left column = everything else: Status, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -61,10 +61,10 @@ function wideApply() {
     }
     WIDE.fc.append($("forcecard"), $("camcard")); WIDE.zb.insertBefore(WIDE.fc, WIDE.top);
     WIDE.work.prepend(...tops);                      // Dynamic wait, Dynamic lift: the first two cards of the masonry
-    WIDE.work.append($("setcard"), $("machcard"), $("devcard"));   // half width too, packed under the Tilt speed / Slow layers cards
+    WIDE.work.append($("setcard"), $("fwcard"), $("machcard"), $("devcard"));
   } else {
     for (const [col, kids] of WIDE.cols) for (const k of kids) col.append(k);
-    WIDE.tailParent.insertBefore($("setcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("machcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("devcard"), WIDE.tailNext);
+    WIDE.tailParent.insertBefore($("setcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("fwcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("machcard"), WIDE.tailNext); WIDE.tailParent.insertBefore($("devcard"), WIDE.tailNext);
     WIDE.za.remove(); WIDE.zb.remove(); WIDE.top.remove(); WIDE.fc.remove(); WIDE.work.remove(); WIDE.full.remove();
   }
   WIDE.active = want; document.body.classList.toggle("wide-on", want);
@@ -76,16 +76,16 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview: ["statuscard", "camcard", "forcecard", "platecard", "heatcard", "calcard", "gscard"],
+  overview: ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard", "gscard"],
   tuning:   ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
   files:    ["filescard", "histcard", "slowcard", "excard", "rpcard", "mxcard"],
-  system:   ["setcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
+  system:   ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
 };
 const CARD_PRIMARY_TAB = {
-  statuscard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", heatcard: "overview",
+  statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
   filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
-  setcard: "system", machcard: "system", devcard: "system", xmcard: "system",
+  setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
@@ -105,6 +105,55 @@ function tabAutoOpen(tab) {
   }
 }
 
+// Exposure Studio unified sub-tab switcher on Files & Exposure tab
+const EX_STUDIO_IDS = ["rpcard", "excard", "mxcard"];
+let curExTab = "rpcard";
+const exStudioBar = document.createElement("div");
+exStudioBar.id = "extabs";
+exStudioBar.className = "extabs";
+exStudioBar.setAttribute("role", "tablist");
+exStudioBar.innerHTML =
+  '<button type="button" role="tab" class="on" data-ex="rpcard" aria-selected="true"><span class="ttdot" id="edot-rp"></span>Resin Profiles</button>' +
+  '<button type="button" role="tab" data-ex="excard" aria-selected="false"><span class="ttdot" id="edot-ex"></span>Manual Override</button>' +
+  '<button type="button" role="tab" data-ex="mxcard" aria-selected="false"><span class="ttdot" id="edot-mx"></span>Multi Exposure</button>';
+function exStudioMount() {
+  const host = WIDE.active && WIDE.zb ? WIDE.zb : $("rpcard") && $("rpcard").parentNode;
+  if (host && exStudioBar.parentNode !== host) {
+    if (WIDE.active && WIDE.work && WIDE.work.parentNode === host) host.insertBefore(exStudioBar, WIDE.work);
+    else if ($("rpcard") && $("rpcard").parentNode === host) host.insertBefore(exStudioBar, $("rpcard"));
+  }
+}
+function exStudioSet(id) {
+  if (!EX_STUDIO_IDS.includes(id)) id = "rpcard";
+  curExTab = id;
+  for (const b of exStudioBar.querySelectorAll("button[data-ex]")) {
+    const on = b.dataset.ex === id;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const cid of EX_STUDIO_IDS) {
+    const el = $(cid);
+    if (el) el.classList.toggle("ex-tab-off", cid !== id);
+  }
+  if (WIDE.active && WIDE.work) requestAnimationFrame(() => { WIDE.syncCols(); for (const el of WIDE.work.children) WIDE.masSpan(el); });
+}
+exStudioBar.addEventListener("click", e => {
+  const b = e.target.closest("button[data-ex]");
+  if (!b) return;
+  const id = b.dataset.ex;
+  if (id === "rpcard" && typeof rpOpen === "function") rpOpen(true);
+  else if (id === "excard" && typeof exOpen === "function") exOpen(true);
+  else if (id === "mxcard" && typeof mxOpen === "function") mxOpen(true);
+  exStudioSet(id);
+});
+function exStudioSyncDots() {
+  const E = L && L.expo, R = E && E.rp, M = L && L.mx;
+  const dRp = $("edot-rp"), dEx = $("edot-ex"), dMx = $("edot-mx");
+  if (dRp) dRp.classList.toggle("live", !!(R && R.name));
+  if (dEx) dEx.classList.toggle("live", !!(E && (E.bon || E.non)));
+  if (dMx) dMx.classList.toggle("live", !!(M && M.on));
+}
+
 function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";
   curTab = tab;
@@ -120,6 +169,9 @@ function tabSet(tab, save = true) {
     const el = $(id);
     if (el) el.classList.toggle("tab-off", !allow.has(id));
   }
+  exStudioMount();
+  exStudioBar.hidden = tab !== "files";
+  if (tab === "files") exStudioSet(curExTab);
   tabAutoOpen(tab);
   if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
@@ -134,6 +186,7 @@ function tabSet(tab, save = true) {
 }
 function tabEnsureCard(id) {
   if (!id || !CARD_PRIMARY_TAB[id]) return;
+  if (EX_STUDIO_IDS.includes(id)) exStudioSet(id);
   const allow = TAB_CARDS[curTab] || [];
   if (!allow.includes(id)) tabSet(CARD_PRIMARY_TAB[id]);
 }
@@ -245,7 +298,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 // ---------- feature overview (Status card bottom): what is on / off, switches, collapsible ----------
 // Rows come from live.json; the pill is a switch (same commands and checks as the cards), the name opens the card.
-const FEAT = {open: lsGet("sgFeat") === "1", html: "", busy: false};
+const FEAT = {open: true, html: "", busy: false};
 const TILT_STOCK = [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0];
 const featSend = async (what, lines, after) => {
   if (FEAT.busy) return;
@@ -362,24 +415,23 @@ function featRows() {
   return g;
 }
 function featRender(force) {
+  exStudioSyncDots();
   featSelCheck();
   const g = featRows(), rows = g.flatMap(x => x.rows);
+  if ($("featcard")) $("featcard").hidden = !rows.length;
   $("feat").hidden = !rows.length;
   if (!rows.length) return;
   const on = rows.filter(r => r.on === true).length, off = rows.filter(r => r.on === false).length, cu = rows.filter(r => r.tag === "custom").length;
-  $("fcount").innerHTML = `<b>${on} on</b> · ${off} off` + (cu ? ` · ${cu} custom` : "");
+  $("fcount").innerHTML = `<b>${on} active</b>` + (cu ? ` · ${cu} custom` : "");
   if (!$("slowcard").hidden) slbeepSync();                  // the card switch shows the same setting
-  $("featlist").hidden = !FEAT.open;
+  $("featlist").hidden = false;
   $("fxm").hidden = !(L && L.xm);
-  $("fshow").textContent = FEAT.open ? "Hide list" : "Show list";
-  $("fshow").setAttribute("aria-expanded", FEAT.open);
-  if (!FEAT.open) return;
   const rowHtml = r => {
     const right = r.tag ? `<span class="ftag ${r.tag}">${r.tag.toUpperCase()}</span>` :
       `<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
-      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}>${r.on ? "ON<i></i>" : "<i></i>OFF"}</button>`;
+      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}><i></i></button>`;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}"${r.note.dis ? ` title="${esc(r.note.dis)}"` : ""}><span>${esc(r.note.label)}</span>` +
-      `<input type="checkbox" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
+      `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
     return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" title="Open its card">` +
       `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
   };
@@ -388,7 +440,6 @@ function featRender(force) {
   if (force || html !== FEAT.html) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
-$("fshow").addEventListener("click", () => { FEAT.open = !FEAT.open; lsSet("sgFeat", FEAT.open ? "1" : "0"); FEAT.html = ""; featRender(true); });
 $("featlist").addEventListener("click", e => {
   const sw = e.target.closest("[data-sw]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);

@@ -1,11 +1,5 @@
   <section class="card" id="statuscard">
     <div class="job">
-      <div class="jthumbwrap" id="jthumbwrap" hidden>
-        <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
-        <canvas class="jlayer" id="jlayer" width="320" height="180" hidden title="Click to enlarge live layer preview"></canvas>
-        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
-        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
-      </div>
       <div class="ring">
         <svg viewBox="0 0 112 112" aria-hidden="true">
           <circle cx="56" cy="56" r="50" fill="none" stroke="var(--ringtrack)" stroke-width="10"/>
@@ -35,7 +29,7 @@
     <div class="temps" id="tempsrow">
       <div><span class="label">UV LED</span><b id="tuv">–</b> <span id="tuvfan" class="sub" style="font-weight: 400"></span></div>
       <div id="ttankbox"><span class="label">Resin tank</span><b id="ttank">–</b></div>
-      <div><span class="label">Release film</span><b id="film">–</b></div>
+      <div><span class="label">Release film</span><b id="film">–</b><div class="filmbar" id="filmbar" hidden><div></div></div></div>
     </div>
     <label class="hsw" id="camrow" hidden style="margin-top: 4px"><span>Camera <span class="sub" style="font-weight: 400">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
     <div class="sys" id="sys" hidden>
@@ -70,18 +64,23 @@
         <button class="btn primary" id="uapply">Apply</button>
       </div>
     </div>
-    <div class="feat" id="feat" hidden>
-      <div class="fhead">
-        <div><span class="label">Features</span><span class="cnt" id="fcount"></span></div>
-        <button class="btn" id="fshow" aria-expanded="false" aria-controls="featlist">Show list</button>
-      </div>
-      <div class="featlist" id="featlist" hidden></div>
-      <div class="fbtnrow">
-        <span class="dlpill red" id="expill" hidden>EDITED</span>
-        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
-      </div>
-    </div>
     <div class="err-line" id="sdcp-err"></div>
+  </section>
+
+  <section class="card" id="previewcard">
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Print Preview</div></div>
+      <span class="hbtns"></span>
+    </div>
+    <div class="pv-stage">
+      <div class="jthumbwrap" id="jthumbwrap" hidden>
+        <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
+        <canvas class="jlayer" id="jlayer" width="320" height="180" hidden title="Click to enlarge live layer preview"></canvas>
+        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
+        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
+      </div>
+      <div class="pv-empty" id="pvempty">No active print · 3D &amp; live layer preview appears here</div>
+    </div>
   </section>
 
   <section class="card" id="camcard" hidden>
@@ -105,14 +104,16 @@
       <span class="hbtns"><span class="pc-zval" id="pcz">Z: –</span><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
     </div>
     <div class="pc-body">
-      <button type="button" class="pc-btn pc-move" id="pcup">▲ Move Up</button>
+      <div class="pc-moves">
+        <button type="button" class="pc-btn pc-move" id="pcup"><span class="pc-ico">▲</span> Move Up</button>
+        <button type="button" class="pc-btn pc-move" id="pcdn"><span class="pc-ico">▼</span> Move Down</button>
+      </div>
       <div class="pc-steps" id="pcsteps" role="group" aria-label="Move step size">
-        <button type="button" class="pc-step" data-s="100">100 mm</button>
-        <button type="button" class="pc-step" data-s="10">10 mm</button>
-        <button type="button" class="pc-step on" data-s="1">1 mm</button>
+        <button type="button" class="pc-step" data-s="100">100</button>
+        <button type="button" class="pc-step" data-s="10">10</button>
+        <button type="button" class="pc-step on" data-s="1">1</button>
         <button type="button" class="pc-step" data-s="0.1">0.1 mm</button>
       </div>
-      <button type="button" class="pc-btn pc-move" id="pcdn">▼ Move Down</button>
       <div class="pc-quick">
         <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
         <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
@@ -121,5 +122,19 @@
       <div class="sub pc-msg" id="pcmsg"></div>
     </div>
     <div class="tnote qnote" hidden>Moves the build plate while the printer is idle and Z is homed. Downward moves below 50 mm run at 2.5 mm/s with the foreign matter guard active (requires guard armed, ~1 min after boot). <b>Floor</b> moves to 3 mm (or 6 mm when Flex Plate compensation is on). <b>Stop</b> halts the Z motor immediately.</div>
+  </section>
+
+  <section class="card" id="featcard" hidden>
+    <div class="cal-head">
+      <div class="fhead-l"><div class="label">Quick Features</div><span class="cnt" id="fcount"></span></div>
+      <span class="hbtns"></span>
+    </div>
+    <div class="feat" id="feat">
+      <div class="featlist" id="featlist"></div>
+      <div class="fbtnrow">
+        <span class="dlpill red" id="expill" hidden>EDITED</span>
+        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
+      </div>
+    </div>
   </section>
 

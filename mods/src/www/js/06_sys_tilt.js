@@ -93,57 +93,100 @@ function tStep(i, dir) {
 // the values the firmware accepts (sgtilt.c tp_valid): even, in range
 const tNorm = D => D.map((v, i) => i === 0 ? Math.max(0, Math.min(999, Math.round(v))) :
   isAng(i) ? (v < 5 ? 0 : Math.max(10, Math.min(120, 2 * Math.round(v / 2)))) : Math.max(10, Math.min(144, 2 * Math.round(v / 2))));
-const tPt = a => { const r = a * Math.PI / 180; return [(86 + 70 * Math.cos(r)).toFixed(1), (24 + 70 * Math.sin(r)).toFixed(1)]; };
-function tPill(cls, left, top, i, txt, label, attr = "f") {
-  return `<div class="tpill ${cls}" style="left:${left}px;top:${top}px"><button data-${attr}="${i}" data-d="-1" aria-label="${label} minus">−</button>` +
-    `<output>${txt}</output><button data-${attr}="${i}" data-d="1" aria-label="${label} plus">+</button></div>`;
+function tCtrl(lbl, cls, i, txt, unit, aria, attr = "f") {
+  return `<div class="vctl ${cls}"><span class="vctl-l">${lbl}</span><div class="vstep">` +
+    `<button type="button" data-${attr}="${i}" data-d="-1" aria-label="${aria} minus">−</button>` +
+    `<output>${txt}${unit ? `<small>${unit}</small>` : ""}</output>` +
+    `<button type="button" data-${attr}="${i}" data-d="1" aria-label="${aria} plus">+</button></div></div>`;
 }
-// Big arrowhead (1.5 x the size of build 33) on the dial arc: the tip at angle tipA, the base `len` units back along the arc
-// (dir +1 = towards larger angles = release, -1 = return), `w` wide. The tip stops short of the dotted orange lines so nothing overlaps;
-// `end` = the angle of the base: the arc is drawn up to there.
-function bigArrowAt(tipA, dir, len, w) {
-  const rad = x => x * Math.PI / 180, baseA = tipA - dir * len / 70 / Math.PI * 180;
-  const P = a => [86 + 70 * Math.cos(rad(a)), 24 + 70 * Math.sin(rad(a))], t = P(tipA), b = P(baseA), n = [Math.cos(rad(baseA)), Math.sin(rad(baseA))];
-  const f = v => v.toFixed(1);
-  return {end: baseA, pts: `${f(t[0])},${f(t[1])} ${f(b[0] + w / 2 * n[0])},${f(b[1] + w / 2 * n[1])} ${f(b[0] - w / 2 * n[0])},${f(b[1] - w / 2 * n[1])}`};
-}
-// Reuse the live card's 246 x 136 dial and its exact pill coordinates in each panel (bigArrow = the big arrowheads).
+// Reuse the side-view vat + eccentric cam diagram in both Tilt Control and Slow layers cards.
 function tmPanel(key) {
   const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t", auto = !ret && !!(L && L.dl && L.dl.on);
-  const blk = key[1] === "0" ? `N below ${D[0]}` : `N ${D[0]} and up`;
-  return dialSvg(D, ia, i1, i2, ret, blk, "f", auto, true);
+  const blk = key[1] === "0" ? `Layers 1-${D[0]}` : `Layers after ${D[0]}`;
+  return dialSvg(D, ia, i1, i2, ret, blk, "f", auto);
 }
-// one dial: D[ia] stage angle, D[i1] / D[i2] stage 1 / 2 speed; attr = the pills' data-* name
-function dialSvg(D, ia, i1, i2, ret, blk, attr, auto, bigArrow = false) {
-  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release";     // auto: Dynamic lift decides the switch (drawn two-stage, no fixed angle)
-  const p0 = tPt(0), pa = tPt(a), p140 = tPt(140), two = a > 0;
-  const ar = bigArrow ? (ret ? bigArrowAt(2.3, -1, 15, 16.5) : bigArrowAt(135.9, 1, 13.5, 14.9)) : null;
-  const pEnd = ar ? tPt(ar.end) : ret ? tPt(6) : p140;                       // where the arc stops (the arrowhead base)
-  const paArc = ar ? tPt(ret ? Math.max(a, ar.end) : Math.min(a, ar.end)) : pa;   // the stage point on the arc, kept before the arrowhead
-  const G = "var(--cgreen)", B = "var(--cblue)", Y = "var(--cyellow)";
-  let svg = `<svg viewBox="0 0 246 136" width="246" height="136" aria-hidden="true">` +
-    `<line x1="86" y1="24" x2="164" y2="24" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>` +
-    `<line x1="86" y1="24" x2="${p140[0]}" y2="${p140[1]}" stroke="${Y}" stroke-width="1.6" stroke-dasharray="5 3"/>`;
-  const arc = (from, to, sweep, col, dash) => `<path d="M${from[0]} ${from[1]} A70 70 0 0 ${sweep} ${to[0]} ${to[1]}" fill="none" stroke="${col}" stroke-width="4"${dash ? ' stroke-dasharray="7 5"' : ' stroke-linecap="round"'}/>`;
-  if (!ret) {                          // release: 0 -> angle (stage 1) -> 140 (stage 2), clockwise
-    svg += two ? arc(p0, paArc, 1, G, 0) + arc(paArc, pEnd, 1, B, 1) : arc(p0, pEnd, 1, B, 1);
-    svg += `<polygon points="${ar ? ar.pts : "32.4,69 42,72.7 34.4,79.1"}" fill="${B}"/>`;
-  } else {                             // return: 140 -> angle (stage 1) -> 0 (stage 2)
-    const pe = pEnd;
-    svg += two ? arc(p140, paArc, 0, G, 0) + arc(paArc, pe, 0, B, 1) : arc(p140, pe, 0, G, 0);
-    svg += `<polygon points="${ar ? ar.pts : "156,22 150.5,32 161.5,32"}" fill="${two ? B : G}"/>`;
+// Side-view resin vat + eccentric cam diagram + clean labeled steppers below (Wariant B)
+function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
+  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release", two = a > 0;
+  const G = "var(--cgreen)", B = "var(--cblue)", M = "var(--muted)", I = "var(--ink2)";
+  const camTxt = ret ? "140° → 0° cam" : "0° → 140° cam";
+  // Motion arrow on the left side of the vat (x=28, y=20..58)
+  let arrow = "";
+  if (!ret) {
+    if (two) {
+      arrow = `<path d="M30 20 Q24 30 26 39" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<path d="M26 41 Q27 49 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
+    } else {
+      arrow = `<path d="M30 20 Q23 38 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
+    }
+  } else {
+    if (two) {
+      arrow = `<path d="M30 58 Q25 49 26 40" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<path d="M26 38 Q26 30 30 23" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,18 25,26 34,27" fill="${B}"/>`;
+    } else {
+      arrow = `<path d="M30 58 Q23 40 30 23" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
+              `<polygon points="31,18 25,26 34,27" fill="${G}"/>`;
+    }
   }
-  if (two && !auto) svg += `<line x1="86" y1="24" x2="${pa[0]}" y2="${pa[1]}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${pa[0]}" cy="${pa[1]}" r="4.5" fill="var(--ink)"/>`;
-  svg += `<circle cx="86" cy="24" r="3" fill="var(--muted2)"/><text x="168" y="29" fill="${Y}" font-size="13" font-weight="500">0°</text>` +
-    `<text x="30" y="64" fill="${Y}" font-size="13" font-weight="500" text-anchor="end">140°</text></svg>`;
-  // pills: stage 1 on its arc (release right, return lower left), stage 2 on the other
-  const right = [154, 46], left = [14, 104];
-  const s1pos = ret ? left : right, s2pos = ret ? right : left;
-  let pills = auto ? `<div class="tpill auto" style="left:128px;top:92px"><output>auto</output></div>` :
-    tPill("", 128, 92, ia, two ? a + "°" : "off", `${what} stage angle, ${blk}`, attr);
-  if (two || ret) pills += tPill("s1", s1pos[0], s1pos[1], i1, D[i1], `${what} stage 1 speed, ${blk}`, attr);
-  if (two || !ret) pills += tPill("s2", s2pos[0], s2pos[1], i2, D[i2], `${what} stage 2 speed, ${blk}`, attr);
-  return svg + pills;
+  const svg =
+    `<div class="vat-fig"><svg viewBox="0 0 280 94" aria-hidden="true">` +
+      arrow +
+      // Dashed horizontal reference line (Level = 0°)
+      `<line x1="48" y1="22" x2="220" y2="22" stroke="${M}" stroke-width="1.1" stroke-dasharray="4 3" opacity=".75"/>` +
+      `<text x="226" y="25" fill="${M}" font-size="9.5">Level</text>` +
+      // Realistic shallow-tilted vat silhouette pivoted on the right hinge (218, 42)
+      `<g transform="rotate(-4.8 218 42)">` +
+        `<path d="M50 25 L218 25 L218 30 L213 30 L213 46 L55 46 L55 30 L50 30 Z" fill="var(--card)" stroke="${I}" stroke-width="1.4" stroke-linejoin="round"/>` +
+        `<rect x="59" y="34" width="150" height="8" rx="1.5" fill="var(--fill1)" opacity=".85"/>` +
+      `</g>` +
+      // Right hinge pivot
+      `<circle cx="218" cy="43" r="3.2" fill="var(--card)" stroke="${I}" stroke-width="1.4"/>` +
+      `<text x="226" y="45" fill="${M}" font-size="9.5">Tilt (~5°)</text>` +
+      `<text x="226" y="56" fill="${M}" font-size="8.5" opacity=".75">Hinge</text>` +
+      // Eccentric cam mechanism under front-left edge of vat
+      `<g transform="translate(78, 72)">` +
+        `<path d="M-9,4 C-10,-8 -4,-14 0,-14 C5,-14 10,-7 9,4 C8,11 4,14 0,14 C-5,14 -8,11 -9,4 Z" fill="var(--card)" stroke="${I}" stroke-width="1.3"/>` +
+        `<circle cx="0" cy="4" r="3" fill="${M}"/>` +
+        `<circle cx="0" cy="-7" r="1.8" fill="${I}"/>` +
+        `<path d="M14 -4 A15 15 0 0 1 13 10" fill="none" stroke="${M}" stroke-width="1.1" stroke-linecap="round"/>` +
+      `</g>` +
+      `<text x="98" y="76" fill="${M}" font-size="9.5">${camTxt}</text>` +
+    `</svg></div>`;
+  let ctls = "";
+  if (!ret) {
+    if (two) {
+      const sw = auto
+        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" title="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
+        : tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
+      ctls = `<div class="vctls c3">` +
+        tCtrl("Stage 1 (peel)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+        sw +
+        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
+      `</div>`;
+    } else {
+      ctls = `<div class="vctls c2">` +
+        tCtrl("Release speed", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
+        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
+      `</div>`;
+    }
+  } else {
+    if (two) {
+      ctls = `<div class="vctls c3">` +
+        tCtrl("Stage 1 (start)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+        tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
+        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
+      `</div>`;
+    } else {
+      ctls = `<div class="vctls c2">` +
+        tCtrl("Return speed", "s1", i1, D[i1], "°/s", `${what} speed, ${blk}`, attr) +
+        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
+      `</div>`;
+    }
+  }
+  return svg + ctls;
 }
 function liveSharedN() {
   const P = L && L.peel, now = tiltNow();
@@ -186,7 +229,7 @@ function tiltRender() {
   $("tnapply").hidden = !TL.nDirty;
   $("tnapply").disabled = TL.busy || SPU.busy;
   $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
-  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? `L ≤ ${D[0]}` : `L > ${D[0]}`);
+  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? (D[0] > 0 ? `Layers 1–${D[0]}` : "Base layers (off)") : `Layers after ${D[0]}`);
   for (const k of Object.keys(TDIAL)) {
     const html = tmPanel(k);
     if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }

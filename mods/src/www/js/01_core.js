@@ -76,6 +76,7 @@ function lpRender() {
   $("jltog").hidden = !(canLayer && has3d);
   $("jltog").textContent = showLayer ? "3D" : "LAYER";
   $("jthumbwrap").hidden = $("jthumb").hidden && $("jlayer").hidden;
+  if ($("pvempty")) $("pvempty").hidden = !$("jthumbwrap").hidden;
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
     $("jlarea").textContent = areaStr;
@@ -298,6 +299,15 @@ function render() {
       $("zpos").title = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
     $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
+    if ($("filmbar")) {
+      const hasMax = st.ReleaseFilm != null && attrs && attrs.ReleaseFilmMax > 0;
+      $("filmbar").hidden = !hasMax;
+      if (hasMax) {
+        const p = Math.max(0, Math.min(100, (st.ReleaseFilm / attrs.ReleaseFilmMax) * 100));
+        $("filmbar").firstElementChild.style.width = p.toFixed(1) + "%";
+        $("filmbar").firstElementChild.style.background = p >= 90 ? "var(--bad)" : p >= 75 ? "var(--warn)" : "var(--cblue)";
+      }
+    }
   }
 
   // force (live.json)

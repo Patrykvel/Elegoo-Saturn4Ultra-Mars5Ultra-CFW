@@ -71,10 +71,9 @@
   </div>
   <section class="card" id="setcard">
     <div class="files-head">
-      <div class="label">Settings</div>
+      <div><div class="label">Configuration Profiles</div><div class="sub" id="setinfo">–</div></div>
       <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
     </div>
-    <div class="phase" id="setinfo">–</div>
     <div id="setbody" hidden>
     <ul class="plist" id="plist" hidden></ul>
     <div class="label sumhead" id="sumhead" hidden></div>
@@ -85,22 +84,29 @@
       <button class="btn" id="setexport">Export config…</button>
       <button class="btn danger" id="setdef">Restore defaults</button>
     </div>
+    </div>
+  </section>
+
+  <section class="card" id="fwcard">
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
+      <span class="hbtns"></span>
+    </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
-      <button class="btn" id="machopen" aria-expanded="false">Machine settings…</button>
+      <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Plate thickness compensation: the Z positions and the resin volume compensation of the machine settings</div></div>
-      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Flex Plate…</button></span>
+      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
+      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> package over Wi-Fi (checks target, board &amp; MD5s; keeps your password and settings).</div></div>
-      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update CFW…</button></span>
+      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
+      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Checks the original stock image stored inside this printer, then restarts to install it. No USB or internet needed. The printer must be idle, homed, with any resin heating off and no USB stick inserted.</div></div>
-      <button class="btn danger" id="stockrestore">Return to stock…</button>
-    </div>
+      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
+      <button class="btn danger" id="stockrestore">Restore stock…</button>
     </div>
   </section>
 
@@ -141,34 +147,35 @@
   </section>
 
   <section class="card" id="devcard">
-    <div class="files-head">
-      <div class="label">Developer</div>
-      <div class="fbtns"></div>
+    <div class="cal-head">
+      <div style="min-width: 0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <span class="hbtns"></span>
     </div>
-    <div class="phase">Test and diagnostic tools</div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Tilt Move</div><div class="sub" id="xmdevinfo">Move the tilt by hand (test tool, printer idle only)</div></div>
-      <span id="fxm" hidden><button class="btn" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Tilt Move…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Z monitor</div><div class="sub" id="zmdevinfo">Print height after each retract, per layer</div></div>
-      <span id="fzm" hidden><button class="btn" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Z monitor…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Wait Times Testing</div><div class="sub">Settling time of the resin after each retract, per layer height</div></div>
-      <span id="fwt" hidden><button class="btn" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Wait test…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Camera</div><div class="sub">Live view of the printer's camera</div></div>
-      <span id="fcam" hidden><button class="btn" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Camera…</button></span>
-    </div>
-    <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Job logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+    <div class="devgrid">
+      <div class="devtile">
+        <div class="devtile-t"><b>Tilt Move</b><span class="sub" id="xmdevinfo">Manual tilt test (idle only)</span></div>
+        <span id="fxm" hidden><button class="btn sm" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Z Monitor</b><span class="sub" id="zmdevinfo">Height after each retract</span></div>
+        <span id="fzm" hidden><button class="btn sm" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Wait Test</b><span class="sub">Resin settling test</span></div>
+        <span id="fwt" hidden><button class="btn sm" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Open…</button></span>
+      </div>
+      <div class="devtile">
+        <div class="devtile-t"><b>Camera</b><span class="sub">Live stream view</span></div>
+        <span id="fcam" hidden><button class="btn sm" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Open…</button></span>
+      </div>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Telnet (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
+      <div style="min-width: 0"><div style="font-weight: 500">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
   </section>
   <div class="toast" id="toast"></div>

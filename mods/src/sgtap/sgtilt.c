@@ -787,7 +787,7 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
 #define SP_HIST 14
 
 static uint32_t xm_axis(double *dps);
-static struct sp_cfg sp_cfg = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 100};
+static struct sp_cfg sp_cfg = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 100, 0};
 static struct sp_geom sp_cur_geom;
 static unsigned sp_geom_seq;
 static volatile int sp_short_pend;
@@ -886,12 +886,12 @@ static void sp_latch_geom(int force)
 static void sp_load(void)
 {
     char path[160], buf[128];
-    double v[9];
+    double v[10];
     int n;
     struct sp_cfg c;
     sp_cfg_defaults(&c);
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, SP_FILE);
-    if (read_small(path, buf, sizeof buf) >= 0 && ((n = parse_nums(buf, v, 9)) == 8 || n == 9)) {
+    if (read_small(path, buf, sizeof buf) >= 0 && ((n = parse_nums(buf, v, 10)) >= 8 && n <= 10)) {
         c.on = (int)v[0];
         c.min_deg = (int)v[1];
         c.base_deg = (int)v[2];
@@ -900,7 +900,8 @@ static void sp_load(void)
         c.grad_g = v[5] < 10.0 ? 35.0 : v[5]; /* migrate legacy <10 g slope -> 35% rebound */
         c.band_g = v[6];
         c.vis_mode = (int)v[7];
-        c.geom_pct = n == 9 ? (int)v[8] : 100;
+        c.geom_pct = n >= 9 ? (int)v[8] : 100;
+        c.snap = n >= 10 ? (int)v[9] : 0;
         sp_cfg_clamp(&c);
     }
     pthread_mutex_lock(&t_lock);
@@ -915,9 +916,9 @@ static void sp_save(const struct sp_cfg *c)
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, SP_FILE);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     mkdir(sg_csvdir, 0755);
-    n = snprintf(line, sizeof line, "%d %d %d %d %.1f %.1f %.1f %d %d\n",
+    n = snprintf(line, sizeof line, "%d %d %d %d %.1f %.1f %.1f %d %d %d\n",
                  c->on, c->min_deg, c->base_deg, c->base_layers,
-                 c->win_deg, c->grad_g, c->band_g, c->vis_mode, c->geom_pct);
+                 c->win_deg, c->grad_g, c->band_g, c->vis_mode, c->geom_pct, c->snap);
     fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0)
         return;
@@ -1126,6 +1127,20 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
         if (sp_handle_ev(ev, x, deg, now))
             return 1;
     }
+    /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking */
+    if (sp.active && !sp.det.full_stroke && cfg.snap && sp.det.vfast_fired && !sp.det.snap_fired &&
+        !sp.braking && dl.armed && dl.gen == sp.gen && dl.vfast) {
+        double stop_target = sp.det.vfast_deg + cfg.win_deg;
+        if (sp.det.gate_deg > stop_target)
+            stop_target = sp.det.gate_deg;
+        if (stop_target < SP_MAX_DEG - 6.0 && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
+            t_read(R_XTARGET) == dl.target) {
+            sp.det.snap_fired = 1;
+            t_write(R_VMAX, (int32_t)dl.vfast);
+            dl.switched = 1;
+            t_row("SNB", x, dl.target, (long)dl.vfast);
+        }
+    }
     if (sp_handle_ev(sp_det_angle(&sp.det, &cfg, deg), x, deg, now))
         return 1;
 
@@ -1179,8 +1194,8 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
     }
     if (strncmp(c, "set ", 4) == 0) {
         n = parse_nums(c + 4, v, 9);
-        if (n == 6) {
-            /* New 6-field command: "peel set ON MIN BASE_LAYERS FOLLOW REBOUND VIS" */
+        if (n == 6 || n == 7) {
+            /* 6/7-field command: "peel set ON MIN BASE_LAYERS FOLLOW REBOUND VIS [SNAP]" */
             nc.on = (int)v[0];
             nc.min_deg = (int)v[1];
             nc.base_deg = 140;
@@ -1190,6 +1205,13 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
             nc.band_g = 0.0;
             nc.vis_mode = (int)v[5];
             nc.geom_pct = 100;
+            if (n == 7)
+                nc.snap = (int)v[6];
+            else {
+                pthread_mutex_lock(&t_lock);
+                nc.snap = sp_cfg.snap;
+                pthread_mutex_unlock(&t_lock);
+            }
         } else if (n == 8 || n == 9) {
             /* Legacy 8/9-field command compatibility (snapshots & older scripts) */
             nc.on = (int)v[0];
@@ -1201,8 +1223,11 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
             nc.band_g = 0.0;
             nc.vis_mode = (int)v[7];
             nc.geom_pct = 100;
+            pthread_mutex_lock(&t_lock);
+            nc.snap = sp_cfg.snap;
+            pthread_mutex_unlock(&t_lock);
         } else {
-            snprintf(res, len, "error: peel set needs 6 values");
+            snprintf(res, len, "error: peel set needs 6 or 7 values");
             return;
         }
         sp_cfg_clamp(&nc);
@@ -1211,9 +1236,9 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
         pthread_mutex_unlock(&t_lock);
         sp_save(&nc);
         tc_sync_n(nc.base_layers);
-        snprintf(res, len, "ok: Dynamic Tilt %s (min %d, base 140 x%d, follow %.0f deg, reb %.0f%%, gate %s)",
+        snprintf(res, len, "ok: Dynamic Tilt %s (min %d, base 140 x%d, follow %.0f deg, reb %.0f%%, gate %s, snap %s)",
                  nc.on ? "on" : "off", nc.min_deg, nc.base_layers,
-                 nc.win_deg, nc.grad_g, nc.vis_mode ? "on" : "off");
+                 nc.win_deg, nc.grad_g, nc.vis_mode ? "on" : "off", nc.snap ? "on" : "off");
     } else {
         snprintf(res, len, "error: unknown peel command");
     }
@@ -1246,9 +1271,9 @@ static int sgtilt_peel_json(char *buf, size_t len)
     ssum = sp_saved_sum;
     n = snprintf(buf, len,
                  ",\"peel\":{\"ok\":%d,\"on\":%d,\"min\":%d,\"base\":%d,\"bl\":%d,"
-                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"gpct\":%d,\"pmin\":%.1f,\"sn\":%d,\"sav\":%.1f,\"h\":[",
+                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"snap\":%d,\"gpct\":%d,\"pmin\":%.1f,\"sn\":%d,\"sav\":%.1f,\"h\":[",
                  ok, c.on, c.min_deg, c.base_deg, c.base_layers,
-                 c.win_deg, c.grad_g, c.band_g, c.vis_mode, c.geom_pct, sg_peel_peakmin(), sn, sn > 0 ? ssum / sn : 0.0);
+                 c.win_deg, c.grad_g, c.band_g, c.vis_mode, c.snap, c.geom_pct, sg_peel_peakmin(), sn, sn > 0 ? ssum / sn : 0.0);
     for (int i = 0; i < nh && n < (int)len - 96; i++) {
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.1f]",
                       i ? "," : "", sp_hist[i].layer, sp_hist[i].active, sp_hist[i].shortened,

@@ -14,7 +14,7 @@ on:
       release_name:
         description: "Executable name"
         required: false
-        default: "Saturn4Ultra-CFW-Builder"
+        default: "Saturn4Ultra-Mars5Ultra-CFW-Builder"
 
 permissions:
   contents: write

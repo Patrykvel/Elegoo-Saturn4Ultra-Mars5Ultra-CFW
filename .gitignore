@@ -10,6 +10,7 @@ Saturn4Ultra_OTA/
 # NEVER commit: passwords, Elegoo files
 mods/customer/mod/shadow
 mods/release/shadow
+mods/release/shadow_*
 *.pyc
 __pycache__/
 *:Zone.Identifier

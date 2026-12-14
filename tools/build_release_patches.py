@@ -47,7 +47,21 @@ DEFAULT_WORK_CANDIDATES = [
     ("work/s4u16k_v157B", "work/s4u16k_v1.5.7B.bin"),
     ("work/s4u12k_v153", "work/s4u12k_v1.5.3.bin"),
     ("work/s4u12k_v154B", "work/s4u12k_v1.5.4B.bin"),
+    ("work/m5u_v143", "work/m5u_v1.4.3.bin"),
+    ("work/m5u_v151B", "work/m5u_v1.5.1B.bin"),
 ]
+
+
+def default_release_tag() -> str:
+    """Derive default release tag (e.g. 'v1.35') from mods/customer/mod/VERSION."""
+    import re
+    ver_path = os.path.join(REPO_ROOT, "mods", "customer", "mod", "VERSION")
+    if os.path.isfile(ver_path):
+        txt = open(ver_path, encoding="utf-8").read()
+        m = re.search(r"RELEASE\s+V([0-9][0-9.]*)", txt, re.IGNORECASE)
+        if m:
+            return f"v{m.group(1)}"
+    return "v1.35"
 
 
 def sha256_file(path: str) -> str:
@@ -95,7 +109,7 @@ def find_stock_bin(work_dir: str, stock_md5: str, hint_bin: str | None = None) -
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--release-tag", default="v1.2.0", help="Release tag/prefix for build names (e.g. v1.2.0)")
+    ap.add_argument("--release-tag", default=None, help="Release tag/prefix for build names (default: auto from mods/customer/mod/VERSION)")
     ap.add_argument("--out-dir", default="build/win_patches", help="Output directory for patches and manifest.json")
     ap.add_argument("--release", type=int, choices=(0, 1), default=1,
                     help="1 = use mods/release/shadow (public release), 0 = use mods/customer/mod/shadow (dev)")
@@ -104,6 +118,8 @@ def main() -> None:
     ap.add_argument("--preset", type=int, default=6, help="LZMA compression preset for .sgpatch (0-9, default 6)")
     ap.add_argument("--targets", nargs="*", help="Optional subset of target IDs to build (default: all unpacked in work/)")
     args = ap.parse_args()
+    if not args.release_tag:
+        args.release_tag = default_release_tag()
 
     out_dir = os.path.join(REPO_ROOT, args.out_dir) if not os.path.isabs(args.out_dir) else args.out_dir
     os.makedirs(out_dir, exist_ok=True)
@@ -167,10 +183,14 @@ def main() -> None:
         if not stock_bin_path:
             sys.exit(f"Stock .bin for {tid} (MD5 {t['stock_md5']}) not found in work/ — needed for stock SHA-256 & verification")
 
+        is_mars = tid.startswith("m5u_")
         entry = {
             "target_id": tid,
             "label": t["label"],
             "model": t["model"],
+            "family": "mars" if is_mars else "saturn",
+            "experimental": is_mars,
+            "fw_url": core.ELEGOO_MARS_FW_URL if is_mars else core.ELEGOO_SATURN_FW_URL,
             "revision": t["revision"],
             "board": t["board_name"],
             "stock_version": t["fw_version"],

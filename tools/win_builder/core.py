@@ -42,7 +42,9 @@ FOOTER_MAGIC = b"12345678"
 UBIFS_MAGIC = b"\x31\x18\x10\x06"
 SB_NODE = 6
 PROTECTED_SECTIONS = {"cis", "set_partition", "ipl", "ipl_cust", "uboot", "set_config"}
-ELEGOO_FW_URL = "https://wiki.elegoo.com/en/download-center/firmware/saturn"
+ELEGOO_SATURN_FW_URL = "https://wiki.elegoo.com/en/download-center/firmware/saturn"
+ELEGOO_MARS_FW_URL = "https://wiki.elegoo.com/en/download-center/firmware/mars"
+ELEGOO_FW_URL = ELEGOO_SATURN_FW_URL
 
 FATLOAD_RE = re.compile(
     r"(fatload usb 0 0x[0-9a-fA-F]+ \$\(UpgradeImage\) )(0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)"
@@ -128,7 +130,7 @@ def discover_printers(timeout: float = 2.5) -> list[dict]:
 
 def _http_get_prefix(url: str, max_bytes: int, timeout: float = 6.0) -> tuple[bytes, int | None]:
     """Read up to max_bytes from an HTTP URL (works even if server ignores Range)."""
-    req = urllib.request.Request(url, headers={"User-Agent": "Saturn4CFWBuilder/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ElegooCFWBuilder/2.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         cl = resp.headers.get("Content-Length")
         total = int(cl) if cl and cl.isdigit() else None
@@ -171,14 +173,83 @@ def parse_fw_version(ver: str) -> tuple[int, ...] | None:
     return tuple(int(x) for x in nums) if nums else None
 
 
-def find_board_target(board: str, manifest: dict | None) -> dict | None:
-    """Return the manifest target matching `board` (ignoring firmware version), if any."""
+def is_mars_target(target: dict | None) -> bool:
+    if not target:
+        return False
+    tid = (target.get("target_id") or "").lower()
+    fam = (target.get("family") or "").lower()
+    lbl = (target.get("label") or "").lower()
+    return fam == "mars" or tid.startswith("m5u_") or "mars" in lbl
+
+
+def is_experimental_target(target: dict | None) -> bool:
+    if not target:
+        return False
+    if "experimental" in target:
+        return bool(target["experimental"])
+    return is_mars_target(target)
+
+
+def fw_url_for_target(target: dict | None) -> str:
+    if target and target.get("fw_url"):
+        return target["fw_url"]
+    return ELEGOO_MARS_FW_URL if is_mars_target(target) else ELEGOO_SATURN_FW_URL
+
+
+def find_board_targets(board: str, manifest: dict | None) -> list[dict]:
+    """Return all manifest targets sharing `board` (note: S4U 12K and M5U share 3ds006/3ds006s)."""
     if not manifest or not board:
-        return None
-    for t in manifest.get("targets", []):
-        if t.get("board") == board:
-            return t
-    return None
+        return []
+    return [t for t in manifest.get("targets", []) if t.get("board") == board]
+
+
+def pick_board_target(
+    board: str,
+    manifest: dict | None,
+    sdcp_name: str = "",
+    stock_size: int | None = None,
+    stock_version: str = "",
+) -> tuple[dict | None, list[dict]]:
+    """Disambiguate a board match across shared PCBs (3ds006 / 3ds006s).
+
+    Returns (best_target_or_None, all_board_targets).
+    """
+    cands = find_board_targets(board, manifest)
+    if not cands:
+        return None, []
+    if len(cands) == 1:
+        return cands[0], cands
+
+    nm = (sdcp_name or "").lower()
+    if "mars" in nm:
+        mars = [t for t in cands if is_mars_target(t)]
+        if len(mars) == 1:
+            return mars[0], cands
+    elif "saturn" in nm:
+        sat = [t for t in cands if not is_mars_target(t)]
+        if len(sat) == 1:
+            return sat[0], cands
+
+    if stock_size is not None:
+        by_sz = [t for t in cands if t.get("stock_size") == stock_size]
+        if len(by_sz) == 1:
+            return by_sz[0], cands
+
+    pv = parse_fw_version(stock_version)
+    if pv and len(pv) >= 2:
+        # Mars 5 Ultra Rev A uses 1.4.x and Rev B uses 1.5.0B/1.5.1B; S4U 12K uses 1.5.2+
+        if pv < (1, 5, 2):
+            mars = [t for t in cands if is_mars_target(t)]
+            if len(mars) == 1:
+                return mars[0], cands
+
+    return None, cands
+
+
+def find_board_target(board: str, manifest: dict | None) -> dict | None:
+    """Return the manifest target matching `board` (ignoring firmware version), if unambiguous."""
+    best, cands = pick_board_target(board, manifest)
+    return best if best is not None else (cands[0] if cands else None)
 
 
 def classify_fw_mismatch(detected_ver: str, expected_ver: str) -> str:
@@ -209,9 +280,11 @@ def probe_printer(ip: str, manifest: dict | None = None, timeout: float = 6.0) -
         "stock_version": "",
         "cfw_installed": False,
         "cfw_build": "",
+        "cfw_version": "",
         "cfw_target": "",
         "matched_target": None,
         "board_target": None,
+        "board_targets": [],
         "fw_mismatch": "",
         "sdcp_name": "",
         "sdcp_fw": "",
@@ -253,10 +326,15 @@ def probe_printer(ip: str, manifest: dict | None = None, timeout: float = 6.0) -
     # Check if CFW is already installed
     target_txt = _http_get_text(f"{base}/customer/mod/TARGET", timeout=2.5)
     build_txt = _http_get_text(f"{base}/customer/mod/BUILD", timeout=2.5)
-    if target_txt or build_txt:
+    ver_txt = _http_get_text(f"{base}/customer/mod/VERSION", timeout=2.5)
+    if target_txt or build_txt or ver_txt:
         info["cfw_installed"] = True
         if build_txt:
             info["cfw_build"] = build_txt.splitlines()[0].strip()
+        if ver_txt:
+            m = re.search(r"RELEASE\s+(V[0-9][0-9.]*)", ver_txt, re.IGNORECASE)
+            if m:
+                info["cfw_version"] = m.group(1)
         if target_txt:
             for line in target_txt.splitlines():
                 if line.startswith("TARGET_ID="):
@@ -265,7 +343,15 @@ def probe_printer(ip: str, manifest: dict | None = None, timeout: float = 6.0) -
     # Match against manifest targets (preliminary match by board + stock_version + size;
     # full MD5+SHA-256 verification happens after download)
     if manifest and info["board"]:
-        info["board_target"] = find_board_target(info["board"], manifest)
+        bt, bts = pick_board_target(
+            info["board"],
+            manifest,
+            sdcp_name=info["sdcp_name"],
+            stock_size=info["stock_size"],
+            stock_version=info["stock_version"],
+        )
+        info["board_target"] = bt
+        info["board_targets"] = bts
         if info["stock_version"]:
             for t in manifest.get("targets", []):
                 if (
@@ -300,7 +386,7 @@ def fetch_stock_firmware(
     got = 0
     t0 = time.monotonic()
 
-    req = urllib.request.Request(url, headers={"User-Agent": "Saturn4CFWBuilder/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ElegooCFWBuilder/2.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             cl = resp.headers.get("Content-Length")
@@ -383,7 +469,9 @@ def identify_stock_file(stock_path: str, manifest: dict, progress_cb=None) -> di
             matched = t
             break
 
-    board_target = find_board_target(board, manifest)
+    board_target, board_targets = pick_board_target(
+        board, manifest, stock_size=h["size"], stock_version=ver
+    )
     fw_mismatch = ""
     if matched is None and board_target is not None:
         fw_mismatch = classify_fw_mismatch(ver, board_target["stock_version"])
@@ -397,6 +485,7 @@ def identify_stock_file(stock_path: str, manifest: dict, progress_cb=None) -> di
         "stock_version": ver,
         "matched_target": matched,
         "board_target": board_target,
+        "board_targets": board_targets,
         "fw_mismatch": fw_mismatch,
     }
 

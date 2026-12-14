@@ -28,13 +28,20 @@ VARIANT="${VARIANT:-}"
 RELEASE="${RELEASE:-0}"
 [ "$RELEASE" = 0 ] || [ "$RELEASE" = 1 ] || { echo "RELEASE must be 0 or 1"; exit 2; }
 
-[ -d "$WORK/fs/customer" ] || { echo "run: $PY tools/unpack.py <stock.bin> $WORK --extract-fs"; exit 1; }
+[ -d "$WORK/fs/customer" ] && [ -f "$WORK/fs/customer.fakeroot" ] || { echo "run: $PY tools/unpack.py <stock.bin> $WORK --extract-fs"; exit 1; }
 [ "$RELEASE" = 1 ] || [ -f mods/customer/mod/shadow ] || { echo "mods/customer/mod/shadow missing: run tools/mkshadow.sh $WORK"; exit 1; }
 [ "$RELEASE" = 0 ] || [ -f mods/release/shadow ] || { echo "mods/release/shadow missing (the generic root password file of the public release)"; exit 1; }
 
 # Auto-detect printer/revision target from unpacked stock firmware (fails on unknown/mismatched trees)
 eval "$($PY tools/targets.py detect "$WORK" --shell)"
 echo "== target: $TARGET_ID ($TARGET_LABEL, board=$TARGET_BOARD)"
+REL_SHADOW="mods/release/shadow"
+case "$TARGET_ID" in
+    m5u_*)
+        [ "$RELEASE" = 0 ] || [ -f mods/release/shadow_m5u ] || { echo "mods/release/shadow_m5u missing (generic root password file for Mars 5 Ultra public release)"; exit 1; }
+        REL_SHADOW="mods/release/shadow_m5u"
+        ;;
+esac
 
 if [ "$VARIANT" = aa ] && [ "$TARGET_HAS_AA" != 1 ]; then
     echo "error: VARIANT=aa is not supported on $TARGET_ID ($TARGET_LABEL); use VARIANT=normal" >&2
@@ -62,7 +69,7 @@ EXTRA="$(realpath "$B")/extra"; mkdir -p "$EXTRA/mod"
 printf '%s\n%s\n' "$NAME" "$(date -u '+%Y-%m-%d %H:%M UTC')" > "$EXTRA/mod/BUILD"
 # target metadata read by stock_restore.sh and sgwebd.tcl on the printer
 $PY tools/targets.py detect "$WORK" --target-file > "$EXTRA/mod/TARGET"
-[ "$RELEASE" = 0 ] || { cp mods/release/shadow "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
+[ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
 if [ -d mods/src/www ]; then
     $PY tools/build_www.py
 fi

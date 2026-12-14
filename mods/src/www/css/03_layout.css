@@ -19,8 +19,8 @@
     body.wide-on[data-tab="overview"] #wzb:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 1fr); }
     body.wide-on[data-tab="overview"] #wfc { grid-column: 1; }
     body.wide-on[data-tab="overview"] #wtop { grid-column: 1 / -1; }
-    body.wide-on[data-tab="overview"] #wwork { grid-column: 2; display: flex; flex-direction: column; }
-    body.wide-on[data-tab="overview"] #wwork > .card { grid-row-end: auto !important; }
+    body.wide-on[data-tab="overview"] #wwork { grid-column: 2; display: flex; flex-direction: column; align-items: stretch; }
+    body.wide-on[data-tab="overview"] #wwork > .card { grid-row-end: auto !important; width: 100%; }
     body.wide-on[data-tab="overview"] #platecard { order: 10; }
     body.wide-on[data-tab="overview"] #featcard { order: 20; }
   }

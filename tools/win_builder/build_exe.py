@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package Saturn 4 Ultra CFW Builder into a standalone Windows .exe via PyInstaller.
+"""Package Saturn 4 Ultra & Mars 5 Ultra CFW Builder into a standalone Windows .exe via PyInstaller.
 
 Prerequisites (on Windows):
   pip install customtkinter pyinstaller
@@ -8,7 +8,7 @@ Usage (from repo root, after generating patches in build/win_patches):
   python tools/win_builder/build_exe.py --patches build/win_patches --out dist
 
 Produces:
-  dist/Saturn4Ultra-CFW-Builder.exe  (standalone single-file Windows GUI app)
+  dist/Saturn4Ultra-Mars5Ultra-CFW-Builder.exe  (standalone single-file Windows GUI app)
 """
 
 import argparse
@@ -25,7 +25,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--patches", default="build/win_patches", help="Directory containing manifest.json & *.sgpatch")
     ap.add_argument("--out", default="dist", help="Output directory for the .exe")
-    ap.add_argument("--name", default="Saturn4Ultra-CFW-Builder", help="Executable base name")
+    ap.add_argument("--name", default="Saturn4Ultra-Mars5Ultra-CFW-Builder", help="Executable base name")
     args = ap.parse_args()
 
     patches_dir = os.path.abspath(args.patches)
@@ -34,6 +34,7 @@ def main() -> None:
         sys.exit(f"manifest.json not found in {patches_dir}. Run tools/build_release_patches.py on Linux/WSL first.")
 
     sep = ";" if os.name == "nt" else ":"
+    icon_path = os.path.join(BUILDER_DIR, "icon.ico")
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
@@ -48,8 +49,10 @@ def main() -> None:
         "--paths", BUILDER_DIR,
         "--collect-all", "customtkinter",
         "--add-data", f"{patches_dir}{sep}patches",
-        os.path.join(BUILDER_DIR, "app.py"),
     ]
+    if os.path.isfile(icon_path):
+        cmd.extend(["--icon", icon_path, "--add-data", f"{icon_path}{sep}."])
+    cmd.append(os.path.join(BUILDER_DIR, "app.py"))
 
     print("Running:", " ".join(cmd))
     subprocess.run(cmd, check=True)

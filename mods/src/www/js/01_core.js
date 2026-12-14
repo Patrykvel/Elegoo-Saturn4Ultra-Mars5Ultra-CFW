@@ -169,14 +169,23 @@ function heatTarget() {
   return H.printing ? (H.hp ? H.tprint : null) : (H.pre ? H.tpre : null);
 }
 // firmware build next to the printer's name: /customer/mod/BUILD (written by tools/build_mod.sh,
-// "<n>_<name>" + build date) and the mod version from /customer/mod/VERSION
+// "<n>_<name>" + build date), the mod version from /customer/mod/VERSION, and target metadata from /customer/mod/TARGET
 (async () => {
   const get = async u => { try { const r = await fetch(u, {cache: "no-store"}); return r.ok ? await r.text() : ""; } catch (e) { return ""; } };
-  const [b, v] = await Promise.all([get("/customer/mod/BUILD"), get("/customer/mod/VERSION")]);
+  const [b, v, t] = await Promise.all([get("/customer/mod/BUILD"), get("/customer/mod/VERSION"), get("/customer/mod/TARGET")]);
   const n = (b.match(/^(\d+)_/) || [])[1], ver = (v.match(/mod ([0-9][0-9a-z.]*)/) || [])[1];
   const rel = (v.match(/RELEASE (V[0-9][0-9.]*)/) || [])[1];            // a release mark in VERSION ("RELEASE V1.0") shows first
   $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
   $("build").title = b.trim().replace(/\n/, " · built ");
+  const tid = (t.match(/^TARGET_ID=(.+)$/m) || [])[1] || "";
+  let defName = "";
+  if (/^m5u_/i.test(tid)) defName = "Mars 5 Ultra";
+  else if (/^s4u12k_/i.test(tid)) defName = "Saturn 4 Ultra 12K";
+  else if (/^s4u16k_/i.test(tid)) defName = "Saturn 4 Ultra 16K";
+  if (defName) {
+    if (!attrs || !attrs.MachineName) $("name").textContent = defName;
+    document.title = defName + " Force Monitor";
+  }
 })();
 const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toString(16)).join("");
 
@@ -244,7 +253,10 @@ async function clockFromBrowser() {
 
 function render() {
   dot("d-sdcp", ST.sdcp); dot("d-sensor", ST.sensor); dot("d-helper", ST.helper);
-  if (attrs && attrs.MachineName) $("name").textContent = attrs.MachineName;
+  if (attrs && attrs.MachineName) {
+    $("name").textContent = attrs.MachineName;
+    document.title = attrs.MachineName + " Force Monitor";
+  }
   $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
   $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :
     !ST.helper.ok && ST.helper.err !== "connecting" ? "Controls (port 8080): " + ST.helper.err : "";

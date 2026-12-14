@@ -58,18 +58,18 @@ Full end-user manual: [`docs/user_manual.html`](docs/user_manual.html).
 
 ---
 
-## Quick Start — Windows App (Recommended for Saturn 4 Ultra 12K & 16K)
+## Quick Start — Windows App (Saturn 4 Ultra 12K/16K & Mars 5 Ultra)
 
-Download **`Saturn4Ultra-CFW-Builder.exe`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/releases/latest):
+Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/releases/latest):
 
-![Saturn 4 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.jpg)
+![Saturn 4 Ultra & Mars 5 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.png)
 
-1. Run **`Saturn4Ultra-CFW-Builder.exe`** and enter your printer's IP address (or click **Auto-Discover LAN**).
-2. Click **Connect & Check** — performs a read-only probe of your printer's model, board revision, and stock firmware version.
+1. Run **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** and enter your printer's IP address (or click **Auto-Discover LAN**).
+2. Click **Connect & Check** — performs a read-only probe of your printer's model, board revision, and stock firmware version. *(Mars 5 Ultra is currently marked **Experimental**; official Mars firmware is available from the [Elegoo Mars Firmware Download Center](https://wiki.elegoo.com/en/download-center/firmware/mars).)*
 3. Click **Download Stock & Build CFW** — downloads and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a verified, customer-volume-only `ChituUpgrade.bin` in seconds. *(Offline mode is also available via **Local Stock .bin…**.)*
 4. Insert a **FAT32** USB stick, select it in the app, and click **Copy to USB & Verify MD5** — writes `ChituUpgrade.bin`, flushes buffers, and reads it back from the stick to guarantee a 100% MD5 match.
 5. Safely eject the USB stick, flash it on the printer, unplug the stick, and perform a **full physical power cycle** (power switch OFF, then ON).
-6. Open `http://<printer-ip>/` in your browser. **Initial password:** `saturn4` — change it immediately under **Account → Change password**.
+6. Open `http://<printer-ip>/` in your browser. **Initial password:** `saturn4` (Saturn 4 Ultra) or `mars5` (Mars 5 Ultra) — change it immediately under **Account → Change password**.
 
 *(If a brand-new printer has never run an official Wi-Fi OTA update yet and has no cached stock image on eMMC, run an official OTA update from the printer screen first, or use **Local Stock .bin…** with the official image for your exact revision.)*
 

@@ -1,9 +1,9 @@
-# saturn-4-Ultra-12K-16K-CFW — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
+# Elegoo-Saturn4Ultra-Mars5Ultra-CFW — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
 
 **Closed-loop dynamic resin printing and a modern local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`). Uses your printer's built-in strain gauge to run **Dynamic Wait**, **Dynamic Tilt Speed (Dynamic Lift)**, **Dynamic Tilt Move**, and **40 Hz Live Force Telemetry** — 100% local on your LAN, customer-volume-only, zero cloud required.
 
 > **Try the Interactive Force Chart Demo (Live 40 Hz + Per Layer `g` / `cm²`):**  
-> [**▶ Open Live Interactive Chart Preview**](https://htmlpreview.github.io/?https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/blob/main/docs/chart_preview.html) *(source: [`docs/chart_preview.html`](docs/chart_preview.html))*
+> [**▶ Open Live Interactive Chart Preview**](https://htmlpreview.github.io/?https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/blob/main/docs/chart_preview.html) *(source: [`docs/chart_preview.html`](docs/chart_preview.html))*
 
 ---
 
@@ -60,7 +60,7 @@ Full end-user manual: [`docs/user_manual.html`](docs/user_manual.html).
 
 ## Quick Start — Windows App (Saturn 4 Ultra 12K/16K & Mars 5 Ultra)
 
-Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/releases/latest):
+Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest):
 
 ![Saturn 4 Ultra & Mars 5 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.png)
 
@@ -77,7 +77,7 @@ Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub
 
 Once CFW is installed, you no longer need a USB stick for updates:
 
-1. Download **`cfw_update_<your_target>.tar.gz`** (~270 KB) from the [**Latest GitHub Release**](https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/releases/latest).
+1. Download **`cfw_update_<your_target>.tar.gz`** (~270 KB) from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
 2. In the printer WebGUI, open **System → Settings → Update CFW…** and select the `.tar.gz` file.
 3. The printer verifies idle state, exact target/board/stock-version match (blocking cross-flashing), and every file's MD5, creates an automatic backup, and updates in place while **preserving your password and all settings/profiles**.
 
@@ -121,7 +121,7 @@ Full per-printer hardware specifications, binary maps, and the `SG_*` capability
 
 Have an Elegoo printer or firmware revision that isn't in [`tools/targets.py`](tools/targets.py) yet? **Do not flash an image built for another target.**
 
-1. **Using the Windows App (easiest):** Run `Saturn4Ultra-CFW-Builder.exe` → **Connect & Check** → click **Dump Stock Firmware & Report (for Porting)** (100% read-only) and open a [GitHub Issue](https://github.com/Patrykvel/saturn-4-Ultra-12K-16K-CFW/issues) with `board_report_*.txt`.
+1. **Using the Windows App (easiest):** Run `Saturn4Ultra-Mars5Ultra-CFW-Builder.exe` → **Connect & Check** → click **Dump Stock Firmware & Report (for Porting)** (100% read-only) and open a [GitHub Issue](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/issues) with `board_report_*.txt`.
 2. **Command line / Forking:** Run the read-only survey tool in [`board-report/`](board-report/) and follow the step-by-step porting guide in **[`docs/printers/README.md`](docs/printers/README.md)**.
 
 ---

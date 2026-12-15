@@ -296,6 +296,15 @@
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
 
+  /* Geometry & Peel switch rows under Dynamic Lift / Dynamic Tilt headers */
+  .tgeombar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .tgeombar.one { grid-template-columns: 1fr; }
+  .tgeombar.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tgeombar .tgeom-sw { margin: 0; padding: 8px 10px; min-height: 0; gap: 8px; font-size: 12.5px; transition: opacity 0.15s; }
+  .tgeombar .tgeom-sw.dis { opacity: 0.45; }
+  .tgeombar .tgeom-sw.dis input { pointer-events: none; }
+  @media (max-width: 720px) { .tgeombar, .tgeombar.two { grid-template-columns: 1fr; } }
+
   /* Rich hover tooltips for toggleable features (#sgtip) */
   [data-sgtip] { cursor: help; }
   [data-sgtip] > span:first-child { text-decoration: underline dotted rgba(148, 163, 184, 0.35); text-underline-offset: 3px; }

@@ -63,12 +63,12 @@ CFW `V1.35` already provides closed-loop **Dynamic Wait**, **Dynamic Lift** (pee
 ## Phase 4 — Geometry-Aware Kinematics & Optical Profiles *(Priority: P1–P2)*
 *Inspired by: HeyGears Dynamic Motion Algorithm 3.0 & Concepts 3D Athena II Smart Kinematics*
 
-- [ ] **4.1 Auto-Slow Transition Layers on `Δcm²` Jumps (`sglayer.c`, `sgtilt.c`, `sgpeel.c`)**
-  - **Logic:** Detect sharp layer-to-layer area jumps (e.g. transition from raft to supports, or supports to a wide flat model base) and automatically apply 2–3 gentle tilt layers without requiring manual layer ranges in *Slow Layers*.
-- [ ] **4.2 Island Count / Monolith Factor in `sglayer.c` (`sglayer.c`, `sgdl.c`, `sgwait.c`)**
-  - **Logic:** Differentiate `20 cm²` made of 200 tiny support tips from a single solid `20 cm²` disc (e.g. via run-length span / max contiguous width metrics during RLE decode). Feed this into Dynamic Lift and Dynamic Wait for tighter suction/squish prediction.
-- [ ] **4.3 Per-Resin UV Power (`%` PWM) in Resin Profiles (`sgdisp.c`, `sgexpo.c`, `sgwebd.tcl`, WebGUI)**
-  - **Logic:** Expose `UV Power %` inside *Resin Profiles* (supported on both Rev A SoC PWM0 and Rev B FPGA PWM0) — e.g. `70–80%` for clear/high-detail resins to reduce light bleed, `100%` for fast/pigmented resins.
+- [x] **4.1 Auto-Slow Transition Layers on `Δcm²` Jumps (`sglayer.c`, `sgdl.c`, `sgtilt.c`, `sgpeel.c`)** *(Implemented)*
+  - **Logic:** Detect sharp layer-to-layer area jumps (e.g. transition from supports to a wide flat model base) and surgically slow only peel start (`start_ds`) + Geometry Gate guard for up to 3 layers with `< 55%` strain-gauge early-exit — no manual ranges in *Slow Layers*.
+- [x] **4.2 Island Count / Monolith Factor in `sglayer.c` (`sglayer.c`, `sgdl.c`, `sgpeel.c`, `sgwait.c`)** *(Implemented)*
+  - **Logic:** Differentiate `20 cm²` made of 200 tiny support tips from a single solid `20 cm²` disc via native-resolution area-weighted chord width (`w_chord_mm`) & monolith factor (`mono` 0..1) during RLE decode (plus sharper `640×360` preview). Fed into Dynamic Lift (`eff_cm2`), Dynamic Tilt (`sp_geom_angle` + `0.75×` support `vfast_gate`), Dynamic Wait (`min_wait` floor cap on supports), `peel_log.csv`, and WebGUI `Area` pill.
+- [x] **4.3 Per-Resin UV Power (`%` PWM) in Resin Profiles (`sgexpo.c`, `sgwebd.tcl`, WebGUI)** *(Implemented)*
+  - **Logic:** Expose `UV (%)` (`30–100%`) inside *Resin Profiles* (supported on both Rev A SoC PWM0 and Rev B FPGA PWM0 via safe `SG_DSP_PWM` lowering) — e.g. `70–80%` for clear/high-detail resins to reduce light bleed, `100%` for fast/pigmented resins.
 
 ---
 

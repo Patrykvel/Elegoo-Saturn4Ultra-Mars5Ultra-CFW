@@ -75,6 +75,7 @@ struct sp_geom {
     int zones;         /* distinct front-to-back object bands */
     double chord_mm;   /* area-weighted contiguous chord width (mm, 0 = legacy/unknown) */
     double mono;       /* monolith factor [0..1] (0 = thin supports/islands, 1 = solid monolith) */
+    int auto_slow;     /* 1 = Auto-Slow transition active on this layer (extra Geometry Gate guard) */
 };
 
 struct sp_det {
@@ -249,15 +250,23 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     if (cfg->vis_mode > 0) {
         multi_or_blind = (!gm || !gm->valid || gm->zones >= 2);
         if (multi_or_blind) {
-            /* Multi-part or missing image: full geometry gate blocks early front-part false trigger */
-            d->vfast_gate = gdeg;
+            /* Multi-part or missing image: full geometry gate blocks early front-part false trigger.
+             * On pure thin-support multi-part layers (mono < 0.15, no Auto-Slow jump), relax vfast_gate
+             * to 0.75 * gdeg so supports accelerate sooner while keeping full gdeg for the stop angle. */
+            if (gm && gm->valid && gm->chord_mm > 0.0 && gm->mono < 0.15 && !gm->auto_slow) {
+                double vf = gdeg * 0.75;
+                d->vfast_gate = vf > SP_DL_NOPEEL ? vf : SP_DL_NOPEEL;
+            } else {
+                d->vfast_gate = gdeg;
+            }
             if (gdeg > gate)
                 gate = gdeg;
             if (gdeg > npdeg)
                 npdeg = gdeg;
         } else if (gm->cm2 > 0.001) {
             /* Single-part (zones == 1): do NOT hold back real force peaks (zero single-layer slowdown!),
-             * only scale nopeel_deg by 1/lever so small rear-hinge supports never cut off at 20 deg. */
+             * only scale nopeel_deg by 1/lever so small rear-hinge supports never cut off at 20 deg.
+             * If Auto-Slow is active on a sudden supports->solid jump, also guard the stop angle with gdeg. */
             double lever = sp_hinge_lever(gm);
             double rear_np = SP_DL_NOPEEL / lever;
             if (rear_np > gdeg)
@@ -265,6 +274,8 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
             if (rear_np > npdeg)
                 npdeg = rear_np;
             d->vfast_gate = 0.0;
+            if (gm->auto_slow && gdeg > gate)
+                gate = gdeg;
         }
     }
     d->nopeel_deg = npdeg;

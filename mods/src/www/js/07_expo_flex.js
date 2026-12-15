@@ -518,6 +518,23 @@ function tiltTabsSync() {
   const lastP = P && P.h && P.h.length ? P.h[P.h.length - 1] : null;
   parts.push(P && P.on ? (lastP ? `Tilt: ON (${lastP[5].toFixed(0)}°)` : "Tilt: ON") : "Tilt: Off");
   $("tpillsum").textContent = parts.join(" · ");
+  const hasLift = !!(D && D.on), hasTilt = !!(P && P.on), authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
+  if ($("spvis") && P) {
+    const en = hasLift || hasTilt;
+    $("spvis").checked = !!P.vis;
+    $("spvis").disabled = !en || SPU.busy || !authed;
+    $("spviswrap").classList.toggle("dis", !en);
+  }
+  if ($("dlas") && D) {
+    $("dlas").checked = D.as !== 0;
+    $("dlas").disabled = !hasLift || DLS.busy || TL.busy || !authed;
+    $("dlaswrap").classList.toggle("dis", !hasLift);
+  }
+  if ($("spsnap") && P) {
+    $("spsnap").checked = !!P.snap;
+    $("spsnap").disabled = !hasTilt || SPU.busy || !authed;
+    $("spsnapwrap").classList.toggle("dis", !hasTilt);
+  }
 }
 
 $("tnm").addEventListener("click", () => setSharedN(sharedN() - 5));
@@ -577,10 +594,6 @@ function spRender() {
   const d = SPU.d;
   $("spon").checked = !!P.on;
   $("spon").disabled = SPU.busy;
-  $("spvis").checked = !!d.vis;
-  $("spvis").disabled = SPU.busy;
-  $("spsnap").checked = !!d.snap;
-  $("spsnap").disabled = SPU.busy;
   for (const k of ["min", "win", "grad"]) {
     const el = $("sp" + k);
     if (document.activeElement !== el) el.value = d[k];
@@ -609,17 +622,21 @@ $("spcard").addEventListener("click", e => {
   if (!b || b.disabled) return;
   spStep(b.dataset.sp, +b.dataset.d);
 });
-$("spvis").addEventListener("change", () => {
-  if (!SPU.d) return;
-  SPU.d.vis = $("spvis").checked ? 1 : 0;
-  SPU.dirty = true;
-  spRender();
+$("spvis").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spvis").checked ? 1 : 0;
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: want, snap: P.snap ? 1 : 0};
+  if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
+    if (SPU.d) SPU.d.vis = want;
+  } else $("spvis").checked = !want;
 });
-$("spsnap").addEventListener("change", () => {
-  if (!SPU.d) return;
-  SPU.d.snap = $("spsnap").checked ? 1 : 0;
-  SPU.dirty = true;
-  spRender();
+$("spsnap").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spsnap").checked ? 1 : 0;
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0, snap: want};
+  if (await spSend(spLine(P.on, cur), want ? "Snap-off finish enabled" : "Snap-off finish disabled")) {
+    if (SPU.d) SPU.d.snap = want;
+  } else $("spsnap").checked = !want;
 });
 for (const k of ["min", "win", "grad"]) {
   $("sp" + k).addEventListener("change", () => {

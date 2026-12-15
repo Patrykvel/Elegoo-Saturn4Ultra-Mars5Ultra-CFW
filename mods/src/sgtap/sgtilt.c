@@ -969,7 +969,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     struct sp_cfg cfg;
     struct sp_geom gm;
     double span, v;
-    int new_job = 0;
+    int new_job = 0, as_active = 0;
     pthread_mutex_lock(&t_lock);
     if (sp_idle) {
         sp_idle = 0;
@@ -979,9 +979,11 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         new_job = 1;
     }
     cfg = sp_cfg;
+    as_active = (dl_cfg.on && dl_ctl.as_rem > 0 && dl_ctl.mode == 3) ? 1 : 0;
     pthread_mutex_unlock(&t_lock);
     sp_latch_geom(0);
     gm = sp_cur_geom;
+    gm.auto_slow = as_active;
     sp.armed = 1;
     sp.braking = 0;
     sp.brake_still = 0;

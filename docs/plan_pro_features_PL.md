@@ -63,12 +63,12 @@ CFW `V1.35` posiada już zamkniętą pętlę sterowania ruchem: **Dynamic Wait**
 ## Faza 4 — Kinematyka zależna od geometrii i profile optyczne *(Priorytet: P1–P2)*
 *Inspiracja: HeyGears Dynamic Motion Algorithm 3.0 oraz Concepts 3D Athena II Smart Kinematics*
 
-- [ ] **4.1 Auto-Slow na skoku pola `Δcm²` (*Auto Transition Layers*) (`sglayer.c`, `sgtilt.c`, `sgpeel.c`)**
-  - **Zasada działania:** Wykrywanie gwałtownego skoku pola między warstwami (przejście z raftu na podpory lub z podpór w płaską podstawę modelu) i automatyczne zwolnienie tiltu na 2–3 warstwy bez ręcznego wpisywania zakresów w *Slow Layers*.
-- [ ] **4.2 Rozróżnianie „dużo drobnych wysp” vs „monolit” w `sglayer.c` (`sglayer.c`, `sgdl.c`, `sgwait.c`)**
-  - **Zasada działania:** Odróżnienie `20 cm²` złożonego z 200 cienkich końcówek podpór od jednego litego krążka `20 cm²` (np. na podstawie długości ciągłych odcinków w dekoderze RLE) i wykorzystanie tej metryki jako lepszego feed-forward w *Dynamic Lift* oraz *Dynamic Wait*.
-- [ ] **4.3 Moc UV (`%` PWM) w *Resin Profiles* (`sgdisp.c`, `sgexpo.c`, `sgwebd.tcl`, WebGUI)**
-  - **Zasada działania:** Dodanie ustawienia `UV Power %` do profili żywic (działa na Rev A SoC PWM0 i Rev B FPGA PWM0) — np. `70–80%` dla żywic przezroczystych/detalicznych przeciwko *light-bleed*, `100%` dla szybkich i mocno pigmentowanych.
+- [x] **4.1 Auto-Slow na skoku pola `Δcm²` (*Auto Transition Layers*) (`sglayer.c`, `sgdl.c`, `sgtilt.c`, `sgpeel.c`)** *(Wdrożone)*
+  - **Zasada działania:** Wykrywanie gwałtownego skoku pola między warstwami (przejście z podpór w płaską podstawę modelu) i chirurgiczne zwolnienie wyłącznie startu odrywania (`start_ds`) + ochrona *Geometry Gate* na maks. 3 warstwy z automatycznym *early-exit* z tensometru (`< 55%` limitu), bez ręcznego wpisywania zakresów w *Slow Layers*.
+- [x] **4.2 Rozróżnianie „dużo drobnych wysp” vs „monolit” w `sglayer.c` (`sglayer.c`, `sgdl.c`, `sgpeel.c`, `sgwait.c`)** *(Wdrożone)*
+  - **Zasada działania:** Odróżnienie `20 cm²` złożonego z 200 cienkich końcówek podpór od jednego litego krążka `20 cm²` na podstawie ważonej polem szerokości cięciwy (`w_chord_mm`) i współczynnika `mono` (`0..1`) liczonych w natywnej rozdzielczości LCD podczas dekodowania RLE (oraz ostrzejszy podgląd `640×360`). Podpięte pod *Dynamic Lift* (`eff_cm2`), *Dynamic Tilt* (`sp_geom_angle` + `0.75×` `vfast_gate` dla podpór), *Dynamic Wait* (skracanie `min_wait` na podporach), `peel_log.csv` i pigułkę `Area` w WebGUI.
+- [x] **4.3 Moc UV (`%` PWM) w *Resin Profiles* (`sgexpo.c`, `sgwebd.tcl`, WebGUI)** *(Wdrożone)*
+  - **Zasada działania:** Dodanie kolumny `UV (%)` (`30–100%`) w tabeli *Resin Profiles* (działa na Rev A SoC PWM0 i Rev B FPGA PWM0 przez bezpieczne obniżanie `SG_DSP_PWM`) — np. `70–80%` dla żywic przezroczystych/detalicznych przeciwko *light-bleed*, `100%` dla szybkich i mocno pigmentowanych.
 
 ---
 

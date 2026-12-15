@@ -981,6 +981,15 @@
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
 
+  /* Geometry & Peel switch rows under Dynamic Lift / Dynamic Tilt headers */
+  .tgeombar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .tgeombar.one { grid-template-columns: 1fr; }
+  .tgeombar.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tgeombar .tgeom-sw { margin: 0; padding: 8px 10px; min-height: 0; gap: 8px; font-size: 12.5px; transition: opacity 0.15s; }
+  .tgeombar .tgeom-sw.dis { opacity: 0.45; }
+  .tgeombar .tgeom-sw.dis input { pointer-events: none; }
+  @media (max-width: 720px) { .tgeombar, .tgeombar.two { grid-template-columns: 1fr; } }
+
   /* Rich hover tooltips for toggleable features (#sgtip) */
   [data-sgtip] { cursor: help; }
   [data-sgtip] > span:first-child { text-decoration: underline dotted rgba(148, 163, 184, 0.35); text-underline-offset: 3px; }
@@ -1791,6 +1800,12 @@
         <span class="dlpill" id="dlpill">OFF</span>
         <span class="hbtns" hidden><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
       </div>
+      <div class="tgeombar one" style="margin-top: 8px">
+        <label class="hbox hsw tgeom-sw" id="dlaswrap">
+          <span>Auto-Slow on area jump <span class="sub" style="display:block;font-weight:400;font-size:11px">Pre-slow peel start on supports → solid transitions</span></span>
+          <input type="checkbox" id="dlas" role="switch" checked>
+        </label>
+      </div>
       <div class="dlstat" id="dlstat" hidden></div>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Lift settings</span><i>▾</i></button>
       <div class="cx">
@@ -1802,7 +1817,6 @@
             <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
           <div class="sub" id="dlband" style="margin-top: 6px"></div>
-          <label class="cx hsw" style="margin-top: 8px"><span>Auto-Slow on area jump <span class="sub" style="font-weight:400">· pre-slow peel start on supports → solid transitions</span></span><input type="checkbox" id="dlas" role="switch" checked></label>
         </div>
       </div>
       <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>
@@ -1824,11 +1838,19 @@
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
+      <div class="tgeombar two" style="margin-top: 8px">
+        <label class="hbox hsw tgeom-sw" id="spviswrap">
+          <span>Geometry gate <span class="sub" style="display:block;font-weight:400;font-size:11px">Multi-part &amp; rear-hinge guard</span></span>
+          <input type="checkbox" id="spvis" role="switch" checked>
+        </label>
+        <label class="hbox hsw tgeom-sw" id="spsnapwrap">
+          <span>Snap-off finish <span class="sub" style="display:block;font-weight:400;font-size:11px">Final 12° fast stage-2 burst</span></span>
+          <input type="checkbox" id="spsnap" role="switch">
+        </label>
+      </div>
       <label class="hsw" style="margin-top: 6px" hidden><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
-      <label class="cx hsw" style="margin-top: 4px"><span>Geometry gate · hinge protection <span class="sub" style="font-weight:400">· multi-part &amp; rear-hinge guard</span></span><input type="checkbox" id="spvis" role="switch" checked></label>
-      <label class="cx hsw" style="margin-top: 4px"><span>Snap-off finish · final 12° burst <span class="sub" style="font-weight:400">· fast stage-2 speed on last 12° to break tiny details free</span></span><input type="checkbox" id="spsnap" role="switch"></label>
       <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
         <div class="hbox">
           <label class="label" for="spmin">Min angle (40–130°)</label>
@@ -4436,7 +4458,6 @@ function dlRender(fix) {
   $("dlpill").hidden = !D.on;
   $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
   $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
-  if ($("dlas")) { $("dlas").checked = D.as !== 0; $("dlas").disabled = busy; }
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;
@@ -5322,6 +5343,23 @@ function tiltTabsSync() {
   const lastP = P && P.h && P.h.length ? P.h[P.h.length - 1] : null;
   parts.push(P && P.on ? (lastP ? `Tilt: ON (${lastP[5].toFixed(0)}°)` : "Tilt: ON") : "Tilt: Off");
   $("tpillsum").textContent = parts.join(" · ");
+  const hasLift = !!(D && D.on), hasTilt = !!(P && P.on), authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
+  if ($("spvis") && P) {
+    const en = hasLift || hasTilt;
+    $("spvis").checked = !!P.vis;
+    $("spvis").disabled = !en || SPU.busy || !authed;
+    $("spviswrap").classList.toggle("dis", !en);
+  }
+  if ($("dlas") && D) {
+    $("dlas").checked = D.as !== 0;
+    $("dlas").disabled = !hasLift || DLS.busy || TL.busy || !authed;
+    $("dlaswrap").classList.toggle("dis", !hasLift);
+  }
+  if ($("spsnap") && P) {
+    $("spsnap").checked = !!P.snap;
+    $("spsnap").disabled = !hasTilt || SPU.busy || !authed;
+    $("spsnapwrap").classList.toggle("dis", !hasTilt);
+  }
 }
 
 $("tnm").addEventListener("click", () => setSharedN(sharedN() - 5));
@@ -5381,10 +5419,6 @@ function spRender() {
   const d = SPU.d;
   $("spon").checked = !!P.on;
   $("spon").disabled = SPU.busy;
-  $("spvis").checked = !!d.vis;
-  $("spvis").disabled = SPU.busy;
-  $("spsnap").checked = !!d.snap;
-  $("spsnap").disabled = SPU.busy;
   for (const k of ["min", "win", "grad"]) {
     const el = $("sp" + k);
     if (document.activeElement !== el) el.value = d[k];
@@ -5413,17 +5447,21 @@ $("spcard").addEventListener("click", e => {
   if (!b || b.disabled) return;
   spStep(b.dataset.sp, +b.dataset.d);
 });
-$("spvis").addEventListener("change", () => {
-  if (!SPU.d) return;
-  SPU.d.vis = $("spvis").checked ? 1 : 0;
-  SPU.dirty = true;
-  spRender();
+$("spvis").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spvis").checked ? 1 : 0;
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: want, snap: P.snap ? 1 : 0};
+  if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
+    if (SPU.d) SPU.d.vis = want;
+  } else $("spvis").checked = !want;
 });
-$("spsnap").addEventListener("change", () => {
-  if (!SPU.d) return;
-  SPU.d.snap = $("spsnap").checked ? 1 : 0;
-  SPU.dirty = true;
-  spRender();
+$("spsnap").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spsnap").checked ? 1 : 0;
+  const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0, snap: want};
+  if (await spSend(spLine(P.on, cur), want ? "Snap-off finish enabled" : "Snap-off finish disabled")) {
+    if (SPU.d) SPU.d.snap = want;
+  } else $("spsnap").checked = !want;
 });
 for (const k of ["min", "win", "grad"]) {
   $("sp" + k).addEventListener("change", () => {

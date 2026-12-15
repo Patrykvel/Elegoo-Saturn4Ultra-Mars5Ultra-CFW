@@ -316,7 +316,6 @@ function dlRender(fix) {
   $("dlpill").hidden = !D.on;
   $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
   $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
-  if ($("dlas")) { $("dlas").checked = D.as !== 0; $("dlas").disabled = busy; }
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;

@@ -41,6 +41,16 @@ static void sgdisp_seq(const char *c, char *res, size_t len)
     sgdisp_cmd(c, res, len);
 }
 
+static void sgdisp_test6(const char *c, char *res, size_t len)
+{
+    sgdisp_cmd(c, res, len);
+}
+
+static void sgdisp_clean(const char *c, char *res, size_t len)
+{
+    sgdisp_cmd(c, res, len);
+}
+
 static void sgdisp_tick(void)
 {
 }

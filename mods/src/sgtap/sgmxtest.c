@@ -28,19 +28,46 @@ static void plan_tests(void)
     printf("plan tests: %s\n", fails ? "FAILED" : "ok");
 }
 
+static void zone6_tests(void)
+{
+    double dt[6], t6[6] = {1.5, 1.7, 1.9, 2.1, 2.3, 2.5};
+    unsigned lit[6];
+    int n = mxm_plan6(t6, 0x3f, dt, lit);
+    CHECK(n == 6 && lit[0] == 0x3f && lit[1] == 0x3e && lit[2] == 0x3c && lit[3] == 0x38 && lit[4] == 0x30 && lit[5] == 0x20,
+          "plan6: n %d lit %x %x %x %x %x %x", n, lit[0], lit[1], lit[2], lit[3], lit[4], lit[5]);
+    /* Build a synthetic full-screen white RLE stream and verify mxm_build6 + mxm_parse + mxm_content6 */
+    size_t cap = (size_t)MXM_HALFROWS * (MXM_BLACKLEN + 16u);
+    uint8_t *raw = malloc(cap), *out = malloc(cap + (size_t)MXM_HALFROWS * 4u);
+    uint32_t *off = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
+    uint32_t *off2 = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
+    size_t raw_len = 0;
+    for (unsigned h = 0; h < MXM_HALFROWS; h++)
+        raw_len += mxm_emit_run(raw + raw_len, 0xff, MXM_HALFPX);
+    CHECK(mxm_parse(raw, raw_len, off) == 0, "zone6 raw parse");
+    CHECK(mxm_content6(raw, off) == 0x3fu, "zone6 raw content %x", mxm_content6(raw, off));
+    static const unsigned masks[] = {0x3f, 0x3e, 0x3c, 0x38, 0x30, 0x20, 0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x15, 0x2a};
+    for (size_t i = 0; i < sizeof masks / sizeof masks[0]; i++) {
+        unsigned m = masks[i];
+        size_t olen = mxm_build6(raw, raw_len, off, m, out);
+        CHECK(mxm_parse(out, olen, off2) == 0, "zone6 build6 mask 0x%02x parse", m);
+        CHECK(mxm_content6(out, off2) == m, "zone6 build6 mask 0x%02x got content 0x%02x", m, mxm_content6(out, off2));
+    }
+    free(raw); free(out); free(off); free(off2);
+    printf("zone6 tests: %s\n", fails ? "FAILED" : "ok");
+}
+
 int main(int argc, char **argv)
 {
     plan_tests();
+    zone6_tests();
     if (fails)
         return 1;
+    if (argc < 3)
+        return 0;
     static uint32_t off[MXM_HALFROWS + 1];
     FILE *f;
     long n;
     uint8_t *s, *o;
-    if (argc < 3) {
-        puts("usage: sgmxtest DUMP.bin OUTPREFIX");
-        return 2;
-    }
     f = fopen(argv[1], "rb");
     if (!f) { perror(argv[1]); return 2; }
     fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);

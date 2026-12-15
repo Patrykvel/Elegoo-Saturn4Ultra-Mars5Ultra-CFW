@@ -65,7 +65,7 @@ for tick, s in ev:
 
 rows = []
 for r in csv.DictReader(open(job)):
-    if r["layer"] == "" or r["g_min"] == "":
+    if not r.get("t_s") or not r["t_s"][0].isdigit() or r["layer"] == "" or r["g_min"] == "":
         continue
     rows.append((float(r["t_s"]) + mono0, int(r["layer"]), r["phase"], float(r["g"]), float(r["g_min"]), float(r["g_max"]),
                  float(r["tank_c"]) if r["tank_c"] else None))

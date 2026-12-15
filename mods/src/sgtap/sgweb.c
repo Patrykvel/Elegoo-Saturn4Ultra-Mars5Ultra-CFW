@@ -106,6 +106,8 @@ static int sgspi_json(char *buf, size_t len);
 static void sgdisp_cmd(const char *c, char *res, size_t len);
 static void sgdisp_swap(const char *c, char *res, size_t len);
 static void sgdisp_seq(const char *c, char *res, size_t len);
+static void sgdisp_test6(const char *c, char *res, size_t len);
+static void sgdisp_clean(const char *c, char *res, size_t len);
 static void sgdisp_tick(void);
 static void sgmx_cmd(const char *c, char *res, size_t len);
 static void sgmx_tick(void);
@@ -556,6 +558,10 @@ static void run_cmd(const char *id, char *c)
         sgdisp_swap(c + 8, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdseq ", 7) == 0) {
         sgdisp_seq(c + 7, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "lcdtest6", 8) == 0 && (c[8] == 0 || c[8] == ' ')) {
+        sgdisp_test6(c + 8, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "lcdclean ", 9) == 0) {
+        sgdisp_clean(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "mx ", 3) == 0) {
         sgmx_cmd(c + 3, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdoff", 6) == 0) {

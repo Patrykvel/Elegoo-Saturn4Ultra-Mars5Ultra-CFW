@@ -251,18 +251,21 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
         multi_or_blind = (!gm || !gm->valid || gm->zones >= 2);
         if (multi_or_blind) {
             /* Multi-part or missing image: full geometry gate blocks early front-part false trigger.
-             * On pure thin-support multi-part layers (mono < 0.15, no Auto-Slow jump), relax vfast_gate
-             * to 0.75 * gdeg so supports accelerate sooner while keeping full gdeg for the stop angle. */
+             * On pure thin-support multi-part layers (mono < 0.15, no Auto-Slow jump), relax both
+             * vfast_gate and nopeel_deg to 0.75 * gdeg so supports accelerate and clear nopeel sooner
+             * while keeping full gdeg for the stop angle (avoids nopeel overshooting to gdeg + follow). */
             if (gm && gm->valid && gm->chord_mm > 0.0 && gm->mono < 0.15 && !gm->auto_slow) {
                 double vf = gdeg * 0.75;
                 d->vfast_gate = vf > SP_DL_NOPEEL ? vf : SP_DL_NOPEEL;
+                if (d->vfast_gate > npdeg)
+                    npdeg = d->vfast_gate;
             } else {
                 d->vfast_gate = gdeg;
+                if (gdeg > npdeg)
+                    npdeg = gdeg;
             }
             if (gdeg > gate)
                 gate = gdeg;
-            if (gdeg > npdeg)
-                npdeg = gdeg;
         } else if (gm->cm2 > 0.001) {
             /* Single-part (zones == 1): do NOT hold back real force peaks (zero single-layer slowdown!),
              * only scale nopeel_deg by 1/lever so small rear-hinge supports never cut off at 20 deg.

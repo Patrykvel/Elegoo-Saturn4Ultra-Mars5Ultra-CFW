@@ -309,6 +309,48 @@ static void test_buoyancy_drain_release(void)
     printf("PASS test_buoyancy_drain_release: vfast_deg=%.1f trig_deg=%.1f\n", d.vfast_deg, d.trig_deg);
 }
 
+static void test_multipart_island_nopeel_relaxed(void)
+{
+    struct sp_cfg cfg;
+    /* Multi-part thin-support layer (zones=2, mono=0.03 < 0.15, auto_slow=0), matching L208 of calibration log */
+    struct sp_geom gm = {1, 1.39, 0.20, 0.65, 2, 2.5, 0.03, 0};
+    struct sp_det d;
+    int trig = 0;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1;
+    cfg.base_layers = 15;
+    sp_cfg_clamp(&cfg);
+    sp_det_start(&d, &cfg, &gm, 208, 0.0, 1.0);
+    d.peak_min = 321.3;
+
+    /* Both vfast_gate and nopeel_deg relax to 0.75 * geom_deg (~34 deg), while gate_deg keeps full geom_deg (~45 deg) */
+    assert(d.vfast_gate < d.geom_deg * 0.80);
+    assert(d.nopeel_deg == d.vfast_gate);
+    assert(d.gate_deg >= d.geom_deg);
+
+    /* Below-floor nopeel force (-225 g < 321.3 g) should trigger nopeel around ~34 deg and stop ~46-48 deg, NOT 60 deg */
+    for (int deg = 2; deg <= 140; deg += 2) {
+        double g = (deg <= 12) ? -225.0 * (deg / 12.0) : -120.0;
+        if (sp_det_feed(&d, &cfg, g, (double)deg) & 1) {
+            trig = 1;
+            break;
+        }
+    }
+    assert(trig == 1 && d.nopeel && !d.peak_sep);
+    assert(d.vfast_deg >= 32.0 && d.vfast_deg <= 38.0);
+    assert(d.trig_deg >= d.gate_deg && d.trig_deg <= 50.0);
+
+    /* With auto_slow=1 (solid jump), full geom_deg protection stays enforced on both vfast_gate and nopeel_deg */
+    gm.auto_slow = 1;
+    sp_det_start(&d, &cfg, &gm, 208, 0.0, 1.0);
+    assert(d.vfast_gate == d.geom_deg);
+    assert(d.nopeel_deg >= d.geom_deg);
+    printf("PASS test_multipart_island_nopeel_relaxed: geom=%.1f np=%.1f trig=%.1f\n",
+           d.geom_deg, d.vfast_gate, d.trig_deg);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -320,6 +362,7 @@ int main(void)
     test_large_flat_rebound_guard();
     test_calibrated_plate_weight_peakmin();
     test_buoyancy_drain_release();
+    test_multipart_island_nopeel_relaxed();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

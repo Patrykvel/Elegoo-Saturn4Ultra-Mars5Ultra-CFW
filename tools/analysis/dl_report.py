@@ -3,7 +3,7 @@
 Usage: dl_report.py JOB.csv TILT_TRACE.csv [step]      (prints every `step`-th layer after the first 30; default 10)"""
 import csv, collections, statistics as st, sys
 T = 0.00703125
-rows = list(csv.DictReader(open(sys.argv[1])))
+rows = [r for r in csv.DictReader(open(sys.argv[1])) if r.get('t_s') and r['t_s'][0].isdigit()]
 step = int(sys.argv[3]) if len(sys.argv) > 3 else 10
 cpu = [float(r['cpu']) for r in rows if r.get('cpu')]
 if cpu: print('cpu column: n=%d mean %.1f max %.1f %%' % (len(cpu), st.mean(cpu), max(cpu)))

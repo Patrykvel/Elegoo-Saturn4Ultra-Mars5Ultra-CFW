@@ -39,6 +39,7 @@ static pthread_mutex_t mx_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int mx_cap;          /* capture armed, buffers allocated */
 static volatile pid_t mx_tid;        /* the engine thread: its own writes are not captured */
 static volatile int mx_on;           /* the switch */
+static char mx_prev_rp[64];          /* resin profile suspended while mx_on is active (auto-restored on job end) */
 static volatile int mx_avail;        /* code verified, not disabled */
 static uint8_t *mx_buf[2];
 static uint8_t *mx_out;
@@ -49,7 +50,8 @@ static uint64_t mx_last_us;
 static int mx_ready = -1, mx_busy = -1;
 static uint32_t mx_ready_len;
 static unsigned mx_ready_seq, mx_overs;
-static double mx_t[4] = {5, 10, 15, 20};
+static double mx_t[6] = {5, 10, 15, 20, 20, 20};
+static int mx_nz = 4;                 /* 4 (2x2 quadrants) or 6 (3x2 calibration zones) */
 static volatile int mx_from = 1;      /* first layer (1-based, as in the slicer) that gets the quadrant times; earlier normal layers keep the file time. File MXFROM, "mx from N" */
 static int mx_mirx, mx_miry;
 static volatile int mx_uv_on;        /* we switched the UV on and have not switched it off */
@@ -58,11 +60,11 @@ static int mx_k, mx_n;
 static char mx_err[96];
 
 static struct {                      /* the plan of the current layer (latch: 20 Hz thread; engine: mx_thread; handed over by mx_lock) */
-    int valid, prep, layer, n, nfull;
+    int valid, prep, layer, n, nfull, nz;
     float orig, preset;
     unsigned seq, used_seq, content;
-    double dt[4];
-    unsigned lit[4];
+    double dt[6];
+    unsigned lit[6];
     uint8_t pwm;
     uint32_t len;
     int buf;
@@ -70,7 +72,7 @@ static struct {                      /* the plan of the current layer (latch: 20
 
 static struct {                      /* last layers for the card */
     int n;
-    struct { int layer, nst, skipped; float got[4]; float total; } r[MX_LAST];
+    struct { int layer, nst, skipped; float got[6]; float total; } r[MX_LAST];
 } mxl;
 
 static uint64_t mx_raw_us(void)
@@ -144,8 +146,14 @@ static void sgmx_capture(const void *buf, size_t n)
 }
 
 /* ---- the plan ---- */
-static unsigned mx_stream_quad(int box)               /* card box 0 TL 1 TR 2 BL 3 BR -> stream quadrant */
+static unsigned mx_stream_zone(int box, int nz)        /* card box -> stream zone (4: 2x2; 6: 3x2) */
 {
+    if (nz == 6) {
+        unsigned col = (unsigned)box % 3u, row = (unsigned)box / 3u;
+        unsigned qx = mx_mirx ? (2u - col) : col;
+        unsigned qy = row ^ (unsigned)mx_miry;
+        return qy * 3u + qx;
+    }
     unsigned qx = ((unsigned)box & 1u) ^ (unsigned)mx_mirx, qy = ((unsigned)box >> 1) ^ (unsigned)mx_miry;
     return qy * 2u + qx;
 }
@@ -205,17 +213,18 @@ static int mx_prep(void)
         mx_seterr("layer image is not a valid stream (file time)");
         return 0;
     }
-    mxp.content = mxm_content(mx_buf[idx], mx_off);
+    mxp.nz = mx_nz == 6 ? 6 : 4;
+    mxp.content = mxp.nz == 6 ? mxm_content6(mx_buf[idx], mx_off) : mxm_content(mx_buf[idx], mx_off);
     mxp.prep = 1;
     return 1;
 }
 
-/* The exposure of a layer has just started (P+0x30c = 1, the app's own image and UV are on): plan this NORMAL layer from the four times and
+/* The exposure of a layer has just started (P+0x30c = 1, the app's own image and UV are on): plan this NORMAL layer from the zone times and
  * take over the end of the exposure (P+0x24c) within the first few ms, long before the app's own end (the file's time). 1 = planned. */
 static int mx_plan_layer(uintptr_t P)
 {
-    double tq[4], dtf[4];
-    unsigned litf[4];
+    double tq[6], dtf[6];
+    unsigned litf[6];
     int layer = HI(P + W_LAYER), bot = HI(P + E_BOT), trans = (int)(HW(P + E_TRANS) & 0xffff);
     float orig = HF(P + E_EXPO);
     uint64_t t0, now = mono_raw_ms();
@@ -237,10 +246,17 @@ static int mx_plan_layer(uintptr_t P)
             mx_seterr("no new layer image captured (file time)");
         return 0;
     }
-    for (int i = 0; i < 4; i++)
-        tq[mx_stream_quad(i)] = mx_t[i];
-    mxp.n = mxm_plan(tq, mxp.content, mxp.dt, mxp.lit);
-    mxp.nfull = mxm_plan(tq, 15, dtf, litf);
+    if (mxp.nz == 6) {
+        for (int i = 0; i < 6; i++)
+            tq[mx_stream_zone(i, 6)] = mx_t[i];
+        mxp.n = mxm_plan6(tq, mxp.content, mxp.dt, mxp.lit);
+        mxp.nfull = mxm_plan6(tq, 0x3fu, dtf, litf);
+    } else {
+        for (int i = 0; i < 4; i++)
+            tq[mx_stream_zone(i, 4)] = mx_t[i];
+        mxp.n = mxm_plan(tq, mxp.content, mxp.dt, mxp.lit);
+        mxp.nfull = mxm_plan(tq, 0x0fu, dtf, litf);
+    }
     mxp.used_seq = mxp.seq;
     mxp.prep = 0;
     if (mxp.n == 0) {
@@ -332,9 +348,10 @@ static int mx_swap(const uint8_t *s, size_t n)
     return err;
 }
 
-static void mx_record(int layer, int nst, const double got[4], uint64_t ref_us, int ok)
+static void mx_record(int layer, int nst, const double got[6], uint64_t ref_us, int ok)
 {
     unsigned q;
+    int nz = mxp.nz == 6 ? 6 : 4;
     pthread_mutex_lock(&mx_lock);
     if (mxl.n == MX_LAST) {
         memmove(mxl.r, mxl.r + 1, sizeof mxl.r[0] * (MX_LAST - 1));
@@ -343,9 +360,11 @@ static void mx_record(int layer, int nst, const double got[4], uint64_t ref_us, 
     mxl.r[mxl.n].layer = layer;
     mxl.r[mxl.n].nst = ok ? nst : 0;
     mxl.r[mxl.n].skipped = ok ? mxp.nfull - mxp.n : 0;
-    for (int i = 0; i < 4; i++) {
-        q = mx_stream_quad(i);
-        mxl.r[mxl.n].got[i] = !ok ? -2.0f : (mxp.content >> q & 1) ? (float)got[q] : -1.0f;   /* -1 = empty quadrant, -2 = layer not done */
+    for (int i = 0; i < 6; i++)
+        mxl.r[mxl.n].got[i] = -1.0f;
+    for (int i = 0; i < nz; i++) {
+        q = mx_stream_zone(i, nz);
+        mxl.r[mxl.n].got[i] = !ok ? -2.0f : (mxp.content >> q & 1) ? (float)got[q] : -1.0f;   /* -1 = empty zone, -2 = layer not done */
     }
     mxl.r[mxl.n].total = (float)((mx_raw_us() - ref_us) / 1e6);
     mxl.n++;
@@ -367,7 +386,7 @@ static void mx_plan_done(void)             /* the plan of this layer is used up 
     mx_st = 0;
 }
 
-static void mx_stopped(uintptr_t P, int layer, int nst, const double got[4], uint64_t ref_us, const char *why)
+static void mx_stopped(uintptr_t P, int layer, int nst, const double got[6], uint64_t ref_us, const char *why)
 {
     mx_abort(P, why);
     mx_record(layer, nst, got, ref_us, 0);
@@ -377,8 +396,8 @@ static void mx_stopped(uintptr_t P, int layer, int nst, const double got[4], uin
 /* an exposure of a planned layer has started (P+0x30c = 1) */
 static void mx_run(uintptr_t P)
 {
-    int layer = HI(P + W_LAYER), n = mxp.n, k, duty1 = -1;
-    double got[4] = {0, 0, 0, 0};
+    int layer = HI(P + W_LAYER), n = mxp.n, nz = mxp.nz == 6 ? 6 : 4, k, duty1 = -1;
+    double got[6] = {0, 0, 0, 0, 0, 0};
     uint64_t ref_ms, ref_us, t_on, dead;
     if (mxp.layer != layer || HF(P + E_EXPO) != mxp.preset) {     /* cannot happen right after mx_plan_layer */
         mx_seterr("the exposure time was changed under us (file time)");
@@ -398,7 +417,7 @@ static void mx_run(uintptr_t P)
     t_on = ref_us;                    /* the app switched the UV on just before it set P+0x338 */
     dead = t_on + (uint64_t)(mxp.dt[0] * 1e6);
     if (n == 1) {                     /* one stage = the app's own exposure with the common time (preset = that time) */
-        for (int q = 0; q < 4; q++)
+        for (int q = 0; q < nz; q++)
             got[q] = mxp.dt[0];
         goto done;
     }
@@ -408,7 +427,8 @@ static void mx_run(uintptr_t P)
         size_t olen = 0;
         double s;
         if (k + 1 < n)
-            olen = mxm_build(mx_buf[mxp.buf], mxp.len, mx_off, mxp.lit[k + 1], mx_out);
+            olen = nz == 6 ? mxm_build6(mx_buf[mxp.buf], mxp.len, mx_off, mxp.lit[k + 1], mx_out)
+                           : mxm_build(mx_buf[mxp.buf], mxp.len, mx_off, mxp.lit[k + 1], mx_out);
         mx_k = k + 1;
         mx_sleep_until(dead, P);
         if (HB(P + E_FLAG) != 1 || !mx_on) {
@@ -417,7 +437,7 @@ static void mx_run(uintptr_t P)
         }
         mx_uv_off();
         s = (double)(mx_raw_us() - t_on) / 1e6;
-        for (int q = 0; q < 4; q++)
+        for (int q = 0; q < nz; q++)
             if (mxp.lit[k] >> q & 1)
                 got[q] += s;
         if (k + 1 == n)
@@ -453,6 +473,31 @@ done:
     mx_plan_done();
 }
 
+static void mx_restore_rp(void)
+{
+    if (!mx_prev_rp[0])
+        return;
+    pthread_mutex_lock(&elock);
+    if (!rp.name[0]) {
+        snprintf(rp.name, sizeof rp.name, "%s", mx_prev_rp);
+        rp_load();
+    }
+    pthread_mutex_unlock(&elock);
+    mx_prev_rp[0] = 0;
+}
+
+static void mx_auto_off(void)
+{
+    mx_on = 0;
+    pthread_mutex_lock(&mx_lock);
+    mxp.valid = mxp.prep = 0;
+    mx_busy = -1;
+    mxp.used_seq = 0;
+    pthread_mutex_unlock(&mx_lock);
+    mx_st = 0;
+    mx_restore_rp();
+}
+
 static volatile unsigned mx_hb, mx_exps, mx_planned;     /* diagnostics: thread loops, exposures seen, layers planned */
 
 static void *mx_thread(void *arg)
@@ -467,15 +512,9 @@ static void *mx_thread(void *arg)
         if (!P || (P & 3)) {
             if (mx_uv_on)
                 mx_uv_off();
-            if (seen && ++idle >= 300) {      /* 3 s without a job: the switch ends with the job */
-                mx_on = 0;
+            if (seen && ++idle >= 50) {      /* 0.5 s without a job: the switch ends with the job and restores Resin Profile */
+                mx_auto_off();
                 seen = act_seen = 0;
-                pthread_mutex_lock(&mx_lock);
-                mxp.valid = mxp.prep = 0;
-                mx_busy = -1;
-                mxp.used_seq = 0;
-                pthread_mutex_unlock(&mx_lock);
-                mx_st = 0;
             }
             in = 0;
         } else {
@@ -484,19 +523,13 @@ static void *mx_thread(void *arg)
             if (mx_on || mx_uv_on)
                 seen = 1;
             /* the app keeps its print structure after a job until the finished screen is dismissed: the job also ends when the logger
-             * session has ended (s_active 0, about 20 s after the app is idle) for 3 s after it had been active in this job */
+             * session has ended (s_active 0) for 0.5 s after it had been active in this job */
             if (s_active)
                 act_seen = 1;
             if (mx_on && act_seen && !s_active && !flag) {
-                if (++done_n >= 300) {
-                    mx_on = 0;
+                if (++done_n >= 50) {
+                    mx_auto_off();
                     seen = act_seen = done_n = 0;
-                    pthread_mutex_lock(&mx_lock);
-                    mxp.valid = mxp.prep = 0;
-                    mx_busy = -1;
-                    mxp.used_seq = 0;
-                    pthread_mutex_unlock(&mx_lock);
-                    mx_st = 0;
                 }
             } else {
                 done_n = 0;
@@ -528,25 +561,30 @@ static void mx_save(void)
     FILE *f;
     snprintf(path, sizeof path, "%s/" MX_FILE, sg_csvdir);
     if ((f = fopen(path, "w"))) {
-        fprintf(f, "%.3f %.3f %.3f %.3f %d %d\n", mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_mirx, mx_miry);
+        if (mx_nz == 6)
+            fprintf(f, "%.3f %.3f %.3f %.3f %.3f %.3f %d %d\n", mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5], mx_mirx, mx_miry);
+        else
+            fprintf(f, "%.3f %.3f %.3f %.3f %d %d\n", mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_mirx, mx_miry);
         fclose(f);
     }
 }
 
 static void mx_load(void)
 {
-    char path[160], buf[96];
-    double v[6];
+    char path[160], buf[128];
+    double v[8];
+    int n;
     snprintf(path, sizeof path, "%s/" MX_FILE, sg_csvdir);
-    if (read_small(path, buf, sizeof buf) > 0 && parse_nums(buf, v, 6) == 6) {
-        int good = 1;
-        for (int i = 0; i < 4; i++)
+    if (read_small(path, buf, sizeof buf) > 0 && ((n = parse_nums(buf, v, 8)) == 8 || n == 6)) {
+        int nz = n == 8 ? 6 : 4, good = 1;
+        for (int i = 0; i < nz; i++)
             good &= v[i] >= 0.1;
         if (good) {
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < nz; i++)
                 mx_t[i] = v[i];
-            mx_mirx = v[4] != 0;
-            mx_miry = v[5] != 0;
+            mx_nz = nz;
+            mx_mirx = v[nz] != 0;
+            mx_miry = v[nz + 1] != 0;
         }
     }
 }
@@ -586,6 +624,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
     }
     if (strncmp(c, "off", 3) == 0) {
         mx_on = 0;
+        mx_restore_rp();
         return;
     }
     if (strncmp(c, "on", 2) == 0) {
@@ -593,14 +632,18 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             snprintf(res, len, "error: Manual Exposure is on: switch it off first");
             return;
         }
-        if (rp.name[0]) {
-            snprintf(res, len, "error: a resin profile is selected: switch it off first");
-            return;
-        }
         if (spi_fd < 0 || dsp_sqrun || dsp_on) {
             snprintf(res, len, "error: no board link (or a display test is running)");
             return;
         }
+        pthread_mutex_lock(&elock);
+        if (rp.name[0]) {
+            snprintf(mx_prev_rp, sizeof mx_prev_rp, "%s", rp.name);
+            rp.name[0] = 0;
+            rp.n = 0;
+            rp.rowi = -1;
+        }
+        pthread_mutex_unlock(&elock);
         mx_seterr("");
         mx_on = 1;
         return;
@@ -628,8 +671,28 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             }
         for (int i = 0; i < 4; i++)
             mx_t[i] = v[i];
+        mx_nz = 4;
         mx_mirx = (int)v[4];
         mx_miry = (int)v[5];
+        mx_save();
+        return;
+    }
+    if (strncmp(c, "set6 ", 5) == 0) {
+        double v[8];
+        if (parse_nums(c + 5, v, 8) != 8 || (v[6] != 0 && v[6] != 1) || (v[7] != 0 && v[7] != 1)) {
+            snprintf(res, len, "error: bad mx set6 command (T1..T6 MIRX MIRY)");
+            return;
+        }
+        for (int i = 0; i < 6; i++)
+            if (!(v[i] >= 0.1)) {
+                snprintf(res, len, "error: each zone time must be at least 0.1 s");
+                return;
+            }
+        for (int i = 0; i < 6; i++)
+            mx_t[i] = v[i];
+        mx_nz = 6;
+        mx_mirx = (int)v[6];
+        mx_miry = (int)v[7];
         mx_save();
         return;
     }
@@ -657,7 +720,7 @@ static void sgmx_tick(void)
         pthread_attr_destroy(&at);
     }
     if (mx_on && !mx_cap) {
-        uint8_t *a = malloc(MX_BUF), *b = malloc(MX_BUF), *o = malloc(MX_BUF);
+        uint8_t *a = malloc(MX_BUF), *b = malloc(MX_BUF), *o = malloc(MX_BUF + (size_t)MXM_HALFROWS * 4u);
         uint32_t *off = malloc(sizeof(uint32_t) * (MXM_HALFROWS + 1));
         if (a && b && o && off) {
             pthread_mutex_lock(&mx_lock);
@@ -705,9 +768,10 @@ static int sgmx_json(char *buf, size_t len)
     if (!mx_avail)
         return 0;
     pthread_mutex_lock(&mx_lock);
-    n = snprintf(buf, len, ",\"mx\":{\"on\":%d,\"t\":[%.3f,%.3f,%.3f,%.3f],\"mirx\":%d,\"miry\":%d,\"from\":%d,\"st\":%d,\"k\":%d,\"n\":%d,\"cap\":%u,\"over\":%u,"
+    n = snprintf(buf, len, ",\"mx\":{\"on\":%d,\"nz\":%d,\"t\":[%.3f,%.3f,%.3f,%.3f],\"t6\":[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f],\"mirx\":%d,\"miry\":%d,\"from\":%d,\"st\":%d,\"k\":%d,\"n\":%d,\"cap\":%u,\"over\":%u,"
                  "\"err\":\"%s\",\"pl\":[%d,%d,%d,%.0f,%u],\"hb\":[%u,%u,%u],\"layers\":[",
-                 mx_on ? 1 : 0, mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_mirx, mx_miry, mx_from, mx_st, mx_k, mx_n, mx_ready_seq, mx_overs, mx_err,
+                 mx_on ? 1 : 0, mx_nz, mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5],
+                 mx_mirx, mx_miry, mx_from, mx_st, mx_k, mx_n, mx_ready_seq, mx_overs, mx_err,
                  mxp.valid, mxp.layer, mxp.n, mxp.preset, mxp.content, mx_hb, mx_exps, mx_planned);
     for (int i = mxl.n - 1; i >= 0 && n < (int)len; i--)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f]", i == mxl.n - 1 ? "" : ",", mxl.r[i].layer, mxl.r[i].nst,

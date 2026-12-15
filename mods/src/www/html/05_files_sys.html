@@ -65,7 +65,152 @@
     </div>
   </section>
 
+  <section class="card" id="calstudio">
+    <div class="cal-head">
+      <div>
+        <div class="label">Exposure Calibration</div>
+        <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> across 1–6 independent exposure zones with auto-engraved bottom labels</div>
+      </div>
+      <span class="dlpill" id="calpill">Ready</span>
+    </div>
 
+    <div class="calgrid">
+      <div class="calform">
+        <div class="calgrp">
+          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub" id="calmodinfo" style="font-weight:400">(pick .stl / .goo from disk or printer)</span></div>
+          <div class="calrow" style="gap:6px;flex-wrap:wrap">
+            <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo…</label>
+            <input type="file" id="calfile" accept=".stl,.goo" hidden>
+            <select id="calpfile" class="calin" style="flex:1;min-width:170px" aria-label="Pick .goo from printer memory">
+              <option value="">— or pick .goo from printer —</option>
+            </select>
+            <button type="button" class="btn" id="calpref" title="Refresh printer .goo list">↻</button>
+          </div>
+          <div class="sub" id="calfitwarn" style="color:var(--cyellow);margin-top:6px" hidden></div>
+        </div>
+
+        <div class="calgrp">
+          <div class="callbl">2. Tile Count <span class="sub" id="calfitpill" style="font-weight:400">(2 mm zone margin auto-checked)</span></div>
+          <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
+            <button type="button" class="btn" data-n="1">1</button>
+            <button type="button" class="btn" data-n="2">2</button>
+            <button type="button" class="btn" data-n="3">3</button>
+            <button type="button" class="btn" data-n="4">4</button>
+            <button type="button" class="btn on" data-n="6">6</button>
+          </div>
+        </div>
+
+        <div class="calgrp">
+          <div class="callbl">3. Resin Profile &amp; Print Parameters</div>
+          <div class="calrow" style="margin-bottom:8px">
+            <select id="calprof" class="calin" style="flex:1" aria-label="Resin profile">
+              <option value="">Manual / Custom parameters</option>
+            </select>
+          </div>
+          <div class="sub" id="calprofwarn" style="color:var(--cyellow);margin-bottom:8px" hidden></div>
+          <div class="calparams">
+            <label class="calpitem">
+              <span class="calpl">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></span>
+              <span class="calpv"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Base Exposure</span>
+              <span class="calpv"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Step ΔT</span>
+              <span class="calpv"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Bottom Expo</span>
+              <span class="calpv"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Bottom Layers</span>
+              <span class="calpv"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Transition</span>
+              <span class="calpv"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Wait Time</span>
+              <span class="calpv"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">UV Power</span>
+              <span class="calpv"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
+            </label>
+            <label class="calpitem">
+              <span class="calpl">Nameplate Tab</span>
+              <span class="calpv"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="calgrp">
+          <div class="callbl">4. Per-Tile Exposure Table <span class="sub" style="font-weight:400">(editable — base anchored at middle tile)</span></div>
+          <div class="caltbl" id="caltbl"></div>
+          <div class="calban" id="calban">Generating exposures at: —</div>
+        </div>
+
+        <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:10px">
+          <button type="button" class="btn primary" id="calprint" disabled>Generate, Upload &amp; Print</button>
+          <button type="button" class="btn" id="calup" disabled>Generate &amp; Upload Only</button>
+          <button type="button" class="btn" id="calscopen">Spot Clean Zones…</button>
+        </div>
+        <div id="calscbox" class="calscbox" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <span style="font-weight:600;font-size:13px">Spot Vat Clean — select failed zone(s)</span>
+            <label class="sub" style="display:inline-flex;align-items:center;gap:5px">Time <input type="number" id="calscsec" class="calin" value="15" min="5" max="30" step="1" style="width:58px;padding:3px 6px;font-size:12px">s</label>
+          </div>
+          <div class="calscgrid" id="calscgrid"></div>
+          <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+            <button type="button" class="btn danger" id="calscrun" disabled>Clean Selected Zones (100% UV)</button>
+            <button type="button" class="btn" id="calscstop" hidden>Stop UV</button>
+            <span class="sub" id="calscst" style="align-self:center"></span>
+          </div>
+        </div>
+        <div id="calprog" hidden style="margin-top:10px">
+          <div class="sub" id="calprogtxt">Working…</div>
+          <div class="prog"><div id="calprogbar"></div></div>
+        </div>
+      </div>
+
+      <div class="calvis">
+        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub" id="calplateinfo" style="font-weight:400"></span></div>
+        <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
+        <div class="callbl" style="margin:10px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span>Side Nameplate Tab Preview <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span></span>
+          <label class="sub" style="display:inline-flex;align-items:center;gap:5px;font-weight:400">Text <input type="number" id="callblsz" class="calin" value="100" min="60" max="140" step="10" style="width:62px;padding:3px 6px;font-size:12px">%</label>
+        </div>
+        <canvas id="callblcv" class="calcv" width="660" height="230"></canvas>
+      </div>
+    </div>
+
+    <details class="caldet">
+      <summary>6-Zone LCD Screen Test &amp; Evaluation Guide <span class="dlpill" id="t6pill" style="margin-left:8px">Idle</span></summary>
+      <div class="t6wrap">
+        <div class="t6ctl">
+          <div style="font-weight:600;margin-bottom:4px">6-Zone LCD Screen Test</div>
+          <div class="sub" style="margin-bottom:10px">Remove the resin vat first. Lights 6 large numbered fields (1–6) at 40% UV and blanks them one by one every 500 ms using <code>mxm_build6</code>.</div>
+          <div class="fbtns" style="flex-wrap:wrap;gap:8px;align-items:center">
+            <button type="button" class="btn primary" id="t6run">Test 6-Zone Screen (500 ms)</button>
+            <button type="button" class="btn danger" id="t6stop" hidden>Stop</button>
+          </div>
+          <div class="sub" id="t6st" role="status" style="margin-top:8px"></div>
+        </div>
+        <div class="t6plate" id="t6grid" aria-label="6-zone screen layout">
+          <div class="t6z" data-z="0">1</div>
+          <div class="t6z" data-z="1">2</div>
+          <div class="t6z" data-z="2">3</div>
+          <div class="t6z" data-z="3">4</div>
+          <div class="t6z" data-z="4">5</div>
+          <div class="t6z" data-z="5">6</div>
+        </div>
+      </div>
+    </details>
+  </section>
 
   </div>
   </div>

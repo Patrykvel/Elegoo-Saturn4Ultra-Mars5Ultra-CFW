@@ -28,6 +28,8 @@
  * checked, the app's SPI fd must be known (sgspi.c). Kill switch: /customer/mod/sglcd_disable.
  * live.json "lcd":{"on":0|1,"name":"..","uv":n,"fan":n,"left":s,"pwm0":duty,"pwm3":duty} (pwm0 = UV, pwm3 = sysfs duty_cycle, -1 unknown).
  */
+#include "sgmxmask.h"
+
 #define DSP_DIR       "/media/mmcblk0p2/sglcd"
 #define DSP_MUTEX     SG_DSP_MUTEX      /* the app's transport mutex (pthread_mutex_t) */
 #define DSP_CHAN      SG_DSP_CHAN       /* the app's channel select (0 = the display board), idempotent */
@@ -245,22 +247,22 @@ static unsigned char *dsp_load(const char *path, size_t *n, char *res, size_t rl
     return b;
 }
 
-/* one image to the board under the transport lock: 16K: 28/2a/2c + 0x3c/512B + 8x0x4c + 29; 12K: fe 00/10/20/fd + raw 512B + fe 08 */
-static int dsp_stream(const unsigned char *img, size_t sz, int fan_first, int reset)
+/* raw RLE stream (no 48-byte file header) to the display board under the transport lock */
+static int dsp_stream_raw(const unsigned char *img, size_t sz, int fan_first, int reset)
 {
     int err = 0;
 #if SG_SPI_RAW_STREAM
-    unsigned char pk[512];
+    static unsigned char pk[4096];
     if (fan_first)
         err |= dsp_fan_pwm(DSP_FAN);            /* fan on (SoC PWM1) before anything is shown */
     dsp_lock(1);
     if (reset)
         err |= dsp_reset_frames();
-    for (size_t off = 48; off < sz && !err; off += 512) {
-        size_t m = sz - off < 512 ? sz - off : 512;
+    for (size_t off = 0; off < sz && !err; off += 4096) {
+        size_t m = sz - off < 4096 ? sz - off : 4096;
         memcpy(pk, img + off, m);
-        if (m < 512)
-            memset(pk + m, 0, 512 - m);
+        if (m < 4096)
+            memset(pk + m, 0, 4096 - m);
         err |= dsp_frame(pk, sizeof pk);
     }
     if (!err)
@@ -274,7 +276,7 @@ static int dsp_stream(const unsigned char *img, size_t sz, int fan_first, int re
     if (reset)
         err |= dsp_reset_frames();
     pk[0] = 0x3c;
-    for (size_t off = 48; off < sz && !err; off += 512) {
+    for (size_t off = 0; off < sz && !err; off += 512) {
         size_t m = sz - off < 512 ? sz - off : 512;
         memcpy(pk + 1, img + off, m);
         if (m < 512)
@@ -292,6 +294,12 @@ static int dsp_stream(const unsigned char *img, size_t sz, int fan_first, int re
     return err;
 }
 
+/* one image file (48-byte header + RLE stream) to the board under the transport lock */
+static int dsp_stream(const unsigned char *img, size_t sz, int fan_first, int reset)
+{
+    return sz > 48 ? dsp_stream_raw(img + 48, sz - 48, fan_first, reset) : -1;
+}
+
 static int dsp_namecheck(const char *name)
 {
     if (!name[0])
@@ -307,6 +315,334 @@ static char dsp_sqname[DSP_SEQMAX][40];
 static double dsp_sqsecs[DSP_SEQMAX], dsp_sqgot[DSP_SEQMAX];
 static int dsp_sqn, dsp_sqi, dsp_squv;
 static volatile int dsp_sqrun, dsp_sqabort;
+static int dsp_t6_ms;
+
+/* 5x7 bitmap digits '1'..'6' (bit 4 = leftmost pixel) for the 6-zone LCD test pattern */
+static const uint8_t dsp_t6_font[6][7] = {
+    {0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e}, /* 1 */
+    {0x0e, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1f}, /* 2 */
+    {0x0e, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0e}, /* 3 */
+    {0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02}, /* 4 */
+    {0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e}, /* 5 */
+    {0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e}  /* 6 */
+};
+
+typedef struct {
+    uint8_t *o;
+    size_t n;
+    uint8_t cur;
+    unsigned run;
+} t6_enc_t;
+
+static inline void t6_push(t6_enc_t *e, uint8_t val, unsigned px)
+{
+    if (!px)
+        return;
+    if (e->run && e->cur == val) {
+        e->run += px;
+        return;
+    }
+    if (e->run)
+        e->n += mxm_emit_run(e->o + e->n, e->cur, e->run);
+    e->cur = val;
+    e->run = px;
+}
+
+static inline void t6_seg(t6_enc_t *e, unsigned x0, unsigned x1, unsigned a, unsigned b, uint8_t val)
+{
+    unsigned lo = a > x0 ? a : x0;
+    unsigned hi = b < x1 ? b : x1;
+    if (hi > lo)
+        t6_push(e, val, hi - lo);
+}
+
+static size_t dsp_t6_gen(uint8_t *buf)
+{
+    const unsigned zw = MXM_COLW, zh = SG_LCD_H / 2u;
+    const unsigned mx = zw / 16u, my = zh / 12u;
+    const unsigned sy = (zh - 2u * my) / 11u;
+    const unsigned sx = (unsigned)((double)sy * ((double)SG_LCD_W / (double)SG_LCD_MM_W) / ((double)SG_LCD_H / (double)SG_LCD_MM_H) + 0.5);
+    const unsigned dx0 = (zw - 5u * sx) / 2u, dy0 = (zh - 7u * sy) / 2u;
+    size_t off = 0;
+
+    for (unsigned y = 0; y < SG_LCD_H; y++) {
+        unsigned rh = y >= zh ? 1u : 0u;
+        unsigned ly = rh ? y - zh : y;
+        int in_box = (ly >= my && ly < zh - my);
+        int in_dig = (ly >= dy0 && ly < dy0 + 7u * sy);
+        unsigned gr = in_dig ? (ly - dy0) / sy : 0u;
+#if SG_SPI_RAW_STREAM
+        /* 12K / M5U physical LCD is rotated 180 deg relative to stream (x, y) */
+        unsigned prh = 1u - rh;
+        unsigned pgr = 6u - gr;
+#else
+        unsigned prh = rh;
+        unsigned pgr = gr;
+#endif
+        for (unsigned is_r = 0; is_r < 2u; is_r++) {
+            if (!in_box) {
+                off += mxm_black(buf + off);
+                continue;
+            }
+            unsigned x0 = is_r ? MXM_HALFPX : 0u;
+            unsigned x1 = x0 + MXM_HALFPX;
+            t6_enc_t e = {buf + off, 0, 0, 0};
+            for (unsigned c = 0; c < 3u; c++) {
+                unsigned zx0 = c * zw, zx1 = zx0 + zw;
+                if (zx1 <= x0 || zx0 >= x1)
+                    continue;
+                t6_seg(&e, x0, x1, zx0, zx0 + mx, 0x80);
+                if (in_dig) {
+#if SG_SPI_RAW_STREAM
+                    unsigned pc = 2u - c;
+                    uint8_t bits = dsp_t6_font[prh * 3u + pc][pgr];
+#else
+                    uint8_t bits = dsp_t6_font[prh * 3u + c][pgr];
+#endif
+                    t6_seg(&e, x0, x1, zx0 + mx, zx0 + dx0, 0xfc);
+                    for (unsigned bc = 0; bc < 5u; bc++) {
+#if SG_SPI_RAW_STREAM
+                        unsigned bit = (bits >> bc) & 1u;
+#else
+                        unsigned bit = (bits >> (4u - bc)) & 1u;
+#endif
+                        t6_seg(&e, x0, x1, zx0 + dx0 + bc * sx, zx0 + dx0 + (bc + 1u) * sx,
+                               bit ? 0x80 : 0xfc);
+                    }
+                    t6_seg(&e, x0, x1, zx0 + dx0 + 5u * sx, zx1 - mx, 0xfc);
+                } else {
+                    t6_seg(&e, x0, x1, zx0 + mx, zx1 - mx, 0xfc);
+                }
+                t6_seg(&e, x0, x1, zx1 - mx, zx1, 0x80);
+            }
+            if (e.run)
+                e.n += mxm_emit_run(e.o + e.n, e.cur, e.run);
+            off += e.n;
+        }
+    }
+    return off;
+}
+
+/* 6-zone progressive fade-out test using the real 6-zone mxm_build6() RLE masker */
+static void *dsp_t6_thread(void *arg)
+{
+    (void)arg;
+    size_t cap = (size_t)MXM_HALFROWS * (MXM_BLACKLEN + 48u);
+    uint8_t *raw = malloc(cap);
+    uint8_t *out = malloc(cap + (size_t)MXM_HALFROWS * 4u);
+    uint32_t *off = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
+    if (raw && out && off) {
+        size_t raw_len = dsp_t6_gen(raw);
+        if (mxm_parse(raw, raw_len, off) == 0) {
+            for (int k = 0; k < 6 && !dsp_sqabort; k++) {
+                unsigned litmask = 0u;
+                for (int z = k; z < 6; z++) {
+#if SG_SPI_RAW_STREAM
+                    unsigned sz = (unsigned)(5 - z);   /* physical zone z -> 180 deg stream zone */
+#else
+                    unsigned sz = (unsigned)z;
+#endif
+                    litmask |= 1u << sz;
+                }
+                size_t olen = mxm_build6(raw, raw_len, off, litmask, out);
+                uint64_t t_on, dead;
+                int err;
+                dsp_sqi = k;
+                dsp_uvpwm(0);
+                err = dsp_stream_raw(out, olen, k == 0, 1);
+                if (err || dsp_sqabort)
+                    break;
+                snprintf(dsp_name, sizeof dsp_name, "test6_%d", k + 1);
+                dsp_swaps = k;
+                if (dsp_squv > 0)
+                    dsp_uvpwm(dsp_squv);
+                t_on = now_us();
+                dead = t_on + (uint64_t)dsp_t6_ms * 1000u;
+                while (now_us() < dead && !dsp_sqabort) {
+                    struct timespec ts = {0, 10000000};
+                    nanosleep(&ts, NULL);
+                }
+                dsp_uvpwm(0);
+                dsp_sqgot[k] = (double)(now_us() - t_on) / 1e6;
+            }
+        }
+    }
+    free(raw);
+    free(out);
+    free(off);
+    dsp_stop(1);
+    dsp_sqrun = 0;
+    return NULL;
+}
+
+static void sgdisp_test6(const char *c, char *res, size_t len)
+{
+    double v[2] = {40, 500};
+    int n = parse_nums(c, v, 2);
+    int uv = n >= 1 ? (int)v[0] : 40;
+    int ms = n >= 2 ? (int)v[1] : 500;
+    pthread_t th;
+    pthread_attr_t at;
+    dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (uv < 0 || uv > DSP_MAXPCT || ms < 200 || ms > 5000) {
+        snprintf(res, len, "error: lcdtest6 UV(0..%d) MS(200..5000)", DSP_MAXPCT);
+        return;
+    }
+    if (dsp_sqrun || dsp_on) {
+        snprintf(res, len, "error: a display is running (lcdoff first)");
+        return;
+    }
+    if (access("/customer/mod/sglcd_disable", F_OK) == 0 || spi_fd < 0) {
+        snprintf(res, len, "error: LCD display not available (no board link or switched off)");
+        return;
+    }
+    if (!dsp_idle()) {
+        snprintf(res, len, "error: only while the printer is idle (no job, not printing)");
+        return;
+    }
+    if (!dsp_test && !dsp_sig_ok()) {
+        snprintf(res, len, "error: the app's display/PWM functions are not where expected");
+        return;
+    }
+    for (int i = 0; i < 6; i++)
+        dsp_sqgot[i] = 0;
+    dsp_sqn = 6;
+    dsp_sqi = 0;
+    dsp_squv = uv;
+    dsp_t6_ms = ms;
+    dsp_sqabort = 0;
+    dsp_fan_off_us = 0;
+    dsp_fan = DSP_FAN;
+    dsp_duty = uv;
+    dsp_swaps = 0;
+    dsp_end_us = 0;
+    dsp_on = 1;
+    dsp_sqrun = 1;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 128 * 1024);
+    if (pthread_create(&th, &at, dsp_t6_thread, NULL) != 0) {
+        dsp_sqrun = 0;
+        dsp_on = 0;
+        dsp_duty = 0;
+        dsp_fan = 0;
+        snprintf(res, len, "error: cannot start 6-zone test thread");
+    }
+    pthread_attr_destroy(&at);
+}
+
+/* Generate an RLE stream lighting ONLY the selected physical zones (cols x rows, mask bits 0..5) */
+static size_t dsp_clean_gen(uint8_t *buf, unsigned cols, unsigned rows, unsigned mask)
+{
+    const unsigned zw = SG_LCD_W / cols, zh = SG_LCD_H / rows;
+    const unsigned mx = zw / 20u, my = zh / 20u;
+    size_t off = 0;
+
+    for (unsigned y = 0; y < SG_LCD_H; y++) {
+        unsigned sr = y / zh;
+        if (sr >= rows) sr = rows - 1u;
+        unsigned ly = y - sr * zh;
+        int in_y = (ly >= my && ly < zh - my);
+#if SG_SPI_RAW_STREAM
+        unsigned pr = (rows - 1u) - sr;
+#else
+        unsigned pr = sr;
+#endif
+        for (unsigned is_r = 0; is_r < 2u; is_r++) {
+            if (!in_y) {
+                off += mxm_black(buf + off);
+                continue;
+            }
+            unsigned x0 = is_r ? MXM_HALFPX : 0u;
+            unsigned x1 = x0 + MXM_HALFPX;
+            t6_enc_t e = {buf + off, 0, 0, 0};
+            for (unsigned sc = 0; sc < cols; sc++) {
+                unsigned zx0 = sc * zw, zx1 = sc + 1u == cols ? SG_LCD_W : zx0 + zw;
+                if (zx1 <= x0 || zx0 >= x1)
+                    continue;
+#if SG_SPI_RAW_STREAM
+                unsigned pc = (cols - 1u) - sc;
+#else
+                unsigned pc = sc;
+#endif
+                unsigned pz = pr * cols + pc;
+                if (mask & (1u << pz)) {
+                    t6_seg(&e, x0, x1, zx0, zx0 + mx, 0x80);
+                    t6_seg(&e, x0, x1, zx0 + mx, zx1 - mx, 0xfc);
+                    t6_seg(&e, x0, x1, zx1 - mx, zx1, 0x80);
+                } else {
+                    t6_seg(&e, x0, x1, zx0, zx1, 0x80);
+                }
+            }
+            if (e.run)
+                e.n += mxm_emit_run(e.o + e.n, e.cur, e.run);
+            off += e.n;
+        }
+    }
+    return off;
+}
+
+/* "lcdclean NZ MASK UV SECS": cure only selected calibration zones (NZ=1|2|3|4|6, MASK=1..63, UV=0..100, SECS=1..30) */
+static void sgdisp_clean(const char *c, char *res, size_t len)
+{
+    double v[4];
+    int nz, mask, uv, secs, err = 0;
+    unsigned cols = 1, rows = 1;
+    uint8_t *raw;
+    size_t cap, raw_len;
+    dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (parse_nums(c, v, 4) != 4) {
+        snprintf(res, len, "error: lcdclean NZ MASK UV SECS");
+        return;
+    }
+    nz = (int)v[0]; mask = (int)v[1]; uv = (int)v[2]; secs = (int)v[3];
+    if (nz == 1) { cols = 1; rows = 1; }
+    else if (nz == 2) { cols = 2; rows = 1; }
+    else if (nz == 3) { cols = 3; rows = 1; }
+    else if (nz == 4) { cols = 2; rows = 2; }
+    else if (nz == 6) { cols = 3; rows = 2; }
+    else { snprintf(res, len, "error: lcdclean NZ must be 1,2,3,4 or 6"); return; }
+    if (mask < 1 || mask >= (1 << nz) || uv < 0 || uv > DSP_MAXPCT || secs < 1 || secs > DSP_MAXSECS) {
+        snprintf(res, len, "error: bad lcdclean range");
+        return;
+    }
+    if (access("/customer/mod/sglcd_disable", F_OK) == 0 || spi_fd < 0) {
+        snprintf(res, len, "error: LCD display not available");
+        return;
+    }
+    if (!dsp_idle() || dsp_sqrun || dsp_on) {
+        snprintf(res, len, "error: printer must be idle and LCD not busy");
+        return;
+    }
+    if (!dsp_test && !dsp_sig_ok()) {
+        snprintf(res, len, "error: display/PWM functions not verified");
+        return;
+    }
+    cap = (size_t)MXM_HALFROWS * (MXM_BLACKLEN + 32u);
+    if (!(raw = malloc(cap))) {
+        snprintf(res, len, "error: out of memory");
+        return;
+    }
+    raw_len = dsp_clean_gen(raw, cols, rows, (unsigned)mask);
+    dsp_uvpwm(0);
+    dsp_fan_off_us = 0;
+    err |= dsp_stream_raw(raw, raw_len, 1, 1);
+    free(raw);
+    dsp_fan = DSP_FAN;
+    if (!err && uv > 0)
+        err |= dsp_uvpwm(uv);
+    if (err) {
+        dsp_duty = 0;
+        dsp_stop(0);
+        snprintf(res, len, "error: sending clean pattern to LCD failed");
+        return;
+    }
+    snprintf(dsp_name, sizeof dsp_name, "clean_%d_%d", nz, mask);
+    dsp_swaps = 0;
+    dsp_duty = uv;
+    dsp_end_us = now_us() + (uint64_t)secs * 1000000u;
+    dsp_on = 1;
+}
 
 static void dsp_sq_note(void)
 {

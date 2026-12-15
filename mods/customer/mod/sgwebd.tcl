@@ -113,6 +113,24 @@ proc json_esc {s} {
     string map {\\ \\\\ \" \\\" \n { } \r {} \t { }} $s
 }
 
+proc url_dec {s} {
+    set s [string map {+ " "} $s]
+    set out ""
+    set i 0
+    set n [string length $s]
+    while {$i < $n} {
+        set ch [string index $s $i]
+        if {$ch eq "%" && $i + 2 < $n && [scan [string range $s [expr {$i + 1}] [expr {$i + 2}]] %x v] == 1} {
+            append out [format %c $v]
+            incr i 3
+        } else {
+            append out $ch
+            incr i
+        }
+    }
+    return $out
+}
+
 proc kv_parse {text} {
     set d {}
     foreach line [split $text "\n"] {
@@ -479,6 +497,24 @@ proc handle {c method path query host body origin} {
             reply $c 302 "" text/plain [list Location "http://$host:3030$page"]
         }
         "GET /api/ping" { reply $c 200 {{"ok":true}} }
+        "GET /api/pfile" {
+            if {![regexp {(^|&)name=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing name"] }
+            set fn [url_dec $raw]
+            if {$fn eq "" || [string first "/" $fn] >= 0 || [string first "\\" $fn] >= 0 || [string first ".." $fn] >= 0 || ![regexp -nocase {\.goo$} $fn]} {
+                return [err $c 400 "bad filename"]
+            }
+            set fp "/media/mmcblk0p3/$fn"
+            if {![file isfile $fp]} { return [err $c 404 "file not found"] }
+            set sz [file size $fp]
+            if {$sz <= 0 || $sz > 134217728} { return [err $c 413 "file too large"] }
+            if {[catch {set fh [open $fp r]}]} { return [err $c 500 "cannot open file"] }
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            while {![eof $fh]} {
+                set ch [$fh read 65536]
+                if {[string length $ch] > 0} { $c puts -nonewline $ch }
+            }
+            $fh close
+        }
         "GET /api/telnet" {
             reply $c 200 "{\"on\":[telnet_running],\"boot\":[telnet_flag]}"
         }
@@ -606,6 +642,11 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^lcdshow ([a-z0-9_-]{1,32}) ([0-9]{1,3}) ([0-9]{1,3})$} $cmd -> ln ld ls]} {
                 if {$ld > 100 || $ls < 1 || $ls > 30} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^lcdswap ([a-z0-9_-]{1,32}) [01]$} $cmd]} {
+            } elseif {$cmd eq "lcdtest6"} {
+            } elseif {[regexp {^lcdtest6 ([0-9]{1,3}) ([0-9]{3,4})$} $cmd -> t6u t6m]} {
+                if {$t6u > 100 || $t6m < 200 || $t6m > 5000} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^lcdclean ([12346]) ([0-9]{1,2}) ([0-9]{1,3}) ([0-9]{1,2})$} $cmd -> cnz cm cuv cs]} {
+                if {$cm < 1 || $cm > 63 || $cuv > 100 || $cs < 1 || $cs > 30} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^mix ([0-9]{1,4})$} $cmd]} {
             } elseif {$cmd eq "resin off" || ([regexp {^resin (.+)$} $cmd -> rpn] && [valid_profile $rpn])} {
             } elseif {$cmd eq "tl on" || $cmd eq "tl off"} {
@@ -617,6 +658,8 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^mx from ([1-9][0-9]{0,4})$} $cmd]} {
             } elseif {[regexp {^mx set ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
                 foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+            } elseif {[regexp {^mx set6 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
+                foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {

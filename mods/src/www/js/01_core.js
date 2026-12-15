@@ -179,10 +179,14 @@ function heatTarget() {
   $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
   $("build").title = b.trim().replace(/\n/, " · built ");
   const tid = (t.match(/^TARGET_ID=(.+)$/m) || [])[1] || "";
-  let defName = "";
-  if (/^m5u_/i.test(tid)) defName = "Mars 5 Ultra";
-  else if (/^s4u12k_/i.test(tid)) defName = "Saturn 4 Ultra 12K";
-  else if (/^s4u16k_/i.test(tid)) defName = "Saturn 4 Ultra 16K";
+  const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
+  const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
+  const zMax = +(t.match(/^Z_MAX_MM=(\d+)$/m) || [])[1] || 220;
+  let defName = "", mmW = 218.88, mmH = 122.88, mirx = 1, miry = 1;
+  if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
+  else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
+  else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 0; miry = 0; }
+  window.SG_TARGET = {tid, name: defName || "Saturn 4 Ultra", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
   if (defName) {
     if (!attrs || !attrs.MachineName) $("name").textContent = defName;
     document.title = defName + " Force Monitor";
@@ -377,6 +381,7 @@ function render() {
   wtRender();
   exRender(); rpRender();
   mxRender();
+  if (typeof t6Render === "function") t6Render();
   fxRender();
   fanRender();
   spRender();

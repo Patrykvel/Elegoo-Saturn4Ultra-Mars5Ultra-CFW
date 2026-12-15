@@ -73,6 +73,8 @@ struct sp_geom {
     double ymin;       /* front-most lit row [0..1] */
     double ymax;       /* rear-most lit row [0..1] (closest to vat hinge) */
     int zones;         /* distinct front-to-back object bands */
+    double chord_mm;   /* area-weighted contiguous chord width (mm, 0 = legacy/unknown) */
+    double mono;       /* monolith factor [0..1] (0 = thin supports/islands, 1 = solid monolith) */
 };
 
 struct sp_det {
@@ -184,6 +186,10 @@ static double sp_geom_angle(const struct sp_geom *gm)
     if (gm->cm2 <= 0.001)
         return 45.0;                   /* blank layer */
     cm2 = gm->cm2 < 0.0 ? 0.0 : gm->cm2;
+    if (gm->chord_mm > 0.0) {
+        double m = gm->mono < 0.0 ? 0.0 : gm->mono > 1.0 ? 1.0 : gm->mono;
+        cm2 *= (0.25 + 0.75 * m);      /* islands peel far easier than an equal-area monolith */
+    }
     ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
     if (ref_cm2 < 15.0)
         ref_cm2 = 15.0;
@@ -322,7 +328,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     if (reb_frac < 0.10) reb_frac = 0.10;
     if (reb_frac > 0.80) reb_frac = 0.80;
 
-    if (d->n == 0 || g < d->layer_min_g) {
+    if (!d->snap_fired && (d->n == 0 || g < d->layer_min_g)) {
         d->layer_min_g = g;
         d->peak_deg = deg;
         d->reb_hold = 0;

@@ -8,7 +8,6 @@
   .wtoggle input:checked::after { left: 21px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
-  @media (min-width: 900px) { body { zoom: 1.25; } }
   body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
@@ -296,3 +295,23 @@
   dialog .notes div { position: relative; padding-left: 16px; }
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
+
+  /* Rich hover tooltips for toggleable features (#sgtip) */
+  [data-sgtip] { cursor: help; }
+  [data-sgtip] > span:first-child { text-decoration: underline dotted rgba(148, 163, 184, 0.35); text-underline-offset: 3px; }
+  #sgtip {
+    position: fixed; z-index: 9999; pointer-events: auto;
+    max-width: min(310px, calc(100vw - 24px));
+    background: #0f172a; color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
+    padding: 9px 12px; font-size: 12.5px; line-height: 1.45;
+    opacity: 0; transform: translateY(3px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+  #sgtip.vis { opacity: 1; transform: translateY(0); }
+  #sgtip .sgt-t { font-weight: 600; color: #f8fafc; margin-bottom: 3px; font-size: 13px; }
+  #sgtip .sgt-d { color: #cbd5e1; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) #sgtip { background: #1e293b; color: #f1f5f9; border-color: rgba(148, 163, 184, 0.4); }
+  }

@@ -205,7 +205,8 @@ static void t_write(int reg, int32_t v)
  * reference offset, odd ones at 8 trial offsets (poll/8 apart); the trial whose logged peak is highest relative to the mean
  * of its two reference neighbours wins (> 3 %, else the reference stays). Settings <csvdir>/GSYNC "ON AUTO OFFSET_MS",
  * command "gsync ON AUTO OFF" / "gsync search". Needs the two-stage fix installed (our move wrapper). */
-static struct dl_cfg dl_cfg = {0, 2000};   /* Dynamic lift settings (see below); the auto search pauses while it is on */
+static struct dl_cfg dl_cfg = {0, 2000, 1};   /* Dynamic lift settings (auto_slow ON by default); the auto search pauses while it is on */
+static struct sp_cfg sp_cfg;                  /* defined below in Smart Peel section */
 #define GS_FILE  "GSYNC"
 #define GS_NOFF  8
 static struct {
@@ -434,7 +435,7 @@ static int sgtilt_beep_get(void)
 #define DL_MACH     SG_MACH                 /* machine params: +0x58 = total release angle (deg) */
 #define DL_W_PPTR   SG_PPTR                 /* -> the app's print struct (sgwait.c W_PPTR); +SG_PO_LAYER = layer (0-based) */
 #define DL_W_LAYER  SG_PO_LAYER
-static struct dl_ctl dl_ctl = {0.001, 0, 0.0}; /* under t_lock: starts at DL_MIN_DS (lowest safe speed) */
+static struct dl_ctl dl_ctl = {.f = 0.001}; /* under t_lock: starts at DL_MIN_DS (lowest safe speed) */
 static volatile int dl_idle = 1;           /* the printer was not printing since the controller last started (set by sgtilt_tick) */
 static struct { int layer, kind; double peak, start, sep; } dl_hist[14];   /* newest last, under t_lock; kind 0 separation, 1 no peel, 2 no switch */
 static int dl_nh;
@@ -530,32 +531,33 @@ static int dl_valid(const double v[5])
 
 static void dl_save(void)
 {
-    char path[160], line[64];
+    char path[160], line[72];
     int low = dl_lower_g(dl_cfg.limit);
-    /* Write 6-number format for seamless downgrade & snapshot compatibility */
-    int n = snprintf(line, sizeof line, "%d %d %d 20 5 1\n", dl_cfg.on, dl_cfg.limit, low);
+    /* Write 7-number format (first 6 keep downgrade/snapshot compatibility, 7th = auto_slow) */
+    int n = snprintf(line, sizeof line, "%d %d %d 20 5 1 %d\n", dl_cfg.on, dl_cfg.limit, low, dl_cfg.auto_slow ? 1 : 0);
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, DL_FILE);
     write_small(path, line, n);
 }
 
 static void dl_load(void)
 {
-    char path[160], buf[64];
-    double v[6];
+    char path[160], buf[72];
+    double v[7];
     int n;
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, DL_FILE);
-    if (read_small(path, buf, sizeof buf) > 0 && (n = parse_nums(buf, v, 6)) >= 2 && dl_valid_pair(v[0], v[1])) {
+    if (read_small(path, buf, sizeof buf) > 0 && (n = parse_nums(buf, v, 7)) >= 2 && dl_valid_pair(v[0], v[1])) {
         dl_cfg.on = (int)v[0];
         dl_cfg.limit = (int)v[1];
+        dl_cfg.auto_slow = n >= 7 ? (v[6] > 0 ? 1 : 0) : 1;
     }
 }
 
 static void tc_reconcile(void);
 
-/* "dynlift ON LIMIT" (also accepts legacy 5/6-arg "dynlift ON LIMIT LOWER SLOWER FASTER [START]") | "dynlift reset" */
+/* "dynlift ON LIMIT [AUTOSLOW]" | "dynlift autoslow 0|1" | legacy 5/6-arg | "dynlift reset" */
 static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
 {
-    double v[6];
+    double v[7];
     int n;
     if (!tp_ok || !h_ok) {
         snprintf(res, len, "error: Dynamic lift not available (unknown app version or disabled)");
@@ -567,8 +569,27 @@ static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
         pthread_mutex_unlock(&t_lock);
         return;
     }
-    n = parse_nums(c, v, 6);
-    if ((n != 2 && n != 5 && n != 6) || !dl_valid_pair(v[0], v[1])) {
+    if (strncmp(c, "autoslow ", 9) == 0) {
+        int as = c[9] == '1' ? 1 : c[9] == '0' ? 0 : -1;
+        if (as < 0 || (c[10] && c[10] != ' ' && c[10] != '\n' && c[10] != '\r')) {
+            snprintf(res, len, "error: bad autoslow value (0|1)");
+            return;
+        }
+        pthread_mutex_lock(&t_lock);
+        dl_cfg.auto_slow = as;
+        if (!as) {
+            dl_ctl.as_rem = 0;
+            dl_ctl.as_saved_f = 0.0;
+            if (dl_ctl.mode == 3)
+                dl_ctl.mode = 0;
+        }
+        pthread_mutex_unlock(&t_lock);
+        dl_save();
+        return;
+    }
+    n = parse_nums(c, v, 7);
+    if ((n != 2 && n != 3 && n != 5 && n != 6 && n != 7) || !dl_valid_pair(v[0], v[1]) ||
+        (n == 3 && !is01(v[2])) || (n == 7 && !is01(v[6]))) {
         snprintf(res, len, "error: bad values (on 0|1, max peel force 100-20000 g)");
         return;
     }
@@ -579,6 +600,10 @@ static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
     pthread_mutex_lock(&t_lock);
     dl_cfg.on = (int)v[0];
     dl_cfg.limit = (int)v[1];
+    if (n == 3)
+        dl_cfg.auto_slow = (int)v[2];
+    else if (n == 7)
+        dl_cfg.auto_slow = (int)v[6];
     pthread_mutex_unlock(&t_lock);
     dl_save();
     tc_reconcile();                    /* Dynamic lift works on the custom speeds: they apply while it is on */
@@ -598,8 +623,8 @@ static int sgtilt_dl_json(char *buf, size_t len)
     int n, low;
     pthread_mutex_lock(&t_lock);
     low = dl_lower_g(dl_cfg.limit);
-    n = snprintf(buf, len, ",\"dl\":{\"on\":%d,\"fix\":%d,\"lim\":%d,\"low\":%d,\"f\":%.3f,\"mode\":%d,\"h\":[",
-                 dl_cfg.on, t_on && t_installed, dl_cfg.limit, low, dl_ctl.f, dl_ctl.mode);
+    n = snprintf(buf, len, ",\"dl\":{\"on\":%d,\"fix\":%d,\"lim\":%d,\"low\":%d,\"as\":%d,\"asrem\":%d,\"f\":%.3f,\"mode\":%d,\"h\":[",
+                 dl_cfg.on, t_on && t_installed, dl_cfg.limit, low, dl_cfg.auto_slow, dl_ctl.as_rem, dl_ctl.f, dl_ctl.mode);
     for (int i = 0; i < dl_nh && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%.0f,%.1f,%.1f,%d]", i ? "," : "", dl_hist[i].layer, dl_hist[i].peak,
                       dl_hist[i].start, dl_hist[i].sep, dl_hist[i].kind);
@@ -701,15 +726,21 @@ static int dl_watch_ok(void)
 
 static int dl_observe(uint32_t speed)      /* the base values of a watched release; 0 = not possible */
 {
-    double raw, cm2 = 0, ds = speed * T_DEG;
+    double raw, cm2 = 0, chord = 0, mono = 0, ds = speed * T_DEG;
     unsigned pos = sg_hist_pos();
+    int layer1 = dl_app_layer() + 1;
     if (ds <= 0 || !sg_hist_mean(3, &raw))
         return 0;
-    sglayer_geom(NULL, &cm2, NULL, NULL, NULL);
+    sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
-    if (cm2 > 0.05)
+    if (cm2 > 0.05 && (layer1 <= 0 || layer1 != dl_ctl.prev_layer)) {
         dl_ctl.prev_cm2 = cm2;
+        dl_ctl.prev_eff = cm2 * (0.25 + 0.75 * (mono < 0.0 ? 0.0 : mono > 1.0 ? 1.0 : mono));
+        dl_ctl.prev_chord = chord;
+        if (layer1 > 0)
+            dl_ctl.prev_layer = layer1;
+    }
     pthread_mutex_unlock(&t_lock);
     dl.base_ds = dl.start_ds = ds;
     dl.base_raw = raw;
@@ -722,16 +753,17 @@ static int dl_observe(uint32_t speed)      /* the base values of a watched relea
  * Changes *speed to the start speed; *vfast = the speed to switch to (steps/s), 0 = no switch. 0 = not handled */
 static int dl_decide(int kind, uint32_t *speed, uint32_t *vfast)
 {
-    double base, start, cm2 = 0, fast_ds = *speed * T_DEG;
+    double base, start, cm2 = 0, chord = 0, mono = 0, fast_ds = *speed * T_DEG;
     unsigned pos = sg_hist_pos();
     double raw;
+    int layer1 = dl_app_layer() + 1;
     base = kind == 1 ? fast_ds : dl_find_base(fast_ds);
     if (base <= 0 || !sg_hist_mean(3, &raw))
         return 0;
-    sglayer_geom(NULL, &cm2, NULL, NULL, NULL);
+    sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
-    dl_ctl_area(&dl_ctl, base, cm2);
+    dl_ctl_geom(&dl_ctl, &dl_cfg, base, layer1, sp_cfg.base_layers, cm2, chord, mono);
     start = dl_start_ds(&dl_ctl, base);
     pthread_mutex_unlock(&t_lock);
     dl.passive = 0;
@@ -806,7 +838,7 @@ static struct {
 
 struct sp_fin {
     int on, layer, active, shortened, zones, kind, new_job;
-    double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax;
+    double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
     double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
     struct sp_cfg cfg;
 };
@@ -840,7 +872,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     if (hdr) {
         static const char h[] =
             "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
-            "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,start_ds,"
+            "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
             "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin\n";
         if (real_write(fd, h, sizeof(h) - 1) < 0) {
             real_close(fd);
@@ -851,12 +883,12 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     localtime_r(&now, &tm);
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
     n = snprintf(line, sizeof line,
-                 "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,"
+                 "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
                  "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
-                 f->cm2, f->ymax, f->zones, f->start_ds,
+                 f->cm2, f->ymax, f->zones, f->chord_mm, f->mono, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
                  f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min);
     if (n > 0 && n < (int)sizeof line) {
@@ -869,9 +901,9 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
 static void sp_latch_geom(int force)
 {
     unsigned seq = 0;
-    double cm2 = 0, ymin = 0, ymax = 0;
+    double cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
     int zones = 0;
-    if (!sglayer_geom(&seq, &cm2, &ymin, &ymax, &zones))
+    if (!sglayer_geom_ex(&seq, &cm2, &ymin, &ymax, &zones, &chord, &mono))
         return;
     if (force || seq != sp_geom_seq || !sp_cur_geom.valid) {
         sp_cur_geom.valid = 1;
@@ -879,6 +911,8 @@ static void sp_latch_geom(int force)
         sp_cur_geom.ymin = ymin;
         sp_cur_geom.ymax = ymax;
         sp_cur_geom.zones = zones;
+        sp_cur_geom.chord_mm = chord;
+        sp_cur_geom.mono = mono;
         sp_geom_seq = seq;
     }
 }
@@ -994,6 +1028,8 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     if (f->saved_deg < 0.0) f->saved_deg = 0.0;
     f->cm2 = sp.geom.valid ? sp.geom.cm2 : 0.0;
     f->ymax = sp.geom.valid ? sp.geom.ymax : 1.0;
+    f->chord_mm = sp.geom.valid ? sp.geom.chord_mm : 0.0;
+    f->mono = sp.geom.valid ? sp.geom.mono : 0.0;
     f->peak_g = sp.det.layer_min_g < 0.0 ? -sp.det.layer_min_g : 0.0;
     f->peak_deg = sp.det.peak_deg;
     f->reb_end = sp_rebound_pct(&sp.det);

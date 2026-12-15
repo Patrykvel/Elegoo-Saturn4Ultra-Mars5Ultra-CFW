@@ -312,10 +312,11 @@ function dlRender(fix) {
   const flr = (P && P.pmin) || (L && L.cal && L.cal.pmin) || 0;
   const flrTxt = flr > 0 ? ` · Floor ${Math.round(flr)} g` : "";
   $("dlband").textContent = `Steady deadband: ${bandLo}–${d.lim} g${rebTxt}${flrTxt}`;
-  const red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
+  const autoSlow = D.on && D.mode === 3, red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
   $("dlpill").hidden = !D.on;
-  $("dlpill").textContent = !D.on ? "OFF" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
-  $("dlpill").className = "dlpill" + (!D.on ? "" : red ? " red" : " on");
+  $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
+  $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
+  if ($("dlas")) { $("dlas").checked = D.as !== 0; $("dlas").disabled = busy; }
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;
@@ -328,7 +329,7 @@ function dlRender(fix) {
     if (sp) next = Math.min(sp[0], Math.max(10, next));
     html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
       (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
-      (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
+      (D.on ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
       (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
         (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
     if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
@@ -353,6 +354,10 @@ $("dlapply").addEventListener("click", async () => {
   if (await dlSend(dlLine(D.on, d), "Dynamic lift saved on the printer")) DLS.dirty = false;
 });
 $("dlreset").addEventListener("click", () => dlSend("dynlift reset", "Start speed reset to the lowest safe speed"));
+$("dlas").addEventListener("change", () => {
+  const on = $("dlas").checked ? 1 : 0;
+  dlSend("dynlift autoslow " + on, on ? "Auto-Slow on area jump enabled" : "Auto-Slow on area jump disabled");
+});
 function dlOpen(open) {
   if (open && !(L && L.dl)) return toast("Dynamic lift is not available (an older library)", true);
   DLS.open = open;

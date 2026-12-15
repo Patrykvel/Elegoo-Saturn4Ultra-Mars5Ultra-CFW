@@ -1117,6 +1117,12 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
     grad_eff = wait_grad_for(wc.layer);
     min_eff = wait_min_for(wc.layer);
     pthread_mutex_unlock(&wlock);
+    if (!wc.bottom && !wait_is_early(wc.layer) && min_eff > win_eff) {
+        double cm2 = 0.0, chord = 0.0, mono = 1.0;
+        if (sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono) &&
+            cm2 > 0.05 && cm2 < 12.0 && chord > 0.0 && mono < 0.15)
+            min_eff = win_eff;         /* thin support islands have near-zero squish: settle as soon as OLS window confirms */
+    }
     if (watch && !wc.settled) {
         double dm = settle_diff(win_eff);
         pthread_mutex_lock(&wlock);

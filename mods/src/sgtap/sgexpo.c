@@ -49,6 +49,7 @@ static struct {
     int in, layer;
     uint64_t t0;
     float file, set;
+    int uv;                            /* 30..99 = active UV PWM override %, 0/100 = stock */
     int idle_n;
 } ex;
 
@@ -68,11 +69,11 @@ static int zm_zero_mm(double *zero);                  /* sgzmon.c */
 static struct {
     char name[40];                                    /* selected profile ("" = none) */
     int n, err;                                       /* rows loaded, 1 = file missing / empty */
-    struct { int um; float b, n, wb, wn; } row[RP_ROWS];
+    struct { int um; float b, n, wb, wn; int uv; } row[RP_ROWS];
     int cnt[RP_ROWS];                                 /* layers of this job per row */
     struct { int um, cnt; } miss[RP_MISS];
     int nmiss;
-    int th, rowi;                                     /* the current layer: thickness (um, 0 = unknown) and row (-1 none) */
+    int th, rowi, uv;                                 /* the current layer: thickness (um), row (-1 none), active UV % (0/100 = stock) */
     int counted;                                      /* last layer counted */
     int cur_layer, prev_layer;                        /* thickness tracking: layer numbers latched */
     double cur_zt, prev_zt;
@@ -110,14 +111,14 @@ static void rp_load(void)                             /* elock held or at init *
     }
     buf[r] = 0;
     for (const char *q = buf; *q && rp.n < RP_ROWS;) {
-        long v[5] = {0, 0, 0, 0, 0};
+        long v[6] = {0, 0, 0, 0, 0, 0};
         int k = 0;
         while (*q && *q != '\n') {
             if (*q >= '0' && *q <= '9') {
                 long x = 0;
                 while (*q >= '0' && *q <= '9' && x < 10000000)
                     x = x * 10 + (*q++ - '0');
-                if (k < 5)
+                if (k < 6)
                     v[k] = x;
                 k++;
             } else {
@@ -126,13 +127,15 @@ static void rp_load(void)                             /* elock held or at init *
         }
         if (*q == '\n')
             q++;
-        if ((k == 3 || k == 5) && v[0] >= 1 && v[0] <= 2000 && v[1] <= (long)E_MAXMS && v[2] <= (long)E_MAXMS &&
-            (k == 3 || (v[3] <= RP_WAITMAX && v[4] <= RP_WAITMAX))) {
+        if ((k == 3 || k == 5 || k == 6) && v[0] >= 1 && v[0] <= 2000 && v[1] <= (long)E_MAXMS && v[2] <= (long)E_MAXMS &&
+            (k == 3 || (v[3] <= RP_WAITMAX && v[4] <= RP_WAITMAX)) &&
+            (k < 6 || v[5] == 0 || (v[5] >= 30 && v[5] <= 100))) {
             rp.row[rp.n].um = (int)v[0];
             rp.row[rp.n].b = (float)v[1];
             rp.row[rp.n].n = (float)v[2];
-            rp.row[rp.n].wb = k == 5 ? (float)v[3] : 0.0f;
-            rp.row[rp.n].wn = k == 5 ? (float)v[4] : 0.0f;
+            rp.row[rp.n].wb = k >= 5 ? (float)v[3] : 0.0f;
+            rp.row[rp.n].wn = k >= 5 ? (float)v[4] : 0.0f;
+            rp.row[rp.n].uv = k == 6 ? (int)v[5] : 0;
             rp.n++;
         }
     }
@@ -146,6 +149,7 @@ static void rp_reset_job(void)                        /* elock held */
     rp.nmiss = 0;
     rp.th = 0;
     rp.rowi = -1;
+    rp.uv = 0;
     rp.counted = -1;
     rp.cur_layer = rp.prev_layer = -1;
 }
@@ -361,6 +365,7 @@ static void e_latch(uintptr_t P)
     non = eset.non;
     b = eset.b;
     n = eset.n;
+    int uv = 0;
     rp.th = 0;
     rp.rowi = -1;
     if (rp.n > 0 && mode_ok) {
@@ -370,6 +375,7 @@ static void e_latch(uintptr_t P)
     }
     if (mode_ok && !(bon || non) && rp.n > 0 && rp.rowi >= 0) {   /* resin profile row of this layer's thickness */
         float rb = rp.row[rp.rowi].b, rn = rp.row[rp.rowi].n;
+        uv = rp.row[rp.rowi].uv;
         if (cls == 0)
             target = rb;
         else if (cls == 2)
@@ -398,12 +404,40 @@ static void e_latch(uintptr_t P)
         if (target < 0 && target != -1)
             target = 0;
     }
+    rp.uv = uv;
     estat.cf = orig;
     estat.cs = target;
     pthread_mutex_unlock(&elock);
     ex.file = orig;
     ex.set = target;
+    ex.uv = (uv >= 30 && uv < 100) ? uv : 0;
     ex.last_written = target >= 0 ? target : orig;
+}
+
+static int e_uv_sig_ok(void)
+{
+    static int checked, ok;
+    if (!checked) {
+        ok = 1;
+        for (unsigned i = 0; i < sizeof dsp_sig_target / sizeof dsp_sig_target[0]; i++)
+            if (HW(dsp_sig_target[i].a) != dsp_sig_target[i].w) {
+                ok = 0;
+                break;
+            }
+        checked = 1;
+    }
+    return ok;
+}
+
+/* Safely lower an already-lit UV lamp to the active Resin Profile PWM % (never turns a dark lamp ON) */
+static void e_apply_uv_pwm(int uv_pct)
+{
+    int cur;
+    if (SG_READONLY || uv_pct < 30 || uv_pct >= 100 || !e_uv_sig_ok())
+        return;
+    cur = ((int (*)(int))(uintptr_t)SG_DSP_PWM_GET)(SG_PWM_UV_CH);
+    if (cur > uv_pct)
+        ((int (*)(int, int))(uintptr_t)SG_DSP_PWM)(SG_PWM_UV_CH, uv_pct);
 }
 
 static void e_close_exposure(uint64_t now_ms)
@@ -463,6 +497,11 @@ static void sgexpo_step(uintptr_t P, uint64_t now_ms)
         estat.cf = ex.file;
         estat.cs = ex.set;
         pthread_mutex_unlock(&elock);
+        if (ex.uv >= 30 && ex.uv < 100 && !sgmx_active())
+            e_apply_uv_pwm(ex.uv);
+    } else if (flag == 1 && ex.in) {
+        if (ex.uv >= 30 && ex.uv < 100 && !sgmx_active())
+            e_apply_uv_pwm(ex.uv);
     } else if (flag == 0 && ex.in) {
         e_close_exposure(now_ms);
     }
@@ -694,8 +733,8 @@ static int sgexpo_json(char *buf, size_t len)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%.0f,%.0f,%.0f]", i ? "," : "", estat.runs[i].l0, estat.runs[i].l1,
                       estat.runs[i].file, estat.runs[i].set, estat.runs[i].used / estat.runs[i].n);
     if (n < (int)len)
-        n += snprintf(buf + n, len - (size_t)n, "],\"rp\":{\"name\":\"%s\",\"n\":%d,\"err\":%d,\"th\":%d,\"row\":%d,\"cnt\":[",
-                      rp.name, rp.n, rp.err, rp.th, rp.rowi);
+        n += snprintf(buf + n, len - (size_t)n, "],\"rp\":{\"name\":\"%s\",\"n\":%d,\"err\":%d,\"th\":%d,\"row\":%d,\"uv\":%d,\"cnt\":[",
+                      rp.name, rp.n, rp.err, rp.th, rp.rowi, rp.uv);
     for (int i = 0; i < rp.n && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "%s%d", i ? "," : "", rp.cnt[i]);
     if (n < (int)len)

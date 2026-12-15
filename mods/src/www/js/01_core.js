@@ -15,7 +15,7 @@ const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); retu
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
 // ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
 const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
-             seq: 0, fetching: false, img: null, w: 320, h: 180};
+             seq: 0, fetching: false, img: null, w: 640, h: 360};
 function lpDrawCanvas(cv, drawBorder) {
   if (!LPV.img) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
@@ -31,6 +31,7 @@ function lpDrawCanvas(cv, drawBorder) {
   octx.putImageData(id, 0, 0);
   const sc = Math.min(W / iw, H / ih), dw = Math.round(iw * sc), dh = Math.round(ih * sc);
   const ox = Math.floor((W - dw) / 2), oy = Math.floor((H - dh) / 2);
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, ox, oy, dw, dh);
   ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
   for (let i = 1; i < 8; i++) { const x = ox + dw * i / 8; ctx.beginPath(); ctx.moveTo(x, oy); ctx.lineTo(x, oy + dh); ctx.stroke(); }

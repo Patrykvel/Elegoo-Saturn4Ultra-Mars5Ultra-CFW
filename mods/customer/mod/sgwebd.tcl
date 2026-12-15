@@ -625,8 +625,9 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
                 if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {
-            } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5})$} $cmd -> dlo dll]} {
+            } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5})( ([01]))?$} $cmd -> dlo dll dlasx dlas]} {
                 if {$dll < 100 || $dll > 20000} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^dynlift autoslow [01]$} $cmd]} {
             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5}) ([0-9]{2,5}) ([0-9]{1,2}) ([0-9]{1,3})( ([0-9]{1,6}))?$} $cmd -> dlo dll dlw dls dlf dlx dlst]} {
                 if {$dll < 100 || $dll > 20000 || $dlw < 50 || $dlw >= $dll || $dls < 1 || $dls > 90 || $dlf < 1 || $dlf > 100} { return [err $c 400 "bad command"] }
                 if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "bad command"] }
@@ -693,17 +694,19 @@ proc handle {c method path query host body origin} {
             foreach ln [split [string range $body $i+1 end] \n] {
                 set ln [string trim $ln]
                 if {$ln eq ""} continue
-                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6})$} $ln -> um b n wb wn]} {
+                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3})$} $ln -> um b n wb wn uv]} {
+                } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6})$} $ln -> um b n wb wn]} {
+                    set uv 0
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5})$} $ln -> um b n]} {
-                    set wb 0; set wn 0
+                    set wb 0; set wn 0; set uv 0
                 } else {
                     return [err $c 400 "bad row: $ln"]
                 }
-                foreach v {um b n wb wn} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
-                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000} { return [err $c 400 "row out of range: $ln"] }
+                foreach v {um b n wb wn uv} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
+                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000 || ($uv != 0 && ($uv < 30 || $uv > 100))} { return [err $c 400 "row out of range: $ln"] }
                 if {$um in $seen} { return [err $c 400 "thickness $um um twice"] }
                 lappend seen $um
-                lappend rows "$um $b $n $wb $wn"
+                lappend rows "$um $b $n $wb $wn $uv"
             }
             if {[llength $rows] < 1 || [llength $rows] > 16} { return [err $c 400 "1 to 16 rows"] }
             file mkdir $csvdir/resins

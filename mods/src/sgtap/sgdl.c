@@ -30,12 +30,18 @@
 struct dl_cfg {
     int on;        /* 0 = off, 1 = active */
     int limit;     /* max target peel force peak (g, 100..20000, default 2000) */
+    int auto_slow; /* 0 = off, 1 = Auto-Slow on geometry jump (default 1) */
 };
 
 struct dl_ctl {
     double f;          /* start speed factor, 0 < f <= 1 */
-    int mode;          /* 0 = steady (in range), 1 = reducing, 2 = raising */
+    int mode;          /* 0 = steady (in range), 1 = reducing, 2 = raising, 3 = auto-slow */
     double prev_cm2;   /* previous decoded layer area (cm^2) for jump feed-forward */
+    double prev_eff;   /* previous monolith-weighted effective area (cm^2) */
+    double prev_chord; /* previous area-weighted chord width (mm) */
+    int prev_layer;    /* 1-based layer number last latched (guards against N+1 pre-upload) */
+    int as_rem;        /* remaining Auto-Slow layers (3 on jump layer, 2/1 tail, 0 off) */
+    double as_saved_f; /* saved speed factor f before Auto-Slow (restored on early-exit) */
 };
 
 static double dl_ctl_sqrt(double x)
@@ -64,6 +70,11 @@ static void dl_ctl_reset(struct dl_ctl *c)
     c->f = 0.001;      /* start at DL_MIN_DS (safest speed) and ramp up while peel force stays below limit */
     c->mode = 0;
     c->prev_cm2 = 0.0;
+    c->prev_eff = 0.0;
+    c->prev_chord = 0.0;
+    c->prev_layer = 0;
+    c->as_rem = 0;
+    c->as_saved_f = 0.0;
 }
 
 /* Start speed (deg/s) for a layer whose release stage-1 speed is base_ds */
@@ -79,15 +90,58 @@ static double dl_start_ds(const struct dl_ctl *c, double base_ds)
     return v;
 }
 
-/* Pre-release feed-forward guard from sglayer.c lit area (cm^2):
- * pre-reduces speed before a sudden cross-section expansion (e.g. solid body floor above supports). */
-static void dl_ctl_area(struct dl_ctl *c, double base_ds, double cm2)
+/* Pre-release geometry feed-forward & Auto-Slow on supports -> solid transitions:
+ *   - Uses monolith-weighted effective area eff_cm2 = cm2 * (0.25 + 0.75 * mono) and chord_mm
+ *     so pure support-forest growth never triggers false slowdowns.
+ *   - Auto-Slow (cfg->auto_slow == 1, layer1 > base_layers): on a real jump (eff delta >= 5 cm^2,
+ *     ratio > 1.8x, chord >= 5 mm), surgically lowers ONLY start_ds (~20 deg/s) for up to 3 layers
+ *     while keeping Dynamic Lift vfast, Dynamic Tilt early-stop, and full return speed active.
+ *   - Early-exit in dl_ctl_update() immediately cancels the remaining tail if peak_g < 55% of limit. */
+static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+                        int layer1, int base_layers, double cm2, double chord_mm, double mono)
 {
+    double eff, ref_prev;
     if (cm2 <= 0.05)
         return;
-    if (c->prev_cm2 >= 0.5 && cm2 >= 10.0 && cm2 > c->prev_cm2 * 1.8 && base_ds > DL_MIN_DS) {
+    if (layer1 > 0 && layer1 == c->prev_layer)
+        return;
+    if (mono < 0.0) mono = 0.0;
+    if (mono > 1.0) mono = 1.0;
+    eff = cm2 * (0.25 + 0.75 * mono);
+    ref_prev = c->prev_cm2 > 1.0 ? c->prev_cm2 : 1.0;
+
+    if (cfg && cfg->auto_slow && (layer1 <= 0 || layer1 > base_layers) &&
+        c->prev_cm2 >= 0.05 && base_ds > DL_MIN_DS &&
+        (eff - c->prev_eff >= 5.0) && (cm2 > ref_prev * 1.8) && (chord_mm >= 5.0)) {
         double cur = dl_start_ds(c, base_ds);
-        double ratio = dl_ctl_sqrt(c->prev_cm2 / cm2);
+        double cur_f = cur / base_ds;
+        double tgt_ds = 20.0;
+        double tgt_f;
+        if (cur * 0.50 < tgt_ds)
+            tgt_ds = cur * 0.50;
+        if (tgt_ds < DL_MIN_DS)
+            tgt_ds = DL_MIN_DS;
+        tgt_f = tgt_ds / base_ds;
+        if (c->as_rem == 0)
+            c->as_saved_f = cur_f;
+        c->as_rem = 3;
+        if (tgt_f < c->f)
+            c->f = tgt_f;
+        if (c->f < 0.001)
+            c->f = 0.001;
+        c->mode = 3;
+    } else if (c->as_rem > 0 && c->as_saved_f > 0.0 && base_ds > DL_MIN_DS) {
+        /* Gentle recovery on tail layers N+1 (70%) and N+2 (85%) if early-exit did not cancel */
+        double cap = c->as_saved_f * (c->as_rem == 2 ? 0.70 : 0.85);
+        if (cap > c->f)
+            c->f = cap;
+        if (c->f > 1.0)
+            c->f = 1.0;
+        c->mode = 3;
+    } else if (c->prev_eff >= 0.5 && eff >= 8.0 && eff > c->prev_eff * 1.8 &&
+               chord_mm >= 4.0 && base_ds > DL_MIN_DS) {
+        double cur = dl_start_ds(c, base_ds);
+        double ratio = dl_ctl_sqrt(c->prev_eff / eff);
         if (ratio < DL_DROP_MIN)
             ratio = DL_DROP_MIN;
         if (ratio < 0.95) {
@@ -98,6 +152,16 @@ static void dl_ctl_area(struct dl_ctl *c, double base_ds, double cm2)
         }
     }
     c->prev_cm2 = cm2;
+    c->prev_eff = eff;
+    c->prev_chord = chord_mm;
+    if (layer1 > 0)
+        c->prev_layer = layer1;
+}
+
+/* Legacy wrapper for host tests / callers without chord metrics */
+static void __attribute__((unused)) dl_ctl_area(struct dl_ctl *c, double base_ds, double cm2)
+{
+    dl_ctl_geom(c, NULL, base_ds, 0, 0, cm2, 20.0, 1.0);
 }
 
 /* Post-release update: peak_g = positive magnitude of negative peel peak (g); nopeel = 1 if force stayed below floor */
@@ -108,6 +172,22 @@ static void dl_ctl_update(struct dl_ctl *c, const struct dl_cfg *cfg, double bas
     double low = (double)dl_lower_g(cfg->limit);
 
     c->f = base_ds > 0.0 ? cur / base_ds : 1.0;
+    if (c->as_rem > 0) {
+        if (peak_g < 0.55 * lim) {
+            /* Closed-loop early-exit: peel was light despite area jump -> cancel remaining slow layers */
+            c->as_rem = 0;
+            if (c->as_saved_f > c->f)
+                c->f = c->as_saved_f;
+            if (c->f > 1.0)
+                c->f = 1.0;
+            c->as_saved_f = 0.0;
+            c->mode = 0;
+            return;
+        }
+        c->as_rem--;
+        if (c->as_rem == 0)
+            c->as_saved_f = 0.0;
+    }
     if (peak_g > lim) {
         double ratio = (DL_PROP_AIM * lim) / peak_g;
         if (ratio < DL_DROP_MIN)

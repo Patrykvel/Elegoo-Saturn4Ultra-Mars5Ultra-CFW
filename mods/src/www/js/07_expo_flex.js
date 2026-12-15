@@ -156,8 +156,9 @@ $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener(
 const RDIR = SGLOG + "resins/";
 const RP = {open: false, list: [], name: "", rows: [], dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
-const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5) && a.every(isFinite))
-  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length === 5 ? rpFmtW(a[3]) : "", wn: a.length === 5 ? rpFmtW(a[4]) : ""}));
+const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
+const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5 || a.length === 6) && a.every(isFinite))
+  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length >= 5 ? rpFmtW(a[3]) : "", wn: a.length >= 5 ? rpFmtW(a[4]) : "", uv: a.length === 6 ? rpFmtUv(a[5]) : ""}));
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
   const list = []; let items = [];
@@ -172,7 +173,7 @@ async function loadResins() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: ""}]; RP.dirty = false; RP.isnew = !p;
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = !p;
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -180,12 +181,13 @@ function rpOpen(open) {
   if (open) { RP.isnew = false; loadResins(); }
 }
 function rpTable() {
-  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td style="width: 19%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
+  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th title="UV LED power % PWM (30–100, blank = 100%)">UV (%)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
+    `<tr data-i="${i}"><td style="width: 16%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
     `<td><input data-k="b" inputmode="decimal" value="${esc(r.b)}" aria-label="Bottom layers exposure in s"></td>` +
     `<td><input data-k="n" inputmode="decimal" value="${esc(r.n)}" aria-label="Normal layers exposure in s"></td>` +
     `<td><input data-k="wb" inputmode="decimal" placeholder="slicer" value="${esc(r.wb || "")}" aria-label="Bottom layers max wait before print in s"></td>` +
     `<td><input data-k="wn" inputmode="decimal" placeholder="slicer" value="${esc(r.wn || "")}" aria-label="Normal layers max wait before print in s"></td>` +
+    `<td style="width: 12%"><input data-k="uv" inputmode="numeric" placeholder="100" value="${esc(r.uv || "")}" aria-label="UV LED power percent"></td>` +
     `<td class="cn" data-cn></td><td><button class="rx" data-del="${i}" aria-label="Remove this row">×</button></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
@@ -194,13 +196,15 @@ function rpCheck() {                                   // -> {err, lines}
   if (!RP.rows.length) return {err: "add a thickness row"};
   for (const r of RP.rows) {
     const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
-    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim();
+    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
+    const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
+    if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
     if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
-    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn}`);
+    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn} ${uv}`);
   }
   return {err: "", lines, name};
 }
@@ -210,8 +214,8 @@ function rpRender() {
   if (!R) { $("rpstate").textContent = "N/A"; return; }
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
   $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
-  const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th;
-  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}` : " → no row, file time") : "–";
+  const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
+  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "–";
   $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");
@@ -244,11 +248,11 @@ $("rpsel").addEventListener("change", () => rpDo(async () => {
   const v = $("rpsel").value; if (v === "\u0001new") return;
   rpPick(v); rpTable(); if (rpAct()) await cmd("resin " + v);          // while a profile is in use the picked one takes over at once
 }));
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);

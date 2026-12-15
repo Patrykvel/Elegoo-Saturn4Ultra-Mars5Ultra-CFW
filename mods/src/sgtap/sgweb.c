@@ -111,7 +111,8 @@ static void sgmx_cmd(const char *c, char *res, size_t len);
 static void sgmx_tick(void);
 static int sgmx_json(char *buf, size_t len);
 static void sglayer_tick(void);
-static int sglayer_geom(unsigned *seq, double *cm2, double *ymin, double *ymax, int *zones);
+static int sglayer_geom_ex(unsigned *seq, double *cm2, double *ymin, double *ymax, int *zones,
+                           double *chord_mm, double *mono);
 static int sglayer_json(char *buf, size_t len);
 static int sgdisp_json(char *buf, size_t len);
 static int u_idle, u_print;

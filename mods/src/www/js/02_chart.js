@@ -66,7 +66,8 @@ function renderClosedLoopPills() {
   if (!L) { el.hidden = true; return; }
   const pills = [];
   if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
-    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
+    const mt = L.limg.chord > 0 ? (L.limg.mono >= 0.55 ? " · Solid" : L.limg.mono <= 0.15 ? " · Islands" : " · Mixed") : "";
+    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%${mt})</span>`);
   } else {
     pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }
@@ -79,7 +80,7 @@ function renderClosedLoopPills() {
   if (L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
-    const st = D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
+    const st = D.mode === 3 ? "auto-slow" : D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
     pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
   } else {
     pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);

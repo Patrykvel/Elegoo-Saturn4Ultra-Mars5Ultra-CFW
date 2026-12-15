@@ -252,4 +252,109 @@
     row.appendChild(rbtn);
     setbody.appendChild(row);
   }
+
+  // ---------- Rich hover tooltips for toggleable features ----------
+  const FEATURE_TIPS = {
+    tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
+    xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
+    dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
+    spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
+    spvis:   ["Geometry Gate (Hinge Protection)", "Uses the live decoded layer image to protect rear-hinge and multi-part prints so an early front peel never accelerates or stops before rear parts detach. Scales down automatically for pure support islands."],
+    spsnap:  ["Snap-off Finish (12° Burst)", "Runs the final 12° before Dynamic Tilt stops at full fast stage-2 speed to cleanly break tiny hanging details free without inflating Dynamic Lift peel metrics."],
+    dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the strain gauge after retract and starts UV exposure the moment resin squish settles below your gradient threshold, instead of waiting a fixed slicer delay."],
+    dwdb:    ["Dynamic Wait on Bottom Layers", "Applies closed-loop Dynamic Wait to bottom burn-in layers too. Turn off to keep the slicer's fixed wait time on bottom layers."],
+    fanstate:["Smart UV Fan Control", "Drives the UV cooling fan with ultrasonic 25 kHz PWM (silent) and scales fan speed dynamically instead of running full blast at all times."],
+    fanen:   ["Manual Fan Speed", "Overrides automatic cooling fan control with your chosen fixed PWM percentage while enabled."],
+    exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
+    exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
+    rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
+    rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
+    mxstate: ["Multi Exposure (4-Zone Test)", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
+    mxsw:    ["Enable Multi Exposure", "Masks the 4 quadrants with separate exposure times on normal layers. Mutually exclusive with Resin Profiles and Manual Exposure."],
+    fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
+    fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],
+    hstate:  ["Vat Heater & Resin Mixing", "Pre-heats the resin vat before printing (16K built-in heater) or cycles the build plate through the vat to stir settled pigments (all models)."],
+    hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
+    hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
+    hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
+    gsstate: ["Gauge Sync", "Aligns the start of each tilt release to the strain-gauge polling clock so peel peak readings stay consistent without beat-frequency jitter."],
+    gson:    ["Enable Gauge Sync", "Synchronizes release start timing to the gauge poll clock (most useful on 5 Hz UART 16K printers)."],
+    gsauto:  ["Auto-Find Sync Offset", "Automatically scans 8 phase offsets at the start of a print to lock onto the true peel force peak."],
+    auto:    ["Auto-Tare When Idle", "Automatically zeroes the live strain-gauge readout while the printer is idle so drift never skews your readings."],
+    stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
+    cdl:     ["Show Dynamic Lift Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart."],
+    camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
+    tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
+    jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
+    telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."]
+  };
+
+  const tipEl = document.createElement("div");
+  tipEl.id = "sgtip";
+  tipEl.setAttribute("role", "tooltip");
+  tipEl.hidden = true;
+  document.documentElement.appendChild(tipEl);
+
+  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
+  function tipHideNow() {
+    clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+    tipTimer = 0; tipHideTimer = 0;
+    tipTarget = null; tipOver = false;
+    tipEl.classList.remove("vis");
+    tipEl.hidden = true;
+  }
+  function tipScheduleHide() {
+    clearTimeout(tipTimer); tipTimer = 0;
+    clearTimeout(tipHideTimer);
+    tipHideTimer = setTimeout(() => { if (!tipOver && !tipTarget) tipHideNow(); }, 140);
+  }
+  function tipPlace(x, y) {
+    tipEl.hidden = false;
+    const tw = tipEl.offsetWidth, th = tipEl.offsetHeight, pad = 10, off = 10;
+    let left = x + off;
+    if (left + tw > window.innerWidth - pad) left = x - tw - off;
+    if (left < pad) left = pad;
+    let top = y + off;
+    if (top + th > window.innerHeight - pad) top = y - th - off;
+    if (top < pad) top = pad;
+    tipEl.style.left = Math.round(left) + "px";
+    tipEl.style.top = Math.round(top) + "px";
+    requestAnimationFrame(() => tipEl.classList.add("vis"));
+  }
+  function tipShow(info, x, y) {
+    clearTimeout(tipHideTimer); tipHideTimer = 0;
+    tipEl.innerHTML = `<div class="sgt-t">${info[0]}</div><div class="sgt-d">${info[1]}</div>`;
+    tipPlace(x, y);
+  }
+
+  tipEl.addEventListener("mouseenter", () => { tipOver = true; clearTimeout(tipHideTimer); tipHideTimer = 0; });
+  tipEl.addEventListener("mouseleave", () => { tipOver = false; tipScheduleHide(); });
+
+  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
+    const el = $(id);
+    if (!el) continue;
+    const host = el.closest("label") || el;
+    host.dataset.sgtip = id;
+    if (host.hasAttribute("title")) host.removeAttribute("title");
+    host.addEventListener("mouseenter", e => {
+      clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+      tipTarget = host; tipX = e.clientX; tipY = e.clientY;
+      tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(info, tipX, tipY); }, 180);
+    });
+    host.addEventListener("mousemove", e => {
+      if (tipTarget === host && tipEl.hidden) { tipX = e.clientX; tipY = e.clientY; }
+    });
+    host.addEventListener("mouseleave", () => {
+      if (tipTarget === host) tipTarget = null;
+      tipScheduleHide();
+    });
+    host.addEventListener("mousedown", tipHideNow);
+    el.addEventListener("focus", () => {
+      const r = host.getBoundingClientRect();
+      tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+    });
+    el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+  }
+  window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
 })();

@@ -385,6 +385,7 @@
             <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
           <div class="sub" id="dlband" style="margin-top: 6px"></div>
+          <label class="cx hsw" style="margin-top: 8px"><span>Auto-Slow on area jump <span class="sub" style="font-weight:400">· pre-slow peel start on supports → solid transitions</span></span><input type="checkbox" id="dlas" role="switch" checked></label>
         </div>
       </div>
       <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>

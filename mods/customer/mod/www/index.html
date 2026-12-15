@@ -693,7 +693,6 @@
   .wtoggle input:checked::after { left: 21px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
-  @media (min-width: 900px) { body { zoom: 1.25; } }
   body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
@@ -981,6 +980,26 @@
   dialog .notes div { position: relative; padding-left: 16px; }
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
+
+  /* Rich hover tooltips for toggleable features (#sgtip) */
+  [data-sgtip] { cursor: help; }
+  [data-sgtip] > span:first-child { text-decoration: underline dotted rgba(148, 163, 184, 0.35); text-underline-offset: 3px; }
+  #sgtip {
+    position: fixed; z-index: 9999; pointer-events: auto;
+    max-width: min(310px, calc(100vw - 24px));
+    background: #0f172a; color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52);
+    padding: 9px 12px; font-size: 12.5px; line-height: 1.45;
+    opacity: 0; transform: translateY(3px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+  #sgtip.vis { opacity: 1; transform: translateY(0); }
+  #sgtip .sgt-t { font-weight: 600; color: #f8fafc; margin-bottom: 3px; font-size: 13px; }
+  #sgtip .sgt-d { color: #cbd5e1; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) #sgtip { background: #1e293b; color: #f1f5f9; border-color: rgba(148, 163, 184, 0.4); }
+  }
 </style>
 </head>
 <body>
@@ -1211,7 +1230,7 @@
 
   <section class="card" id="rpcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure &amp; max wait before print per layer thickness · follows variable layer heights</div></div>
+      <div style="min-width: 0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
       <span class="dlpill" id="rppill">OFF</span>
       <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
     </div>
@@ -1783,6 +1802,7 @@
             <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
           <div class="sub" id="dlband" style="margin-top: 6px"></div>
+          <label class="cx hsw" style="margin-top: 8px"><span>Auto-Slow on area jump <span class="sub" style="font-weight:400">· pre-slow peel start on supports → solid transitions</span></span><input type="checkbox" id="dlas" role="switch" checked></label>
         </div>
       </div>
       <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>
@@ -2113,7 +2133,7 @@ const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); retu
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
 // ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
 const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
-             seq: 0, fetching: false, img: null, w: 320, h: 180};
+             seq: 0, fetching: false, img: null, w: 640, h: 360};
 function lpDrawCanvas(cv, drawBorder) {
   if (!LPV.img) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
@@ -2129,6 +2149,7 @@ function lpDrawCanvas(cv, drawBorder) {
   octx.putImageData(id, 0, 0);
   const sc = Math.min(W / iw, H / ih), dw = Math.round(iw * sc), dh = Math.round(ih * sc);
   const ox = Math.floor((W - dw) / 2), oy = Math.floor((H - dh) / 2);
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, ox, oy, dw, dh);
   ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
   for (let i = 1; i < 8; i++) { const x = ox + dw * i / 8; ctx.beginPath(); ctx.moveTo(x, oy); ctx.lineTo(x, oy + dh); ctx.stroke(); }
@@ -2551,7 +2572,8 @@ function renderClosedLoopPills() {
   if (!L) { el.hidden = true; return; }
   const pills = [];
   if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
-    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%)</span>`);
+    const mt = L.limg.chord > 0 ? (L.limg.mono >= 0.55 ? " · Solid" : L.limg.mono <= 0.15 ? " · Islands" : " · Mixed") : "";
+    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%${mt})</span>`);
   } else {
     pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }
@@ -2564,7 +2586,7 @@ function renderClosedLoopPills() {
   if (L.dl && L.dl.on) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
-    const st = D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
+    const st = D.mode === 3 ? "auto-slow" : D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
     pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
   } else {
     pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);
@@ -3219,7 +3241,7 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
-  "#dlapply", "#dlreset", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
@@ -4410,10 +4432,11 @@ function dlRender(fix) {
   const flr = (P && P.pmin) || (L && L.cal && L.cal.pmin) || 0;
   const flrTxt = flr > 0 ? ` · Floor ${Math.round(flr)} g` : "";
   $("dlband").textContent = `Steady deadband: ${bandLo}–${d.lim} g${rebTxt}${flrTxt}`;
-  const red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
+  const autoSlow = D.on && D.mode === 3, red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
   $("dlpill").hidden = !D.on;
-  $("dlpill").textContent = !D.on ? "OFF" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
-  $("dlpill").className = "dlpill" + (!D.on ? "" : red ? " red" : " on");
+  $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
+  $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
+  if ($("dlas")) { $("dlas").checked = D.as !== 0; $("dlas").disabled = busy; }
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;
@@ -4426,7 +4449,7 @@ function dlRender(fix) {
     if (sp) next = Math.min(sp[0], Math.max(10, next));
     html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
       (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
-      (D.on ? ` · ${red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
+      (D.on ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
       (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
         (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
     if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
@@ -4451,6 +4474,10 @@ $("dlapply").addEventListener("click", async () => {
   if (await dlSend(dlLine(D.on, d), "Dynamic lift saved on the printer")) DLS.dirty = false;
 });
 $("dlreset").addEventListener("click", () => dlSend("dynlift reset", "Start speed reset to the lowest safe speed"));
+$("dlas").addEventListener("change", () => {
+  const on = $("dlas").checked ? 1 : 0;
+  dlSend("dynlift autoslow " + on, on ? "Auto-Slow on area jump enabled" : "Auto-Slow on area jump disabled");
+});
 function dlOpen(open) {
   if (open && !(L && L.dl)) return toast("Dynamic lift is not available (an older library)", true);
   DLS.open = open;
@@ -4933,8 +4960,9 @@ $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener(
 const RDIR = SGLOG + "resins/";
 const RP = {open: false, list: [], name: "", rows: [], dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
-const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5) && a.every(isFinite))
-  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length === 5 ? rpFmtW(a[3]) : "", wn: a.length === 5 ? rpFmtW(a[4]) : ""}));
+const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
+const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5 || a.length === 6) && a.every(isFinite))
+  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length >= 5 ? rpFmtW(a[3]) : "", wn: a.length >= 5 ? rpFmtW(a[4]) : "", uv: a.length === 6 ? rpFmtUv(a[5]) : ""}));
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
   const list = []; let items = [];
@@ -4949,7 +4977,7 @@ async function loadResins() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: ""}]; RP.dirty = false; RP.isnew = !p;
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = !p;
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -4957,12 +4985,13 @@ function rpOpen(open) {
   if (open) { RP.isnew = false; loadResins(); }
 }
 function rpTable() {
-  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td style="width: 19%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
+  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th title="UV LED power % PWM (30–100, blank = 100%)">UV (%)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
+    `<tr data-i="${i}"><td style="width: 16%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
     `<td><input data-k="b" inputmode="decimal" value="${esc(r.b)}" aria-label="Bottom layers exposure in s"></td>` +
     `<td><input data-k="n" inputmode="decimal" value="${esc(r.n)}" aria-label="Normal layers exposure in s"></td>` +
     `<td><input data-k="wb" inputmode="decimal" placeholder="slicer" value="${esc(r.wb || "")}" aria-label="Bottom layers max wait before print in s"></td>` +
     `<td><input data-k="wn" inputmode="decimal" placeholder="slicer" value="${esc(r.wn || "")}" aria-label="Normal layers max wait before print in s"></td>` +
+    `<td style="width: 12%"><input data-k="uv" inputmode="numeric" placeholder="100" value="${esc(r.uv || "")}" aria-label="UV LED power percent"></td>` +
     `<td class="cn" data-cn></td><td><button class="rx" data-del="${i}" aria-label="Remove this row">×</button></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
@@ -4971,13 +5000,15 @@ function rpCheck() {                                   // -> {err, lines}
   if (!RP.rows.length) return {err: "add a thickness row"};
   for (const r of RP.rows) {
     const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
-    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim();
+    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
+    const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
+    if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
     if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
-    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn}`);
+    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn} ${uv}`);
   }
   return {err: "", lines, name};
 }
@@ -4987,8 +5018,8 @@ function rpRender() {
   if (!R) { $("rpstate").textContent = "N/A"; return; }
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
   $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
-  const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th;
-  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}` : " → no row, file time") : "–";
+  const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
+  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "–";
   $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");
@@ -5021,11 +5052,11 @@ $("rpsel").addEventListener("change", () => rpDo(async () => {
   const v = $("rpsel").value; if (v === "\u0001new") return;
   rpPick(v); rpTable(); if (rpAct()) await cmd("resin " + v);          // while a profile is in use the picked one takes over at once
 }));
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);
@@ -7402,6 +7433,111 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     row.appendChild(rbtn);
     setbody.appendChild(row);
   }
+
+  // ---------- Rich hover tooltips for toggleable features ----------
+  const FEATURE_TIPS = {
+    tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
+    xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
+    dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
+    spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
+    spvis:   ["Geometry Gate (Hinge Protection)", "Uses the live decoded layer image to protect rear-hinge and multi-part prints so an early front peel never accelerates or stops before rear parts detach. Scales down automatically for pure support islands."],
+    spsnap:  ["Snap-off Finish (12° Burst)", "Runs the final 12° before Dynamic Tilt stops at full fast stage-2 speed to cleanly break tiny hanging details free without inflating Dynamic Lift peel metrics."],
+    dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the strain gauge after retract and starts UV exposure the moment resin squish settles below your gradient threshold, instead of waiting a fixed slicer delay."],
+    dwdb:    ["Dynamic Wait on Bottom Layers", "Applies closed-loop Dynamic Wait to bottom burn-in layers too. Turn off to keep the slicer's fixed wait time on bottom layers."],
+    fanstate:["Smart UV Fan Control", "Drives the UV cooling fan with ultrasonic 25 kHz PWM (silent) and scales fan speed dynamically instead of running full blast at all times."],
+    fanen:   ["Manual Fan Speed", "Overrides automatic cooling fan control with your chosen fixed PWM percentage while enabled."],
+    exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
+    exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
+    rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
+    rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
+    mxstate: ["Multi Exposure (4-Zone Test)", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
+    mxsw:    ["Enable Multi Exposure", "Masks the 4 quadrants with separate exposure times on normal layers. Mutually exclusive with Resin Profiles and Manual Exposure."],
+    fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
+    fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],
+    hstate:  ["Vat Heater & Resin Mixing", "Pre-heats the resin vat before printing (16K built-in heater) or cycles the build plate through the vat to stir settled pigments (all models)."],
+    hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
+    hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
+    hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
+    gsstate: ["Gauge Sync", "Aligns the start of each tilt release to the strain-gauge polling clock so peel peak readings stay consistent without beat-frequency jitter."],
+    gson:    ["Enable Gauge Sync", "Synchronizes release start timing to the gauge poll clock (most useful on 5 Hz UART 16K printers)."],
+    gsauto:  ["Auto-Find Sync Offset", "Automatically scans 8 phase offsets at the start of a print to lock onto the true peel force peak."],
+    auto:    ["Auto-Tare When Idle", "Automatically zeroes the live strain-gauge readout while the printer is idle so drift never skews your readings."],
+    stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
+    cdl:     ["Show Dynamic Lift Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart."],
+    camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
+    tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
+    jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
+    telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."]
+  };
+
+  const tipEl = document.createElement("div");
+  tipEl.id = "sgtip";
+  tipEl.setAttribute("role", "tooltip");
+  tipEl.hidden = true;
+  document.documentElement.appendChild(tipEl);
+
+  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
+  function tipHideNow() {
+    clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+    tipTimer = 0; tipHideTimer = 0;
+    tipTarget = null; tipOver = false;
+    tipEl.classList.remove("vis");
+    tipEl.hidden = true;
+  }
+  function tipScheduleHide() {
+    clearTimeout(tipTimer); tipTimer = 0;
+    clearTimeout(tipHideTimer);
+    tipHideTimer = setTimeout(() => { if (!tipOver && !tipTarget) tipHideNow(); }, 140);
+  }
+  function tipPlace(x, y) {
+    tipEl.hidden = false;
+    const tw = tipEl.offsetWidth, th = tipEl.offsetHeight, pad = 10, off = 10;
+    let left = x + off;
+    if (left + tw > window.innerWidth - pad) left = x - tw - off;
+    if (left < pad) left = pad;
+    let top = y + off;
+    if (top + th > window.innerHeight - pad) top = y - th - off;
+    if (top < pad) top = pad;
+    tipEl.style.left = Math.round(left) + "px";
+    tipEl.style.top = Math.round(top) + "px";
+    requestAnimationFrame(() => tipEl.classList.add("vis"));
+  }
+  function tipShow(info, x, y) {
+    clearTimeout(tipHideTimer); tipHideTimer = 0;
+    tipEl.innerHTML = `<div class="sgt-t">${info[0]}</div><div class="sgt-d">${info[1]}</div>`;
+    tipPlace(x, y);
+  }
+
+  tipEl.addEventListener("mouseenter", () => { tipOver = true; clearTimeout(tipHideTimer); tipHideTimer = 0; });
+  tipEl.addEventListener("mouseleave", () => { tipOver = false; tipScheduleHide(); });
+
+  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
+    const el = $(id);
+    if (!el) continue;
+    const host = el.closest("label") || el;
+    host.dataset.sgtip = id;
+    if (host.hasAttribute("title")) host.removeAttribute("title");
+    host.addEventListener("mouseenter", e => {
+      clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+      tipTarget = host; tipX = e.clientX; tipY = e.clientY;
+      tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(info, tipX, tipY); }, 180);
+    });
+    host.addEventListener("mousemove", e => {
+      if (tipTarget === host && tipEl.hidden) { tipX = e.clientX; tipY = e.clientY; }
+    });
+    host.addEventListener("mouseleave", () => {
+      if (tipTarget === host) tipTarget = null;
+      tipScheduleHide();
+    });
+    host.addEventListener("mousedown", tipHideNow);
+    el.addEventListener("focus", () => {
+      const r = host.getBoundingClientRect();
+      tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+    });
+    el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+  }
+  window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
 })();
 </script>
 </body>

@@ -56,7 +56,11 @@ Use this workflow whenever a change touches C modules (`mods/src/sgtap/`), `sgwe
    ```bash
    python3 tools/analysis/check_addrs.py
    ```
-3. Cross-build `AA=1` across all 6 targets (6 builds total, skip `AA=0` unless `sgnoaa.c` changed):
+3. **During iteration / live-deploy on `s4u12k_revB`:** build **ONLY** the owner's target:
+   ```bash
+   WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh
+   ```
+   Only run the 6-target `AA=1` fleet cross-build when explicitly preparing a release or multi-target verification (skip `AA=0` unless `sgnoaa.c` changed):
    ```bash
    for W in work/s4u16k_v159 work/s4u16k_v157B work/s4u12k_v153 work/s4u12k_v154B work/m5u_v143 work/m5u_v151B; do
      WORK="$W" AA=1 tools/build_sgtap.sh || exit 1

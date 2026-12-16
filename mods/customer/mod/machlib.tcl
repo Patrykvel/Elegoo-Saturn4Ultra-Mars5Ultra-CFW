@@ -1,8 +1,8 @@
-# machlib.tcl - the printer's saved machine settings file (step 8.24), shared by sgwebd.tcl and machguard.tcl.
-# /media/mmcblk0p1/machine_param_ref.bin = header (00 01, 0x80|k, k-1 x ff, one length byte = file size - 9 mod 256: 23 bytes in the older files,
-# 22 in the file the app saved on, so its length is found, not assumed) + JSON text ('{' .. '}') + 00 02 02 +
-# CRC-16/KERMIT of the JSON text (poly 0x1021 reflected = 0x8408, init 0, no final xor), low byte first.
-# Verified on 3 files of 2 different contents. Runs under the stock jimsh (Jim Tcl 0.80).
+# machlib.tcl - the printer's saved machine & UI settings files (step 8.24), shared by sgwebd.tcl and machguard.tcl.
+# /media/mmcblk0p1/machine_param_ref.bin = header (00 01, 0x80|k, k-1 x ff, rem) + JSON ('{' .. '}') + 00 02 02 + CRC-16/KERMIT (LE).
+# /media/mmcblk0p1/ui_param_ref.bin      = header (00 03, len) + JSON ('{' .. '}') + 00 04 02 + CRC-16/KERMIT (LE).
+# CRC-16/KERMIT: poly 0x1021 reflected = 0x8408, init 0, no final xor, low byte first.
+# Verified on live files. Runs under the stock jimsh (Jim Tcl 0.80).
 # Binary bytes are never put through a Tcl string: header and trailer are written with dd / printf.
 
 # name {lo hi}: the settings the dashboard may change (same table as libsgtap sgmach.c and the page)
@@ -47,13 +47,17 @@ proc crc16k {s} {
 }
 
 # -> {ok json crc_in_file}: ok 1 when header/trailer shape and the CRC are right
-proc mach_read {path} {
+proc param_read {path rec_id crc_tag min_sz min_hdr} {
     global MACH_TRL
     if {![file exists $path]} { return {0 {} 0} }
     set sz [file size $path]
-    if {$sz < 60 || $sz > 65536} { return {0 {} 0} }
+    if {$sz < $min_sz || $sz > 65536} { return {0 {} 0} }
     set hdr [mach_hdrlen $path]
-    if {$hdr < 10 || $hdr > 40 || $sz < $hdr + $MACH_TRL + 20} { return {0 {} 0} }
+    if {$hdr < $min_hdr || $hdr > 40 || $sz < $hdr + $MACH_TRL + 2} { return {0 {} 0} }
+    set h [split [string trim [exec od -An -tu1 -N2 $path]]]
+    set hb {}
+    foreach x $h { if {$x ne ""} { lappend hb $x } }
+    if {$hb ne $rec_id} { return {0 {} 0} }
     set n [expr {$sz - $hdr - $MACH_TRL}]
     set f [open $path r]
     $f seek $hdr
@@ -66,9 +70,17 @@ proc mach_read {path} {
     set t [split [string trim $t]]
     set tr {}
     foreach x $t { if {$x ne ""} { lappend tr $x } }
-    if {[llength $tr] != 5 || [lrange $tr 0 2] ne {0 2 2}} { return [list 0 $json 0] }
+    if {[llength $tr] != 5 || [lrange $tr 0 2] ne $crc_tag} { return [list 0 $json 0] }
     set crc [expr {[lindex $tr 3] + 256 * [lindex $tr 4]}]
     return [list [expr {[crc16k $json] == $crc}] $json $crc]
+}
+
+proc mach_read {path} {
+    return [param_read $path {0 1} {0 2 2} 60 10]
+}
+
+proc ui_read {path} {
+    return [param_read $path {0 3} {0 4 2} 20 3]
 }
 
 # write header (copied from src) + json + trailer to dst

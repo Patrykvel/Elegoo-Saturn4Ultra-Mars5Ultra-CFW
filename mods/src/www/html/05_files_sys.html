@@ -322,6 +322,14 @@
       <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
       <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
+      <button class="btn sm" id="diagdl" title="Download a single .tar.gz archive of all diagnostic logs for bug reports (excludes passwords and Wi-Fi credentials)">Download logs…</button>
+    </div>
   </section>
   <div class="toast" id="toast"></div>
 </div>

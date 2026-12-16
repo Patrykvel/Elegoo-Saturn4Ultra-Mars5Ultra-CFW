@@ -2274,6 +2274,14 @@
       <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
       <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
+      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+    </div>
+    <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
+      <button class="btn sm" id="diagdl" title="Download a single .tar.gz archive of all diagnostic logs for bug reports (excludes passwords and Wi-Fi credentials)">Download logs…</button>
+    </div>
   </section>
   <div class="toast" id="toast"></div>
 </div>
@@ -4202,6 +4210,76 @@ $("telsw").addEventListener("click", async e => {
     toast(TEL.on ? "Telnet enabled on port 23" : "Telnet disabled");
   } catch (err) { toast("Telnet: " + err.message, true); }
   finally { TEL.busy = false; $("telsw").disabled = false; }
+});
+
+// ---------- Developer: Elegoo Cloud / Matrix app opt-in toggle ----------
+const CLOUD = {busy: false, avail: false, on: false};
+function cloudRender(on, boot) {
+  const sw = $("cloudsw"), sub = $("cloudsub");
+  if (!sw || !sub) return;
+  if (document.activeElement !== sw) sw.checked = on;
+  sub.textContent = on
+    ? (boot ? "Allowed (Matrix app & account binding enabled · decline any official OTA prompts on the printer)" : "Allowed (this boot only)")
+    : "Blocked (default · prevents official Elegoo OTA updates from overwriting CFW)";
+}
+async function cloudPoll() {
+  if (CLOUD.busy || !$("cloudsw")) return;
+  try {
+    const r = await fetch(HELPER + "/api/cloud", {cache: "no-store"});
+    if (!r.ok) { $("cloudsw").disabled = true; return; }
+    const j = await r.json();
+    CLOUD.avail = true; CLOUD.on = !!j.on;
+    $("cloudsw").disabled = false;
+    cloudRender(CLOUD.on, !!j.boot);
+  } catch (e) { $("cloudsw").disabled = true; }
+}
+if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
+  e.preventDefault();
+  if (CLOUD.busy || !CLOUD.avail) return;
+  if (!AUTH.in && !await loginAsk()) return;
+  const want = CLOUD.on ? 0 : 1;
+  if (want && !await ask({
+    title: "Allow Elegoo Cloud?",
+    body: "This unblocks Elegoo/Chitu cloud servers so the <b>Elegoo Matrix mobile app</b> and account binding can connect.<br><br><b>Warning:</b> Official Elegoo OTA firmware update notifications may appear on the printer touchscreen. <b>Do not accept official OTA updates</b> while running CFW.",
+    ok: "Allow cloud"
+  })) return;
+  CLOUD.busy = true; $("cloudsw").disabled = true;
+  try {
+    const j = await helper("/api/cloud", String(want));
+    CLOUD.on = !!j.on;
+    $("cloudsw").checked = CLOUD.on;
+    cloudRender(CLOUD.on, !!j.boot);
+    toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked");
+  } catch (err) { toast("Cloud: " + err.message, true); }
+  finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
+});
+
+// ---------- Developer: 1-click Diagnostic logs bundle (GET /api/diag) ----------
+if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
+  const b = $("diagdl"), orig = b.textContent;
+  b.disabled = true; b.textContent = "Packing…";
+  try {
+    const r = await fetch(HELPER + "/api/diag", {cache: "no-store"});
+    if (!r.ok) {
+      let msg = "HTTP " + r.status;
+      try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    const cd = r.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : "cfw_diag.tar.gz";
+    const blob = await r.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = u; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    toast(`Diagnostic logs downloaded (${(blob.size / 1024).toFixed(0)} KB)`);
+  } catch (err) {
+    toast("Diagnostic logs: " + err.message, true);
+  } finally {
+    b.textContent = orig; b.disabled = false;
+  }
 });
 
 // ---------- settings profiles ----------
@@ -7279,8 +7357,8 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cfwLoadInfo();
-setInterval(telnetPoll, 10000);
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo();
+setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
 // ---------- print alerts ----------
 // The printer stopped or refused a job: foreign matter, too much / too little resin, probe / level / calibration / homing failed, "print error".
@@ -7702,7 +7780,8 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
     jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
-    telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."]
+    telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
+    cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."]
   };
 
   const tipEl = document.createElement("div");

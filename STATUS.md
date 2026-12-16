@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.35` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.3.6` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
 **Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs:** [`docs/printers/README.md`](docs/printers/README.md)
 
 ## Supported Targets (6/6 Complete)
@@ -12,7 +12,11 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
-- **Live Print Verification & Geometry Gate `nopeel` Fix (`sgpeel.c`, `sgpeeltest.c`, `tools/analysis/dl_report.py`, `tools/analysis/peel_report.py`, uncommitted):**
+- **RELEASE V1.3.6 — `ui_param_ref.bin` & `wlan_entry` Guard, 1-Click Diagnostic Logs Bundle & Opt-in Elegoo Cloud Toggle (`hook.sh`, `machlib.tcl`, `machguard.tcl`, `machwatch.sh`, `sgwebd.tcl`, `mods/src/www/`):**
+  - Added `/customer/mod/cloud_enable` flag (default OFF = cloud/OTA blocked), `GET/POST /api/cloud` in `sgwebd.tcl` (live unmount/remount of `/config/hosts` and removal/restoration of `blackhole` routes without reboot), and **Elegoo Cloud (Matrix mobile app)** switch (`#cloudsw`) with OTA warning confirmation in `Diagnostics & Services` (Issue #2).
+  - Guarded `/media/mmcblk0p1/ui_param_ref.bin` (`param_read`/`ui_read` CRC-16/KERMIT validation, rolling backups `p1/mg/u*.bin` + `p2/ui/u*.bin`, `wlan_entry` mirror `p1/mg/wlan_last.bin`, `sync` on restore) and added 1-click **Diagnostic logs bundle** (`GET /api/diag` + `Download logs…` button) (Issue #1).
+  - Built & published `v1.3.6` WebGUI update bundles (`cfw_update_<target>.tar.gz` + `MD5SUMS`) across all 6 targets.
+- **Live Print Verification & Geometry Gate `nopeel` Fix (`sgpeel.c`, `sgpeeltest.c`, `tools/analysis/dl_report.py`, `tools/analysis/peel_report.py`):**
   - Verified live 278-layer `_cfw_calibration.goo` print on `s4u12k_revB`: Multi Exposure (`1.6/1.7 s`), `chord_mm`/`mono`, buoyancy-compensated `cfg_pmin` (`562.3→321.3 g`), Dynamic Lift ramp (`10→70°/s`), and Dynamic Wait (`278/278` settled, `0.70 s` median on islands) all confirmed working.
   - Fixed `sgpeel.c` (`sp_det_start`): when `vis_mode=1`, `zones >= 2`, `mono < 0.15`, and `!auto_slow`, relax `nopeel_deg` to `0.75 * geom_deg` alongside `vfast_gate` (eliminates `+11°` overshoot to `58–60.5°` on low-force `nopeel` layers while preserving `gate_deg`); added `test_multipart_island_nopeel_relaxed` in `sgpeeltest.c` and fixed CSV description-row skipping in `dl_report.py`/`peel_report.py`. Verified `libsgtap.stripped.so` (`193685a4e0e6c43055cea86962940ff0`), `sgwebd.tcl`, and `index.html` match `/customer/mod/` on `192.168.1.42` byte-for-byte.
 - **6-Zone Exposure Calibration Studio & Browser STL→`.goo` Slicer (`sgmxmask.h`, `sgmx.c`, `sgdisp.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/js/12_calibration.js`, live-verified on `s4u12k_revB`):**

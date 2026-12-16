@@ -203,6 +203,64 @@ proc telnet_set {on} {
     return ""
 }
 
+proc cloud_flag {} {
+    global moddir
+    file exists [file join $moddir cloud_enable]
+}
+
+proc cloud_blocked {} {
+    set b 0
+    catch {
+        set f [open /proc/mounts r]
+        set m [read $f]
+        close $f
+        if {[string first " /config/hosts " $m] >= 0} { set b 1 }
+    }
+    if {!$b} {
+        catch {
+            set r [exec ip route]
+            if {[string first "blackhole " $r] >= 0} { set b 1 }
+        }
+    }
+    return $b
+}
+
+proc cloud_set {on} {
+    global moddir
+    set flag [file join $moddir cloud_enable]
+    if {$on} {
+        set f [open $flag w]
+        close $f
+        catch {exec /bin/sh -c {
+            if grep -q " /config/hosts " /proc/mounts; then
+                umount /config/hosts 2>/dev/null || umount -l /config/hosts 2>/dev/null
+            fi
+            for a in $(cat /customer/mod/blackhole_ips 2>/dev/null); do
+                ip route del blackhole "$a/32" 2>/dev/null || ip route del blackhole "$a" 2>/dev/null
+            done
+            ip route 2>/dev/null | awk '/^blackhole /{print $2}' | while read r; do
+                ip route del blackhole "$r" 2>/dev/null
+            done
+            sync
+        }}
+        if {[cloud_blocked]} { return "could not remove cloud block" }
+        log "Elegoo cloud enabled (hosts unmounted, blackhole routes removed)"
+    } else {
+        catch {file delete -force $flag}
+        catch {exec /bin/sh -c {
+            if [ -f /customer/mod/hosts ] && ! grep -q " /config/hosts " /proc/mounts; then
+                mount -o bind /customer/mod/hosts /config/hosts 2>/dev/null
+            fi
+            for a in $(cat /customer/mod/blackhole_ips 2>/dev/null); do
+                ip route add blackhole "$a/32" 2>/dev/null
+            done
+            sync
+        }}
+        log "Elegoo cloud blocked (hosts bound, blackhole routes active)"
+    }
+    return ""
+}
+
 # ---- printer password = the root password in mod/shadow ($5$ = SHA-256 crypt, made by busybox mkpasswd) ----
 proc shadow_read {} {
     global shadowfile
@@ -497,6 +555,73 @@ proc handle {c method path query host body origin} {
             reply $c 302 "" text/plain [list Location "http://$host:3030$page"]
         }
         "GET /api/ping" { reply $c 200 {{"ok":true}} }
+        "GET /api/diag" {
+            set arch "/tmp/sgdiag.tar.gz"
+            set info "/tmp/sgdiag_sysinfo.txt"
+            catch {file delete -force $arch $info}
+            set shcmd {
+                {
+                    echo "=== CFW ==="
+                    echo "VERSION=$(cat /customer/mod/VERSION 2>/dev/null)"
+                    echo "BUILD=$(cat /customer/mod/BUILD 2>/dev/null)"
+                    echo "TARGET=$(cat /customer/mod/TARGET 2>/dev/null)"
+                    echo "DATE=$(date -u '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null)"
+                    echo "UPTIME=$(uptime 2>/dev/null)"
+                    echo "UNAME=$(uname -a 2>/dev/null)"
+                    echo ""; echo "=== MEMORY ==="; free 2>/dev/null
+                    echo ""; echo "=== STORAGE ==="; df -h 2>/dev/null
+                    echo ""; echo "=== PROCESSES ==="; ps 2>/dev/null
+                    echo ""; echo "=== DIRS ==="
+                    ls -la /media/mmcblk0p1 /media/mmcblk0p1/mg /media/mmcblk0p2 /media/mmcblk0p2/sglog /customer/mod 2>/dev/null
+                    echo ""; echo "=== DMESG (tail 250) ==="; dmesg 2>/dev/null | tail -n 250
+                } > /tmp/sgdiag_sysinfo.txt
+                files="/tmp/sgdiag_sysinfo.txt"
+                for p in /tmp/sgweb/live.json /tmp/mod_hook.log /tmp/sgwebd.log /tmp/sgcam.log /tmp/sgtl.log \
+                         /media/mmcblk0p2/log1 /media/mmcblk0p2/log2 \
+                         /media/mmcblk0p2/sglog/machguard.log /media/mmcblk0p2/sglog/MACHRESET \
+                         /media/mmcblk0p1/mg/boot.log \
+                         /media/mmcblk0p2/sglog/peel_log.csv /media/mmcblk0p2/sglog/peel_log_prev.csv \
+                         /media/mmcblk0p2/sglog/LEVELS.csv \
+                         /media/mmcblk0p2/sglog/WAIT /media/mmcblk0p2/sglog/WAITEARLY /media/mmcblk0p2/sglog/WAITOV \
+                         /media/mmcblk0p2/sglog/WAIT2 /media/mmcblk0p2/sglog/K /media/mmcblk0p2/sglog/PLATE \
+                         /media/mmcblk0p2/sglog/DYNLIFT /media/mmcblk0p2/sglog/SMARTPEEL /media/mmcblk0p2/sglog/TILT \
+                         /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
+                         /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
+                         /media/mmcblk0p2/sglog/AUTOTARE_OFF; do
+                    [ -f "$p" ] && files="$files $p"
+                done
+                tar czf /tmp/sgdiag.tar.gz $files 2>/dev/null
+            }
+            if {[catch {exec /bin/sh -c $shcmd} err]} {
+                catch {file delete -force $arch $info}
+                return [err $c 500 "diag pack failed"]
+            }
+            if {![file isfile $arch] || [file size $arch] <= 0} {
+                catch {file delete -force $arch $info}
+                return [err $c 500 "empty diag archive"]
+            }
+            set tgt "cfw"
+            catch {
+                set tf [open /customer/mod/TARGET r]
+                set td [$tf read]
+                $tf close
+                if {[regexp {TARGET_ID=([A-Za-z0-9_]+)} $td -> tid]} { set tgt $tid }
+            }
+            set ts [clock format [clock seconds] -format {%Y%m%d_%H%M%S}]
+            set fname "cfw_diag_${tgt}_${ts}.tar.gz"
+            set sz [file size $arch]
+            if {[catch {set fh [open $arch r]}]} {
+                catch {file delete -force $arch $info}
+                return [err $c 500 "cannot open diag archive"]
+            }
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            while {![eof $fh]} {
+                set ch [$fh read 65536]
+                if {[string length $ch] > 0} { $c puts -nonewline $ch }
+            }
+            $fh close
+            catch {file delete -force $arch $info}
+        }
         "GET /api/pfile" {
             if {![regexp {(^|&)name=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing name"] }
             set fn [url_dec $raw]
@@ -524,6 +649,16 @@ proc handle {c method path query host body origin} {
             set m [telnet_set $v]
             if {$m ne ""} { return [err $c 500 [json_esc $m]] }
             reply $c 200 "{\"ok\":true,\"on\":[telnet_running],\"boot\":[telnet_flag]}"
+        }
+        "GET /api/cloud" {
+            reply $c 200 "{\"on\":[expr {![cloud_blocked]}],\"boot\":[cloud_flag]}"
+        }
+        "POST /api/cloud" {
+            set v [string trim $body]
+            if {$v ne "0" && $v ne "1"} { return [err $c 400 "expected 0 or 1"] }
+            set m [cloud_set $v]
+            if {$m ne ""} { return [err $c 500 [json_esc $m]] }
+            reply $c 200 "{\"ok\":true,\"on\":[expr {![cloud_blocked]}],\"boot\":[cloud_flag]}"
         }
         "GET /api/cfw/info" {
             if {[catch {exec /bin/sh $cfwscript info} result]} {
@@ -980,7 +1115,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/telnet /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

@@ -36,6 +36,7 @@ resolve() {  # name -> IPv4 addresses via real DNS (busybox nslookup skips /etc/
         grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
 }
 refresh_blackholes() {
+    [ -f $M/cloud_enable ] && return 0
     for h in $(cat $M/blackhole_hosts); do
         for a in $(resolve "$h"); do
             grep -qx "$a" $M/blackhole_ips || { echo "$a" >> $M/blackhole_ips; log "learned $h $a"; }
@@ -62,10 +63,14 @@ if [ -f $M/telnet_enable ] && grep -q " /etc/shadow " /proc/mounts; then
 elif pidof telnetd >/dev/null 2>&1; then
     killall telnetd 2>/dev/null && log "telnetd stopped (opt-in off)" || true
 fi
-# 8.1: block Elegoo/Chitu cloud + OTA names for curl (/etc/hosts -> /config/hosts)
-bind $M/hosts /config/hosts
-# 8.1b: known cloud IPs, before Wi-Fi is up (MQTT connects ~1 s after WAN)
-for a in $(cat $M/blackhole_ips); do blackhole "$a"; done
+if [ ! -f $M/cloud_enable ]; then
+    # 8.1: block Elegoo/Chitu cloud + OTA names for curl (/etc/hosts -> /config/hosts)
+    bind $M/hosts /config/hosts
+    # 8.1b: known cloud IPs, before Wi-Fi is up (MQTT connects ~1 s after WAN)
+    for a in $(cat $M/blackhole_ips); do blackhole "$a"; done
+else
+    log "cloud blocking disabled (cloud_enable present)"
+fi
 
 # OTA watch (read only): U-Boot flashes the eMMC copy when this is 1
 log "EMMCUpgradeEnable=$(/etc/fw_printenv -n EMMCUpgradeEnable 2>/dev/null)"

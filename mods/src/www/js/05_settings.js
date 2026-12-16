@@ -262,6 +262,76 @@ $("telsw").addEventListener("click", async e => {
   finally { TEL.busy = false; $("telsw").disabled = false; }
 });
 
+// ---------- Developer: Elegoo Cloud / Matrix app opt-in toggle ----------
+const CLOUD = {busy: false, avail: false, on: false};
+function cloudRender(on, boot) {
+  const sw = $("cloudsw"), sub = $("cloudsub");
+  if (!sw || !sub) return;
+  if (document.activeElement !== sw) sw.checked = on;
+  sub.textContent = on
+    ? (boot ? "Allowed (Matrix app & account binding enabled · decline any official OTA prompts on the printer)" : "Allowed (this boot only)")
+    : "Blocked (default · prevents official Elegoo OTA updates from overwriting CFW)";
+}
+async function cloudPoll() {
+  if (CLOUD.busy || !$("cloudsw")) return;
+  try {
+    const r = await fetch(HELPER + "/api/cloud", {cache: "no-store"});
+    if (!r.ok) { $("cloudsw").disabled = true; return; }
+    const j = await r.json();
+    CLOUD.avail = true; CLOUD.on = !!j.on;
+    $("cloudsw").disabled = false;
+    cloudRender(CLOUD.on, !!j.boot);
+  } catch (e) { $("cloudsw").disabled = true; }
+}
+if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
+  e.preventDefault();
+  if (CLOUD.busy || !CLOUD.avail) return;
+  if (!AUTH.in && !await loginAsk()) return;
+  const want = CLOUD.on ? 0 : 1;
+  if (want && !await ask({
+    title: "Allow Elegoo Cloud?",
+    body: "This unblocks Elegoo/Chitu cloud servers so the <b>Elegoo Matrix mobile app</b> and account binding can connect.<br><br><b>Warning:</b> Official Elegoo OTA firmware update notifications may appear on the printer touchscreen. <b>Do not accept official OTA updates</b> while running CFW.",
+    ok: "Allow cloud"
+  })) return;
+  CLOUD.busy = true; $("cloudsw").disabled = true;
+  try {
+    const j = await helper("/api/cloud", String(want));
+    CLOUD.on = !!j.on;
+    $("cloudsw").checked = CLOUD.on;
+    cloudRender(CLOUD.on, !!j.boot);
+    toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked");
+  } catch (err) { toast("Cloud: " + err.message, true); }
+  finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
+});
+
+// ---------- Developer: 1-click Diagnostic logs bundle (GET /api/diag) ----------
+if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
+  const b = $("diagdl"), orig = b.textContent;
+  b.disabled = true; b.textContent = "Packing…";
+  try {
+    const r = await fetch(HELPER + "/api/diag", {cache: "no-store"});
+    if (!r.ok) {
+      let msg = "HTTP " + r.status;
+      try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    const cd = r.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : "cfw_diag.tar.gz";
+    const blob = await r.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = u; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    toast(`Diagnostic logs downloaded (${(blob.size / 1024).toFixed(0)} KB)`);
+  } catch (err) {
+    toast("Diagnostic logs: " + err.message, true);
+  } finally {
+    b.textContent = orig; b.disabled = false;
+  }
+});
+
 // ---------- settings profiles ----------
 // Standard = the single snapshot sglog/SETTINGS (live.json wait.snap), the others sglog/profiles/<name>.txt (same one-line format,
 // parsed here only to show / compare the values; the printer applies them: "settings restore NAME"). A print file remembers its

@@ -200,8 +200,8 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cfwLoadInfo();
-setInterval(telnetPoll, 10000);
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo();
+setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
 // ---------- print alerts ----------
 // The printer stopped or refused a job: foreign matter, too much / too little resin, probe / level / calibration / homing failed, "print error".

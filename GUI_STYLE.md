@@ -1,0 +1,191 @@
+# GUI Design System & Style Rules (`GUI_STYLE.md`)
+
+> **Single Source of Truth:** the **Overview** tab (`mods/src/www/html/01_header.html`, `02_status.html`, `#forcecard` in `04_force.html`) and the shared design-system stylesheet **[`mods/src/www/css/00_design_system.css`](mods/src/www/css/00_design_system.css)**.
+
+---
+
+## HARD RULE — ZERO AD-HOC STYLES
+
+1. **No inventing styles:** When adding new tabs, cards, controls, or editing existing views, it is **strictly forbidden** to invent new colors (hex/rgb/rgba), margins, border-radii, font sizes, or one-off component classes.
+2. **Overview & `00_design_system.css` blocks only:** Every new or refactored view MUST be built exclusively from the CSS tokens (`var(--*)`) and component classes defined in this document and in `mods/src/www/css/00_design_system.css`.
+3. **Global change propagation:** Any change to a token (surface, border, radius, button, parameter capsule) in `00_design_system.css` must propagate automatically across the **entire interface** — components must never override tokens with hardcoded local values.
+4. **Ask before extending the system:** If a new feature genuinely requires a new token, color, variant, or UI building block not listed below, **you MUST inform the user and obtain explicit approval first**, then add the new block to `00_design_system.css` and document it in `GUI_STYLE.md`.
+5. **Dynamic responsiveness (Reflow-Safe):** Every view MUST scale automatically from narrow phones (`360 px`) to 4K monitors (`3440 px`, without CSS `zoom`). Adding or removing any option, capsule, or card MUST NOT break the grid or cause horizontal overflow — always use fluid containers (`.sg-cap-grid`, `.sg-stack`, `flex-wrap: wrap`, `minmax(0, 1fr)`).
+6. **Top-of-card placement for toggleable / button-activated features (`/learn`):** New features activated by a switch or toggle button (e.g., `Quiet Tilt PWM`, `Z Single Rise`, `Auto-Slow on area jump`) MUST be placed **at the very top of their card** (directly below the card header / top control bar, above sub-tabs and collapsible parameter drawers) so they are immediately visible and reachable without scrolling.
+
+---
+
+## 1. Color Palette (Dark = Default, Light = `:root[data-theme="light"]`)
+
+Always use CSS variables from `00_design_system.css`.
+
+### Surfaces & Borders
+| Token | Dark (default) | Light (Warm Sand) | Usage |
+|---|---|---|---|
+| `--bg` | `#0b0e14` | `#e6decb` (+ warm sand gradient `160deg, #eee7da -> #dad0bc`) | Page background |
+| `--card` | `#121721` | `#f3ede0` (warm parchment, zero harsh `#fff`) | Card background (`.card`), dialogs, `.navtabs` bar |
+| `--card2` | `#181f2c` | `#e9e1d0` | Nested surface: KPI tiles `.stat`, capsules `.sg-cap`, rows `.frow`, `.seg` track |
+| `--fill1` | `#1b2230` | `#dfd5c2` | Progress/meter tracks (`.meter`, `.prog`), neutral pills |
+| `--input` | `#0e1217` | `#efe8da` | Recessed text/select input background |
+| `--input2` | `#0a0d11` | `#e6dcc9` | Deep input / code / preview surface |
+| `--line` / `--cardbd` | `#232b3b` | `#cfc4ae` | Standard `1px solid` border for cards, tiles, dividers |
+| `--bd2` | `#2a3240` | `#c4b89f` | Inner control border (`.sg-step`, `dialog`) |
+| `--bd3` | `#384354` | `#b2a48a` | Hover / focus border |
+
+### Text Hierarchy
+| Token | Dark | Light | Usage |
+|---|---|---|---|
+| `--ink` | `#eef2f6` | `#262119` | Primary text, KPI values, titles, active labels, capsule numbers |
+| `--ink2` | `#a9b4c4` | `#52493b` | Secondary text, card headers `.cal-head .label`, inactive tab labels |
+| `--muted` | `#8b96a8` | `#726756` | Descriptions (`.sub`), small labels (`.label`), capsule units |
+
+### Interactive Controls & Semantic Accents
+| Role | Tokens (Dark) | Usage |
+|---|---|---|
+| **Neutral button** | `--btnbg` `#1a2230`, `--btnhov` `#232e42`, `--btnbd` `#2d394e` | Standard `.btn`, `−`/`+` buttons in `.sg-step-btn` |
+| **Active tab / selection** | `--amberbg` `#33240f`, `--amberbd` `#b47418`, `--ambertxt` `#fbbf24` | Active `.navtabs` tab, active `.seg button.on`, active `.pc-step.on` |
+| **ON / Success / Primary** | `--gfill` `#22c55e`, `--gtxt` `#4ade80`, `--onbg` `#122b1d`, `--onbg3` `#153121`, `--gbd` `#4ade8055` | `.btn.primary`, active switches (`--swon`), green `.dot.ok`, progress fills |
+| **Warning / Attention** | `--warn` `#f59e0b`, `--warnbg` `#271f0e`, `--cbg` `#362712` | Warnings, edited states (`EDITED`) |
+| **Error / Stop / Danger** | `--bad` `#ef4444`, `--dangerbg` `#3b181b`, `--errtxt` `#fca5a5` | `.btn.danger`, `.err-line`, `.toast.err`, `.dot.bad` |
+| **Slow / Info section (blue)** | `--blue` `#60a5fa`, `--cblue` `#38bdf8`, `--lobg` `#122238`, `--lotagtxt` `#93c5fd` | `.sg-section-bar.lo`, area/lift telemetry, Tilt Speed Stage 2 |
+| **Fast section (amber)** | `--hibg` `#32200e`, `--dhi` `#553515`, `--hitagtxt` `#fdba74` | `.sg-section-bar.hi` |
+| **Special accent (purple)** | `--pu` `#c084fc`, `--pubg` `#261a38` | Slow Layers / Tilt telemetry |
+| **Switch OFF** | `--swoff` `#334155`, `--knob` `#f8fafc`, `--knobon` `#ffffff` | Disabled / OFF toggle switch |
+
+---
+
+## 2. Typography
+
+| Token / Class | Size | Weight | Extra Properties | Usage |
+|---|---|---|---|---|
+| `--font-sans` | `15px` (`--fs-base`) | `400` | `line-height: 1.35`, Roboto / Segoe UI / system-ui | Base `html, body` |
+| `--font-mono` | `12–13px` | `400` | `"Roboto Mono", ui-monospace, monospace` | Parameter codes, layer lists |
+| `h1` (`--fs-title`) | `20px` | `700` | `letter-spacing: .1px` | Printer name in header |
+| `.status` (`--fs-status`) | `22px` | `700` | — | Card primary state (`Idle`, `Printing`, `On/Off`) |
+| `.hero` (`--fs-hero`) | `34px` | `700` | `line-height: 1`, `tabular-nums` | Primary live readout (force `g`) |
+| `.cal-head .label` | `12px` (`--fs-label`) | `600` | `uppercase`, `letter-spacing: .7px`, `--ink2` | Card section header |
+| `.label` | `12px` (`--fs-label`) | `400` | `uppercase`, `letter-spacing: .6px`, `--muted` | Field / KPI label |
+| `.sub` / `.btn` / `.sg-cap-name` | `13px` (`--fs-sm`) | `400–500` | — | Helper text, buttons, parameter names |
+| `.sg-step-val` / `.sv` | `16px` (`--fs-val`; `18px` @ 2K, `21px` @ 4K) | `400` (regular, no bold!) | `font-variant-numeric: tabular-nums`, `color: var(--ink)` | Numeric values in capsules (only color exception: Stage 1 `--gtxt` / Stage 2 `--cblue` in Tilt Speed) |
+| `.stat b` | `14–15px` | `600` | `font-variant-numeric: tabular-nums` | KPI values on Overview tiles |
+| `.build` / `.sg-cap-sub` | `11px` (`--fs-xs`) | `500` | — | Version badge, subtitles, helper labels |
+
+---
+
+## 3. Spacing & Border Radii
+
+### Spacing Scale (`--sp-*`)
+- `--sp-1`: `4px` — tight internal spacing (e.g., label ↔ value)
+- `--sp-2`: `6px` — header button gap (`.hbtns`), pill gaps (`.clpills`)
+- `--sp-sm`: `8px` — standard grid gap (`.sg-cap-grid`, `.stats`, `.pc-body`, `.actions`)
+- `--sp-3`: `10px` — intra-card section spacing
+- `--sp-md`: `12px` — card `margin-bottom`, section dividers (`padding-top: 12px; border-top: 1px solid var(--line)`)
+- `--sp-lg`: `16px` — card `padding` (`.card`) and grid `column-gap`
+- `--sp-xl`: `24px` — horizontal padding of `.screen` on desktop
+
+### Radius Scale (`--r-*`)
+- `--r-xs`: `6px` — inner `.seg button`, `.sg-step-btn`, `.build` badge, thumbnails
+- `--r-ctl`: `8px` — `.btn`, `.seg`, inner `.sg-step` track, `.dfield` inputs, toasts
+- `--r-tile`: `9px` — KPI tiles (`.stat`, `.force-hero`), feature rows (`.frow`), `.pc-btn`
+- `--r-md`: `10px` — capsule containers (`.sg-cap`, `.sg-cap-row`), `.navtabs`, header icon buttons (`.themebtn`, `.loginbtn`), preview frame (`.jthumbwrap`)
+- `--r-card`: `14px` — main cards (`.card`) and `<dialog>` modals
+- `--r-pill`: `999px` — full pills (`.dlpill`, `.ftag`, `.wtoggle`, scrollbar)
+
+---
+
+## 4. Grid Layout & Responsive Scaling
+
+- **`.screen` container:**
+  - Mobile (`< 900px`): `max-width: 640px`, `padding: 18px 16px 28px`, 1-column layout.
+  - Tablet / Laptop (`900–1199px`): `max-width: 1440px`, `padding: 18px 24px 32px`, 2-column layout (`minmax(0, 1fr) minmax(0, 1fr)`).
+  - Desktop Wide (`>= 1200px`, `body.wide-on`): `max-width: 2100px`, `padding: 14px 24px 28px`, 3-column Overview layout (`minmax(280px, 335px) | minmax(0, 1fr) | minmax(290px, 345px)`).
+  - 2K / 4K Monitors (`>= 2200px` and `>= 3000px`, no CSS `zoom`): automatic scaling of `--fs-*` and `--ctl-h` (`38px -> 42px -> 48px`) and `.screen` expansion to `2600px` / `3440px`.
+- **Inside cards (always dynamic and reflow-safe):**
+  - `.sg-cap-grid` — `grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cap-min, 170px)), 1fr)); gap: var(--sp-sm);`
+  - `.sg-stack` — vertical stack (`flex-direction: column; gap: var(--sp-sm)`) for `.sg-cap-row` and `.frow` lists.
+  - Every grid child uses `min-width: 0` so text and numbers never force horizontal overflow.
+
+---
+
+## 5. Mandatory Component Catalog
+
+### A. Card & Card Header
+```html
+<section class="card" id="...">
+  <div class="cal-head">
+    <div style="min-width: 0">
+      <div class="label">CARD TITLE</div>
+      <div class="status">Primary State</div> <!-- optional -->
+    </div>
+    <span class="hbtns">
+      <button class="qbtn" data-q="..." aria-expanded="false">?</button>
+    </span>
+  </div>
+  <!-- card body -->
+</section>
+```
+
+### B. Parameter Capsule with `−` / `+` and Label (Standard for All Numeric Variables)
+All numeric parameters (times, temperatures, speeds, thresholds, percentages, layer counts) MUST use one of these capsule variants:
+
+**1. Row variant (`.sg-cap-row`)** — label on the left, `[ − | value | + ]` capsule on the right (wraps cleanly below `< 420px`):
+```html
+<div class="sg-cap-row">
+  <div class="sg-cap-label">
+    <span class="sg-cap-name">Light PWM</span>
+    <span class="sg-cap-sub">Optional description</span>
+  </div>
+  <div class="sg-step">
+    <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease">−</button>
+    <span class="sg-step-val"><input type="number" value="85"><em>%</em></span>
+    <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase">+</button>
+  </div>
+</div>
+```
+
+**2. Grid tile variant (`.sg-cap` inside `.sg-cap-grid`)** — centered label above full-width `[ − | value | + ]` capsule:
+```html
+<div class="sg-cap-grid">
+  <div class="sg-cap">
+    <span class="sg-cap-name">Bottom exposure</span>
+    <div class="sg-step">
+      <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease">−</button>
+      <span class="sg-step-val"><input type="number" value="28.0"><em>s</em></span>
+      <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase">+</button>
+    </div>
+  </div>
+</div>
+```
+
+**3. Dual-value variant (`.sg-step-pair`)** — two linked values inside one capsule (e.g., `Pre-heat / Print` or `Angle / Speed`):
+```html
+<div class="sg-step">
+  <button type="button" class="sg-step-btn" aria-label="Decrease">−</button>
+  <div class="sg-step-pair">
+    <span class="sg-step-val"><input type="number" value="30"><em>°C</em></span>
+    <span class="sg-step-val"><input type="number" value="28"><em>°C</em></span>
+  </div>
+  <button type="button" class="sg-step-btn" aria-label="Increase">+</button>
+</div>
+```
+*(Capsule standard: `background: var(--card)` inside `var(--card2)` tile, `padding: 3px; gap: 3px`, rounded `−`/`+` buttons (`var(--btnbg)`), centered label and centered regular-weight (`font-weight: 400`) value in `var(--ink)`, native browser `input[type="number"]` spinner arrows disabled globally. The sole color exception for capsule digits is Tilt Speed: Stage 1 `--gtxt`, Stage 2 `--cblue`. Disabled state: `.sg-step.dis`.)*
+
+### C. Section / Stage Bar (`.sg-section-bar`)
+- `.sg-section-bar` (neutral), `.sg-section-bar.lo` (blue — e.g., `SLOW STAGE`), `.sg-section-bar.hi` (amber — e.g., `FAST STAGE`), `.sg-section-bar.ok` (green).
+
+### D. Buttons & Action Bars
+- `.btn` — neutral action
+- `.btn.primary` — primary / save action (`Apply`, `Save & Use`)
+- `.btn.danger` — destructive / stop action (`Stop`, `Delete`)
+- `.btn.sm` (+ `.active` / `.paused`) — compact header / chart button
+- `.actions` / `.fbtns` — right-aligned wrapping button row (`flex-wrap: wrap; gap: var(--sp-sm)`)
+
+### E. Switches, Segments, KPI Tiles, Pills, Tables & Dialogs
+- **Inline switch:** `.hsw` (`<label class="hsw"><span>Name</span><input type="checkbox" role="switch"></label>`) or `.frow` + `.fsw` (for feature lists like Quick Features)
+- **Segmented control:** `.seg > button` + `.on` (mode / range / step picker)
+- **KPI tile:** `.stat > .label + b`
+- **Status pill / badge:** `.dlpill` (`.on` green, `.red` warning) or `.ftag` (`.custom` / `.stock`)
+- **Progress / usage bars:** `.meter > div` or `.prog > div`
+- **Data tables:** `.fxt` / `.res` (`11–12px` uppercase `--muted` headers, `tabular-nums` cells, `1px solid var(--line)` dividers)
+- **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`
+- **Modals:** native `<dialog>` with `.actions` footer

@@ -10,42 +10,315 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem("sgtheme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
 <style>
-  /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
+  /* ==========================================================================
+   * 00_design_system.css — Single Source of Truth for the CFW WebGUI
+   * Derived strictly from the Overview tab (Source of Truth) + capsule stepper
+   * standard. See /GUI_STYLE.md for mandatory usage & change-control rules.
+   * ========================================================================== */
+
+  /* 1. Design Tokens: Color Palette, Typography, Spacing, Radii */
   :root {
     color-scheme: dark;
-    --bg: #0b0e14; --card: #121721; --card2: #181f2c; --line: #232b3b; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #8b96a8;
-    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #ef4444;
-    --gfill: #22c55e; --gtxt: #4ade80; --swon: #22c55e; --swoff: #334155; --knob: #f8fafc; --knobon: #ffffff;
-    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e14; --thumbbg2: #0f131b;
-    --cardbd: #232b3b; --fill1: #1b2230; --btnbg: #1a2230; --btnhov: #232e42; --btnbd: #2d394e;
-    --amberbg: #33240f; --amberbd: #b47418; --ambertxt: #fbbf24;
-    --pilltxt: #94a3b8; --pillbd: #94a3b855;
-    --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
-    --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
-    --hibg: #32200e; --lotag: #0c1828; --lotagtxt: #93c5fd; --hitag: #221407; --hitagtxt: #fdba74; --errtxt: #fca5a5;
-    --dangerbg: #3b181b; --errbg: #2a1316; --orange: #fb923c; --cyellow: #f59e0b; --yline: #f59e0b8c;
-    --yline2: #f59e0b88; --warnbgb: #29200e; --warnbg: #271f0e; --cbg: #362712; --cbg2: #362a0f; --mbg: #2b210e;
-    --exbantxt: #fde68a; --mnotetxt: #fcd34d; --cgreen: #4ade80; --ringtrack: #4ade8024; --muted2: #7c8798;
-    --ink3: #cbd5e1; --axis: #475569; --grid: #1e2530; --axis2: #64748b; --bd2: #2a3240; --bd3: #384354; --input: #0e1217;
-    --input2: #0a0d11; --tipbg: #0f131ae8; --backdrop: #000b; --st0: #3b82f6; --st1: #06b6d4; --st2: #f59e0b;
-    --st3: #a855f7; --st4: #64748b;
+
+    /* Surfaces & borders (Overview dark industrial telemetry palette) */
+    --bg: #0b0e14;
+    --card: #121721;
+    --card2: #181f2c;
+    --line: #232b3b;
+    --cardbd: #232b3b;
+    --fill1: #1b2230;
+    --bd2: #2a3240;
+    --bd3: #384354;
+    --input: #0e1217;
+    --input2: #0a0d11;
+    --thumbbg: #0b0e14;
+    --thumbbg2: #0f131b;
+    --bgimg: none;
+    --tipbg: #0f131ae8;
+    --backdrop: #000b;
+
+    /* Text hierarchy */
+    --ink: #eef2f6;
+    --ink2: #a9b4c4;
+    --ink3: #cbd5e1;
+    --muted: #8b96a8;
+    --muted2: #7c8798;
+
+    /* Interactive controls */
+    --btnbg: #1a2230;
+    --btnhov: #232e42;
+    --btnbd: #2d394e;
+    --swoff: #334155;
+    --swon: #22c55e;
+    --knob: #f8fafc;
+    --knobon: #ffffff;
+
+    /* Semantic accents */
+    --green: #4ade80;
+    --green-deep: #16a34a;
+    --gfill: #22c55e;
+    --gtxt: #4ade80;
+    --gtxt2: #4ade80;
+    --gbd: #4ade8055;
+    --cgreen: #4ade80;
+    --ringtrack: #4ade8024;
+    --onbg: #122b1d;
+    --onbg2: #11261a;
+    --onbg3: #153121;
+    --selsub: #86efac;
+    --seltag: #86efac;
+
+    --amberbg: #33240f;
+    --amberbd: #b47418;
+    --ambertxt: #fbbf24;
+    --warn: #f59e0b;
+    --warnfill: #f59e0b;
+    --orange: #fb923c;
+    --cyellow: #f59e0b;
+    --yline: #f59e0b8c;
+    --yline2: #f59e0b88;
+    --warnbgb: #29200e;
+    --warnbg: #271f0e;
+    --cbg: #362712;
+    --cbg2: #362a0f;
+    --mbg: #2b210e;
+    --exbantxt: #fde68a;
+    --mnotetxt: #fcd34d;
+
+    --blue: #60a5fa;
+    --cblue: #38bdf8;
+    --bluebg: #0f2537;
+    --lobg: #122238;
+    --dlo: #1d3a5f;
+    --lotag: #0c1828;
+    --lotagtxt: #93c5fd;
+    --hibg: #32200e;
+    --dhi: #553515;
+    --hitag: #221407;
+    --hitagtxt: #fdba74;
+
+    --pu: #c084fc;
+    --pubg: #261a38;
+    --dpu: #422c66;
+
+    --bad: #ef4444;
+    --errtxt: #fca5a5;
+    --dangerbg: #3b181b;
+    --errbg: #2a1316;
+
+    --grey: #2d3644;
+    --pilltxt: #94a3b8;
+    --pillbd: #94a3b855;
+
+    /* Chart & telemetry */
+    --axis: #475569;
+    --axis2: #64748b;
+    --grid: #1e2530;
+    --st0: #3b82f6;
+    --st1: #06b6d4;
+    --st2: #f59e0b;
+    --st3: #a855f7;
+    --st4: #64748b;
+
+    /* Typography scale */
+    --font-sans: Roboto, "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Roboto Mono", ui-monospace, monospace;
+    --fs-xs: 11px;
+    --fs-label: 12px;
+    --fs-sm: 13px;
+    --fs-base: 15px;
+    --fs-val: 16px;
+    --fs-title: 20px;
+    --fs-status: 22px;
+    --fs-hero: 34px;
+    --ctl-h: 38px;
+
+    /* Spacing scale */
+    --sp-1: 4px;
+    --sp-2: 6px;
+    --sp-sm: 8px;
+    --sp-3: 10px;
+    --sp-md: 12px;
+    --sp-lg: 16px;
+    --sp-xl: 24px;
+
+    /* Border radius scale */
+    --r-xs: 6px;
+    --r-ctl: 8px;
+    --r-tile: 9px;
+    --r-md: 10px;
+    --r-card: 14px;
+    --r-pill: 999px;
   }
+
   :root[data-theme="light"] {
     color-scheme: light;
-    --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
-    --muted: #666a5f; --blue: #2450c0; --grey: #d9dcd4; --warn: #8a5a00; --bad: #c02424; --gfill: #3c9a20;
-    --gtxt: #2a7414; --swon: #3c9a20; --swoff: #868a80; --knob: #ffffff; --knobon: #ffffff; --warnfill: #f0b429;
-    --bgimg: none; --thumbbg: #e3e5df; --thumbbg2: #e3e5df; --cardbd: #d8dbd3; --fill1: #e7e9e3; --btnbg: #e3eaf5;
-    --btnhov: #d2dff2; --btnbd: #b5c7e3; --amberbg: #fef3c7; --amberbd: #d97706; --ambertxt: #92400e; --pilltxt: #55584f; --pillbd: #55584f66; --onbg: #dff3d6; --onbg2: #e1f2da; --onbg3: #dff3d6;
-    --gtxt2: #2a7414; --gbd: #2a741499; --selsub: #4a6a40; --seltag: #1f5a10; --pu: #6b2fb3; --pubg: #efe4fb;
-    --cblue: #1f5fcf; --bluebg: #dbe8fb; --lobg: #e3ecfb; --dlo: #e3ecfb; --dhi: #fdeedd; --dpu: #efe4fb; --hibg: #fdeedd; --lotag: #cfdcf5; --lotagtxt: #1d47a8;
-    --hitag: #f6d9b8; --hitagtxt: #8a4a00; --errtxt: #c02424; --dangerbg: #fbdada; --errbg: #fbe3e3;
-    --orange: #c2410c; --cyellow: #a86f00; --yline: #a86f008c; --yline2: #a86f0088; --warnbgb: #fdf0cc;
-    --warnbg: #fdf0cc; --cbg: #fbe7bd; --cbg2: #fbe7bd; --mbg: #fdf0cc; --exbantxt: #5a3d00; --mnotetxt: #6b4700;
-    --cgreen: #2a8a16; --ringtrack: #3c9a2022; --muted2: #666a5f; --ink3: #33362d; --axis: #868a80; --grid: #e3e5df;
-    --axis2: #8a8d83; --bd2: #c9ccc3; --bd3: #b6b9b0; --input: #f3f4f1; --input2: #f3f4f1; --tipbg: #ffffffee;
-    --backdrop: #0006; --st0: #3a5fd0; --st1: #0e8f96; --st2: #868a80; --st3: #8a45d0; --st4: #a86f00;
+    /* Warm low-glare sand / parchment palette (zero harsh #fff) */
+    --bg: #e6decb; --card: #f3ede0; --card2: #e9e1d0; --line: #cfc4ae; --ink: #262119; --ink2: #52493b;
+    --muted: #726756; --blue: #25529e; --grey: #d4cab5; --warn: #945c00; --bad: #b82929; --gfill: #2f8522;
+    --gtxt: #236818; --swon: #2f8522; --swoff: #968b78; --knob: #f7f2e8; --knobon: #f7f2e8; --warnfill: #d99b1e;
+    --bgimg: none; --thumbbg: #dfd5c2; --thumbbg2: #dfd5c2; --cardbd: #cfc4ae; --fill1: #dfd5c2; --btnbg: #dfd5c2;
+    --btnhov: #d3c6af; --btnbd: #bfb198; --amberbg: #efe0bc; --amberbd: #b87616; --ambertxt: #7c4900; --pilltxt: #5d5344; --pillbd: #5d534466; --onbg: #dcead0; --onbg2: #dcead0; --onbg3: #d5e6c6;
+    --gtxt2: #236818; --gbd: #2f852288; --selsub: #3f5e36; --seltag: #1f5515; --pu: #6b34a8; --pubg: #e9dff2;
+    --cblue: #1e5cb8; --bluebg: #d7e2f0; --lobg: #dce5ef; --dlo: #dce5ef; --dhi: #f2e1cb; --dpu: #e9dff2; --hibg: #f2e1cb; --lotag: #cbd7e8; --lotagtxt: #1e4a8f;
+    --hitag: #ecd4b5; --hitagtxt: #7d4500; --errtxt: #a82222; --dangerbg: #f0d4d0; --errbg: #f2dad6;
+    --orange: #b5420c; --cyellow: #996400; --yline: #9964008c; --yline2: #99640088; --warnbgb: #f3e4bf;
+    --warnbg: #f3e4bf; --cbg: #efddb3; --cbg2: #efddb3; --mbg: #f3e4bf; --exbantxt: #593b00; --mnotetxt: #664400;
+    --cgreen: #267818; --ringtrack: #2f852226; --muted2: #726756; --ink3: #3d362b; --axis: #8c806c; --grid: #dfd6c3;
+    --axis2: #8c806c; --bd2: #c4b89f; --bd3: #b2a48a; --input: #efe8da; --input2: #e6dcc9; --tipbg: #f5efe3f2;
+    --backdrop: #1e180f66; --st0: #355cb8; --st1: #137f86; --st2: #8c806c; --st3: #7d44b8; --st4: #996400;
   }
+  :root[data-theme="light"] body { background: linear-gradient(160deg, #eee7da 0%, #e4dac8 55%, #dad0bc 100%) fixed; }
+  :root[data-theme="light"] .screen { background: transparent; }
+
+  /* 1b. Automatic High-Resolution / 4K Scaling (no CSS zoom — keeps canvas & coordinates exact) */
+  @media (min-width: 2200px) {
+    :root {
+      --fs-xs: 12px; --fs-label: 13px; --fs-sm: 14.5px; --fs-base: 17px;
+      --fs-val: 18px; --fs-title: 23px; --fs-status: 25px; --fs-hero: 40px;
+      --ctl-h: 42px; --sp-lg: 18px;
+    }
+    body.wide-on .screen { max-width: 2600px; padding: 18px 30px 32px; }
+  }
+  @media (min-width: 3000px) {
+    :root {
+      --fs-xs: 13.5px; --fs-label: 15px; --fs-sm: 17px; --fs-base: 20px;
+      --fs-val: 21px; --fs-title: 27px; --fs-status: 29px; --fs-hero: 46px;
+      --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px;
+    }
+    body.wide-on .screen { max-width: 3440px; padding: 22px 40px 40px; }
+    body.wide-on .layout { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wzb { grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); }
+    .navtabs button { font-size: var(--fs-sm); padding: 8px 16px; }
+  }
+
+  /* 2. Base Reset & Typography */
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--bd3); border-radius: var(--r-pill); }
+  *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  [hidden] { display: none !important; }
+  /* Never show native browser hover spinner arrows on number inputs */
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/1.35 var(--font-sans); }
+  .tab-off { display: none !important; }
+  .label { color: var(--muted); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .6px; }
+  .sub { color: var(--muted); font-size: var(--fs-sm); }
+
+  /* 3. Core Card & Section Header Primitives (Overview Source of Truth) */
+  .card { background: var(--card); border-radius: var(--r-card); padding: var(--sp-lg); margin-bottom: var(--sp-md);
+    border: 1px solid var(--cardbd); position: relative; }
+  section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
+  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .hbtns { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
+
+  /* 4. Buttons, Segmented Controls & Pills (Overview Source of Truth) */
+  .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-sm); margin-top: var(--sp-1); }
+  .btn { border: 1px solid var(--btnbd, var(--line)); border-radius: var(--r-ctl); padding: 8px 14px; font: inherit; font-weight: 500;
+    font-size: var(--fs-sm); cursor: pointer; color: var(--ink); background: var(--btnbg); transition: background .15s, border-color .15s; }
+  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: #3d567d; }
+  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: #2f7a4d; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: #1c442b; border-color: var(--gfill); }
+  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: #99353c; }
+  .btn.danger:hover:not(:disabled) { background: #4d2025; border-color: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn.sm { padding: 5px 10px; font-size: var(--fs-label); min-height: 0; border-radius: var(--r-ctl); }
+  .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
+  .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
+
+  .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; gap: 1px; }
+  .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: var(--fs-label); font-weight: 500;
+    padding: 4px 9px; border-radius: var(--r-xs); cursor: pointer; white-space: nowrap; }
+  .seg button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
+
+  .dlpill { font-size: var(--fs-label); font-weight: 700; border-radius: var(--r-pill); padding: 2px 10px;
+    background: var(--fill1); color: var(--pilltxt); white-space: nowrap; }
+  .dlpill.red { background: var(--cbg); color: var(--warn); }
+  .dlpill.on { background: var(--onbg); color: var(--gtxt2); }
+
+  .toast { margin-top: var(--sp-md); padding: 10px 12px; border-radius: var(--r-ctl); background: var(--card2);
+    font-size: var(--fs-sm); color: var(--ink2); display: none; }
+  .toast.err { color: var(--bad); }
+  .err-line { color: var(--bad); font-size: var(--fs-label); margin-top: var(--sp-2); }
+
+  /* 5. Dynamic Auto-Scaling Layout Primitives
+   * Adding or removing any child option/card reflows automatically from phone to ultrawide. */
+  .sg-stack { display: flex; flex-direction: column; gap: var(--sp-sm); min-width: 0; }
+  .sg-cap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cap-min, 170px)), 1fr));
+    gap: var(--sp-sm); align-items: stretch; min-width: 0; }
+  .sg-section-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm);
+    padding: 6px 10px; border-radius: var(--r-ctl); background: var(--card2); border: 1px solid var(--line);
+    font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--ink2); }
+  .sg-section-bar.lo { background: var(--lobg); border-color: var(--dlo); color: var(--lotagtxt); }
+  .sg-section-bar.hi { background: var(--hibg); border-color: var(--dhi); color: var(--hitagtxt); }
+  .sg-section-bar.ok { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); }
+
+  /* 6. Unified Parameter Capsule & Stepper Component (Design System Standard)
+   * Single pill-in-pill standard used across every tab:
+   *   - Soft surface (var(--card) inside var(--card2)), NO harsh black cutout
+   *   - Smooth rounded [-] / [+] buttons (no sharp square borders)
+   *   - Centered, larger var(--ink) values (no random neon green numbers)
+   *   - Centered labels on tile capsules (.sg-cap)
+   */
+  .sg-cap { display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-2);
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md);
+    padding: 8px 10px; min-width: 0; transition: border-color .15s; }
+  .sg-cap:focus-within { border-color: var(--bd3); }
+  .sg-cap-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md);
+    padding: 8px 12px; min-width: 0; transition: border-color .15s; }
+  .sg-cap-row:focus-within { border-color: var(--bd3); }
+  .sg-cap-label { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .sg-cap-name { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); line-height: 1.25; }
+  .sg-cap > .sg-cap-name { font-size: var(--fs-label); color: var(--ink2); text-align: center; }
+  .sg-cap-sub { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+
+  .sg-step { display: inline-flex; align-items: center; min-height: var(--ctl-h); width: 100%;
+    background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-ctl);
+    padding: 3px; gap: 3px; transition: border-color .15s; }
+  .sg-cap-row .sg-step { width: auto; flex: 0 1 184px; min-width: 140px; }
+  .sg-step:focus-within { border-color: var(--amberbd); }
+  .sg-step.dis { opacity: .45; pointer-events: none; }
+  .sg-step.compact { width: auto; min-height: 32px; padding: 2px; gap: 2px; }
+  .sg-step.compact .sg-step-btn { width: 28px; min-width: 28px; height: 26px; font-size: 15px; }
+  .sg-step.compact .sg-step-val { font-size: var(--fs-sm); padding: 0 6px; }
+
+  .sg-step-btn { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); flex: none;
+    border: 0; border-radius: var(--r-xs); padding: 0; margin: 0;
+    background: var(--btnbg); color: var(--ink2); font: inherit; font-size: 17px; font-weight: 600; line-height: 1;
+    display: grid; place-items: center; cursor: pointer; user-select: none;
+    transition: background .12s, color .12s; }
+  .sg-step-btn:hover:not(:disabled) { background: var(--btnhov); color: var(--ink); }
+  .sg-step-btn:active:not(:disabled) { background: var(--bd2); }
+  .sg-step-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .sg-step-btn:focus-visible { outline: 2px solid var(--gfill); outline-offset: -2px; }
+
+  .sg-step-val { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center;
+    gap: 4px; padding: 0 6px;
+    font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sg-step-val input { width: 5.5ch; min-width: 3ch; max-width: 100%; padding: 0; margin: 0;
+    background: transparent; border: 0; color: var(--ink); font: inherit; font-weight: 400; line-height: 1; text-align: center;
+    font-variant-numeric: tabular-nums; }
+  .sg-step-val input:focus { outline: none; }
+  .sg-step-val input::placeholder { color: var(--muted); font-size: var(--fs-label); font-weight: 400; }
+  @supports (field-sizing: content) {
+    .sg-step-val input { field-sizing: content; width: auto; min-width: 3ch; }
+  }
+  .sg-step-val small, .sg-step-val em { font-style: normal; font-size: var(--fs-label); font-weight: 400; color: var(--muted); line-height: 1; }
+
+  /* Dual-value capsule inside one [- | val A | val B | +] bar */
+  .sg-step-pair { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sg-step-pair > .sg-step-val + .sg-step-val { border-left: 1px solid var(--line); }
+
+  @media (max-width: 420px) {
+    .sg-cap-row .sg-step { flex: 1 1 100%; }
+  }
+  /* Base shell, header, theme/login buttons & card-level toggles (tokens & core primitives live in 00_design_system.css) */
   .themebtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 40px; height: 40px; border-radius: 10px;
     display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; padding: 0; }
   .themebtn:hover { background: var(--card2); }
@@ -83,14 +356,6 @@
   .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .vonly .tnote { flex-basis: 100%; }
   .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
-  *::-webkit-scrollbar { width: 7px; height: 7px; }
-  *::-webkit-scrollbar-track { background: transparent; }
-  *::-webkit-scrollbar-thumb { background: var(--bd3); border-radius: 999px; }
-  *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
-  [hidden] { display: none !important; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; }
   .screen { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: 18px 16px 28px;
     background: var(--bg) var(--bgimg) top center / 480px auto no-repeat; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
@@ -128,23 +393,16 @@
   .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
-  .tab-off { display: none !important; }
-  .sub { color: var(--muted); font-size: 13px; }
   .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); }
   .dot.ok { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .dot.bad { background: var(--bad); }
-  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
-    border: 1px solid var(--cardbd); position: relative; }
-  /* Clean, restrained uppercase card headers */
-  section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
   @media (max-width: 1120px) { .hdrmeters { display: none; } }
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
   .card.fsel { scroll-margin-top: 10px; animation: fselfade 10s ease-out forwards; }
   .card.fsoff { scroll-margin-top: 10px; background: var(--fill1); }   /* a feature that is OFF: its card greyed like the OFF switch, no fade */
-  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
 
   /* status / job */
   .job { --ring: 96px; display: grid; grid-template-columns: auto minmax(0, 1fr);
@@ -215,13 +473,7 @@
     margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .force-foot-l { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .force-foot .fbtns.bottom { margin-top: 0; }
-  .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 1px; }
-  .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 12px; font-weight: 500;
-    padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-  .seg button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
   .chart-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
-  .btn.sm.paused { border-color: var(--warn); color: var(--warn); background: var(--warnbg); }
   .chart-head { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 8px; gap: 8px; flex-wrap: wrap; }
   .chart { position: relative; height: 280px; }
   @media (min-width: 900px) { .chart { height: 380px; } }
@@ -234,7 +486,6 @@
   .legend i.lg-area { width: 12px; height: 9px; border: 1px solid var(--cblue); background: #38bdf82e; border-radius: 2px; }
   .legend i.lg-lim { border-top: 2px dashed var(--warn); }
   .legend i.lg-set { width: 8px; height: 8px; border-radius: 50%; border: 0; background: var(--gfill); }
-  .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
   .clpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; width: 100%; }
   .clpill { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
@@ -281,19 +532,28 @@
   .hsw input:checked::after { left: 21px; background: var(--knobon); }
   .hsw input:disabled { opacity: .45; cursor: default; }
   .hsw input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
-  .hrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-  @media (max-width: 480px) { .hrow { grid-template-columns: minmax(0, 1fr); } }
-  .hbox { background: var(--card2); border-radius: 8px; padding: 10px; }
-  .step { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
-  .sb { width: 44px; height: 44px; border: 0; border-radius: 8px; background: var(--btnbg); color: var(--ink);
-    font: inherit; font-size: 20px; cursor: pointer; flex: none; }
-  .sb:hover { color: var(--ink); background: var(--btnhov); }
-  .sv { flex-grow: 1; display: flex; justify-content: center; align-items: baseline; gap: 2px; margin: 0 12px;
-    min-width: 72px; font-size: 26px; font-weight: 700; color: var(--warn); }
-  .sv input { width: 40px; padding: 0; background: none; border: 0; color: var(--warn); font: inherit;
-    text-align: right; -moz-appearance: textfield; appearance: textfield; }
-  .sv input::-webkit-inner-spin-button, .sv input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .sv input:focus { outline: none; border-bottom: 1px solid var(--warn); }
+  .hrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
+  .hbox { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; transition: border-color .15s; }
+  .hbox:focus-within { border-color: var(--bd3); }
+  .hbox > .label { font-size: var(--fs-label); font-weight: 500; color: var(--ink2); text-transform: none; letter-spacing: 0; line-height: 1.25; text-align: center; }
+  .hbox.hsw { flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 11px; border-radius: var(--r-tile); }
+  .step { display: inline-flex; align-items: center; justify-content: space-between; min-height: var(--ctl-h); width: 100%;
+    background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-ctl); padding: 3px; gap: 3px;
+    margin-top: 0; transition: border-color .15s; }
+  .step:focus-within { border-color: var(--amberbd); }
+  .sb { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); border: 0; border-radius: var(--r-xs);
+    background: var(--btnbg); color: var(--ink2); font: inherit; font-size: 17px; font-weight: 600; line-height: 1;
+    display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; transition: background .12s, color .12s; }
+  .sb:hover:not(:disabled) { color: var(--ink); background: var(--btnhov); }
+  .sb:disabled { opacity: .4; cursor: not-allowed; }
+  .sv { flex: 1 1 auto; min-width: 0; display: inline-flex; justify-content: center; align-items: center; gap: 4px;
+    margin: 0; padding: 0 6px;
+    font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sv input { width: 5.5ch; min-width: 3ch; max-width: 100%; padding: 0; background: transparent; border: 0; color: var(--ink);
+    font: inherit; font-weight: 400; line-height: 1; text-align: center; }
+  .sv input:focus { outline: none; }
   .presets { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
   .presets button { min-width: 50px; height: 44px; border: 0; border-radius: 8px; background: var(--btnbg);
     color: var(--ink2); font: inherit; font-size: 14px; cursor: pointer; }
@@ -316,11 +576,8 @@
     border-radius: 5px; padding: 1px 6px; margin-right: 8px; letter-spacing: .3px; }
   .wtag.h { color: var(--ambertxt); background: var(--amberbg); border-color: var(--amberbd); }
   .wbox .prog { margin: 0; }
-  .wgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-  @media (max-width: 560px) { .wgrid { grid-template-columns: minmax(0, 1fr); } }
-  .wgrid .hbox { min-width: 0; padding: 10px 8px; }
-  /* the steppers of a row line up at the bottom of their boxes, whatever the labels do; the 3 boxes stack when the CARD (not the window) is narrow */
-  .wgrid .hbox { display: flex; flex-direction: column; }
+  .wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
+  .wgrid .hbox { min-width: 0; padding: 8px 10px; display: flex; flex-direction: column; }
   .wgrid .hbox .step { margin-top: auto; }
   #dwcard, #gscard { container-type: inline-size; }
   /* Dynamic wait is on but not applied to the bottom layers: the card turns yellow with a note */
@@ -328,20 +585,18 @@
   #dwcard.nobot .label, #dwcard.nobot .sub, #dwcard.nobot .status, #dwcard.nobot .phase, #dwcard.nobot .wrow, #dwcard.nobot .wlegend,
   #dwbox.nobot .wrow, #dwbox.nobot b { color: #1a1205; }
   .nobotmsg { margin-top: 4px; font-weight: 700; color: #1a1205; }
-  @container (max-width: 470px) { .wgrid:not(.dl2) { grid-template-columns: minmax(0, 1fr); } }
-  .wgrid .step { gap: 2px; }
-  .wgrid .sb { width: 34px; height: 36px; font-size: 18px; }
-  .wgrid .sv { margin: 0; min-width: 0; font-size: 20px; }
-  .sv.g, .sv.g input { color: var(--gtxt); }
-  .sv.g input { width: 3.5ch; }
+  .wgrid .step { gap: 3px; }
+  .wgrid .sb { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); font-size: 17px; }
+  .wgrid .sv { margin: 0; min-width: 0; font-size: var(--fs-val); }
+  .sv.g, .sv.g input { color: var(--ink); }
+  .sv.g input { width: 4.5ch; }
   #dwg, #dweg { width: 4.5ch; }          /* x.xx: any value from 0.05 to 20.00 can be typed */
   #fanspeed, #hmin { width: 3.5ch; }
   #dl-lim, #mxfrom { width: 5.5ch; }     /* up to 5 digits (e.g. 20000 g / 99999) */
   @supports (field-sizing: content) {
     .sv input { field-sizing: content; width: auto !important; min-width: 2ch; max-width: 100%; }
   }
-  .sv.g input:focus { border-bottom-color: var(--gfill); }
-  .sv small { font-size: 15px; font-weight: 500; color: var(--ink2); white-space: nowrap; flex: none; }
+  .sv small { font-size: var(--fs-label); font-weight: 500; color: var(--muted); white-space: nowrap; flex: none; }
   .sv input { min-width: 0; }
   .wnote { color: var(--ink2); font-size: 14px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
   .wnote b { color: var(--ink); font-weight: 500; }
@@ -488,11 +743,13 @@
     background: var(--fill1); color: var(--ink2); }
   .tfix.on { background: var(--onbg3); color: var(--gtxt); }
   .tn { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
-    background: var(--card2); border-radius: 8px; padding: 6px 10px; color: var(--ink2); font-size: 14px; }
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; color: var(--ink2); font-size: 13.5px; }
   .tn b { color: var(--ink); font-weight: 500; }
-  .tn .step { margin: 0; gap: 4px; }
-  .tn .sb { width: 36px; height: 36px; font-size: 18px; }
-  .tn output { min-width: 48px; text-align: center; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .tn .step { margin: 0; gap: 3px; width: auto; min-width: 136px; }
+  .tn .sb { width: 30px; min-width: 30px; height: 28px; font-size: 16px; }
+  .tn output { flex: 1; min-width: 48px; padding: 0 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
   .tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; }
   @media (max-width: 600px) { .tgrid { grid-template-columns: minmax(0, 1fr); } }
   .tm-panel { min-width: 0; border-radius: 10px; padding: 12px; background: var(--card2); border: 1px solid var(--line); border-top: 2px solid var(--blue); }
@@ -512,20 +769,23 @@
   .vctls { display: grid; gap: 6px; align-items: end; }
   .vctls.c3 { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr) minmax(0, 1fr); }
   .vctls.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vctl { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .vctl-l { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vstep { display: flex; align-items: center; justify-content: space-between; height: 30px; border-radius: 7px;
-    background: var(--btnbg); border: 1px solid var(--btnbd); overflow: hidden; }
-  .vstep button { width: 24px; height: 100%; border: 0; background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; flex: none; padding: 0; }
+  @media (max-width: 560px) { .vctls.c3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); } }
+  .vctl { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-2);
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
+  .vctl-l { font-size: var(--fs-label); font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .vstep { display: flex; align-items: center; justify-content: space-between; min-height: var(--ctl-h); border-radius: var(--r-ctl);
+    background: var(--card); border: 1px solid var(--bd2); padding: 3px; gap: 3px; transition: border-color .15s; }
+  .vstep button { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); border: 0; border-radius: var(--r-xs); background: var(--btnbg); color: var(--ink2); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; flex: none; padding: 0; display: grid; place-items: center; transition: background .12s, color .12s; }
   .vstep button:hover:not(:disabled) { background: var(--btnhov); color: var(--ink); }
   .vstep button:disabled { opacity: .4; cursor: default; }
-  .vstep output { flex: 1; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .vstep output small { font-size: 10px; font-weight: 400; color: var(--muted); margin-left: 1px; }
+  .vstep output { flex: 1; padding: 0 6px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vstep output small { font-size: var(--fs-label); font-weight: 400; color: var(--muted); margin-left: 3px; line-height: 1; }
   .vctl.s1 .vstep output { color: var(--gtxt); }
   .vctl.s2 .vstep output { color: var(--cblue); }
-  .vauto { height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 7px;
-    background: var(--onbg); border: 1px solid var(--gbd); color: var(--gtxt2); font-size: 11px; font-weight: 600;
-    padding: 0 6px; white-space: nowrap; text-align: center; cursor: default; }
+  .vauto { min-height: var(--ctl-h); display: flex; align-items: center; justify-content: center; border-radius: var(--r-ctl);
+    background: var(--onbg); border: 1px solid var(--gbd); color: var(--gtxt2); font-size: var(--fs-label); font-weight: 600;
+    padding: 0 8px; white-space: nowrap; text-align: center; cursor: default; }
   .tpill { position: absolute; display: flex; align-items: center; height: 28px; border-radius: 999px;
     border: 1px solid var(--ink); background: var(--card); color: var(--ink); }
   .tpill.s1 { border-color: var(--gfill); background: var(--onbg2); color: var(--gtxt); }
@@ -565,30 +825,26 @@
   .tbar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; margin: 10px 0; }
   .tbar:has(.tbar-q[hidden]) { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 560px) { .tbar { grid-template-columns: minmax(0, 1fr); } }
-  .tbar-n { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); padding: 8px 11px; }
+  .tbar-n { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); padding: 8px 12px; }
+  .tbar-n .step { width: auto; min-width: 132px; }
   .tbar-q { margin: 0 !important; padding: 8px 12px !important; min-height: 0 !important; border: 1px solid var(--line) !important; border-radius: 8px; font-size: 13px; }
-  .ttabs, .extabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0 12px; padding: 3px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
-  .extabs { margin: 0; padding: 6px; border-radius: 14px 14px 0 0; background: var(--card); border: 1px solid var(--cardbd); border-bottom: 1px solid var(--line); width: 100%; }
-  body[data-tab="files"] #rpcard,
-  body[data-tab="files"] #excard,
-  body[data-tab="files"] #mxcard { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
-  .ttabs button, .extabs button { appearance: none; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 8px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background .15s, color .15s; white-space: nowrap; }
-  .ttabs button:hover, .extabs button:hover { color: var(--ink); background: var(--fill1); }
-  .ttabs button.on, .extabs button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
+  .ttabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 10px 0 12px; padding: 3px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
+  .ttabs button { appearance: none; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 8px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background .15s, color .15s; white-space: nowrap; }
+  .ttabs button:hover { color: var(--ink); background: var(--fill1); }
+  .ttabs button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
   .ex-tab-off { display: none !important; }
   .ttdot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); flex: none; }
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .ttab-pane[hidden] { display: none !important; }
   .ttab-pane .cal-head { margin-top: 2px; }
   #slsetcard { order: 10000001; }
-  .dl2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dl2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
   .wgrid.dwbar { display: flex; align-items: center; gap: 10px; background: var(--card2); border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; }
-  .dwbar .hbox { flex: 1; background: transparent; padding: 0; min-width: 0; }
+  .dwbar .hbox { flex: 1; background: transparent; border: 0; padding: 0; min-width: 0; }
   .dwbar .hbox .label { text-align: center; padding-bottom: 2px; }
   .dwbar .dwarr { color: var(--muted); font-size: 12px; white-space: nowrap; }
   @media (max-width: 560px) { .wgrid.dwbar { flex-wrap: wrap; justify-content: center; } }
   .dl2 .sv.g input { width: 58px; }
-  @media (max-width: 560px) { .dl2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .xmnow { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
   .xmnow b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #xmtrack svg { display: block; width: 100%; height: auto; }
@@ -596,10 +852,6 @@
   #xmseg button { flex: 1; padding: 10px 6px; font-size: 15px; }
   #xmseg button:disabled, .xmcustom :disabled { opacity: .45; cursor: default; }
   .xmcustom { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  .xmcustom label { display: flex; align-items: baseline; gap: 4px; background: var(--card2); border-radius: 8px; padding: 6px 12px; font-size: 18px; color: var(--ink2); }
-  .xmcustom input { width: 64px; background: none; border: 0; border-bottom: 2px solid var(--gfill); color: var(--gtxt); font: inherit; font-size: 24px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
-  .xmcustom input::-webkit-inner-spin-button, .xmcustom input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .xmcustom input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .exleg { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); }
   .exleg i { display: inline-block; margin-right: 4px; vertical-align: middle; }
@@ -615,22 +867,27 @@
     transition: border-color .15s; }
   .dfield:focus { outline: none; border-color: var(--amberbd); }
   select.dfield option { background: var(--card); color: var(--ink); }
-  .rptab { width: 100%; border-collapse: collapse; margin: 10px 0; }
-  .rptab th { font-weight: 400; color: var(--ink2); font-size: 11px; text-align: left; padding: 4px 4px; }
-  .rptab td { padding: 4px 4px; border-top: 1px solid var(--line); }
-  .rptab input { width: 100%; min-width: 52px; box-sizing: border-box; height: 32px; text-align: center; background: var(--input); color: var(--ink); border: 1px solid var(--bd3); border-radius: 8px; font: inherit; }
-  .rptab input::placeholder { color: var(--muted); font-size: 11px; }
-  .rptab tr.cur td { background: var(--onbg); } .rptab tr.cur input { border-color: var(--gfill); }
-  .rptab .rx { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
-  .rptab td.cn { color: var(--ink2); font-size: 12px; white-space: nowrap; text-align: right; }
+  .rptab { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin: 8px 0 4px; }
+  .rptab td { padding: 0; border: 0; }
+  .rp-row { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .rptab tr.cur .rp-row { background: var(--onbg); border-color: var(--gbd); }
+  .rp-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rp-row-title { font-size: var(--fs-label); font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: .5px; }
+  .rp-row-head .cn { color: var(--gtxt); font-size: var(--fs-label); font-weight: 600; margin-left: auto; }
+  .rptab .rx { background: var(--btnbg); border: 1px solid var(--btnbd); border-radius: var(--r-xs); color: var(--ink2); width: 28px; height: 28px; display: grid; place-items: center; font-size: 16px; cursor: pointer; }
+  .rptab .rx:hover { color: var(--errtxt); border-color: var(--bad); }
   .exban { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--cbg); color: var(--exbantxt); font-size: 13px; }
   .exban b { color: var(--warn); font-weight: 500; margin-right: 8px; }
-  .exfields { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-  .exfield { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--card2); border-radius: 10px; padding: 10px 12px; }
+  .exfields { display: flex; flex-direction: column; gap: var(--sp-sm); margin-top: 8px; }
+  .exfield { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; }
   .exfield .sub.ed { color: var(--warn); }
-  .exctl { display: flex; align-items: center; gap: 8px; }
-  .exctl .sb { width: 40px; height: 40px; font-size: 20px; }
-  .exctl label { display: flex; align-items: baseline; gap: 4px; background: var(--card); border-radius: 8px; padding: 6px 12px; font-size: 16px; color: var(--ink2); }
+  .exctl { display: inline-flex; align-items: center; gap: 3px; min-height: var(--ctl-h);
+    background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-ctl); padding: 3px; }
+  .exctl:focus-within { border-color: var(--amberbd); }
+  .exctl .sb { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); font-size: 17px; border-radius: var(--r-xs); }
+  .exctl label { display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    background: transparent; border-radius: 0; padding: 0 8px; font-size: var(--fs-label); color: var(--muted); line-height: 1; }
   /* Multi Exposure */
   .qmap { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; aspect-ratio: 15120 / 6230; position: relative; }
   .qbox { border-radius: 10px; background: var(--card2); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; min-width: 0; }
@@ -653,8 +910,9 @@
   .mxrow { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
   .mxrow label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   .mxrow input { accent-color: var(--gfill); width: 18px; height: 18px; }
-  .exctl input { width: 64px; background: none; border: 0; border-bottom: 2px solid var(--gfill); color: var(--gtxt); font: inherit; font-size: 22px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
-  .exctl input.ed { border-bottom-color: var(--warn); color: var(--warn); }
+  .exctl input { width: 5ch; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: var(--fs-val); font-weight: 400; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+  .exctl input:focus { outline: none; }
+  .exctl input.ed { color: var(--ambertxt); }
   .exctl input::-webkit-inner-spin-button, .exctl input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .exctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
@@ -753,8 +1011,7 @@
   .calcnt .btn { min-width: 44px; font-weight: 600; }
   .calcnt .btn.on { background: var(--amberbg); color: var(--ambertxt); border-color: var(--amberbd); }
   .calcnt .btn:disabled { opacity: .32; text-decoration: line-through; cursor: not-allowed; }
-  .calparams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  @media (max-width: 640px) { .calparams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .calparams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); }
   .calpitem { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 12.5px; color: var(--ink2); }
   .calpitem:focus-within { border-color: var(--amberbd); }
   .calpl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -762,12 +1019,9 @@
   .calpv input { width: 52px; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: right; padding: 0; outline: none; }
   .calpv input:disabled { opacity: .55; cursor: not-allowed; }
   .calpv em { font-style: normal; font-size: 11.5px; color: var(--muted2); min-width: 14px; }
-  .caltbl { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
-  .calcell { background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .caltbl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: var(--sp-sm); margin-bottom: 8px; }
   .calcell.anchor { border-color: var(--amberbd); background: var(--amberbg); }
-  .calcell span { font-size: 11px; font-weight: 600; color: var(--muted2); display: flex; justify-content: space-between; }
-  .calcell.anchor span em { font-style: normal; color: var(--ambertxt); }
-  .calcell input { width: 100%; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; font-weight: 600; box-sizing: border-box; }
+  .calcell .sg-cap-name em { font-style: normal; color: var(--ambertxt); margin-left: 4px; font-weight: 600; }
   .calban { font-size: 12px; padding: 7px 10px; border-radius: 7px; background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .calcv { width: 100%; height: auto; display: block; border-radius: 10px; background: #090c12; border: 1px solid var(--line); }
   .calscbox { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--card2); border: 1px solid var(--line); }
@@ -791,8 +1045,8 @@
   body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
   body.wide-on[data-tab="tuning"] #fancard { order: 40; }
   body.wide-on[data-tab="tuning"] #fxcard { order: 50; }
-  body.wide-on[data-tab="files"] #excard { order: 10; }
-  body.wide-on[data-tab="files"] #rpcard { order: 20; }
+  body.wide-on[data-tab="files"] #rpcard { order: 10; }
+  body.wide-on[data-tab="files"] #excard { order: 20; }
   body.wide-on[data-tab="files"] #mxcard { order: 30; }
   @media (min-width: 1120px) {
     body.wide-on #statuscard #sys { display: none; }
@@ -816,9 +1070,6 @@
   #wfull { display: none; }
   #wwork > .card { margin: 0 0 12px; min-width: 0; break-inside: avoid; }
   #wwork:has(> .card:not([hidden])) { margin-bottom: 0; }
-  .dlpill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--fill1); color: var(--pilltxt); white-space: nowrap; }
-  .dlpill.red { background: var(--cbg); color: var(--warn); }
-  .dlpill.on { background: var(--onbg); color: var(--gtxt2); }
   .zmt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
   .zmt div { background: var(--card2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
   .zmt b { display: block; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -838,33 +1089,13 @@
   #syscpu:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; border-radius: 4px; }
   .sysui { margin-top: 10px; background: var(--card2); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
   .sysui .uirow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
-  .sysui .step { margin: 0; gap: 4px; }
-  .sysui .sb { width: 36px; height: 36px; font-size: 18px; }
-  .sysui output { min-width: 64px; text-align: center; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .sysui .step { margin: 0; gap: 3px; width: auto; min-width: 148px; }
+  .sysui .sb { width: 32px; min-width: 32px; height: 30px; font-size: 16px; }
+  .sysui output { flex: 1; min-width: 64px; padding: 0 8px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
   .sysui output.hi { color: var(--warn); }
 
-  /* buttons, like the printer's */
-  /* every button the size of Upload, in right-aligned rows */
-  .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .btn { border: 1px solid var(--btnbd, var(--line)); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500;
-    font-size: 13px; cursor: pointer; color: var(--ink); background: var(--btnbg); transition: background .15s, border-color .15s; }
-  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: #3d567d; }
-  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: #2f7a4d; font-weight: 600; }
-  .btn.primary:hover:not(:disabled) { background: #1c442b; border-color: var(--gfill); }
-  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: #99353c; }
-  .btn.danger:hover:not(:disabled) { background: #4d2025; border-color: var(--bad); }
-  .btn:disabled { opacity: .45; cursor: default; }
-  .btn:active:not(:disabled) { transform: translateY(1px); }
-  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
-  .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
-  /* Stepper buttons: clean unified neutral slate */
-  .step .sb { background: var(--btnbg); border: 1px solid var(--btnbd); color: var(--ink); font-weight: 600; transition: background .12s, border-color .12s; }
-  .step .sb:hover:not(:disabled) { background: var(--btnhov); border-color: var(--bd3); }
-  .hbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-  .toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2);
-    font-size: 13px; color: var(--ink2); display: none; }
-  .toast.err { color: var(--bad); }
-  .err-line { color: var(--bad); font-size: 12px; margin-top: 6px; }
+  /* Stepper buttons unified in 02_cards.css / 00_design_system.css */
   .auto { display: inline-flex; align-items: center; gap: 9px; margin-top: 0; font-size: 13px;
     color: var(--ink); cursor: pointer; flex-wrap: wrap; }
   .auto input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: 11px;
@@ -877,7 +1108,6 @@
   .auto em { font-style: normal; color: var(--muted); font-size: 12px; }
 
   /* calibration wizard */
-  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
   .fxt { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; }
   .fxt th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; font-weight: 500; text-align: right; padding: 4px 6px 6px; }
   .fxt th:first-child, .fxt td:first-child { text-align: left; padding-left: 0; }
@@ -900,7 +1130,6 @@
   .card.dragging { opacity: .45; outline: 1px dashed var(--gfill); }
   .card.drag-over { outline: 2px solid var(--gfill); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ringtrack); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
-  .hbtns { display: flex; align-items: center; gap: 6px; }
   .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
   .qbtn:hover { color: var(--ink); background: var(--fill1); }
   .qbtn[aria-expanded="true"] { border-color: var(--gfill); color: var(--gtxt); }
@@ -934,7 +1163,6 @@
 
   /* print controls */
   .pctl { margin-top: 14px; }
-  .btn.danger { background: var(--dangerbg); color: var(--errtxt); }
 
   /* files */
   .files-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -1242,9 +1470,11 @@
       <button data-xm="0">0°</button><button data-xm="c">Custom</button><button data-xm="140">140°</button>
     </div>
     <div class="xmcustom">
-      <button class="sb" id="xmminus" aria-label="2 degrees back">−</button>
-      <label><input id="xmval" type="number" min="0" max="140" step="2" inputmode="decimal" aria-label="Custom angle"><span>°</span></label>
-      <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
+      <div class="sg-step" style="width: auto; min-width: 170px">
+        <button type="button" class="sg-step-btn" id="xmminus" aria-label="2 degrees back">−</button>
+        <span class="sg-step-val"><input id="xmval" type="number" min="0" max="140" step="2" inputmode="decimal" aria-label="Custom angle"><em>°</em></span>
+        <button type="button" class="sg-step-btn" id="xmplus" aria-label="2 degrees forward">+</button>
+      </div>
       <button class="btn primary" id="xmgo">Move</button>
     </div>
     <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
@@ -1369,7 +1599,7 @@
         <label class="label" for="htpre">Pre-heat temperature</label>
         <div class="step">
           <button class="sb" data-t="htpre" data-d="-1" aria-label="Lower pre-heat temperature">−</button>
-          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
           <button class="sb" data-t="htpre" data-d="1" aria-label="Raise pre-heat temperature">+</button>
         </div>
       </div>
@@ -1387,7 +1617,7 @@
           <label class="label" for="hmin">Resin mixing</label>
           <div class="step">
             <button class="sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
-            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10">min</span>
+            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10"><small>min</small></span>
             <button class="sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
           </div>
         </div>
@@ -1407,7 +1637,7 @@
         <label class="label" for="htprint">Print temperature</label>
         <div class="step">
           <button class="sb" data-t="htprint" data-d="-1" aria-label="Lower print temperature">−</button>
-          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
           <button class="sb" data-t="htprint" data-d="1" aria-label="Raise print temperature">+</button>
         </div>
       </div>
@@ -1445,9 +1675,13 @@
     <div class="hrow">
       <div class="hbox" style="flex: 1">
         <label class="label" for="fanspeed">Speed (20–100%)</label>
-        <div style="display: flex; align-items: center; gap: 10px">
-          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1; accent-color: var(--accent)">
-          <div class="step"><span class="sv"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60">%</span></div>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1 1 140px; accent-color: var(--gfill)">
+          <div class="sg-step" style="width: auto; min-width: 148px">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease fan speed">−</button>
+            <span class="sg-step-val"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60"><em>%</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase fan speed">+</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1610,9 +1844,9 @@
           <label class="label" for="dwen">Early layers (1..N) · raft / base override</label>
           <div class="sub">0 = off (main settings on all layers) · caps initial raft waits separately</div>
         </div>
-        <div class="step">
+        <div class="step" style="width: auto; flex: 0 1 180px; min-width: 140px">
           <button class="sb" data-w="dwen" data-d="-1" data-st="5" aria-label="Lower Early layers">−</button>
-          <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20" style="width:54px"></span>
+          <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20"></span>
           <button class="sb" data-w="dwen" data-d="1" data-st="5" aria-label="Raise Early layers">+</button>
         </div>
       </div>
@@ -1659,10 +1893,31 @@
     </div>
     <div class="sub" id="calcur"></div>
     <div class="instr" id="calfirst" hidden style="margin-top:10px;border-left:3px solid var(--gfill)"><b>First-time setup:</b> measure the empty Z arm, your build plate, and 3 known weights so live force readings and the Dynamic Lift / Tilt peel buoyancy floor match your printer. You can skip for now and open <b>Calibrate</b> anytime from the Force Sensor card.</div>
-    <div class="weights">
-      <label>Weight 1<input id="w0" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
-      <label>Weight 2<input id="w1" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
-      <label>Weight 3<input id="w2" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
+    <div class="sg-cap-grid" style="margin: 14px 0 12px; --cap-min: 145px">
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w0">Weight 1</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 1">−</button>
+          <span class="sg-step-val"><input id="w0" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 1">+</button>
+        </div>
+      </div>
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w1">Weight 2</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 2">−</button>
+          <span class="sg-step-val"><input id="w1" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 2">+</button>
+        </div>
+      </div>
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w2">Weight 3</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 3">−</button>
+          <span class="sg-step-val"><input id="w2" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 3">+</button>
+        </div>
+      </div>
     </div>
     <ol class="steps" id="steps"></ol>
     <div class="instr" id="instr"></div>
@@ -1734,7 +1989,7 @@
         <label class="label" for="wth">Layer height</label>
         <div class="step">
           <button class="sb" id="wthm" aria-label="Lower the layer height">−</button>
-          <span class="sv"><input id="wth" type="number" min="0.01" step="0.001" inputmode="decimal" value="0.050">mm</span>
+          <span class="sv"><input id="wth" type="number" min="0.01" step="0.001" inputmode="decimal" value="0.050"><small>mm</small></span>
           <button class="sb" id="wthp" aria-label="Raise the layer height">+</button>
         </div>
         <div class="seg" id="wtpre" role="group" aria-label="Layer height presets"><button data-h="0.025">0.025</button><button data-h="0.05">0.050</button><button data-h="0.1">0.100</button><button data-h="0.2">0.200</button><button data-h="0.5">0.500</button><button data-h="1">1.000</button><button data-h="2">2.000</button></div>
@@ -1780,7 +2035,7 @@
         <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px">
           <div class="step" style="margin:0;gap:6px">
             <button class="sb" type="button" id="tnm" aria-label="N minus 5" style="width:34px;height:34px;font-size:17px">−</button>
-            <span class="sv g" style="margin:0 4px;min-width:44px;font-size:20px"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:44px"></span>
+            <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30"></span>
             <button class="sb" type="button" id="tnp" aria-label="N plus 5" style="width:34px;height:34px;font-size:17px">+</button>
           </div>
           <button class="btn primary sm" type="button" id="tnapply" hidden>Apply</button>
@@ -1790,6 +2045,24 @@
         <span>Quiet Tilt PWM <span class="sub" style="display:block;font-weight:400;font-size:11.5px">StealthChop ~31 kHz</span></span>
         <input type="checkbox" id="xmqsw" role="switch">
       </label>
+    </div>
+
+    <div id="zlrow" class="sg-cap-row" style="margin-bottom: var(--sp-sm)" hidden>
+      <div class="sg-cap-label">
+        <label class="hsw" style="margin: 0; gap: var(--sp-sm)">
+          <span class="sg-cap-name">Z Single Rise</span>
+          <input type="checkbox" id="zlon" role="switch">
+        </label>
+        <span class="sg-cap-sub" id="zlsub">Merges slow two-step Z lift on layers &gt; 0.05 mm</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: var(--sp-2)">
+        <div class="sg-step" id="zlstep">
+          <button type="button" class="sg-step-btn" id="zlm" aria-label="Lower Z rise speed">−</button>
+          <span class="sg-step-val"><input id="zlspd" type="number" min="0.05" max="5" step="0.1" inputmode="decimal" value="1.0"><em>mm/s</em></span>
+          <button type="button" class="sg-step-btn" id="zlp" aria-label="Raise Z rise speed">+</button>
+        </div>
+        <button type="button" class="btn primary sm" id="zlapply" hidden>Apply</button>
+      </div>
     </div>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
@@ -2061,42 +2334,78 @@
           </div>
           <div class="sub" id="calprofwarn" style="color:var(--cyellow);margin-bottom:8px" hidden></div>
           <div class="calparams">
-            <label class="calpitem">
-              <span class="calpl">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></span>
-              <span class="calpv"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Base Exposure</span>
-              <span class="calpv"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Step ΔT</span>
-              <span class="calpv"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Bottom Expo</span>
-              <span class="calpv"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Bottom Layers</span>
-              <span class="calpv"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Transition</span>
-              <span class="calpv"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Wait Time</span>
-              <span class="calpv"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">UV Power</span>
-              <span class="calpv"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Nameplate Tab</span>
-              <span class="calpv"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
-            </label>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="callh">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Layer Height">−</button>
+                <span class="sg-step-val"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Layer Height">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbase">Base Exposure</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Base Exposure">−</button>
+                <span class="sg-step-val"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Base Exposure">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calstep">Step ΔT</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Step">−</button>
+                <span class="sg-step-val"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Step">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbot">Bottom Expo</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Expo">−</button>
+                <span class="sg-step-val"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Expo">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbotn">Bottom Layers</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Layers">−</button>
+                <span class="sg-step-val"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Layers">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="caltrn">Transition</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Transition">−</button>
+                <span class="sg-step-val"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Transition">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calwait">Wait Time</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Wait Time">−</button>
+                <span class="sg-step-val"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Wait Time">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="caluv">UV Power</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease UV Power">−</button>
+                <span class="sg-step-val"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase UV Power">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="callbl">Nameplate Tab</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Nameplate Tab">−</button>
+                <span class="sg-step-val"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Nameplate Tab">+</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2114,7 +2423,14 @@
         <div id="calscbox" class="calscbox" hidden>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
             <span style="font-weight:600;font-size:13px">Spot Vat Clean — select failed zone(s)</span>
-            <label class="sub" style="display:inline-flex;align-items:center;gap:5px">Time <input type="number" id="calscsec" class="calin" value="15" min="5" max="30" step="1" style="width:58px;padding:3px 6px;font-size:12px">s</label>
+            <div style="display:inline-flex;align-items:center;gap:8px">
+              <span class="sub">Time</span>
+              <div class="sg-step compact">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease clean time">−</button>
+                <span class="sg-step-val"><input type="number" id="calscsec" value="15" min="5" max="30" step="1"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase clean time">+</button>
+              </div>
+            </div>
           </div>
           <div class="calscgrid" id="calscgrid"></div>
           <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:8px">
@@ -2133,8 +2449,18 @@
         <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub" id="calplateinfo" style="font-weight:400"></span></div>
         <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
         <div class="callbl" style="margin:10px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <span>Side Nameplate Tab Preview <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span></span>
-          <label class="sub" style="display:inline-flex;align-items:center;gap:5px;font-weight:400">Text <input type="number" id="callblsz" class="calin" value="100" min="60" max="140" step="10" style="width:62px;padding:3px 6px;font-size:12px">%</label>
+          <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label class="hsw stgsw" style="font-size:inherit;font-weight:600;color:var(--ink)"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
+            <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span>
+          </div>
+          <div id="callblszwrap" style="display:inline-flex;align-items:center;gap:8px;font-weight:400">
+            <span class="sub">Text</span>
+            <div class="sg-step compact">
+              <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease text size">−</button>
+              <span class="sg-step-val"><input type="number" id="callblsz" value="100" min="60" max="140" step="10"><em>%</em></span>
+              <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase text size">+</button>
+            </div>
+          </div>
         </div>
         <canvas id="callblcv" class="calcv" width="660" height="230"></canvas>
       </div>
@@ -2723,6 +3049,7 @@ function render() {
   fxRender();
   fanRender();
   spRender();
+  zlRender();
   tiltTabsSync();
   lpRender();
   alertsCheck();
@@ -3466,7 +3793,7 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
@@ -4966,6 +5293,63 @@ $("xmqsw").addEventListener("change", async () => {
   XM.busy = false; xmRender();
 });
 
+// ---------- Z Single Rise (sgzlift.c): "zlift on|off" / "zlift ON SPEED" ----------
+const ZL = {busy: false, dirty: false, spd: 1.0};
+const zlClamp = v => Math.round(Math.max(0.05, Math.min(5.0, v)) * 100) / 100;
+function zlRender() {
+  const Z = L && L.zl, row = $("zlrow");
+  if (!row) return;
+  row.hidden = !Z;
+  if (!Z) return;
+  if (!ZL.dirty) ZL.spd = Z.spd;
+  $("zlon").checked = !!Z.on;
+  $("zlon").disabled = ZL.busy;
+  if (document.activeElement !== $("zlspd")) $("zlspd").value = ZL.spd.toFixed(ZL.spd < 0.2 ? 2 : 1);
+  $("zlstep").classList.toggle("dis", !Z.on || ZL.busy);
+  $("zlm").disabled = $("zlp").disabled = $("zlspd").disabled = !Z.on || ZL.busy;
+  $("zlapply").hidden = !ZL.dirty;
+  $("zlapply").disabled = ZL.busy;
+  $("zlsub").textContent = Z.n > 0
+    ? `Active · ${Z.n} layer${Z.n === 1 ? "" : "s"} merged (last L${Z.layer}: +${Z.step.toFixed(2)} mm)`
+    : "Merges slow two-step Z lift on layers > 0.05 mm";
+}
+$("zlon").addEventListener("change", async () => {
+  const on = $("zlon").checked ? 1 : 0;
+  ZL.busy = true; zlRender();
+  try {
+    const r = await cmd("zlift " + (on ? "on" : "off"));
+    if (r && r.res && r.res !== "ok") toast(r.res, true);
+  } catch (e) { toast("Z Single Rise: " + e.message, true); }
+  ZL.busy = false; zlRender();
+});
+function zlStep(d) {
+  const step = ZL.spd < 0.2 || (d < 0 && ZL.spd <= 0.2) ? 0.05 : 0.1;
+  ZL.spd = zlClamp(ZL.spd + d * step);
+  ZL.dirty = !(L && L.zl && Math.abs(ZL.spd - L.zl.spd) < 0.005);
+  $("zlspd").value = ZL.spd.toFixed(ZL.spd < 0.2 ? 2 : 1);
+  zlRender();
+}
+$("zlm").addEventListener("click", () => zlStep(-1));
+$("zlp").addEventListener("click", () => zlStep(1));
+$("zlspd").addEventListener("input", () => {
+  const v = parseFloat($("zlspd").value);
+  if (!isNaN(v)) { ZL.spd = zlClamp(v); ZL.dirty = !(L && L.zl && Math.abs(ZL.spd - L.zl.spd) < 0.005); }
+  $("zlapply").hidden = !ZL.dirty;
+});
+$("zlspd").addEventListener("keydown", e => { if (e.key === "Enter" && !$("zlapply").hidden) $("zlapply").click(); });
+$("zlapply").addEventListener("click", async () => {
+  const v = parseFloat($("zlspd").value);
+  if (isNaN(v) || v < 0.05 || v > 5.0) return toast("Z Single Rise speed must be 0.05–5.0 mm/s", true);
+  ZL.spd = zlClamp(v);
+  ZL.busy = true; zlRender();
+  try {
+    const r = await cmd("zlift speed " + ZL.spd);
+    if (r && r.res && r.res !== "ok") toast(r.res, true);
+    else { ZL.dirty = false; toast("Z Single Rise: " + ZL.spd + " mm/s"); }
+  } catch (e) { toast("Z Single Rise: " + e.message, true); }
+  ZL.busy = false; zlRender();
+});
+
 // ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
 const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
 const WTPH = {prep: "Preparing", calibrate: "Calibrating (zero in air)", probe: "Probing for the resin", level: "Levelling", release: "Release", "return": "Return",
@@ -5278,15 +5662,27 @@ function rpOpen(open) {
   RP.open = open; $("rpcard").hidden = !open;
   if (open) { RP.isnew = false; loadResins(); }
 }
+function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
+  return `<div class="sg-cap"${tip ? ` title="${tip}"` : ""}><span class="sg-cap-name">${label}</span>` +
+    `<div class="sg-step">` +
+    `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease ${label}">−</button>` +
+    `<span class="sg-step-val"><input data-k="${k}" data-step="${step}" data-min="${min}" data-max="${max}"${def !== "" ? ` data-def="${def}"` : ""} inputmode="decimal"${ph ? ` placeholder="${ph}"` : ""} value="${esc(val)}" aria-label="${label}">${unit ? `<em>${unit}</em>` : ""}</span>` +
+    `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase ${label}">+</button>` +
+    `</div></div>`;
+}
 function rpTable() {
-  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th title="UV LED power % PWM (30–100, blank = 100%)">UV (%)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td style="width: 16%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
-    `<td><input data-k="b" inputmode="decimal" value="${esc(r.b)}" aria-label="Bottom layers exposure in s"></td>` +
-    `<td><input data-k="n" inputmode="decimal" value="${esc(r.n)}" aria-label="Normal layers exposure in s"></td>` +
-    `<td><input data-k="wb" inputmode="decimal" placeholder="slicer" value="${esc(r.wb || "")}" aria-label="Bottom layers max wait before print in s"></td>` +
-    `<td><input data-k="wn" inputmode="decimal" placeholder="slicer" value="${esc(r.wn || "")}" aria-label="Normal layers max wait before print in s"></td>` +
-    `<td style="width: 12%"><input data-k="uv" inputmode="numeric" placeholder="100" value="${esc(r.uv || "")}" aria-label="UV LED power percent"></td>` +
-    `<td class="cn" data-cn></td><td><button class="rx" data-del="${i}" aria-label="Remove this row">×</button></td></tr>`).join("");
+  $("rptab").innerHTML = RP.rows.map((r, i) =>
+    `<tr data-i="${i}"><td><div class="rp-row">` +
+    `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
+    `<button type="button" class="rx" data-del="${i}" aria-label="Remove this row">×</button></div>` +
+    `<div class="sg-cap-grid" style="--cap-min: 195px">` +
+    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "") +
+    rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "") +
+    rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "") +
+    rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Max wait before print on bottom layers (blank = slicer)") +
+    rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Max wait before print on normal layers (blank = slicer)") +
+    rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % PWM (30–100, blank = 100%)") +
+    `</div></div></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
   const name = $("rpname").value.trim(), seen = new Set(), lines = [];
@@ -5313,7 +5709,9 @@ function rpRender() {
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
   $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
-  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "–";
+  const hasNow = !!(act && job && th);
+  $("rpnow").hidden = !hasNow;
+  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "";
   $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");
@@ -5951,53 +6349,27 @@ function tabAutoOpen(tab) {
   }
 }
 
-// Exposure Studio unified sub-tab switcher on Files & Exposure tab
+// Files & Exposure: Resin Profiles (#rpcard) and Manual Override (#excard) stacked directly (no sub-tab bar)
 const EX_STUDIO_IDS = ["rpcard", "excard"];
 let curExTab = "rpcard";
 const exStudioBar = document.createElement("div");
 exStudioBar.id = "extabs";
-exStudioBar.className = "extabs";
-exStudioBar.setAttribute("role", "tablist");
-exStudioBar.innerHTML =
-  '<button type="button" role="tab" class="on" data-ex="rpcard" aria-selected="true"><span class="ttdot" id="edot-rp"></span>Resin Profiles</button>' +
-  '<button type="button" role="tab" data-ex="excard" aria-selected="false"><span class="ttdot" id="edot-ex"></span>Manual Override</button>';
+exStudioBar.hidden = true;
 function exStudioMount() {
-  const host = WIDE.active && WIDE.zb ? WIDE.zb : $("rpcard") && $("rpcard").parentNode;
-  if (host && exStudioBar.parentNode !== host) {
-    if (WIDE.active && WIDE.work && WIDE.work.parentNode === host) host.insertBefore(exStudioBar, WIDE.work);
-    else if ($("rpcard") && $("rpcard").parentNode === host) host.insertBefore(exStudioBar, $("rpcard"));
+  if (exStudioBar.parentNode) exStudioBar.parentNode.removeChild(exStudioBar);
+  for (const cid of EX_STUDIO_IDS) {
+    const el = $(cid);
+    if (el) el.classList.remove("ex-tab-off");
   }
 }
 function exStudioSet(id) {
-  if (!EX_STUDIO_IDS.includes(id)) id = "rpcard";
-  curExTab = id;
-  for (const b of exStudioBar.querySelectorAll("button[data-ex]")) {
-    const on = b.dataset.ex === id;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-  }
+  if (EX_STUDIO_IDS.includes(id)) curExTab = id;
   for (const cid of EX_STUDIO_IDS) {
     const el = $(cid);
-    if (el) el.classList.toggle("ex-tab-off", cid !== id);
+    if (el) el.classList.remove("ex-tab-off");
   }
-  if (WIDE.active && WIDE.work) requestAnimationFrame(() => { WIDE.syncCols(); for (const el of WIDE.work.children) WIDE.masSpan(el); });
 }
-exStudioBar.addEventListener("click", e => {
-  const b = e.target.closest("button[data-ex]");
-  if (!b) return;
-  const id = b.dataset.ex;
-  if (id === "rpcard" && typeof rpOpen === "function") rpOpen(true);
-  else if (id === "excard" && typeof exOpen === "function") exOpen(true);
-  else if (id === "mxcard" && typeof mxOpen === "function") mxOpen(true);
-  exStudioSet(id);
-});
-function exStudioSyncDots() {
-  const E = L && L.expo, R = E && E.rp, M = L && L.mx;
-  const dRp = $("edot-rp"), dEx = $("edot-ex"), dMx = $("edot-mx");
-  if (dRp) dRp.classList.toggle("live", !!(R && R.name));
-  if (dEx) dEx.classList.toggle("live", !!(E && (E.bon || E.non)));
-  if (dMx) dMx.classList.toggle("live", !!(M && M.on));
-}
+function exStudioSyncDots() {}
 
 function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";
@@ -7851,6 +8223,29 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
+
+  /* Generic delegated +/- handler for Design System .sg-step capsules */
+  document.addEventListener("click", e => {
+    const btn = e.target.closest("[data-sgstep]");
+    if (!btn) return;
+    const box = btn.closest(".sg-step");
+    const inp = box && box.querySelector("input");
+    if (!inp || inp.disabled || inp.readOnly) return;
+    const dir = parseFloat(btn.dataset.sgstep) || 0;
+    const stepStr = inp.dataset.step || (inp.step && inp.step !== "any" ? inp.step : "1");
+    const step = parseFloat(stepStr) || 1;
+    const dec = (stepStr.split(".")[1] || "").length;
+    const raw = (inp.value || "").trim().replace(",", ".");
+    const cur = raw === "" && inp.dataset.def !== undefined ? parseFloat(inp.dataset.def) : parseFloat(raw);
+    let next = (Number.isFinite(cur) ? cur : 0) + (raw === "" && inp.dataset.def !== undefined ? 0 : dir * step);
+    const minStr = inp.dataset.min !== undefined ? inp.dataset.min : inp.min;
+    const maxStr = inp.dataset.max !== undefined ? inp.dataset.max : inp.max;
+    if (minStr !== "") next = Math.max(parseFloat(minStr), next);
+    if (maxStr !== "") next = Math.min(parseFloat(maxStr), next);
+    inp.value = dec > 0 ? next.toFixed(dec) : String(Math.round(next));
+    inp.dispatchEvent(new Event("input", {bubbles: true}));
+    inp.dispatchEvent(new Event("change", {bubbles: true}));
+  });
 })();
 // ---------- Calibration Studio: 6-Zone LCD Test, STL Slicer, .goo Tiler & Smart Bottom-Label Engine ----------
 (function () {
@@ -7985,17 +8380,33 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     }
     const tbl = $("caltbl");
     tbl.innerHTML = CAL.times.map((t, i) =>
-      `<div class="calcell${i === mid ? " anchor" : ""}">` +
-      `<span><b>#${i + 1}</b>${i === mid ? "<em>BASE</em>" : ""}</span>` +
-      `<input type="number" step="0.05" min="0.2" max="60" data-ti="${i}" value="${t.toFixed(2)}"></div>`
+      `<div class="sg-cap calcell${i === mid ? " anchor" : ""}">` +
+      `<span class="sg-cap-name">#${i + 1}${i === mid ? " <em>BASE</em>" : ""}</span>` +
+      `<div class="sg-step">` +
+      `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease tile ${i + 1}">−</button>` +
+      `<span class="sg-step-val"><input type="number" step="0.05" min="0.2" max="60" data-ti="${i}" value="${t.toFixed(2)}"><em>s</em></span>` +
+      `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase tile ${i + 1}">+</button>` +
+      `</div></div>`
     ).join("");
     calUpdateBanner();
     calDrawPreviews();
   }
 
+  function calTabMm() {
+    if ($("callblon") && !$("callblon").checked) return 0;
+    return Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+  }
+  function calSyncTabUi() {
+    const on = !$("callblon") || $("callblon").checked;
+    const szStep = $("callblszwrap") && $("callblszwrap").querySelector(".sg-step");
+    if (szStep) szStep.classList.toggle("dis", !on);
+    const mmStep = $("callbl") && $("callbl").closest(".sg-step");
+    if (mmStep) mmStep.classList.toggle("dis", !on);
+  }
+
   function calUpdateBanner() {
     const lh = Math.round(parseDec($("callh").value) || 50);
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const totalL = CAL.mod ? (CAL.mod.kind === "stl" ? Math.max(1, Math.ceil(CAL.mod.hMm / (lh / 1000))) : CAL.mod.goo.layers.length) : 0;
     $("calban").textContent = (totalL ? `${totalL} layers · ` : "") +
       (tabMm > 0 ? `side nameplate tab ${tabMm} mm (+0.80 mm raised text)` : "nameplate tab OFF") +
@@ -8019,7 +8430,7 @@ themeSet(document.documentElement.dataset.theme === "light", false);
       $("calprint").disabled = $("calup").disabled = true;
       return;
     }
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const d0 = calTabDims(CAL.mod.wMm, CAL.mod.dMm, tabMm);
     const d90 = calTabDims(CAL.mod.dMm, CAL.mod.wMm, tabMm);
     const fits = {};
@@ -8325,7 +8736,7 @@ themeSet(document.documentElement.dataset.theme === "light", false);
       buf = new Uint8Array(tw * th);
       decodeGOOCrop(CAL.mod.goo, 0, tw, th, CAL.rot90, buf);
     }
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const td = calTabDims(tw * pxX, th * pxY, tabMm);
     const tabPxX = td.side === "right" ? Math.round(tabMm / pxX) : 0;
     const tabPxY = td.side === "bottom" ? Math.round(tabMm / pxY) : 0;
@@ -8514,9 +8925,10 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     const LW = lcv.width, LH = lcv.height;
     lctx.fillStyle = "#090c12"; lctx.fillRect(0, 0, LW, LH);
     if (!CAL.mod || !CAL.mod.l0) {
+      const tabOn = !$("callblon") || $("callblon").checked;
       lctx.fillStyle = "#64748b"; lctx.font = "13px system-ui, sans-serif"; lctx.textAlign = "center"; lctx.textBaseline = "middle";
-      lctx.fillText("Load an .stl or .goo calibration model to preview the attached Side Nameplate Tab", LW / 2, LH / 2);
-      $("callblinfo").textContent = "No model";
+      lctx.fillText(tabOn ? "Load an .stl or .goo calibration model to preview the attached Side Nameplate Tab" : "Side Nameplate Tab generation is OFF", LW / 2, LH / 2);
+      $("callblinfo").textContent = tabOn ? "No model" : "OFF";
       return;
     }
     const {tw, th, buf, side, tabMm, tabPxX, tabPxY} = CAL.mod.l0;
@@ -8935,7 +9347,15 @@ themeSet(document.documentElement.dataset.theme === "light", false);
   $("calpref").addEventListener("click", calLoadPrinterFiles);
   $("calprof").addEventListener("change", () => calApplyProfile(false));
   $("callh").addEventListener("change", () => { calApplyProfile(true); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
-  $("callbl").addEventListener("input", () => { calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
+  $("callblon").addEventListener("change", () => {
+    if ($("callblon").checked && !(parseDec($("callbl").value) > 0)) $("callbl").value = "9";
+    calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
+  });
+  $("callbl").addEventListener("input", () => {
+    const v = parseDec($("callbl").value) || 0;
+    if ($("callblon")) $("callblon").checked = v > 0;
+    calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
+  });
   $("callblsz").addEventListener("input", () => { calUpdateBanner(); calDrawPreviews(); });
   for (const id of ["calwait", "caluv"]) $(id).addEventListener("input", () => { calDrawPreviews(); });
   for (const id of ["calbase", "calstep"]) $(id).addEventListener("input", () => { CAL.custom = false; calRecalcTimes(); });

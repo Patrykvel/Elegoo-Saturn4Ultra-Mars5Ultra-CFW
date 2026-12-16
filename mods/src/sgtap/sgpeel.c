@@ -91,6 +91,7 @@ struct sp_det {
     double last_g;             /* most recent force reading (g) */
     double prev_g;             /* previous sample (g) */
     int n;                     /* total samples fed */
+    int nrise;                 /* required consecutive rebound samples (0 -> SP_DL_NRISE default; 4 at >=15 Hz, 2 at 5 Hz) */
     int reb_hold;              /* consecutive samples held above rebound_pct threshold */
     int buoy_hold;             /* consecutive samples held on post-peak buoyancy drain (>=15% reb, >=20 deg past peak) */
     int peak_sep;              /* 1 = peak-recovery seen (-min >= peak_min + reb_hold >= NRISE) */
@@ -368,10 +369,13 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     else
         d->buoy_hold = 0;
 
-    if (!d->peak_sep && -d->layer_min_g >= pmin &&
-        (d->reb_hold >= SP_DL_NRISE || d->buoy_hold >= SP_DL_NRISE)) {
-        d->peak_sep = 1;
-        d->sep_min_g = d->layer_min_g;
+    {
+        int nrise = d->nrise > 0 ? d->nrise : SP_DL_NRISE;
+        if (!d->peak_sep && -d->layer_min_g >= pmin &&
+            (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
+            d->peak_sep = 1;
+            d->sep_min_g = d->layer_min_g;
+        }
     }
     if (!d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
         d->nopeel = 1;

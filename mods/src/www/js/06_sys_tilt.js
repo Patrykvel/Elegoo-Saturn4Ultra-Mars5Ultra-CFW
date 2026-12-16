@@ -551,6 +551,63 @@ $("xmqsw").addEventListener("change", async () => {
   XM.busy = false; xmRender();
 });
 
+// ---------- Z Single Rise (sgzlift.c): "zlift on|off" / "zlift ON SPEED" ----------
+const ZL = {busy: false, dirty: false, spd: 1.0};
+const zlClamp = v => Math.round(Math.max(0.05, Math.min(5.0, v)) * 100) / 100;
+function zlRender() {
+  const Z = L && L.zl, row = $("zlrow");
+  if (!row) return;
+  row.hidden = !Z;
+  if (!Z) return;
+  if (!ZL.dirty) ZL.spd = Z.spd;
+  $("zlon").checked = !!Z.on;
+  $("zlon").disabled = ZL.busy;
+  if (document.activeElement !== $("zlspd")) $("zlspd").value = ZL.spd.toFixed(ZL.spd < 0.2 ? 2 : 1);
+  $("zlstep").classList.toggle("dis", !Z.on || ZL.busy);
+  $("zlm").disabled = $("zlp").disabled = $("zlspd").disabled = !Z.on || ZL.busy;
+  $("zlapply").hidden = !ZL.dirty;
+  $("zlapply").disabled = ZL.busy;
+  $("zlsub").textContent = Z.n > 0
+    ? `Active · ${Z.n} layer${Z.n === 1 ? "" : "s"} merged (last L${Z.layer}: +${Z.step.toFixed(2)} mm)`
+    : "Merges slow two-step Z lift on layers > 0.05 mm";
+}
+$("zlon").addEventListener("change", async () => {
+  const on = $("zlon").checked ? 1 : 0;
+  ZL.busy = true; zlRender();
+  try {
+    const r = await cmd("zlift " + (on ? "on" : "off"));
+    if (r && r.res && r.res !== "ok") toast(r.res, true);
+  } catch (e) { toast("Z Single Rise: " + e.message, true); }
+  ZL.busy = false; zlRender();
+});
+function zlStep(d) {
+  const step = ZL.spd < 0.2 || (d < 0 && ZL.spd <= 0.2) ? 0.05 : 0.1;
+  ZL.spd = zlClamp(ZL.spd + d * step);
+  ZL.dirty = !(L && L.zl && Math.abs(ZL.spd - L.zl.spd) < 0.005);
+  $("zlspd").value = ZL.spd.toFixed(ZL.spd < 0.2 ? 2 : 1);
+  zlRender();
+}
+$("zlm").addEventListener("click", () => zlStep(-1));
+$("zlp").addEventListener("click", () => zlStep(1));
+$("zlspd").addEventListener("input", () => {
+  const v = parseFloat($("zlspd").value);
+  if (!isNaN(v)) { ZL.spd = zlClamp(v); ZL.dirty = !(L && L.zl && Math.abs(ZL.spd - L.zl.spd) < 0.005); }
+  $("zlapply").hidden = !ZL.dirty;
+});
+$("zlspd").addEventListener("keydown", e => { if (e.key === "Enter" && !$("zlapply").hidden) $("zlapply").click(); });
+$("zlapply").addEventListener("click", async () => {
+  const v = parseFloat($("zlspd").value);
+  if (isNaN(v) || v < 0.05 || v > 5.0) return toast("Z Single Rise speed must be 0.05–5.0 mm/s", true);
+  ZL.spd = zlClamp(v);
+  ZL.busy = true; zlRender();
+  try {
+    const r = await cmd("zlift speed " + ZL.spd);
+    if (r && r.res && r.res !== "ok") toast(r.res, true);
+    else { ZL.dirty = false; toast("Z Single Rise: " + ZL.spd + " mm/s"); }
+  } catch (e) { toast("Z Single Rise: " + e.message, true); }
+  ZL.busy = false; zlRender();
+});
+
 // ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
 const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
 const WTPH = {prep: "Preparing", calibrate: "Calibrating (zero in air)", probe: "Probing for the resin", level: "Levelling", release: "Release", "return": "Return",

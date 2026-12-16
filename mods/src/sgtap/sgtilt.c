@@ -1006,6 +1006,10 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         double ref_raw = 0.0;
         const char *ref_src = NULL;
         sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, k_eff);
+        {
+            int hz = sg_gauge_hz();
+            sp.det.nrise = hz > 0 ? (hz >= 15 ? 4 : 2) : SP_DL_NRISE;
+        }
         if (k_eff != 0.0 && cur_ref(&ref_raw, &ref_src)) {
             double buoy_g = (dl.base_raw - ref_raw) / k_eff;
             pmin = sp_peakmin_with_buoy(pmin, buoy_g);
@@ -2789,6 +2793,30 @@ static void tp_apply_due(void)
     pthread_mutex_unlock(&t_lock);
 }
 
+/* 1 = safe to write tilt/exposure/peel settings: idle, or in wait-after-retract with no active release watch */
+static int cfg_safe_now(void)
+{
+    uintptr_t P;
+    if (!h_ok || HW(H_PSTATE) != 10)
+        return 1;
+    P = HW(W_PPTR);
+    if (!P || (P & 3))
+        return 0;
+    return HB(P + W_STATE) == 2 && !dl.armed && !sp.armed;
+}
+
+/* 1 = safe to write Dynamic Wait settings: idle, or printing outside the wait-after-retract phase */
+static int cfg_safe_nowait(void)
+{
+    uintptr_t P;
+    if (!h_ok || HW(H_PSTATE) != 10)
+        return 1;
+    P = HW(W_PPTR);
+    if (!P || (P & 3))
+        return 0;
+    return HB(P + W_STATE) != 2 && !wstat.active;
+}
+
 /* writer thread, every 0.5 s: switches, hook install (once the app has set up the tilt
  * stepper), the tilt thread (once per process) */
 static void sgtilt_tick(int reload)
@@ -2798,6 +2826,7 @@ static void sgtilt_tick(int reload)
     if (!t_ok)
         return;
     xm_tick();
+    cq_flush();
     if (tp_ok && h_ok && w_ok) {
         tp_apply_due();
         tp_sync_profptr(0);
@@ -2829,8 +2858,10 @@ static void sgtilt_tick(int reload)
     gs_tick();
     if (reload) {
         gs_load();
-        dl_load();
-        sp_load();
+        if (cfg_safe_now()) {
+            dl_load();
+            sp_load();
+        }
         tc_load();
         sl_load_set();
         char path[160], buf[32];

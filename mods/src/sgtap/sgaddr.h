@@ -63,6 +63,8 @@
 #define SG_U_BACK         0x188a0u
 #define SG_U_STUB         0x2b66b0u
 #define SG_U_PLT          0x18598u
+#define SG_GP1_A          0u
+#define SG_GP2_A          0u
 #define SG_TILT_PORTED    1
 #define SG_T_OBJS         0x2f3aa8u
 #define SG_T_OPS_ROM      0x2065d4u
@@ -141,6 +143,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x77224, 0xebfe835c}, {0x77228, 0xedd47a8f}, {0x7722c, 0xee070a10}, {0x77230, 0xeeb47ae7}, {0x77234, 0xeef1fa10},
     {0x77238, 0xdaffff91},
 };
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x736b8, 0xedd47a8b}, {0x736bc, 0xed940a82}, {0x736c4, 0xedd40a8a}, {0x736e4, 0xe3a01000}, {0x736ec, 0xebff6e84},
+    {0x766ec, 0xedd60a2b}, {0x7670c, 0xed940a84}, {0x76710, 0xebff627b},
+};
 static const struct { uint32_t a, w; } w_sig_target[] = {
     {0x76918, 0xeb014b76}, {0x7691c, 0xe3a03002}, {0x76920, 0xe5c432f3}, {0x76924, 0xe5840300}, {0x76928, 0xe5841304},
     {0x770b4, 0xe5d432f3}, {0x770b8, 0xe3530002}, {0x770bc, 0x0a0000f1}, {0x77488, 0xe3043550}, {0x7748c, 0xe3403039},
@@ -216,6 +222,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_U_BACK         0x1889cu
 #define SG_U_STUB         0x2b6628u
 #define SG_U_PLT          0x18598u
+#define SG_GP1_A          0u
+#define SG_GP2_A          0u
 #define SG_TILT_PORTED    1
 #define SG_T_OBJS         0x2f2aa8u
 #define SG_T_OPS_ROM      0x20656cu
@@ -294,6 +302,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x771bc, 0xebfe8376}, {0x771c0, 0xedd47a8f}, {0x771c4, 0xee070a10}, {0x771c8, 0xeeb47ae7}, {0x771cc, 0xeef1fa10},
     {0x771d0, 0xdaffff91},
 };
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x73650, 0xedd47a8b}, {0x73654, 0xed940a82}, {0x7365c, 0xedd40a8a}, {0x7367c, 0xe3a01000}, {0x73684, 0xebff6e9e},
+    {0x76684, 0xedd60a2b}, {0x766a4, 0xed940a84}, {0x766a8, 0xebff6295},
+};
 static const struct { uint32_t a, w; } w_sig_target[] = {
     {0x768b0, 0xeb014b76}, {0x768b4, 0xe3a03002}, {0x768b8, 0xe5c432f3}, {0x768bc, 0xe5840300}, {0x768c0, 0xe5841304},
     {0x7704c, 0xe5d432f3}, {0x77050, 0xe3530002}, {0x77054, 0x0a0000f1}, {0x77420, 0xe3033550}, {0x77424, 0xe3403039},
@@ -369,6 +381,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_U_BACK       0x188a0u
 #define SG_U_STUB       0x2b6788u
 #define SG_U_PLT        0x18598u
+#define SG_GP1_A        0u
+#define SG_GP2_A        0u
 #define SG_TILT_PORTED  1               /* fq6630 tilt driver verified for 12K Rev B */
 #define SG_T_OBJS       0x2f3aa8u
 #define SG_T_OPS_ROM    0x206654u
@@ -447,6 +461,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x772a4, 0xebfe833c}, {0x772a8, 0xedd47a8f}, {0x772ac, 0xee070a10}, {0x772b0, 0xeeb47ae7}, {0x772b4, 0xeef1fa10},
     {0x772b8, 0xdaffff91},
 };
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x73738, 0xedd47a8b}, {0x7373c, 0xed940a82}, {0x73744, 0xedd40a8a}, {0x73764, 0xe3a01000}, {0x7376c, 0xebff6e64},
+    {0x7676c, 0xedd60a2b}, {0x7678c, 0xed940a84}, {0x76790, 0xebff625b},
+};
 static const struct { uint32_t a, w; } w_sig_target[] = {
     {0x76998, 0xeb014b76}, {0x7699c, 0xe3a03002}, {0x769a0, 0xe5c432f3}, {0x769a4, 0xe5840300}, {0x769a8, 0xe5841304},
     {0x77134, 0xe5d432f3}, {0x77138, 0xe3530002}, {0x7713c, 0x0a0000f1}, {0x77508, 0xe3043550}, {0x7750c, 0xe3403039},
@@ -522,6 +540,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_U_BACK       0x1889cu
 #define SG_U_STUB       0x2b6638u
 #define SG_U_PLT        0x18598u
+#define SG_GP1_A        0u
+#define SG_GP2_A        0u
 #define SG_TILT_PORTED  1               /* fq6630 tilt driver verified for 12K Rev A */
 #define SG_T_OBJS       0x2f2aa8u
 #define SG_T_OPS_ROM    0x20656cu
@@ -600,6 +620,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x771bc, 0xebfe8376}, {0x771c0, 0xedd47a8f}, {0x771c4, 0xee070a10}, {0x771c8, 0xeeb47ae7}, {0x771cc, 0xeef1fa10},
     {0x771d0, 0xdaffff91},
 };
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x73650, 0xedd47a8b}, {0x73654, 0xed940a82}, {0x7365c, 0xedd40a8a}, {0x7367c, 0xe3a01000}, {0x73684, 0xebff6e9e},
+    {0x76684, 0xedd60a2b}, {0x766a4, 0xed940a84}, {0x766a8, 0xebff6295},
+};
 static const struct { uint32_t a, w; } w_sig_target[] = {
     {0x768b0, 0xeb014b76}, {0x768b4, 0xe3a03002}, {0x768b8, 0xe5c432f3}, {0x768bc, 0xe5840300}, {0x768c0, 0xe5841304},
     {0x7704c, 0xe5d432f3}, {0x77050, 0xe3530002}, {0x77054, 0x0a0000f1}, {0x77420, 0xe3033550}, {0x77424, 0xe3403039},
@@ -677,6 +701,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_U_BACK       0x188b8u
 #define SG_U_STUB       0x2c164cu
 #define SG_U_PLT        0x18598u
+#define SG_GP1_A        0x7ea60u
+#define SG_GP2_A        0x7eb4cu
 #define SG_TILT_PORTED  1
 #define SG_T_OBJS       0x2fed30u
 #define SG_T_OPS_ROM    0x210238u
@@ -777,6 +803,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x7d2b8, 0xe0500002}, {0x7d2bc, 0xe0c11003}, {0x7d2c0, 0xebfe6b35}, {0x7d2c4, 0xedd47a93},
     {0x7d2c8, 0xee070a10}, {0x7d2cc, 0xeeb47ae7}, {0x7d2d0, 0xeef1fa10}, {0x7d2d4, 0xdaffff93},
 };
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x7a934, 0xedd47a8f}, {0x7a938, 0xed940a86}, {0x7a940, 0xedd40a8e}, {0x7a960, 0xe3a01000}, {0x7a968, 0xebff632b},
+    {0x7c26c, 0xedd60a2b}, {0x7c28c, 0xed940a88}, {0x7c290, 0xebff5ce1},
+};
 
 static const struct { uint32_t a, w; } t_sig_target[] = {
     {0x852a8, 0xe92d40f0}, {0x852ac, 0xe24dd00c}, {0x852b0, 0xe1a04000}, {0x852b4, 0xe1a07002},
@@ -849,6 +879,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_U_BACK       0x188b4u
 #define SG_U_STUB       0x2c14b4u
 #define SG_U_PLT        0x18598u
+#define SG_GP1_A        0x7e930u
+#define SG_GP2_A        0x7ea1cu
 #define SG_TILT_PORTED  1
 #define SG_T_OBJS       0x2fed30u
 #define SG_T_OPS_ROM    0x210108u
@@ -951,6 +983,10 @@ static const struct { uint32_t a, w; } e_sig_target[] = {
     {0x7d17c, 0xeb01570b}, {0x7d180, 0xe2843fce}, {0x7d184, 0xe1c320d0}, {0x7d188, 0xe0500002}, {0x7d18c, 0xe0c11003},
     {0x7d190, 0xebfe6b81}, {0x7d194, 0xedd47a93}, {0x7d198, 0xee070a10}, {0x7d19c, 0xeeb47ae7}, {0x7d1a0, 0xeef1fa10},
     {0x7d1a4, 0xdaffff93},
+};
+static const struct { uint32_t a, w; } zl_sig_target[] = {
+    {0x7a804, 0xedd47a8f}, {0x7a808, 0xed940a86}, {0x7a810, 0xedd40a8e}, {0x7a830, 0xe3a01000}, {0x7a838, 0xebff6377},
+    {0x7c13c, 0xedd60a2b}, {0x7c15c, 0xed940a88}, {0x7c160, 0xebff5d2d},
 };
 
 static const struct { uint32_t a, w; } t_sig_target[] = {

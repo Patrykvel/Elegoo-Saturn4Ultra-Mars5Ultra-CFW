@@ -190,6 +190,25 @@ def is_experimental_target(target: dict | None) -> bool:
     return is_mars_target(target)
 
 
+def is_16k_target(target: dict | None) -> bool:
+    """Return True if a manifest target entry is a Saturn 4 Ultra 16K printer (STM32 UART gauge)."""
+    if not target:
+        return False
+    return str(target.get("target_id") or "") in ("s4u16k_revA", "s4u16k_revB")
+
+
+def available_gauge_modes(target: dict | None) -> list[str]:
+    """Return supported strain-gauge build modes for target ('stock', plus optional '40hz'/'recover5hz' on 16K)."""
+    modes = ["stock"]
+    if not target or not is_16k_target(target):
+        return modes
+    gv = target.get("gauge_variants") or {}
+    for m in ("40hz", "recover5hz"):
+        if m in gv:
+            modes.append(m)
+    return modes
+
+
 def fw_url_for_target(target: dict | None) -> str:
     if target and target.get("fw_url"):
         return target["fw_url"]
@@ -678,8 +697,19 @@ def build_cfw_image(
     target_entry: dict,
     patches_dir: str,
     progress_cb=None,
+    gauge_mode: str = "stock",
 ) -> dict:
     """Build and strictly verify a customer-only CFW ChituUpgrade.bin from stock_path."""
+    if gauge_mode == "stock":
+        spec = target_entry
+    else:
+        gv = target_entry.get("gauge_variants") or {}
+        if gauge_mode not in gv:
+            raise ValueError(
+                f"Gauge mode '{gauge_mode}' is not bundled in this release manifest for {target_entry['target_id']}."
+            )
+        spec = gv[gauge_mode]
+
     if progress_cb:
         progress_cb(0.05, "Reading stock firmware image...")
     stock_bytes = open(stock_path, "rb").read()
@@ -715,10 +745,10 @@ def build_cfw_image(
         raise ValueError("Stock 'customer' volume SHA-256 mismatch")
 
     if progress_cb:
-        progress_cb(0.25, f"Loading binary delta patch ({target_entry['patch_file']})...")
-    patch_path = os.path.join(patches_dir, target_entry["patch_file"])
+        progress_cb(0.25, f"Loading binary delta patch ({spec['patch_file']})...")
+    patch_path = os.path.join(patches_dir, spec["patch_file"])
     patch_bytes = open(patch_path, "rb").read()
-    if hashlib.sha256(patch_bytes).hexdigest() != target_entry["patch_sha256"]:
+    if hashlib.sha256(patch_bytes).hexdigest() != spec["patch_sha256"]:
         raise ValueError("Bundled CFW patch integrity check failed (corrupt installation)")
 
     def _delta_cb(frac: float, msg: str):
@@ -726,7 +756,7 @@ def build_cfw_image(
             progress_cb(0.30 + 0.45 * frac, msg)
 
     mod_customer = delta.apply_bytes(raw_customer, patch_bytes, progress_cb=_delta_cb)
-    if hashlib.sha256(mod_customer).hexdigest() != target_entry["mod_customer_sha256"]:
+    if hashlib.sha256(mod_customer).hexdigest() != spec["mod_customer_sha256"]:
         raise ValueError("Generated customer.ubifs SHA-256 does not match release manifest")
 
     if progress_cb:
@@ -737,10 +767,10 @@ def build_cfw_image(
         progress_cb(0.92, "Verifying final ChituUpgrade.bin MD5 & SHA-256...")
     out_md5 = hashlib.md5(out_bytes).hexdigest()
     out_sha = hashlib.sha256(out_bytes).hexdigest()
-    if out_md5 != target_entry["out_bin_md5"] or out_sha != target_entry["out_bin_sha256"]:
+    if out_md5 != spec["out_bin_md5"] or out_sha != spec["out_bin_sha256"]:
         raise ValueError(
             f"Final ChituUpgrade.bin verification failed!\n"
-            f"Expected MD5 {target_entry['out_bin_md5']}, got {out_md5}."
+            f"Expected MD5 {spec['out_bin_md5']}, got {out_md5}."
         )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
@@ -760,7 +790,8 @@ def build_cfw_image(
         "sha256": out_sha,
         "target_id": target_entry["target_id"],
         "label": target_entry["label"],
-        "build": target_entry["build"],
+        "build": spec["build"],
+        "gauge_mode": gauge_mode,
     }
 
 

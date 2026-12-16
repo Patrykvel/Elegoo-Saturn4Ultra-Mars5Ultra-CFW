@@ -385,6 +385,7 @@ function render() {
   fxRender();
   fanRender();
   spRender();
+  zlRender();
   tiltTabsSync();
   lpRender();
   alertsCheck();

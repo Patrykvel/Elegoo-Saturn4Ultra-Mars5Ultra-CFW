@@ -358,4 +358,27 @@
     el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
+
+  /* Generic delegated +/- handler for Design System .sg-step capsules */
+  document.addEventListener("click", e => {
+    const btn = e.target.closest("[data-sgstep]");
+    if (!btn) return;
+    const box = btn.closest(".sg-step");
+    const inp = box && box.querySelector("input");
+    if (!inp || inp.disabled || inp.readOnly) return;
+    const dir = parseFloat(btn.dataset.sgstep) || 0;
+    const stepStr = inp.dataset.step || (inp.step && inp.step !== "any" ? inp.step : "1");
+    const step = parseFloat(stepStr) || 1;
+    const dec = (stepStr.split(".")[1] || "").length;
+    const raw = (inp.value || "").trim().replace(",", ".");
+    const cur = raw === "" && inp.dataset.def !== undefined ? parseFloat(inp.dataset.def) : parseFloat(raw);
+    let next = (Number.isFinite(cur) ? cur : 0) + (raw === "" && inp.dataset.def !== undefined ? 0 : dir * step);
+    const minStr = inp.dataset.min !== undefined ? inp.dataset.min : inp.min;
+    const maxStr = inp.dataset.max !== undefined ? inp.dataset.max : inp.max;
+    if (minStr !== "") next = Math.max(parseFloat(minStr), next);
+    if (maxStr !== "") next = Math.min(parseFloat(maxStr), next);
+    inp.value = dec > 0 ? next.toFixed(dec) : String(Math.round(next));
+    inp.dispatchEvent(new Event("input", {bubbles: true}));
+    inp.dispatchEvent(new Event("change", {bubbles: true}));
+  });
 })();

@@ -107,53 +107,27 @@ function tabAutoOpen(tab) {
   }
 }
 
-// Exposure Studio unified sub-tab switcher on Files & Exposure tab
+// Files & Exposure: Resin Profiles (#rpcard) and Manual Override (#excard) stacked directly (no sub-tab bar)
 const EX_STUDIO_IDS = ["rpcard", "excard"];
 let curExTab = "rpcard";
 const exStudioBar = document.createElement("div");
 exStudioBar.id = "extabs";
-exStudioBar.className = "extabs";
-exStudioBar.setAttribute("role", "tablist");
-exStudioBar.innerHTML =
-  '<button type="button" role="tab" class="on" data-ex="rpcard" aria-selected="true"><span class="ttdot" id="edot-rp"></span>Resin Profiles</button>' +
-  '<button type="button" role="tab" data-ex="excard" aria-selected="false"><span class="ttdot" id="edot-ex"></span>Manual Override</button>';
+exStudioBar.hidden = true;
 function exStudioMount() {
-  const host = WIDE.active && WIDE.zb ? WIDE.zb : $("rpcard") && $("rpcard").parentNode;
-  if (host && exStudioBar.parentNode !== host) {
-    if (WIDE.active && WIDE.work && WIDE.work.parentNode === host) host.insertBefore(exStudioBar, WIDE.work);
-    else if ($("rpcard") && $("rpcard").parentNode === host) host.insertBefore(exStudioBar, $("rpcard"));
+  if (exStudioBar.parentNode) exStudioBar.parentNode.removeChild(exStudioBar);
+  for (const cid of EX_STUDIO_IDS) {
+    const el = $(cid);
+    if (el) el.classList.remove("ex-tab-off");
   }
 }
 function exStudioSet(id) {
-  if (!EX_STUDIO_IDS.includes(id)) id = "rpcard";
-  curExTab = id;
-  for (const b of exStudioBar.querySelectorAll("button[data-ex]")) {
-    const on = b.dataset.ex === id;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-  }
+  if (EX_STUDIO_IDS.includes(id)) curExTab = id;
   for (const cid of EX_STUDIO_IDS) {
     const el = $(cid);
-    if (el) el.classList.toggle("ex-tab-off", cid !== id);
+    if (el) el.classList.remove("ex-tab-off");
   }
-  if (WIDE.active && WIDE.work) requestAnimationFrame(() => { WIDE.syncCols(); for (const el of WIDE.work.children) WIDE.masSpan(el); });
 }
-exStudioBar.addEventListener("click", e => {
-  const b = e.target.closest("button[data-ex]");
-  if (!b) return;
-  const id = b.dataset.ex;
-  if (id === "rpcard" && typeof rpOpen === "function") rpOpen(true);
-  else if (id === "excard" && typeof exOpen === "function") exOpen(true);
-  else if (id === "mxcard" && typeof mxOpen === "function") mxOpen(true);
-  exStudioSet(id);
-});
-function exStudioSyncDots() {
-  const E = L && L.expo, R = E && E.rp, M = L && L.mx;
-  const dRp = $("edot-rp"), dEx = $("edot-ex"), dMx = $("edot-mx");
-  if (dRp) dRp.classList.toggle("live", !!(R && R.name));
-  if (dEx) dEx.classList.toggle("live", !!(E && (E.bon || E.non)));
-  if (dMx) dMx.classList.toggle("live", !!(M && M.on));
-}
+function exStudioSyncDots() {}
 
 function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";

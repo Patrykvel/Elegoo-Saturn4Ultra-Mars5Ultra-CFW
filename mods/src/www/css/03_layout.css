@@ -68,8 +68,7 @@
   .calcnt .btn { min-width: 44px; font-weight: 600; }
   .calcnt .btn.on { background: var(--amberbg); color: var(--ambertxt); border-color: var(--amberbd); }
   .calcnt .btn:disabled { opacity: .32; text-decoration: line-through; cursor: not-allowed; }
-  .calparams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  @media (max-width: 640px) { .calparams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .calparams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); }
   .calpitem { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 12.5px; color: var(--ink2); }
   .calpitem:focus-within { border-color: var(--amberbd); }
   .calpl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -77,12 +76,9 @@
   .calpv input { width: 52px; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: right; padding: 0; outline: none; }
   .calpv input:disabled { opacity: .55; cursor: not-allowed; }
   .calpv em { font-style: normal; font-size: 11.5px; color: var(--muted2); min-width: 14px; }
-  .caltbl { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
-  .calcell { background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .caltbl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: var(--sp-sm); margin-bottom: 8px; }
   .calcell.anchor { border-color: var(--amberbd); background: var(--amberbg); }
-  .calcell span { font-size: 11px; font-weight: 600; color: var(--muted2); display: flex; justify-content: space-between; }
-  .calcell.anchor span em { font-style: normal; color: var(--ambertxt); }
-  .calcell input { width: 100%; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font: inherit; font-size: 13px; font-weight: 600; box-sizing: border-box; }
+  .calcell .sg-cap-name em { font-style: normal; color: var(--ambertxt); margin-left: 4px; font-weight: 600; }
   .calban { font-size: 12px; padding: 7px 10px; border-radius: 7px; background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .calcv { width: 100%; height: auto; display: block; border-radius: 10px; background: #090c12; border: 1px solid var(--line); }
   .calscbox { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--card2); border: 1px solid var(--line); }
@@ -106,8 +102,8 @@
   body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
   body.wide-on[data-tab="tuning"] #fancard { order: 40; }
   body.wide-on[data-tab="tuning"] #fxcard { order: 50; }
-  body.wide-on[data-tab="files"] #excard { order: 10; }
-  body.wide-on[data-tab="files"] #rpcard { order: 20; }
+  body.wide-on[data-tab="files"] #rpcard { order: 10; }
+  body.wide-on[data-tab="files"] #excard { order: 20; }
   body.wide-on[data-tab="files"] #mxcard { order: 30; }
   @media (min-width: 1120px) {
     body.wide-on #statuscard #sys { display: none; }
@@ -131,9 +127,6 @@
   #wfull { display: none; }
   #wwork > .card { margin: 0 0 12px; min-width: 0; break-inside: avoid; }
   #wwork:has(> .card:not([hidden])) { margin-bottom: 0; }
-  .dlpill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--fill1); color: var(--pilltxt); white-space: nowrap; }
-  .dlpill.red { background: var(--cbg); color: var(--warn); }
-  .dlpill.on { background: var(--onbg); color: var(--gtxt2); }
   .zmt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
   .zmt div { background: var(--card2); border-radius: 10px; padding: 8px 10px; min-width: 0; }
   .zmt b { display: block; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -153,33 +146,13 @@
   #syscpu:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; border-radius: 4px; }
   .sysui { margin-top: 10px; background: var(--card2); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
   .sysui .uirow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
-  .sysui .step { margin: 0; gap: 4px; }
-  .sysui .sb { width: 36px; height: 36px; font-size: 18px; }
-  .sysui output { min-width: 64px; text-align: center; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .sysui .step { margin: 0; gap: 3px; width: auto; min-width: 148px; }
+  .sysui .sb { width: 32px; min-width: 32px; height: 30px; font-size: 16px; }
+  .sysui output { flex: 1; min-width: 64px; padding: 0 8px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-val); font-weight: 400; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
   .sysui output.hi { color: var(--warn); }
 
-  /* buttons, like the printer's */
-  /* every button the size of Upload, in right-aligned rows */
-  .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-  .btn { border: 1px solid var(--btnbd, var(--line)); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500;
-    font-size: 13px; cursor: pointer; color: var(--ink); background: var(--btnbg); transition: background .15s, border-color .15s; }
-  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: #3d567d; }
-  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: #2f7a4d; font-weight: 600; }
-  .btn.primary:hover:not(:disabled) { background: #1c442b; border-color: var(--gfill); }
-  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: #99353c; }
-  .btn.danger:hover:not(:disabled) { background: #4d2025; border-color: var(--bad); }
-  .btn:disabled { opacity: .45; cursor: default; }
-  .btn:active:not(:disabled) { transform: translateY(1px); }
-  .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
-  .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
-  /* Stepper buttons: clean unified neutral slate */
-  .step .sb { background: var(--btnbg); border: 1px solid var(--btnbd); color: var(--ink); font-weight: 600; transition: background .12s, border-color .12s; }
-  .step .sb:hover:not(:disabled) { background: var(--btnhov); border-color: var(--bd3); }
-  .hbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-  .toast { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card2);
-    font-size: 13px; color: var(--ink2); display: none; }
-  .toast.err { color: var(--bad); }
-  .err-line { color: var(--bad); font-size: 12px; margin-top: 6px; }
+  /* Stepper buttons unified in 02_cards.css / 00_design_system.css */
   .auto { display: inline-flex; align-items: center; gap: 9px; margin-top: 0; font-size: 13px;
     color: var(--ink); cursor: pointer; flex-wrap: wrap; }
   .auto input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: 11px;
@@ -192,7 +165,6 @@
   .auto em { font-style: normal; color: var(--muted); font-size: 12px; }
 
   /* calibration wizard */
-  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
   .fxt { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; }
   .fxt th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; font-weight: 500; text-align: right; padding: 4px 6px 6px; }
   .fxt th:first-child, .fxt td:first-child { text-align: left; padding-left: 0; }
@@ -215,7 +187,6 @@
   .card.dragging { opacity: .45; outline: 1px dashed var(--gfill); }
   .card.drag-over { outline: 2px solid var(--gfill); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ringtrack); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
-  .hbtns { display: flex; align-items: center; gap: 6px; }
   .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
   .qbtn:hover { color: var(--ink); background: var(--fill1); }
   .qbtn[aria-expanded="true"] { border-color: var(--gfill); color: var(--gtxt); }
@@ -249,7 +220,6 @@
 
   /* print controls */
   .pctl { margin-top: 14px; }
-  .btn.danger { background: var(--dangerbg); color: var(--errtxt); }
 
   /* files */
   .files-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

@@ -27,11 +27,14 @@
 #define U_MAX      500
 #define U_DEF_IDLE 50          /* touch screen in use */
 #define U_DEF_PRINT 200        /* nobody touches the screen during a print */
+#define GP_DEF_US  1000u       /* 16K UART gauge poll sleep override (1 ms vs stock 10 ms) */
 
 static int (*real_usleep)(useconds_t);
 static volatile int u_ok;              /* stub found: the wrapper may act */
 static volatile unsigned u_cur_us;     /* what the UI loop sleeps now (0 = the stub's value) */
 static int u_idle = U_DEF_IDLE, u_print = U_DEF_PRINT, u_printing;
+static volatile int gp_ok;             /* bit 1 = GP1 verified, bit 2 = GP2 verified (16K UART only) */
+static volatile unsigned gp_us = GP_DEF_US;
 
 static const struct { const char *name, *path; } s_fs[] = {
     {"files", "/media/mmcblk0p3"}, {"logs", "/media/mmcblk0p2"},
@@ -182,6 +185,15 @@ static void sgsys_ui_cmd(const char *c, char *res, size_t len)
     u_apply(i, p, res, len);
 }
 
+static void gp_load(void)
+{
+    char path[160], buf[32];
+    double v[1];
+    snprintf(path, sizeof path, "%s/GPOLL", sg_csvdir);
+    if (read_small(path, buf, sizeof buf) > 0 && parse_nums(buf, v, 1) == 1 && v[0] >= 0 && v[0] <= 10000)
+        gp_us = (unsigned)v[0];
+}
+
 static void sgsys_tick(void)
 {
     static unsigned ticks;
@@ -190,8 +202,19 @@ static void sgsys_tick(void)
                (HW(U_STUB) & 0xfff0f000u) == 0xe3000000u &&      /* movw r0, #imm */
                HW(U_STUB + 4) == u_branch(U_STUB + 4, U_PLT, 1) &&
                HW(U_STUB + 8) == u_branch(U_STUB + 8, U_LOOP, 0);
-    if (ticks % 20 == 0)
+    if (ticks == 0 && in_chitu && SG_GP1_A && SG_GP2_A && access("/customer/mod/sggpoll_disable", F_OK) != 0) {
+        int m = 0;
+        if (HW(SG_GP1_A) == 0xe3020710u && HW(SG_GP1_A + 4) == u_branch(SG_GP1_A + 4, U_PLT, 1))
+            m |= 1;
+        if (HW(SG_GP2_A) == 0xe3020710u && HW(SG_GP2_A + 4) == u_branch(SG_GP2_A + 4, U_PLT, 1))
+            m |= 2;
+        gp_ok = m;
+    }
+    if (ticks % 20 == 0) {
         u_load();
+        if (SG_GP1_A)
+            gp_load();
+    }
     u_printing = h_ok ? HW(H_PSTATE) == 10 : s_active;
     u_cur_us = u_ok ? 1000u * (unsigned)(u_printing ? u_print : u_idle) : 0;
     sgspi_tick();
@@ -220,18 +243,23 @@ static int sgsys_json(char *buf, size_t len)
         first = 0;
     }
     if (n < (int)len)
-        n += snprintf(buf + n, len - (size_t)n, "],\"ui\":{\"ok\":%d,\"idle\":%d,\"print\":%d,\"cur\":%u}}",
-                      u_ok, u_idle, u_print, u_cur_us / 1000u);
+        n += snprintf(buf + n, len - (size_t)n, "],\"ui\":{\"ok\":%d,\"idle\":%d,\"print\":%d,\"cur\":%u},\"gp\":{\"ok\":%d,\"us\":%u}}",
+                      u_ok, u_idle, u_print, u_cur_us / 1000u, gp_ok, gp_us);
     return n;
 }
 
-/* chitu's usleep: the UI loop's call (return address in the stub) sleeps the set value */
+/* chitu's usleep: UI loop stub sleep + 16K UART gauge poll sleep override (GPOLL) */
 int usleep(useconds_t us)
 {
+    void *ra = __builtin_return_address(0);
     if (!real_usleep)
         real_usleep = (int (*)(useconds_t))dlsym(RTLD_NEXT, "usleep");
-    if (u_ok && u_cur_us && __builtin_return_address(0) == (void *)(uintptr_t)U_RET)
+    if (u_ok && u_cur_us && ra == (void *)(uintptr_t)U_RET)
         us = u_cur_us;
+    else if (gp_ok && gp_us && SG_GP1_A && SG_GP2_A &&
+             (((gp_ok & 1) && ra == (void *)(uintptr_t)(SG_GP1_A + 8)) ||
+              ((gp_ok & 2) && ra == (void *)(uintptr_t)(SG_GP2_A + 8))))
+        us = gp_us;
     if (real_usleep)
         return real_usleep(us);
     struct timespec t = {(time_t)(us / 1000000u), (long)(us % 1000000u) * 1000};

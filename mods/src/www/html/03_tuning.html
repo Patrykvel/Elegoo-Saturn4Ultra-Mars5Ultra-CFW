@@ -10,9 +10,11 @@
       <button data-xm="0">0°</button><button data-xm="c">Custom</button><button data-xm="140">140°</button>
     </div>
     <div class="xmcustom">
-      <button class="sb" id="xmminus" aria-label="2 degrees back">−</button>
-      <label><input id="xmval" type="number" min="0" max="140" step="2" inputmode="decimal" aria-label="Custom angle"><span>°</span></label>
-      <button class="sb" id="xmplus" aria-label="2 degrees forward">+</button>
+      <div class="sg-step" style="width: auto; min-width: 170px">
+        <button type="button" class="sg-step-btn" id="xmminus" aria-label="2 degrees back">−</button>
+        <span class="sg-step-val"><input id="xmval" type="number" min="0" max="140" step="2" inputmode="decimal" aria-label="Custom angle"><em>°</em></span>
+        <button type="button" class="sg-step-btn" id="xmplus" aria-label="2 degrees forward">+</button>
+      </div>
       <button class="btn primary" id="xmgo">Move</button>
     </div>
     <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
@@ -137,7 +139,7 @@
         <label class="label" for="htpre">Pre-heat temperature</label>
         <div class="step">
           <button class="sb" data-t="htpre" data-d="-1" aria-label="Lower pre-heat temperature">−</button>
-          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
           <button class="sb" data-t="htpre" data-d="1" aria-label="Raise pre-heat temperature">+</button>
         </div>
       </div>
@@ -155,7 +157,7 @@
           <label class="label" for="hmin">Resin mixing</label>
           <div class="step">
             <button class="sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
-            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10">min</span>
+            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10"><small>min</small></span>
             <button class="sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
           </div>
         </div>
@@ -175,7 +177,7 @@
         <label class="label" for="htprint">Print temperature</label>
         <div class="step">
           <button class="sb" data-t="htprint" data-d="-1" aria-label="Lower print temperature">−</button>
-          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric">°C</span>
+          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
           <button class="sb" data-t="htprint" data-d="1" aria-label="Raise print temperature">+</button>
         </div>
       </div>
@@ -213,9 +215,13 @@
     <div class="hrow">
       <div class="hbox" style="flex: 1">
         <label class="label" for="fanspeed">Speed (20–100%)</label>
-        <div style="display: flex; align-items: center; gap: 10px">
-          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1; accent-color: var(--accent)">
-          <div class="step"><span class="sv"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60">%</span></div>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1 1 140px; accent-color: var(--gfill)">
+          <div class="sg-step" style="width: auto; min-width: 148px">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease fan speed">−</button>
+            <span class="sg-step-val"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60"><em>%</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase fan speed">+</button>
+          </div>
         </div>
       </div>
     </div>

@@ -42,8 +42,12 @@ static int sgwait_wt(void);
 /* sgtilt.c, #included after sgwait.c */
 static void sgtilt_init(void);
 static void sgtilt_tick(int reload);
+static int cfg_safe_now(void);                 /* sgtilt.c: idle, or wait-after-retract with no active release watch */
+static int cfg_safe_nowait(void);              /* sgtilt.c: idle, or printing outside wait-after-retract */
 static int sgtilt_json(char *buf, size_t len);
 static int sgexpo_json(char *buf, size_t len);
+static int sgzl_json(char *buf, size_t len);
+static void sgzl_cmd(const char *c, char *res, size_t len);
 static int sgzmon_json(char *buf, size_t len);
 static void sgexpo_cmd(const char *c, char *res, size_t len);
 static void sgexpo_resin_cmd(const char *c, char *res, size_t len);
@@ -434,11 +438,81 @@ static int joblog_on(void)             /* <csvdir>/DISABLE absent = job logging 
     return access(fl, F_OK) != 0;
 }
 
+/* ---- change queue: avoid mutating live print settings while a print thread may be reading them.
+ * Class 1 (tilt/peel/exposure/sync: read at release or exposure start) runs in wait-after-retract;
+ * Class 2 (Dynamic Wait settings: read throughout wait-after-retract) runs outside wait;
+ * both run immediately when idle. Writer thread only (run_cmd and cq_flush both run there). */
+#define CQ_N 16
+static struct { char id[48], c[128]; int cls; } cq[CQ_N];
+static int cq_n, cq_flushing;
+
+static int cmd_class(const char *c)
+{
+    static const char *const c1[] = {"gsync ", "mx ", "slowset ", "slowlayers ", "dynlift ", "peel "};
+    static const char *const c2[] = {"wait ", "waitmin2 ", "waitearly ", "waitov "};
+    for (unsigned i = 0; i < sizeof c1 / sizeof c1[0]; i++)
+        if (strncmp(c, c1[i], strlen(c1[i])) == 0)
+            return 1;
+    for (unsigned i = 0; i < sizeof c2 / sizeof c2[0]; i++)
+        if (strncmp(c, c2[i], strlen(c2[i])) == 0)
+            return 2;
+    return 0;
+}
+
+static void run_cmd(const char *id, char *c);
+
+static void cq_flush(void)
+{
+    int s1, s2, i = 0;
+    if (!cq_n)
+        return;
+    s1 = cfg_safe_now();
+    s2 = cfg_safe_nowait();
+    while (i < cq_n) {
+        if (cq[i].cls == 1 ? s1 : s2) {
+            char id[48], c[128], sid[48], sres[96];
+            snprintf(id, sizeof id, "%s", cq[i].id);
+            snprintf(c, sizeof c, "%s", cq[i].c);
+            for (int k = i; k + 1 < cq_n; k++)
+                cq[k] = cq[k + 1];
+            cq_n--;
+            snprintf(sid, sizeof sid, "%s", cmd_id);
+            snprintf(sres, sizeof sres, "%s", cmd_res);
+            cq_flushing = 1;
+            run_cmd(id, c);
+            cq_flushing = 0;
+            snprintf(cmd_id, sizeof cmd_id, "%s", sid);
+            snprintf(cmd_res, sizeof cmd_res, "%s", sres);
+        } else {
+            i++;
+        }
+    }
+}
+
 static void run_cmd(const char *id, char *c)
 {
     double m, sd;
     snprintf(cmd_id, sizeof cmd_id, "%s", id);
     snprintf(cmd_res, sizeof cmd_res, "ok");
+    if (!cq_flushing) {
+        int cls = cmd_class(c), later = 0;
+        if (cls) {
+            for (int i = 0; i < cq_n; i++)
+                if (cq[i].cls == cls)
+                    later = 1;
+            if (later || !(cls == 1 ? cfg_safe_now() : cfg_safe_nowait())) {
+                if (cq_n < CQ_N) {
+                    snprintf(cq[cq_n].id, sizeof cq[cq_n].id, "%s", id);
+                    snprintf(cq[cq_n].c, sizeof cq[cq_n].c, "%s", c);
+                    cq[cq_n].cls = cls;
+                    cq_n++;
+                } else {
+                    snprintf(cmd_res, sizeof cmd_res, "error: too many changes are waiting for the next layer wait");
+                }
+                return;
+            }
+        }
+    }
     if (strncmp(c, "tare", 4) == 0) {
         if (recent(2000000u, &m, &sd)) {
             tare.have = 1;
@@ -503,6 +577,8 @@ static void run_cmd(const char *id, char *c)
         sgwait_ov_cmd(c + 7, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "resin ", 6) == 0) {
         sgexpo_resin_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "zlift ", 6) == 0) {
+        sgzl_cmd(c + 6, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "expo ", 5) == 0) {
         sgexpo_cmd(c + 5, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "wait ", 5) == 0) {
@@ -687,9 +763,9 @@ static void write_live(void)
     len += snprintf(buf + len, sizeof buf - (size_t)len,
                     ",\"auto\":{\"on\":%d,\"note\":\"%s\"},\"job\":{\"active\":%d,\"phase\":\"%s\","
                     "\"layer\":%d,\"csv\":\"%s\",\"file\":\"%s\",\"start\":%ld,\"log\":%d},"
-                    "\"cmd\":{\"id\":\"%s\",\"res\":\"%s\"}",
+                    "\"cmd\":{\"id\":\"%s\",\"res\":\"%s\"},\"cq\":%d",
                     w_auto, auto_note, s_active, s_active ? s_phase : "", s_active ? s_layer : -1,
-                    csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res);
+                    csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res, cq_n);
     if (len < (int)sizeof buf)
         len += sgalerts_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
@@ -700,6 +776,8 @@ static void write_live(void)
         len += sgtilt_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgexpo_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sgzl_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgzmon_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

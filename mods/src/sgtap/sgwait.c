@@ -76,6 +76,9 @@ static int w_ok;                       /* code verified */
 static void sgexpo_step(uintptr_t P, uint64_t now_ms);   /* sgexpo.c */
 static void sgexpo_idle(uint64_t now_ms);
 static void sgexpo_init(void);
+static void sgzl_step(uintptr_t P, uint64_t now_ms);     /* sgzlift.c */
+static void sgzl_idle(uint64_t now_ms);
+static void sgzl_init(void);
 static void sgexpo_reload(void);
 static void sgzmon_step(uintptr_t P, uint64_t now_ms);   /* sgzmon.c */
 static void sgzmon_idle(uint64_t now_ms);
@@ -1344,6 +1347,7 @@ static void *wait_thread(void *arg)
             if (wc.active)
                 finish_wait(0, now_ms);
             sgexpo_idle(now_ms);
+            sgzl_idle(now_ms);
             sgzmon_idle(now_ms);
         } else {
             int st = HB(P + W_STATE);
@@ -1418,6 +1422,7 @@ static void *wait_thread(void *arg)
             if (wc.active)
                 step_wait(P, now_ms);
             sgexpo_step(P, now_ms);
+            sgzl_step(P, now_ms);
             sgzmon_step(P, now_ms);
         }
         sgwtest_poll();                           /* Wait Times Testing sequencer (sgwtest.c), 20 Hz */
@@ -1441,6 +1446,7 @@ static void sgwait_init(void)
             return;
     w_ok = 1;
     sgexpo_init();
+    sgzl_init();
     sgzmon_init();
     sgmx_init();
 }

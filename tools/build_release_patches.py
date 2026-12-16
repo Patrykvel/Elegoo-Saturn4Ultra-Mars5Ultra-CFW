@@ -219,6 +219,47 @@ def main() -> None:
             assert open(rt_out, "rb").read() == open(out_bin_path, "rb").read()
         print(f"ROUND-TRIP PASS ({tid}): pure-Python builder output is 100% byte-for-byte identical (MD5 {entry['out_bin_md5']})")
 
+        # Saturn 4 Ultra 16K optional strain-gauge board variants: 40 Hz (v1.1.6) & Stock 5 Hz Recovery (v1.1.7)
+        if tid in ("s4u16k_revA", "s4u16k_revB"):
+            entry["gauge_variants"] = {}
+            for gmode, gflag, gsuffix in (
+                ("40hz", "1", "gauge40"),
+                ("recover5hz", "recover", "gauge_recover5hz"),
+            ):
+                gbname = f"rel_{safe_tag}_{tid}_{gsuffix}"
+                print(f"\n---- Building {tid} gauge variant: {gmode} (GAUGE40={gflag}) ----")
+                genv = dict(os.environ, WORK=wrel, VARIANT="normal", RELEASE=str(args.release), GAUGE40=gflag)
+                subprocess.run(
+                    ["bash", os.path.join(REPO_ROOT, "tools", "build_mod.sh"), gbname],
+                    cwd=REPO_ROOT,
+                    env=genv,
+                    check=True,
+                )
+                g_mod_cust = open(os.path.join(REPO_ROOT, "build", "mod", gbname, "customer.ubifs"), "rb").read()
+                g_out_bin = os.path.join(REPO_ROOT, "out", gbname, "ChituUpgrade.bin")
+                g_patch_bytes = delta.create_bytes(stock_cust, g_mod_cust, preset=args.preset)
+                g_patch_name = f"{tid}_{gsuffix}.sgpatch"
+                with open(os.path.join(out_dir, g_patch_name), "wb") as gf:
+                    gf.write(g_patch_bytes)
+                g_entry = {
+                    "build": gbname,
+                    "patch_file": g_patch_name,
+                    "patch_size": len(g_patch_bytes),
+                    "patch_sha256": hashlib.sha256(g_patch_bytes).hexdigest(),
+                    "mod_customer_sha256": hashlib.sha256(g_mod_cust).hexdigest(),
+                    "out_bin_size": os.path.getsize(g_out_bin),
+                    "out_bin_md5": md5_file(g_out_bin),
+                    "out_bin_sha256": sha256_file(g_out_bin),
+                }
+                entry["gauge_variants"][gmode] = g_entry
+                with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_{gmode}_") as td:
+                    rt_out = os.path.join(td, "ChituUpgrade.bin")
+                    res = core.build_cfw_image(stock_bin_path, rt_out, entry, out_dir, gauge_mode=gmode)
+                    assert res["md5"] == g_entry["out_bin_md5"]
+                    assert res["sha256"] == g_entry["out_bin_sha256"]
+                    assert open(rt_out, "rb").read() == open(g_out_bin, "rb").read()
+                print(f"ROUND-TRIP PASS ({tid}/{gmode}): {g_patch_name} ({len(g_patch_bytes)/1024:.1f} KB, MD5 {g_entry['out_bin_md5']})")
+
         manifest_targets.append(entry)
 
     manifest = {

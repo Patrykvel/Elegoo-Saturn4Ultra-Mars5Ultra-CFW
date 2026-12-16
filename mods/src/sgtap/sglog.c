@@ -39,7 +39,7 @@
 
 #define CSV_TOTAL_MAX  (200u << 20)
 #define CSV_FILE_MAX   (50u << 20)
-#define HIST           (SG_GAUGE_CS1237 ? 16384 : 4096) /* ~6.8 min at 40 Hz CS1237 (12K/M5U), ~13.6 min at 5 Hz UART (16K) */
+#define HIST           16384          /* ~6.8 min at 40 Hz (12K/M5U or 16K 40 Hz patch), ~54 min at 5 Hz UART */
 
 /* sgweb.c (live feed, tare), #included after this file */
 static void sgweb_session_start(void);
@@ -56,6 +56,7 @@ static void sgwait_csv(char *buf, size_t len);
 static void sgtilt_csv(char *buf, size_t len);
 static void sgexpo_csv(char *buf, size_t len);
 static void sgexpo_plan_csv(char *buf, size_t len);
+static const char *sgphase_app(const char *cur);    /* sgexpo.c: exact exposure/rest phase from chitu's own flag */
 static void sgzmon_csv(char *buf, size_t len);
 static int sgsys_cpu(double *cpu);
 static int sgheat_out(void);
@@ -80,6 +81,23 @@ static struct { uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } hist[H
 static volatile uint8_t s_phase_code;
 static volatile int16_t s_layer_live = -1;
 static unsigned hpos;
+/* live gauge sample rate (readings in the last 1.0 s), used to auto-adapt NRISE (5 Hz vs 40 Hz) */
+static int sg_gauge_hz(void)
+{
+    uint64_t now = now_us();
+    int cnt = 0;
+    unsigned pos;
+    pthread_mutex_lock(&glock);
+    pos = hpos;
+    for (unsigned k = 0; k < 128 && k < pos; k++) {
+        uint64_t ts = hist[(pos - 1u - k) % HIST].ts;
+        if (!ts || now < ts || now - ts > 1000000u)
+            break;
+        cnt++;
+    }
+    pthread_mutex_unlock(&glock);
+    return cnt;
+}
 /* the gauge readings for the tilt code (Dynamic lift, sgtilt.c): position counter, readings since a position, mean of the last n */
 static unsigned sg_hist_pos(void)
 {
@@ -706,13 +724,16 @@ static void csv_row(void)
     }
     if (sgsys_cpu(&cp))
         snprintf(cpu, sizeof cpu, "%.1f", cp);
-    if (have)
-        csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d\n", ts,
-                   rt.tv_nsec / 1000000, (now - s_start_us) / 1e6, layer, s_phase,
-                   (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
-    else
-        csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d\n", ts, rt.tv_nsec / 1000000,
-                   (now - s_start_us) / 1e6, layer, s_phase, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
+    {
+        const char *ph = sgphase_app(s_phase);
+        if (have)
+            csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d\n", ts,
+                       rt.tv_nsec / 1000000, (now - s_start_us) / 1e6, layer, ph,
+                       (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
+        else
+            csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d\n", ts, rt.tv_nsec / 1000000,
+                       (now - s_start_us) / 1e6, layer, ph, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
+    }
 }
 
 /* ---- app log follower (writer thread only) ---- */

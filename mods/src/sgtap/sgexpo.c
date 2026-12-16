@@ -746,3 +746,28 @@ static int sgexpo_json(char *buf, size_t len)
         n += snprintf(buf + n, len - (size_t)n, "]}}");
     return n;
 }
+
+/* CSV phase from the app's own flags: the app's log file can emit "printer start exposure" late (together with end),
+ * leaving no "exposure" rows in the CSV. HB(P + E_FLAG) is exact: 1 = exposing -> "exposure"; once it drops while
+ * the log still says wait/exposure for that layer, label it "rest". Logger logic still uses s_phase; writer thread only. */
+static const char *sgphase_app(const char *cur)
+{
+    static int exp_layer = -1;
+    uintptr_t P;
+    int layer;
+    if (!w_ok)
+        return cur;
+    P = HW(W_PPTR);
+    if (!P || (P & 3)) {
+        exp_layer = -1;
+        return cur;
+    }
+    layer = HI(P + W_LAYER);
+    if (HB(P + E_FLAG) == 1) {
+        exp_layer = layer;
+        return "exposure";
+    }
+    if (exp_layer == layer && layer >= 0 && (strcmp(cur, "wait") == 0 || strcmp(cur, "exposure") == 0))
+        return "rest";
+    return cur;
+}

@@ -173,6 +173,7 @@ static int matches(const char *path)
 #include "sgweb.c"
 #include "sgwait.c"
 #include "sgexpo.c"
+#include "sgzlift.c"
 #include "sgzmon.c"
 #include "sgdl.c"
 #include "sgpeel.c"

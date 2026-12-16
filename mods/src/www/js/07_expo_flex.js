@@ -180,15 +180,27 @@ function rpOpen(open) {
   RP.open = open; $("rpcard").hidden = !open;
   if (open) { RP.isnew = false; loadResins(); }
 }
+function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
+  return `<div class="sg-cap"${tip ? ` title="${tip}"` : ""}><span class="sg-cap-name">${label}</span>` +
+    `<div class="sg-step">` +
+    `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease ${label}">−</button>` +
+    `<span class="sg-step-val"><input data-k="${k}" data-step="${step}" data-min="${min}" data-max="${max}"${def !== "" ? ` data-def="${def}"` : ""} inputmode="decimal"${ph ? ` placeholder="${ph}"` : ""} value="${esc(val)}" aria-label="${label}">${unit ? `<em>${unit}</em>` : ""}</span>` +
+    `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase ${label}">+</button>` +
+    `</div></div>`;
+}
 function rpTable() {
-  $("rptab").innerHTML = `<tr><th>Layer (mm)</th><th>Bottom (s)</th><th>Normal (s)</th><th title="Max wait before print on bottom layers (blank = slicer)">Wait bot (s)</th><th title="Max wait before print on normal layers (blank = slicer)">Wait norm (s)</th><th title="UV LED power % PWM (30–100, blank = 100%)">UV (%)</th><th></th><th></th></tr>` + RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td style="width: 16%"><input data-k="t" inputmode="decimal" value="${esc(r.t)}" aria-label="Layer thickness in mm"></td>` +
-    `<td><input data-k="b" inputmode="decimal" value="${esc(r.b)}" aria-label="Bottom layers exposure in s"></td>` +
-    `<td><input data-k="n" inputmode="decimal" value="${esc(r.n)}" aria-label="Normal layers exposure in s"></td>` +
-    `<td><input data-k="wb" inputmode="decimal" placeholder="slicer" value="${esc(r.wb || "")}" aria-label="Bottom layers max wait before print in s"></td>` +
-    `<td><input data-k="wn" inputmode="decimal" placeholder="slicer" value="${esc(r.wn || "")}" aria-label="Normal layers max wait before print in s"></td>` +
-    `<td style="width: 12%"><input data-k="uv" inputmode="numeric" placeholder="100" value="${esc(r.uv || "")}" aria-label="UV LED power percent"></td>` +
-    `<td class="cn" data-cn></td><td><button class="rx" data-del="${i}" aria-label="Remove this row">×</button></td></tr>`).join("");
+  $("rptab").innerHTML = RP.rows.map((r, i) =>
+    `<tr data-i="${i}"><td><div class="rp-row">` +
+    `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
+    `<button type="button" class="rx" data-del="${i}" aria-label="Remove this row">×</button></div>` +
+    `<div class="sg-cap-grid" style="--cap-min: 195px">` +
+    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "") +
+    rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "") +
+    rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "") +
+    rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Max wait before print on bottom layers (blank = slicer)") +
+    rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Max wait before print on normal layers (blank = slicer)") +
+    rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % PWM (30–100, blank = 100%)") +
+    `</div></div></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
   const name = $("rpname").value.trim(), seen = new Set(), lines = [];
@@ -215,7 +227,9 @@ function rpRender() {
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
   $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
-  $("rpnow").textContent = act && job && th ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "–";
+  const hasNow = !!(act && job && th);
+  $("rpnow").hidden = !hasNow;
+  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "";
   $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");

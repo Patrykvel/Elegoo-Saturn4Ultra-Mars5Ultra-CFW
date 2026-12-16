@@ -139,9 +139,9 @@
           <label class="label" for="dwen">Early layers (1..N) · raft / base override</label>
           <div class="sub">0 = off (main settings on all layers) · caps initial raft waits separately</div>
         </div>
-        <div class="step">
+        <div class="step" style="width: auto; flex: 0 1 180px; min-width: 140px">
           <button class="sb" data-w="dwen" data-d="-1" data-st="5" aria-label="Lower Early layers">−</button>
-          <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20" style="width:54px"></span>
+          <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20"></span>
           <button class="sb" data-w="dwen" data-d="1" data-st="5" aria-label="Raise Early layers">+</button>
         </div>
       </div>
@@ -188,10 +188,31 @@
     </div>
     <div class="sub" id="calcur"></div>
     <div class="instr" id="calfirst" hidden style="margin-top:10px;border-left:3px solid var(--gfill)"><b>First-time setup:</b> measure the empty Z arm, your build plate, and 3 known weights so live force readings and the Dynamic Lift / Tilt peel buoyancy floor match your printer. You can skip for now and open <b>Calibrate</b> anytime from the Force Sensor card.</div>
-    <div class="weights">
-      <label>Weight 1<input id="w0" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
-      <label>Weight 2<input id="w1" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
-      <label>Weight 3<input id="w2" type="number" step="0.01" min="1" inputmode="decimal" placeholder="g"></label>
+    <div class="sg-cap-grid" style="margin: 14px 0 12px; --cap-min: 145px">
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w0">Weight 1</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 1">−</button>
+          <span class="sg-step-val"><input id="w0" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 1">+</button>
+        </div>
+      </div>
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w1">Weight 2</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 2">−</button>
+          <span class="sg-step-val"><input id="w1" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 2">+</button>
+        </div>
+      </div>
+      <div class="sg-cap">
+        <label class="sg-cap-name" for="w2">Weight 3</label>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 3">−</button>
+          <span class="sg-step-val"><input id="w2" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="0"><em>g</em></span>
+          <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 3">+</button>
+        </div>
+      </div>
     </div>
     <ol class="steps" id="steps"></ol>
     <div class="instr" id="instr"></div>
@@ -263,7 +284,7 @@
         <label class="label" for="wth">Layer height</label>
         <div class="step">
           <button class="sb" id="wthm" aria-label="Lower the layer height">−</button>
-          <span class="sv"><input id="wth" type="number" min="0.01" step="0.001" inputmode="decimal" value="0.050">mm</span>
+          <span class="sv"><input id="wth" type="number" min="0.01" step="0.001" inputmode="decimal" value="0.050"><small>mm</small></span>
           <button class="sb" id="wthp" aria-label="Raise the layer height">+</button>
         </div>
         <div class="seg" id="wtpre" role="group" aria-label="Layer height presets"><button data-h="0.025">0.025</button><button data-h="0.05">0.050</button><button data-h="0.1">0.100</button><button data-h="0.2">0.200</button><button data-h="0.5">0.500</button><button data-h="1">1.000</button><button data-h="2">2.000</button></div>
@@ -309,7 +330,7 @@
         <div style="flex:0 0 auto;display:flex;align-items:center;gap:6px">
           <div class="step" style="margin:0;gap:6px">
             <button class="sb" type="button" id="tnm" aria-label="N minus 5" style="width:34px;height:34px;font-size:17px">−</button>
-            <span class="sv g" style="margin:0 4px;min-width:44px;font-size:20px"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30" style="width:44px"></span>
+            <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30"></span>
             <button class="sb" type="button" id="tnp" aria-label="N plus 5" style="width:34px;height:34px;font-size:17px">+</button>
           </div>
           <button class="btn primary sm" type="button" id="tnapply" hidden>Apply</button>
@@ -319,6 +340,24 @@
         <span>Quiet Tilt PWM <span class="sub" style="display:block;font-weight:400;font-size:11.5px">StealthChop ~31 kHz</span></span>
         <input type="checkbox" id="xmqsw" role="switch">
       </label>
+    </div>
+
+    <div id="zlrow" class="sg-cap-row" style="margin-bottom: var(--sp-sm)" hidden>
+      <div class="sg-cap-label">
+        <label class="hsw" style="margin: 0; gap: var(--sp-sm)">
+          <span class="sg-cap-name">Z Single Rise</span>
+          <input type="checkbox" id="zlon" role="switch">
+        </label>
+        <span class="sg-cap-sub" id="zlsub">Merges slow two-step Z lift on layers &gt; 0.05 mm</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: var(--sp-2)">
+        <div class="sg-step" id="zlstep">
+          <button type="button" class="sg-step-btn" id="zlm" aria-label="Lower Z rise speed">−</button>
+          <span class="sg-step-val"><input id="zlspd" type="number" min="0.05" max="5" step="0.1" inputmode="decimal" value="1.0"><em>mm/s</em></span>
+          <button type="button" class="sg-step-btn" id="zlp" aria-label="Raise Z rise speed">+</button>
+        </div>
+        <button type="button" class="btn primary sm" id="zlapply" hidden>Apply</button>
+      </div>
     </div>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">

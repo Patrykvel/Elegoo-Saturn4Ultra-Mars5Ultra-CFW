@@ -131,17 +131,33 @@
     }
     const tbl = $("caltbl");
     tbl.innerHTML = CAL.times.map((t, i) =>
-      `<div class="calcell${i === mid ? " anchor" : ""}">` +
-      `<span><b>#${i + 1}</b>${i === mid ? "<em>BASE</em>" : ""}</span>` +
-      `<input type="number" step="0.05" min="0.2" max="60" data-ti="${i}" value="${t.toFixed(2)}"></div>`
+      `<div class="sg-cap calcell${i === mid ? " anchor" : ""}">` +
+      `<span class="sg-cap-name">#${i + 1}${i === mid ? " <em>BASE</em>" : ""}</span>` +
+      `<div class="sg-step">` +
+      `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease tile ${i + 1}">−</button>` +
+      `<span class="sg-step-val"><input type="number" step="0.05" min="0.2" max="60" data-ti="${i}" value="${t.toFixed(2)}"><em>s</em></span>` +
+      `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase tile ${i + 1}">+</button>` +
+      `</div></div>`
     ).join("");
     calUpdateBanner();
     calDrawPreviews();
   }
 
+  function calTabMm() {
+    if ($("callblon") && !$("callblon").checked) return 0;
+    return Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+  }
+  function calSyncTabUi() {
+    const on = !$("callblon") || $("callblon").checked;
+    const szStep = $("callblszwrap") && $("callblszwrap").querySelector(".sg-step");
+    if (szStep) szStep.classList.toggle("dis", !on);
+    const mmStep = $("callbl") && $("callbl").closest(".sg-step");
+    if (mmStep) mmStep.classList.toggle("dis", !on);
+  }
+
   function calUpdateBanner() {
     const lh = Math.round(parseDec($("callh").value) || 50);
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const totalL = CAL.mod ? (CAL.mod.kind === "stl" ? Math.max(1, Math.ceil(CAL.mod.hMm / (lh / 1000))) : CAL.mod.goo.layers.length) : 0;
     $("calban").textContent = (totalL ? `${totalL} layers · ` : "") +
       (tabMm > 0 ? `side nameplate tab ${tabMm} mm (+0.80 mm raised text)` : "nameplate tab OFF") +
@@ -165,7 +181,7 @@
       $("calprint").disabled = $("calup").disabled = true;
       return;
     }
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const d0 = calTabDims(CAL.mod.wMm, CAL.mod.dMm, tabMm);
     const d90 = calTabDims(CAL.mod.dMm, CAL.mod.wMm, tabMm);
     const fits = {};
@@ -471,7 +487,7 @@
       buf = new Uint8Array(tw * th);
       decodeGOOCrop(CAL.mod.goo, 0, tw, th, CAL.rot90, buf);
     }
-    const tabMm = Math.max(0, Math.min(18, parseDec($("callbl").value) || 0));
+    const tabMm = calTabMm();
     const td = calTabDims(tw * pxX, th * pxY, tabMm);
     const tabPxX = td.side === "right" ? Math.round(tabMm / pxX) : 0;
     const tabPxY = td.side === "bottom" ? Math.round(tabMm / pxY) : 0;
@@ -660,9 +676,10 @@
     const LW = lcv.width, LH = lcv.height;
     lctx.fillStyle = "#090c12"; lctx.fillRect(0, 0, LW, LH);
     if (!CAL.mod || !CAL.mod.l0) {
+      const tabOn = !$("callblon") || $("callblon").checked;
       lctx.fillStyle = "#64748b"; lctx.font = "13px system-ui, sans-serif"; lctx.textAlign = "center"; lctx.textBaseline = "middle";
-      lctx.fillText("Load an .stl or .goo calibration model to preview the attached Side Nameplate Tab", LW / 2, LH / 2);
-      $("callblinfo").textContent = "No model";
+      lctx.fillText(tabOn ? "Load an .stl or .goo calibration model to preview the attached Side Nameplate Tab" : "Side Nameplate Tab generation is OFF", LW / 2, LH / 2);
+      $("callblinfo").textContent = tabOn ? "No model" : "OFF";
       return;
     }
     const {tw, th, buf, side, tabMm, tabPxX, tabPxY} = CAL.mod.l0;
@@ -1081,7 +1098,15 @@
   $("calpref").addEventListener("click", calLoadPrinterFiles);
   $("calprof").addEventListener("change", () => calApplyProfile(false));
   $("callh").addEventListener("change", () => { calApplyProfile(true); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
-  $("callbl").addEventListener("input", () => { calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
+  $("callblon").addEventListener("change", () => {
+    if ($("callblon").checked && !(parseDec($("callbl").value) > 0)) $("callbl").value = "9";
+    calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
+  });
+  $("callbl").addEventListener("input", () => {
+    const v = parseDec($("callbl").value) || 0;
+    if ($("callblon")) $("callblon").checked = v > 0;
+    calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
+  });
   $("callblsz").addEventListener("input", () => { calUpdateBanner(); calDrawPreviews(); });
   for (const id of ["calwait", "caluv"]) $(id).addEventListener("input", () => { calDrawPreviews(); });
   for (const id of ["calbase", "calstep"]) $(id).addEventListener("input", () => { CAL.custom = false; calRecalcTimes(); });

@@ -1,39 +1,4 @@
-  /* modern dark-mode industrial telemetry palette; dark = default, light = header button (data-theme on <html>) */
-  :root {
-    color-scheme: dark;
-    --bg: #0b0e14; --card: #121721; --card2: #181f2c; --line: #232b3b; --ink: #eef2f6; --ink2: #a9b4c4; --muted: #8b96a8;
-    --green: #4ade80; --green-deep: #16a34a; --blue: #60a5fa; --grey: #2d3644; --warn: #f59e0b; --bad: #ef4444;
-    --gfill: #22c55e; --gtxt: #4ade80; --swon: #22c55e; --swoff: #334155; --knob: #f8fafc; --knobon: #ffffff;
-    --warnfill: #f59e0b; --bgimg: none; --thumbbg: #0b0e14; --thumbbg2: #0f131b;
-    --cardbd: #232b3b; --fill1: #1b2230; --btnbg: #1a2230; --btnhov: #232e42; --btnbd: #2d394e;
-    --amberbg: #33240f; --amberbd: #b47418; --ambertxt: #fbbf24;
-    --pilltxt: #94a3b8; --pillbd: #94a3b855;
-    --onbg: #122b1d; --onbg2: #11261a; --onbg3: #153121; --gtxt2: #4ade80; --gbd: #4ade8055; --selsub: #86efac;
-    --seltag: #86efac; --pu: #c084fc; --pubg: #261a38; --cblue: #38bdf8; --bluebg: #0f2537; --lobg: #122238; --dlo: #1d3a5f; --dhi: #553515; --dpu: #422c66;
-    --hibg: #32200e; --lotag: #0c1828; --lotagtxt: #93c5fd; --hitag: #221407; --hitagtxt: #fdba74; --errtxt: #fca5a5;
-    --dangerbg: #3b181b; --errbg: #2a1316; --orange: #fb923c; --cyellow: #f59e0b; --yline: #f59e0b8c;
-    --yline2: #f59e0b88; --warnbgb: #29200e; --warnbg: #271f0e; --cbg: #362712; --cbg2: #362a0f; --mbg: #2b210e;
-    --exbantxt: #fde68a; --mnotetxt: #fcd34d; --cgreen: #4ade80; --ringtrack: #4ade8024; --muted2: #7c8798;
-    --ink3: #cbd5e1; --axis: #475569; --grid: #1e2530; --axis2: #64748b; --bd2: #2a3240; --bd3: #384354; --input: #0e1217;
-    --input2: #0a0d11; --tipbg: #0f131ae8; --backdrop: #000b; --st0: #3b82f6; --st1: #06b6d4; --st2: #f59e0b;
-    --st3: #a855f7; --st4: #64748b;
-  }
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f3f4f1; --card: #ffffff; --card2: #eef0eb; --line: #d8dbd3; --ink: #15170f; --ink2: #4a4d44;
-    --muted: #666a5f; --blue: #2450c0; --grey: #d9dcd4; --warn: #8a5a00; --bad: #c02424; --gfill: #3c9a20;
-    --gtxt: #2a7414; --swon: #3c9a20; --swoff: #868a80; --knob: #ffffff; --knobon: #ffffff; --warnfill: #f0b429;
-    --bgimg: none; --thumbbg: #e3e5df; --thumbbg2: #e3e5df; --cardbd: #d8dbd3; --fill1: #e7e9e3; --btnbg: #e3eaf5;
-    --btnhov: #d2dff2; --btnbd: #b5c7e3; --amberbg: #fef3c7; --amberbd: #d97706; --ambertxt: #92400e; --pilltxt: #55584f; --pillbd: #55584f66; --onbg: #dff3d6; --onbg2: #e1f2da; --onbg3: #dff3d6;
-    --gtxt2: #2a7414; --gbd: #2a741499; --selsub: #4a6a40; --seltag: #1f5a10; --pu: #6b2fb3; --pubg: #efe4fb;
-    --cblue: #1f5fcf; --bluebg: #dbe8fb; --lobg: #e3ecfb; --dlo: #e3ecfb; --dhi: #fdeedd; --dpu: #efe4fb; --hibg: #fdeedd; --lotag: #cfdcf5; --lotagtxt: #1d47a8;
-    --hitag: #f6d9b8; --hitagtxt: #8a4a00; --errtxt: #c02424; --dangerbg: #fbdada; --errbg: #fbe3e3;
-    --orange: #c2410c; --cyellow: #a86f00; --yline: #a86f008c; --yline2: #a86f0088; --warnbgb: #fdf0cc;
-    --warnbg: #fdf0cc; --cbg: #fbe7bd; --cbg2: #fbe7bd; --mbg: #fdf0cc; --exbantxt: #5a3d00; --mnotetxt: #6b4700;
-    --cgreen: #2a8a16; --ringtrack: #3c9a2022; --muted2: #666a5f; --ink3: #33362d; --axis: #868a80; --grid: #e3e5df;
-    --axis2: #8a8d83; --bd2: #c9ccc3; --bd3: #b6b9b0; --input: #f3f4f1; --input2: #f3f4f1; --tipbg: #ffffffee;
-    --backdrop: #0006; --st0: #3a5fd0; --st1: #0e8f96; --st2: #868a80; --st3: #8a45d0; --st4: #a86f00;
-  }
+  /* Base shell, header, theme/login buttons & card-level toggles (tokens & core primitives live in 00_design_system.css) */
   .themebtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 40px; height: 40px; border-radius: 10px;
     display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; padding: 0; }
   .themebtn:hover { background: var(--card2); }
@@ -71,14 +36,6 @@
   .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .vonly .tnote { flex-basis: 100%; }
   .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
-  *::-webkit-scrollbar { width: 7px; height: 7px; }
-  *::-webkit-scrollbar-track { background: transparent; }
-  *::-webkit-scrollbar-thumb { background: var(--bd3); border-radius: 999px; }
-  *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
-  [hidden] { display: none !important; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.35 Roboto, "Segoe UI", system-ui, sans-serif; }
   .screen { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: 18px 16px 28px;
     background: var(--bg) var(--bgimg) top center / 480px auto no-repeat; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
@@ -116,21 +73,14 @@
   .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
-  .tab-off { display: none !important; }
-  .sub { color: var(--muted); font-size: 13px; }
   .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); }
   .dot.ok { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .dot.bad { background: var(--bad); }
-  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px;
-    border: 1px solid var(--cardbd); position: relative; }
-  /* Clean, restrained uppercase card headers */
-  section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
   @media (max-width: 1120px) { .hdrmeters { display: none; } }
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
   .card.fsel { scroll-margin-top: 10px; animation: fselfade 10s ease-out forwards; }
   .card.fsoff { scroll-margin-top: 10px; background: var(--fill1); }   /* a feature that is OFF: its card greyed like the OFF switch, no fade */
-  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
 

@@ -109,42 +109,78 @@
           </div>
           <div class="sub" id="calprofwarn" style="color:var(--cyellow);margin-bottom:8px" hidden></div>
           <div class="calparams">
-            <label class="calpitem">
-              <span class="calpl">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></span>
-              <span class="calpv"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Base Exposure</span>
-              <span class="calpv"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Step ΔT</span>
-              <span class="calpv"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Bottom Expo</span>
-              <span class="calpv"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Bottom Layers</span>
-              <span class="calpv"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Transition</span>
-              <span class="calpv"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Wait Time</span>
-              <span class="calpv"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">UV Power</span>
-              <span class="calpv"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
-            </label>
-            <label class="calpitem">
-              <span class="calpl">Nameplate Tab</span>
-              <span class="calpv"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
-            </label>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="callh">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Layer Height">−</button>
+                <span class="sg-step-val"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Layer Height">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbase">Base Exposure</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Base Exposure">−</button>
+                <span class="sg-step-val"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Base Exposure">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calstep">Step ΔT</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Step">−</button>
+                <span class="sg-step-val"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Step">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbot">Bottom Expo</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Expo">−</button>
+                <span class="sg-step-val"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Expo">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calbotn">Bottom Layers</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Layers">−</button>
+                <span class="sg-step-val"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Layers">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="caltrn">Transition</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Transition">−</button>
+                <span class="sg-step-val"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Transition">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="calwait">Wait Time</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Wait Time">−</button>
+                <span class="sg-step-val"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Wait Time">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="caluv">UV Power</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease UV Power">−</button>
+                <span class="sg-step-val"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase UV Power">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <label class="sg-cap-name" for="callbl">Nameplate Tab</label>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Nameplate Tab">−</button>
+                <span class="sg-step-val"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Nameplate Tab">+</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -162,7 +198,14 @@
         <div id="calscbox" class="calscbox" hidden>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
             <span style="font-weight:600;font-size:13px">Spot Vat Clean — select failed zone(s)</span>
-            <label class="sub" style="display:inline-flex;align-items:center;gap:5px">Time <input type="number" id="calscsec" class="calin" value="15" min="5" max="30" step="1" style="width:58px;padding:3px 6px;font-size:12px">s</label>
+            <div style="display:inline-flex;align-items:center;gap:8px">
+              <span class="sub">Time</span>
+              <div class="sg-step compact">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease clean time">−</button>
+                <span class="sg-step-val"><input type="number" id="calscsec" value="15" min="5" max="30" step="1"><em>s</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase clean time">+</button>
+              </div>
+            </div>
           </div>
           <div class="calscgrid" id="calscgrid"></div>
           <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:8px">
@@ -181,8 +224,18 @@
         <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub" id="calplateinfo" style="font-weight:400"></span></div>
         <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
         <div class="callbl" style="margin:10px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <span>Side Nameplate Tab Preview <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span></span>
-          <label class="sub" style="display:inline-flex;align-items:center;gap:5px;font-weight:400">Text <input type="number" id="callblsz" class="calin" value="100" min="60" max="140" step="10" style="width:62px;padding:3px 6px;font-size:12px">%</label>
+          <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label class="hsw stgsw" style="font-size:inherit;font-weight:600;color:var(--ink)"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
+            <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span>
+          </div>
+          <div id="callblszwrap" style="display:inline-flex;align-items:center;gap:8px;font-weight:400">
+            <span class="sub">Text</span>
+            <div class="sg-step compact">
+              <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease text size">−</button>
+              <span class="sg-step-val"><input type="number" id="callblsz" value="100" min="60" max="140" step="10"><em>%</em></span>
+              <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase text size">+</button>
+            </div>
+          </div>
         </div>
         <canvas id="callblcv" class="calcv" width="660" height="230"></canvas>
       </div>

@@ -48,7 +48,16 @@ if [ "$VARIANT" = aa ] && [ "$TARGET_HAS_AA" != 1 ]; then
     exit 2
 fi
 CPU_PATCH="${CPU_PATCH:-$TARGET_CPU_PATCH}"
+GAUGE40="${GAUGE40:-0}"
 [ "$CPU_PATCH" = 0 ] || [ "$CPU_PATCH" = 1 ] || { echo "CPU_PATCH must be 0 or 1"; exit 2; }
+case "$GAUGE40" in
+    0|1|recover) ;;
+    *) echo "GAUGE40 must be 0, 1, or recover"; exit 2 ;;
+esac
+if [ "$GAUGE40" != 0 ] && [ "$TARGET_ID" != "s4u16k_revA" ] && [ "$TARGET_ID" != "s4u16k_revB" ]; then
+    echo "error: GAUGE40=$GAUGE40 is only supported on Saturn 4 Ultra 16K (s4u16k_revA / s4u16k_revB)" >&2
+    exit 2
+fi
 if [ "$CPU_PATCH" = 1 ] && [ "$TARGET_CPU_PATCH" != 1 ]; then
     echo "error: CPU_PATCH=1 is not supported on $TARGET_ID ($TARGET_LABEL); use CPU_PATCH=0 (default)" >&2
     exit 2
@@ -60,7 +69,7 @@ if [ "$MULTIEXPO" = 1 ] && [ "$TARGET_HAS_MULTIEXPO" != 1 ]; then
     echo "error: MULTIEXPO=1 is not supported on $TARGET_ID ($TARGET_LABEL); use MULTIEXPO=0 (default)" >&2
     exit 2
 fi
-echo "== config: VARIANT=$VARIANT CPU_PATCH=$CPU_PATCH MULTIEXPO=$MULTIEXPO HAS_HEATER=$TARGET_HAS_HEATER RELEASE=$RELEASE"
+echo "== config: VARIANT=$VARIANT CPU_PATCH=$CPU_PATCH MULTIEXPO=$MULTIEXPO HAS_HEATER=$TARGET_HAS_HEATER GAUGE40=$GAUGE40 RELEASE=$RELEASE"
 
 rm -rf "$B"; mkdir -p "$B"
 # 8.3: cross-compile the serial tap, installed as mod/libsgtap.so
@@ -103,13 +112,21 @@ fakeroot -i "$WORK/fs/customer.fakeroot" -s "$STATE" -- sh -euc '
     if [ "$4" = 1 ]; then
         python3 tools/patch_cpu.py --ui-ms "$5" "$2/customer/resources/chitu" "$2/customer/resources/chitu"
     fi
+    if [ "$7" = 1 ]; then
+        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --version 1.1.6 --date 2026-11-16
+    elif [ "$7" = recover ]; then
+        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --header-only --version 1.1.7 --date 2026-11-17
+    fi
     # UBIFS keeps whole seconds only: round the new timestamps so the verify is exact
     T="@$(date +%s)"
     find "$2/customer/mod" "$2/customer/app0.sh" "$2/customer" -maxdepth 0 -exec touch -h -d "$T" {} +
     find "$2/customer/mod" -exec touch -h -d "$T" {} +
     (cd mods/customer && find . -type f ! -name "*:Zone.Identifier") | while read -r p; do touch -h -d "$T" "$2/customer/$p"; done
     if [ "$4" = 1 ]; then touch -h -d "$T" "$2/customer/resources/chitu"; fi
-' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE"
+    if [ "$7" != 0 ]; then touch -h -d "$T" "$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"; fi
+' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE" "$GAUGE40"
 
 python3 tools/build_volume.py "$WORK" customer "$B/customer.ubifs" --root "$B/customer" --state "$STATE"
 mkdir -p "out/$NAME"

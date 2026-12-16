@@ -450,6 +450,41 @@ class CFWBuilderApp(ctk.CTk):
         )
         self.lbl_prog.pack(side="right")
 
+        # Optional 16K Strain Gauge Board Mode selector (hidden for 12K / Mars 5 Ultra)
+        self._gauge_labels = {
+            "Stock 5 Hz": "stock",
+            "40 Hz (Exp)": "40hz",
+            "Recover 5 Hz": "recover5hz",
+        }
+        self.gauge_row = ctk.CTkFrame(c2, fg_color=CARD2, corner_radius=8)
+        g_top = ctk.CTkFrame(self.gauge_row, fg_color="transparent")
+        g_top.pack(fill="x", padx=12, pady=(8, 4))
+        ctk.CTkLabel(
+            g_top,
+            text="16K Strain Gauge Board:",
+            text_color=INK2,
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+        ).pack(side="left")
+        self.seg_gauge = ctk.CTkSegmentedButton(
+            g_top,
+            values=list(self._gauge_labels.keys()),
+            command=self._on_gauge_mode_change,
+            height=28,
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+        )
+        self.seg_gauge.set("Stock 5 Hz")
+        self.seg_gauge.pack(side="right")
+        self.lbl_gauge_note = ctk.CTkLabel(
+            self.gauge_row,
+            text="Stock 5 Hz keeps the STM32 gauge board untouched (default, 100% reversible).",
+            text_color=MUTED,
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            anchor="w",
+            justify="left",
+            wraplength=760,
+        )
+        self.lbl_gauge_note.pack(fill="x", padx=12, pady=(0, 8))
+
         self.pbar = ctk.CTkProgressBar(
             c2,
             fg_color=CARD2,
@@ -607,6 +642,7 @@ class CFWBuilderApp(ctk.CTk):
             )
         )
         self.btn_build.configure(state="normal" if can_build else "disabled")
+        self._sync_gauge_ui()
         has_out = bool(self._built and os.path.isfile(self._built["path"]))
         self.btn_save_as.configure(state="normal" if has_out else "disabled")
         self.btn_copy_md5.configure(state="normal" if has_out else "disabled")
@@ -614,6 +650,52 @@ class CFWBuilderApp(ctk.CTk):
         has_fat32 = any(d["is_fat32"] for d in self._usb_drives)
         self.btn_usb_write.configure(state="normal" if (has_out and has_fat32) else "disabled")
         self.dot_usb.configure(text_color=GREEN if has_fat32 else DOT_OFF)
+
+    def _active_target(self) -> dict | None:
+        if self._probe and self._probe.get("matched_target"):
+            return self._probe["matched_target"]
+        if self._local_stock and self._local_stock.get("matched_target"):
+            return self._local_stock["matched_target"]
+        return None
+
+    def _gauge_mode(self) -> str:
+        t = self._active_target()
+        if not t or not core.is_16k_target(t):
+            return "stock"
+        m = self._gauge_labels.get(self.seg_gauge.get(), "stock")
+        return m if m in core.available_gauge_modes(t) else "stock"
+
+    def _on_gauge_mode_change(self, _val: str) -> None:
+        self._sync_gauge_ui()
+
+    def _sync_gauge_ui(self) -> None:
+        t = self._active_target()
+        modes = core.available_gauge_modes(t)
+        show = bool(t and core.is_16k_target(t) and len(modes) > 1)
+        if not show:
+            self.gauge_row.pack_forget()
+            return
+        if not self.gauge_row.winfo_ismapped():
+            self.gauge_row.pack(fill="x", padx=16, pady=(0, 10), before=self.pbar)
+        self.seg_gauge.configure(state="disabled" if self._busy else "normal")
+        gm = self._gauge_mode()
+        if gm == "40hz":
+            self.lbl_gauge_note.configure(
+                text="EXPERIMENTAL (v1.1.6): flashes the 16K STM32 gauge board to ~40 Hz at boot. "
+                     "Stock Elegoo firmware will NOT downgrade it back — use 'Recover 5 Hz' (v1.1.7) to return to stock.",
+                text_color=AMBER,
+            )
+        elif gm == "recover5hz":
+            self.lbl_gauge_note.configure(
+                text="RECOVERY (v1.1.7): keeps stock 5 Hz STM32 code with a higher header version so the "
+                     "bootloader accepts reverting a 40 Hz board back to factory 5 Hz.",
+                text_color=AMBER,
+            )
+        else:
+            self.lbl_gauge_note.configure(
+                text="Stock 5 Hz keeps the STM32 gauge board untouched (default, 100% reversible).",
+                text_color=MUTED,
+            )
 
     def _load_manifest(self, patches_dir: str | None) -> None:
         try:
@@ -1247,6 +1329,23 @@ class CFWBuilderApp(ctk.CTk):
 
         target = self._probe["matched_target"] if from_printer else self._local_stock["matched_target"]
         tid = target["target_id"]
+        gauge_mode = self._gauge_mode()
+
+        if gauge_mode == "40hz":
+            ok_g40 = messagebox.askyesno(
+                APP_TITLE,
+                f"EXPERIMENTAL 40 Hz STRAIN GAUGE BOARD ({target['label']})\n\n"
+                "This build includes a patched STM32 strain-gauge firmware (header v1.1.6) that upgrades "
+                "your Saturn 4 Ultra 16K gauge board from ~5 Hz to ~40 Hz automatically at boot.\n\n"
+                "• Flashing Elegoo's stock firmware later will NOT downgrade the STM32 board back to 5 Hz.\n"
+                "• To return to factory 5 Hz, build and flash the 'Recover 5 Hz' (v1.1.7) option here.\n\n"
+                "Continue building with 40 Hz gauge board firmware?",
+                icon="warning",
+                parent=self,
+            )
+            if not ok_g40:
+                self._log(f"Build cancelled by user (16K 40 Hz gauge warning for {tid}).")
+                return
 
         if core.is_experimental_target(target):
             ok_exp = messagebox.askyesno(
@@ -1315,6 +1414,7 @@ class CFWBuilderApp(ctk.CTk):
                 target,
                 self._patches_dir,
                 progress_cb=lambda f, m: self._q.put(("prog", (base_frac + (1.0 - base_frac) * f, m))),
+                gauge_mode=gauge_mode,
             )
             web_name = target.get("webgui_update_file")
             res["webgui_bundle"] = ""

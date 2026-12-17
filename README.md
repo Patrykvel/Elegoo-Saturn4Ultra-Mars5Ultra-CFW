@@ -1,73 +1,77 @@
-# Elegoo-Saturn4Ultra-Mars5Ultra-CFW — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
+# Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra — Open Custom Firmware
 
-**Closed-loop dynamic resin printing and a modern local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`). Uses your printer's built-in strain gauge to run **Dynamic Wait**, **Dynamic Tilt Speed (Dynamic Lift)**, **Dynamic Tilt Move**, and **40 Hz Live Force Telemetry** — 100% local on your LAN, customer-volume-only, zero cloud required.
+**Closed-loop dynamic resin printing, a built-in 6-zone STL calibration slicer, and a fast local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`).
 
-> **Try the Interactive Force Chart Demo (Live 40 Hz + Per Layer `g` / `cm²`):**  
-> [**▶ Open Live Interactive Chart Preview**](https://htmlpreview.github.io/?https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/blob/main/docs/chart_preview.html) *(source: [`docs/chart_preview.html`](docs/chart_preview.html))*
+Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every single layer regardless of what is actually on the build plate. This custom firmware uses your printer's **built-in force sensor (strain gauge)** and **live layer geometry** to adapt wait times, peel speeds, tilt angles, and Z-axis motion in real time — **100% local on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.
 
----
-
-## Exposure Calibration Studio — a Slicer Built Into the WebGUI
-
-![Exposure Calibration Studio — built-in STL slicer, 6 exposure zones and self-labelling plates](docs/img/calibration_studio.png)
-
-Pick an `.stl` straight from your disk (or tile a `.goo` already on the printer) and the dashboard slices it **in your browser** at the printer's native LCD resolution — no external slicer needed.
-
-* **You choose the layer thickness** — for an STL the layer height is free (e.g. `35 µm`, `50 µm`), and the resin profile for that thickness fills in exposure, bottom layers and wait time automatically.
-* **1 / 2 / 3 / 4 / 6 tiles**, auto-fitted to the plate with a 2 mm margin, each cured with its **own exposure time** (base anchored on the middle tile, step `ΔT`, every value editable).
-* **Self-labelling plates** — a *Side Nameplate Tab* is added to every tile with raised text (`#1  1.45s / 35µm · UV100%`), so you always know which plate got which exposure.
-* **One click:** *Generate, Upload & Print*, or *Generate & Upload Only*; **Spot Clean Zones** cures only the zones you used. Multi Exposure turns itself off and your previous Resin Profile is restored when the job ends.
+> **Try the Interactive Force Chart Demo (Live 40 Hz + Per-Layer `g` / `cm²`):**  
+> [**▶ Open Live Interactive Chart Preview**](https://htmlpreview.github.io/?https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/blob/main/docs/chart_preview.html)
 
 ---
 
 ## Dashboard Screenshots
 
-![Overview — Live Printing, 40 Hz Force Stages & Dynamic Wait](docs/screenshots/ui_1_overview_printing.png)
+![Overview — Live Printing, Real-Time Force Chart & Dynamic Modes](docs/screenshots/ui_1_overview_printing.png)
 
-![Print Tuning — Tilt Control & Dynamic Wait After Retract](docs/screenshots/ui_2_print_tuning.png)
+![Print Tuning — Tilt Kinematics, Z Single Rise & Dynamic Wait](docs/screenshots/ui_2_print_tuning.png)
 
-![Files & Exposure — Print Files, Manual Exposure, Multi Exposure & Resin Profiles](docs/screenshots/ui_3_files_exposure.png)
+![Files & Exposure — Print Files, Resin Profiles & Live Manual Exposure](docs/screenshots/ui_3_files_exposure.png)
 
-![System — Settings Profiles, Machine Settings, WebGUI CFW Updater & Developer Tools](docs/screenshots/ui_4_system.png)
+![System — Settings Profiles, Machine Backup Protection, WebGUI Updater & Diagnostics](docs/screenshots/ui_4_system.png)
 
 ---
 
 ## What This CFW Adds
 
-Stock firmware runs blind, fixed timers and full `140°` tilt strokes on every layer. This CFW reads the printer's **built-in strain gauge** (`40 Hz` CS1237 on 12K / Mars 5 Ultra; `5 Hz` UART on 16K) and **live LCD SPI layer stream** to automate every phase of the layer cycle in real time. Every print-altering feature starts **OFF by default** so a fresh install behaves like stock until you enable what you want.
+Every print-altering mode can be toggled on or off independently (and tuned safely even while a print is running — changes are queued and applied cleanly between layers).
 
-### Closed-Loop Dynamic Modes
+### 1. Closed-Loop Motion & Speed (Faster Prints, Fewer Failures)
 
-| Dynamic Mode | What It Does | Why It Matters |
+| Feature | What It Does for Your Prints | Why It Matters |
 |---|---|---|
-| **Dynamic Wait** | Watches resin squeeze-out force after Z retract and fires UV exposure the exact moment force settles below your threshold (down to `0.6 s`), with an optional **Early Layers (`1..N`)** raft override. | Eliminates blooming and elephant's foot while **saving hours per print** compared to fixed slicer wait times. |
-| **Dynamic Tilt Speed** *(Dynamic Lift)* | Closed-loop peel-force speed controller (Normal & Fast modes): automatically ramps tilt release speed up on light layers and slows down proportionally when peel force approaches your **Max peel force** limit (`g`), with `cm²` jump feed-forward. | Faster prints on small cross-sections, gentle protection on heavy suction layers — no manual babysitting. |
-| **Dynamic Tilt Move** *(Adaptive Angle)* | Detects the exact angle where the layer separates from the FEP (`Sep°`) and brakes the tilt early (down to `45°` instead of a full `140°` stroke), with live submerged-plate buoyancy compensation, an optional multi-part **Geometry Gate**, opt-in **Snap-off finish** (`final 12°` fast stage-2 burst to cleanly break tiny details free), and `peel_log.csv` logging. | Cuts tilt travel time in half on small/medium parts while keeping full safety on multi-part plates and delicate micro-details. |
-| **Tilt Custom Speed & Slow Layers** | Independent 2-stage release/return speeds (`deg/s`) and angles for base (`1..N`) vs. normal layers, per-file **Slow Layers** ranges with optional beep alert, and opt-in **Quiet Tilt PWM** (`~31 kHz` StealthChop). | Full manual control over tilt kinematics in both Normal and Fast print modes, with quieter stepper operation. |
+| **Dynamic Wait** *(Real-Time Squeeze-Out Detection)* | Watches the downward squeeze-out force after the plate retracts into the resin and fires UV exposure the exact moment the resin stops flowing and force settles within your gram window (down to `0.6 s`), with separate thresholds for early/bottom layers and transition heights. | **Eliminates blooming, rough walls, and elephant's foot** on heavy cross-sections while **saving hours per print** compared to fixed conservative wait timers in your slicer. |
+| **Dynamic Tilt Speed** *(Dynamic Lift + Auto-Slow)* | Closed-loop peel controller (works in both Normal & Fast modes): automatically ramps tilt release speed up on easy layers and slows down smoothly whenever suction approaches your **Max Peel Force (`g`)** limit. Includes **Auto-Slow on Area Jump** — detects sudden cross-section jumps from the upcoming layer image (e.g. transitioning from supports to a flat solid floor) and pre-slows the start of the peel before force even spikes. | Faster printing on supports and light details, automatic gentle protection on heavy suction cups and large flat surfaces — zero manual babysitting. |
+| **Dynamic Tilt Move** *(Adaptive Tilt Angle)* | Detects the exact angle where the cured layer separates from the FEP/PFA film (`Sep°`) and reverses the vat tilt early (down to `45°` instead of doing a full `140°` stroke every time). Uses live submerged-plate buoyancy compensation, an automatic **Geometry Gate** (accounts for part width and multi-part island layouts across the plate so outer models always clear the film), and an optional **Snap-Off Finish** burst for tiny micro-supports. | **Cuts tilt travel time roughly in half** on small and medium prints while keeping full peel safety across full multi-part plates. |
+| **Z Single Rise** | Stock firmware splits every layer step into two separate, ultra-slow Z moves (`0.05 mm/s`), wasting ~3–4 seconds of dead time per layer. **Z Single Rise** merges them into **one smooth, continuous Z lift during the vat return** at your chosen real speed (`0.05–5.0 mm/s`, default `1.0 mm/s`). | Removes thousands of pointless Z pauses over a tall print without changing peel gentleness. |
+| **Custom 2-Stage Tilt, Slow Layers & Quiet Stepper** | Full manual control over Stage 1 & Stage 2 release/return speeds (`°/s`) and angles for bottom vs. normal layers, per-job **Slow Layers** ranges (with optional end-of-range beep), **Wait Times Dry-Run Tester** (measures real resin settling without UV), and opt-in **Quiet Tilt** (`~31 kHz` silent stepper drive). | Dial in difficult engineering/flexible resins and quiet down vat movement. |
 
-### Exposure, Resin & Hardware Controls
+### 2. Exposure, Resin Profiles & Vat Control
 
-* **Live Manual Exposure** — Override bottom and normal layer exposure times before a print or **live mid-print** without re-slicing.
-* **Resin Profiles** — Reusable per-resin, per-layer-thickness profiles storing exposure times and optional bottom/normal **max wait before print** (decoupling wait times from `.goo` / `.ctb` files).
-* **Multi Exposure & Calibration Studio** — Run **up to 6 independent UV exposure times per screen zone** in a single calibration print, generated by the built-in STL slicer with selectable layer height (`15120×6230` 16K, `11520×5120` 12K, `8520×4320` Mars 5 Ultra).
-* **Resin Mixing & Vat Heating** — Automated Z-axis resin stirring before printing on all models (`16K`, `12K`, `Mars 5 Ultra`), plus pre-heat, in-print heating, and *Wait & Heat* on **Saturn 4 Ultra 16K** (built-in vat heater).
-* **Smart UV / Cooling Fan** — Configurable UV cooling fan speed (`20–100%` while printing, `0%` idle) driven at **25 kHz ultrasonic PWM** on 12K / Mars 5 Ultra to eliminate 200 Hz PWM whine, with `100%` spin-up kickstart and post-print auto-off.
-* **5-Step Strain-Gauge & Build-Plate Calibration Wizard** — Guided calibration persisting `k` and build-plate weight (`PLATE`) to auto-tune peel buoyancy thresholds.
-* **Flex Plate Compensation (`+3.0 mm`)** — One-click Z-position and resin-volume compensation for magnetic flex plates.
+* **Resin Profiles (with UV Power % & Wait Limits)** — Store reusable profiles per resin and layer thickness (`µm`): bottom/normal exposure times, wait limits, and **per-resin UV Power (`30–100%`)** for high-reactivity or clear resins that over-cure at 100% lamp power. Decouples resin tuning from already-sliced `.goo` / `.ctb` files.
+* **Live Manual Exposure Override** — Adjust bottom or normal exposure times before starting a job or **live mid-print** without re-slicing.
+* **Automated Resin Mixing & Smart Vat Heating** — Pre-print Z-axis resin stirring on **all models** (`16K`, `12K`, `Mars 5 Ultra`) with slow first-stroke obstacle protection so cold, viscous resin doesn't trip the foreign-matter guard. On **Saturn 4 Ultra 16K** (built-in vat heater): thermostat-controlled pre-heating (up to `50 °C`), in-print temperature hold, and *Wait & Heat*.
+* **Silent Smart UV Cooling Fan** — Set custom fan speed (`20–100%` while printing, `0%` when idle) with automatic spin-up kickstart and post-print shutoff. Driven at **25 kHz ultrasonic frequency** on 12K / Mars 5 Ultra to completely eliminate the stock 200 Hz fan whine.
+* **Flex Plate Compensation (`+3.0 mm`) & Force Calibration Wizard** — One-click Z-offset and resin-level compensation for magnetic flex plates, plus a guided 5-step strain-gauge & build-plate weight wizard.
 
-### Modern Web Dashboard & Telemetry (`http://<printer-ip>/`)
+### 3. Modern Local Web Dashboard, Privacy & Reliability (`http://<printer-ip>/`)
 
-| Area | Capabilities |
-|---|---|
-| **4 Hz / 40 Hz Force Telemetry** | Real-time force chart (`Live` `15 s / 30 s / 2 min / 10 min` with `Pause`, exact `25 ms` stage bands, `Dynamic Lift` limit + `75–100%` deadband, and `Dynamic Wait` settled markers) + **`Per Layer` trend view** (`Peak Peel Force g` vs. `Cross-Section Area cm²`). |
-| **Customizable Tabbed UI** | Clean 4-tab layout (**Overview**, **Print Tuning**, **Files & Exposure**, **System**), persistent `Hide / Show` per card, **drag-and-drop card reordering** (`⋮⋮`), dark/light themes, and header `CPU / RAM / DISK` telemetry pills. |
-| **Live Layer Preview & Camera** | Streaming SPI RLE layer preview with **Layer / 3D** toggle, zoom modal, exact lit area (`cm²` & `%`), and on-demand RTSP → fMP4 live camera relay (`sgcam`, zero CPU when closed). |
-| **Operations & Safety** | 64-bit **>2 GB** file uploads, CPU busy-loop patch + low-resin resume fix, Wi-Fi **WebGUI CFW updater** (`Settings → Update CFW…`), opt-in **Telnet (port 23)** (`OFF` by default), machine-settings CRC editor & rolling backups, and 1-click *Return to stock firmware*. |
+* **5-Tab Responsive Dashboard** — Clean **Overview**, **Print Tuning**, **Files & Exposure**, **Calibration**, and **System** tabs with unified `[ − | value | + ]` stepper controls, dark & low-glare warm light themes, automatic **2K / 4K monitor scaling**, hover explanations on every toggle, and drag-and-drop card layout.
+* **Live Force Chart & Layer Preview** — Real-time force graph (`15 s` to `10 min` live window + **Per-Layer Peak Force `g` vs. Area `cm²` history**), crisp `640×360` live layer preview showing lit area (`cm²`, `%`, and `Islands / Mixed / Solid` geometry badge), and an on-demand live camera stream (uses zero CPU when closed).
+* **Large File Uploads (>2 GB) & Lower Printer CPU Load** — Fixes the stock 2 GB upload cutoff on huge high-resolution `.goo`/`.ctb` files, fixes the stock low-resin pause/resume bug, and cuts idle printer CPU load so the touchscreen and network stay snappy.
+* **Automatic Settings & Wi-Fi Corruption Guard** — Protects your printer against the infamous stock firmware bug where calibration, Z-zero, UI preferences, or saved Wi-Fi credentials randomly reset to factory defaults: validates settings checksums on every boot and automatically keeps rolling backups with self-healing restore.
+* **100% Local by Default + Live Elegoo Cloud Toggle** — Blocks background Elegoo Cloud telemetry and accidental firmware OTA popups out of the box. Need the **Elegoo Matrix mobile app**? Flip the **Elegoo Cloud** switch in *System → Diagnostics & Services* to enable or block cloud access **live, without rebooting**.
+* **Over-the-Air WebGUI Updater & 1-Click Diagnostics** — Update future CFW releases in seconds over Wi-Fi (`.tar.gz` bundle, keeping all your profiles and passwords), export a **1-click diagnostic logs bundle** if you ever need support, or return cleanly to stock firmware.
+
+---
+
+## Exposure Calibration Studio — Built-In Browser STL Slicer & Self-Labelling Plates
+
+![Exposure Calibration Studio — built-in STL slicer, selectable layer height, 6 exposure zones and self-labelling plates](docs/img/calibration_studio.png)
+
+Finding the exact exposure time for a new resin or layer thickness normally means opening a desktop slicer, duplicating models, slicing custom files, and trying to remember which test piece came from which corner of the plate. The **Calibration** tab replaces that entire workflow right inside your browser:
+
+* **Drop in any `.stl` file directly from your disk** (or tile an existing `.goo` already on the printer) — the dashboard slices the 3D model **right in your browser** at your printer's exact native pixel resolution (`15120×6230` on 16K, `11520×5120` on 12K, `8520×4320` on Mars 5 Ultra). No desktop slicer needed.
+* **Pick any layer thickness when slicing an STL** — freely set the layer height you want to test (e.g. `25 µm`, `35 µm`, `50 µm`); the slicer recalculates the exact layer stack on the fly and pulls matching base exposure, bottom layers, UV power, and wait time straight from your **Resin Profile**.
+* **Up to 6 independent exposure times in a single print (`1 / 2 / 3 / 4 / 6` tiles)** — copies are automatically arranged across the build plate with safety margins. Your base exposure is anchored on the middle tile and stepped up/down by `ΔT` (e.g. `1.45 s` → `2.45 s` in `0.20 s` steps, with every tile individually editable).
+* **Self-labelling test plates (*Side Nameplate Tab*)** — the slicer automatically fuses a small nameplate tab onto the edge of every tile with **raised, readable 3D text showing its tile number, exact exposure time, layer height, and UV power** (e.g. `#1 1.45s · 35um · UV100%`). Even after washing and curing all 6 pieces together in one basket, you can never mix them up.
+* **1-Click Print & Selective Zone Vat Clean** — hit **Generate, Upload & Print** to slice, send, and start the test immediately. Afterwards, **Spot Clean Zones** lets you cure and peel *only* the screen zones you actually used instead of wasting a full-vat exposure sheet, and your normal Resin Profile is restored automatically for your next print.
+
+---
 
 Full end-user manual: [`docs/user_manual.html`](docs/user_manual.html).
 
 > [!NOTE]
-> **Not affiliated with, endorsed, or supported by Elegoo.** This repository contains **no Elegoo binaries** — every CFW image is built locally from your own printer's stock firmware. Use at your own risk (`GPL-3.0-or-later`, no warranty). Read **[Safety](#safety)** before flashing.
+> **Not affiliated with, endorsed, or supported by Elegoo.** This repository contains **no Elegoo binaries** — every initial USB image is built locally from your own printer's stock firmware. Use at your own risk (`GPL-3.0-or-later`, no warranty). Read **[Safety](#safety)** before flashing.
 
 ---
 
@@ -78,105 +82,88 @@ Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub
 ![Saturn 4 Ultra & Mars 5 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.png)
 
 1. Run **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** and enter your printer's IP address (or click **Auto-Discover LAN**).
-2. Click **Connect & Check** — performs a read-only probe of your printer's model, board revision, and stock firmware version. *(Mars 5 Ultra is currently marked **Experimental**; official Mars firmware is available from the [Elegoo Mars Firmware Download Center](https://wiki.elegoo.com/en/download-center/firmware/mars).)*
-3. Click **Download Stock & Build CFW** — downloads and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a verified, customer-volume-only `ChituUpgrade.bin` in seconds. *(Offline mode is also available via **Local Stock .bin…**.)*
-4. Insert a **FAT32** USB stick, select it in the app, and click **Copy to USB & Verify MD5** — writes `ChituUpgrade.bin`, flushes buffers, and reads it back from the stick to guarantee a 100% MD5 match.
-5. Safely eject the USB stick, flash it on the printer, unplug the stick, and perform a **full physical power cycle** (power switch OFF, then ON).
-6. Open `http://<printer-ip>/` in your browser. **Initial password:** `saturn4` (Saturn 4 Ultra) or `mars5` (Mars 5 Ultra) — change it immediately under **Account → Change password**.
+2. Click **Connect & Check** — detects your exact printer model, mainboard revision (`Rev A` vs `Rev B`), and stock firmware version. *(On Saturn 4 Ultra 16K, an optional experimental **40 Hz Strain Gauge** mode and 5 Hz recovery selector are also available; stock 5 Hz is the default.)*
+3. Click **Download Stock & Build CFW** — pulls and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a verified `ChituUpgrade.bin` in seconds. *(Offline mode is also available via **Local Stock .bin…**.)*
+4. Insert a **FAT32** USB stick, select it in the app, and click **Copy to USB & Verify MD5** — writes `ChituUpgrade.bin` and reads it back from the USB stick to guarantee an exact checksum match.
+5. Safely eject the USB stick, plug it into the printer to install the update, unplug the stick, and perform a **full physical power cycle** (rear power switch OFF, wait a few seconds, then ON).
+6. Open `http://<printer-ip>/` in your browser. **Initial password:** `saturn4` (Saturn 4 Ultra) or `mars5` (Mars 5 Ultra) — change it right away under **System → Account → Change password**.
 
-*(If a brand-new printer has never run an official Wi-Fi OTA update yet and has no cached stock image on eMMC, run an official OTA update from the printer screen first, or use **Local Stock .bin…** with the official image for your exact revision.)*
+*(If a brand-new printer has never run an official Wi-Fi update yet and has no cached stock image on internal storage, either run the official OTA update once from the touchscreen first or use **Local Stock .bin…** with the official firmware file for your exact revision.)*
 
 ### Updating CFW Over Wi-Fi (Already on CFW)
 
-Once CFW is installed, you no longer need a USB stick for updates:
+Once CFW is installed, you never need a USB stick for updates again:
 
-1. Download **`cfw_update_<your_target>.tar.gz`** (~270 KB) from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
-2. In the printer WebGUI, open **System → Settings → Update CFW…** and select the `.tar.gz` file.
-3. The printer verifies idle state, exact target/board/stock-version match (blocking cross-flashing), and every file's MD5, creates an automatic backup, and updates in place while **preserving your password and all settings/profiles**.
+1. Download **`cfw_update_<your_target>.tar.gz`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
+2. Open your printer's dashboard at `http://<printer-ip>/` → **System → Settings → Update CFW…** and pick the `.tar.gz` file.
+3. The printer checks that the package matches your exact printer and board revision, verifies every file's checksum, backs up the previous version, and updates in place while **keeping your password, calibration, and all Resin / Tuning Profiles**. Perform a **full physical power cycle** after updating.
 
 ---
 
 ## Supported Printers & Firmware Revisions
 
-All supported printers share the same feature set (vat heating is available only on Saturn 4 Ultra 16K, which has a built-in heater). Both the build pipeline (`tools/targets.py`) and the WebGUI updater enforce a strict 5-field identity check and reject unknown or mismatched images.
+All 6 targets share the same feature set (vat heating controls appear automatically on Saturn 4 Ultra 16K, which has a built-in heater). Both the Windows Builder and the WebGUI Wi-Fi updater check your printer's hardware identity and block mismatched packages automatically.
 
-Full per-printer hardware specifications, binary maps, and the `SG_*` capability matrix: **[`docs/printers/README.md`](docs/printers/README.md)**.
+Full per-printer hardware specifications: **[`docs/printers/README.md`](docs/printers/README.md)**.
 
-| Target ID | Printer & Board Revision | Stock FW | `cbd_board_name` | Stock `.bin` MD5 | Spec | Status |
-|---|---|---|---|---|---|---|
-| `s4u16k_revA` | **Saturn 4 Ultra 16K (Rev A)** | `V1.5.9` | `zhinengpai-3dbs009` | `2fa5c763a49e565b963ec0cf87704762` | [16K Spec](docs/printers/saturn_4_ultra_16k.md) | **Supported** (vat heater, SoC UV PWM0) |
-| `s4u16k_revB` | **Saturn 4 Ultra 16K (Rev B)** | `V1.5.7B` | `zhinengpai-3dbs009s` | `769c9b1068e9c6d71318a1c49b72208d` | [16K Spec](docs/printers/saturn_4_ultra_16k.md) | **Supported** (vat heater, FPGA UV PWM0) |
-| `s4u12k_revA` | **Saturn 4 Ultra 12K (Rev A)** | `V1.5.3` | `zhinengpai-3ds006` | `4d4c681251e0639aa9abee708ccb9b5c` | [12K Spec](docs/printers/saturn_4_ultra_12k.md) | **Supported** (SoC UV PWM0) |
-| `s4u12k_revB` | **Saturn 4 Ultra 12K (Rev B)** | `V1.5.4B` | `zhinengpai-3ds006s` | `aefc7970734a940e05863824bade1987` | [12K Spec](docs/printers/saturn_4_ultra_12k.md) | **Supported** (FPGA UV PWM0) |
-| `m5u_revA` | **Mars 5 Ultra 9K (Rev A)** | `V1.4.3` | `zhinengpai-3ds006` | `cd77c955050bfbf5a5c3f29394e15695` | [M5U Spec](docs/printers/mars_5_ultra.md) | **In Progress** *(ported in `main`, testing)* |
-| `m5u_revB` | **Mars 5 Ultra 9K (Rev B)** | `V1.5.1B` | `zhinengpai-3ds006s` | `ef430ddac8e5a9c03e068ae242c6985b` | [M5U Spec](docs/printers/mars_5_ultra.md) | **In Progress** *(ported in `main`, testing)* |
+| Target Package | Printer & Board Revision | Required Stock FW | Status |
+|---|---|---|---|
+| `s4u16k_revA` | **Saturn 4 Ultra 16K (Rev A)** | `V1.5.9` | **Supported** (built-in vat heater) |
+| `s4u16k_revB` | **Saturn 4 Ultra 16K (Rev B)** | `V1.5.7B` | **Supported** (built-in vat heater) |
+| `s4u12k_revA` | **Saturn 4 Ultra 12K (Rev A)** | `V1.5.3` | **Supported** |
+| `s4u12k_revB` | **Saturn 4 Ultra 12K (Rev B)** | `V1.5.4B` | **Supported** |
+| `m5u_revA` | **Mars 5 Ultra 9K (Rev A)** | `V1.4.3` | **Supported** *(first live peel-floor verification in progress)* |
+| `m5u_revB` | **Mars 5 Ultra 9K (Rev B)** | `V1.5.1B` | **Supported** *(first live peel-floor verification in progress)* |
 
 > [!WARNING]
-> **Never cross-flash images between printer models or board revisions!**
-> * **Saturn 4 Ultra 12K** and **Mars 5 Ultra** share the same physical mainboards (`zhinengpai-3ds006` / `3ds006s`), but have different LCD resolutions (`11520×5120` vs `8520×4320`) and Z strokes (`220 mm` vs `165 mm`).
-> * Across every model, **Rev A** drives the UV lamp via SoC `pwm0` (`hw_id=0`) while **Rev B** drives it via FPGA PWM 0 (`hw_id=4`) — flashing the wrong revision leaves the UV lamp dark. Always build from **your own printer's** stock firmware.
+> **Never install an image or update bundle meant for another printer model or board revision (`Rev A` vs `Rev B`)!**
+> * **Saturn 4 Ultra 12K** and **Mars 5 Ultra** share similar mainboards, but have different LCD resolutions (`11520×5120` vs `8520×4320`) and Z heights (`220 mm` vs `165 mm`).
+> * Across every model, **Rev A** and **Rev B** control the UV lamp through different hardware drivers — installing the wrong revision leaves the UV light dark. Always pick the package matching your exact printer and stock firmware (`V1.x.x` = Rev A, `V1.x.xB` = Rev B).
 
 ---
 
 ## Safety
 
-* **Customer-volume-only:** Only the `/customer` UBI volume is replaced. Bootloader (`CIS`, `IPL`, `IPL_CUST`, `U-Boot`), partition layout, kernel, and `rootfs` stay 100% stock (`tools/pack.py` refuses to touch boot-critical chunks).
-* **Never open the printer or touch UART / JTAG / NAND.** The official USB firmware update is the sole entry and recovery path. Always keep your printer's original stock `ChituUpgrade.bin` backup on hand.
-* **Never cross-flash between printer models (`S4U 16K`, `S4U 12K`, `Mars 5 Ultra`) or between `Rev A` and `Rev B`.**
-* **Always verify MD5 on the USB stick before flashing:** U-Boot's `crccheck` is a no-op, so a corrupt FAT32 copy can break `/customer`. Compare the file on the USB stick against `out/<name>/MD5SUMS` (or use the Windows app's **Copy to USB & Verify MD5**).
-* **Always perform a full physical power cycle after flashing or updating `libsgtap.so`** (power switch OFF, wait a few seconds, then ON) — a soft reboot causes a false strain-gauge self-check warning.
-* **Telnet (port 23) is OFF by default** and can be toggled anytime from the **System → Developer** card (protected by your password). Keep the printer on a trusted LAN (stock `chitu` serves read-only files on `:3030` without authentication).
-* **Return to stock:** Use **System → Settings → Return to stock firmware** (verifies the cached stock image on eMMC and sets `EMMCUpgradeEnable=1` for U-Boot recovery), or flash your stock `ChituUpgrade.bin` via FAT32 USB stick.
+* **Bootloader & OS untouched (`customer`-volume only):** Only the `/customer` application partition is updated. The bootloader, partition table, Linux kernel, and base system stay 100% stock.
+* **No hardware modifications:** Never open the printer or touch internal ports. Standard USB update is the only initial installation and recovery path. Always keep the backup copy of your stock `ChituUpgrade.bin` saved by the Windows Builder.
+* **Always verify USB stick integrity before flashing:** Copy via the Windows Builder's **Copy to USB & Verify MD5** (or verify `MD5SUMS` manually on the FAT32 USB drive) before plugging it into the printer.
+* **Full power cycle after updates:** Always flip the physical power switch OFF, wait a few seconds, and turn it back ON after flashing USB firmware or installing a Wi-Fi CFW update — a soft reboot causes a false force-sensor self-check warning on startup.
+* **LAN security:** Telnet (`port 23`) is **OFF by default** (toggleable under *System → Developer* behind your password). Keep the printer on a trusted home/studio network.
+* **Easy return to stock:** Click **System → Settings → Return to stock firmware** in the WebGUI, or flash your original stock `ChituUpgrade.bin` from a FAT32 USB stick at any time.
 
 ---
 
-## Adding Another Printer or Board Revision
+## Adding Another Printer or Firmware Revision
 
-Have an Elegoo printer or firmware revision that isn't in [`tools/targets.py`](tools/targets.py) yet? **Do not flash an image built for another target.**
+Have an Elegoo printer or newer stock firmware revision that isn't listed above yet? **Do not force-flash another revision's file.**
 
-1. **Using the Windows App (easiest):** Run `Saturn4Ultra-Mars5Ultra-CFW-Builder.exe` → **Connect & Check** → click **Dump Stock Firmware & Report (for Porting)** (100% read-only) and open a [GitHub Issue](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/issues) with `board_report_*.txt`.
-2. **Command line / Forking:** Run the read-only survey tool in [`board-report/`](board-report/) and follow the step-by-step porting guide in **[`docs/printers/README.md`](docs/printers/README.md)**.
+1. **Windows App (easiest, 100% read-only):** Open `Saturn4Ultra-Mars5Ultra-CFW-Builder.exe` → **Connect & Check** → click **Dump Stock Firmware & Report (for Porting)** and attach the generated `board_report_*.txt` to a [GitHub Issue](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/issues).
+2. **Linux / Command Line:** Run the read-only survey script in [`board-report/`](board-report/) and see **[`docs/printers/README.md`](docs/printers/README.md)**.
 
 ---
 
-## Architecture & Building from Source (Linux / WSL2)
+## Building from Source & Developer Documentation (Linux / WSL2)
 
-### Repository Structure
-* `mods/src/sgtap/` — **`libsgtap.so`** (`LD_PRELOAD` hook library for `chitu`) + **`sgcam`** (RTSP → fMP4 camera relay). All printer-specific addresses, struct offsets, `SG_*` hardware capability flags, and startup machine-code signatures live in [`sgaddr.h`](mods/src/sgtap/sgaddr.h) (feature modules contain zero model `#ifdef`s) and are verified across all 6 stock binaries (`1,312/1,312` words) by `tools/analysis/check_addrs.py`.
-* `mods/src/www/` — Modular dashboard sources (`css/`, `html/`, `js/`, `template.html`) automatically assembled into `mods/customer/mod/www/index.html` by `tools/build_www.py` (with duplicate-ID validation) during every build.
-* `mods/customer/` — Overlay merged into `/customer`: `app0.sh`, `mod/hook.sh`, `mod/www/index.html`, `mod/sgwebd.tcl`, `mod/cfw_update.sh`, `mod/machlib.tcl`, `mod/machguard.tcl`, `mod/TARGET`, and `mod/stock_restore.sh`.
-* `tools/` — `targets.py` (6-target registry & detector), `build_www.py`, `fetch_stock.py`, `unpack.py`, `pack.py`, `build_volume.py`, `patch_cpu.py`, `build_mod.sh`, `analysis/check_addrs.py`, and `win_builder/`.
-* `docs/` — [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) (system overview & full doc index), [`BUILDING.md`](docs/BUILDING.md), [`chart_preview.html`](docs/chart_preview.html) (interactive telemetry chart demo), **[`printers/`](docs/printers/README.md)** (per-printer specs & Feature Impact Map), and `docs/*.txt` (subsystem reverse-engineering notes).
+For developers who want to audit the code or build images manually on Linux / WSL2 (`ext4` filesystem required — do not unpack on `/mnt/c` NTFS):
 
-### Prerequisites (Native Linux / WSL2 `ext4` — never `/mnt/c` NTFS)
-`arm-linux-gnueabihf-gcc`, `fakeroot`, `mtd-utils` (`mkfs.ubifs`), Python 3, and `ubi_reader` (`tools/setup_env.sh --check` / `--all`).
-
-### Build Commands
+* **System architecture & reverse-engineering notes:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/printers/README.md`](docs/printers/README.md)
+* **Full Linux / WSL2 build instructions:** [`docs/BUILDING.md`](docs/BUILDING.md)
+* **WebGUI design system rules:** [`GUI_STYLE.md`](GUI_STYLE.md)
 
 ```bash
-# 0. Optional: pull & verify your printer's cached stock ChituUpgrade.bin over LAN (read-only)
-python3 tools/fetch_stock.py <printer-ip>
+# Check toolchain prerequisites (arm-linux-gnueabihf-gcc, fakeroot, mtd-utils, python3, ubi_reader)
+tools/setup_env.sh --check
 
-# 1. Unpack stock firmware into work/<dir> (on native Linux/WSL ext4)
-python3 tools/unpack.py work/s4u16k_v1.5.9.bin  work/s4u16k_v159  --extract-fs   # Saturn 4 Ultra 16K Rev A
-python3 tools/unpack.py work/s4u16k_v1.5.7B.bin work/s4u16k_v157B --extract-fs   # Saturn 4 Ultra 16K Rev B
-python3 tools/unpack.py work/s4u12k_v1.5.3.bin  work/s4u12k_v153  --extract-fs   # Saturn 4 Ultra 12K Rev A
-python3 tools/unpack.py work/s4u12k_v1.5.4B.bin work/s4u12k_v154B --extract-fs   # Saturn 4 Ultra 12K Rev B
-python3 tools/unpack.py work/m5u_v1.4.3.bin     work/m5u_v143     --extract-fs   # Mars 5 Ultra Rev A
-python3 tools/unpack.py work/m5u_v1.5.1B.bin    work/m5u_v151B    --extract-fs   # Mars 5 Ultra Rev B
+# 1. Unpack your printer's stock firmware (example: Saturn 4 Ultra 12K Rev B)
+python3 tools/unpack.py work/s4u12k_v1.5.4B.bin work/s4u12k_v154B --extract-fs
 
-# 2. Create YOUR root / dashboard password once (writes git-ignored mods/customer/mod/shadow)
-tools/mkshadow.sh work/s4u12k_v154B   # any unpacked work/<target> directory
+# 2. Set your initial dashboard/root password (git-ignored)
+tools/mkshadow.sh work/s4u12k_v154B
 
-# 3. Build — auto-detects target & outputs ChituUpgrade.bin (USB) + cfw_update_<target>.tar.gz (WebGUI)
-WORK=work/s4u16k_v159  VARIANT=normal tools/build_mod.sh 1_mod_16k_revA_normal
-WORK=work/s4u16k_v157B VARIANT=normal tools/build_mod.sh 2_mod_16k_revB_normal
-WORK=work/s4u12k_v153  VARIANT=normal tools/build_mod.sh 3_mod_12k_revA_normal
-WORK=work/s4u12k_v154B VARIANT=normal tools/build_mod.sh 4_mod_12k_revB_normal
-WORK=work/m5u_v143     VARIANT=normal tools/build_mod.sh 5_mod_m5u_revA_normal
-WORK=work/m5u_v151B    VARIANT=normal tools/build_mod.sh 6_mod_m5u_revB_normal
+# 3. Build USB image (ChituUpgrade.bin) + Wi-Fi update bundle (cfw_update_<target>.tar.gz)
+WORK=work/s4u12k_v154B VARIANT=normal tools/build_mod.sh mod_12k_revB
 
-# 4. Verify checksums, target registry & all 1,312 binary signature words
+# 4. Verify all 6 targets & binary signatures
 python3 tools/targets.py list
 python3 tools/analysis/check_addrs.py
 ```

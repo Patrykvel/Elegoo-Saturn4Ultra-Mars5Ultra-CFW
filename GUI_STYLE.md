@@ -12,6 +12,7 @@
 4. **Ask before extending the system:** If a new feature genuinely requires a new token, color, variant, or UI building block not listed below, **you MUST inform the user and obtain explicit approval first**, then add the new block to `00_design_system.css` and document it in `GUI_STYLE.md`.
 5. **Dynamic responsiveness (Reflow-Safe):** Every view MUST scale automatically from narrow phones (`360 px`) to 4K monitors (`3440 px`, without CSS `zoom`). Adding or removing any option, capsule, or card MUST NOT break the grid or cause horizontal overflow — always use fluid containers (`.sg-cap-grid`, `.sg-stack`, `flex-wrap: wrap`, `minmax(0, 1fr)`).
 6. **Top-of-card placement for toggleable / button-activated features (`/learn`):** New features activated by a switch or toggle button (e.g., `Quiet Tilt PWM`, `Z Single Rise`, `Auto-Slow on area jump`) MUST be placed **at the very top of their card** (directly below the card header / top control bar, above sub-tabs and collapsible parameter drawers) so they are immediately visible and reachable without scrolling.
+7. **Mandatory feature tooltips:** Adding any new feature, switch, or control in the WebGUI MUST be accompanied by a descriptive `#sgtip` tooltip entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`) explaining what the feature does.
 
 ---
 

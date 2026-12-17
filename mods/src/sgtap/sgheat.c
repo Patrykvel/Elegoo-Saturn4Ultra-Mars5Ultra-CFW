@@ -56,6 +56,7 @@ static int h_heat;                    /* 1 = h_ok and target has a built-in vat 
 
 static void z_load(void);
 static int parse_int(const char **p, int *v);
+static int sg_mix_force(double *g_out, int *valid);
 
 static void sgheat_init(void)
 {
@@ -93,6 +94,9 @@ static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_
 static int g_saved;            /* the app's limit while g_off */
 static int z_lastdown;         /* the move in progress goes down */
 static int mix_ph;             /* 0 off, 1 first move to Z low, 2 up, 3 down */
+static float mix_hi = Z_PRE_STD + Z_MIX_SPAN; /* adaptive top height (auto-detected resin level + 5 mm, or Z low + Z_MIX_SPAN) */
+static int mix_air_have, mix_resin_have;
+static double mix_air_g;
 static unsigned mix_n;         /* strokes (up + down = 1) */
 static uint64_t mix_end;       /* us: end of the mixing time (0 until the first arrival at Z low) */
 static uint64_t mix_dur;       /* us */
@@ -250,6 +254,17 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
     mix_end = 0;
     mix_chk = 0;
     z_late = 0;
+    mix_hi = z_pre_mm() + Z_MIX_SPAN;
+    mix_air_have = 0;
+    mix_resin_have = 0;
+    if (pos >= z_pre_mm() + Z_MIX_SPAN - 6.0) {
+        double g;
+        int ok;
+        if (sg_mix_force(&g, &ok) && ok) {
+            mix_air_g = g;
+            mix_air_have = 1;
+        }
+    }
     mix_dur = (uint64_t)min * 60000000ull;
     if (pos > z_pre_mm() + 0.1 || pos < z_pre_mm() - 0.1) {
         mix_ph = 1;
@@ -257,7 +272,7 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
     } else {
         mix_ph = 2;
         mix_end = now_us() + mix_dur;
-        z_go(z_pre_mm() + Z_MIX_SPAN, Z_MIX_SPD, pos, 4);
+        z_go(mix_hi, Z_MIX_SPD, pos, 4);
     }
 }
 
@@ -375,6 +390,28 @@ static void sgheat_tick(void)
         snprintf(z_msg, sizeof z_msg, "stopped: a print job started");
     } else {
         int done = 0;
+        if ((mix_ph == 1 || (mix_ph == 3 && mix_n == 0)) && !mix_resin_have) {
+            double d_z, g;
+            uint32_t pz = z_axis(&d_z);
+            int ok;
+            if (pz && sg_mix_force(&g, &ok) && ok) {
+                double z_now = HI(pz + 0x50) * d_z;
+                if (z_now >= z_pre_mm() + Z_MIX_SPAN - 6.0) {
+                    if (!mix_air_have || g < mix_air_g) {
+                        mix_air_g = g;
+                        mix_air_have = 1;
+                    }
+                } else if (mix_air_have && z_now >= z_pre_mm() + 0.5 && z_now <= z_pre_mm() + Z_MIX_SPAN - 5.0 && (g - mix_air_g) > 12.0) {
+                    float hi = (float)(z_now + 5.0);
+                    float lo_min = z_pre_mm() + 8.0f;
+                    float hi_max = z_pre_mm() + Z_MIX_SPAN;
+                    if (hi < lo_min) hi = lo_min;
+                    if (hi > hi_max) hi = hi_max;
+                    mix_hi = hi;
+                    mix_resin_have = 1;
+                }
+            }
+        }
         if (lg_z_idle - z_idle0 >= z_need) {
             z_late = 0;
             done = 1;
@@ -421,7 +458,7 @@ static void sgheat_tick(void)
                     }
                 } else {
                     mix_ph = 2;
-                    z_go(z_pre_mm() + Z_MIX_SPAN, Z_MIX_SPD, pos, 4);
+                    z_go(mix_hi, Z_MIX_SPD, pos, 4);
                 }
             } else {                                              /* at Z high */
                 mix_ph = 3;
@@ -468,7 +505,7 @@ static int sgheat_json(char *buf, size_t len)
                         "\"printing\":%d,\"pre\":0,\"hp\":0,\"tpre\":0,\"tprint\":0,\"max\":0,"
                         "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
                         HW(H_PSTATE) == 10, g_off, mix_ph, mixleft,
-                        mix_n, (double)z_pre_mm(), (double)(z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
+                        mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
     if (sgheat_temp(&t))
         snprintf(ts, sizeof ts, "%.2f", t);
     return snprintf(buf, len, ",\"heat\":{\"has_heater\":1,\"t\":%s,\"sensor\":%u,\"ready\":%u,\"state\":%u,\"on\":%d,"
@@ -478,7 +515,7 @@ static int sgheat_json(char *buf, size_t len)
                     (unsigned)HW(H_DEV + 0x114), lg_heat_on && HW(H_DEV + 0x114) != 0, HW(H_PSTATE) == 10, (unsigned)HB(H_UI + 0x15),
                     (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + 0x1a0), (int)HI(H_MACH + 0x198),
                     (int)HI(H_MACH + 0x194), g_off, mix_ph, mixleft,
-                    mix_n, (double)z_pre_mm(), (double)(z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
+                    mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
 }
 
 static int parse_int(const char **p, int *v)

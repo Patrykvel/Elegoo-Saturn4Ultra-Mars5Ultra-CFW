@@ -87,14 +87,21 @@ router_time() {  # -> "YYYY-MM-DD HH:MM:SS" from the default gateway's HTTP Date
     t=$(date -u -D '%a, %d %b %Y %H:%M:%S GMT' -d "$h" '+%Y-%m-%d %H:%M:%S' 2>/dev/null) || return 1
     case "$t" in 202[4-9]-*|20[3-9][0-9]-*) echo "$t" ;; *) return 1 ;; esac
 }
-set_clock() {  # from the router; only steps when the difference is more than 2 s
+tz_off_s() {
+    tz=$(cat $M/tz_min 2>/dev/null | tr -dc '0-9-')
+    case "$tz" in ''|'-') echo 0 ;; *) echo $((tz * 60)) ;; esac
+}
+set_clock() {  # from the router (+ optional saved browser tz_min); only steps when the difference is more than 2 s
     t=$(router_time) || return 1
     new=$(date -u -D '%Y-%m-%d %H:%M:%S' -d "$t" +%s 2>/dev/null) || return 1
+    off=$(tz_off_s)
+    new=$((new + off))
     d=$((new - $(date +%s))); [ "$d" -lt 0 ] && d=$((0 - d))
     if [ "$d" -gt 2 ]; then
-        [ -n "${CLOCK_DRY:-}" ] && { echo "dry run: would set $t (off by $d s)"; return 0; }
-        date -u -s "$t" >/dev/null 2>&1 || return 1
-        log "clock set from the router: $t (was off by $d s)"
+        t_loc=$(date -u -D '%s' -d "$new" '+%Y-%m-%d %H:%M:%S' 2>/dev/null) || return 1
+        [ -n "${CLOCK_DRY:-}" ] && { echo "dry run: would set $t_loc (off by $d s, tz=${off}s)"; return 0; }
+        date -u -s "$t_loc" >/dev/null 2>&1 || return 1
+        log "clock set from the router: $t_loc (was off by $d s, tz=${off}s)"
     fi
     return 0
 }
@@ -106,7 +113,12 @@ set_clock() {  # from the router; only steps when the difference is more than 2 
     until set_clock; do
         tries=$((tries + 1))
         if [ "$tries" -ge 4 ] && ntpd -n -q -p time.google.com >/dev/null 2>&1; then
-            log "clock set by ntpd (the router gave no time)"; break
+            off=$(tz_off_s)
+            if [ "$off" -ne 0 ]; then
+                t_loc=$(date -u -D '%s' -d "$(($(date +%s) + off))" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+                [ -n "$t_loc" ] && date -u -s "$t_loc" >/dev/null 2>&1
+            fi
+            log "clock set by ntpd (the router gave no time, tz=${off}s)"; break
         fi
         sleep 15
     done

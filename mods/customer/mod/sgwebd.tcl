@@ -522,7 +522,7 @@ proc mach_backup {label} {
 }
 
 proc handle {c method path query host body origin} {
-    global csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript cfwstage stock_ver sess sess_ttl req_tok
+    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript cfwstage stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
     # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
     if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
@@ -587,8 +587,13 @@ proc handle {c method path query host body origin} {
                          /media/mmcblk0p2/sglog/DYNLIFT /media/mmcblk0p2/sglog/SMARTPEEL /media/mmcblk0p2/sglog/TILT \
                          /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
                          /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
-                         /media/mmcblk0p2/sglog/AUTOTARE_OFF; do
+                         /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL; do
                     [ -f "$p" ] && files="$files $p"
+                done
+                for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | head -n 5); do
+                    [ -f "$p" ] && files="$files $p"
+                    t="${p%.csv}.txt"
+                    [ -f "$t" ] && files="$files $t"
                 done
                 tar czf /tmp/sgdiag.tar.gz $files 2>/dev/null
             }
@@ -1071,13 +1076,30 @@ proc handle {c method path query host body origin} {
         }
         "POST /api/clock" {
             set t [string trim $body]
-            if {![regexp {^(20[0-9][0-9])-([01][0-9])-([0-3][0-9]) ([0-2][0-9]):([0-5][0-9]):([0-5][0-9])$} $t -> y mo d h mi se] ||
+            set tz ""
+            if {![regexp {^(20[0-9][0-9])-([01][0-9])-([0-3][0-9]) ([0-2][0-9]):([0-5][0-9]):([0-5][0-9])(?:\s+(-?[0-9]+))?$} $t -> y mo d h mi se tz] ||
                 $y < 2024 || $y > 2039 || $mo < 1 || $mo > 12 || $d < 1 || $d > 31 || $h > 23} {
                 return [err $c 400 "bad time"]
             }
-            if {[clock seconds] >= 1577836800} { return [reply $c 200 {{"ok":true,"set":false}}] }
-            if {[catch {exec date -u -s $t}]} { return [err $c 500 "could not set the clock"] }
-            log "clock set from the browser: $t"
+            set dt "$y-$mo-$d $h:$mi:$se"
+            set cur [clock seconds]
+            set unset [expr {$cur < 1577836800}]
+            set tz_changed 0
+            if {$tz ne "" && $tz >= -720 && $tz <= 840} {
+                set tzfile "$moddir/tz_min"
+                set oldtz ""
+                catch { set f [open $tzfile r]; set oldtz [string trim [read $f]]; close $f }
+                if {$oldtz ne $tz} {
+                    catch { set f [open $tzfile w]; puts $f $tz; close $f; set tz_changed 1 }
+                }
+            }
+            set new_s 0
+            catch { set new_s [clock scan $dt -format {%Y-%m-%d %H:%M:%S} -gmt 1] }
+            if {!$unset && !($tz ne "" && $tz != 0 && abs($new_s - $cur) > 120)} {
+                return [reply $c 200 [expr {$tz_changed ? {{"ok":true,"set":false,"tz":true}} : {{"ok":true,"set":false}}}]]
+            }
+            if {[catch {exec date -u -s $dt}]} { return [err $c 500 "could not set the clock"] }
+            log "clock set from the browser: $dt (tz=${tz}m)"
             reply $c 200 {{"ok":true,"set":true}}
         }
         "POST /api/calib" {

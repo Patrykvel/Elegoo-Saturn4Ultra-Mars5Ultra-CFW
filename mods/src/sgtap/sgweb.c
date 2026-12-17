@@ -288,6 +288,18 @@ static int recent(uint64_t span_us, double *mean, double *sd)
     return n;
 }
 
+static int sg_mix_force(double *g_out, int *valid)
+{
+    double mean, sd;
+    if (!recent(400000, &mean, &sd) || w_k <= 0.1) {
+        *valid = 0;
+        return 0;
+    }
+    *g_out = mean / w_k;
+    *valid = 1;
+    return 1;
+}
+
 /* the reference the live grams use: 1 = have one */
 static int cur_ref(double *raw, const char **src)
 {

@@ -76,7 +76,8 @@ async function pollLive() {
     const j = await r.json();
     if (typeof j.now === "number") {
       clockOff = j.now - Date.now() / 1000; tickClock();
-      if (j.now < 1577836800) clockFromBrowser();
+      const tzMin = -new Date().getTimezoneOffset();
+      if (j.now < 1577836800 || (tzMin !== 0 && Math.abs(j.now - Date.now() / 1000) < 120)) clockFromBrowser();
     }
     liveSame = L && j.now === L.now ? liveSame + 1 : 0;
     if (j.seq < lastSeq) { readings = []; temps = []; lastSeq = 0; }   // the app restarted

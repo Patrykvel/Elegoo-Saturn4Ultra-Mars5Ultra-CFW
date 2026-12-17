@@ -257,6 +257,7 @@
   const FEATURE_TIPS = {
     tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
     dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
     dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
     spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
@@ -288,7 +289,12 @@
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
     jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
-    cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."]
+    cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
+    slbeep:  ["Beep Before Slow Layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (developer/debug aid)."],
+    callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
+    callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
+    callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
+    mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."]
   };
 
   const tipEl = document.createElement("div");

@@ -123,7 +123,12 @@ $("flist").addEventListener("click", async e => {
       if (rem) { try { await helper("/api/fprof", stem + "\n" + prof); } catch (err) { toast("Profile link not saved: " + err.message, true); } }
       await sdcpAck(128, {Filename: prefix(f) + f.name, StartLayer: 0}); toast(`Print started: ${f.name}` + (prof ? ` · profile ${prof}` : ""));
       if (rem) loadProfiles();
-    } catch (err) { toast("Start failed: " + err.message, true); }
+    } catch (err) {
+      if (/refused \(code /i.test(err.message) && typeof alertShow === "function") {
+        alertShow([{key: -3, t: null, m: `Could not start ${f.name}: ${err.message}. Check the printer touchscreen — a confirmation dialog (e.g. Print Complete or warning) may need to be confirmed first.`, d: "", layer: -1}]);
+      }
+      toast("Start failed: " + err.message, true);
+    }
   }
 });
 $("frefresh").addEventListener("click", loadFiles);

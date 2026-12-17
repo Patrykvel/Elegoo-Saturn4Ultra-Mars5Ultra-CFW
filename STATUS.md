@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.3.6` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.3.7` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
 **Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs:** [`docs/printers/README.md`](docs/printers/README.md)
 
 ## Supported Targets (6/6 Complete)
@@ -12,6 +12,14 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
+- **Calibration Studio `.ctb`/`.cbd` + Tab Controls, Auto Resin-Level Mixing, Clock TZ & 12K Title (`sgheat.c`, `sgweb.c`, `sgwebd.tcl`, `hook.sh`, `mods/src/www/`, `AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`):**
+  - Added mandatory WebGUI `#sgtip` tooltip rule (`AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`) and added missing tooltips for `zlon` (Z Single Rise), `slbeep`, `callblon`, `callblside`, `callblrot`, and `mlive`.
+  - Added `.ctb` (v3/v4 XOR + RLE7) and `.cbd`/`.cbddlp` parsing to Calibration Studio (`12_calibration.js`), plus nameplate tab side selector (`Auto`/`Bottom`/`Top`/`Left`/`Right`) and text rotation (`↻ 0°/90°/180°/270°`).
+  - Added automatic strain-gauge resin-level detection to `sgheat.c` mixing (`mix_hi = z_resin + 5 mm`, falling back to `33 mm` / `z_pre_mm() + 30 mm` if undetected).
+  - Surfaced printer completion/refusal confirmation prompts in `#alertdlg` (`10_mach_ui.js`, `09_files_hist.js`).
+  - Fixed UTC-vs-local-time clock drift via browser `tz_min` persistence (`01_core.js`, `03_api.js`, `sgwebd.tcl`, `hook.sh`) and preserved `"Saturn 4 Ultra 12K"` header when stock `chitu` reports `"Saturn 4 Ultra"`.
+- **Browser STL Slicer Positive-Winding Fix (`mods/src/www/js/12_calibration.js`, `mods/customer/mod/www/index.html`):**
+  - Replaced even-odd (XOR) scanline fill in `sliceSTLLayer()` with **positive non-zero winding (`winding > 0`)** using oriented triangle intersections (`P_down → P_up`), half-open `[y0, y1)` scanline bounds (`Math.ceil(y1) - 1`), and signed-volume auto-flip in `parseSTL()`. Fixes hollow voids inside overlapping solids (e.g., Siraya Tech test model baseplate + embedded logo/text/crosses/pins) to match Lychee/Chitubox solid resin union behavior.
 - **Upstream `V1.1.5` Cherry-Picks & 16K 40 Hz Opt-In Pipeline (`sgzlift.c`, `sgaddr.h`, `sgwait.c`, `sgexpo.c`, `sglog.c`, `sgtilt.c`, `sgpeel.c`, `sgsys.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/`, `tools/patch_gauge_40hz.py`, `tools/build_mod.sh`, `tools/build_release_patches.py`, `tools/win_builder/`):**
   - Ported **Z Single Rise (`sgzlift.c`)** across all 6 targets (`SG_PO_ZT`-relative offsets + `zl_sig_target[]`, `1,360/1,360` signature words verified), with `zlift` whitelist in `sgwebd.tcl` and `GUI_STYLE.md`-compliant `#zlrow` switch + speed capsule in `#tiltcard`.
   - Added **Safe Print-Time Config Queue (`cfg_safe_now` / `cfg_safe_nowait` / `cq_flush`)** in `sgtilt.c` + `sgweb.c` and exact **`sgphase_app()`** CSV `exposure`/`rest` labeling in `sgexpo.c`/`sglog.c`.
@@ -20,7 +28,7 @@
   - Established **Overview** as the single visual Source of Truth; extracted shared CSS tokens and core UI primitives into `00_design_system.css` (plus warm low-glare sand-gradient Light theme), documented strict change-control rules in `GUI_STYLE.md` (linked from `AGENTS.md`), added automatic 2K/4K responsive scaling (`>=2200px` / `>=3000px`, no CSS `zoom`), stacked `Manual Override` directly below `Resin Profiles`, added a `Side Nameplate Tab` on/off switch (`#callblon`) in Calibration Studio, and refactored ALL numeric controls across every tab (Tilt Speed matched to full `--ctl-h`/`--fs-val` with Stage 1 green & Stage 2 blue + mobile wrap, Dynamic Wait/Lift/Tilt + compact Early Layers row, Smart UV Fan, Resin Heat, Resin Profiles 3×2 full labels + hidden idle `–`, Manual Override, Calibration Studio + `#1..#6` tiles + Text/Spot Clean, Tilt Move, Weights, Wait Test, UI Sleep) to one unified smooth `[ − | value | + ]` capsule standard (`index.html` MD5 `bd32a9b09fc733f6c976c114128b8cc3`).
 - **RELEASE V1.3.6 — `ui_param_ref.bin` & `wlan_entry` Guard, 1-Click Diagnostic Logs Bundle & Opt-in Elegoo Cloud Toggle (`hook.sh`, `machlib.tcl`, `machguard.tcl`, `machwatch.sh`, `sgwebd.tcl`, `mods/src/www/`):**
   - Added `/customer/mod/cloud_enable` flag (default OFF = cloud/OTA blocked), `GET/POST /api/cloud` in `sgwebd.tcl` (live unmount/remount of `/config/hosts` and removal/restoration of `blackhole` routes without reboot), and **Elegoo Cloud (Matrix mobile app)** switch (`#cloudsw`) with OTA warning confirmation in `Diagnostics & Services` (Issue #2).
-  - Guarded `/media/mmcblk0p1/ui_param_ref.bin` (`param_read`/`ui_read` CRC-16/KERMIT validation, rolling backups `p1/mg/u*.bin` + `p2/ui/u*.bin`, `wlan_entry` mirror `p1/mg/wlan_last.bin`, `sync` on restore) and added 1-click **Diagnostic logs bundle** (`GET /api/diag` + `Download logs…` button) (Issue #1).
+  - Guarded `/media/mmcblk0p1/ui_param_ref.bin` (`param_read`/`ui_read` CRC-16/KERMIT validation, rolling backups `p1/mg/u*.bin` + `p2/ui/u*.bin`, `wlan_entry` mirror `p1/mg/wlan_last.bin`, `sync` on restore) and added 1-click **Diagnostic logs bundle** (`GET /api/diag` + `Download logs…` button; now also packs the 5 newest job `.csv`/`.txt` logs + `ZLIFT`/`GPOLL`) (Issue #1, #3).
   - Rebuilt and uploaded `v1.3.6` WebGUI update bundles across all 6 targets (+ `MD5SUMS`) to GitHub Release `v1.3.6`, refreshed GitHub release notes with Calibration Studio screenshot (`docs/img/calibration_studio.png`), and rewrote `README.md` with full user-focused feature coverage.
 - **Live Print Verification & Geometry Gate `nopeel` Fix (`sgpeel.c`, `sgpeeltest.c`, `tools/analysis/dl_report.py`, `tools/analysis/peel_report.py`):**
   - Verified live 278-layer `_cfw_calibration.goo` print on `s4u12k_revB`: Multi Exposure (`1.6/1.7 s`), `chord_mm`/`mono`, buoyancy-compensated `cfg_pmin` (`562.3→321.3 g`), Dynamic Lift ramp (`10→70°/s`), and Dynamic Wait (`278/278` settled, `0.70 s` median on islands) all confirmed working.

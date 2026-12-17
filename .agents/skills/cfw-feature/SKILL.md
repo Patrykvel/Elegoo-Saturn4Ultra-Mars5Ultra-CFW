@@ -40,6 +40,7 @@ Use this workflow whenever a change touches C modules (`mods/src/sgtap/`), `sgwe
 - Edit `mods/src/www/css/*.css`, `mods/src/www/html/*.html`, `mods/src/www/js/*.js` (never edit generated `mods/customer/mod/www/index.html` directly).
 - Controls that perform writes must be disabled when logged out (wire into `WRITE_SEL` / `WRITE_CARDS`).
 - Hide controls for absent hardware capabilities (e.g., heater controls when `has_heater == 0`).
+- Every new feature, toggle, or setting must have a descriptive `#sgtip` tooltip entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`).
 - Rebuild and verify no duplicate element IDs:
   ```bash
   python3 tools/build_www.py

@@ -209,7 +209,7 @@ if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link 
 // has not shown yet; the alerts shown are remembered in this browser (localStorage sgAlertSeen = unix time * 1000 + number of the newest one), so
 // an alert that came while no page was open pops up at the next visit. First visit of a browser: older alerts are not shown.
 // Fallback: the printer's own status stream (PrintInfo.ErrorNumber) changing to a new non-zero value while the page is open.
-const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, at: 0, title: document.title};
+const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: null, at: 0, title: document.title};
 const alKey = a => a.t * 1000 + a.n % 1000;
 function alertsCheck() {
   if (!L || !L.alerts) return;
@@ -219,7 +219,11 @@ function alertsCheck() {
 }
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
-  const e = p.ErrorNumber || 0;
+  const e = p.ErrorNumber || 0, ps = p.Status || 0;
+  if (AL.pstat !== null && ps === 9 && AL.pstat > 0 && AL.pstat < 8) {
+    alertShow([{key: -2, t: null, m: `Print completed: ${p.Filename || "job"} — if a confirmation prompt is shown on the printer touchscreen, tap Confirm before starting the next print.`, d: "", layer: p.CurrentLayer}]);
+  }
+  AL.pstat = ps;
   if (AL.err === null) { AL.err = e; return; }
   if (e && e !== AL.err && Date.now() - AL.at > 60000)
     alertShow([{key: -1, t: null, m: `The printer reports a print error (number ${e}) for ${p.Filename || "the job"}`, d: "", layer: p.CurrentLayer}]);

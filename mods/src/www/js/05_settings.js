@@ -29,7 +29,7 @@ function setRows(x) {
 function setNow() {
   const W = wait(), H = heat();
   const U = L.sys && L.sys.ui;
-  return W && {...W, auto: L.auto.on, hp: H ? H.hp : 9, tpre: H ? H.tpre : 0, tprint: H ? H.tprint : 0, tilt: tiltNow(),
+  return W && {...W, auto: L.auto.on, hp: (H && H.has_heater) ? H.hp : 9, tpre: H ? H.tpre : 0, tprint: H ? H.tprint : 0, tilt: tiltNow(),
     we: W.en !== undefined ? [W.en, W.egrad, W.emin, W.emax] : null,
     slow: L.slow ? L.slow.set : null, ui: U && U.ok ? [U.idle, U.print] : null,
     gs: L.gsync ? [L.gsync.on, L.gsync.auto, L.gsync.off] : null, beep: L.slow && L.slow.beep !== undefined ? L.slow.beep : null,

@@ -249,18 +249,20 @@ let clockSent = 0;
 async function clockFromBrowser() {
   if (Date.now() - clockSent < 20000) return;
   clockSent = Date.now();
-  const d = new Date();
+  const d = new Date(), tz = -d.getTimezoneOffset();
   try {
     await helper("/api/clock", `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
-      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`);
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} ${tz}`);
   } catch (e) {}
 }
 
 function render() {
   dot("d-sdcp", ST.sdcp); dot("d-sensor", ST.sensor); dot("d-helper", ST.helper);
   if (attrs && attrs.MachineName) {
-    $("name").textContent = attrs.MachineName;
-    document.title = attrs.MachineName + " Force Monitor";
+    let mn = attrs.MachineName;
+    if (mn === "Saturn 4 Ultra" && window.SG_TARGET && window.SG_TARGET.name === "Saturn 4 Ultra 12K") mn = window.SG_TARGET.name;
+    $("name").textContent = mn;
+    document.title = mn + " Force Monitor";
   }
   $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
   $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :

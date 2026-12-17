@@ -15,6 +15,8 @@
     custom: false,
     mod: null,          // {kind:'stl'|'goo', name, wMm, dMm, hMm, stl?, goo?, l0?:{w,h,buf,rot90}, spot?}
     rot90: false,
+    tabSide: "auto",
+    tabRot: 0,
     busy: false,
     profListSig: ""
   };
@@ -67,8 +69,8 @@
     const prev = sel.value;
     try {
       const items = await listDir(LOCAL.dir);
-      const goos = items.filter(f => f.size > 0 && /\.goo$/i.test(f.name) && f.name !== CAL_FILE).sort((a, b) => a.name.localeCompare(b.name));
-      sel.innerHTML = '<option value="">— or pick .goo from printer —</option>' +
+      const goos = items.filter(f => f.size > 0 && /\.(goo|ctb)$/i.test(f.name) && f.name !== CAL_FILE).sort((a, b) => a.name.localeCompare(b.name));
+      sel.innerHTML = '<option value="">— or pick .goo / .ctb from printer —</option>' +
         goos.map(f => `<option value="${esc(f.name)}">${esc(f.name)} (${(f.size / 1048576).toFixed(1)} MB)</option>`).join("");
       if (goos.some(f => f.name === prev)) sel.value = prev;
     } catch (e) {}
@@ -151,6 +153,8 @@
     const on = !$("callblon") || $("callblon").checked;
     const szStep = $("callblszwrap") && $("callblszwrap").querySelector(".sg-step");
     if (szStep) szStep.classList.toggle("dis", !on);
+    if ($("callblside")) $("callblside").disabled = !on;
+    if ($("callblrot")) $("callblrot").disabled = !on;
     const mmStep = $("callbl") && $("callbl").closest(".sg-step");
     if (mmStep) mmStep.classList.toggle("dis", !on);
   }
@@ -167,7 +171,10 @@
   // ---------- Fit Check (2 mm margin to every zone edge, including side nameplate tab) ----------
   function calTabDims(mw, md, tabMm) {
     if (tabMm <= 0) return {twMm: mw, tdMm: md, side: "none"};
-    return mw >= md ? {twMm: mw, tdMm: md + tabMm, side: "bottom"} : {twMm: mw + tabMm, tdMm: md, side: "right"};
+    let side = CAL.tabSide || "auto";
+    if (side === "auto") side = mw >= md ? "bottom" : "right";
+    if (side === "top" || side === "bottom") return {twMm: mw, tdMm: md + tabMm, side};
+    return {twMm: mw + tabMm, tdMm: md, side};
   }
 
   function calCheckFit() {
@@ -255,6 +262,7 @@
     }
     const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
     const zMin = new Float32Array(nTri), zMax = new Float32Array(nTri);
+    let vol6 = 0;
     for (let t = 0; t < nTri; t++) {
       const b = t * 9;
       let lo = Infinity, hi = -Infinity;
@@ -266,43 +274,72 @@
         if (z < lo) lo = z; if (z > hi) hi = z;
       }
       zMin[t] = lo; zMax[t] = hi;
+      const ax = tris[b], ay = tris[b + 1], az = tris[b + 2];
+      const bx = tris[b + 3], by = tris[b + 4], bz = tris[b + 5];
+      const cx0 = tris[b + 6], cy0 = tris[b + 7], cz0 = tris[b + 8];
+      vol6 += ax * (by * cz0 - bz * cy0) + ay * (bz * cx0 - bx * cz0) + az * (bx * cy0 - by * cx0);
+    }
+    if (vol6 < 0) {
+      for (let t = 0; t < nTri; t++) {
+        const b = t * 9;
+        for (let k = 0; k < 3; k++) {
+          const tmp = tris[b + 3 + k];
+          tris[b + 3 + k] = tris[b + 6 + k];
+          tris[b + 6 + k] = tmp;
+        }
+      }
     }
     return {nTri, tris, zMin, zMax, wMm: maxX - minX, dMm: maxY - minY, hMm: maxZ - minZ};
   }
 
-  // Exact scanline even-odd STL slicer for 1 tile at zMm -> Uint8Array(tw*th) of 0/1
+  // Exact scanline positive-winding (non-zero boolean union) STL slicer for 1 tile at zMm -> Uint8Array(tw*th) of 0/1
   function sliceSTLLayer(stl, zMm, tw, th, pxX, pxY, rot90, out) {
     out.fill(0);
     const halfW = tw * pxX * 0.5, halfH = th * pxY * 0.5;
     const rows = new Array(th);
     const {nTri, tris, zMin, zMax} = stl;
-    const segs = [];
     for (let t = 0; t < nTri; t++) {
       if (zMm < zMin[t] || zMm >= zMax[t]) continue;
       const b = t * 9;
-      const pts = [];
+      let hasUp = false, hasDn = false;
+      let ux = 0, uy = 0, dx = 0, dy = 0;
       for (let e = 0; e < 3; e++) {
         const i0 = b + e * 3, i1 = b + ((e + 1) % 3) * 3;
         const za = tris[i0 + 2], zb = tris[i1 + 2];
-        if ((za <= zMm && zb > zMm) || (zb <= zMm && za > zMm)) {
+        if (za <= zMm && zb > zMm) {
           const f = (zMm - za) / (zb - za);
           const x = tris[i0] + f * (tris[i1] - tris[i0]);
           const y = tris[i0 + 1] + f * (tris[i1 + 1] - tris[i0 + 1]);
-          pts.push(rot90 ? -y : x, rot90 ? x : y);
+          ux = rot90 ? -y : x; uy = rot90 ? x : y;
+          hasUp = true;
+        } else if (za > zMm && zb <= zMm) {
+          const f = (zMm - za) / (zb - za);
+          const x = tris[i0] + f * (tris[i1] - tris[i0]);
+          const y = tris[i0 + 1] + f * (tris[i1 + 1] - tris[i0 + 1]);
+          dx = rot90 ? -y : x; dy = rot90 ? x : y;
+          hasDn = true;
         }
       }
-      if (pts.length === 4) segs.push(pts[0], pts[1], pts[2], pts[3]);
-    }
-    for (let s = 0; s < segs.length; s += 4) {
-      let x0 = (segs[s] + halfW) / pxX - 0.5, y0 = (segs[s + 1] + halfH) / pxY - 0.5;
-      let x1 = (segs[s + 2] + halfW) / pxX - 0.5, y1 = (segs[s + 3] + halfH) / pxY - 0.5;
+      if (!hasUp || !hasDn) continue;
+      let x0 = (dx + halfW) / pxX - 0.5, y0 = (dy + halfH) / pxY - 0.5;
+      let x1 = (ux + halfW) / pxX - 0.5, y1 = (uy + halfH) / pxY - 0.5;
       if (y0 === y1) continue;
-      if (y0 > y1) { let t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
-      const py0 = Math.max(0, Math.ceil(y0)), py1 = Math.min(th - 1, Math.floor(y1));
+      // P_down -> P_up: dy > 0 => outward normal Nx > 0 (exit, bit=1); dy < 0 => enter (bit=0)
+      let exitBit = 1;
+      if (y0 > y1) {
+        let tmp = x0; x0 = x1; x1 = tmp;
+        tmp = y0; y0 = y1; y1 = tmp;
+        exitBit = 0;
+      }
+      const py0 = Math.max(0, Math.ceil(y0));
+      const py1 = Math.min(th - 1, Math.ceil(y1) - 1);
+      if (py0 > py1) continue;
       const inv = (x1 - x0) / (y1 - y0);
       for (let py = py0; py <= py1; py++) {
-        if (!rows[py]) rows[py] = [];
-        rows[py].push(x0 + (py - y0) * inv);
+        let r = rows[py];
+        if (!r) rows[py] = r = [];
+        const xi = Math.round((x0 + (py - y0) * inv) * 1024);
+        r.push((xi << 1) | exitBit);
       }
     }
     for (let py = 0; py < th; py++) {
@@ -310,9 +347,18 @@
       if (!xs || xs.length < 2) continue;
       xs.sort((a, b) => a - b);
       const ro = py * tw;
-      for (let i = 0; i + 1 < xs.length; i += 2) {
-        const a = Math.max(0, Math.ceil(xs[i])), b = Math.min(tw - 1, Math.floor(xs[i + 1]));
-        for (let x = a; x <= b; x++) out[ro + x] = 1;
+      let winding = 0, xStart = 0;
+      for (let i = 0; i < xs.length; i++) {
+        const code = xs[i];
+        const prev = winding;
+        winding += (code & 1) ? -1 : 1;
+        if (prev <= 0 && winding > 0) {
+          xStart = code >> 1;
+        } else if (prev > 0 && winding <= 0) {
+          const a = Math.max(0, (xStart + 1023) >> 10);
+          const b = Math.min(tw - 1, (code >> 1) >> 10);
+          for (let x = a; x <= b; x++) out[ro + x] = 1;
+        }
       }
     }
   }
@@ -390,7 +436,7 @@
     out.fill(0);
     const L = goo.layers[layerIdx];
     const {xRes, minX, maxX, minY, maxY, cropW, cropH} = goo;
-    gooWalkRuns(goo.u8, L.off + 1, L.off + L.len - 1, (px, run, val) => {
+    const emit = (px, run, val) => {
       if (val < 128) return;
       let p = px, rem = run;
       while (rem > 0) {
@@ -412,7 +458,97 @@
         }
         p += step; rem -= step;
       }
-    });
+    };
+    if (goo.fmt === "ctb") ctbWalkRuns(goo, layerIdx, emit);
+    else gooWalkRuns(goo.u8, L.off + 1, L.off + L.len - 1, emit);
+  }
+
+  // ---------- Chitubox .ctb (v3/v4) Parser ----------
+  function ctbXorLayer(u8, off, len, key, layerIdx) {
+    const out = new Uint8Array(len);
+    out.set(u8.subarray(off, off + len));
+    if (!key) return out;
+    const c = (Math.imul(key, 0x2d83cdac) + 0xd8a83423) >>> 0;
+    let x = Math.imul((Math.imul(layerIdx, 0x1e1530cd) + 0xec3d47cd) >>> 0, c) >>> 0;
+    const n4 = len & ~3;
+    for (let i = 0; i < n4; i += 4) {
+      out[i] ^= x & 0xff; out[i + 1] ^= (x >>> 8) & 0xff;
+      out[i + 2] ^= (x >>> 16) & 0xff; out[i + 3] ^= (x >>> 24) & 0xff;
+      x = (x + c) >>> 0;
+    }
+    for (let i = n4, sh = 0; i < len; i++, sh += 8) out[i] ^= (x >>> sh) & 0xff;
+    return out;
+  }
+
+  function ctbWalkRuns(goo, layerIdx, fn) {
+    const L = goo.layers[layerIdx];
+    const data = ctbXorLayer(goo.u8, L.off, L.len, goo.encKey || 0, layerIdx);
+    let p = 0, px = 0;
+    while (p < data.length) {
+      const b = data[p++];
+      const val = (b & 0x7f) >= 32 ? 255 : 0;
+      let run = 1;
+      if (b & 0x80) {
+        if (p >= data.length) break;
+        const c = data[p++];
+        if ((c & 0x80) === 0) run = c;
+        else if ((c & 0xc0) === 0x80) { if (p >= data.length) break; run = ((c & 0x3f) << 8) | data[p++]; }
+        else if ((c & 0xe0) === 0xc0) { if (p + 1 >= data.length) break; run = ((c & 0x1f) << 16) | (data[p++] << 8) | data[p++]; }
+        else if ((c & 0xf0) === 0xe0) { if (p + 2 >= data.length) break; run = ((c & 0x0f) << 24) | (data[p++] << 16) | (data[p++] << 8) | data[p++]; }
+        else run = 1;
+      }
+      if (run > 0) { fn(px, run, val); px += run; }
+    }
+  }
+
+  function parseCTB(buf) {
+    if (buf.byteLength < 0x68) throw new Error("File too small to be a .ctb");
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    const magic = dv.getUint32(0, true);
+    if (magic !== 0x12fd0086 && magic !== 0x12fd0106 && magic !== 0x12fd0107) {
+      throw new Error(`Unsupported .ctb magic (0x${magic.toString(16)})`);
+    }
+    const bedX = dv.getFloat32(0x08, true), bedY = dv.getFloat32(0x0c, true);
+    const layerH = dv.getFloat32(0x20, true);
+    const botExpo = dv.getFloat32(0x28, true);
+    const botLayers = dv.getUint32(0x30, true);
+    const xRes = dv.getUint32(0x34, true), yRes = dv.getUint32(0x38, true);
+    const tblOff = dv.getUint32(0x40, true), nLayers = dv.getUint32(0x44, true);
+    const encKey = dv.getUint32(0x64, true);
+    if (!xRes || !yRes || !nLayers || tblOff + nLayers * 36 > buf.byteLength) throw new Error("Invalid .ctb header");
+    const layers = [];
+    for (let i = 0; i < nLayers; i++) {
+      const o = tblOff + i * 36;
+      const off = dv.getUint32(o + 12, true), len = dv.getUint32(o + 16, true);
+      if (off + len > buf.byteLength) throw new Error(`Layer ${i} out of bounds`);
+      layers.push({off, len});
+    }
+    const goo = {fmt: "ctb", u8, xRes, yRes, pxX: bedX / xRes, pxY: bedY / yRes, layerH, botExpo, botLayers, transLayers: 0, encKey, layers};
+    let minX = xRes, maxX = -1, minY = yRes, maxY = -1;
+    const scanIdx = [...new Set([0, Math.min(1, layers.length - 1), layers.length >> 1, layers.length - 1])];
+    const scanFn = (px, run, val) => {
+      if (val < 128) return;
+      const y0 = Math.floor(px / xRes), y1 = Math.floor((px + run - 1) / xRes);
+      if (y0 < minY) minY = y0;
+      if (y1 > maxY) maxY = y1;
+      if (y0 === y1) {
+        const x0 = px - y0 * xRes, x1 = x0 + run - 1;
+        if (x0 < minX) minX = x0;
+        if (x1 > maxX) maxX = x1;
+      } else {
+        minX = 0; maxX = xRes - 1;
+      }
+    };
+    for (const idx of scanIdx) ctbWalkRuns(goo, idx, scanFn);
+    if (maxX < minX) throw new Error("No lit pixels found in .ctb");
+    const pad = 2;
+    minX = Math.max(0, minX - pad); maxX = Math.min(xRes - 1, maxX + pad);
+    minY = Math.max(0, minY - pad); maxY = Math.min(yRes - 1, maxY + pad);
+    goo.minX = minX; goo.maxX = maxX; goo.minY = minY; goo.maxY = maxY;
+    goo.cropW = maxX - minX + 1; goo.cropH = maxY - minY + 1;
+    goo.wMm = goo.cropW * goo.pxX; goo.dMm = goo.cropH * goo.pxY;
+    goo.hMm = layers.length * layerH;
+    return goo;
   }
 
   // ---------- Side Nameplate Tab Engine (raised text printed on normal layers above bottom/transition) ----------
@@ -436,16 +572,17 @@
     const ctx = c.getContext("2d");
     ctx.clearRect(0, 0, tabW, tabH);
     const scalePct = Math.max(60, Math.min(140, parseDec($("callblsz") && $("callblsz").value) || 100)) / 100;
-    const textW = vertical ? tabHMm : tabWMm;
-    const textH = vertical ? tabWMm : tabHMm;
+    const totalDeg = ((vertical ? 90 : 0) + (CAL.tabRot || 0)) % 360;
+    const swap = totalDeg === 90 || totalDeg === 270;
+    const textW = swap ? tabHMm : tabWMm;
+    const textH = swap ? tabWMm : tabHMm;
+    const fitW = swap ? tabH : tabW;
+    const fitH = swap ? tabW : tabH;
     ctx.save();
-    if (!vertical) {
-      ctx.scale(tabW / textW, tabH / textH);
-    } else {
-      ctx.translate(tabW, 0);
-      ctx.rotate(Math.PI / 2);
-      ctx.scale(tabH / textW, tabW / textH);
-    }
+    ctx.translate(tabW * 0.5, tabH * 0.5);
+    ctx.rotate(totalDeg * Math.PI / 180);
+    ctx.scale(fitW / textW, fitH / textH);
+    ctx.translate(-textW * 0.5, -textH * 0.5);
     const fontH = textH * 0.37 * scalePct;
     ctx.font = `700 ${fontH.toFixed(3)}px ${LBL_FONT_STACK}`;
     ctx.fillStyle = "#fff";
@@ -489,37 +626,56 @@
     }
     const tabMm = calTabMm();
     const td = calTabDims(tw * pxX, th * pxY, tabMm);
-    const tabPxX = td.side === "right" ? Math.round(tabMm / pxX) : 0;
-    const tabPxY = td.side === "bottom" ? Math.round(tabMm / pxY) : 0;
+    const tabPxX = (td.side === "right" || td.side === "left") ? Math.round(tabMm / pxX) : 0;
+    const tabPxY = (td.side === "bottom" || td.side === "top") ? Math.round(tabMm / pxY) : 0;
+    const modOx = td.side === "left" ? tabPxX : 0;
+    const modOy = td.side === "top" ? tabPxY : 0;
     const ovlX = Math.max(1, Math.round(0.1 / pxX)), ovlY = Math.max(1, Math.round(0.1 / pxY));
-    // Find exact contacting flat edge span [seam0..seam1] and true Layer 0 outer edgeMax
-    let seam0 = 0, seam1 = (td.side === "bottom" ? tw : th) - 1;
-    let edgeMax = (td.side === "bottom" ? th : tw) - 1;
+    // Find exact contacting flat edge span [seam0..seam1] and true Layer 0 outer edgeMax (in model-local coords)
+    let seam0 = 0, seam1 = (td.side === "bottom" || td.side === "top" ? tw : th) - 1;
+    let edgeMax = td.side === "bottom" ? th - 1 : td.side === "right" ? tw - 1 : 0;
     if (tabMm > 0 && td.side !== "none") {
       let lo = Infinity, hi = -1;
-      if (td.side === "bottom") {
+      if (td.side === "bottom" || td.side === "top") {
         let em = -1;
-        for (let y = th - 1; y >= 0 && em < 0; y--) {
-          const ro = y * tw;
-          for (let x = 0; x < tw; x++) if (buf[ro + x]) { em = y; break; }
+        if (td.side === "bottom") {
+          for (let y = th - 1; y >= 0 && em < 0; y--) {
+            const ro = y * tw;
+            for (let x = 0; x < tw; x++) if (buf[ro + x]) { em = y; break; }
+          }
+        } else {
+          for (let y = 0; y < th && em < 0; y++) {
+            const ro = y * tw;
+            for (let x = 0; x < tw; x++) if (buf[ro + x]) { em = y; break; }
+          }
         }
         if (em >= 0) {
           edgeMax = em;
+          const yA = td.side === "bottom" ? Math.max(0, em - 2) : em;
+          const yB = td.side === "bottom" ? em : Math.min(th - 1, em + 2);
           for (let x = 0; x < tw; x++) {
-            for (let y = Math.max(0, em - 2); y <= em; y++) if (buf[y * tw + x]) { if (x < lo) lo = x; hi = x; break; }
+            for (let y = yA; y <= yB; y++) if (buf[y * tw + x]) { if (x < lo) lo = x; hi = x; break; }
           }
           const ins = Math.round(0.4 / pxX);
           if (hi - lo > ins * 2 + 20) { lo += ins; hi -= ins; }
         }
       } else {
         let em = -1;
-        for (let x = tw - 1; x >= 0 && em < 0; x--) {
-          for (let y = 0; y < th; y++) if (buf[y * tw + x]) { em = x; break; }
+        if (td.side === "right") {
+          for (let x = tw - 1; x >= 0 && em < 0; x--) {
+            for (let y = 0; y < th; y++) if (buf[y * tw + x]) { em = x; break; }
+          }
+        } else {
+          for (let x = 0; x < tw && em < 0; x++) {
+            for (let y = 0; y < th; y++) if (buf[y * tw + x]) { em = x; break; }
+          }
         }
         if (em >= 0) {
           edgeMax = em;
+          const xA = td.side === "right" ? Math.max(0, em - 2) : em;
+          const xB = td.side === "right" ? em : Math.min(tw - 1, em + 2);
           for (let y = 0; y < th; y++) {
-            for (let x = Math.max(0, em - 2); x <= em; x++) if (buf[y * tw + x]) { if (y < lo) lo = y; hi = y; break; }
+            for (let x = xA; x <= xB; x++) if (buf[y * tw + x]) { if (y < lo) lo = y; hi = y; break; }
           }
           const ins = Math.round(0.4 / pxY);
           if (hi - lo > ins * 2 + 20) { lo += ins; hi -= ins; }
@@ -540,9 +696,15 @@
         if (td.side === "bottom") {
           const y0 = Math.max(0, th - ovlY);
           for (let y = y0; y < th; y++) { const ro = y * tw; for (let x = seam0; x <= seam1; x++) { lit += b[ro + x]; tot++; } }
-        } else {
+        } else if (td.side === "top") {
+          const y1 = Math.min(th, ovlY);
+          for (let y = 0; y < y1; y++) { const ro = y * tw; for (let x = seam0; x <= seam1; x++) { lit += b[ro + x]; tot++; } }
+        } else if (td.side === "right") {
           const x0 = Math.max(0, tw - ovlX);
           for (let y = seam0; y <= seam1; y++) { const ro = y * tw; for (let x = x0; x < tw; x++) { lit += b[ro + x]; tot++; } }
+        } else {
+          const x1 = Math.min(tw, ovlX);
+          for (let y = seam0; y <= seam1; y++) { const ro = y * tw; for (let x = 0; x < x1; x++) { lit += b[ro + x]; tot++; } }
         }
         return tot > 0 && (lit / tot) >= 0.25;
       };
@@ -555,29 +717,27 @@
       }
       edgeMm = Math.max(0.75, Math.min(4.0, edgeMm));
     }
-    CAL.mod.l0 = {tw, th, buf, rot90: CAL.rot90, side: td.side, tabMm, tabPxX, tabPxY, ovlX, ovlY, edgeMax, seam0, seam1, seamLen, edgeMm};
+    CAL.mod.l0 = {tw, th, buf, rot90: CAL.rot90, side: td.side, tabMm, tabPxX, tabPxY, modOx, modOy, ovlX, ovlY, edgeMax, seam0, seam1, seamLen, edgeMm};
   }
 
-  // Test if (lx, ly) inside the tab base (including overlap) is inside the rounded-outer-corner tab silhouette (R = 2.0 mm)
-  function tabInRounded(lx, ly, tw, th, side, tabPxX, tabPxY, seam0, seam1, rX, rY) {
-    if (side === "bottom") {
-      if (lx < seam0 || lx > seam1) return false;
-      const yMax = th + tabPxY - 1;
-      if (ly > yMax) return false;
-      const dy = ly - (yMax - rY);
+  // Test if (lx, ly) inside the tab base (in tile-local coords) is inside the rounded-outer-corner tab silhouette (R = 2.0 mm)
+  function tabInRounded(lx, ly, tw, th, side, tabPxX, tabPxY, modOx, modOy, seam0, seam1, rX, rY) {
+    if (side === "bottom" || side === "top") {
+      const s0 = modOx + seam0, s1 = modOx + seam1;
+      if (lx < s0 || lx > s1) return false;
+      const dy = side === "bottom" ? ly - (modOy + th + tabPxY - 1 - rY) : rY - ly;
       if (dy > 0) {
-        const dxL = (seam0 + rX) - lx, dxR = lx - (seam1 - rX);
+        const dxL = (s0 + rX) - lx, dxR = lx - (s1 - rX);
         const dx = dxL > 0 ? dxL : (dxR > 0 ? dxR : 0);
         if (dx > 0 && (dx * dx) / (rX * rX) + (dy * dy) / (rY * rY) > 1.0) return false;
       }
       return true;
     } else {
-      if (ly < seam0 || ly > seam1) return false;
-      const xMax = tw + tabPxX - 1;
-      if (lx > xMax) return false;
-      const dx = lx - (xMax - rX);
+      const s0 = modOy + seam0, s1 = modOy + seam1;
+      if (ly < s0 || ly > s1) return false;
+      const dx = side === "right" ? lx - (modOx + tw + tabPxX - 1 - rX) : rX - lx;
       if (dx > 0) {
-        const dyT = (seam0 + rY) - ly, dyB = ly - (seam1 - rY);
+        const dyT = (s0 + rY) - ly, dyB = ly - (s1 - rY);
         const dy = dyT > 0 ? dyT : (dyB > 0 ? dyB : 0);
         if (dy > 0 && (dx * dx) / (rX * rX) + (dy * dy) / (rY * rY) > 1.0) return false;
       }
@@ -691,7 +851,8 @@
 
     // Draw model Layer 0 top-down (Y-flipped to match physical top-down view of finished print)
     const mwPx = Math.max(1, Math.round(tw * scale)), mhPx = Math.max(1, Math.round(th * scale));
-    const modOy = side === "bottom" ? oy + (dh - mhPx) : oy;
+    const modDrawX = side === "left" ? ox + (dw - mwPx) : ox;
+    const modDrawY = side === "bottom" ? oy + (dh - mhPx) : oy;
     const img = lctx.createImageData(mwPx, mhPx);
     for (let y = 0; y < mhPx; y++) {
       const sy = (th - 1 - Math.min(th - 1, Math.floor(y / scale))) * tw;
@@ -702,7 +863,7 @@
         img.data[k] = lit ? 165 : 13; img.data[k + 1] = lit ? 178 : 17; img.data[k + 2] = lit ? 196 : 25; img.data[k + 3] = 255;
       }
     }
-    lctx.putImageData(img, ox, modOy);
+    lctx.putImageData(img, modDrawX, modDrawY);
 
     if (tabMm > 0 && side !== "none") {
       const {seam0, seam1, seamLen} = CAL.mod.l0;
@@ -714,6 +875,18 @@
         rw = Math.max(12, dw - mwPx + 1);
         rh = Math.max(12, Math.round(seamLen * scale));
         rad = [0, rPx, rPx, 0];
+      } else if (side === "left") {
+        rx = ox;
+        ry = oy + Math.round((th - 1 - seam1) * scale);
+        rw = Math.max(12, dw - mwPx + 1);
+        rh = Math.max(12, Math.round(seamLen * scale));
+        rad = [rPx, 0, 0, rPx];
+      } else if (side === "top") {
+        rx = ox + Math.round(seam0 * scale);
+        ry = oy + mhPx - 1;
+        rw = Math.max(12, Math.round(seamLen * scale));
+        rh = Math.max(12, dh - mhPx + 1);
+        rad = [0, 0, rPx, rPx];
       } else {
         rx = ox + Math.round(seam0 * scale);
         ry = oy;
@@ -727,8 +900,9 @@
 
       // Draw crisp top-down preview of the raised embossed text (Y-flipped back to physical top-down view)
       const {l1, l2} = calTabInfo(0);
-      const tabW = side === "right" ? tabPxX : seamLen, tabH = side === "bottom" ? tabPxY : seamLen;
-      const mask = makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, side === "right", l1, l2);
+      const isVert = side === "right" || side === "left";
+      const tabW = isVert ? tabPxX : seamLen, tabH = isVert ? seamLen : tabPxY;
+      const mask = makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, isVert, l1, l2);
       const tImg = lctx.createImageData(rw, rh);
       for (let y = 0; y < rh; y++) {
         const sy = (tabH - 1 - Math.min(tabH - 1, Math.floor(y * tabH / rh))) * tabW;
@@ -792,7 +966,7 @@
     const uvPct = Math.max(30, Math.min(100, Math.round(parseDec($("caluv").value) || 100)));
     const pwm = Math.round(uvPct * 255 / 100);
     const maxExpo = Math.max(...CAL.times);
-    const {tw, th, side, tabMm, tabPxX, tabPxY, ovlX, ovlY, edgeMax, seam0, seam1, seamLen, edgeMm} = CAL.mod.l0;
+    const {tw, th, side, tabMm, tabPxX, tabPxY, modOx, modOy, ovlX, ovlY, edgeMax, seam0, seam1, seamLen, edgeMm} = CAL.mod.l0;
     const fullW = tw + tabPxX, fullH = th + tabPxY;
     const tabBaseN = tabMm > 0 ? Math.max(botN + transN, Math.ceil((edgeMm || 0.75) / lhMm)) : 0;
     const tabTextN = tabMm > 0 ? Math.max(2, Math.ceil(0.80 / lhMm)) : 0;
@@ -805,13 +979,14 @@
 
     // Tile placements on full LCD (centered including side nameplate tab)
     const tiles = [];
-    const tabW = side === "right" ? tabPxX : seamLen, tabH = side === "bottom" ? tabPxY : seamLen;
+    const isVert = side === "right" || side === "left";
+    const tabW = isVert ? tabPxX : seamLen, tabH = isVert ? seamLen : tabPxY;
     for (let i = 0; i < CAL.n; i++) {
       const col = i % lo.cols, row = Math.floor(i / lo.cols);
       const ox = col * zwPx + ((zwPx - fullW) >> 1);
       const oy = row * zhPx + ((zhPx - fullH) >> 1);
       const {l1, l2} = calTabInfo(i);
-      const tmask = (tabMm > 0 && side !== "none") ? makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, side === "right", l1, l2) : null;
+      const tmask = (tabMm > 0 && side !== "none") ? makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, isVert, l1, l2) : null;
       tiles.push({i, col, row, ox, oy, tmask});
     }
 
@@ -885,29 +1060,43 @@
           const ly = y - ti.oy;
           if (ly < 0 || ly >= fullH) continue;
           // 1) Model pixels
-          if (ly < th) {
-            const sOff = ly * tw;
-            const x0 = Math.max(0, ti.ox), x1 = Math.min(lcdW, ti.ox + tw);
-            for (let x = x0; x < x1; x++) if (baseTile[sOff + (x - ti.ox)]) rowPix[x] = 1;
+          if (ly >= modOy && ly < modOy + th) {
+            const sOff = (ly - modOy) * tw;
+            const x0 = Math.max(0, ti.ox + modOx), x1 = Math.min(lcdW, ti.ox + modOx + tw);
+            for (let x = x0; x < x1; x++) if (baseTile[sOff + (x - ti.ox - modOx)]) rowPix[x] = 1;
           }
           // 2) Side nameplate tab (rounded outer corners R=2mm, 0.1mm fusion into Layer 0 edgeMax)
           if (tabMode === 1) {
-            if (side === "bottom" && ly >= edgeMax - ovlY && ly < fullH) {
-              const x0 = Math.max(0, ti.ox + seam0), x1 = Math.min(lcdW, ti.ox + seam1 + 1);
-              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, seam0, seam1, rX, rY)) rowPix[x] = 1;
-            } else if (side === "right" && ly >= seam0 && ly <= seam1) {
-              const x0 = Math.max(0, ti.ox + edgeMax - ovlX), x1 = Math.min(lcdW, ti.ox + fullW);
-              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, seam0, seam1, rX, rY)) rowPix[x] = 1;
+            if (side === "bottom" && ly >= modOy + edgeMax - ovlY && ly < fullH) {
+              const x0 = Math.max(0, ti.ox + modOx + seam0), x1 = Math.min(lcdW, ti.ox + modOx + seam1 + 1);
+              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, modOx, modOy, seam0, seam1, rX, rY)) rowPix[x] = 1;
+            } else if (side === "top" && ly >= 0 && ly <= modOy + edgeMax + ovlY) {
+              const x0 = Math.max(0, ti.ox + modOx + seam0), x1 = Math.min(lcdW, ti.ox + modOx + seam1 + 1);
+              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, modOx, modOy, seam0, seam1, rX, rY)) rowPix[x] = 1;
+            } else if (side === "right" && ly >= modOy + seam0 && ly <= modOy + seam1) {
+              const x0 = Math.max(0, ti.ox + modOx + edgeMax - ovlX), x1 = Math.min(lcdW, ti.ox + fullW);
+              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, modOx, modOy, seam0, seam1, rX, rY)) rowPix[x] = 1;
+            } else if (side === "left" && ly >= modOy + seam0 && ly <= modOy + seam1) {
+              const x0 = Math.max(0, ti.ox), x1 = Math.min(lcdW, ti.ox + modOx + edgeMax + ovlX + 1);
+              for (let x = x0; x < x1; x++) if (tabInRounded(x - ti.ox, ly, tw, th, side, tabPxX, tabPxY, modOx, modOy, seam0, seam1, rX, rY)) rowPix[x] = 1;
             }
           } else if (tabMode === 2 && ti.tmask) {
-            if (side === "bottom" && ly >= th && ly < fullH) {
-              const mOff = (ly - th) * tabW;
-              const x0 = Math.max(0, ti.ox + seam0), x1 = Math.min(lcdW, ti.ox + seam1 + 1);
-              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox - seam0)]) rowPix[x] = 1;
-            } else if (side === "right" && ly >= seam0 && ly <= seam1) {
-              const mOff = (ly - seam0) * tabW;
-              const x0 = Math.max(0, ti.ox + tw), x1 = Math.min(lcdW, ti.ox + fullW);
-              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox - tw)]) rowPix[x] = 1;
+            if (side === "bottom" && ly >= modOy + th && ly < fullH) {
+              const mOff = (ly - (modOy + th)) * tabW;
+              const x0 = Math.max(0, ti.ox + modOx + seam0), x1 = Math.min(lcdW, ti.ox + modOx + seam1 + 1);
+              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox - modOx - seam0)]) rowPix[x] = 1;
+            } else if (side === "top" && ly >= 0 && ly < modOy) {
+              const mOff = ly * tabW;
+              const x0 = Math.max(0, ti.ox + modOx + seam0), x1 = Math.min(lcdW, ti.ox + modOx + seam1 + 1);
+              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox - modOx - seam0)]) rowPix[x] = 1;
+            } else if (side === "right" && ly >= modOy + seam0 && ly <= modOy + seam1) {
+              const mOff = (ly - (modOy + seam0)) * tabW;
+              const x0 = Math.max(0, ti.ox + modOx + tw), x1 = Math.min(lcdW, ti.ox + fullW);
+              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox - modOx - tw)]) rowPix[x] = 1;
+            } else if (side === "left" && ly >= modOy + seam0 && ly <= modOy + seam1) {
+              const mOff = (ly - (modOy + seam0)) * tabW;
+              const x0 = Math.max(0, ti.ox), x1 = Math.min(lcdW, ti.ox + modOx);
+              for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox)]) rowPix[x] = 1;
             }
           }
         }
@@ -1044,11 +1233,12 @@
         $("callhlock").hidden = true;
         $("calmodname").textContent = name;
         $("calmodinfo").textContent = `${stl.wMm.toFixed(1)} × ${stl.dMm.toFixed(1)} × ${stl.hMm.toFixed(1)} mm · ${stl.nTri.toLocaleString()} tris`;
-      } else if (/\.goo$/i.test(name)) {
-        const goo = parseGOO(buf);
+      } else if (/\.(goo|ctb)$/i.test(name)) {
+        const goo = /\.goo$/i.test(name) ? parseGOO(buf) : parseCTB(buf);
         CAL.mod = {kind: "goo", name, wMm: goo.wMm, dMm: goo.dMm, hMm: goo.hMm, goo};
         $("callh").value = Math.round(goo.layerH * 1000);
         $("callh").disabled = true;
+        $("callhlock").textContent = `(.${(goo.fmt || "goo")})`;
         $("callhlock").hidden = false;
         if (goo.botExpo > 0) $("calbot").value = goo.botExpo.toFixed(1);
         if (goo.botLayers > 0) $("calbotn").value = goo.botLayers;
@@ -1056,7 +1246,7 @@
         $("calmodname").textContent = name;
         $("calmodinfo").textContent = `${goo.wMm.toFixed(1)} × ${goo.dMm.toFixed(1)} × ${goo.hMm.toFixed(1)} mm · ${goo.layers.length} layers @ ${Math.round(goo.layerH * 1000)} µm`;
       } else {
-        throw new Error("Unsupported file type (use .stl or .goo)");
+        throw new Error("Unsupported file type (use .stl, .goo, or .ctb)");
       }
       calApplyProfile(true);
       calCheckFit();
@@ -1108,6 +1298,15 @@
     calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
   });
   $("callblsz").addEventListener("input", () => { calUpdateBanner(); calDrawPreviews(); });
+  if ($("callblside")) $("callblside").addEventListener("change", () => {
+    CAL.tabSide = $("callblside").value || "auto";
+    calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
+  });
+  if ($("callblrot")) $("callblrot").addEventListener("click", () => {
+    CAL.tabRot = CAL.tabRot ? 0 : 180;
+    $("callblrot").textContent = `↻ ${CAL.tabRot}°`;
+    calDrawPreviews();
+  });
   for (const id of ["calwait", "caluv"]) $(id).addEventListener("input", () => { calDrawPreviews(); });
   for (const id of ["calbase", "calstep"]) $(id).addEventListener("input", () => { CAL.custom = false; calRecalcTimes(); });
 

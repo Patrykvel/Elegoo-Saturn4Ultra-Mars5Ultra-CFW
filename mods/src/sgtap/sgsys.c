@@ -27,7 +27,7 @@
 #define U_MAX      500
 #define U_DEF_IDLE 50          /* touch screen in use */
 #define U_DEF_PRINT 200        /* nobody touches the screen during a print */
-#define GP_DEF_US  1000u       /* 16K UART gauge poll sleep override (1 ms vs stock 10 ms) */
+#define GP_DEF_US  0u          /* 16K UART gauge poll sleep override (0 = stock 10 ms; set via sglog/GPOLL for 40 Hz) */
 
 static int (*real_usleep)(useconds_t);
 static volatile int u_ok;              /* stub found: the wrapper may act */

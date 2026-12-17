@@ -392,6 +392,12 @@
     cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s; }
   .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
   .hmpill b { color: var(--ink); font-weight: 600; }
+  .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; }
+  .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
+  .updnotes { margin-top: 10px; padding: 10px; background: var(--input2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+    max-height: 180px; overflow: auto; font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: var(--ink2); }
+  .updlinks { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 13px; }
+  .updlinks a { color: var(--gtxt); text-decoration: underline; }
   .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
   .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
@@ -1302,6 +1308,7 @@
       <button type="button" data-tab="system">System</button>
     </nav>
     <div class="hdrbtns">
+      <button type="button" class="hmpill updpill" id="updbadge" hidden><span class="dot ok"></span><span id="updbadgelbl">Update</span></button>
       <div class="hdrmeters" id="hdrmeters" hidden>
         <button type="button" class="hmpill" id="hcpubtn" title="CPU load — click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
         <span class="hmpill" title="Printer RAM usage">RAM <b id="hram">–</b></span>
@@ -1395,7 +1402,7 @@
     <div class="pv-stage">
       <div class="jthumbwrap" id="jthumbwrap" hidden>
         <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
-        <canvas class="jlayer" id="jlayer" width="320" height="180" hidden title="Click to enlarge live layer preview"></canvas>
+        <canvas class="jlayer" id="jlayer" width="640" height="360" hidden title="Click to enlarge live layer preview"></canvas>
         <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
         <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
       </div>
@@ -2533,8 +2540,9 @@
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
-      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update…</button></span>
+      <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
     </div>
+    <label class="hsw" style="margin-top: 8px"><span>Auto-check for CFW updates<span class="sub" style="display: block">Checks GitHub from your browser every 6 h (printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
       <button class="btn danger" id="stockrestore">Restore stock…</button>
@@ -2652,8 +2660,25 @@
       <h3 id="lpmtitle" style="margin:0">Current layer</h3>
       <button class="btn" value="close">Close</button>
     </div>
-    <div class="lpzoomwrap"><canvas id="lpzoom" width="320" height="180"></canvas></div>
+    <div class="lpzoomwrap"><canvas id="lpzoom" width="640" height="360"></canvas></div>
     <div class="lpmeta"><span id="lpmarea"></span><span id="lpmplate"></span><span>rear ▲ · front ▼</span></div>
+  </form>
+</dialog>
+
+<dialog id="upddlg">
+  <form method="dialog">
+    <h3 id="updtitle">CFW Update Available</h3>
+    <div class="dbody">
+      <div id="updmeta"></div>
+      <div class="updnotes" id="updnotes" hidden></div>
+      <div class="updlinks" id="updlinks"></div>
+      <div class="sub" id="updstat" style="margin-top: 10px"></div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" id="updskip">Skip version</button>
+      <button class="btn" value="close">Close</button>
+      <button class="btn primary" type="button" id="updgo">Download &amp; Install</button>
+    </div>
   </form>
 </dialog>
 
@@ -2859,10 +2884,12 @@ function heatTarget() {
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
   else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 0; miry = 0; }
   window.SG_TARGET = {tid, name: defName || "Saturn 4 Ultra", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
+  window.SG_VERSION = rel || "";
   if (defName) {
     if (!attrs || !attrs.MachineName) $("name").textContent = defName;
     document.title = defName + " Force Monitor";
   }
+  if (typeof window.cfwAutoCheck === "function") window.cfwAutoCheck();
 })();
 const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toString(16)).join("");
 
@@ -4438,24 +4465,13 @@ $("cfwup").addEventListener("click", async () => {
   $("cfwfile").value = "";
   $("cfwfile").click();
 });
-$("cfwfile").addEventListener("change", async () => {
-  const f = $("cfwfile").files && $("cfwfile").files[0];
-  $("cfwfile").value = "";
-  if (!f) return;
+async function cfwStageAndApply(ab, fileName) {
   const b = $("cfwup"), info = $("cfwinfo");
-  if (/\.bin$/i.test(f.name)) {
-    toast("Pick cfw_update_*.tar.gz for WebGUI updates (full ChituUpgrade.bin images are flashed via USB)", true);
-    return;
-  }
-  if (f.size > 3 * 1024 * 1024) {
-    toast("Update package too large (max 3 MB; select cfw_update_*.tar.gz)", true);
-    return;
-  }
   b.disabled = true;
-  info.textContent = `Uploading & verifying ${f.name} (${(f.size / 1024).toFixed(0)} KB)…`;
+  info.textContent = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
   let staged = false;
   try {
-    const b64 = bufToB64(await f.arrayBuffer());
+    const b64 = bufToB64(ab);
     const st = await helper("/api/cfw/stage", b64);
     staged = true;
     info.textContent = `Verified ${st.build} for ${st.target} (${st.changed} of ${st.total} files changed).`;
@@ -4513,7 +4529,249 @@ $("cfwfile").addEventListener("change", async () => {
     info.textContent = "CFW update failed: " + e.message;
     toast("CFW update: " + e.message, true);
   } finally { b.disabled = false; }
+}
+$("cfwfile").addEventListener("change", async () => {
+  const f = $("cfwfile").files && $("cfwfile").files[0];
+  $("cfwfile").value = "";
+  if (!f) return;
+  if (/\.bin$/i.test(f.name)) {
+    toast("Pick cfw_update_*.tar.gz for WebGUI updates (full ChituUpgrade.bin images are flashed via USB)", true);
+    return;
+  }
+  if (f.size > 3 * 1024 * 1024) {
+    toast("Update package too large (max 3 MB; select cfw_update_*.tar.gz)", true);
+    return;
+  }
+  await cfwStageAndApply(await f.arrayBuffer(), f.name);
 });
+
+// ---------- CFW Online Update Checker (GitHub Pages mirror + GitHub API fallback) ----------
+const CFW_REPO = "Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW";
+const CFW_PAGES_MANIFEST = "https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json";
+const CFW_GH_LATEST = "https://api.github.com/repos/" + CFW_REPO + "/releases/latest";
+const K_UPD_AUTO = "sgCfwUpdAuto", K_UPD_CACHE = "sgCfwUpdCache", K_UPD_SKIP = "sgCfwUpdSkip";
+const UPD_TTL_MS = 6 * 3600 * 1000;
+let cfwLatestRel = null, cfwDownloading = false;
+
+function cfwParseVer(s) {
+  const m = String(s || "").match(/(\d+(?:\.\d+)+)/);
+  return m ? m[1].split(".").map(Number) : [];
+}
+function cfwCmpVer(a, b) {
+  const pa = cfwParseVer(a), pb = cfwParseVer(b);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+function cfwIsPrinting() {
+  const cs = typeof curStatus === "function" ? curStatus() : null;
+  return cs === 1 || cs === 2 || !!(live && live.heat && live.heat.printing);
+}
+async function cfwFetchJson(url, ms = 8000) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, {cache: "no-store", signal: ac.signal});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function cfwFetchLatest() {
+  try {
+    const m = await cfwFetchJson(CFW_PAGES_MANIFEST, 7000);
+    if (m && m.version && m.assets) return Object.assign({source: "pages"}, m);
+  } catch (e) {}
+  const rel = await cfwFetchJson(CFW_GH_LATEST, 8000);
+  const assets = {};
+  for (const a of (rel.assets || [])) {
+    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$/);
+    if (!m) continue;
+    assets[m[1]] = {file: a.name, size: a.size || 0, md5: "", url: "", github_url: a.browser_download_url || ""};
+  }
+  const tag = rel.tag_name || "";
+  const vm = tag.match(/(\d+(?:\.\d+)+)/);
+  return {
+    source: "github",
+    version: vm ? vm[1] : tag.replace(/^[vV]/, ""),
+    tag,
+    name: rel.name || tag,
+    published_at: rel.published_at || "",
+    html_url: rel.html_url || ("https://github.com/" + CFW_REPO + "/releases"),
+    notes: String(rel.body || "").slice(0, 3000),
+    assets
+  };
+}
+function cfwShowBadge(rel) {
+  const badge = $("updbadge"), lbl = $("updbadgelbl");
+  if (!badge) return;
+  const cur = window.SG_VERSION || "";
+  const skip = localStorage.getItem(K_UPD_SKIP) || "";
+  const newer = !!(rel && rel.version && cur && cfwCmpVer(rel.version, cur) > 0);
+  if (newer && rel.tag !== skip) {
+    lbl.textContent = "Update v" + rel.version;
+    badge.hidden = false;
+  } else {
+    badge.hidden = true;
+  }
+}
+function cfwOpenUpdateDialog(rel) {
+  if (!rel) return;
+  const cur = window.SG_VERSION || "current";
+  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+  const asset = (rel.assets && tid && rel.assets[tid]) || null;
+  const printing = cfwIsPrinting();
+  $("updtitle").textContent = `CFW Update Available (${cur} → v${rel.version})`;
+  const sizeTxt = asset && asset.size ? ` (${(asset.size / 1024).toFixed(0)} KB)` : "";
+  const dateTxt = rel.published_at ? ` · ${rel.published_at.slice(0, 10)}` : "";
+  $("updmeta").innerHTML =
+    `<b>Release:</b> ${esc(rel.name || rel.tag)}${esc(dateTxt)}<br>` +
+    `<b>Target:</b> <code>${esc(tid || "unknown")}</code>` +
+    (asset ? ` · <code>${esc(asset.file)}</code>${esc(sizeTxt)}` : ` · <span style="color:var(--warn)">no WebGUI bundle found for this target</span>`);
+  const notesEl = $("updnotes");
+  if (rel.notes && rel.notes.trim()) {
+    notesEl.textContent = rel.notes.trim();
+    notesEl.hidden = false;
+  } else {
+    notesEl.hidden = true;
+  }
+  const links = [];
+  if (rel.html_url) links.push(`<a href="${esc(rel.html_url)}" target="_blank" rel="noopener">Open GitHub Release ↗</a>`);
+  if (asset && (asset.github_url || asset.url)) {
+    links.push(`<a href="${esc(asset.github_url || asset.url)}" target="_blank" rel="noopener" download>Download ${esc(asset.file)} manually</a>`);
+  }
+  $("updlinks").innerHTML = links.join("");
+  const goBtn = $("updgo"), stat = $("updstat");
+  $("updskip").textContent = "Skip v" + rel.version;
+  goBtn.disabled = false;
+  if (printing) {
+    goBtn.disabled = true;
+    stat.textContent = "Printer is currently printing — wait until idle before installing an update.";
+  } else if (!asset) {
+    goBtn.disabled = true;
+    stat.textContent = "No matching cfw_update_" + tid + ".tar.gz package in this release.";
+  } else if (!asset.url) {
+    goBtn.disabled = true;
+    stat.textContent = "Auto-download mirror is not published yet for this release — download the file manually above and use Upload… in System.";
+  } else {
+    stat.textContent = "Downloads the verified package in your browser and installs it over Wi-Fi (keeps password & settings).";
+  }
+  $("upddlg").showModal();
+}
+async function cfwCheckUpdates(force = false) {
+  const autoOn = localStorage.getItem(K_UPD_AUTO) !== "0";
+  if (!force && !autoOn) { if ($("updbadge")) $("updbadge").hidden = true; return; }
+  const cur = window.SG_VERSION || "";
+  if (!cur) return;
+  const chkBtn = $("cfwchk");
+  if (force && chkBtn) { chkBtn.disabled = true; chkBtn.textContent = "Checking…"; }
+  try {
+    let rel = null;
+    if (!force) {
+      try {
+        const c = JSON.parse(localStorage.getItem(K_UPD_CACHE) || "null");
+        if (c && c.ts && (Date.now() - c.ts) < UPD_TTL_MS && c.rel) rel = c.rel;
+      } catch (e) {}
+    }
+    if (!rel) {
+      rel = await cfwFetchLatest();
+      try { localStorage.setItem(K_UPD_CACHE, JSON.stringify({ts: Date.now(), rel})); } catch (e) {}
+    }
+    cfwLatestRel = rel;
+    cfwShowBadge(rel);
+    if (force) {
+      if (cfwCmpVer(rel.version, cur) > 0) {
+        cfwOpenUpdateDialog(rel);
+      } else {
+        toast(`CFW is up to date (${cur})`);
+        $("cfwinfo").textContent = `Up to date (${cur}, latest release: v${rel.version}).`;
+      }
+    }
+  } catch (e) {
+    if (force) toast("Could not check GitHub for updates (offline?)", true);
+  } finally {
+    if (force && chkBtn) { chkBtn.disabled = false; chkBtn.textContent = "Check updates"; }
+  }
+}
+window.cfwAutoCheck = () => cfwCheckUpdates(false);
+if ($("cfwautosw")) {
+  $("cfwautosw").checked = localStorage.getItem(K_UPD_AUTO) !== "0";
+  $("cfwautosw").addEventListener("change", e => {
+    localStorage.setItem(K_UPD_AUTO, e.target.checked ? "1" : "0");
+    if (e.target.checked) cfwCheckUpdates(false);
+    else if ($("updbadge")) $("updbadge").hidden = true;
+  });
+}
+if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
+if ($("updbadge")) $("updbadge").addEventListener("click", () => cfwOpenUpdateDialog(cfwLatestRel));
+if ($("upddlg")) {
+  $("upddlg").addEventListener("click", e => { if (e.target === $("upddlg") && !cfwDownloading) $("upddlg").close(); });
+}
+if ($("updskip")) {
+  $("updskip").addEventListener("click", () => {
+    if (cfwLatestRel && cfwLatestRel.tag) localStorage.setItem(K_UPD_SKIP, cfwLatestRel.tag);
+    if ($("updbadge")) $("updbadge").hidden = true;
+    $("upddlg").close();
+    toast("Update notification hidden until a newer version is released");
+  });
+}
+if ($("updgo")) {
+  $("updgo").addEventListener("click", async () => {
+    const rel = cfwLatestRel;
+    const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+    const asset = rel && rel.assets && tid ? rel.assets[tid] : null;
+    if (!asset || !asset.url || cfwDownloading) return;
+    if (cfwIsPrinting()) { toast("Wait until the printer is idle before updating", true); return; }
+    if (!AUTH.in) {
+      $("upddlg").close();
+      if (!await loginAsk()) return;
+      $("upddlg").showModal();
+    }
+    const goBtn = $("updgo"), stat = $("updstat");
+    cfwDownloading = true;
+    goBtn.disabled = true;
+    stat.textContent = `Downloading ${asset.file}…`;
+    try {
+      const r = await fetch(asset.url, {cache: "no-store"});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const total = +(r.headers.get("content-length") || asset.size || 0);
+      let ab;
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader(), chunks = [];
+        let got = 0;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          stat.textContent = total
+            ? `Downloading ${asset.file}… ${Math.min(100, Math.round(got * 100 / total))}% (${(got / 1024).toFixed(0)} / ${(total / 1024).toFixed(0)} KB)`
+            : `Downloading ${asset.file}… ${(got / 1024).toFixed(0)} KB`;
+        }
+        const out = new Uint8Array(got);
+        let off = 0;
+        for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+        ab = out.buffer;
+      } else {
+        ab = await r.arrayBuffer();
+      }
+      if (ab.byteLength < 64 || ab.byteLength > 3 * 1024 * 1024) {
+        throw new Error("unexpected package size (" + ab.byteLength + " B)");
+      }
+      $("upddlg").close();
+      await cfwStageAndApply(ab, asset.file);
+    } catch (e) {
+      stat.textContent = "Auto-download failed (" + e.message + "). Use the manual download link above and Upload… in System.";
+      toast("Download failed: " + e.message, true);
+      goBtn.disabled = false;
+    } finally {
+      cfwDownloading = false;
+    }
+  });
+}
+if (window.SG_VERSION) cfwCheckUpdates(false);
 
 // ---------- Developer: Telnet (port 23) opt-in toggle ----------
 const TEL = {busy: false, avail: false, on: false};
@@ -8179,7 +8437,10 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
     callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
-    mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."]
+    mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
+    updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
+    cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
+    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser once every 6 hours when opening the dashboard. The printer itself does not need internet access."]
   };
 
   const tipEl = document.createElement("div");

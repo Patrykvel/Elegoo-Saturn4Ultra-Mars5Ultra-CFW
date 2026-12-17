@@ -30,8 +30,25 @@
       <h3 id="lpmtitle" style="margin:0">Current layer</h3>
       <button class="btn" value="close">Close</button>
     </div>
-    <div class="lpzoomwrap"><canvas id="lpzoom" width="320" height="180"></canvas></div>
+    <div class="lpzoomwrap"><canvas id="lpzoom" width="640" height="360"></canvas></div>
     <div class="lpmeta"><span id="lpmarea"></span><span id="lpmplate"></span><span>rear ▲ · front ▼</span></div>
+  </form>
+</dialog>
+
+<dialog id="upddlg">
+  <form method="dialog">
+    <h3 id="updtitle">CFW Update Available</h3>
+    <div class="dbody">
+      <div id="updmeta"></div>
+      <div class="updnotes" id="updnotes" hidden></div>
+      <div class="updlinks" id="updlinks"></div>
+      <div class="sub" id="updstat" style="margin-top: 10px"></div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" id="updskip">Skip version</button>
+      <button class="btn" value="close">Close</button>
+      <button class="btn primary" type="button" id="updgo">Download &amp; Install</button>
+    </div>
   </form>
 </dialog>
 

@@ -1,0 +1,142 @@
+name: Publish CFW Updates (GitHub Pages)
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (leave empty for latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-cfw-updates"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare updates mirror from GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, urllib.request
+          from pathlib import Path
+
+          repo = os.environ["REPO"]
+          token = os.environ["GH_TOKEN"]
+          tag = (os.environ.get("INPUT_TAG") or os.environ.get("EVENT_TAG") or "").strip()
+          owner, name = repo.split("/", 1)
+          pages_base = f"https://{owner.lower()}.github.io/{name}/updates"
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "cfw-pages-publisher",
+          }
+
+          api_url = (
+              f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+              if tag else
+              f"https://api.github.com/repos/{repo}/releases/latest"
+          )
+          req = urllib.request.Request(api_url, headers=headers)
+          with urllib.request.urlopen(req) as resp:
+              rel = json.loads(resp.read().decode("utf-8"))
+
+          out_dir = Path("site/updates")
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          assets_map = {}
+          for a in rel.get("assets", []):
+              fname = a.get("name", "")
+              m = re.match(r"^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$", fname)
+              if not m:
+                  continue
+              tid = m.group(1)
+              dl_url = a["browser_download_url"]
+              dst = out_dir / fname
+              print(f"Downloading {fname} ({a.get('size', 0)} B)...")
+              dl_req = urllib.request.Request(
+                  a["url"],
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/octet-stream",
+                      "User-Agent": "cfw-pages-publisher",
+                  },
+              )
+              h = hashlib.md5()
+              total = 0
+              with urllib.request.urlopen(dl_req) as r, open(dst, "wb") as f:
+                  while True:
+                      chunk = r.read(65536)
+                      if not chunk:
+                          break
+                      f.write(chunk)
+                      h.update(chunk)
+                      total += len(chunk)
+              assets_map[tid] = {
+                  "file": fname,
+                  "size": total,
+                  "md5": h.hexdigest(),
+                  "url": f"{pages_base}/{fname}",
+                  "github_url": dl_url,
+              }
+
+          tag_name = rel.get("tag_name", "")
+          ver_m = re.search(r"([0-9]+(?:\.[0-9]+)+)", tag_name)
+          version = ver_m.group(1) if ver_m else tag_name.lstrip("vV")
+
+          manifest = {
+              "version": version,
+              "tag": tag_name,
+              "name": rel.get("name") or tag_name,
+              "published_at": rel.get("published_at") or "",
+              "html_url": rel.get("html_url") or f"https://github.com/{repo}/releases",
+              "notes": (rel.get("body") or "")[:3000],
+              "assets": assets_map,
+          }
+          (out_dir / "latest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+
+          # Minimal landing page redirecting to the repository
+          Path("site/index.html").write_text(
+              f'<!doctype html><meta charset="utf-8">'
+              f'<meta http-equiv="refresh" content="0;url=https://github.com/{repo}/releases">'
+              f'<title>{name} Updates</title>'
+              f'<a href="https://github.com/{repo}/releases">Releases</a>\n',
+              encoding="utf-8",
+          )
+          print(f"Published {tag_name} with {len(assets_map)} target bundles: {sorted(assets_map)}")
+          PY
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

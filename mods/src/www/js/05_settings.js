@@ -150,24 +150,13 @@ $("cfwup").addEventListener("click", async () => {
   $("cfwfile").value = "";
   $("cfwfile").click();
 });
-$("cfwfile").addEventListener("change", async () => {
-  const f = $("cfwfile").files && $("cfwfile").files[0];
-  $("cfwfile").value = "";
-  if (!f) return;
+async function cfwStageAndApply(ab, fileName) {
   const b = $("cfwup"), info = $("cfwinfo");
-  if (/\.bin$/i.test(f.name)) {
-    toast("Pick cfw_update_*.tar.gz for WebGUI updates (full ChituUpgrade.bin images are flashed via USB)", true);
-    return;
-  }
-  if (f.size > 3 * 1024 * 1024) {
-    toast("Update package too large (max 3 MB; select cfw_update_*.tar.gz)", true);
-    return;
-  }
   b.disabled = true;
-  info.textContent = `Uploading & verifying ${f.name} (${(f.size / 1024).toFixed(0)} KB)…`;
+  info.textContent = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
   let staged = false;
   try {
-    const b64 = bufToB64(await f.arrayBuffer());
+    const b64 = bufToB64(ab);
     const st = await helper("/api/cfw/stage", b64);
     staged = true;
     info.textContent = `Verified ${st.build} for ${st.target} (${st.changed} of ${st.total} files changed).`;
@@ -225,7 +214,249 @@ $("cfwfile").addEventListener("change", async () => {
     info.textContent = "CFW update failed: " + e.message;
     toast("CFW update: " + e.message, true);
   } finally { b.disabled = false; }
+}
+$("cfwfile").addEventListener("change", async () => {
+  const f = $("cfwfile").files && $("cfwfile").files[0];
+  $("cfwfile").value = "";
+  if (!f) return;
+  if (/\.bin$/i.test(f.name)) {
+    toast("Pick cfw_update_*.tar.gz for WebGUI updates (full ChituUpgrade.bin images are flashed via USB)", true);
+    return;
+  }
+  if (f.size > 3 * 1024 * 1024) {
+    toast("Update package too large (max 3 MB; select cfw_update_*.tar.gz)", true);
+    return;
+  }
+  await cfwStageAndApply(await f.arrayBuffer(), f.name);
 });
+
+// ---------- CFW Online Update Checker (GitHub Pages mirror + GitHub API fallback) ----------
+const CFW_REPO = "Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW";
+const CFW_PAGES_MANIFEST = "https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json";
+const CFW_GH_LATEST = "https://api.github.com/repos/" + CFW_REPO + "/releases/latest";
+const K_UPD_AUTO = "sgCfwUpdAuto", K_UPD_CACHE = "sgCfwUpdCache", K_UPD_SKIP = "sgCfwUpdSkip";
+const UPD_TTL_MS = 6 * 3600 * 1000;
+let cfwLatestRel = null, cfwDownloading = false;
+
+function cfwParseVer(s) {
+  const m = String(s || "").match(/(\d+(?:\.\d+)+)/);
+  return m ? m[1].split(".").map(Number) : [];
+}
+function cfwCmpVer(a, b) {
+  const pa = cfwParseVer(a), pb = cfwParseVer(b);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+function cfwIsPrinting() {
+  const cs = typeof curStatus === "function" ? curStatus() : null;
+  return cs === 1 || cs === 2 || !!(live && live.heat && live.heat.printing);
+}
+async function cfwFetchJson(url, ms = 8000) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, {cache: "no-store", signal: ac.signal});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function cfwFetchLatest() {
+  try {
+    const m = await cfwFetchJson(CFW_PAGES_MANIFEST, 7000);
+    if (m && m.version && m.assets) return Object.assign({source: "pages"}, m);
+  } catch (e) {}
+  const rel = await cfwFetchJson(CFW_GH_LATEST, 8000);
+  const assets = {};
+  for (const a of (rel.assets || [])) {
+    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$/);
+    if (!m) continue;
+    assets[m[1]] = {file: a.name, size: a.size || 0, md5: "", url: "", github_url: a.browser_download_url || ""};
+  }
+  const tag = rel.tag_name || "";
+  const vm = tag.match(/(\d+(?:\.\d+)+)/);
+  return {
+    source: "github",
+    version: vm ? vm[1] : tag.replace(/^[vV]/, ""),
+    tag,
+    name: rel.name || tag,
+    published_at: rel.published_at || "",
+    html_url: rel.html_url || ("https://github.com/" + CFW_REPO + "/releases"),
+    notes: String(rel.body || "").slice(0, 3000),
+    assets
+  };
+}
+function cfwShowBadge(rel) {
+  const badge = $("updbadge"), lbl = $("updbadgelbl");
+  if (!badge) return;
+  const cur = window.SG_VERSION || "";
+  const skip = localStorage.getItem(K_UPD_SKIP) || "";
+  const newer = !!(rel && rel.version && cur && cfwCmpVer(rel.version, cur) > 0);
+  if (newer && rel.tag !== skip) {
+    lbl.textContent = "Update v" + rel.version;
+    badge.hidden = false;
+  } else {
+    badge.hidden = true;
+  }
+}
+function cfwOpenUpdateDialog(rel) {
+  if (!rel) return;
+  const cur = window.SG_VERSION || "current";
+  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+  const asset = (rel.assets && tid && rel.assets[tid]) || null;
+  const printing = cfwIsPrinting();
+  $("updtitle").textContent = `CFW Update Available (${cur} → v${rel.version})`;
+  const sizeTxt = asset && asset.size ? ` (${(asset.size / 1024).toFixed(0)} KB)` : "";
+  const dateTxt = rel.published_at ? ` · ${rel.published_at.slice(0, 10)}` : "";
+  $("updmeta").innerHTML =
+    `<b>Release:</b> ${esc(rel.name || rel.tag)}${esc(dateTxt)}<br>` +
+    `<b>Target:</b> <code>${esc(tid || "unknown")}</code>` +
+    (asset ? ` · <code>${esc(asset.file)}</code>${esc(sizeTxt)}` : ` · <span style="color:var(--warn)">no WebGUI bundle found for this target</span>`);
+  const notesEl = $("updnotes");
+  if (rel.notes && rel.notes.trim()) {
+    notesEl.textContent = rel.notes.trim();
+    notesEl.hidden = false;
+  } else {
+    notesEl.hidden = true;
+  }
+  const links = [];
+  if (rel.html_url) links.push(`<a href="${esc(rel.html_url)}" target="_blank" rel="noopener">Open GitHub Release ↗</a>`);
+  if (asset && (asset.github_url || asset.url)) {
+    links.push(`<a href="${esc(asset.github_url || asset.url)}" target="_blank" rel="noopener" download>Download ${esc(asset.file)} manually</a>`);
+  }
+  $("updlinks").innerHTML = links.join("");
+  const goBtn = $("updgo"), stat = $("updstat");
+  $("updskip").textContent = "Skip v" + rel.version;
+  goBtn.disabled = false;
+  if (printing) {
+    goBtn.disabled = true;
+    stat.textContent = "Printer is currently printing — wait until idle before installing an update.";
+  } else if (!asset) {
+    goBtn.disabled = true;
+    stat.textContent = "No matching cfw_update_" + tid + ".tar.gz package in this release.";
+  } else if (!asset.url) {
+    goBtn.disabled = true;
+    stat.textContent = "Auto-download mirror is not published yet for this release — download the file manually above and use Upload… in System.";
+  } else {
+    stat.textContent = "Downloads the verified package in your browser and installs it over Wi-Fi (keeps password & settings).";
+  }
+  $("upddlg").showModal();
+}
+async function cfwCheckUpdates(force = false) {
+  const autoOn = localStorage.getItem(K_UPD_AUTO) !== "0";
+  if (!force && !autoOn) { if ($("updbadge")) $("updbadge").hidden = true; return; }
+  const cur = window.SG_VERSION || "";
+  if (!cur) return;
+  const chkBtn = $("cfwchk");
+  if (force && chkBtn) { chkBtn.disabled = true; chkBtn.textContent = "Checking…"; }
+  try {
+    let rel = null;
+    if (!force) {
+      try {
+        const c = JSON.parse(localStorage.getItem(K_UPD_CACHE) || "null");
+        if (c && c.ts && (Date.now() - c.ts) < UPD_TTL_MS && c.rel) rel = c.rel;
+      } catch (e) {}
+    }
+    if (!rel) {
+      rel = await cfwFetchLatest();
+      try { localStorage.setItem(K_UPD_CACHE, JSON.stringify({ts: Date.now(), rel})); } catch (e) {}
+    }
+    cfwLatestRel = rel;
+    cfwShowBadge(rel);
+    if (force) {
+      if (cfwCmpVer(rel.version, cur) > 0) {
+        cfwOpenUpdateDialog(rel);
+      } else {
+        toast(`CFW is up to date (${cur})`);
+        $("cfwinfo").textContent = `Up to date (${cur}, latest release: v${rel.version}).`;
+      }
+    }
+  } catch (e) {
+    if (force) toast("Could not check GitHub for updates (offline?)", true);
+  } finally {
+    if (force && chkBtn) { chkBtn.disabled = false; chkBtn.textContent = "Check updates"; }
+  }
+}
+window.cfwAutoCheck = () => cfwCheckUpdates(false);
+if ($("cfwautosw")) {
+  $("cfwautosw").checked = localStorage.getItem(K_UPD_AUTO) !== "0";
+  $("cfwautosw").addEventListener("change", e => {
+    localStorage.setItem(K_UPD_AUTO, e.target.checked ? "1" : "0");
+    if (e.target.checked) cfwCheckUpdates(false);
+    else if ($("updbadge")) $("updbadge").hidden = true;
+  });
+}
+if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
+if ($("updbadge")) $("updbadge").addEventListener("click", () => cfwOpenUpdateDialog(cfwLatestRel));
+if ($("upddlg")) {
+  $("upddlg").addEventListener("click", e => { if (e.target === $("upddlg") && !cfwDownloading) $("upddlg").close(); });
+}
+if ($("updskip")) {
+  $("updskip").addEventListener("click", () => {
+    if (cfwLatestRel && cfwLatestRel.tag) localStorage.setItem(K_UPD_SKIP, cfwLatestRel.tag);
+    if ($("updbadge")) $("updbadge").hidden = true;
+    $("upddlg").close();
+    toast("Update notification hidden until a newer version is released");
+  });
+}
+if ($("updgo")) {
+  $("updgo").addEventListener("click", async () => {
+    const rel = cfwLatestRel;
+    const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+    const asset = rel && rel.assets && tid ? rel.assets[tid] : null;
+    if (!asset || !asset.url || cfwDownloading) return;
+    if (cfwIsPrinting()) { toast("Wait until the printer is idle before updating", true); return; }
+    if (!AUTH.in) {
+      $("upddlg").close();
+      if (!await loginAsk()) return;
+      $("upddlg").showModal();
+    }
+    const goBtn = $("updgo"), stat = $("updstat");
+    cfwDownloading = true;
+    goBtn.disabled = true;
+    stat.textContent = `Downloading ${asset.file}…`;
+    try {
+      const r = await fetch(asset.url, {cache: "no-store"});
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const total = +(r.headers.get("content-length") || asset.size || 0);
+      let ab;
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader(), chunks = [];
+        let got = 0;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          stat.textContent = total
+            ? `Downloading ${asset.file}… ${Math.min(100, Math.round(got * 100 / total))}% (${(got / 1024).toFixed(0)} / ${(total / 1024).toFixed(0)} KB)`
+            : `Downloading ${asset.file}… ${(got / 1024).toFixed(0)} KB`;
+        }
+        const out = new Uint8Array(got);
+        let off = 0;
+        for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+        ab = out.buffer;
+      } else {
+        ab = await r.arrayBuffer();
+      }
+      if (ab.byteLength < 64 || ab.byteLength > 3 * 1024 * 1024) {
+        throw new Error("unexpected package size (" + ab.byteLength + " B)");
+      }
+      $("upddlg").close();
+      await cfwStageAndApply(ab, asset.file);
+    } catch (e) {
+      stat.textContent = "Auto-download failed (" + e.message + "). Use the manual download link above and Upload… in System.";
+      toast("Download failed: " + e.message, true);
+      goBtn.disabled = false;
+    } finally {
+      cfwDownloading = false;
+    }
+  });
+}
+if (window.SG_VERSION) cfwCheckUpdates(false);
 
 // ---------- Developer: Telnet (port 23) opt-in toggle ----------
 const TEL = {busy: false, avail: false, on: false};

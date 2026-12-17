@@ -308,8 +308,9 @@
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
-      <span><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwup">Update…</button></span>
+      <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
     </div>
+    <label class="hsw" style="margin-top: 8px"><span>Auto-check for CFW updates<span class="sub" style="display: block">Checks GitHub from your browser every 6 h (printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
       <button class="btn danger" id="stockrestore">Restore stock…</button>

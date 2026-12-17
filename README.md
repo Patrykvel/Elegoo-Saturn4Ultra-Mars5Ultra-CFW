@@ -50,7 +50,7 @@ Every print-altering mode can be toggled on or off independently (and tuned safe
 * **Large File Uploads (>2 GB) & Lower Printer CPU Load** — Fixes the stock 2 GB upload cutoff on huge high-resolution `.goo`/`.ctb` files, fixes the stock low-resin pause/resume bug, and cuts idle printer CPU load so the touchscreen and network stay snappy.
 * **Automatic Settings & Wi-Fi Corruption Guard** — Protects your printer against the infamous stock firmware bug where calibration, Z-zero, UI preferences, or saved Wi-Fi credentials randomly reset to factory defaults: validates settings checksums on every boot and automatically keeps rolling backups with self-healing restore.
 * **100% Local by Default + Live Elegoo Cloud Toggle** — Blocks background Elegoo Cloud telemetry and accidental firmware OTA popups out of the box. Need the **Elegoo Matrix mobile app**? Flip the **Elegoo Cloud** switch in *System → Diagnostics & Services* to enable or block cloud access **live, without rebooting**.
-* **Over-the-Air WebGUI Updater & 1-Click Diagnostics** — Update future CFW releases in seconds over Wi-Fi (`.tar.gz` bundle, keeping all your profiles and passwords), export a **1-click diagnostic logs bundle** if you ever need support, or return cleanly to stock firmware.
+* **1-Click WebGUI OTA Auto-Update & Diagnostics** — Automatically detects new GitHub releases from your browser (printer stays 100% offline), shows an **`Update vX.Y.Z`** pill in the header, and installs the verified `.tar.gz` bundle for your exact target in one click (keeping all profiles and passwords). Also includes a **1-click diagnostic logs bundle** and clean return-to-stock.
 
 ---
 
@@ -94,9 +94,17 @@ Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub
 
 Once CFW is installed, you never need a USB stick for updates again:
 
+#### Option 1 — 1-Click WebGUI OTA Auto-Update *(V1.4.0+)*
+1. Open your printer's dashboard at `http://<printer-ip>/`. Your browser automatically checks GitHub for newer releases (even when the **printer itself has no internet access** — toggleable under **System → Printer & Firmware → Auto-check for CFW updates**, or trigger anytime via **Check updates**).
+2. When a new version is available, a green **`Update vX.Y.Z`** pill appears in the top-right header. Click it to view the release notes, open the GitHub Release, or click **Download & Install** — your browser downloads the exact `cfw_update_<your_target>.tar.gz` package for your printer and sends it straight to the printer.
+3. The printer verifies your target/board revision and every file's MD5 checksum, creates an automatic backup, asks for your printer password, and installs in place while **keeping your password, calibration, and all Resin / Tuning Profiles**. If native components changed, the header pill turns red (**`RESTART PRINTER`**) until you perform a **full physical power cycle**.
+
+![WebGUI 1-Click OTA Auto-Update](docs/img/ota_update.png)
+
+#### Option 2 — Manual Wi-Fi Upload *(All CFW versions)*
 1. Download **`cfw_update_<your_target>.tar.gz`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
-2. Open your printer's dashboard at `http://<printer-ip>/` → **System → Settings → Update CFW…** and pick the `.tar.gz` file.
-3. The printer checks that the package matches your exact printer and board revision, verifies every file's checksum, backs up the previous version, and updates in place while **keeping your password, calibration, and all Resin / Tuning Profiles**. Perform a **full physical power cycle** after updating.
+2. Open your printer's dashboard at `http://<printer-ip>/` → **System → Printer & Firmware → Upload…** and pick the `.tar.gz` file.
+3. Confirm with your printer password and perform a **full physical power cycle** if prompted.
 
 ---
 

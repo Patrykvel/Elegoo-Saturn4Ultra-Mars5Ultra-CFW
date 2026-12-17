@@ -35,29 +35,38 @@ Use this workflow whenever a change touches C modules (`mods/src/sgtap/`), `sgwe
 - Every new write command sent from the dashboard to `:8080` **must** be added to the command whitelist in `mods/customer/mod/sgwebd.tcl`.
 - Validate parameters in Tcl as well as C; keep Jim Tcl 0.80 syntax compatible.
 
-## 4. Modular WebGUI (`mods/src/www/`)
+## 4. Modular WebGUI (`mods/src/www/`) & Design System (`GUI_STYLE.md`)
 
-- Edit `mods/src/www/css/*.css`, `mods/src/www/html/*.html`, `mods/src/www/js/*.js` (never edit generated `mods/customer/mod/www/index.html` directly).
-- Controls that perform writes must be disabled when logged out (wire into `WRITE_SEL` / `WRITE_CARDS`).
-- Hide controls for absent hardware capabilities (e.g., heater controls when `has_heater == 0`).
-- Every new feature, toggle, or setting must have a descriptive `#sgtip` tooltip entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`).
-- Rebuild and verify no duplicate element IDs:
+- **Strict Design System (`GUI_STYLE.md` + `mods/src/www/css/00_design_system.css`):**
+  - Read `GUI_STYLE.md` before creating or editing any WebGUI tab, card, dialog, or control. **Overview** is the single visual Source of Truth.
+  - **Zero ad-hoc styles:** never invent hex/rgb/rgba colors, custom margins, border-radii, font sizes, or one-off component classes — exclusively use `var(--*)` tokens and existing classes (`.card`, `.cal-head`, `.sg-cap-grid`, `.sg-cap`, `.sg-cap-row`, `.sg-step`, `.sg-section-bar`, `.btn`, `.hsw`, `.hmpill`, `.dlpill`, `.seg`, `dialog`) so Dark + Warm Sand Light themes and mobile/2K/4K responsive scaling (no CSS `zoom`) stay consistent. Ask explicit user approval before introducing any new token or primitive.
+  - **Numeric parameters:** always use unified `[ − | value | + ]` `.sg-step` capsules inside `.sg-cap` or `.sg-cap-row` (regular `font-weight: 400`, `var(--ink)`).
+  - **Top-of-card placement:** toggleable or button-activated features must sit at the **top of their card** (directly below the card header, above sub-tabs and collapsible drawers).
+- **Modular sources & safety:**
+  - Edit `mods/src/www/css/*.css`, `mods/src/www/html/*.html`, `mods/src/www/js/*.js` (never edit generated `mods/customer/mod/www/index.html` directly).
+  - Controls that perform writes must be disabled when logged out (wire into `WRITE_SEL` / `WRITE_CARDS` in `03_api.js`).
+  - Hide controls for absent hardware capabilities (e.g., heater controls when `has_heater == 0`).
+  - **Mandatory `#sgtip` tooltips:** every new feature, toggle, button, or setting must have a descriptive tooltip entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`).
+- **JS globals & pitfalls (`/learn`):**
+  - Use `curStatus()`, `heat()`, `wait()`, and `snap` for live state — there is **no** global `live` variable.
+  - Use `window.SG_TARGET` (`{tid, name, lcdW, lcdH, zMax, mmW, mmH, mirx, miry}`) and `window.SG_VERSION` for target/version metadata.
+  - Always guard native `<dialog>` opens with `if (!dlg.open) dlg.showModal();`.
+- Rebuild and verify no duplicate element IDs (sandboxed, ~0.2 s):
   ```bash
-  python3 tools/build_www.py
+  python3 tools/build_www.py && md5sum mods/customer/mod/www/index.html
   ```
 
 ## 5. Verification
 
-1. Run relevant host unit tests (plain `gcc`):
+1. Verify WebGUI assembly & duplicate IDs (sandboxed; note `node` and host `gcc` are not installed on this machine):
    ```bash
-   gcc -o /tmp/sgdltest mods/src/sgtap/sgdltest.c && /tmp/sgdltest
-   gcc -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest
+   python3 tools/build_www.py --check
    ```
-2. Run address/signature verification if `sgaddr.h` or `*_sig[]` changed:
+2. Run address/signature verification if `sgaddr.h` or `*_sig[]` changed (sandboxed):
    ```bash
    python3 tools/analysis/check_addrs.py
    ```
-3. **During iteration / live-deploy on `s4u12k_revB`:** build **ONLY** the owner's target:
+3. **During iteration / live-deploy on `s4u12k_revB`:** build **ONLY** the owner's target (sandboxed, ~3 s):
    ```bash
    WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh
    ```

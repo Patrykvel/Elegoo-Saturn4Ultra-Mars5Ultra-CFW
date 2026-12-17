@@ -150,16 +150,19 @@ $("cfwup").addEventListener("click", async () => {
   $("cfwfile").value = "";
   $("cfwfile").click();
 });
-async function cfwStageAndApply(ab, fileName) {
+async function cfwStageAndApply(ab, fileName, onStatus) {
   const b = $("cfwup"), info = $("cfwinfo");
   b.disabled = true;
-  info.textContent = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
+  const msg0 = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
+  info.textContent = msg0;
+  if (onStatus) onStatus(msg0, false);
   let staged = false;
   try {
     const b64 = bufToB64(ab);
     const st = await helper("/api/cfw/stage", b64);
     staged = true;
     info.textContent = `Verified ${st.build} for ${st.target} (${st.changed} of ${st.total} files changed).`;
+    if (onStatus) onStatus(null, false);
     const fileList = st.files && st.files.length
       ? `<div class="sub" style="margin-top:8px;max-height:110px;overflow:auto;font-family:monospace">${st.files.map(esc).join("<br>")}</div>`
       : `<p class="sub">All ${st.total} files already match what is installed on the printer.</p>`;
@@ -186,6 +189,7 @@ async function cfwStageAndApply(ab, fileName) {
     const res = await helper("/api/cfw/apply", withAuth("APPLY CFW " + st.build, pw));
     staged = false;
     if (res.need_power_cycle) {
+      cfwSetReboot(res.build || "");
       info.textContent = `Updated to ${res.build} (${res.applied} files; backup ${res.backup}). Switch the printer OFF and back ON now.`;
       toast("CFW updated — perform a full physical power cycle now!");
       await ask({title: "CFW update successful", ok: "OK", cancel: false,
@@ -212,6 +216,7 @@ async function cfwStageAndApply(ab, fileName) {
   } catch (e) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "CFW update failed: " + e.message;
+    if (onStatus) onStatus("CFW update failed: " + e.message, true);
     toast("CFW update: " + e.message, true);
   } finally { b.disabled = false; }
 }
@@ -234,9 +239,27 @@ $("cfwfile").addEventListener("change", async () => {
 const CFW_REPO = "Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW";
 const CFW_PAGES_MANIFEST = "https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json";
 const CFW_GH_LATEST = "https://api.github.com/repos/" + CFW_REPO + "/releases/latest";
-const K_UPD_AUTO = "sgCfwUpdAuto", K_UPD_CACHE = "sgCfwUpdCache", K_UPD_SKIP = "sgCfwUpdSkip";
-const UPD_TTL_MS = 6 * 3600 * 1000;
+const K_UPD_AUTO = "sgCfwUpdAuto", K_UPD_CACHE = "sgCfwUpdCache", K_UPD_SKIP = "sgCfwUpdSkip", K_UPD_REBOOT = "sgCfwReboot";
+const UPD_TTL_MS = 5 * 60 * 1000;
 let cfwLatestRel = null, cfwDownloading = false;
+
+function cfwGetReboot() {
+  try {
+    const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
+    if (!rb || !rb.build) return null;
+    const curSeq = (L && L.seq) || lastSeq || 0;
+    if (rb.seq && curSeq && curSeq < rb.seq) {
+      localStorage.removeItem(K_UPD_REBOOT);
+      return null;
+    }
+    return rb;
+  } catch (e) { return null; }
+}
+function cfwSetReboot(build) {
+  const curSeq = (L && L.seq) || lastSeq || 0;
+  try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify({build: build || "new CFW", seq: curSeq})); } catch (e) {}
+  cfwShowBadge(cfwLatestRel);
+}
 
 function cfwParseVer(s) {
   const m = String(s || "").match(/(\d+(?:\.\d+)+)/);
@@ -293,6 +316,17 @@ async function cfwFetchLatest() {
 function cfwShowBadge(rel) {
   const badge = $("updbadge"), lbl = $("updbadgelbl");
   if (!badge) return;
+  const dot = badge.querySelector(".dot");
+  const rb = cfwGetReboot();
+  if (rb) {
+    badge.classList.add("reboot");
+    if (dot) dot.className = "dot bad";
+    lbl.textContent = "RESTART PRINTER";
+    badge.hidden = false;
+    return;
+  }
+  badge.classList.remove("reboot");
+  if (dot) dot.className = "dot ok";
   const cur = window.SG_VERSION || "";
   const skip = localStorage.getItem(K_UPD_SKIP) || "";
   const newer = !!(rel && rel.version && cur && cfwCmpVer(rel.version, cur) > 0);
@@ -330,6 +364,7 @@ function cfwOpenUpdateDialog(rel) {
   }
   $("updlinks").innerHTML = links.join("");
   const goBtn = $("updgo"), stat = $("updstat");
+  stat.style.color = "";
   $("updskip").textContent = "Skip v" + rel.version;
   goBtn.disabled = false;
   if (printing) {
@@ -392,7 +427,17 @@ if ($("cfwautosw")) {
   });
 }
 if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
-if ($("updbadge")) $("updbadge").addEventListener("click", () => cfwOpenUpdateDialog(cfwLatestRel));
+if ($("updbadge")) $("updbadge").addEventListener("click", () => {
+  const rb = cfwGetReboot();
+  if (rb) {
+    ask({title: "Power cycle required", ok: "OK", cancel: false,
+      body: `<b>Installed build:</b> <code>${esc(rb.build)}</code><p style="color:var(--warn)">Switch the printer <b>OFF</b> and back <b>ON</b> using its physical power switch so the updated native components load cleanly.</p><p class="sub">This notice disappears automatically once the printer restarts.</p>`});
+    return;
+  }
+  cfwOpenUpdateDialog(cfwLatestRel);
+});
+setInterval(() => { if (localStorage.getItem(K_UPD_REBOOT) && !cfwGetReboot()) cfwShowBadge(cfwLatestRel); }, 2000);
+cfwShowBadge(cfwLatestRel);
 if ($("upddlg")) {
   $("upddlg").addEventListener("click", e => { if (e.target === $("upddlg") && !cfwDownloading) $("upddlg").close(); });
 }
@@ -447,9 +492,18 @@ if ($("updgo")) {
       if (ab.byteLength < 64 || ab.byteLength > 3 * 1024 * 1024) {
         throw new Error("unexpected package size (" + ab.byteLength + " B)");
       }
-      $("upddlg").close();
-      await cfwStageAndApply(ab, asset.file);
+      stat.style.color = "";
+      await cfwStageAndApply(ab, asset.file, (msg, isErr) => {
+        if (msg === null) {
+          if ($("upddlg").open) $("upddlg").close();
+        } else {
+          stat.style.color = isErr ? "var(--errtxt)" : "";
+          stat.textContent = msg;
+          if (isErr) goBtn.disabled = false;
+        }
+      });
     } catch (e) {
+      stat.style.color = "var(--errtxt)";
       stat.textContent = "Auto-download failed (" + e.message + "). Use the manual download link above and Upload… in System.";
       toast("Download failed: " + e.message, true);
       goBtn.disabled = false;

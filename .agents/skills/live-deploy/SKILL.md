@@ -11,6 +11,18 @@ description: >-
 
 Safely deploy changed files (`index.html`, `sgwebd.tcl`, `libsgtap.so`, shell scripts, or `VERSION`) to the owner's test printer (`192.168.1.42`, `s4u12k_revB`, `V1.5.4B`) before any full release build or git push.
 
+## Quick Sandbox & Tooling Cheat-Sheet (`/learn`)
+
+| Step | Command | Sandbox mode | Time |
+|---|---|---|---|
+| Rebuild WebGUI only | `python3 tools/build_www.py && md5sum mods/customer/mod/www/index.html` | Sandboxed (`BypassSandbox: false`) | ~0.2 s |
+| Rebuild `libsgtap.so` only (`s4u12k_revB`) | `WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh && md5sum build/sgtap/libsgtap.stripped.so` | Sandboxed (`BypassSandbox: false`) | ~3 s |
+| Check signatures (all 6 targets) | `python3 tools/analysis/check_addrs.py` | Sandboxed (`BypassSandbox: false`) | ~1 s |
+| Upload / run on `192.168.1.42` | `TPW=<pw> TPUT=... python3 tools/tsh.py 192.168.1.42 '...'` | **`BypassSandbox: true`** (LAN network) | ~2 s |
+| Full image build (`tools/build_mod.sh`) | Only for releases — **never** for live iteration | **`BypassSandbox: true`** (`fakeroot` hangs in sandbox!) | ~15 s/target |
+
+- Host environment note: `python3` and `arm-linux-gnueabihf-gcc` are installed; `node` and host `gcc` are not. Do not waste turns trying `node` or host `gcc`.
+
 ## Hard Rules
 
 - **Explicit user approval** is required before running any command on the live printer.
@@ -24,20 +36,15 @@ Rebuild only what changed:
 
 - **WebGUI (`mods/src/www/`):**
   ```bash
-  python3 tools/build_www.py
+  python3 tools/build_www.py && md5sum mods/customer/mod/www/index.html
   ```
   `build_www.py` automatically fails if any duplicate HTML `id="..."` exists.
 - **Native library (`mods/src/sgtap/`):**
   ```bash
-  WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh
+  WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh && md5sum build/sgtap/libsgtap.stripped.so
   ```
   Output: `build/sgtap/libsgtap.stripped.so`. Must compile with **0 warnings** and pass the `GLIBC_2.28` symbol check.
-- **Host unit tests** (if `sgdl.c`, `sgpeel.c`, `sgmx*`, or `sgwait.c` changed):
-  ```bash
-  gcc -o /tmp/sgdltest mods/src/sgtap/sgdltest.c && /tmp/sgdltest
-  gcc -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest
-  ```
-- Compute local `md5sum` for every file to be uploaded.
+- **Tcl / shell (`sgwebd.tcl`, `hook.sh`):** No build step — just compute `md5sum` and upload directly.
 
 ## Step 2 — Verify Target & Back Up on Printer
 

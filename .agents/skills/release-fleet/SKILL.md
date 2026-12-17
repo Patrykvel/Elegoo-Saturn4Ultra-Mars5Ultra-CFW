@@ -17,6 +17,12 @@ Run this procedure only when the user explicitly asks to cut a release or build 
 - **WebGUI bundles only:** Build and upload `cfw_update_<target>.tar.gz` for all 6 targets plus checksums. **Do not** create or upload `win_patches.zip` or `.sgpatch` files unless explicitly requested.
 - **Never commit secrets or Elegoo files:** Never include `mods/customer/mod/shadow`, `mods/release/shadow`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin` in git.
 - **Customer-volume-only:** Keep all `tools/pack.py` protections intact; never bypass UBIFS `fmt_version` 4 checks.
+- **Sandbox & execution rules (`/learn`):**
+  - Run `tools/build_www.py --check` and `tools/analysis/check_addrs.py` **sandboxed** (`BypassSandbox: false`).
+  - **ALWAYS run `tools/build_mod.sh` with `BypassSandbox: true`** — `fakeroot` hangs indefinitely inside the sandbox (`cp: failed to preserve ownership: Invalid argument`).
+  - Build the 6 targets **sequentially** (never in parallel, as `build_mod.sh` shares `build/`).
+  - Run `git add`/`commit`/`tag`/`push` and `gh release create` with **`BypassSandbox: true`** (`.git/index.lock` is read-only in sandbox and `push`/`gh` need network).
+  - Host `gcc` and `node` are not installed on this machine — skip host `gcc` tests unless available.
 
 ## Step 1 — Pre-Release Verification
 
@@ -65,10 +71,11 @@ Gather only the 6 WebGUI update bundles (`cfw_update_<target>.tar.gz`) into a st
 - `cfw_update_m5u_revA.tar.gz`
 - `cfw_update_m5u_revB.tar.gz`
 
-Verify every archive contains the expected `TARGET` file and updated `VERSION` / `libsgtap.so` / `index.html`.
+Verify every archive contains the expected `MANIFEST` (`TARGET=`, `BUILD=`, `STOCK_VERSION=`) and `files/mod/VERSION` (note: archive paths are `files/mod/...`, not `files/customer/mod/...`).
 
 ## Step 4 — Handoff & Documentation
 
 - Update `STATUS.md` (max 80 lines, keep last 3–5 milestones).
 - Run `git status` to verify no secrets, binaries, or untracked artifacts are staged.
-- Only run `git commit`, `git tag`, `git push`, or `gh release` when explicitly confirmed by the user.
+- Only run `git commit`, `git tag`, `git push`, or `gh release create` when explicitly confirmed by the user (all require `BypassSandbox: true`).
+- **GitHub Pages Auto-Update Mirror:** Publishing a `v*` GitHub Release automatically triggers `.github/workflows/publish-updates.yml` (the `github-pages` environment allows both `main` and `v*` tags) to publish `updates/latest.json` + all 6 `cfw_update_<target>.tar.gz` bundles with CORS `*`. After `gh release create`, verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.

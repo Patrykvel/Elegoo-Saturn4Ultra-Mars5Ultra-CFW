@@ -74,6 +74,8 @@
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; }
   .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
+  .hmpill.updpill.reboot { background: var(--dangerbg); border-color: var(--bad); color: var(--errtxt); font-weight: 700; }
+  .hmpill.updpill.reboot:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
   .updnotes { margin-top: 10px; padding: 10px; background: var(--input2); border: 1px solid var(--line); border-radius: var(--r-ctl);
     max-height: 180px; overflow: auto; font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: var(--ink2); }
   .updlinks { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 13px; }

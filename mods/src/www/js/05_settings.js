@@ -253,7 +253,8 @@ function cfwCmpVer(a, b) {
 }
 function cfwIsPrinting() {
   const cs = typeof curStatus === "function" ? curStatus() : null;
-  return cs === 1 || cs === 2 || !!(live && live.heat && live.heat.printing);
+  const H = typeof heat === "function" ? heat() : null;
+  return cs === 1 || cs === 2 || !!(H && H.printing);
 }
 async function cfwFetchJson(url, ms = 8000) {
   const ac = new AbortController();
@@ -343,7 +344,7 @@ function cfwOpenUpdateDialog(rel) {
   } else {
     stat.textContent = "Downloads the verified package in your browser and installs it over Wi-Fi (keeps password & settings).";
   }
-  $("upddlg").showModal();
+  if (!$("upddlg").open) $("upddlg").showModal();
 }
 async function cfwCheckUpdates(force = false) {
   const autoOn = localStorage.getItem(K_UPD_AUTO) !== "0";
@@ -381,6 +382,7 @@ async function cfwCheckUpdates(force = false) {
   }
 }
 window.cfwAutoCheck = () => cfwCheckUpdates(false);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) cfwCheckUpdates(false); });
 if ($("cfwautosw")) {
   $("cfwautosw").checked = localStorage.getItem(K_UPD_AUTO) !== "0";
   $("cfwautosw").addEventListener("change", e => {
@@ -412,7 +414,7 @@ if ($("updgo")) {
     if (!AUTH.in) {
       $("upddlg").close();
       if (!await loginAsk()) return;
-      $("upddlg").showModal();
+      if (!$("upddlg").open) $("upddlg").showModal();
     }
     const goBtn = $("updgo"), stat = $("updstat");
     cfwDownloading = true;

@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.3.7` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.4.0` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
 **Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs:** [`docs/printers/README.md`](docs/printers/README.md)
 
 ## Supported Targets (6/6 Complete)
@@ -12,9 +12,10 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
-- **WebGUI Online CFW Update Checker & 1-Click Installer (`mods/src/www/`, `.github/workflows/publish-updates.yml`):**
-  - Added GitHub Pages release mirror workflow (`.github/workflows/publish-updates.yml`) publishing `updates/latest.json` + all `cfw_update_<target>.tar.gz` bundles with CORS support on every GitHub Release (or manual `workflow_dispatch`).
-  - Added header update badge (`#updbadge`), release-notes & 1-click installer modal (`#upddlg`), shared `cfwStageAndApply()` pipeline (reusing `/api/cfw/stage` + `/api/cfw/apply` target/MD5/password/backup checks), `Check updates` button (`#cfwchk`), `Auto-check` toggle (`#cfwautosw`, 6 h cache, GitHub API fallback, printer stays offline), and `#sgtip` hover tooltips (`11_cards_ux.js`).
+- **RELEASE V1.4.0 — WebGUI Auto-Update & 1-Click Installer (`mods/src/www/`, `.github/workflows/publish-updates.yml`, `VERSION`):**
+  - Added GitHub Pages release mirror workflow (`.github/workflows/publish-updates.yml`) publishing `updates/latest.json` + all 6 `cfw_update_<target>.tar.gz` bundles with CORS support on every GitHub Release.
+  - Added header update badge (`#updbadge`), release-notes & 1-click installer modal (`#upddlg`), shared `cfwStageAndApply()` pipeline (reusing `/api/cfw/stage` + `/api/cfw/apply`), `Check updates` button (`#cfwchk`), `Auto-check` toggle (`#cfwautosw`, 6 h cache + `visibilitychange`, printer stays offline), `#sgtip` hover tooltips, and `640×360` `#jlayer` canvas.
+  - Built, verified (`1,360/1,360` sigs), and published all 6 `V1.4.0` WebGUI bundles + `MD5SUMS` to GitHub Release `v1.4.0`.
 - **Calibration Studio `.ctb`/`.cbd` + Tab Controls, Auto Resin-Level Mixing, Clock TZ & 12K Title (`sgheat.c`, `sgweb.c`, `sgwebd.tcl`, `hook.sh`, `mods/src/www/`, `AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`):**
   - Added mandatory WebGUI `#sgtip` tooltip rule (`AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`) and added missing tooltips for `zlon` (Z Single Rise), `slbeep`, `callblon`, `callblside`, `callblrot`, and `mlive`.
   - Added `.ctb` (v3/v4 XOR + RLE7) and `.cbd`/`.cbddlp` parsing to Calibration Studio (`12_calibration.js`), plus nameplate tab side selector (`Auto`/`Bottom`/`Top`/`Left`/`Right`) and text rotation (`↻ 0°/90°/180°/270°`).

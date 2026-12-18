@@ -1,5 +1,11 @@
 # Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra — Open Custom Firmware
 
+## ☕ Support the project
+
+This firmware is free and open-source. If it improved your prints or saved you time, you can support ongoing development, reverse engineering, and test prints here:
+
+<a href="https://www.buymeacoffee.com/patrykvel" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" /></a>
+
 **Closed-loop dynamic resin printing, a built-in 6-zone STL calibration slicer, and a fast local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`).
 
 Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every single layer regardless of what is actually on the build plate. This custom firmware uses your printer's **built-in force sensor (strain gauge)** and **live layer geometry** to adapt wait times, peel speeds, tilt angles, and Z-axis motion in real time — **100% local on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.

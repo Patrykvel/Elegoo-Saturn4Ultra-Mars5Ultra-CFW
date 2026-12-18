@@ -11,6 +11,20 @@ description: >-
 
 Safely deploy changed files (`index.html`, `sgwebd.tcl`, `libsgtap.so`, shell scripts, or `VERSION`) to the owner's test printer (`192.168.1.42`, `s4u12k_revB`, `V1.5.4B`) before any full release build or git push.
 
+## Fast Path (Recommended — Minimal Tokens)
+
+Use [`tools/deploy_live.py`](../../../tools/deploy_live.py) — it auto-detects git changes, rebuilds only affected artifacts (quiet on success, prints warnings/errors only), connects once to `192.168.1.42`, checks `/customer/mod/TARGET`, skips files matching remote MD5, backs up replaced files, uploads `.new`, verifies MD5 before atomic `mv` + `sync`, and restarts `sgwebd`/`sgcam`:
+
+```bash
+TPW=<pw> python3 tools/deploy_live.py                 # auto-detect git changes & deploy
+TPW=<pw> python3 tools/deploy_live.py www sgwebd.tcl  # explicit targets
+python3 tools/deploy_live.py --build-only             # sandboxed local rebuild + MD5
+python3 tools/deploy_live.py --dry-run                # show plan only
+TPW=<pw> python3 tools/deploy_live.py --bg            # detached watcher (--status / --stop)
+```
+
+Password is read from `TPW`, optional `~/.config/s4u-cfw/deploy.env` (`chmod 600`), or interactive prompt — never stored in the repo. Run `--build-only` sandboxed if needed, and run the deploy itself with `BypassSandbox: true`.
+
 ## Quick Sandbox & Tooling Cheat-Sheet (`/learn`)
 
 | Step | Command | Sandbox mode | Time |

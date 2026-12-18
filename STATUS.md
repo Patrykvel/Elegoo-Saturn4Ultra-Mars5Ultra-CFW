@@ -12,6 +12,8 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
+- **Minimal-Token Live Deploy Script (`tools/deploy_live.py`, `.agents/skills/live-deploy/SKILL.md`):**
+  - Added single-session automated build & atomic telnet deploy tool defaulting to `192.168.1.42` / `s4u12k_revB` / `work/s4u12k_v154B`: auto-detects git changes, rebuilds only affected artifacts (compact 1-line summary; full output only on error/warning), checks `/customer/mod/TARGET`, skips files matching remote MD5, backs up via POSIX `cp -p`, uploads `.new`, verifies MD5 before `chmod` + atomic `mv` + `sync`, restarts `sgwebd`/`sgcam` (BusyBox-safe, 15 s wait for `hook.sh`), blocks `shadow*`, and supports `--build-only`, `--dry-run`, `--watch`, and `--bg` (`--status`/`--stop`). Password is never stored in the repo (`TPW`, `~/.config/s4u-cfw/deploy.env`, or prompt).
 - **Diagnostic Logs Bundle BusyBox `tar` Fix (`mods/customer/mod/sgwebd.tcl`):**
   - Replaced `tar czf /tmp/sgdiag.tar.gz $files` in `GET /api/diag` with BusyBox-compatible `tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz` (printer BusyBox `tar` has no `-z` flag), switched file collection to space-safe positional args (`set --` + newline `IFS`), and raised empty-archive check to `<= 20` bytes.
 - **RELEASE V1.4.0 — WebGUI Auto-Update & 1-Click Installer (`mods/src/www/`, `.github/workflows/publish-updates.yml`, `VERSION`):**

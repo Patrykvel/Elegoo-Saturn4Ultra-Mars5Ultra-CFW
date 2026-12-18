@@ -9,7 +9,7 @@ static int fails;
 
 int main(void)
 {
-    struct dl_cfg cfg = {1, 2000};
+    struct dl_cfg cfg = {1, 2000, 0};
     struct dl_ctl c;
     double s, s_hold;
 

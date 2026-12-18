@@ -19,6 +19,8 @@ Use this workflow whenever a change touches C modules (`mods/src/sgtap/`), `sgwe
 
 ## 2. Native C Layer (`mods/src/sgtap/`)
 
+For any new patch point or `sg*.c` module follow the `sgtap-module-safety` skill (full checklist); for host tests see `host-tests`.
+
 - **ABI & libc (`glibc 2.28`):**
   - Compiled with `-std=gnu11 -U_TIME_BITS -U_FILE_OFFSET_BITS -nostdlib -Wl,-z,defs`.
   - **Never use** `strtol`, `strtoull`, `atoi`, `sscanf`, or `scanf` (GCC 15 maps them to `__isoc23_*`, absent in `glibc 2.28`). Use existing helpers in `sgtap.c` / `sgweb.c`.

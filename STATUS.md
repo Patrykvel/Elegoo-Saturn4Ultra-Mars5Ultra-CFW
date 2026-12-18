@@ -1,59 +1,22 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.4.0` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, `HAS_HEATER=0`, FPGA UV `hw_id=4`)
-**Project plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs:** [`docs/printers/README.md`](docs/printers/README.md)
+**Branch:** `main` | **Mod version:** `RELEASE V1.4.0` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
+**Plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
+**Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.
 
-## Supported Targets (6/6 Complete)
-- `s4u12k_revB` (`V1.5.4B`, `3ds006s`, `11520×5120`, FPGA UV `hw_id=4`, no heater) — **active test build** (`VARIANT=normal`)
-- `s4u12k_revA` (`V1.5.3`, `3ds006`, `11520×5120`, SoC UV `hw_id=0`, no heater) — supported
-- `s4u16k_revA` (`V1.5.9`, `3dbs009`, `15120×6230`, SoC UV `hw_id=0`, heater) — supported
-- `s4u16k_revB` (`V1.5.7B`, `3dbs009s`, `15120×6230`, FPGA UV `hw_id=4`, heater) — supported
-- `m5u_revA` (`V1.4.3`, `3ds006`, `8520×4320`, SoC UV `hw_id=0`, no heater) — supported (`203/203` sigs, cross-built)
-- `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
+## Targets
+6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,360/1,360 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
-## Recently Completed *(keep last 3–5; full history in git log)*
-- **Minimal-Token Live Deploy Script (`tools/deploy_live.py`, `.agents/skills/live-deploy/SKILL.md`):**
-  - Added single-session automated build & atomic telnet deploy tool defaulting to `192.168.1.42` / `s4u12k_revB` / `work/s4u12k_v154B`: auto-detects git changes, rebuilds only affected artifacts (compact 1-line summary; full output only on error/warning), checks `/customer/mod/TARGET`, skips files matching remote MD5, backs up via POSIX `cp -p`, uploads `.new`, verifies MD5 before `chmod` + atomic `mv` + `sync`, restarts `sgwebd`/`sgcam` (BusyBox-safe, 15 s wait for `hook.sh`), blocks `shadow*`, and supports `--build-only`, `--dry-run`, `--watch`, and `--bg` (`--status`/`--stop`). Password is never stored in the repo (`TPW`, `~/.config/s4u-cfw/deploy.env`, or prompt).
-- **Diagnostic Logs Bundle BusyBox `tar` Fix (`mods/customer/mod/sgwebd.tcl`):**
-  - Replaced `tar czf /tmp/sgdiag.tar.gz $files` in `GET /api/diag` with BusyBox-compatible `tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz` (printer BusyBox `tar` has no `-z` flag), switched file collection to space-safe positional args (`set --` + newline `IFS`), and raised empty-archive check to `<= 20` bytes.
-- **RELEASE V1.4.0 — WebGUI Auto-Update & 1-Click Installer (`mods/src/www/`, `.github/workflows/publish-updates.yml`, `VERSION`):**
-  - Added GitHub Pages release mirror workflow (`.github/workflows/publish-updates.yml`) publishing `updates/latest.json` + all 6 `cfw_update_<target>.tar.gz` bundles with CORS support on every GitHub Release.
-  - Added header update badge (`#updbadge`), release-notes & 1-click installer modal (`#upddlg`), shared `cfwStageAndApply()` pipeline (reusing `/api/cfw/stage` + `/api/cfw/apply`), `Check updates` button (`#cfwchk`), `Auto-check` toggle (`#cfwautosw`, 6 h cache + `visibilitychange`, printer stays offline), `#sgtip` hover tooltips, and `640×360` `#jlayer` canvas.
-  - Built, verified (`1,360/1,360` sigs), and published all 6 `V1.4.0` WebGUI bundles + `MD5SUMS` to GitHub Release `v1.4.0`.
-- **Calibration Studio `.ctb`/`.cbd` + Tab Controls, Auto Resin-Level Mixing, Clock TZ & 12K Title (`sgheat.c`, `sgweb.c`, `sgwebd.tcl`, `hook.sh`, `mods/src/www/`, `AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`):**
-  - Added mandatory WebGUI `#sgtip` tooltip rule (`AGENTS.md`, `GUI_STYLE.md`, `cfw-feature/SKILL.md`) and added missing tooltips for `zlon` (Z Single Rise), `slbeep`, `callblon`, `callblside`, `callblrot`, and `mlive`.
-  - Added `.ctb` (v3/v4 XOR + RLE7) and `.cbd`/`.cbddlp` parsing to Calibration Studio (`12_calibration.js`), plus nameplate tab side selector (`Auto`/`Bottom`/`Top`/`Left`/`Right`) and text rotation (`↻ 0°/90°/180°/270°`).
-  - Added automatic strain-gauge resin-level detection to `sgheat.c` mixing (`mix_hi = z_resin + 5 mm`, falling back to `33 mm` / `z_pre_mm() + 30 mm` if undetected).
-  - Surfaced printer completion/refusal confirmation prompts in `#alertdlg` (`10_mach_ui.js`, `09_files_hist.js`).
-  - Fixed UTC-vs-local-time clock drift via browser `tz_min` persistence (`01_core.js`, `03_api.js`, `sgwebd.tcl`, `hook.sh`), preserved `"Saturn 4 Ultra 12K"` header when stock `chitu` reports `"Saturn 4 Ultra"`, and reset 16K `GP_DEF_US` to `0u` (stock 10 ms unless `GPOLL` is set).
-- **Browser STL Slicer Positive-Winding Fix (`mods/src/www/js/12_calibration.js`, `mods/customer/mod/www/index.html`):**
-  - Replaced even-odd (XOR) scanline fill in `sliceSTLLayer()` with **positive non-zero winding (`winding > 0`)** using oriented triangle intersections (`P_down → P_up`), half-open `[y0, y1)` scanline bounds (`Math.ceil(y1) - 1`), and signed-volume auto-flip in `parseSTL()`. Fixes hollow voids inside overlapping solids (e.g., Siraya Tech test model baseplate + embedded logo/text/crosses/pins) to match Lychee/Chitubox solid resin union behavior.
-- **Upstream `V1.1.5` Cherry-Picks & 16K 40 Hz Opt-In Pipeline (`sgzlift.c`, `sgaddr.h`, `sgwait.c`, `sgexpo.c`, `sglog.c`, `sgtilt.c`, `sgpeel.c`, `sgsys.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/`, `tools/patch_gauge_40hz.py`, `tools/build_mod.sh`, `tools/build_release_patches.py`, `tools/win_builder/`):**
-  - Ported **Z Single Rise (`sgzlift.c`)** across all 6 targets (`SG_PO_ZT`-relative offsets + `zl_sig_target[]`, `1,360/1,360` signature words verified), with `zlift` whitelist in `sgwebd.tcl` and `GUI_STYLE.md`-compliant `#zlrow` switch + speed capsule in `#tiltcard`.
-  - Added **Safe Print-Time Config Queue (`cfg_safe_now` / `cfg_safe_nowait` / `cq_flush`)** in `sgtilt.c` + `sgweb.c` and exact **`sgphase_app()`** CSV `exposure`/`rest` labeling in `sgexpo.c`/`sglog.c`.
-  - Prepared full **16K 40 Hz + 5 Hz Recovery** pipeline: `GPOLL` `usleep` hook in `sgsys.c` (`s4u16k_revA`/`revB`), unified `HIST=16384` + runtime `sg_gauge_hz()` `NRISE` auto-switching (5 Hz→2, ≥15 Hz→4), `tools/patch_gauge_40hz.py`, `GAUGE40=0|1|recover` in `build_mod.sh`, `gauge_variants` in `build_release_patches.py`, and **16K Strain Gauge Board** selector (`Stock 5 Hz` / `40 Hz (Exp)` / `Recover 5 Hz`) in `tools/win_builder/`. Verified zero-warning `s4u16k_revB` & `s4u12k_revB` `AA=1` builds.
-- **WebGUI Design System Extraction & Capsule Stepper Unification (`GUI_STYLE.md`, `mods/src/www/css/00_design_system.css`, `02_cards.css`, `03_layout.css`, `05_files_sys.html`, `11_cards_ux.js`, `AGENTS.md`, live-deployed to `192.168.1.42`):**
-  - Established **Overview** as the single visual Source of Truth; extracted shared CSS tokens and core UI primitives into `00_design_system.css` (plus warm low-glare sand-gradient Light theme), documented strict change-control rules in `GUI_STYLE.md` (linked from `AGENTS.md`), added automatic 2K/4K responsive scaling (`>=2200px` / `>=3000px`, no CSS `zoom`), stacked `Manual Override` directly below `Resin Profiles`, added a `Side Nameplate Tab` on/off switch (`#callblon`) in Calibration Studio, and refactored ALL numeric controls across every tab (Tilt Speed matched to full `--ctl-h`/`--fs-val` with Stage 1 green & Stage 2 blue + mobile wrap, Dynamic Wait/Lift/Tilt + compact Early Layers row, Smart UV Fan, Resin Heat, Resin Profiles 3×2 full labels + hidden idle `–`, Manual Override, Calibration Studio + `#1..#6` tiles + Text/Spot Clean, Tilt Move, Weights, Wait Test, UI Sleep) to one unified smooth `[ − | value | + ]` capsule standard (`index.html` MD5 `bd32a9b09fc733f6c976c114128b8cc3`).
-- **RELEASE V1.3.6 — `ui_param_ref.bin` & `wlan_entry` Guard, 1-Click Diagnostic Logs Bundle & Opt-in Elegoo Cloud Toggle (`hook.sh`, `machlib.tcl`, `machguard.tcl`, `machwatch.sh`, `sgwebd.tcl`, `mods/src/www/`):**
-  - Added `/customer/mod/cloud_enable` flag (default OFF = cloud/OTA blocked), `GET/POST /api/cloud` in `sgwebd.tcl` (live unmount/remount of `/config/hosts` and removal/restoration of `blackhole` routes without reboot), and **Elegoo Cloud (Matrix mobile app)** switch (`#cloudsw`) with OTA warning confirmation in `Diagnostics & Services` (Issue #2).
-  - Guarded `/media/mmcblk0p1/ui_param_ref.bin` (`param_read`/`ui_read` CRC-16/KERMIT validation, rolling backups `p1/mg/u*.bin` + `p2/ui/u*.bin`, `wlan_entry` mirror `p1/mg/wlan_last.bin`, `sync` on restore) and added 1-click **Diagnostic logs bundle** (`GET /api/diag` + `Download logs…` button; now also packs the 5 newest job `.csv`/`.txt` logs + `ZLIFT`/`GPOLL`) (Issue #1, #3).
-  - Rebuilt and uploaded `v1.3.6` WebGUI update bundles across all 6 targets (+ `MD5SUMS`) to GitHub Release `v1.3.6`, refreshed GitHub release notes with Calibration Studio screenshot (`docs/img/calibration_studio.png`), and rewrote `README.md` with full user-focused feature coverage.
-- **Live Print Verification & Geometry Gate `nopeel` Fix (`sgpeel.c`, `sgpeeltest.c`, `tools/analysis/dl_report.py`, `tools/analysis/peel_report.py`):**
-  - Verified live 278-layer `_cfw_calibration.goo` print on `s4u12k_revB`: Multi Exposure (`1.6/1.7 s`), `chord_mm`/`mono`, buoyancy-compensated `cfg_pmin` (`562.3→321.3 g`), Dynamic Lift ramp (`10→70°/s`), and Dynamic Wait (`278/278` settled, `0.70 s` median on islands) all confirmed working.
-  - Fixed `sgpeel.c` (`sp_det_start`): when `vis_mode=1`, `zones >= 2`, `mono < 0.15`, and `!auto_slow`, relax `nopeel_deg` to `0.75 * geom_deg` alongside `vfast_gate` (eliminates `+11°` overshoot to `58–60.5°` on low-force `nopeel` layers while preserving `gate_deg`); added `test_multipart_island_nopeel_relaxed` in `sgpeeltest.c` and fixed CSV description-row skipping in `dl_report.py`/`peel_report.py`. Verified `libsgtap.stripped.so` (`193685a4e0e6c43055cea86962940ff0`), `sgwebd.tcl`, and `index.html` match `/customer/mod/` on `192.168.1.42` byte-for-byte.
-- **6-Zone Exposure Calibration Studio & Browser STL→`.goo` Slicer (`sgmxmask.h`, `sgmx.c`, `sgdisp.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/js/12_calibration.js`, live-verified on `s4u12k_revB`):**
-  - Extended RLE masker (`mxm_build6`/`mxm_content6`/`mxm_plan6`) and Multi Exposure (`mx set6 T1..T6 MIRX MIRY`) from 4 to **6 zones (`3×2`)** with automatic post-job off + **Resin Profile auto-restore** (`mx_prev_rp`), plus on-demand **`lcdclean NZ MASK UV SECS`** selective zone vat-clean.
-  - Added full **Calibration** tab (`1/2/3/4/6` tiles with 2 mm margin auto-fit, middle-anchored editable exposure table, client-side binary/ASCII `.stl` scanline slicer + `.goo` disk/printer `/api/pfile` tiler, rounded **Side Nameplate Tab** fused 0.1 mm to the exact contacting edge height with `+0.80 mm` raised top-face text on normal layers, interactive **Spot Clean Zones** selector, and 1-click upload + auto-print); hid redundant standalone `Multi Exposure` sub-tab in `Files & Exposure`.
-- **Dynamic Motion 3.0 Geometry & Optical Bundle + Hover Tooltips & CSS Zoom Removal (`sglayer.c`, `sgdl.c`, `sgpeel.c`, `sgtilt.c`, `sgwait.c`, `sgexpo.c`, `sgwebd.tcl`, `mods/src/www/`, live-deployed to `s4u12k_revB`, committed locally):**
-  - Crisp `640×360` live layer preview (`imageSmoothingEnabled = false`) + native-resolution area-weighted chord (`w_chord_mm`) & monolith factor (`mono` 0..1) wired into `sgdl.c` (`eff_cm2` feed-forward), `sgpeel.c` (`sp_geom_angle` island speedup + `dl_peak` freeze after `snap_fired`), `sgwait.c` (support-island `min_wait` floor cap), `peel_log.csv`, and WebGUI `Area` pill (`Islands / Mixed / Solid`).
-  - Surgical **Auto-Slow on area jump** (`#dlas` toggle, default ON, lowers only `start_ds` with closed-loop `< 55%` early-exit) + **Geometry Gate synergy** (`sgpeel.c`/`sgtilt.c`: guards single-part stop angle on Auto-Slow jump layers, relaxes multi-part support `vfast_gate` to `0.75 × geom_deg` when `mono < 0.15`).
-  - Placed `Auto-Slow on area jump` directly under `Dynamic Lift` header and `Geometry gate` + `Snap-off finish` side-by-side under `Dynamic Tilt` header (all instant-apply with parent-mode auto-disable, clean `Tilt Speed` tab). *(live-deployed to `192.168.1.42`, committed locally)*
-  - Per-resin **UV Power %** (`30–100%`) column in Resin Profiles (`sgexpo.c` safe `SG_DSP_PWM` lowering across Rev A/B + `sgwebd.tcl` + `#rptab`).
-  - Cursor-anchored, hover-persistent dark tooltips (`#sgtip`) across 33 toggleable WebGUI features and removed non-standard `body { zoom: 1.25; }`.
+## Recently Completed
+- **Skills `sgtap-module-safety`, `add-target-address`, `host-tests` + slimmed `AGENTS.md`/`STATUS.md`, `CLAUDE.md` removed (start cost ~11k → ~2.5k tokens).**
+- **`tools/deploy_live.py` + `live-deploy` skill:** one-session build + atomic telnet deploy to `192.168.1.42` (git-change detection, MD5 skip/verify, backup, `--dry-run/--watch/--bg`); password never stored.
+- **RELEASE V1.4.0:** WebGUI auto-update badge + 1-click installer (`#upddlg`, `cfwStageAndApply()`), GitHub Pages mirror workflow (`publish-updates.yml`), all 6 bundles published to release `v1.4.0`.
+- **Calibration Studio:** `.ctb`/`.cbd` parsing, nameplate tab side/rotation, auto resin-level mixing in `sgheat.c`, tz drift fix, mandatory `#sgtip` tooltips rule.
+- **STL slicer:** non-zero winding fill + signed-volume auto-flip (`12_calibration.js`).
 
 ## Known Gaps
-- **Mars 5 Ultra (`m5u_revA` / `m5u_revB`):** First live print check pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.
+- **Mars 5 Ultra (`m5u_*`):** first live print pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.
 
 ## Next Steps
-1. **Live Print Verification (`s4u12k_revB`):** Run a real print on `192.168.1.42` after power cycle to verify `640×360` preview, `chord_mm`/`mono` in `peel_log.csv`, Auto-Slow transitions, and Resin Profile `UV %`.
-2. **Push & Release (when requested):** Push local commits to `main` and package multi-target WebGUI bundles when ready.
+1. Live print on `192.168.1.42` after power cycle: verify `640×360` preview, `chord_mm`/`mono` in `peel_log.csv`, Auto-Slow transitions, Resin Profile `UV %`.
+2. Push local commits to `main` and package 6-target bundles only when requested.

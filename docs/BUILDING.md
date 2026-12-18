@@ -91,3 +91,15 @@ WORK=work/m5u_v151B    VARIANT=normal tools/build_mod.sh <number>_<name>_m5u_rev
 * `mods/customer/mod/shadow missing` → run `tools/mkshadow.sh`.
 * `kernel 4.9: UBIFS fmt_version` errors → do not change `tools/build_volume.py`; it refuses wrong parameters.
 * After flashing, the dashboard shows the old page → the browser cached it; hard reload.
+
+## Development & test loop
+* Host tests (`gcc -Wall -Wextra -Werror -o /tmp/<t> mods/src/sgtap/<t>.c -lm && /tmp/<t>`): `sgdltest.c`, `sgpeeltest.c`,
+  `sgmxtest.c` (+ `tools/analysis/mx_mask_check.py`), `sgwtest.c`. They need a host `gcc` (install with `sudo apt install gcc`;
+  the cross compiler `arm-linux-gnueabihf-gcc` cannot run them). `sgtest.c` / `sglogtest.c` run on the printer from `/tmp` with a pty pair (see headers).
+* WebGUI: edit `mods/src/www/`, assemble with `python3 tools/build_www.py` (`--check` = duplicate element ids).
+  Headless-Chrome test: copy of the page without the `location.replace` port redirect, `python3 -m http.server`
+  serving a mock `/tmp/sgweb/live.json`, `--screenshot` / `--dump-dom --enable-logging=stderr` for console errors.
+  `tools/manual_shots.py` shows how to stub commands and fake data.
+* Manual: edit `docs/manual_src.html`, run `python3 tools/make_manual.py` (needs Pillow); screenshots with `tools/manual_shots.py`.
+* Conventions: notes are plain `.txt` in `docs/`; Python tools use only the standard library (except `ubi_reader`,
+  `capstone`, `Pillow`); bump `mods/customer/mod/VERSION` only for a release build.

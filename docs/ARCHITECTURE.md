@@ -131,3 +131,12 @@ Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 | `docs/printer_menu.txt` | Stock touchscreen UI menu notes |
 | `docs/board_report_howto.txt` | How to collect a read-only board report (`board_report.sh` / HTTP) |
 | `docs/user_manual.html` | End-user dashboard manual (built from `docs/manual_src.html`) |
+
+## Facts that cost time to find
+* The print struct `P = *(0x2eb6d8)` **stays after a job** until the finished screen is dismissed — use the logger's
+  session, not `P == 0`, as "job over". `P+0x248` is a float.
+* Plan per-layer work at the **start of the exposure** (waits can be 50 ms; a 20 Hz watcher misses them).
+* Layer numbers are 0-based in the app, 1-based on the dashboard.
+* The app daemonizes (`fork`+`setsid`) and runs commands with `vfork`; start threads only from the writer tick.
+* A new `libsgtap.so` loads only after a **power cycle** (a soft reboot gives a false strain-gauge self-check error).
+  Printer BusyBox has no `timeout`/`pkill`/`stat`, and `tar -C` applies globally.

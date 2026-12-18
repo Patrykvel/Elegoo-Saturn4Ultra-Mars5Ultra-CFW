@@ -9,7 +9,7 @@ static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
     /* Single object stretching near rear hinge (zones == 1, ymax = 0.88):
      * with Geometry gate ON, real force peaks must NOT be delayed by geom_deg,
      * whereas below-floor small rear supports MUST wait past 20 deg / lever before nopeel! */
-    struct sp_geom gm = {1, 14.0, 0.35, 0.88, 1};
+    struct sp_geom gm = {1, 14.0, 0.35, 0.88, 1, 0.0, 0.0, 0};
     struct sp_det d;
     int vf = 0, st = 0;
 
@@ -53,7 +53,7 @@ static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
 static void test_multipart_hinge_protection(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 6.0, 0.10, 0.90, 2};
+    struct sp_geom gm = {1, 6.0, 0.10, 0.90, 2, 0.0, 0.0, 0};
     struct sp_det d;
     int trig = 0, vfast_ok = 0;
 
@@ -98,7 +98,7 @@ static void test_multipart_hinge_protection(void)
 static void test_invalid_image_fallback(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {0, 0.0, 0.0, 0.0, 0};
+    struct sp_geom gm = {0, 0.0, 0.0, 0.0, 0, 0.0, 0.0, 0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -116,7 +116,7 @@ static void test_invalid_image_fallback(void)
 static void test_suction_plateau_blocked(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 8.0, 0.20, 0.45, 1};
+    struct sp_geom gm = {1, 8.0, 0.20, 0.45, 1, 0.0, 0.0, 0};
     struct sp_det d;
     int trig = 0;
 
@@ -147,7 +147,7 @@ static void test_suction_plateau_blocked(void)
 static void test_full_stroke_base_layers(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 1.0, 0.05, 0.15, 1};
+    struct sp_geom gm = {1, 1.0, 0.05, 0.15, 1, 0.0, 0.0, 0};
     struct sp_det d;
     int trig = 0, vf = 0;
 
@@ -185,7 +185,7 @@ static void test_full_stroke_base_layers(void)
 static void test_16k_5hz_sparse_samples(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 2.0, 0.05, 0.25, 1};
+    struct sp_geom gm = {1, 2.0, 0.05, 0.25, 1, 0.0, 0.0, 0};
     struct sp_det d;
     int trig = 0;
 
@@ -210,12 +210,13 @@ static void test_16k_5hz_sparse_samples(void)
 static void test_large_flat_rebound_guard(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 16.4, 0.25, 0.72, 1};
+    struct sp_geom gm = {1, 16.4, 0.25, 0.72, 1, 0.0, 0.0, 0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
     cfg.on = 1;
     cfg.vis_mode = 1;
+    cfg.min_deg = 40;   /* default gate is 45 since v1.20; this test checks the vfast_deg + win_deg stop rule */
     sp_cfg_clamp(&cfg);
     sp_det_start(&d, &cfg, &gm, 35, 0.0, 1.0);
     assert(d.vfast_gate == 0.0);
@@ -239,7 +240,7 @@ static void test_large_flat_rebound_guard(void)
 static void test_calibrated_plate_weight_peakmin(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 2.0, 0.20, 0.40, 1};
+    struct sp_geom gm = {1, 2.0, 0.20, 0.40, 1, 0.0, 0.0, 0};
     struct sp_det d;
     double pm_def, pm_m5u, pm_12k;
 
@@ -276,7 +277,7 @@ static void test_calibrated_plate_weight_peakmin(void)
 static void test_buoyancy_drain_release(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 0.25, 0.50, 0.62, 1};
+    struct sp_geom gm = {1, 0.25, 0.50, 0.62, 1, 0.0, 0.0, 0};
     struct sp_det d;
     int trig = 0;
 

@@ -575,7 +575,7 @@ proc handle {c method path query host body origin} {
                     ls -la /media/mmcblk0p1 /media/mmcblk0p1/mg /media/mmcblk0p2 /media/mmcblk0p2/sglog /customer/mod 2>/dev/null
                     echo ""; echo "=== DMESG (tail 250) ==="; dmesg 2>/dev/null | tail -n 250
                 } > /tmp/sgdiag_sysinfo.txt
-                files="/tmp/sgdiag_sysinfo.txt"
+                set -- /tmp/sgdiag_sysinfo.txt
                 for p in /tmp/sgweb/live.json /tmp/mod_hook.log /tmp/sgwebd.log /tmp/sgcam.log /tmp/sgtl.log \
                          /media/mmcblk0p2/log1 /media/mmcblk0p2/log2 \
                          /media/mmcblk0p2/sglog/machguard.log /media/mmcblk0p2/sglog/MACHRESET \
@@ -588,20 +588,23 @@ proc handle {c method path query host body origin} {
                          /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
                          /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
                          /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL; do
-                    [ -f "$p" ] && files="$files $p"
+                    [ -f "$p" ] && set -- "$@" "$p"
                 done
+                IFS='
+'
                 for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | head -n 5); do
-                    [ -f "$p" ] && files="$files $p"
+                    [ -f "$p" ] && set -- "$@" "$p"
                     t="${p%.csv}.txt"
-                    [ -f "$t" ] && files="$files $t"
+                    [ -f "$t" ] && set -- "$@" "$t"
                 done
-                tar czf /tmp/sgdiag.tar.gz $files 2>/dev/null
+                unset IFS
+                tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
             }
             if {[catch {exec /bin/sh -c $shcmd} err]} {
                 catch {file delete -force $arch $info}
                 return [err $c 500 "diag pack failed"]
             }
-            if {![file isfile $arch] || [file size $arch] <= 0} {
+            if {![file isfile $arch] || [file size $arch] <= 20} {
                 catch {file delete -force $arch $info}
                 return [err $c 500 "empty diag archive"]
             }

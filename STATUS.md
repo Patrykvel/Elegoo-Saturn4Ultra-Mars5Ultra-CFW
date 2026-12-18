@@ -12,6 +12,8 @@
 - `m5u_revB` (`V1.5.1B`, `3ds006s`, `8520×4320`, FPGA UV `hw_id=4`, no heater) — supported (`203/203` sigs, cross-built)
 
 ## Recently Completed *(keep last 3–5; full history in git log)*
+- **Diagnostic Logs Bundle BusyBox `tar` Fix (`mods/customer/mod/sgwebd.tcl`):**
+  - Replaced `tar czf /tmp/sgdiag.tar.gz $files` in `GET /api/diag` with BusyBox-compatible `tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz` (printer BusyBox `tar` has no `-z` flag), switched file collection to space-safe positional args (`set --` + newline `IFS`), and raised empty-archive check to `<= 20` bytes.
 - **RELEASE V1.4.0 — WebGUI Auto-Update & 1-Click Installer (`mods/src/www/`, `.github/workflows/publish-updates.yml`, `VERSION`):**
   - Added GitHub Pages release mirror workflow (`.github/workflows/publish-updates.yml`) publishing `updates/latest.json` + all 6 `cfw_update_<target>.tar.gz` bundles with CORS support on every GitHub Release.
   - Added header update badge (`#updbadge`), release-notes & 1-click installer modal (`#upddlg`), shared `cfwStageAndApply()` pipeline (reusing `/api/cfw/stage` + `/api/cfw/apply`), `Check updates` button (`#cfwchk`), `Auto-check` toggle (`#cfwautosw`, 6 h cache + `visibilitychange`, printer stays offline), `#sgtip` hover tooltips, and `640×360` `#jlayer` canvas.

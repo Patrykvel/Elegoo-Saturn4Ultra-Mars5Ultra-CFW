@@ -5,6 +5,9 @@
 This firmware is free and open-source. If it improved your prints or saved you time, you can support ongoing development, reverse engineering, and test prints here:
 
 <a href="https://www.buymeacoffee.com/patrykvel" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" /></a>
+<a href="https://discord.gg/eZYJUv8BE" target="_blank">
+  <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Discord" height="36" />
+</a>
 
 **Closed-loop dynamic resin printing, a built-in 6-zone STL calibration slicer, and a fast local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`).
 

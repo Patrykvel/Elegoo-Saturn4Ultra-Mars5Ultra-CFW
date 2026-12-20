@@ -192,25 +192,11 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
     raise ValueError(f"Unknown or blocked deploy target: {token}")
 
 
-def detect_git_changes() -> tuple[set[str], set[str]]:
-    res = subprocess.run(
-        ["git", "status", "--porcelain", "-uall"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+def _classify_paths(paths: list[str]) -> tuple[set[str], set[str]]:
     comps: set[str] = set()
     files: set[str] = set()
-    for line in res.stdout.splitlines():
-        if len(line) < 4:
-            continue
-        status = line[:2]
-        if "D" in status and "R" not in status:
-            continue
-        path = line[3:].strip()
-        if " -> " in path:
-            path = path.split(" -> ", 1)[1].strip()
+    for raw in paths:
+        path = raw.strip()
         if path.startswith('"') and path.endswith('"'):
             path = path[1:-1]
         path = path.replace("\\", "/")
@@ -229,6 +215,59 @@ def detect_git_changes() -> tuple[set[str], set[str]]:
                 files.add(path)
     if "www" in comps:
         files.discard(WWW_OUT)
+    return comps, files
+
+
+def _git_name_status(args: list[str]) -> list[str]:
+    res = subprocess.run(args, cwd=REPO_ROOT, capture_output=True, text=True)
+    if res.returncode != 0:
+        return []
+    out: list[str] = []
+    for line in res.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        st = parts[0]
+        if st.startswith("D"):
+            continue
+        out.append(parts[-1])
+    return out
+
+
+def detect_git_changes() -> tuple[set[str], set[str]]:
+    res = subprocess.run(
+        ["git", "status", "--porcelain", "-uall"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    wt_paths: list[str] = []
+    for line in res.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        status = line[:2]
+        if "D" in status and "R" not in status:
+            continue
+        path = line[3:].strip()
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1].strip()
+        wt_paths.append(path)
+    comps, files = _classify_paths(wt_paths)
+    if comps or files:
+        return comps, files
+
+    # Working tree clean: fall back to unpushed commits (@{u}..HEAD), else latest commit (HEAD)
+    unpushed = _git_name_status(["git", "diff", "--name-status", "@{u}..HEAD"])
+    comps, files = _classify_paths(unpushed)
+    if comps or files:
+        log_line("AUTO  working tree clean; using unpushed commits (@{u}..HEAD)")
+        return comps, files
+
+    head_paths = _git_name_status(["git", "diff-tree", "--no-commit-id", "--name-status", "-r", "HEAD"])
+    comps, files = _classify_paths(head_paths)
+    if comps or files:
+        log_line("AUTO  working tree clean; using latest commit (HEAD)")
     return comps, files
 
 

@@ -173,8 +173,8 @@
   .wrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;
     font-size: var(--fs-label); color: var(--ink2); font-variant-numeric: tabular-nums; }
   .wrow b { color: var(--ink); font-weight: 500; }
-  .wtag { font-size: 10.5px; font-weight: 600; color: var(--gtxt); background: var(--onbg); border: 1px solid var(--gbd);
-    border-radius: 5px; padding: 1px 6px; margin-right: 8px; letter-spacing: .3px; }
+  .wtag { font-size: var(--fs-xs); font-weight: 600; color: var(--gtxt); background: var(--onbg); border: 1px solid var(--gbd);
+    border-radius: var(--r-xs); padding: 1px 6px; margin-right: 8px; letter-spacing: .3px; }
   .wtag.h { color: var(--ambertxt); background: var(--amberbg); border-color: var(--amberbd); }
   .wbox .prog { margin: 0; }
   .wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
@@ -215,7 +215,7 @@
   @media (max-width: 560px) { .wtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .wtile { background: var(--card2); border-radius: var(--r-ctl); padding: 8px 10px; min-width: 0; }
   .wtile .label { display: block; }
-  .wtile b { display: block; font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .wtile b { display: block; font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wtile .sub { margin-top: 2px; }
   #dwopen[aria-expanded="true"], #gsopen[aria-expanded="true"], #dlopen[aria-expanded="true"], #calopen[aria-expanded="true"], #slsetopen[aria-expanded="true"], #xmopen[aria-expanded="true"], #zmopen[aria-expanded="true"], #wtopen[aria-expanded="true"], #camopen[aria-expanded="true"] { outline: 2px solid var(--gfill); outline-offset: 1px; }
   /* Wait Times Testing card */
@@ -227,7 +227,7 @@
   .wtlive b { font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; }
   .wtlive small { color: var(--muted); font-size: var(--fs-label); margin-left: 4px; }
   #wtchart { width: 100%; height: auto; margin-top: 4px; }
-  #wtcard .sv { margin: 0 6px; font-size: 18px; }
+  #wtcard .sv { margin: 0 6px; font-size: var(--fs-val); }
   #wth { width: 58px; flex: none; }
   #wtn { width: 46px; flex: none; }
   #wtchart text { fill: var(--muted); font-size: 9px; }
@@ -289,12 +289,13 @@
     padding-top: 12px; border-top: 1px solid var(--line); }
   .sys > * { min-width: 0; }
   .mhead { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-  .mhead b { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .meter { height: 6px; background: var(--fill1); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  .mhead b { font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter { height: 6px; background: var(--fill1); border-radius: var(--r-pill); margin-top: 4px; overflow: hidden; }
+  .meter > div, .meter > span { border-radius: var(--r-pill); }
   .meter > * { height: 100%; width: 0; background: var(--gfill); }
   .msub { color: var(--muted); font-size: var(--fs-label); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #sysdisk { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  #sysdisk:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; border-radius: 4px; }
+  #sysdisk:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-xs); }
   /* Quick Features card (Overview right column) */
   .fhead-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .fhead-l .cnt { font-size: var(--fs-xs); color: var(--ink2); background: var(--card2); border: 1px solid var(--line);
@@ -304,7 +305,7 @@
   .featlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .fcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .fgrp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fgrp > .flabel { color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; padding: 0 2px; }
+  .fgrp > .flabel { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .8px; padding: 0 2px; }
   .frow { border-radius: var(--r-tile); padding: 8px 11px; background: var(--card2); border: 1px solid var(--line); transition: border-color .15s, background .15s; }
   .frow:hover { border-color: var(--bd3); }
   .frow .ftop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -321,13 +322,13 @@
   .fsw.on i { left: 21px; background: var(--knobon); }
   .fsw.off { background: var(--swoff); }
   .fsw:disabled { opacity: .45; cursor: default; }
-  .fsw:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
-  .ftag { flex: none; min-width: 44px; text-align: center; border-radius: var(--r-pill); padding: 2px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .5px; }
+  .fsw:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .ftag { flex: none; min-width: 44px; text-align: center; border-radius: var(--r-pill); padding: 2px 8px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .5px; }
   .ftag.custom { background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .ftag.stock { background: var(--fill1); color: var(--pilltxt); }
   .fnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px;
     border-top: 1px solid var(--line); font-size: var(--fs-label); color: var(--ink2); cursor: pointer; }
-  .fnote input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: var(--r-tile);
+  .fnote input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: var(--r-pill);
     background: var(--swoff); position: relative; margin: 0; flex: none; cursor: pointer; transition: background .15s; }
   .fnote input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
     border-radius: 50%; background: var(--knob); transition: left .15s; }
@@ -496,7 +497,7 @@
   .qbox .qn { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-weight: 500; }
   .qbox .qn small { color: var(--ink); font-weight: 700; font-size: var(--fs-label); }
   .qbox .exctl { position: relative; justify-content: flex-end; }
-  .qbox .exctl .sb { width: 32px; height: 32px; font-size: 18px; }
+  .qbox .exctl .sb { width: 32px; height: 32px; font-size: var(--fs-val); }
   .qbox .exctl input { width: 54px; font-size: var(--fs-title); }
   .qbox .exctl label { padding: 4px 8px; }
   .qbox.run { border-color: var(--gfill); }

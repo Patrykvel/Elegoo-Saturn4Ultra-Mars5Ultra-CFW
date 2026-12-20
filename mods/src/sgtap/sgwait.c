@@ -125,17 +125,22 @@ static struct {
     int rp;                            /* 1 = wait ceiling came from active resin profile */
     int wrote;                         /* 1 = P+W_WAIT was overwritten with wc.written */
     int settle_hits;                   /* consecutive 20 Hz ticks passing settle test */
+    int area_jump;                     /* 1 = major cross-section jump vs previous layer */
+    double cm2;                        /* decoded layer exposed area, cm^2 (0 if unknown) */
+    double min_gw;                     /* lowest observed g * win_eff during this wait (-1 = none) */
 } wc;
 static uint64_t w_last_t0, w_last_end; /* app ms */
 static int w_last_layer = -1;
 static int w_bot = W_BOTDEF, w_bot_file;  /* bottom layers of this job, 1 = from the file */
 static double w_prev_s = -1;           /* last wait (settle time if settled), s */
+static double w_ema_s = -1;            /* 3-layer EMA of wait times (s), for Wait & heat */
+static double w_prev_cm2 = -1;         /* previous layer area (cm^2), for area-jump guard */
 
 /* shared with the writer thread (live.json, CSV): under wlock */
 static pthread_mutex_t wlock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
-    int active, layer, bottom, fixed, heating, rpw;
-    double el, max, grad, diff;        /* s, s, g/s (grad < 0 = not known yet), diff = |mean of the last window - mean of the window before| in g (< 0 = not known yet) */
+    int active, layer, bottom, fixed, heating, rpw, settled;
+    double el, max, grad, diff, nfloor;/* s, s, g/s (grad < 0 = not known yet), diff (g), noise floor (g) */
     int n, ns, nm, nh;                 /* layers, settled, reached max, heated (this job) */
     double saved;                      /* s */
     struct { int layer; float used; int end, heated; } last[W_LAST];
@@ -942,17 +947,19 @@ static double wait_sqrt(double x)
 }
 
 /* Effective instability rate (g/s) over the last win s inside the wait:
- * combines linear OLS drift |slope| and trimmed curvature/oscillation residual (2 * rms_resid / win,
- * dropping the single largest residual when n >= 6 so one CS1237 glitch cannot stall exposure) so a
- * squeeze-peak apex (parabola with slope == 0!) or motor-stop vibration never falsely triggers early exposure.
+ * combines linear OLS drift |slope| with a 3-subwindow drift+curvature check (splits [0, win] into thirds A, B, C
+ * so white noise averages down as 1/sqrt(N) while a squeeze-peak apex or wave is still caught sharply).
+ * Falls back to trimmed RMS residual (dropping the single largest outlier for n >= 6) when a third has < 2 samples.
  * Returns -1 when fewer than max(3, 3*win) readings or elapsed time has not reached win. */
 static double settle_grad(double win, double *mean_raw)
 {
     uint64_t now = now_us(), from, win_us;
     double st = 0, sv = 0, stt = 0, stv = 0, svv = 0, sr = 0;
+    double sa = 0, sb = 0, sc = 0;
     double k = w_k < 0 ? -w_k : w_k, raw0 = 0;
-    double dt2, dtv, dv2, slope, slope_abs, mean_t, mean_v, intercept, max_r2 = 0, sum_r2 = 0, resid2, rms_rate;
-    int n = 0, need = (int)(3.0 * win);
+    double dt2, dtv, dv2, slope, slope_abs, mean_t, mean_v, intercept, max_r2 = 0, sum_r2 = 0, resid2, rate;
+    double t1 = win / 3.0, t2 = (2.0 * win) / 3.0;
+    int n = 0, na = 0, nb = 0, nc = 0, need = (int)(3.0 * win);
     if (need < 3)
         need = 3;
     if (win <= 0.1 || k <= 0.0)
@@ -977,6 +984,9 @@ static double settle_grad(double win, double *mean_raw)
         stv += t * v;
         svv += v * v;
         sr += (double)hist[j].raw;
+        if (t < t1) { sa += v; na++; }
+        else if (t < t2) { sb += v; nb++; }
+        else { sc += v; nc++; }
         n++;
     }
     if (n >= need) {
@@ -985,6 +995,20 @@ static double settle_grad(double win, double *mean_raw)
             dtv = stv - (st * sv) / (double)n;
             dv2 = svv - (sv * sv) / (double)n;
             slope = dtv / dt2;
+            slope_abs = slope < 0.0 ? -slope : slope;
+            if (na >= 2 && nb >= 2 && nc >= 2) {
+                double ma = sa / (double)na, mb = sb / (double)nb, mc = sc / (double)nc;
+                double d_ca = mc - ma;
+                double d_curv = mb - 0.5 * (ma + mc);
+                double drift3 = (d_ca < 0.0 ? -d_ca : d_ca) / ((2.0 * win) / 3.0);
+                double curv3 = (2.25 * (d_curv < 0.0 ? -d_curv : d_curv)) / win; /* 9/4 * (4/9 H) = 1.0 * H for a parabolic apex */
+                pthread_mutex_unlock(&glock);
+                *mean_raw = sr / (double)n;
+                rate = slope_abs;
+                if (drift3 > rate) rate = drift3;
+                if (curv3 > rate) rate = curv3;
+                return rate;
+            }
             if (n >= 6) {
                 mean_t = st / (double)n;
                 mean_v = sv / (double)n;
@@ -1005,9 +1029,8 @@ static double settle_grad(double win, double *mean_raw)
             }
             pthread_mutex_unlock(&glock);
             *mean_raw = sr / (double)n;
-            slope_abs = slope < 0.0 ? -slope : slope;
-            rms_rate = (2.0 * wait_sqrt(resid2 > 0.0 ? resid2 : 0.0)) / win;
-            return rms_rate > slope_abs ? rms_rate : slope_abs;
+            rate = (2.0 * wait_sqrt(resid2 > 0.0 ? resid2 : 0.0)) / win;
+            return rate > slope_abs ? rate : slope_abs;
         }
     }
     pthread_mutex_unlock(&glock);
@@ -1049,13 +1072,16 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
 {
     int layer = HI(P + W_LAYER);
     int dw, wh, db, bot_known;
-    double min_s, maxw_s, prev_s;
+    double min_s, maxw_s, prev_s, ema_s, cm2 = 0.0;
     /* a new job: the layer went down, or no wait for 10 min -> fresh statistics */
     if (layer < w_last_layer - 1 || !w_last_end || now_ms - w_last_end > 600000) {
         pthread_mutex_lock(&wlock);
         wstat.n = wstat.ns = wstat.nm = wstat.nh = wstat.nlast = 0;
         wstat.saved = 0;
+        wstat.nfloor = -1;
         w_prev_s = -1;
+        w_ema_s = -1;
+        w_prev_cm2 = -1;
         w_bot_file = 0;
         pthread_mutex_unlock(&wlock);
     }
@@ -1080,6 +1106,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     sgtilt_slow_wait(layer);           /* slow layers (8.20): before this layer's tilt moves */
     memset(&wc, 0, sizeof wc);
     wc.active = 1;
+    wc.min_gw = -1.0;
     wc.t0 = t0;
     wc.us0 = now_us() - (now_ms > t0 ? (now_ms - t0) * 1000u : 0);
     wc.layer = layer;
@@ -1091,7 +1118,13 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     min_s = wait_min_for(wc.layer);
     maxw_s = wait_max_for(wc.layer);
     prev_s = w_prev_s;
+    ema_s = w_ema_s;
     pthread_mutex_unlock(&wlock);
+    if (sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, NULL, NULL) && cm2 > 0.05) {
+        wc.cm2 = cm2;
+        if (!wc.bottom && w_prev_cm2 > 0.0 && cm2 >= 15.0 && cm2 >= w_prev_cm2 * 2.5 && (cm2 - w_prev_cm2) >= 10.0)
+            wc.area_jump = 1;          /* sudden transition from supports/small cross-section into a wide base */
+    }
     int off = 0;
     wc.orig = HF(P + W_WAIT);
     wc.extra = HF(P + W_EXTRA);
@@ -1127,8 +1160,10 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.dyn = !off && dw && (!wc.bottom || db) && wc.max_ms > min_s * 1000;
     wc.fixed = !wc.dyn;                /* the app's own wait (or resin profile fixed wait) runs to its end */
     if (!off && wh && h_heat && HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118)) {
-        double prev = prev_s >= 0 ? prev_s : wc.max_ms / 1000;
-        if (wc.dyn ? prev >= W_HEATMIN : wc.max_ms > W_HEATMIN * 1000)
+        double ref_s = prev_s >= 0 ? prev_s : wc.max_ms / 1000;
+        if (ema_s > ref_s)
+            ref_s = ema_s;
+        if (wc.dyn ? (ref_s >= W_HEATMIN || wc.area_jump) : wc.max_ms > W_HEATMIN * 1000)
             wc.heat = 1;
     }
     if (wc.heat && wc.max_ms > W_GAP_MS + W_POLL_MS)
@@ -1136,6 +1171,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.heat = wc.heating;              /* = this wait was heated */
     pthread_mutex_lock(&wlock);
     wstat.active = 1;
+    wstat.settled = 0;
     wstat.layer = wc.layer;
     wstat.bottom = wc.bottom;
     wstat.fixed = wc.fixed;
@@ -1165,11 +1201,19 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         heat_govern(&w_gov_off);
     if (wc.heating && el >= wc.max_ms - W_GAP_MS - W_POLL_MS)  /* slicer wait about to end */
         heater_off(el);
-    if (!wc.bottom && !is_early && min_eff > win_eff) {
+    if (wc.area_jump) {
+        double boost = win_eff + 1.0;
+        if (boost < 2.5)
+            boost = 2.5;
+        if (boost > wc.max_ms / 1000.0 - 0.5)
+            boost = wc.max_ms / 1000.0 - 0.5;
+        if (boost > min_eff)
+            min_eff = boost;           /* wide base after supports: guard against premature squish settle */
+    } else if (!wc.bottom && !is_early && min_eff > win_eff) {
         double cm2 = 0.0, chord = 0.0, mono = 1.0;
         if (sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono) &&
             cm2 > 0.05 && cm2 < 12.0 && chord > 0.0 && mono < 0.15)
-            min_eff = win_eff;         /* thin support islands have near-zero squish: settle as soon as OLS window confirms */
+            min_eff = win_eff;         /* thin support islands have near-zero squish: settle as soon as window confirms */
     }
     if (watch && !wc.settled) {
         double dm = settle_diff(win_eff);
@@ -1179,24 +1223,31 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
     }
     if (watch && !wc.settled && el >= win_eff * 1000) {
         g = settle_grad(win_eff, &mean);
-        if (g >= 0 && g * win_eff < grad_eff && el >= min_eff * 1000) {   /* force change over the window (g) = slope * window */
-            wc.settle_hits++;
-            if (wc.settle_hits >= 2) {  /* 2 consecutive 20 Hz ticks (100 ms) confirm settled */
-                wc.settled = 1;
-                wc.settle_ms = el;
-                if (wt_on) {            /* tare in the wait: new zero at the settled level */
-                    pthread_mutex_lock(&wlock);
-                    wstat.tare_pending = 1;
-                    wstat.tare_raw = mean;
-                    wstat.tare_layer = wc.layer;
-                    pthread_mutex_unlock(&wlock);
+        if (g >= 0) {
+            double gw = g * win_eff;
+            if (wc.min_gw < 0.0 || gw < wc.min_gw)
+                wc.min_gw = gw;
+            if (gw < grad_eff && el >= min_eff * 1000) {   /* force change over the window (g) = rate * window */
+                wc.settle_hits++;
+                if (wc.settle_hits >= 2) {  /* 2 consecutive 20 Hz ticks (100 ms) confirm settled */
+                    wc.settled = 1;
+                    wc.settle_ms = el;
+                    if (wt_on) {            /* tare in the wait: new zero at the settled level */
+                        pthread_mutex_lock(&wlock);
+                        wstat.tare_pending = 1;
+                        wstat.tare_raw = mean;
+                        wstat.tare_layer = wc.layer;
+                        pthread_mutex_unlock(&wlock);
+                    }
+                    if (wc.dyn) {
+                        heater_off(el);
+                        wc.target_ms = el;
+                        if (wc.heat && wc.target_ms < wc.off_ms + W_REL_MS)
+                            wc.target_ms = wc.off_ms + W_REL_MS;  /* UV >= 1 s after the heater off */
+                    }
                 }
-                if (wc.dyn) {
-                    heater_off(el);
-                    wc.target_ms = el;
-                    if (wc.heat && wc.target_ms < wc.off_ms + W_REL_MS)
-                        wc.target_ms = wc.off_ms + W_REL_MS;  /* UV >= 1 s after the heater off */
-                }
+            } else {
+                wc.settle_hits = 0;
             }
         } else {
             wc.settle_hits = 0;
@@ -1216,6 +1267,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
     pthread_mutex_lock(&wlock);
     wstat.el = el / 1000;
     wstat.heating = wc.heating;
+    wstat.settled = wc.settled;
     if (g >= 0)
         wstat.grad = g;
     pthread_mutex_unlock(&wlock);
@@ -1229,17 +1281,27 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     heater_off(used * 1000);
     if (P && wc.wrote && HF(P + W_WAIT) == wc.written)
         if (!SG_READONLY) HF(P + W_WAIT) = wc.orig; /* the slicer value back for the rest of the app */
+    if (wc.cm2 > 0.05)
+        w_prev_cm2 = wc.cm2;
     pthread_mutex_lock(&wlock);
-    if (wc.max_ms > 0)
-        w_prev_s = wc.dyn && wc.settled ? wc.settle_ms / 1000 : used;
+    if (wc.max_ms > 0) {
+        double cur_s = wc.dyn && wc.settled ? wc.settle_ms / 1000 : used;
+        w_prev_s = cur_s;
+        w_ema_s = w_ema_s < 0 ? cur_s : (0.5 * w_ema_s + 0.5 * cur_s);
+    }
+    if (wc.min_gw >= 0.0)
+        wstat.nfloor = wstat.nfloor < 0.0 ? wc.min_gw : (0.7 * wstat.nfloor + 0.3 * wc.min_gw);
     wstat.active = 0;
+    wstat.settled = 0;
     wstat.heating = 0;
     if (wc.dyn) {
         wstat.n++;
         wstat.ns += end == 0;
         wstat.nm += end == 1;
-        if (base_ms / 1000 > used)
-            wstat.saved += base_ms / 1000 - used;
+        if (wc.ovd && wc.slicer_ms > 0)
+            wstat.saved += base_ms / 1000.0 - used;      /* net delta vs slicer (+ saved, - extended for safety) */
+        else if (base_ms / 1000.0 > used)
+            wstat.saved += base_ms / 1000.0 - used;
     }
     wstat.nh += heated;
     if (wstat.nlast == W_LAST) {
@@ -1497,6 +1559,7 @@ static void sgwait_init(void)
         if (HW(w_sig[i].a) != w_sig[i].w)
             return;
     w_ok = 1;
+    wstat.nfloor = -1.0;
     sgexpo_init();
     sgzl_init();
     sgzmon_init();
@@ -1550,13 +1613,13 @@ static int sgwait_json(char *buf, size_t len)
     n = snprintf(buf, len, ",\"wait\":{\"dw\":%d,\"wh\":%d,\"grad\":%.2f,\"win\":%.2f,\"min\":%.2f,\"maxw\":%.1f,"
                  "\"en\":%d,\"egrad\":%.2f,\"emin\":%.1f,\"emax\":%.1f,"
                  "\"min2\":%.2f,\"min2n\":%d,\"grad2\":%.2f,\"win2\":%.2f,\"ng\":%d,"
-                 "\"db\":%d,\"wt\":%d,\"ov\":%d,\"pf\":1,\"heat_ok\":%d,\"botn\":%d,\"botf\":%d,\"active\":%d,\"layer\":%d,\"bottom\":%d,\"fixed\":%d,\"heating\":%d,\"rpw\":%d,"
-                 "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"prev\":%.2f,\"n\":%d,\"ns\":%d,\"nm\":%d,"
+                 "\"db\":%d,\"wt\":%d,\"ov\":%d,\"pf\":1,\"heat_ok\":%d,\"botn\":%d,\"botf\":%d,\"active\":%d,\"settled\":%d,\"layer\":%d,\"bottom\":%d,\"fixed\":%d,\"heating\":%d,\"rpw\":%d,"
+                 "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"nf\":%.2f,\"prev\":%.2f,\"n\":%d,\"ns\":%d,\"nm\":%d,"
                  "\"nh\":%d,\"saved\":%.1f,\"last\":[",
                  wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.maxw,
                  wearly.n, wearly.grad, wearly.min, wearly.maxw,
-                 wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active,
-                 wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.grad, wstat.diff,
+                 wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active, wstat.settled,
+                 wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.grad, wstat.diff, wstat.nfloor,
                  w_prev_s, wstat.n, wstat.ns, wstat.nm, wstat.nh, wstat.saved);
     for (int i = 0; i < wstat.nlast && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "[%d,%.2f,%d,%d]%s", wstat.last[i].layer,

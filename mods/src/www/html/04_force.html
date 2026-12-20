@@ -24,7 +24,7 @@
         <span id="lg-mm" title="Highest and lowest reading of each layer"><i class="lg-mm">▲▼</i>Layer max / min</span>
         <span id="lg-set" title="Exact moment Dynamic Wait settled"><i class="lg-set"></i>DW settled</span>
         <span id="lg-area" hidden><i class="lg-area"></i>Layer area, cm² (right)</span>
-        <span id="lg-lim" hidden><i class="lg-lim"></i>DL max</span>
+        <span id="lg-lim" hidden><i class="lg-lim"></i>Peel Limit</span>
         <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
         <span id="lg-tt" hidden><i class="lg-tt"></i>Target</span>
       </span>
@@ -38,7 +38,8 @@
       <div class="stglg" id="stglg" hidden></div>
       <div class="stgtogs">
         <label class="hsw stgsw" id="stgwrap" title="Shade the stage of each layer behind the force line"><span>Show stages</span><input type="checkbox" id="stg" role="switch"></label>
-        <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>DL limit</span><input type="checkbox" id="cdl" role="switch"></label>
+        <label class="hsw stgsw" title="Shade a dual-color gradient fill under the force line"><span>Force Fill</span><input type="checkbox" id="cfill" role="switch"></label>
+        <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>Peel Limit</span><input type="checkbox" id="cdl" role="switch"></label>
       </div>
     </div>
     <div class="force-strip">
@@ -86,6 +87,13 @@
       </div>
       <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
     </div>
+    <label class="hsw" style="margin-top: 10px"><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
+    <div class="dwbox" id="dwlivebox" hidden style="margin-top: 8px">
+      <div class="wrow"><span id="dwlivenow"></span><span class="sub" id="dwlivemax"></span></div>
+      <div class="meter"><i id="dwlivebar"></i></div>
+      <div class="wrow"><span class="sub" id="dwlivegrad"></span><span class="sub" id="dwlivesaved"></span></div>
+    </div>
+    <div class="sub warn-txt" id="dwnfwarn" hidden style="margin-top: 6px"></div>
     <div style="margin: 12px 0 4px">
       <div class="wrow"><span class="label">Wait used, last 30 layers</span>
         <span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div>
@@ -97,12 +105,19 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
+    <div class="cx" id="dwpresets" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <span class="label">Presets</span>
+      <div class="seg" role="group" aria-label="Dynamic Wait presets">
+        <button type="button" data-dwpre="fast">Fast</button>
+        <button type="button" data-dwpre="bal">Balanced</button>
+        <button type="button" data-dwpre="thick">Thick resin</button>
+      </div>
+    </div>
     <label class="cx hsw"><span>Also on bottom layers <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
       <div class="hbox" id="dwgbox">
-        <label class="label" for="dwg">Force threshold (0.05–20 g)</label>
+        <label class="label" for="dwg">Force threshold (0.05–20 g) <span class="sub fw4" id="dwgrate"></span></label>
         <div class="step">
           <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Force threshold">−</button>
           <span class="sv g"><input id="dwg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal"><small>g</small></span>
@@ -173,7 +188,7 @@
         </div>
       </div>
     </div>
-    <div class="cx tnote qnote" hidden>A wait is settled once both linear force drift and curve/oscillation residual over the last <b>Settle window</b> drop below <b>Force threshold</b> (after a 150 ms motor-stop guard and at least <b>Min wait</b>). When <b>Early layers (1..N)</b> is above 0, layers <code>1..N</code> use their own threshold, min wait, and <b>Early max wait</b> so wide multi-part rafts do not wait up to the main ceiling on every initial layer; with <code>N = 0</code>, the main settings apply to the whole print.</div>
+    <div class="cx tnote qnote" hidden>A wait is settled once linear drift and 3-subwindow curvature over the last <b>Settle window</b> drop below <b>Force threshold</b> for 2 consecutive ticks (after at least <b>Min wait</b>). Sudden cross-section jumps (e.g. wide model base after thin supports) automatically extend the minimum wait guard; thin support islands settle as soon as the window confirms. When <b>Early layers (1..N)</b> is above 0, layers <code>1..N</code> use their own threshold, min wait, and <b>Early max wait</b>; with <code>N = 0</code>, the main settings apply to the whole print.</div>
     <div class="cx hfoot">
       <span class="sub" id="dwres">Applies from the next layer · saved on the printer</span>
       <button class="btn primary" id="dwapply">Apply</button>

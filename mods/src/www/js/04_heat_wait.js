@@ -184,7 +184,22 @@ $("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
 $("pcstop").addEventListener("click", () => plateSend("zstop"));
 
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
-const DW = {open: false, busy: false, hov: null};
+const DW = {open: false, busy: false, hov: null, base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
+const DW_PRESETS = {
+  fast:  {g: 3.50, w: 1.0, m: 1.0, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 15},
+  bal:   {g: 2.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 6.00, em: 2.0, emx: 20},
+  thick: {g: 1.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 4.50, em: 3.0, emx: 30}
+};
+function dwPresetMatch() {
+  const g = parseDec($("dwg").value), w = parseDec($("dww").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
+  const en = parseDec($("dwen").value), eg = parseDec($("dweg").value), em = parseDec($("dwem").value), emx = parseDec($("dwemax").value);
+  for (const [k, p] of Object.entries(DW_PRESETS)) {
+    if (Math.abs(g - p.g) < 0.005 && Math.abs(w - p.w) < 0.05 && Math.abs(m - p.m) < 0.05 && Math.abs(mw - p.mw) < 0.5 &&
+        Math.round(en) === p.en && Math.abs(eg - p.eg) < 0.005 && Math.abs(em - p.em) < 0.05 && Math.abs(emx - p.emx) < 0.5)
+      return k;
+  }
+  return "";
+}
 const waitLine = (dw, wh, g, w, m, db, wt, maxw) => {
   const mw = maxw !== undefined ? maxw : (wait() && wait().maxw) || 45;
   return `wait ${dw ? 1 : 0} ${wh ? 1 : 0} ${(+g).toFixed(2)} ${(+w).toFixed(1)} ${(+m).toFixed(1)} ${db ? 1 : 0} ${wt ? 1 : 0} ${(+mw).toFixed(1)}`;
@@ -238,12 +253,24 @@ function waitBars(W) {
   const last = W.last || [], maxBar = last.length ? Math.max(...last.map(x => x[1])) : 0;
   const wMax = W.max || 0;
   const mx = last.length ? Math.max(2, maxBar * 1.25) : Math.max(wMax, 1);
-  const showMax = wMax > 0 && wMax <= mx * 1.05;
   const n = 30, bw = (w - 46) / n;
-  const yMax = showMax ? Math.max(top, base - (wMax / mx) * (base - top)) : top;
-  let o = `<line x1="0" y1="${yMax.toFixed(1)}" x2="${w - 46}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".55" : ".9"}" stroke-dasharray="4 4"/>` +
-    `<text x="${w - 40}" y="${(yMax + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted2)"}" font-size="11">${showMax ? wMax.toFixed(0) : (mx < 10 ? mx.toFixed(1) : mx.toFixed(0))} s</text>` +
-    `<line x1="0" y1="${base + .5}" x2="${w - 46}" y2="${base + .5}" stroke="var(--axis)"/>`;
+  const ceilOf = x => W.dw ? effMax(W, x[0]) : wMax;
+  const yOf = v => Math.max(top, base - (v / mx) * (base - top));
+  const ceils = last.length ? last.map(ceilOf) : [];
+  const hasMixedCeil = W.dw && ceils.length > 1 && Math.min(...ceils) !== Math.max(...ceils);
+  const showMax = !hasMixedCeil && wMax > 0 && wMax <= mx * 1.05;
+  const yMax = showMax ? yOf(wMax) : top;
+  let o = "";
+  if (hasMixedCeil) {
+    const pts = ceils.map((c, i) => `${(i * bw).toFixed(1)},${yOf(c).toFixed(1)} ${((i + 1) * bw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
+    const cLast = ceils[ceils.length - 1];
+    o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".55" stroke-dasharray="4 4"/>` +
+      `<text x="${w - 40}" y="${(yOf(cLast) + 4).toFixed(1)}" fill="var(--cyellow)" font-size="11">${cLast.toFixed(0)} s</text>`;
+  } else {
+    o += `<line x1="0" y1="${yMax.toFixed(1)}" x2="${w - 46}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".55" : ".9"}" stroke-dasharray="4 4"/>` +
+      `<text x="${w - 40}" y="${(yMax + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted2)"}" font-size="11">${showMax ? wMax.toFixed(0) : (mx < 10 ? mx.toFixed(1) : mx.toFixed(0))} s</text>`;
+  }
+  o += `<line x1="0" y1="${base + .5}" x2="${w - 46}" y2="${base + .5}" stroke="var(--axis)"/>`;
   last.forEach((x, i) => {
     const bh = Math.max(1, x[1] / mx * (base - top)), xx = i * bw + 2;
     o += `<rect x="${xx.toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${bh.toFixed(1)}" fill="${x[2] === 0 ? "var(--cgreen)" : x[2] === 1 ? "var(--cyellow)" : "var(--swoff)"}"></rect>`;
@@ -289,21 +316,47 @@ function waitRender() {
   $("dwbox").hidden = !W.dw;
   $("dwbox").classList.remove("nobot"); $("dwcard").classList.remove("nobot");
   $("dwboxnb").hidden = !(W.dw && W.active && W.bottom && !W.db);
+  let liveNow = "", liveMax = "", livePct = "0%", liveGrad = "", liveSaved = "";
   if (W.dw) {
     const printing = H ? H.printing : L && L.job.active;
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
     const earlyAct = printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
-    $("dwnow").textContent = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
+    const cooling = !!(W.active && W.settled && !W.fixed);
+    liveNow = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
+      cooling ? `Layer ${W.layer}: settled · cooling before UV · ${W.el.toFixed(1)} s` :
       `Layer ${W.layer}: settling… ${W.el.toFixed(1)} s`) : printing ? "On · between waits" : "On · waiting for a print";
-    $("dwmax").textContent = W.active ? `max ${W.max.toFixed(0)} s` : "";
-    $("dwbar").style.width = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
-    $("dwgrad").innerHTML = W.active && !W.fixed
-      ? `Force variation <b>${W.g >= 0 ? (W.g * W.win).toFixed(2) + " g" : "–"}</b> over last ${W.win.toFixed(1)} s · target &lt; ${effGrad(W, W.layer).toFixed(2)} g${earlyAct ? ` (early L1–${en})` : ""}`
+    liveMax = W.active ? `max ${W.max.toFixed(0)} s` : "";
+    livePct = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
+    liveGrad = W.active && !W.fixed
+      ? (cooling ? `Settled · waiting for heater off before UV` :
+        `Force variation <b>${W.g >= 0 ? (W.g * W.win).toFixed(2) + " g" : "–"}</b> over last ${W.win.toFixed(1)} s · target &lt; ${effGrad(W, W.layer).toFixed(2)} g${earlyAct ? ` (early L1–${en})` : ""}`)
       : `Settled${earlyAct ? ` (early L1–${en})` : ""}: &lt; ${effGrad(W, curL).toFixed(2)} g over ${W.win.toFixed(1)} s · ${effMin(W, curL).toFixed(1)}–${effMax(W, curL).toFixed(0)} s` +
         (!earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
-    $("dwsaved").innerHTML = W.n && W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : "";
+    liveSaved = W.n && Math.abs(W.saved) >= 0.5
+      ? (W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : `Extended <b class="warn-txt">+${fmtS(-W.saved)}</b> vs slicer`)
+      : "";
+    $("dwnow").textContent = liveNow;
+    $("dwmax").textContent = liveMax;
+    $("dwbar").style.width = livePct;
+    $("dwgrad").innerHTML = liveGrad;
+    $("dwsaved").innerHTML = liveSaved;
   }
   if (!DW.open) return;
+  if ($("dwlivebox")) {
+    $("dwlivebox").hidden = !W.dw;
+    if (W.dw) {
+      $("dwlivenow").textContent = liveNow;
+      $("dwlivemax").textContent = liveMax;
+      $("dwlivebar").style.width = livePct;
+      $("dwlivegrad").innerHTML = liveGrad;
+      $("dwlivesaved").innerHTML = liveSaved;
+    }
+  }
+  if ($("dwnfwarn")) {
+    const nfWarn = !!(W.dw && W.nf >= 0 && W.nf >= W.grad * 0.9 && W.nm >= 2);
+    $("dwnfwarn").hidden = !nfWarn;
+    if (nfWarn) $("dwnfwarn").textContent = `Sensor noise floor (~${W.nf.toFixed(2)} g) is near your ${W.grad.toFixed(2)} g threshold (${W.nm} layers hit max wait) — consider raising Force threshold.`;
+  }
   $("dwstate").textContent = W.dw ? "On" : "Off";
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
   const botNote = !W.db ? " · bottom layers excluded" : "";
@@ -328,7 +381,19 @@ function waitRender() {
     if (document.activeElement !== $("dwemax")) $("dwemax").value = emx.toFixed(0);
     $("dwdb").checked = !!W.db;
   }
+  if ($("dwgrate")) {
+    const gCur = parseDec($("dwg").value), wCur = parseDec($("dww").value);
+    $("dwgrate").textContent = Number.isFinite(gCur) && Number.isFinite(wCur) && wCur > 0 ? `· ${(gCur / wCur).toFixed(2)} g/s` : "";
+  }
   const earlyOff = !(+$("dwen").value > 0);
+  const preExact = dwPresetMatch();
+  if (preExact && preExact !== DW.base) { DW.base = preExact; try { localStorage.setItem("sgdwpre", preExact); } catch (e) {} }
+  for (const b of document.querySelectorAll("[data-dwpre]")) {
+    const k = b.dataset.dwpre;
+    b.classList.toggle("on", k === preExact);
+    b.classList.toggle("mod", !preExact && k === DW.base);
+    b.disabled = DW.busy;
+  }
   for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
   document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy; });
   $("dwearlygrid").hidden = earlyOff;
@@ -359,6 +424,13 @@ for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax
   $(id).addEventListener("input", waitRender);
 }
 $("dwdb").addEventListener("change", waitRender);
+for (const b of document.querySelectorAll("[data-dwpre]")) b.addEventListener("click", () => {
+  const k = b.dataset.dwpre, p = DW_PRESETS[k]; if (!p) return;
+  DW.base = k; try { localStorage.setItem("sgdwpre", k); } catch (e) {}
+  $("dwg").value = p.g.toFixed(2); $("dww").value = p.w.toFixed(1); $("dwm").value = p.m.toFixed(1); $("dwmaxw").value = p.mw.toFixed(0);
+  $("dwen").value = p.en; $("dweg").value = p.eg.toFixed(2); $("dwem").value = p.em.toFixed(1); $("dwemax").value = p.emx.toFixed(0);
+  waitRender();
+});
 $("dwon").addEventListener("change", async () => {
   const W = wait(); if (!W) return;
   const want = $("dwon").checked;

@@ -93,7 +93,12 @@ const CARD_PRIMARY_TAB = {
   zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
-let curTab = "overview";
+let curTab = (() => {
+  try {
+    const t = localStorage.getItem("sgTab");
+    return t && TAB_CARDS[t] ? t : "overview";
+  } catch (e) { return "overview"; }
+})();
 
 function tabAutoOpen(tab) {
   if (!L) return;
@@ -107,6 +112,8 @@ function tabAutoOpen(tab) {
     if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
     if (L.efc && !EFC.open && !closed.efccard) efcOpen(true);
     if (L.mx && !MX.open && !closed.mxcard) mxOpen(true);
+  } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
+    telOnTabOpen();
   }
 }
 
@@ -136,7 +143,7 @@ function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";
   curTab = tab;
   document.body.dataset.tab = tab;
-  if (save) { try { sessionStorage.setItem("sgTab", tab); } catch (e) {} }
+  if (save) { try { localStorage.setItem("sgTab", tab); } catch (e) {} }
   for (const b of $("navtabs").querySelectorAll("button[data-tab]")) {
     const on = b.dataset.tab === tab;
     b.classList.toggle("on", on);
@@ -175,11 +182,11 @@ $("navtabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-tab]");
   if (b) tabSet(b.dataset.tab);
 });
-// Auto-switch tab when a hidden card is explicitly opened (ignore boot auto-unhide of dwcard / tiltcard)
+// Auto-switch tab when a hidden card is explicitly opened (ignore boot auto-unhide of dwcard / tiltcard / featcard)
 const tabOpenObs = new MutationObserver(ms => {
   for (const m of ms) {
     const el = m.target;
-    if (el.id === "dwcard" || el.id === "tiltcard") continue;
+    if (el.id === "dwcard" || el.id === "tiltcard" || el.id === "featcard") continue;
     if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
   }
 });
@@ -271,7 +278,7 @@ $("tcon").addEventListener("change", async () => {
 });
 
 // ---------- calibration wizard (5 steps: 1. no plate, 2. empty plate, 3-5. 3 weights; fits k + build-plate weight) ----------
-const STEADY_N = 15, AVG_N = 25, SD_RAW = 150, NOLOAD_RAW = 1000, PLATE_MIN_RAW = 4000, PLATE_BUOY_K = 0.27, TIMEOUT_S = 60;
+const STEADY_N = 15, AVG_N = 25, SD_G = 1.5, SD_RAW_MIN = 80, SD_RAW_MAX = 400, NOLOAD_RAW = 1000, PLATE_MIN_RAW = 4000, PLATE_BUOY_K = 0.27, TIMEOUT_S = 60;
 const C = {open: false, firstRun: false, autoChecked: false, autoPaused: false, step: 0, noplate: null, plate: null, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: ""};
 const STEPS = [{kind: "noplate"}, {kind: "plate"}, {kind: "load", i: 0}, {kind: "load", i: 1}, {kind: "load", i: 2}];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -534,9 +541,18 @@ $("gssearch").addEventListener("click", async () => {
   try { await cmd("gsync search"); toast("Search starts with the next layers"); } catch (e) { toast("Gauge sync: " + e.message, true); }
   GS.busy = false; gsRender();
 });
-const W = i => parseFloat($("w" + i).value);
-const sdOf = a => { const m = a.reduce((x, y) => x + y, 0) / a.length;
-  return [m, Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length)]; };
+const W = i => parseDec($("w" + i).value);
+const robustStats = a => {
+  const s = a.slice().sort((x, y) => x - y);
+  const n = s.length, trim = n >= 10 ? Math.floor(n * 0.15) : 0;
+  const mid = s.slice(trim, n - trim);
+  const m = mid.reduce((x, y) => x + y, 0) / mid.length;
+  const med = n % 2 ? s[n >> 1] : 0.5 * (s[(n >> 1) - 1] + s[n >> 1]);
+  const ad = s.map(x => Math.abs(x - med)).sort((x, y) => x - y);
+  const mad = n % 2 ? ad[n >> 1] : 0.5 * (ad[(n >> 1) - 1] + ad[n >> 1]);
+  return [m, mad * 1.4826];                           // trimmed mean + robust σ (ignores CS1237 spikes)
+};
+const sdRawLim = k => Math.min(SD_RAW_MAX, Math.max(SD_RAW_MIN, Math.round(SD_G * k)));
 
 [0, 1, 2].forEach(i => { $("w" + i).value = lsGet("sgweb.w" + i) || "";
   $("w" + i).addEventListener("input", () => { lsSet("sgweb.w" + i, $("w" + i).value); calRender(); }); });
@@ -554,7 +570,7 @@ function calRender() {
   $("calskip").hidden = !(C.firstRun || uncal);
   const busy = (L && L.job && L.job.active) || (status && curStatus() !== 0);
   const allW = [0, 1, 2].every(i => W(i) > 0);
-  const sameW = allW && W(0) === W(1) && W(1) === W(2);
+  const sameW = allW && (W(0) === W(1) || W(1) === W(2) || W(0) === W(2));
   $("steps").innerHTML = STEPS.map((s, n) => {
     const v = s.kind === "noplate" ? C.noplate : s.kind === "plate" ? C.plate : C.pts[s.i].load;
     const w = s.kind === "load" ? W(s.i) : 0;
@@ -572,9 +588,9 @@ function calRender() {
   if (C.result) ins = "Done. Check the sensor calibration and build-plate weight below, then apply or close.";
   else if (busy) ins = "The printer is busy. Calibrate while it is idle.";
   else if (st.kind === "noplate") ins = "Step 1/5 — Remove the build plate completely from the Z arm. Hands off, then press Capture.";
-  else if (st.kind === "plate") ins = "Step 2/5 — Mount the empty build plate and lock the handle (no weights on it). Hands off, then press Capture.";
+  else if (st.kind === "plate") ins = "Step 2/5 — Mount the <b>dry, empty</b> build plate (no resin or weights on it) and lock the handle. Hands off, then press Capture.";
   else if (!allW) ins = "Enter the three reference weights in grams above (as different as possible, e.g. 200, 500, 1000).";
-  else if (sameW) ins = "The three weights must not all be identical.";
+  else if (sameW) ins = "The three weights must all be different (no duplicate values).";
   else if (st.i === 0) ins = `Step 3/5 — Place <b>${W(0)} g</b> in the middle of the mounted build plate. Let go, then press Capture.`;
   else ins = `Step ${st.i + 3}/5 — Replace Weight ${st.i} with <b>${W(st.i)} g</b> in the middle of the build plate (only ${W(st.i)} g on the plate). Let go, then press Capture.`;
   $("instr").innerHTML = ins;
@@ -601,7 +617,7 @@ function calCapture() {
 function calTick() {
   const c = C.cap;
   if (!c || !L) return;
-  const k = Math.abs(L.k) || 100.33;
+  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
   if ((Date.now() - c.t0) / 1000 > TIMEOUT_S) {
     C.cap = null; $("progtxt").innerHTML = `<span class="warn-txt">No steady reading in ${TIMEOUT_S} s. Keep everything still and try again.</span>`;
     return calRender();
@@ -610,8 +626,8 @@ function calTick() {
   if (c.phase === "steady") {
     const last = fresh.slice(-STEADY_N);
     if (last.length < STEADY_N) return;
-    const sd = sdOf(last)[1];
-    if (sd > SD_RAW) { $("progtxt").textContent = `Waiting for a steady reading… (moving ±${(sd / k).toFixed(1)} g)`; return; }
+    const sd = robustStats(last)[1];
+    if (sd > sdLim) { $("progtxt").textContent = `Waiting for a steady reading… (moving ±${(sd / k).toFixed(1)} g)`; return; }
     c.phase = "avg"; c.from = readings[readings.length - 1][0];
     return;
   }
@@ -619,8 +635,8 @@ function calTick() {
   $("bar").style.width = (vals.length / AVG_N * 100) + "%";
   $("progtxt").textContent = `Averaging ${vals.length} / ${AVG_N} readings…`;
   if (vals.length < AVG_N) return;
-  const [m, sd] = sdOf(vals);
-  if (sd > SD_RAW) { c.phase = "steady"; c.from = readings[readings.length - 1][0]; return; }
+  const [m, sd] = robustStats(vals);
+  if (sd > sdLim) { c.phase = "steady"; c.from = readings[readings.length - 1][0]; return; }
   const st = STEPS[C.step];
   C.cap = null;
   if (st.kind === "noplate") {

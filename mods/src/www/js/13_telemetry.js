@@ -597,29 +597,54 @@
 
     const [i0, i1] = findRowRange(vx0, vx1);
     const rs = TEL.rows;
+    const sansFont = cssVar("--font-sans"), cardC = cssVar("--card"),
+          cGreen = cssVar("--cgreen"), cBlue = cssVar("--cblue"),
+          cOrange = cssVar("--orange"), cWarn = cssVar("--warn"), cYline = cssVar("--yline");
 
-    // 1. Optional stage background shading when zoomed in enough (same palette as Overview: lift/retract/wait/exposure/rest)
-    if ($("telstg").checked && (i1 - i0) < 3200) {
-      const stCol = {
-        lift: cssVar("--st0"), release: cssVar("--st0"),
-        drop: cssVar("--st1"), settle: cssVar("--st1"), retract: cssVar("--st1"),
-        wait: cssVar("--st2"),
-        exposure: cssVar("--st3"), expose: cssVar("--st3"),
-        rest: cssVar("--st4")
-      };
-      ctx.save();
-      ctx.globalAlpha = 0.14;
-      let runPh = null, runX0 = padL, lastPx = padL;
-      for (let i = i0; i <= i1; i++) {
-        const phase = rs[i].ph, px = Math.max(padL, Math.min(padL + pw, x2px(rowX(rs[i]))));
-        if (phase !== runPh) {
-          if (runPh && stCol[runPh] && px > runX0) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, px - runX0, ph); }
-          runPh = phase; runX0 = px;
-        }
-        lastPx = px;
+    // Optional high-res (~40 Hz) RAM samples from shared live.json readings[] for recent <=6 min in Live Time mode
+    let hrSamples = null, hrStartT = Infinity;
+    if (TEL.mode === "live" && TEL.xmode === "time" && TEL.liveT0 > 0 &&
+        vSpan <= 360 && L && L.ref && typeof L.ref.raw === "number" && readings.length > 1) {
+      const refRaw = L.ref.raw, kVal = L.k || 100;
+      const pts = [];
+      for (let i = 0; i < readings.length; i++) {
+        const x = readings[i];
+        if (x[5] !== TEL.job) continue;
+        const t = x[1] - TEL.liveT0;
+        if (t < vx0 - 2 || t > vx1 + 2) continue;
+        const gv = (x[2] - refRaw) / kVal;
+        if (!Number.isFinite(gv)) continue;
+        pts.push({
+          t, g: gv,
+          ph: x[3] || "",
+          layer: x[4] !== "" && x[4] !== undefined ? +x[4] : -1
+        });
       }
-      if (runPh && stCol[runPh] && lastPx > runX0) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, lastPx - runX0, ph); }
-      ctx.restore();
+      if (pts.length >= 2) { hrSamples = pts; hrStartT = pts[0].t; }
+    }
+
+    const plotR = {x: padL, y: padT, w: pw, h: ph};
+    // 1. Optional stage background shading + dotted transitions + stage labels (shared SGChartFx)
+    if ($("telstg").checked && (i1 - i0) < 3200) {
+      const segs = []; // [stIdx, x0, x1]
+      let prevX = null;
+      const pushStage = (ph, px) => {
+        const st = SGChartFx.STAGE_OF[ph] ?? -1;
+        const xa = prevX !== null ? (prevX + px) / 2 : px;
+        const last = segs.length ? segs[segs.length - 1] : null;
+        if (last && last[0] === st) last[2] = px;
+        else { if (last) last[2] = xa; segs.push([st, xa, px]); }
+        prevX = px;
+      };
+      for (let i = i0; i <= i1; i++) {
+        const r = rs[i];
+        if (hrSamples && r.t >= hrStartT) break;
+        pushStage(r.ph, x2px(rowX(r)));
+      }
+      if (hrSamples) {
+        for (let i = 0; i < hrSamples.length; i++) pushStage(hrSamples[i].ph, x2px(hrSamples[i].t));
+      }
+      SGChartFx.drawStages(ctx, plotR, segs, SGChartFx.STAGES.map(s => cssVar("--" + s[1])), cYline, sansFont);
     }
 
     // 2. Horizontal grid lines
@@ -630,38 +655,24 @@
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
     }
 
-    // Optional high-res (~40 Hz) RAM samples from shared live.json readings[] for recent ≤15 min in Live Time mode
-    let hrPts = null, hrStartT = Infinity;
-    if (paneNum === 1 && TEL.mode === "live" && TEL.xmode === "time" && TEL.liveT0 > 0 &&
-        vSpan <= 360 && L && L.ref && typeof L.ref.raw === "number" && readings.length > 1) {
-      const refRaw = L.ref.raw, kVal = L.k || 100;
-      const pts = [];
-      for (let i = 0; i < readings.length; i++) {
-        const x = readings[i];
-        if (x[5] !== TEL.job) continue;
-        const t = x[1] - TEL.liveT0;
-        if (t < vx0 - 2 || t > vx1 + 2) continue;
-        const gv = (x[2] - refRaw) / kVal;
-        if (Number.isFinite(gv)) pts.push(t, gv);
-      }
-      if (pts.length >= 4) { hrPts = pts; hrStartT = pts[0]; }
-    }
-
     // 3. Compute Y min/max per axis group inside visible window
     const envOn = $("telenv").checked;
+    const dlLim = paneNum === 1 && TEL.mode === "live" && (typeof CDL_ON === "undefined" || CDL_ON) &&
+                  L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+    let showDlLine = false;
     for (const g of groups) {
       for (const s of g.series) {
         if (s.kind === "force") {
           for (let i = i0; i <= i1; i++) {
             const r = rs[i];
-            if (hrPts && r.t >= hrStartT) break;
+            if (hrSamples && r.t >= hrStartT) break;
             const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
             if (Number.isFinite(lo) && lo < g.mn) g.mn = lo;
             if (Number.isFinite(hi) && hi > g.mx) g.mx = hi;
           }
-          if (hrPts) {
-            for (let k = 1; k < hrPts.length; k += 2) {
-              const gv = hrPts[k];
+          if (hrSamples) {
+            for (let k = 0; k < hrSamples.length; k++) {
+              const gv = hrSamples[k].g;
               if (gv < g.mn) g.mn = gv;
               if (gv > g.mx) g.mx = gv;
             }
@@ -685,6 +696,10 @@
       if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.empty = true; g.mn = 0; g.mx = 1; }
       else {
         g.empty = false;
+        if (g.ag === "g" && dlLim > 0 && (-g.mn >= dlLim * 0.25 || g.mx >= dlLim * 0.4)) {
+          showDlLine = true;
+          if (g.mn > -dlLim * 1.08) g.mn = -dlLim * 1.08;
+        }
         if (g.ag !== "g" && g.ag !== "temp" && g.mn > 0) g.mn = 0;
         const pad = (g.mx - g.mn) * 0.08 || Math.abs(g.mx) * 0.1 || 1;
         g.mx += pad;
@@ -708,6 +723,11 @@
       ctx.setLineDash([]);
     }
 
+    // Dynamic Lift limit + 75-100% steady deadband (shared SGChartFx)
+    if (showDlLine && gGrp && !gGrp.empty) {
+      SGChartFx.drawDlLimit(ctx, plotR, y2px(gGrp, -dlLim), y2px(gGrp, -dlLim * 0.75), dlLim, cWarn, sansFont);
+    }
+
     const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
     const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
     const ordered = hlSeries ? [...active.filter(s => s !== hlSeries), hlSeries] : active;
@@ -728,7 +748,7 @@
         let csvEnd = i1;
         for (let i = i0; i <= i1; i++) {
           const r = rs[i];
-          if (hrPts && r.t >= hrStartT) { csvEnd = i - 1; break; }
+          if (hrSamples && r.t >= hrStartT) { csvEnd = i - 1; break; }
           const px = Math.floor(((rowX(r) - vx0) / vSpan) * pw);
           if (px < 0 || px >= nB) continue;
           const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
@@ -754,37 +774,41 @@
           ctx.stroke();
           ctx.restore();
         }
-        // Main crisp line: CSV portion up to hrStartT, then full ~40 Hz Overview-grade RAM samples
-        ctx.strokeStyle = col;
-        ctx.lineWidth = isHl ? 2.6 : 1.65;
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        let started = false;
+        // Build continuous runs (splitting on >3s gaps in time mode) for dual-color gradient fill + crisp 2px curve
+        const runs = [[]];
+        let prevT = null;
+        const pushPt = (x, y, tVal) => {
+          if (TEL.xmode === "time" && prevT !== null && tVal !== null && (tVal - prevT) > 3) runs.push([]);
+          runs[runs.length - 1].push([x, y]);
+          prevT = tVal;
+        };
         if (csvEnd >= i0) {
           if ((csvEnd - i0) <= pw) {
             for (let i = i0; i <= csvEnd; i++) {
               const r = rs[i];
               if (!Number.isFinite(r.g)) continue;
-              const x = x2px(rowX(r)), y = y2px(g, r.g);
-              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+              pushPt(x2px(rowX(r)), y2px(g, r.g), r.t);
             }
           } else {
             for (let b = 0; b < nB; b++) {
               if (!bGCnt[b]) continue;
-              const x = padL + b + 0.5, y = y2px(g, bSum[b] / bGCnt[b]);
-              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+              pushPt(padL + b + 0.5, y2px(g, bSum[b] / bGCnt[b]), null);
             }
           }
         }
-        if (hrPts) {
-          const hrN = hrPts.length >> 1;
+        if (hrSamples) {
+          const hrN = hrSamples.length;
           const step = hrN > pw * 2.5 ? Math.max(1, Math.floor(hrN / (pw * 2))) : 1;
-          for (let k = 0; k < hrPts.length; k += step * 2) {
-            const x = x2px(hrPts[k]), y = y2px(g, hrPts[k + 1]);
-            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          for (let k = 0; k < hrN; k += step) {
+            const p = hrSamples[k];
+            pushPt(x2px(p.t), y2px(g, p.g), p.t);
           }
         }
-        ctx.stroke();
+        // Dual-color gradient fill + crisp 2px force curve (shared SGChartFx)
+        SGChartFx.drawForceCurve(ctx, plotR, runs, y2px(g, 0), {
+          posCol: cGreen, negCol: cBlue, strokeCol: col, lineWidth: isHl ? 2.8 : 2,
+          fill: typeof CFILL_ON === "undefined" || CFILL_ON
+        });
       } else if (s.kind === "step") {
         ctx.strokeStyle = col;
         ctx.lineWidth = isHl ? 2.8 : 1.6;
@@ -821,6 +845,75 @@
         ctx.stroke();
       }
       ctx.restore();
+    }
+
+    // 4b. Layer boundary labels (L0, L1, ...) near bottom of plot area in Time mode (shared SGChartFx)
+    if (TEL.xmode === "time" && TEL.layers.length) {
+      const bounds = [];
+      for (let li = 0; li < TEL.layers.length; li++) {
+        const l = TEL.layers[li];
+        if (l.t0 >= vx0 && l.t0 <= vx1) bounds.push([x2px(l.t0), l.layer]);
+      }
+      SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, sansFont);
+    }
+
+    // 4c. Optional Telemetry-only curve markers: DW settled (●) + per-layer Max (▼) / Min (▲) triangles (off by default)
+    const forceOn = paneNum === 1 && gGrp && !gGrp.empty && active.some(s => s.kind === "force");
+    if (forceOn && TEL.xmode === "time" && (i1 - i0) < 3200 && $("telmm") && $("telmm").checked) {
+      const dots = [];
+      let prevPh = "";
+      const checkSettle = (t, gv, ph, layer) => {
+        if ((prevPh === "wait" || prevPh === "layer") && (ph === "exposure" || ph === "expose") && Number.isFinite(gv)) {
+          const lRec = layer >= 0 ? TEL.layerMap.get(layer) : null;
+          dots.push([x2px(t), y2px(gGrp, gv), lRec && Number.isFinite(lRec.waitS) ? lRec.waitS : NaN]);
+        }
+        if (ph) prevPh = ph;
+      };
+      for (let i = i0; i <= i1; i++) {
+        const r = rs[i];
+        if (hrSamples && r.t >= hrStartT) break;
+        checkSettle(r.t, r.g, r.ph, r.layer);
+      }
+      if (hrSamples) {
+        for (let i = 0; i < hrSamples.length; i++) {
+          const p = hrSamples[i];
+          checkSettle(p.t, p.g, p.ph, p.layer);
+        }
+      }
+      SGChartFx.drawSettleDots(ctx, plotR, dots, cGreen, cardC, vSpan <= 45, sansFont);
+
+      let visLayers = 0;
+      for (let li = 0; li < TEL.layers.length; li++) {
+        const l = TEL.layers[li];
+        if (l.t1 >= vx0 && l.t0 <= vx1) visLayers++;
+      }
+      if (visLayers > 0 && visLayers <= 40) {
+        const ext = new Map(); // layer -> {mxT, mxG, mnT, mnG}
+        const updExt = (layer, t, gLo, gHi) => {
+          if (layer < 0 || !Number.isFinite(gLo) || !Number.isFinite(gHi)) return;
+          let e = ext.get(layer);
+          if (!e) { e = {mxT: t, mxG: gHi, mnT: t, mnG: gLo}; ext.set(layer, e); return; }
+          if (gHi > e.mxG) { e.mxG = gHi; e.mxT = t; }
+          if (gLo < e.mnG) { e.mnG = gLo; e.mnT = t; }
+        };
+        for (let i = i0; i <= i1; i++) {
+          const r = rs[i];
+          if (hrSamples && r.t >= hrStartT) break;
+          updExt(r.layer, r.t, envOn ? r.gmin : r.g, envOn ? r.gmax : r.g);
+        }
+        if (hrSamples) {
+          for (let i = 0; i < hrSamples.length; i++) {
+            const p = hrSamples[i];
+            updExt(p.layer, p.t, p.g, p.g);
+          }
+        }
+        const items = [];
+        for (const e of ext.values()) {
+          if (e.mxG - e.mnG < 2) continue;
+          items.push({xMx: x2px(e.mxT), yMx: y2px(gGrp, e.mxG), xMn: x2px(e.mnT), yMn: y2px(gGrp, e.mnG)});
+        }
+        SGChartFx.drawExtrema(ctx, plotR, items, cOrange, cBlue, cardC);
+      }
     }
 
     // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowing ↓)
@@ -1810,7 +1903,33 @@
     drawAll();
   });
 
-  for (const id of ["telstg", "telenv", "telanomon"]) $(id).addEventListener("change", drawAll);
+  for (const [id, key, defOn, redraw] of [
+    ["telstg",    "sgTelStages",  true,  true],
+    ["telenv",    "sgTelEnv",     true,  true],
+    ["telanomon", "sgTelAnom",    true,  true],
+    ["telfollow", "sgTelFollow",  true,  false],
+    ["telmm",     "sgTelMarkers", false, true]
+  ]) {
+    const el = $(id);
+    if (!el) continue;
+    try {
+      const saved = localStorage.getItem(key);
+      el.checked = saved === null ? defOn : saved === "1";
+    } catch (e) { el.checked = defOn; }
+    el.addEventListener("change", () => {
+      try { localStorage.setItem(key, el.checked ? "1" : "0"); } catch (e) {}
+      if (redraw) drawAll();
+    });
+  }
+  if ($("teldl")) {
+    $("teldl").checked = typeof CDL_ON !== "undefined" ? CDL_ON : true;
+    $("teldl").addEventListener("change", () => setDlLimitOn($("teldl").checked));
+  }
+  if ($("telfill")) {
+    $("telfill").checked = typeof CFILL_ON !== "undefined" ? CFILL_ON : true;
+    $("telfill").addEventListener("change", () => setForceFillOn($("telfill").checked));
+  }
+  window._telRedraw = drawAll;
   $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
   $("telpng").addEventListener("click", exportPng);
 
@@ -1918,4 +2037,5 @@
       drawAll();
     }
   };
+  if (curTab === "telemetry" && L) requestAnimationFrame(() => window.telOnTabOpen());
 })();

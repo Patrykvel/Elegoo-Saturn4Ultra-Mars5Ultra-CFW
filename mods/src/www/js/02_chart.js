@@ -1,6 +1,170 @@
 function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
   return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw); }
 
+// Shared Force-Chart visual effects (Single Source of Truth for Overview & Telemetry)
+const SGChartFx = {
+  STAGES: [
+    ["Lift", "st0", "LIFT"],
+    ["Retract", "st1", "RETRACT"],
+    ["Wait before exposure", "st2", "WAIT"],
+    ["Exposure", "st3", "EXPOSURE"],
+    ["Wait after exposure", "st4", "REST"]
+  ],
+  STAGE_OF: {
+    lift: 0, release: 0,
+    drop: 1, settle: 1, retract: 1,
+    layer: 2, wait: 2,
+    exposure: 3, expose: 3,
+    rest: 4
+  },
+  drawStages(c, r, segs, colors, yline, font) {
+    if (!segs.length) return;
+    c.save();
+    c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip();
+    c.textAlign = "center"; c.textBaseline = "top";
+    c.font = "bold 10px " + (font || "Roboto, system-ui, sans-serif");
+    for (let k = 0; k < segs.length; k++) {
+      const g = segs[k], x0 = Math.max(r.x, g[1]), x1 = Math.min(r.x + r.w, g[2]);
+      if (g[0] >= 0 && x1 > x0) {
+        c.globalAlpha = 0.15;
+        c.fillStyle = colors[g[0]];
+        c.fillRect(x0, r.y, x1 - x0, r.h);
+        c.globalAlpha = 1;
+        if (x1 - x0 > 34) {
+          c.fillStyle = colors[g[0]];
+          c.fillText(this.STAGES[g[0]][2], (x0 + x1) / 2, r.y + 3);
+        }
+      }
+      if (k && g[1] > r.x && g[1] < r.x + r.w) {
+        c.strokeStyle = yline; c.lineWidth = 1; c.setLineDash([2, 3]);
+        c.beginPath(); c.moveTo(Math.round(g[1]) + 0.5, r.y); c.lineTo(Math.round(g[1]) + 0.5, r.y + r.h); c.stroke();
+        c.setLineDash([]);
+      }
+    }
+    c.restore();
+  },
+  drawDlLimit(c, r, yLim, yBand, dlLim, warnCol, font) {
+    const col = warnCol || "#f59e0b";
+    const yTop = Math.max(r.y, yBand), yBot = Math.min(r.y + r.h, yLim);
+    c.save();
+    if (yBot > yTop) {
+      c.fillStyle = col + "18";
+      c.fillRect(r.x, yTop, r.w, yBot - yTop);
+    }
+    if (yLim >= r.y && yLim <= r.y + r.h) {
+      c.strokeStyle = col; c.lineWidth = 1.25; c.setLineDash([5, 4]);
+      c.beginPath(); c.moveTo(r.x, Math.round(yLim) + 0.5); c.lineTo(r.x + r.w, Math.round(yLim) + 0.5); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = col;
+      c.font = "11px " + (font || "Roboto, system-ui, sans-serif");
+      c.textAlign = "right"; c.textBaseline = "bottom";
+      c.fillText(`Peel Limit -${dlLim} g`, r.x + r.w - 4, yLim - 2);
+    }
+    c.restore();
+  },
+  drawForceCurve(c, r, runs, yZero, o) {
+    const posCol = o.posCol || "#4ade80", negCol = o.negCol || "#38bdf8", strokeCol = o.strokeCol || posCol;
+    if (o.fill !== false) {
+      const yZ = Math.min(r.y + r.h, Math.max(r.y, yZero));
+      const gPos = c.createLinearGradient(0, r.y, 0, yZ);
+      gPos.addColorStop(0, posCol + "30");
+      gPos.addColorStop(1, posCol + "05");
+      const gNeg = c.createLinearGradient(0, yZ, 0, r.y + r.h);
+      gNeg.addColorStop(0, negCol + "05");
+      gNeg.addColorStop(1, negCol + "2e");
+
+      c.save();
+      c.shadowBlur = 0;
+      for (const run of runs) {
+        if (run.length < 2) continue;
+        c.save();
+        c.beginPath(); c.rect(r.x, r.y, r.w, Math.max(0, yZ - r.y)); c.clip();
+        c.beginPath(); c.moveTo(run[0][0], yZ);
+        for (let j = 0; j < run.length; j++) c.lineTo(run[j][0], run[j][1]);
+        c.lineTo(run[run.length - 1][0], yZ); c.closePath();
+        c.fillStyle = gPos; c.fill();
+        c.restore();
+
+        c.save();
+        c.beginPath(); c.rect(r.x, yZ, r.w, Math.max(0, r.y + r.h - yZ)); c.clip();
+        c.beginPath(); c.moveTo(run[0][0], yZ);
+        for (let j = 0; j < run.length; j++) c.lineTo(run[j][0], run[j][1]);
+        c.lineTo(run[run.length - 1][0], yZ); c.closePath();
+        c.fillStyle = gNeg; c.fill();
+        c.restore();
+      }
+      c.restore();
+    }
+
+    c.strokeStyle = strokeCol;
+    c.lineWidth = o.lineWidth || 2;
+    c.lineJoin = "round";
+    c.beginPath();
+    for (const run of runs) {
+      for (let j = 0; j < run.length; j++) {
+        if (!j) c.moveTo(run[j][0], run[j][1]); else c.lineTo(run[j][0], run[j][1]);
+      }
+    }
+    c.stroke();
+  },
+  drawLayerBounds(c, r, bounds, axis2Col, mutedCol, font) {
+    if (!bounds.length) return;
+    let lastLx = -999;
+    c.save();
+    c.font = "600 10px " + (font || "Roboto, system-ui, sans-serif");
+    c.textAlign = "left"; c.textBaseline = "bottom";
+    for (let i = 0; i < bounds.length; i++) {
+      const lx = bounds[i][0], ln = bounds[i][1];
+      if (lx < r.x + 2 || lx > r.x + r.w - 26 || lx - lastLx < 44) continue;
+      lastLx = lx;
+      c.strokeStyle = axis2Col + "55"; c.lineWidth = 1; c.setLineDash([2, 3]);
+      c.beginPath(); c.moveTo(Math.round(lx) + 0.5, r.y); c.lineTo(Math.round(lx) + 0.5, r.y + r.h); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = mutedCol;
+      c.fillText("L" + ln, lx + 4, r.y + r.h - 3);
+    }
+    c.restore();
+  },
+  drawSettleDots(c, r, dots, greenCol, cardCol, showLbl, font) {
+    if (!dots.length) return;
+    c.save();
+    for (let i = 0; i < dots.length; i++) {
+      const xs = dots[i][0], ys = dots[i][1], ws = dots[i][2];
+      if (xs < r.x || xs > r.x + r.w) continue;
+      c.fillStyle = greenCol; c.strokeStyle = cardCol; c.lineWidth = 2;
+      c.beginPath(); c.arc(xs, ys, 4, 0, Math.PI * 2); c.fill(); c.stroke();
+      if (showLbl) {
+        c.fillStyle = greenCol;
+        c.font = "600 10px " + (font || "Roboto, system-ui, sans-serif");
+        c.textAlign = "right"; c.textBaseline = "bottom";
+        c.fillText(Number.isFinite(ws) ? `${ws.toFixed(1)}s` : "✓", xs - 6, ys - 3);
+      }
+    }
+    c.restore();
+  },
+  drawExtrema(c, r, items, orangeCol, blueCol, cardCol) {
+    if (!items.length) return;
+    c.save();
+    c.lineWidth = 1.5; c.strokeStyle = cardCol;
+    for (let i = 0; i < items.length; i++) {
+      const e = items[i];
+      if (e.xMx >= r.x && e.xMx <= r.x + r.w) {
+        const y = e.yMx - 6;
+        c.fillStyle = orangeCol;
+        c.beginPath(); c.moveTo(e.xMx, y + 5); c.lineTo(e.xMx - 4, y - 3); c.lineTo(e.xMx + 4, y - 3);
+        c.closePath(); c.stroke(); c.fill();
+      }
+      if (e.xMn >= r.x && e.xMn <= r.x + r.w) {
+        const y = e.yMn + 6;
+        c.fillStyle = blueCol;
+        c.beginPath(); c.moveTo(e.xMn, y - 5); c.lineTo(e.xMn - 4, y + 3); c.lineTo(e.xMn + 4, y + 3);
+        c.closePath(); c.stroke(); c.fill();
+      }
+    }
+    c.restore();
+  }
+};
+
 // theme colours for the canvas drawing (the CSS variables of the dark / light set), read again when the theme changes
 const TH = {};
 function themeRead() {
@@ -12,12 +176,28 @@ themeRead();
 // print stages in the chart: per-sample 25ms-accurate phase (or live.json job.phase fallback) -> a stage
 let STG_ON = (() => { try { return localStorage.getItem("sgStages") !== "0"; } catch (e) { return true; } })();
 let CDL_ON = (() => { try { return localStorage.getItem("sgDlLimit") !== "0"; } catch (e) { return true; } })();
+let CFILL_ON = (() => { try { return localStorage.getItem("sgForceFill") !== "0"; } catch (e) { return true; } })();
+function setDlLimitOn(v) {
+  CDL_ON = !!v;
+  try { localStorage.setItem("sgDlLimit", CDL_ON ? "1" : "0"); } catch (e) {}
+  if ($("cdl")) $("cdl").checked = CDL_ON;
+  if ($("teldl")) $("teldl").checked = CDL_ON;
+  drawChart();
+  if (typeof window._telRedraw === "function") window._telRedraw();
+}
+function setForceFillOn(v) {
+  CFILL_ON = !!v;
+  try { localStorage.setItem("sgForceFill", CFILL_ON ? "1" : "0"); } catch (e) {}
+  if ($("cfill")) $("cfill").checked = CFILL_ON;
+  if ($("telfill")) $("telfill").checked = CFILL_ON;
+  drawChart();
+  if (typeof window._telRedraw === "function") window._telRedraw();
+}
 let chartMode = "live";   // "live" | "layer"
 let chartPaused = false, pauseSnap = null, waitZoom = false;
 let winL = 100;           // Per Layer window: 50, 100, 9999
-const STAGES = [["Lift", "st0", "LIFT"], ["Retract", "st1", "RETRACT"], ["Wait before exposure", "st2", "WAIT"],
-                ["Exposure", "st3", "EXPOSURE"], ["Wait after exposure", "st4", "REST"]];
-const STAGE_OF = {lift: 0, drop: 1, settle: 1, layer: 2, wait: 2, exposure: 3, rest: 4};
+const STAGES = SGChartFx.STAGES;
+const STAGE_OF = SGChartFx.STAGE_OF;
 
 // Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings
 function layerTimings() {
@@ -158,6 +338,7 @@ function drawChart() {
   const xs = winS <= 15 ? 5 : winS <= 30 ? 10 : winS <= 120 ? 30 : 120;
   for (let a = 0; a <= winS; a += xs) c.fillText(a ? `-${a >= 60 ? a / 60 + "m" : a + "s"}` : "now", X(tEnd - a), H - B + 6);
 
+  const plotR = {x: L_, y: T, w: pw, h: ph};
   // stages: shaded bands behind the lines, faint dotted separators, short labels
   $("stglg").hidden = !STG_ON;
   if (STG_ON && pts.length) {
@@ -167,37 +348,13 @@ function drawChart() {
       if (last && last[0] === st) last[2] = X(p[0]); else { if (last) last[2] = xa; segs.push([st, xa, X(p[0])]); }
     });
     if (segs.length) segs[segs.length - 1][2] = Math.min(X(tEnd), L_ + pw);
-    c.textAlign = "center"; c.textBaseline = "top"; c.font = "bold 10px Roboto, system-ui, sans-serif";
-    segs.forEach((g, k) => {
-      const x0 = Math.max(L_, g[1]), x1 = Math.min(L_ + pw, g[2]);
-      if (g[0] >= 0 && x1 > x0) {
-        c.fillStyle = TH[STAGES[g[0]][1]] + "26"; c.fillRect(x0, T, x1 - x0, ph);
-        if (x1 - x0 > 34) { c.fillStyle = TH[STAGES[g[0]][1]]; c.fillText(STAGES[g[0]][2], (x0 + x1) / 2, T + 3); }
-      }
-      if (k && g[1] > L_ && g[1] < L_ + pw) {
-        c.strokeStyle = TH.yline; c.lineWidth = 1; c.setLineDash([2, 3]); c.beginPath();
-        c.moveTo(Math.round(g[1]) + .5, T); c.lineTo(Math.round(g[1]) + .5, T + ph); c.stroke(); c.setLineDash([]);
-      }
-    });
-    c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+    SGChartFx.drawStages(c, plotR, segs, STAGES.map(s => TH[s[1]]), TH.yline);
   }
 
   // Dynamic Lift limit + 75-100% steady deadband (peel force is negative on the live chart)
   $("lg-lim").hidden = !showDlLine;
   if (showDlLine) {
-    const yLim = Y(-dlLim), yBand = Y(-dlLim * 0.75);
-    const yTop = Math.max(T, yBand), yBot = Math.min(T + ph, yLim);
-    if (yBot > yTop) {
-      c.fillStyle = (TH.warn || "#f59e0b") + "18";
-      c.fillRect(L_, yTop, pw, yBot - yTop);
-    }
-    if (yLim >= T && yLim <= T + ph) {
-      c.strokeStyle = TH.warn || "#f59e0b"; c.lineWidth = 1.25; c.setLineDash([5, 4]); c.beginPath();
-      c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
-      c.fillStyle = TH.warn || "#f59e0b"; c.textAlign = "right"; c.textBaseline = "bottom";
-      c.fillText(`DL max -${dlLim} g`, W - R - 4, yLim - 2);
-      c.textBaseline = "middle";
-    }
+    SGChartFx.drawDlLimit(c, plotR, Y(-dlLim), Y(-dlLim * 0.75), dlLim, TH.warn);
   }
 
   // vat temperature: target dashed, measured line in yellow (drawn under the force line)
@@ -233,101 +390,48 @@ function drawChart() {
 
   // Dual-color subtle gradient fill (+g emerald above 0, -g cyan below 0) + crisp 2px force curve
   c.save(); c.beginPath(); c.rect(L_, T, pw, ph); c.clip();
-  const yZero = Math.min(T + ph, Math.max(T, Y(0)));
-  if (pts.length > 1) {
-    // Build continuous segments (split on >3 s gaps) for clean fill + stroke
-    const runs = [[]];
-    for (let i = 0; i < pts.length; i++) {
-      if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
-      runs[runs.length - 1].push(pts[i]);
-    }
-    const gPos = c.createLinearGradient(0, T, 0, yZero);
-    gPos.addColorStop(0, (TH.cgreen || "#4ade80") + "30");
-    gPos.addColorStop(1, (TH.cgreen || "#4ade80") + "05");
-    const gNeg = c.createLinearGradient(0, yZero, 0, T + ph);
-    gNeg.addColorStop(0, (TH.cblue || "#38bdf8") + "05");
-    gNeg.addColorStop(1, (TH.cblue || "#38bdf8") + "2e");
-
-    for (const run of runs) {
-      if (run.length < 2) continue;
-      // Positive (+g) fill clipped above yZero
-      c.save(); c.beginPath(); c.rect(L_, T, pw, Math.max(0, yZero - T)); c.clip();
-      c.beginPath(); c.moveTo(X(run[0][0]), yZero);
-      for (const p of run) c.lineTo(X(p[0]), Y(p[1]));
-      c.lineTo(X(run[run.length - 1][0]), yZero); c.closePath();
-      c.fillStyle = gPos; c.fill(); c.restore();
-
-      // Negative (-g) fill clipped below yZero
-      c.save(); c.beginPath(); c.rect(L_, yZero, pw, Math.max(0, T + ph - yZero)); c.clip();
-      c.beginPath(); c.moveTo(X(run[0][0]), yZero);
-      for (const p of run) c.lineTo(X(p[0]), Y(p[1]));
-      c.lineTo(X(run[run.length - 1][0]), yZero); c.closePath();
-      c.fillStyle = gNeg; c.fill(); c.restore();
-    }
+  const runs = [[]];
+  for (let i = 0; i < pts.length; i++) {
+    if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
+    runs[runs.length - 1].push([X(pts[i][0]), Y(pts[i][1])]);
   }
-  c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-  pts.forEach((p, i) => {
-    const x = X(p[0]), y = Y(p[1]);
-    if (!i || p[0] - pts[i - 1][0] > 3) c.moveTo(x, y); else c.lineTo(x, y);
-  });
-  c.stroke();
+  SGChartFx.drawForceCurve(c, plotR, runs, Y(0), {posCol: TH.cgreen, negCol: TH.cblue, strokeCol: TH.cgreen, lineWidth: 2, fill: CFILL_ON});
   c.restore();
 
   // Layer boundary labels (L10, L11, ...) near the bottom of the plot area
   {
-    let lastLx = -999, prevL = null;
-    c.font = "600 10px Roboto, system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "bottom";
+    const bounds = [];
+    let prevL = null;
     for (let i = 0; i < pts.length; i++) {
       const ln = pts[i][2][4];
       if (ln === "" || ln === prevL) continue;
       prevL = ln;
-      if (i === 0) continue;
-      const lx = X(pts[i][0]);
-      if (lx < L_ + 2 || lx > L_ + pw - 26 || lx - lastLx < 44) continue;
-      lastLx = lx;
-      c.strokeStyle = TH.axis2 + "55"; c.lineWidth = 1; c.setLineDash([2, 3]);
-      c.beginPath(); c.moveTo(Math.round(lx) + .5, T); c.lineTo(Math.round(lx) + .5, T + ph); c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = TH.muted;
-      c.fillText("L" + ln, lx + 4, T + ph - 3);
+      if (i > 0) bounds.push([X(pts[i][0]), ln]);
     }
-    c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
+    SGChartFx.drawLayerBounds(c, plotR, bounds, TH.axis2, TH.muted);
   }
 
   // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure
   {
-    const wMap = new Map();
+    const wMap = new Map(), dots = [];
     if (L && L.wait && Array.isArray(L.wait.last)) for (const w of L.wait.last) wMap.set(w[0], w[1]);
     for (let i = 1; i < pts.length; i++) {
       const prevPh = pts[i - 1][2][3], curPh = pts[i][2][3];
       if ((prevPh === "wait" || prevPh === "layer") && curPh === "exposure") {
-        const xs_ = X(pts[i][0]), ys_ = Y(pts[i][1]);
-        if (xs_ >= L_ && xs_ <= L_ + pw) {
-          c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
-          c.beginPath(); c.arc(xs_, ys_, 4, 0, 7); c.fill(); c.stroke();
-          if (winS <= 30) {
-            const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
-            const ws = wMap.get(ln);
-            c.fillStyle = TH.cgreen; c.font = "600 10px Roboto, system-ui, sans-serif";
-            c.textAlign = "right"; c.textBaseline = "bottom";
-            c.fillText(ws != null ? `${ws.toFixed(1)}s` : "✓", xs_ - 6, ys_ - 3);
-            c.font = "11px Roboto, system-ui, sans-serif"; c.textBaseline = "middle";
-          }
-        }
+        const ln = pts[i][2][4] !== "" ? +pts[i][2][4] : -1;
+        dots.push([X(pts[i][0]), Y(pts[i][1]), wMap.has(ln) ? wMap.get(ln) : NaN]);
       }
     }
+    SGChartFx.drawSettleDots(c, plotR, dots, TH.cgreen, TH.card, winS <= 30);
   }
 
   // per layer: ▲ at the highest and ▼ at the lowest reading (only layers with a clear spread, so the idle noise stays clean)
-  { const ext = layerExt(), top = r => X(r[1]) >= L_ && X(r[1]) <= L_ + pw;
-    c.lineWidth = 1.5; c.strokeStyle = TH.card;
+  { const ext = layerExt(), items = [];
     for (const e of ext.values()) {
       if (e.mx[2] - e.mn[2] < 2 * (L && L.k ? L.k : 100)) continue;                  // spread under ~2 g: no marks
-      if (top(e.mx)) { const x = X(e.mx[1]), y = Y(grams(e.mx[2])) - 6; c.fillStyle = TH.orange;
-        c.beginPath(); c.moveTo(x, y + 5); c.lineTo(x - 4, y - 3); c.lineTo(x + 4, y - 3); c.closePath(); c.stroke(); c.fill(); }
-      if (top(e.mn)) { const x = X(e.mn[1]), y = Y(grams(e.mn[2])) + 6; c.fillStyle = TH.cblue;
-        c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x - 4, y + 3); c.lineTo(x + 4, y + 3); c.closePath(); c.stroke(); c.fill(); }
-    } }
+      items.push({xMx: X(e.mx[1]), yMx: Y(grams(e.mx[2])), xMn: X(e.mn[1]), yMn: Y(grams(e.mn[2]))});
+    }
+    SGChartFx.drawExtrema(c, plotR, items, TH.orange, TH.cblue, TH.card); }
 
   // crosshair + tooltip
   const tip = $("tip");
@@ -505,7 +609,11 @@ $("stglg").innerHTML = STAGES.map(g => `<span><i style="background:var(--${g[1]}
 $("stg").checked = STG_ON;
 $("stg").addEventListener("change", () => { STG_ON = $("stg").checked; try { localStorage.setItem("sgStages", STG_ON ? "1" : "0"); } catch (e) {} drawChart(); });
 $("cdl").checked = CDL_ON;
-$("cdl").addEventListener("change", () => { CDL_ON = $("cdl").checked; try { localStorage.setItem("sgDlLimit", CDL_ON ? "1" : "0"); } catch (e) {} drawChart(); });
+$("cdl").addEventListener("change", () => setDlLimitOn($("cdl").checked));
+if ($("cfill")) {
+  $("cfill").checked = CFILL_ON;
+  $("cfill").addEventListener("change", () => setForceFillOn($("cfill").checked));
+}
 chartModeSync();
 
 function toast(msg, err) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : "");

@@ -390,7 +390,11 @@
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
-      <span class="dlpill" id="gdiagpill" hidden>–</span>
+      <span class="hbtns">
+        <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
+        <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
+        <span class="dlpill" id="gdiagpill" hidden>–</span>
+      </span>
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>

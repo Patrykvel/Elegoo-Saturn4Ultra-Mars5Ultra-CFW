@@ -591,6 +591,31 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
   finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
 });
 
+// ---------- 16K STM32G0 Bootloader Dump (POST /api/cmd "bldump", GET /api/stm32_bl.bin) ----------
+if ($("bldumpbtn")) $("bldumpbtn").addEventListener("click", async () => {
+  try {
+    await cmd("bldump");
+    toast("STM32 bootloader dump started (~15 s at 5 Hz)…");
+  } catch (err) {
+    toast("Dump BL: " + err.message, true);
+  }
+});
+if ($("bldlbtn")) $("bldlbtn").addEventListener("click", async () => {
+  try {
+    const r = await fetch(HELPER + "/api/stm32_bl.bin", {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "stm32_bl.bin";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Downloaded stm32_bl.bin (" + blob.size + " B)");
+  } catch (err) {
+    toast("Download BL: " + err.message, true);
+  }
+});
+
 // ---------- Developer: 1-click Diagnostic logs bundle (GET /api/diag) ----------
 if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
   const b = $("diagdl"), orig = b.textContent;

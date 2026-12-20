@@ -654,6 +654,11 @@ static void run_cmd(const char *id, char *c)
         sgmx_cmd(c + 3, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdoff", 6) == 0) {
         sgdisp_cmd("off", cmd_res, sizeof cmd_res);
+    } else if (strcmp(c, "bldump") == 0) {
+        if (s_active)
+            snprintf(cmd_res, sizeof cmd_res, "error: printer is printing");
+        else
+            bl_dump_start(cmd_res, sizeof cmd_res);
     } else {
         snprintf(cmd_res, sizeof cmd_res, "error: unknown command");
     }
@@ -791,6 +796,8 @@ static void write_live(void)
                             ghz, guhz, gdt, gsd);
     }
     if (len < (int)sizeof buf)
+        len += bl_dump_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
         len += sgalerts_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgheat_json(buf + len, sizeof buf - (size_t)len);
@@ -851,6 +858,7 @@ static void sgweb_tick(void)
     sgtilt_tick(ticks++ % 20 == 0);
     sgsys_tick();
     sgfan_tick();
+    bl_dump_tick();
     {
         double raw;
         int layer;

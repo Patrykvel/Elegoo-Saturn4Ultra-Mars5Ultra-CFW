@@ -373,27 +373,35 @@ function render() {
     $("autonote").textContent = L.auto.on && L.auto.note ? "· " + L.auto.note : "";
   }
   {
-    const G = L && L.gauge, bad = L && L.crc_bad || 0;
+    const G = L && L.gauge, BL = L && L.bl, bad = L && L.crc_bad || 0;
     const gp = $("gpill"), dp = $("gdiagpill"), ds = $("gdiagsub");
+    const bd = $("bldumpbtn"), bl = $("bldlbtn");
+    if (bd) {
+      bd.hidden = !BL;
+      bd.disabled = !BL || BL.st === 1 || (typeof curStatus === "function" && curStatus() === 1);
+      bd.textContent = BL && BL.st === 1 ? `Dumping ${BL.n}/${BL.tot}` : "Dump BL";
+    }
+    if (bl) bl.hidden = !(BL && BL.st === 2);
     if (G && G.hz > 0) {
-      const fast = G.hz >= 25 && G.uhz >= 25 && !bad;
+      const fast = G.hz >= 25 && G.uhz >= 25;
       const dup = G.hz >= 25 && G.uhz < 15;
-      const cls = "dlpill" + (bad || dup ? " red" : fast ? " on" : "");
-      const txt = bad ? `CRC err ${bad}` : dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
+      const cls = "dlpill" + (dup ? " red" : fast ? " on" : "");
+      const txt = dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
         fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
         `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
       if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
       if (dp) {
         dp.hidden = false; dp.className = cls;
-        dp.textContent = bad ? `CRC err ${bad}` : dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
+        dp.textContent = dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
       }
       if (ds) {
-        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}`;
+        const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
+        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;
       if (dp) dp.hidden = true;
-      if (ds) ds.textContent = "Waiting for sensor readings…";
+      if (ds) ds.textContent = BL && BL.st < 0 && BL.err ? `BL: ${BL.err}` : "Waiting for sensor readings…";
     }
   }
   featRender();

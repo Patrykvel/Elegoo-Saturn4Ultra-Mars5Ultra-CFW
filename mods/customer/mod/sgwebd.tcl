@@ -555,6 +555,19 @@ proc handle {c method path query host body origin} {
             reply $c 302 "" text/plain [list Location "http://$host:3030$page"]
         }
         "GET /api/ping" { reply $c 200 {{"ok":true}} }
+        "GET /api/stm32_bl.bin" {
+            set blf "/media/mmcblk0p2/sglog/stm32_bl.bin"
+            if {![file isfile $blf] || [file size $blf] != 16384} {
+                return [err $c 404 "stm32_bl.bin not dumped yet"]
+            }
+            set sz [file size $blf]
+            if {[catch {set fh [open $blf r]}]} {
+                return [err $c 500 "cannot open stm32_bl.bin"]
+            }
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"stm32_bl.bin\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            $fh copyto $c
+            $fh close
+        }
         "GET /api/diag" {
             set arch "/tmp/sgdiag.tar.gz"
             set info "/tmp/sgdiag_sysinfo.txt"
@@ -825,6 +838,7 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^(slowlayers|tilt2|joblog|calskip) [01]$} $cmd]} {
             } elseif {[regexp {^slowbeep (0|1|test)$} $cmd]} {
             } elseif {$cmd eq "lcdoff"} {
+            } elseif {$cmd eq "bldump"} {
             } elseif {[regexp {^uisleep ([1-9][0-9]{0,2}) ([1-9][0-9]{0,2})$} $cmd -> ui up]} {
                 if {$ui < 5 || $ui > 500 || $up < 5 || $up > 500} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^fan set ([01]) ([0-9]{1,3})$} $cmd -> fe fpct]} {
@@ -1143,7 +1157,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

@@ -2625,7 +2625,11 @@
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
-      <span class="dlpill" id="gdiagpill" hidden>–</span>
+      <span class="hbtns">
+        <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
+        <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
+        <span class="dlpill" id="gdiagpill" hidden>–</span>
+      </span>
     </div>
     <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
@@ -3077,27 +3081,35 @@ function render() {
     $("autonote").textContent = L.auto.on && L.auto.note ? "· " + L.auto.note : "";
   }
   {
-    const G = L && L.gauge, bad = L && L.crc_bad || 0;
+    const G = L && L.gauge, BL = L && L.bl, bad = L && L.crc_bad || 0;
     const gp = $("gpill"), dp = $("gdiagpill"), ds = $("gdiagsub");
+    const bd = $("bldumpbtn"), bl = $("bldlbtn");
+    if (bd) {
+      bd.hidden = !BL;
+      bd.disabled = !BL || BL.st === 1 || (typeof curStatus === "function" && curStatus() === 1);
+      bd.textContent = BL && BL.st === 1 ? `Dumping ${BL.n}/${BL.tot}` : "Dump BL";
+    }
+    if (bl) bl.hidden = !(BL && BL.st === 2);
     if (G && G.hz > 0) {
-      const fast = G.hz >= 25 && G.uhz >= 25 && !bad;
+      const fast = G.hz >= 25 && G.uhz >= 25;
       const dup = G.hz >= 25 && G.uhz < 15;
-      const cls = "dlpill" + (bad || dup ? " red" : fast ? " on" : "");
-      const txt = bad ? `CRC err ${bad}` : dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
+      const cls = "dlpill" + (dup ? " red" : fast ? " on" : "");
+      const txt = dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
         fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
         `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
       if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
       if (dp) {
         dp.hidden = false; dp.className = cls;
-        dp.textContent = bad ? `CRC err ${bad}` : dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
+        dp.textContent = dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
       }
       if (ds) {
-        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}`;
+        const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
+        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;
       if (dp) dp.hidden = true;
-      if (ds) ds.textContent = "Waiting for sensor readings…";
+      if (ds) ds.textContent = BL && BL.st < 0 && BL.err ? `BL: ${BL.err}` : "Waiting for sensor readings…";
     }
   }
   featRender();
@@ -4936,6 +4948,31 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
     toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked");
   } catch (err) { toast("Cloud: " + err.message, true); }
   finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
+});
+
+// ---------- 16K STM32G0 Bootloader Dump (POST /api/cmd "bldump", GET /api/stm32_bl.bin) ----------
+if ($("bldumpbtn")) $("bldumpbtn").addEventListener("click", async () => {
+  try {
+    await cmd("bldump");
+    toast("STM32 bootloader dump started (~15 s at 5 Hz)…");
+  } catch (err) {
+    toast("Dump BL: " + err.message, true);
+  }
+});
+if ($("bldlbtn")) $("bldlbtn").addEventListener("click", async () => {
+  try {
+    const r = await fetch(HELPER + "/api/stm32_bl.bin", {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "stm32_bl.bin";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Downloaded stm32_bl.bin (" + blob.size + " B)");
+  } catch (err) {
+    toast("Download BL: " + err.message, true);
+  }
 });
 
 // ---------- Developer: 1-click Diagnostic logs bundle (GET /api/diag) ----------
@@ -8530,7 +8567,9 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
     cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
     gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz (unique samples changing every ~25 ms). Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
-    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."]
+    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."],
+    bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
+    bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."]
   };
 
   const tipEl = document.createElement("div");

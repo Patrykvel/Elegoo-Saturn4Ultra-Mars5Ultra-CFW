@@ -463,11 +463,175 @@ static void sglog_on_cs1237_read(const void *buf)
 }
 
 /* board -> app bytes: reassemble 9-byte replies (they arrive as "01" + 8 bytes) */
+#if !SG_GAUGE_CS1237
+#define BLD_CHUNKS 64
+#define BLD_CSZ    256
+#define BLD_SIZE   (BLD_CHUNKS * BLD_CSZ)
+static volatile int bld_st;            /* 0 idle, 1 dumping, 2 done, -1 error */
+static volatile int bld_idx, bld_retries;
+static uint64_t bld_last_us;
+static char bld_err[64];
+static unsigned char bld_img[BLD_SIZE];
+static unsigned char bld_rx[BLD_CSZ + 8];
+static int bld_rxlen;
+
+static void bld_send_chunk_locked(int idx)
+{
+    unsigned char cmd[4];
+    if (gauge_fd < 0 || !real_write)
+        return;
+    cmd[0] = 0xAA;
+    cmd[1] = 0x04;
+    cmd[2] = (unsigned char)idx;
+    cmd[3] = (unsigned char)(idx ^ 0xFF);
+    bld_last_us = now_us();
+    (void)real_write(gauge_fd, cmd, 4);
+}
+
+static void bld_save_file_locked(void)
+{
+    char path[192], tmp[200];
+    int fd;
+    snprintf(path, sizeof path, "%s/stm32_bl.bin", sg_csvdir);
+    snprintf(tmp, sizeof tmp, "%s/stm32_bl.tmp", sg_csvdir);
+    fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        snprintf(bld_err, sizeof bld_err, "cannot open stm32_bl.bin");
+        bld_st = -1;
+        return;
+    }
+    if (real_write(fd, bld_img, BLD_SIZE) == BLD_SIZE) {
+        fsync(fd);
+        real_close(fd);
+        rename(tmp, path);
+        bld_st = 2;
+        bld_err[0] = 0;
+    } else {
+        real_close(fd);
+        unlink(tmp);
+        snprintf(bld_err, sizeof bld_err, "short write stm32_bl.bin");
+        bld_st = -1;
+    }
+}
+
+static void bld_on_bytes_locked(const unsigned char *p, size_t n)
+{
+    if (bld_st != 1)
+        return;
+    while (n) {
+        size_t k = sizeof bld_rx - (size_t)bld_rxlen;
+        if (k > n)
+            k = n;
+        memcpy(bld_rx + bld_rxlen, p, k);
+        bld_rxlen += (int)k;
+        p += k;
+        n -= k;
+        while (bld_rxlen > 0) {
+            if (bld_rx[0] != 0x55) {
+                memmove(bld_rx, bld_rx + 1, (size_t)--bld_rxlen);
+                continue;
+            }
+            if (bld_rxlen < 4)
+                break;
+            if (bld_rx[1] != 0x04 || bld_rx[2] != (unsigned char)bld_idx ||
+                bld_rx[3] != (unsigned char)(bld_idx ^ 0xFF)) {
+                memmove(bld_rx, bld_rx + 1, (size_t)--bld_rxlen);
+                continue;
+            }
+            if (bld_rxlen < 4 + BLD_CSZ + 2)
+                break;
+            {
+                uint16_t calc = crc_kermit(bld_rx + 4, BLD_CSZ);
+                uint16_t got = (uint16_t)((unsigned)bld_rx[4 + BLD_CSZ] |
+                                          ((unsigned)bld_rx[4 + BLD_CSZ + 1] << 8));
+                if (calc == got) {
+                    memcpy(bld_img + bld_idx * BLD_CSZ, bld_rx + 4, BLD_CSZ);
+                    bld_rxlen -= (4 + BLD_CSZ + 2);
+                    if (bld_rxlen > 0)
+                        memmove(bld_rx, bld_rx + 4 + BLD_CSZ + 2, (size_t)bld_rxlen);
+                    bld_idx++;
+                    bld_retries = 0;
+                    if (bld_idx >= BLD_CHUNKS)
+                        bld_save_file_locked();
+                    else
+                        bld_send_chunk_locked(bld_idx);
+                    return;
+                }
+                memmove(bld_rx, bld_rx + 1, (size_t)--bld_rxlen);
+            }
+        }
+    }
+}
+
+static int bl_dump_start(char *res, size_t rlen)
+{
+    pthread_mutex_lock(&glock);
+    if (gauge_fd < 0) {
+        pthread_mutex_unlock(&glock);
+        snprintf(res, rlen, "error: gauge UART not open");
+        return -1;
+    }
+    if (bld_st == 1) {
+        pthread_mutex_unlock(&glock);
+        snprintf(res, rlen, "error: dump already running");
+        return -1;
+    }
+    bld_idx = 0;
+    bld_retries = 0;
+    bld_rxlen = 0;
+    bld_err[0] = 0;
+    bld_st = 1;
+    bld_send_chunk_locked(0);
+    pthread_mutex_unlock(&glock);
+    snprintf(res, rlen, "ok");
+    return 0;
+}
+
+static void bl_dump_tick(void)
+{
+    pthread_mutex_lock(&glock);
+    if (bld_st == 1 && now_us() - bld_last_us > 1500000u) {
+        if (bld_retries < 5) {
+            bld_retries++;
+            bld_rxlen = 0;
+            bld_send_chunk_locked(bld_idx);
+        } else {
+            snprintf(bld_err, sizeof bld_err, "no reply from STM32 at chunk %d (dump-bl FW?)", bld_idx);
+            bld_st = -1;
+        }
+    }
+    pthread_mutex_unlock(&glock);
+}
+
+static int bl_dump_json(char *buf, size_t len)
+{
+    int st, idx;
+    char err[64];
+    pthread_mutex_lock(&glock);
+    st = bld_st;
+    idx = bld_idx;
+    snprintf(err, sizeof err, "%s", bld_err);
+    pthread_mutex_unlock(&glock);
+    return snprintf(buf, len, ",\"bl\":{\"st\":%d,\"n\":%d,\"tot\":%d,\"err\":\"%s\"}",
+                    st, idx, BLD_CHUNKS, err);
+}
+#else
+static void bld_on_bytes_locked(const unsigned char *p, size_t n) { (void)p; (void)n; }
+static int bl_dump_start(char *res, size_t rlen)
+{
+    snprintf(res, rlen, "error: STM32 bootloader dump is 16K only");
+    return -1;
+}
+static void bl_dump_tick(void) {}
+static int bl_dump_json(char *buf, size_t len) { return snprintf(buf, len, ",\"bl\":null"); }
+#endif
+
 static void sglog_on_read(int fd, const unsigned char *p, size_t n)
 {
     if (fd != gauge_fd)
         return;
     pthread_mutex_lock(&glock);
+    bld_on_bytes_locked(p, n);
     while (n) {
         size_t k = sizeof gbuf - (size_t)glen;
         if (k > n)

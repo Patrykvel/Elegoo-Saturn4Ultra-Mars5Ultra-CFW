@@ -51,8 +51,8 @@ CPU_PATCH="${CPU_PATCH:-$TARGET_CPU_PATCH}"
 GAUGE40="${GAUGE40:-0}"
 [ "$CPU_PATCH" = 0 ] || [ "$CPU_PATCH" = 1 ] || { echo "CPU_PATCH must be 0 or 1"; exit 2; }
 case "$GAUGE40" in
-    0|1|recover) ;;
-    *) echo "GAUGE40 must be 0, 1, or recover"; exit 2 ;;
+    0|1|recover|dumpbl) ;;
+    *) echo "GAUGE40 must be 0, 1, recover, or dumpbl"; exit 2 ;;
 esac
 if [ "$GAUGE40" != 0 ] && [ "$TARGET_ID" != "s4u16k_revA" ] && [ "$TARGET_ID" != "s4u16k_revB" ]; then
     echo "error: GAUGE40=$GAUGE40 is only supported on Saturn 4 Ultra 16K (s4u16k_revA / s4u16k_revB)" >&2
@@ -117,7 +117,10 @@ fakeroot -i "$WORK/fs/customer.fakeroot" -s "$STATE" -- sh -euc '
         python3 tools/patch_gauge_40hz.py "$GF" "$GF" --version 1.1.6 --date 2026-11-16
     elif [ "$7" = recover ]; then
         GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
-        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --header-only --version 1.1.7 --date 2026-11-17
+        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --header-only --version 1.1.7 --date 2026-12-21
+    elif [ "$7" = dumpbl ]; then
+        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --dump-bl --version 1.1.6 --date 2026-12-20
     fi
     # UBIFS keeps whole seconds only: round the new timestamps so the verify is exact
     T="@$(date +%s)"

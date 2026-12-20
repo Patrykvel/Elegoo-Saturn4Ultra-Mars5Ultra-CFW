@@ -35,6 +35,7 @@ static volatile unsigned u_cur_us;     /* what the UI loop sleeps now (0 = the s
 static int u_idle = U_DEF_IDLE, u_print = U_DEF_PRINT, u_printing;
 static volatile int gp_ok;             /* bit 1 = GP1 verified, bit 2 = GP2 verified (16K UART only) */
 static volatile unsigned gp_us = GP_DEF_US;
+static volatile int gp_manual;         /* 1 when sglog/GPOLL explicitly overrides the poll delay */
 
 static const struct { const char *name, *path; } s_fs[] = {
     {"files", "/media/mmcblk0p3"}, {"logs", "/media/mmcblk0p2"},
@@ -190,8 +191,12 @@ static void gp_load(void)
     char path[160], buf[32];
     double v[1];
     snprintf(path, sizeof path, "%s/GPOLL", sg_csvdir);
-    if (read_small(path, buf, sizeof buf) > 0 && parse_nums(buf, v, 1) == 1 && v[0] >= 0 && v[0] <= 10000)
+    if (read_small(path, buf, sizeof buf) > 0 && parse_nums(buf, v, 1) == 1 && v[0] >= 0 && v[0] <= 10000) {
         gp_us = (unsigned)v[0];
+        gp_manual = 1;
+    } else {
+        gp_manual = 0;
+    }
 }
 
 static void sgsys_tick(void)
@@ -212,8 +217,13 @@ static void sgsys_tick(void)
     }
     if (ticks % 20 == 0) {
         u_load();
-        if (SG_GP1_A)
+        if (SG_GP1_A) {
             gp_load();
+            if (!gp_manual && gp_ok) {
+                /* keep stock 10 ms at 5 Hz; auto-drop to 1 ms once 40 Hz gauge firmware is detected */
+                gp_us = sg_gauge_hz() >= 20 ? 1000u : GP_DEF_US;
+            }
+        }
     }
     u_printing = h_ok ? HW(H_PSTATE) == 10 : s_active;
     u_cur_us = u_ok ? 1000u * (unsigned)(u_printing ? u_print : u_idle) : 0;

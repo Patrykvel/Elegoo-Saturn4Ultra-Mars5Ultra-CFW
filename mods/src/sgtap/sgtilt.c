@@ -234,7 +234,7 @@ static void gs_release_delay(void)
     uint64_t now, last, tgt;
     double dt, need, k, off;
     struct timespec ts;
-    if (!gs.on || HW(H_PSTATE) != 10)
+    if (!gs.on || HW(H_PSTATE) != 10 || sg_gauge_hz() >= 20)
         return;
     if (!s_active || s_layer < 0 || (strcmp(s_phase, "rest") != 0 && strcmp(s_phase, "exposure") != 0))
         return;                        /* only the release of a layer: not the start-up moves (probe, level, homing) */

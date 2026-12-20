@@ -81,6 +81,8 @@ $PY tools/targets.py detect "$WORK" --target-file > "$EXTRA/mod/TARGET"
 [ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
 if [ -d mods/src/www ]; then
     $PY tools/build_www.py
+    mkdir -p "$EXTRA/mod/www"
+    $PY tools/minify_www.py mods/customer/mod/www/index.html "$EXTRA/mod/www/index.html"
 fi
 if [ -d mods/src/sgtap ]; then
     # Multi Exposure (sgmx.c) needs the board link code of sgspi.c / sgdisp.c; targets without it (e.g. 12K) use AA=0 (sgnoaa.c stand-ins)

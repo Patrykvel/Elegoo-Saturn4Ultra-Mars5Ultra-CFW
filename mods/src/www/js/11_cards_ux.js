@@ -415,16 +415,10 @@
     efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers read from the print file. Custom N lets you override the exact number of compensated layers (1–30)."],
     efccalsw:["6-Zone Calibration Print", "Applies 6 different inset widths across the 3×2 plate zones in a single short test print so you can pick the exact inset with calipers. Auto-disables after the job."],
     efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
-    efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."]
+    efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."],
+    popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
+    alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."]
   };
-
-  window.sgSetTip = function (id, title, desc) {
-    FEATURE_TIPS[id] = [title, desc];
-    if (tipTarget && tipTarget.dataset.sgtip === id && !tipEl.hidden) {
-      tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
-    }
-  };
-  if (typeof themeSet === "function" && typeof curTheme === "function") themeSet(curTheme(), false);
 
   const tipEl = document.createElement("div");
   tipEl.id = "sgtip";
@@ -433,6 +427,14 @@
   document.documentElement.appendChild(tipEl);
 
   let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
+
+  window.sgSetTip = function (id, title, desc) {
+    FEATURE_TIPS[id] = [title, desc];
+    if (tipTarget && tipTarget.dataset.sgtip === id && !tipEl.hidden) {
+      tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+    }
+  };
+  if (typeof themeSet === "function" && typeof curTheme === "function") themeSet(curTheme(), false);
   function tipHideNow() {
     clearTimeout(tipTimer); clearTimeout(tipHideTimer);
     tipTimer = 0; tipHideTimer = 0;

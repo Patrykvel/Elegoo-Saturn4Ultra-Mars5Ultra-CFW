@@ -200,17 +200,77 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo();
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); popupPoll();
 setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
+setInterval(popupPoll, 3000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
-// ---------- print alerts ----------
+// ---------- print alerts & touchscreen Confirm dialog sync ----------
 // The printer stopped or refused a job: foreign matter, too much / too little resin, probe / level / calibration / homing failed, "print error".
 // libsgtap reads these lines in the app log (live.json "alerts", only while a job session is open) and the page shows a pop-up for every alert it
 // has not shown yet; the alerts shown are remembered in this browser (localStorage sgAlertSeen = unix time * 1000 + number of the newest one), so
 // an alert that came while no page was open pops up at the next visit. First visit of a browser: older alerts are not shown.
 // Fallback: the printer's own status stream (PrintInfo.ErrorNumber) changing to a new non-zero value while the page is open.
+// Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal (e.g. "The printing has stopped" / "Print completed");
+// POST /api/popup/dismiss injects a touch tap on Confirm via /dev/input/event0 so the dialog can be cleared remotely from the WebGUI.
 const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: null, at: 0, title: document.title};
+const POP = {open: false, shown: false, busy: false};
 const alKey = a => a.t * 1000 + a.n % 1000;
+function popupInfo() {
+  const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
+  const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
+  if (ps === 8) return {title: "⚠ Stop printing", msg: `The printing has stopped${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
+  if (ps === 9) return {title: "Print completed", msg: `Print completed${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print completed${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
+  if (p && p.ErrorNumber) return {title: "⚠ Print error", msg: `Print error (code ${p.ErrorNumber})${fn ? " for " + fn : ""}. A confirmation dialog is open on the printer touchscreen.`, short: `Print error (code ${p.ErrorNumber}) — confirmation dialog is open on the printer touchscreen.`, layer};
+  return {title: "⚠ Printer touchscreen dialog", msg: "A confirmation dialog is open on the printer touchscreen. Dismiss it before starting the next print.", short: "A confirmation dialog is open on the printer touchscreen.", layer};
+}
+function popupRender() {
+  const bar = $("popbar"), btn = $("popdismiss"), dbtn = $("alertdismiss");
+  if (!bar) return;
+  bar.hidden = !POP.open;
+  if (POP.open) $("popmsg").textContent = popupInfo().short;
+  if (btn) { btn.disabled = POP.busy; btn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
+  if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
+}
+async function popupPoll() {
+  try {
+    const r = await fetch(HELPER + "/api/popup", {cache: "no-store"});
+    if (!r.ok) return;
+    const j = await r.json(), open = !!j.open;
+    const was = POP.open;
+    POP.open = open;
+    if (open && !POP.shown) {
+      POP.shown = true;
+      const info = popupInfo();
+      alertShow([{key: -4, t: null, m: info.msg, d: "", layer: info.layer}], info.title);
+    } else if (!open && was) {
+      POP.shown = false;
+      if ($("alertdlg").open && AL.shown.length && AL.shown.every(x => x.key === -4)) $("alertdlg").close();
+    }
+    popupRender();
+  } catch (e) {}
+}
+async function popupDismiss() {
+  if (POP.busy) return;
+  POP.busy = true; popupRender();
+  try {
+    const r = await helper("/api/popup/dismiss", "");
+    POP.open = !!r.open;
+    if (!POP.open) {
+      POP.shown = false;
+      if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2)) $("alertdlg").close();
+      if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
+      toast("Touchscreen dialog dismissed");
+    } else {
+      toast("Dialog is still visible on the printer — try again", true);
+    }
+  } catch (err) {
+    toast("Dismiss failed: " + err.message, true);
+  } finally {
+    POP.busy = false; popupRender();
+  }
+}
+if ($("popdismiss")) $("popdismiss").addEventListener("click", popupDismiss);
+if ($("alertdismiss")) $("alertdismiss").addEventListener("click", popupDismiss);
 function alertsCheck() {
   if (!L || !L.alerts) return;
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
@@ -220,22 +280,35 @@ function alertsCheck() {
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
   const e = p.ErrorNumber || 0, ps = p.Status || 0;
-  if (AL.pstat !== null && ps === 9 && AL.pstat > 0 && AL.pstat < 8) {
-    alertShow([{key: -2, t: null, m: `Print completed: ${p.Filename || "job"} — if a confirmation prompt is shown on the printer touchscreen, tap Confirm before starting the next print.`, d: "", layer: p.CurrentLayer}]);
+  if (AL.pstat !== null && (ps === 8 || ps === 9) && AL.pstat > 0 && AL.pstat < 8) {
+    setTimeout(popupPoll, 600);
   }
   AL.pstat = ps;
+  if (POP.open) {
+    popupRender();
+    const pitem = AL.shown.find(x => x.key === -4);
+    if (pitem && $("alertdlg").open) {
+      const info = popupInfo();
+      if (pitem.m !== info.msg || pitem.layer !== info.layer) {
+        pitem.m = info.msg; pitem.layer = info.layer;
+        alertShow([], info.title);
+      }
+    }
+  }
   if (AL.err === null) { AL.err = e; return; }
   if (e && e !== AL.err && Date.now() - AL.at > 60000)
     alertShow([{key: -1, t: null, m: `The printer reports a print error (number ${e}) for ${p.Filename || "the job"}`, d: "", layer: p.CurrentLayer}]);
   AL.err = e;
 }
-function alertShow(items) {
+function alertShow(items, title) {
   for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
   AL.at = Date.now();
   const file = status && status.PrintInfo && status.PrintInfo.Filename;
+  if ($("alerttitle")) $("alerttitle").textContent = title || "⚠ Print alert";
   $("alertbody").innerHTML = AL.shown.map(i => `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
     `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
     (i.d ? `<div class="sub" style="font-family: monospace; overflow-wrap: anywhere">${esc(i.d)}</div>` : "") + `</div>`).join("");
+  popupRender();
   document.title = "⚠ " + AL.title;
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }

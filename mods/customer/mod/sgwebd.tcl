@@ -54,6 +54,8 @@
 #   time limit (it ends by log out, a restart or a password change). GET /api/session -> {"in":b,"left":s,"ttl":s}
 #   (left / ttl = a huge constant), POST /api/logout (this login), POST /api/logout_all.
 #   GET  /api/ping
+#   GET  /api/popup        checks /dev/fb0 for an active single-button touchscreen Confirm modal (e.g. Print stopped/completed)
+#   POST /api/popup/dismiss injects a touch tap on the Confirm button (/dev/input/event0) if the modal is visible
 # Answers carry Access-Control-Allow-Origin: * (the page lives on another port).
 # Env (tests): SGWEBD_PORT (list), SGWEBD_LIVEDIR, SGWEBD_CSVDIR, SGWEBD_MACHFILE, SGWEBD_SHADOW, SGWEBD_ETCSHADOW.
 
@@ -521,6 +523,90 @@ proc mach_backup {label} {
     return $name
 }
 
+# touchscreen single-button Confirm modal detection (/dev/fb0) and dismissal (/dev/input/event0)
+proc fb_px {f yoff stride x y} {
+    seek $f [expr {($yoff + $y) * $stride + $x * 4}]
+    set b [read $f 4]
+    if {[string bytelength $b] != 4} { return {-1 -1 -1} }
+    return [list [unpack $b -uintle 16 8] [unpack $b -uintle 8 8] [unpack $b -uintle 0 8]]
+}
+
+proc popup_open {} {
+    set res 0
+    catch {
+        set yoff 0
+        set stride 1920
+        catch {
+            set pf [open /sys/class/graphics/fb0/pan r]
+            set parts [split [string trim [read $pf]] ,]
+            close $pf
+            if {[llength $parts] >= 2 && [string is integer -strict [lindex $parts 1]]} {
+                set yoff [lindex $parts 1]
+            }
+        }
+        catch {
+            set sf [open /sys/class/graphics/fb0/stride r]
+            set sv [string trim [read $sf]]
+            close $sf
+            if {[string is integer -strict $sv] && $sv > 0} { set stride $sv }
+        }
+        set f [open /dev/fb0 r]
+        fconfigure $f -translation binary
+        set ok 1
+        foreach pt {{175 452} {240 452} {305 452} {175 486} {240 486} {305 486}} {
+            lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
+            if {$g < 145 || $r > 110 || $b > 75 || ($g - $r) < 60} { set ok 0; break }
+        }
+        if {$ok} {
+            foreach pt {{100 469} {380 469} {240 415}} {
+                lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
+                if {$r < 15 || $r > 60 || abs($r - $g) > 10 || abs($g - $b) > 10} { set ok 0; break }
+            }
+        }
+        if {$ok} {
+            foreach pt {{100 220} {380 220}} {
+                lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
+                if {$r < 30 || $r > 80 || abs($r - $g) > 10 || abs($g - $b) > 10} { set ok 0; break }
+            }
+        }
+        close $f
+        set res $ok
+    }
+    return $res
+}
+
+proc ev_pkt {type code val} {
+    set b ""
+    pack b 0 -intle 32 0
+    pack b 0 -intle 32 32
+    pack b $type -intle 16 64
+    pack b $code -intle 16 80
+    pack b $val -intle 32 96
+    return $b
+}
+
+proc popup_tap_confirm {} {
+    set ev [open /dev/input/event0 w]
+    fconfigure $ev -translation binary -buffering none
+    set down ""
+    append down [ev_pkt 3 57 0]
+    append down [ev_pkt 3 53 240]
+    append down [ev_pkt 3 54 331]
+    append down [ev_pkt 3 0 240]
+    append down [ev_pkt 3 1 331]
+    append down [ev_pkt 1 330 1]
+    append down [ev_pkt 0 0 0]
+    puts -nonewline $ev $down
+    after 260
+    set up ""
+    append up [ev_pkt 3 57 -1]
+    append up [ev_pkt 1 330 0]
+    append up [ev_pkt 0 0 0]
+    puts -nonewline $ev $up
+    close $ev
+    after 350
+}
+
 proc handle {c method path query host body origin} {
     global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript cfwstage stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
@@ -555,6 +641,22 @@ proc handle {c method path query host body origin} {
             reply $c 302 "" text/plain [list Location "http://$host:3030$page"]
         }
         "GET /api/ping" { reply $c 200 {{"ok":true}} }
+        "GET /api/popup" {
+            set open [popup_open]
+            reply $c 200 "{\"ok\":true,\"open\":[expr {$open ? "true" : "false"}]}"
+        }
+        "POST /api/popup/dismiss" {
+            if {![popup_open]} {
+                return [reply $c 200 {{"ok":true,"open":false,"already":true}}]
+            }
+            if {[catch {popup_tap_confirm} e]} {
+                log "popup dismiss failed: $e"
+                return [err $c 500 "could not send touch event"]
+            }
+            set still [popup_open]
+            log "popup dismiss: still_open=$still"
+            reply $c 200 "{\"ok\":true,\"open\":[expr {$still ? "true" : "false"}]}"
+        }
         "GET /api/stm32_bl.bin" {
             set blf "/media/mmcblk0p2/sglog/stm32_bl.bin"
             if {![file isfile $blf] || [file size $blf] != 16384} {
@@ -1165,7 +1267,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

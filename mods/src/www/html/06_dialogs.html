@@ -18,9 +18,12 @@
 
 <dialog id="alertdlg">
   <form method="dialog">
-    <h3 style="color: var(--bad)">⚠ Print alert</h3>
+    <h3 id="alerttitle" style="color: var(--bad)">⚠ Print alert</h3>
     <div class="dbody" id="alertbody"></div>
-    <div class="actions"><button class="btn primary" value="ok">OK</button></div>
+    <div class="actions">
+      <button class="btn" value="ok">Close</button>
+      <button class="btn primary" type="button" id="alertdismiss" hidden>Confirm &amp; dismiss on printer</button>
+    </div>
   </form>
 </dialog>
 

@@ -42,7 +42,8 @@
 
     body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
-    body.wide-on[data-tab="files"] #wwork > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
+    body.wide-on[data-tab="files"] #wwork > .card,
+    body.wide-on[data-tab="files"] #wza > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
   }
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="telemetry"] .layout,
@@ -243,6 +244,9 @@
   .dragh:active { cursor: grabbing; }
   .card.dragging { opacity: .45; outline: 1px dashed var(--gfill); }
   .card.drag-over { outline: 2px solid var(--gfill); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ringtrack); }
+  body.wide-on[data-tab="files"].card-dragging #wza,
+  body.wide-on[data-tab="files"].card-dragging #wwork { min-height: 120px; border-radius: var(--r-card); }
+  .drag-over-col { outline: 2px dashed var(--gfill); outline-offset: 2px; background: var(--ringtrack); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: var(--fs-base); font-weight: 500; cursor: pointer; }
   .qbtn:hover { color: var(--ink); background: var(--fill1); }

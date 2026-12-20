@@ -1167,7 +1167,8 @@
 
     body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
-    body.wide-on[data-tab="files"] #wwork > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
+    body.wide-on[data-tab="files"] #wwork > .card,
+    body.wide-on[data-tab="files"] #wza > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
   }
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="telemetry"] .layout,
@@ -1368,6 +1369,9 @@
   .dragh:active { cursor: grabbing; }
   .card.dragging { opacity: .45; outline: 1px dashed var(--gfill); }
   .card.drag-over { outline: 2px solid var(--gfill); outline-offset: 2px; box-shadow: 0 0 0 4px var(--ringtrack); }
+  body.wide-on[data-tab="files"].card-dragging #wza,
+  body.wide-on[data-tab="files"].card-dragging #wwork { min-height: 120px; border-radius: var(--r-card); }
+  .drag-over-col { outline: 2px dashed var(--gfill); outline-offset: 2px; background: var(--ringtrack); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .qbtn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--swoff); background: none; color: var(--ink2); font: inherit; font-size: var(--fs-base); font-weight: 500; cursor: pointer; }
   .qbtn:hover { color: var(--ink); background: var(--fill1); }
@@ -7100,7 +7104,7 @@ $("fxclose").addEventListener("click", () => fxOpen(false));
 
 // ---- Elephant Foot Compensation (Files & Exposure card #efccard) ----
 const EFC_GUIDES = [
-  "<b>2-Stage (Core + Edge) — Recommended:</b> Cures the outer <b>Inset</b> border <b>only for your normal layer time</b> (e.g. 2.5 s, same UV power), then blanks that border and cures only the inner core for the remaining bottom/transition time (e.g. 22.5 s). <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
+  "<b>2-Stage (Core + Edge) — Recommended:</b> Works <b>inside-out</b>: Stage 1 cures only the inner core (outer <b>Inset</b> border blanked during Wait Before Print) for the bulk bottom/transition time (e.g. 22.5 s) so the part anchors solidly while any moving resin can escape freely outward; then Stage 2 restores the full contour and cures the outer border <b>only for your normal layer time</b> (e.g. 2.5 s, same UV power). <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, resin isn't trapped behind a thin outer wall, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
   "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
   "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
 ];
@@ -8957,13 +8961,14 @@ $("themebtn").addEventListener("click", () => {
 themeSet(curTheme(), false);
 // ---------- Universal persistent Hide/Show + Drag-and-Drop card reordering ----------
 (function () {
-  const K_FOLD = "sgFolded", K_CLOSED = "sgClosed", K_ORDER = "sgOrder";
+  const K_FOLD = "sgFolded", K_CLOSED = "sgClosed", K_ORDER = "sgOrder", K_COL = "sgCols";
   const loadObj = k => { try { const v = JSON.parse(localStorage.getItem(k) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } };
   const saveObj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
   const folded = loadObj(K_FOLD);
   const closed = loadObj(K_CLOSED);
   const orderMap = loadObj(K_ORDER);
+  const colMap = loadObj(K_COL);
 
   window.cardClosedMap = () => closed;
 
@@ -9078,7 +9083,10 @@ themeSet(curTheme(), false);
     card.addEventListener("dragend", () => {
       card.draggable = false;
       card.classList.remove("dragging");
+      document.body.classList.remove("card-dragging");
       for (const c of cards) c.classList.remove("drag-over");
+      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
+      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
       dragId = null;
     });
   }
@@ -9105,10 +9113,28 @@ themeSet(curTheme(), false);
     }
   }, true);
 
-  // 3. Drag-and-Drop reordering within each container & per-tab persistence
+  // 3. Drag-and-Drop reordering within each container (and across left/right columns in Files & Exposure) & per-tab persistence
   let dragId = null;
 
+  const isFilesZone = z => !!(WIDE && WIDE.active && document.body.dataset.tab === "files" && (z === WIDE.za || z === WIDE.work));
+  const canDropBetween = (src, targetParent) => {
+    if (!src || !targetParent) return false;
+    if (src.parentNode === targetParent) return true;
+    return isFilesZone(src.parentNode) && isFilesZone(targetParent);
+  };
+
   function applySavedOrder(tab) {
+    if (WIDE && WIDE.active && tab === "files" && typeof TAB_CARDS === "object" && Array.isArray(TAB_CARDS.files)) {
+      for (const id of TAB_CARDS.files) {
+        const el = $(id);
+        if (!el) continue;
+        const want = colMap[id] === "za" ? WIDE.za : colMap[id] === "work" ? WIDE.work : null;
+        if (want && el.parentNode !== want) {
+          el.style.gridRowEnd = "";
+          want.appendChild(el);
+        }
+      }
+    }
     const list = orderMap[tab];
     for (const c of cards) {
       if (!c.classList.contains("tab-off")) {
@@ -9121,11 +9147,12 @@ themeSet(curTheme(), false);
       }
     }
     if (WIDE && WIDE.active) {
+      WIDE.syncCols();
       requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); });
     }
   }
 
-  function saveContainerOrder(container) {
+  function saveContainerOrder(container, apply = true) {
     const tab = document.body.dataset.tab || "overview";
     // Collect visible cards in visual order (sorted by current computed order, then DOM index)
     const vis = Array.from(container.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off"));
@@ -9134,7 +9161,7 @@ themeSet(curTheme(), false);
     const merged = [...vis.map(v => v.id), ...existing];
     orderMap[tab] = merged;
     saveObj(K_ORDER, orderMap);
-    applySavedOrder(tab);
+    if (apply) applySavedOrder(tab);
   }
 
   for (const card of cards) {
@@ -9142,37 +9169,88 @@ themeSet(curTheme(), false);
       if (!card.draggable) { e.preventDefault(); return; }
       dragId = card.id;
       card.classList.add("dragging");
+      document.body.classList.add("card-dragging");
       e.dataTransfer.effectAllowed = "move";
       try { e.dataTransfer.setData("text/plain", card.id); } catch (err) {}
     });
     card.addEventListener("dragover", e => {
       if (!dragId || dragId === card.id) return;
       const src = $(dragId);
-      if (!src || src.parentNode !== card.parentNode) return;
+      if (!canDropBetween(src, card.parentNode)) return;
       e.preventDefault();
+      e.stopPropagation();
       e.dataTransfer.dropEffect = "move";
+      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
+      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
       card.classList.add("drag-over");
     });
     card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
     card.addEventListener("drop", e => {
       card.classList.remove("drag-over");
+      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
+      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
       if (!dragId || dragId === card.id) return;
       const src = $(dragId);
-      if (!src || src.parentNode !== card.parentNode) return;
+      if (!canDropBetween(src, card.parentNode)) return;
       e.preventDefault();
+      e.stopPropagation();
+      const oldParent = src.parentNode;
       const parent = card.parentNode;
-      const vis = Array.from(parent.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off"));
+      const cross = oldParent !== parent;
+      if (cross) {
+        src.style.gridRowEnd = "";
+        parent.appendChild(src);
+        colMap[src.id] = parent === WIDE.za ? "za" : "work";
+        saveObj(K_COL, colMap);
+      }
+      const vis = Array.from(parent.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off") && el !== src);
       vis.sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0));
-      const fromIdx = vis.indexOf(src), toIdx = vis.indexOf(card);
-      if (fromIdx < 0 || toIdx < 0) return;
-      vis.splice(fromIdx, 1);
+      const toIdx = vis.indexOf(card);
+      if (toIdx < 0) return;
       const rect = card.getBoundingClientRect();
       const after = e.clientY > rect.top + rect.height / 2;
-      const insIdx = vis.indexOf(card) + (after ? 1 : 0);
-      vis.splice(insIdx, 0, src);
+      vis.splice(toIdx + (after ? 1 : 0), 0, src);
       vis.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+      if (cross) saveContainerOrder(oldParent, false);
       saveContainerOrder(parent);
       if (typeof drawChart === "function") requestAnimationFrame(drawChart);
+    });
+  }
+
+  // Allow dropping into empty space / an empty column on Files & Exposure
+  for (const zone of [WIDE && WIDE.za, WIDE && WIDE.work]) {
+    if (!zone) continue;
+    zone.addEventListener("dragover", e => {
+      if (!dragId) return;
+      const src = $(dragId);
+      if (!src || !isFilesZone(zone) || !isFilesZone(src.parentNode)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      zone.classList.add("drag-over-col");
+    });
+    zone.addEventListener("dragleave", e => {
+      if (!zone.contains(e.relatedTarget)) zone.classList.remove("drag-over-col");
+    });
+    zone.addEventListener("drop", e => {
+      zone.classList.remove("drag-over-col");
+      if (!dragId) return;
+      const src = $(dragId);
+      if (!src || !isFilesZone(zone) || !isFilesZone(src.parentNode)) return;
+      e.preventDefault();
+      const oldParent = src.parentNode;
+      const cross = oldParent !== zone;
+      if (cross) {
+        src.style.gridRowEnd = "";
+        zone.appendChild(src);
+        colMap[src.id] = zone === WIDE.za ? "za" : "work";
+        saveObj(K_COL, colMap);
+      }
+      const vis = Array.from(zone.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off") && el !== src);
+      vis.sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0));
+      vis.push(src);
+      vis.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
+      if (cross) saveContainerOrder(oldParent, false);
+      saveContainerOrder(zone);
     });
   }
 
@@ -9191,10 +9269,19 @@ themeSet(curTheme(), false);
     rbtn.textContent = "Reset card layout";
     rbtn.title = "Restore default card order and unhide all collapsed cards";
     rbtn.addEventListener("click", () => {
-      try { localStorage.removeItem(K_FOLD); localStorage.removeItem(K_CLOSED); localStorage.removeItem(K_ORDER); } catch (e) {}
+      try { localStorage.removeItem(K_FOLD); localStorage.removeItem(K_CLOSED); localStorage.removeItem(K_ORDER); localStorage.removeItem(K_COL); } catch (e) {}
       for (const k of Object.keys(folded)) delete folded[k];
       for (const k of Object.keys(closed)) delete closed[k];
       for (const k of Object.keys(orderMap)) delete orderMap[k];
+      for (const k of Object.keys(colMap)) delete colMap[k];
+      if (WIDE && WIDE.active && typeof TAB_CARDS === "object" && Array.isArray(TAB_CARDS.files)) {
+        for (const id of TAB_CARDS.files) {
+          const el = $(id);
+          if (!el) continue;
+          const defZone = WIDE.zoneOf(id) === "w" ? WIDE.work : WIDE.za;
+          if (el.parentNode !== defZone) { el.style.gridRowEnd = ""; defZone.appendChild(el); }
+        }
+      }
       for (const c of cards) {
         c.classList.remove("folded");
         c.style.order = "";
@@ -9203,7 +9290,7 @@ themeSet(curTheme(), false);
       }
       if ($("setbody") && $("setopen")) { $("setbody").hidden = false; $("setopen").textContent = "Hide"; }
       if (typeof tabAutoOpen === "function") tabAutoOpen(document.body.dataset.tab || "overview");
-      if (WIDE && WIDE.active) requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); });
+      if (WIDE && WIDE.active) { WIDE.syncCols(); requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); }); }
       toast("Card layout reset to defaults");
     });
     row.appendChild(rbtn);
@@ -9283,7 +9370,7 @@ themeSet(curTheme(), false);
     efcsw:   ["Enable Elephant Foot Compensation", "Compensates bottom and transition layers automatically on every print (works with any slicer: Chitubox, Lychee, USB, or Wi-Fi). Disable slicer bottom-tolerance compensation when using this."],
     efcmode: ["Compensation Mode", "Choose between 2-Stage Core+Edge (recommended: linear UV dose, keeps thin supports), Erosion (1-stage physical shrink), or Edge Dim (1-stage grayscale border)."],
     efcinset:["Inset Width (mm)", "Outer contour border width compensated in millimeters (isotropic across non-square pixels on 16K/12K). Start with half your measured elephant foot width (typically 0.12–0.20 mm)."],
-    efcedge: ["Edge Exposure Time (%)", "Controls how long the outer border is exposed in Stage 1, as a % of your normal layer time (100% = exact normal layer time; UV power stays unchanged). Only the inner core is cured for the remaining bottom/transition time."],
+    efcedge: ["Edge Exposure Time (%)", "Controls how long the outer border is exposed in Stage 2 (after the inner core has cured in Stage 1), as a % of your normal layer time (100% = exact normal layer time; UV power stays unchanged)."],
     efcdim:  ["Edge Brightness (%)", "7-bit LCD grayscale brightness applied to the outer border in Edge Dimming mode. Test 30–60% to account for mono LCD UV gamma."],
     efctaper:["Transition Layer Taper", "Controls how 1-stage Erosion / Edge Dimming fades across transition layers: Auto follows the exposure drop from bottom to normal time, Linear fades evenly, Flat keeps full inset."],
     efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers read from the print file. Custom N lets you override the exact number of compensated layers (1–30)."],

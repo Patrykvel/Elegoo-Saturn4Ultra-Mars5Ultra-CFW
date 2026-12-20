@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%234ade80' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%234ade80'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-<script>try { if (localStorage.getItem("sgtheme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
+<script>try { const t = localStorage.getItem("sgtheme"); if (t === "light" || t === "carbon") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
 /* @CSS */
 </style>

@@ -3,6 +3,7 @@
     height: 40px; min-width: 40px; border-radius: var(--r-md); box-shadow: var(--shadow-card);
     display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none;
     transition: background .15s, border-color .15s; }
+  .themebtn[data-sgtip] { cursor: pointer; }
   .themebtn { width: 40px; padding: 0; }
   .loginbtn { gap: var(--sp-2); padding: 0 11px; font: inherit; font-size: var(--fs-sm); font-weight: 500; }
   .themebtn:hover, .loginbtn:hover { background: var(--card2); border-color: var(--bd3); }

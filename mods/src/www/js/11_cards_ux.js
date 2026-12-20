@@ -301,8 +301,17 @@
     gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz (unique samples changing every ~25 ms). Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
     gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
-    bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."]
+    bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
+    themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."]
   };
+
+  window.sgSetTip = function (id, title, desc) {
+    FEATURE_TIPS[id] = [title, desc];
+    if (tipTarget && tipTarget.dataset.sgtip === id && !tipEl.hidden) {
+      tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+    }
+  };
+  if (typeof themeSet === "function" && typeof curTheme === "function") themeSet(curTheme(), false);
 
   const tipEl = document.createElement("div");
   tipEl.id = "sgtip";
@@ -354,7 +363,7 @@
     host.addEventListener("mouseenter", e => {
       clearTimeout(tipTimer); clearTimeout(tipHideTimer);
       tipTarget = host; tipX = e.clientX; tipY = e.clientY;
-      tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(info, tipX, tipY); }, 180);
+      tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(FEATURE_TIPS[id] || info, tipX, tipY); }, 180);
     });
     host.addEventListener("mousemove", e => {
       if (tipTarget === host && tipEl.hidden) { tipX = e.clientX; tipY = e.clientY; }

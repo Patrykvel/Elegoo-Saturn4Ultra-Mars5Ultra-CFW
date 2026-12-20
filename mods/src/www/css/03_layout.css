@@ -78,6 +78,8 @@
   .calcell .sg-cap-name em { font-style: normal; color: var(--ambertxt); margin-left: 4px; font-weight: 600; }
   .calban { font-size: var(--fs-label); padding: 7px 10px; border-radius: var(--r-xs); background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .calcv { width: 100%; height: auto; display: block; border-radius: var(--r-md); background: var(--canvas-bg); border: 1px solid var(--line); }
+  .cal-lblbar { margin: 10px 0 8px; padding: 8px 10px; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .calscbox { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--card2); border: 1px solid var(--line); }
   .calscgrid { display: grid; gap: 6px; }
   .calscz { padding: 10px 6px; border-radius: var(--r-xs); border: 1px solid var(--line); background: var(--card); color: var(--ink2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; text-align: center; }
@@ -216,11 +218,15 @@
   .files-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .fbtns { display: flex; gap: 8px; }
   .fbtns label.btn { display: inline-flex; align-items: center; }
-  .flist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px;
-    max-height: 520px; overflow-y: auto; }
+  .flist { list-style: none; margin: 12px 0 0; padding: 0 4px 16px 0; display: grid; gap: 6px;
+    max-height: 540px; overflow-y: auto;
+    -webkit-mask-image: linear-gradient(to bottom, black 0, black calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to bottom, black 0, black calc(100% - 22px), transparent 100%); }
   .flist li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center;
-    background: var(--card2); border-radius: var(--r-md); padding: 6px 8px 6px 6px; }
-  .flist li.now { background: var(--onbg); }                     /* selected row = the dark green of the "on" switches (.fsw.on), no outline */
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 8px 6px 6px;
+    transition: border-color .15s; }
+  .flist li:hover { border-color: var(--bd3); }
+  .flist li.now { background: var(--onbg); border-color: var(--gbd); }
   .flist li.now .sub, .hlist li.sel .sub { color: var(--selsub); }
   .th { width: 64px; height: 48px; border-radius: var(--r-xs); background: var(--thumbbg2); object-fit: cover; display: block; }
   .fn { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -228,7 +234,7 @@
   .ib { width: 36px; height: 36px; border-radius: var(--r-ctl); border: 0; background: var(--btnbg); color: var(--ink2);
     display: grid; place-items: center; cursor: pointer; text-decoration: none; }
   .ib:hover { color: var(--ink); background: var(--btnhov); }
-  .ib.del:hover { color: var(--errtxt); }
+  .ib.del:hover { color: var(--errtxt); background: var(--dangerbg); }
   .ib:disabled { opacity: .35; cursor: default; }
   .ib svg { width: 18px; height: 18px; }
   .pill { font-size: var(--fs-xs); color: var(--on-accent); background: var(--green); border-radius: var(--r-xs); padding: 1px 6px;

@@ -326,15 +326,31 @@ $("exsw").addEventListener("click", e => { e.preventDefault(); const r = featRow
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
 
-// ---------- theme: dark (default) / light; the header button, kept in this browser (localStorage sgtheme) ----------
-const ICON_SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
-const ICON_MOON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>';
-function themeSet(light, save) {
-  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
-  if (save) { try { localStorage.setItem("sgtheme", light ? "light" : "dark"); } catch (e) {} }
-  const b = $("themebtn"), t = light ? "Switch to dark theme" : "Switch to light theme";
-  b.innerHTML = light ? ICON_MOON : ICON_SUN; b.title = t; b.setAttribute("aria-label", t);
+// ---------- theme: dark (default) / carbon / light; cycled by header button, kept in localStorage sgtheme ----------
+const THEMES = [
+  { id: "dark",   label: "Dark",              dot: "#3b82f6", ring: "#93c5fd" },
+  { id: "carbon", label: "Carbon & Amber",    dot: "#f59e0b", ring: "#fde68a" },
+  { id: "light",  label: "Warm Sand (Light)", dot: "#efe8da", ring: "#8f5700" },
+];
+function curTheme() {
+  const t = document.documentElement.dataset.theme;
+  return (t === "carbon" || t === "light") ? t : "dark";
+}
+function themeSet(id, save) {
+  const idx = Math.max(0, THEMES.findIndex(x => x.id === id));
+  const cur = THEMES[idx], nxt = THEMES[(idx + 1) % THEMES.length];
+  if (cur.id === "dark") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = cur.id;
+  if (save) { try { localStorage.setItem("sgtheme", cur.id); } catch (e) {} }
+  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = `Click to switch to ${nxt.label}. Saved in this browser.`;
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="${cur.dot}" stroke="${cur.ring}" stroke-width="2"/></svg>`;
+  b.removeAttribute("title");
+  b.setAttribute("aria-label", `${tipT}. ${tipD}`);
+  if (window.sgSetTip) window.sgSetTip("themebtn", tipT, tipD);
   themeRead(); try { drawChart(); } catch (e) {}      // the canvas does not follow the CSS by itself
 }
-$("themebtn").addEventListener("click", () => themeSet(document.documentElement.dataset.theme !== "light", true));
-themeSet(document.documentElement.dataset.theme === "light", false);
+$("themebtn").addEventListener("click", () => {
+  const idx = THEMES.findIndex(x => x.id === curTheme());
+  themeSet(THEMES[(idx + 1) % THEMES.length].id, true);
+});
+themeSet(curTheme(), false);

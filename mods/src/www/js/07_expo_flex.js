@@ -193,7 +193,7 @@ function rpTable() {
     `<tr data-i="${i}"><td><div class="rp-row">` +
     `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
     `<button type="button" class="rx" data-del="${i}" aria-label="Remove this row">×</button></div>` +
-    `<div class="sg-cap-grid" style="--cap-min: 195px">` +
+    `<div class="sg-cap-grid cols-3">` +
     rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "") +
     rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "") +
     rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "") +

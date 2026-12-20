@@ -163,6 +163,11 @@ DATE=$BUILD_DATE
 VARIANT=$VARIANT
 EOF
 (cd "$CFW_PKG/files" && find . -type f | sed 's|^\./||' | sort | while IFS= read -r rel; do
+    bad=$(printf '%s' "$rel" | tr -d 'A-Za-z0-9._/-')
+    if [ -n "$bad" ]; then
+        echo "error: unsafe path in CFW bundle (spaces/special chars break cfw_update.sh): $rel" >&2
+        exit 1
+    fi
     md5=$(md5sum "$rel" | awk '{print $1}')
     case "$rel" in
         app0.sh|mod/*.sh|mod/sgcam) mode=755 ;;

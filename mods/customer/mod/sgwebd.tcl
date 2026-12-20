@@ -605,10 +605,12 @@ proc handle {c method path query host body origin} {
                 done
                 IFS='
 '
-                for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | head -n 5); do
+                for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | grep -v '\.peel\.csv$' | head -n 5); do
                     [ -f "$p" ] && set -- "$@" "$p"
                     t="${p%.csv}.txt"
                     [ -f "$t" ] && set -- "$@" "$t"
+                    pl="${p%.csv}.peel.csv"
+                    [ -f "$pl" ] && set -- "$@" "$pl"
                 done
                 unset IFS
                 tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
@@ -1058,6 +1060,7 @@ proc handle {c method path query host body origin} {
                 }
                 file delete $csvdir/$name
                 file delete $csvdir/[file rootname $name].txt
+                file delete $csvdir/[file rootname $name].peel.csv
                 file delete $csvdir/[file rootname $name].h264
                 file delete /media/mmcblk0p3/.timelapse/[file rootname $name].h264
                 incr n

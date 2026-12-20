@@ -83,19 +83,24 @@ static struct { uint64_t ts; int32_t raw; uint8_t phase; uint8_t uniq; int16_t l
 static volatile uint8_t s_phase_code;
 static volatile int16_t s_layer_live = -1;
 static unsigned hpos;
-/* live gauge sample rate (readings in the last 1.0 s), used to auto-adapt NRISE (5 Hz vs 40 Hz) */
+/* live effective gauge sample rate (fresh readings in the last 1.0 s), used to auto-adapt NRISE & GPOLL.
+ * Skips <20 ms duplicate polls (uniq == 0) so fast polling of a slower ADC never inflates the rate. */
 static int sg_gauge_hz(void)
 {
-    uint64_t now = now_us();
+    uint64_t now = now_us(), prev_ts = 0;
     int cnt = 0;
     unsigned pos;
     pthread_mutex_lock(&glock);
     pos = hpos;
     for (unsigned k = 0; k < 128 && k < pos; k++) {
-        uint64_t ts = hist[(pos - 1u - k) % HIST].ts;
+        unsigned idx = (pos - 1u - k) % HIST;
+        uint64_t ts = hist[idx].ts;
         if (!ts || now < ts || now - ts > 1000000u)
             break;
-        cnt++;
+        if (hist[idx].uniq || !prev_ts || (prev_ts > ts && prev_ts - ts >= 20000u)) {
+            cnt++;
+            prev_ts = ts;
+        }
     }
     pthread_mutex_unlock(&glock);
     return cnt;
@@ -188,12 +193,21 @@ static unsigned sg_hist_pos(void)
 static int sg_hist_since(unsigned *pos, int32_t *raw, int max)
 {
     int n = 0;
+    uint64_t last_ts = 0;
     pthread_mutex_lock(&glock);
     if (hpos - *pos > HIST)
         *pos = hpos - HIST;
+    if (*pos > 0 && hpos - *pos < HIST)
+        last_ts = hist[(*pos - 1u) % HIST].ts;
     while (*pos != hpos && n < max) {
-        raw[n++] = hist[*pos % HIST].raw;
+        unsigned idx = *pos % HIST;
+        uint64_t ts = hist[idx].ts;
         (*pos)++;
+        /* Drop <20 ms duplicate polls (uniq == 0) so fast polling never shortens NRISE debounce */
+        if (!hist[idx].uniq && last_ts && ts >= last_ts && ts - last_ts < 20000u)
+            continue;
+        raw[n++] = hist[idx].raw;
+        last_ts = ts;
     }
     pthread_mutex_unlock(&glock);
     return n;

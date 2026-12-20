@@ -52,6 +52,7 @@
 #define T_RREG     SG_T_RREG    /* int rreg(int idx, int reg, int32_t *val) */
 #define T_MOVE     SG_T_MOVE    /* ops+0x0c: move(idx, step, speed, wait) */
 #define R_XACTUAL  0x21
+#define R_VACTUAL  0x22
 #define R_VMAX     0x27
 #define R_TZEROW   0x2c
 #define R_XTARGET  0x2d
@@ -822,6 +823,7 @@ static uint32_t xm_axis(double *dps);
 static struct sp_cfg sp_cfg = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 100, 0};
 static struct sp_geom sp_cur_geom;
 static unsigned sp_geom_seq;
+static int sp_geom_layer;
 static volatile int sp_short_pend;
 static volatile int32_t sp_short_steps;
 
@@ -850,10 +852,29 @@ static struct {
 static int sp_nh, sp_saved_n, sp_idle = 1;
 static double sp_saved_sum;
 
+static void sp_log_csv_one(const char *path, int trunc, const char *hdr, size_t hlen,
+                           const char *line, size_t llen)
+{
+    int need_hdr = trunc || access(path, F_OK) != 0;
+    int fd = real_open(path, O_WRONLY | O_CREAT | (trunc ? O_TRUNC : O_APPEND) | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    if (need_hdr && real_write(fd, hdr, hlen) < 0) {
+        real_close(fd);
+        return;
+    }
+    if (real_write(fd, line, llen) < 0) { /* ignore write error */ }
+    real_close(fd);
+}
+
 static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
 {
-    char path[160], prev[168], line[320], tbuf[20];
-    int fd, n, hdr = 0;
+    static const char h[] =
+        "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
+        "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
+        "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin\n";
+    char path[160], prev[168], jpath[272], line[320], tbuf[20];
+    int n;
     time_t now;
     struct tm tm;
     const char *ks = f->kind == 0 ? "sep" : f->kind == 1 ? "nopeel" : "none";
@@ -861,24 +882,8 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     if (f->new_job) {
         snprintf(prev, sizeof prev, "%s/peel_log_prev.csv", sg_csvdir);
         rename(path, prev);
-        hdr = 1;
-    } else if (access(path, F_OK) != 0) {
-        hdr = 1;
     }
     mkdir(sg_csvdir, 0755);
-    fd = real_open(path, O_WRONLY | O_CREAT | (hdr ? O_TRUNC : O_APPEND) | O_CLOEXEC, 0644);
-    if (fd < 0)
-        return;
-    if (hdr) {
-        static const char h[] =
-            "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
-            "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
-            "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin\n";
-        if (real_write(fd, h, sizeof(h) - 1) < 0) {
-            real_close(fd);
-            return;
-        }
-    }
     now = time(NULL);
     localtime_r(&now, &tm);
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
@@ -891,20 +896,28 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
                  f->cm2, f->ymax, f->zones, f->chord_mm, f->mono, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
                  f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min);
-    if (n > 0 && n < (int)sizeof line) {
-        if (real_write(fd, line, (size_t)n) < 0)
-            n = 0;
+    if (n <= 0 || n >= (int)sizeof line)
+        return;
+    sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
+    /* Per-job archival alongside <ts>_<file>.csv so post-print Telemetry has full peel+geometry history */
+    if (txt_name[0]) {
+        size_t tl = strlen(txt_name);
+        if (tl > 4 && tl + 6 < sizeof jpath && strcmp(txt_name + tl - 4, ".txt") == 0) {
+            memcpy(jpath, txt_name, tl - 4);
+            memcpy(jpath + tl - 4, ".peel.csv", 10);
+            sp_log_csv_one(jpath, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
+        }
     }
-    real_close(fd);
 }
 
-static void sp_latch_geom(int force)
+static void sp_latch_geom(int force, int layer1)
 {
     unsigned seq = 0;
     double cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
     int zones = 0;
     if (!sglayer_geom_ex(&seq, &cm2, &ymin, &ymax, &zones, &chord, &mono))
         return;
+    pthread_mutex_lock(&t_lock);
     if (force || seq != sp_geom_seq || !sp_cur_geom.valid) {
         sp_cur_geom.valid = 1;
         sp_cur_geom.cm2 = cm2;
@@ -914,7 +927,10 @@ static void sp_latch_geom(int force)
         sp_cur_geom.chord_mm = chord;
         sp_cur_geom.mono = mono;
         sp_geom_seq = seq;
+        if (layer1 > 0)
+            sp_geom_layer = layer1;
     }
+    pthread_mutex_unlock(&t_lock);
 }
 
 static void sp_load(void)
@@ -969,7 +985,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     struct sp_cfg cfg;
     struct sp_geom gm;
     double span, v;
-    int new_job = 0, as_active = 0;
+    int new_job = 0, as_active = 0, layer1 = dl_app_layer() + 1, need_latch = 0;
     pthread_mutex_lock(&t_lock);
     if (sp_idle) {
         sp_idle = 0;
@@ -980,9 +996,15 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     }
     cfg = sp_cfg;
     as_active = (dl_cfg.on && dl_ctl.as_rem > 0 && dl_ctl.mode == 3) ? 1 : 0;
-    pthread_mutex_unlock(&t_lock);
-    sp_latch_geom(0);
+    need_latch = !sp_cur_geom.valid || (layer1 > 0 && sp_geom_layer != layer1);
     gm = sp_cur_geom;
+    pthread_mutex_unlock(&t_lock);
+    if (need_latch) {
+        sp_latch_geom(0, layer1);
+        pthread_mutex_lock(&t_lock);
+        gm = sp_cur_geom;
+        pthread_mutex_unlock(&t_lock);
+    }
     gm.auto_slow = as_active;
     sp.armed = 1;
     sp.braking = 0;
@@ -992,7 +1014,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     sp.x0 = x0;
     sp.target = target;
     sp.vmax_restore = vmax_restore ? vmax_restore : (uint32_t)(36.0 / T_DEG);
-    sp.layer = dl_app_layer() + 1;
+    sp.layer = layer1;
     sp.pos0 = dl.pos0;
     sp.geom = gm;
     sp.cfg = cfg;
@@ -1071,7 +1093,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
             double stop_target = deg + sp.cfg.win_deg;
             if (sp.det.gate_deg > stop_target)
                 stop_target = sp.det.gate_deg;
-            if (stop_target < SP_MAX_DEG - 6.0 && stop_target - deg <= 45.0) {
+            if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && stop_target - deg <= 45.0) {
                 uint32_t cap = (uint32_t)(50.0 / T_DEG + 0.5);
                 if (dl.start_ds >= 49.5 || stop_target - deg <= 12.0)
                     vf = 0;
@@ -1085,7 +1107,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
             t_row("DLU", x, dl.target, (long)vf);
         }
     }
-    if ((ev & 1) && sp.active && deg < SP_MAX_DEG - 6.0 && t_read(R_XTARGET) == sp.target) {
+    if ((ev & 1) && sp.active && deg < SP_MAX_DEG - SP_STOP_MARGIN && t_read(R_XTARGET) == sp.target) {
         t_sw.pending = 0;          /* cancel any pending stage-2 speed switch */
         dl.switched = 1;           /* prevent Dynamic Lift from writing VMAX while braking */
         t_write(R_VMAX, 0);        /* smooth hardware ramp deceleration */
@@ -1129,7 +1151,8 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             sp.brake_x = x;
             sp.brake_still = 0;
         }
-        if (sp.brake_still >= 2 || now - sp.brake_t0 > 400000u) {
+        if (sp.brake_still >= 2 || (now - sp.brake_t0 > 400000u && t_read(R_VACTUAL) == 0) ||
+            now - sp.brake_t0 > 1200000u) {
             double dps = 0;
             uint32_t ax = xm_axis(&dps);
             int32_t actual = x - sp.x0;
@@ -1169,18 +1192,24 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
         if (sp_handle_ev(ev, x, deg, now))
             return 1;
     }
-    /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking */
+    /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking
+     * (works with Dynamic Lift vfast OR 2-stage release stage-2 speed when Dynamic Lift is off) */
     if (sp.active && !sp.det.full_stroke && cfg.snap && sp.det.vfast_fired && !sp.det.snap_fired &&
-        !sp.braking && dl.armed && dl.gen == sp.gen && dl.vfast) {
-        double stop_target = sp.det.vfast_deg + cfg.win_deg;
-        if (sp.det.gate_deg > stop_target)
-            stop_target = sp.det.gate_deg;
-        if (stop_target < SP_MAX_DEG - 6.0 && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
-            t_read(R_XTARGET) == dl.target) {
-            sp.det.snap_fired = 1;
-            t_write(R_VMAX, (int32_t)dl.vfast);
-            dl.switched = 1;
-            t_row("SNB", x, dl.target, (long)dl.vfast);
+        !sp.braking) {
+        uint32_t snap_v = (dl.armed && dl.gen == sp.gen && dl.vfast) ? dl.vfast
+                        : (t_sw.pending ? t_sw.v2 : 0);
+        if (snap_v) {
+            double stop_target = sp.det.vfast_deg + cfg.win_deg;
+            if (sp.det.gate_deg > stop_target)
+                stop_target = sp.det.gate_deg;
+            if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
+                t_read(R_XTARGET) == sp.target) {
+                sp.det.snap_fired = 1;
+                t_sw.pending = 0;
+                t_write(R_VMAX, (int32_t)snap_v);
+                dl.switched = 1;
+                t_row("SNB", x, sp.target, (long)snap_v);
+            }
         }
     }
     if (sp_handle_ev(sp_det_angle(&sp.det, &cfg, deg), x, deg, now))
@@ -2849,11 +2878,14 @@ static void sgtilt_tick(int reload)
     }
     if (tp_ok && h_ok && HW(H_PSTATE) != 10) {
         dl_idle = 1;
+        pthread_mutex_lock(&t_lock);
         sp_idle = 1;
         sp_cur_geom.valid = 0;
+        sp_geom_layer = 0;
+        pthread_mutex_unlock(&t_lock);
         sp_short_pend = 0;
     } else if (tp_ok && h_ok && HW(H_PSTATE) == 10 && s_active && strcmp(s_phase, "exposure") == 0) {
-        sp_latch_geom(1);              /* latch exact cured layer image while UV is exposing */
+        sp_latch_geom(1, dl_app_layer() + 1); /* latch exact cured layer image while UV is exposing */
     }
     gs_tick();
     if (reload) {

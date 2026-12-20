@@ -41,7 +41,8 @@ struct dl_ctl {
     double prev_chord; /* previous area-weighted chord width (mm) */
     int prev_layer;    /* 1-based layer number last latched (guards against N+1 pre-upload) */
     int as_rem;        /* remaining Auto-Slow layers (3 on jump layer, 2/1 tail, 0 off) */
-    double as_saved_f; /* saved speed factor f before Auto-Slow (restored on early-exit) */
+    double as_saved_f; /* saved speed factor f before Auto-Slow / base_ds handoff (restored on early-exit) */
+    double prev_base_ds; /* previous layer's stage-1 release speed (deg/s) for N+1 soft-handoff */
 };
 
 static double dl_ctl_sqrt(double x)
@@ -75,6 +76,7 @@ static void dl_ctl_reset(struct dl_ctl *c)
     c->prev_layer = 0;
     c->as_rem = 0;
     c->as_saved_f = 0.0;
+    c->prev_base_ds = 0.0;
 }
 
 /* Start speed (deg/s) for a layer whose release stage-1 speed is base_ds */
@@ -101,18 +103,43 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
                         int layer1, int base_layers, double cm2, double chord_mm, double mono)
 {
     double eff, ref_prev;
-    if (cm2 <= 0.05)
-        return;
+    int handoff = 0;
     if (layer1 > 0 && layer1 == c->prev_layer)
         return;
+    /* 1-layer soft-handoff when stage-1 speed jumps up (e.g. L <= N -> L > N or GUI speed increase):
+     * preserve continuous start_ds for 1 probe layer; dl_ctl_update() unlocks saved f immediately
+     * if peak_g < 55% of limit (supports/light peel), or keeps closed-loop control if heavy. */
+    if (c->prev_base_ds > 0.0 && base_ds > c->prev_base_ds * 1.15 && base_ds > DL_MIN_DS) {
+        double cur_ds = dl_start_ds(c, c->prev_base_ds);
+        double old_f = c->f;
+        double new_f = cur_ds / base_ds;
+        if (new_f < 0.001)
+            new_f = 0.001;
+        if (new_f < c->f) {
+            if (c->as_rem == 0)
+                c->as_saved_f = old_f;
+            if (c->as_rem < 1)
+                c->as_rem = 1;
+            c->f = new_f;
+            c->mode = 3;
+            handoff = 1;
+        }
+    }
+    if (base_ds > 0.0)
+        c->prev_base_ds = base_ds;
+    if (cm2 <= 0.05) {
+        if (layer1 > 0)
+            c->prev_layer = layer1;
+        return;
+    }
     if (mono < 0.0) mono = 0.0;
     if (mono > 1.0) mono = 1.0;
     eff = cm2 * (0.25 + 0.75 * mono);
-    ref_prev = c->prev_cm2 > 1.0 ? c->prev_cm2 : 1.0;
+    ref_prev = c->prev_eff > 1.0 ? c->prev_eff : 1.0;
 
     if (cfg && cfg->auto_slow && (layer1 <= 0 || layer1 > base_layers) &&
         c->prev_cm2 >= 0.05 && base_ds > DL_MIN_DS &&
-        (eff - c->prev_eff >= 5.0) && (cm2 > ref_prev * 1.8) && (chord_mm >= 5.0)) {
+        (eff - c->prev_eff >= 5.0) && (eff > ref_prev * 1.8) && (chord_mm >= 5.0)) {
         double cur = dl_start_ds(c, base_ds);
         double cur_f = cur / base_ds;
         double tgt_ds = 20.0;
@@ -130,7 +157,7 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
         if (c->f < 0.001)
             c->f = 0.001;
         c->mode = 3;
-    } else if (c->as_rem > 0 && c->as_saved_f > 0.0 && base_ds > DL_MIN_DS) {
+    } else if (!handoff && c->as_rem > 0 && c->as_saved_f > 0.0 && base_ds > DL_MIN_DS) {
         /* Gentle recovery on tail layers N+1 (70%) and N+2 (85%) if early-exit did not cancel */
         double cap = c->as_saved_f * (c->as_rem == 2 ? 0.70 : 0.85);
         if (cap > c->f)
@@ -184,9 +211,16 @@ static void dl_ctl_update(struct dl_ctl *c, const struct dl_cfg *cfg, double bas
             c->mode = 0;
             return;
         }
-        c->as_rem--;
-        if (c->as_rem == 0)
+        if (peak_g >= low) {
+            /* Force is already inside or above target band: hand back to closed-loop controller
+             * so next layer's Auto-Slow tail recovery never overwrites a proportional step-down. */
+            c->as_rem = 0;
             c->as_saved_f = 0.0;
+        } else {
+            c->as_rem--;
+            if (c->as_rem == 0)
+                c->as_saved_f = 0.0;
+        }
     }
     if (peak_g > lim) {
         double ratio = (DL_PROP_AIM * lim) / peak_g;

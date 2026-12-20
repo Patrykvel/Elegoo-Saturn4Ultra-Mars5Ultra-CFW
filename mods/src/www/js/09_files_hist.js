@@ -385,6 +385,7 @@ $("pstop").addEventListener("click", async () => {
 // ---------- print job history (job logs of the logger in sglog/) ----------
 const HIST = {rows: [], sel: new Set(), shown: 8};
 const ICON_FILM = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 12h4M17 12h4M3 8.5h4M17 8.5h4M3 15.5h4M17 15.5h4"/></svg>';
+const ICON_TEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18"/><path d="M4 14l4-5 4 3 4-7 4 4"/></svg>';
 const HNAME = /^(?:(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})|boot\d+)_(.+)\.csv$/;
 // the job log name of a print file, as sglog.c makes it: every byte outside A-Z a-z 0-9 . - becomes "_" (no collapsing)
 const hStem = n => Array.from(new TextEncoder().encode(n.replace(/\.[^.]+$/, "")), c => /[A-Za-z0-9.-]/.test(String.fromCharCode(c)) ? String.fromCharCode(c) : "_").join("");
@@ -394,18 +395,20 @@ const hRun = r => !!(L && L.job && L.job.active && L.job.csv === r.name);
 
 async function loadHistory() {
   try {
-    const dir = await listDir(SGLOG), all = dir.filter(f => f.size >= 0 && HNAME.test(f.name));
+    const dir = await listDir(SGLOG), all = dir.filter(f => f.size >= 0 && !f.name.endsWith(".peel.csv") && HNAME.test(f.name));
+    const peelf = new Set(dir.filter(f => f.size > 0 && f.name.endsWith(".peel.csv")).map(f => f.name));
     const tlf = new Map(dir.filter(f => f.size > 0 && /\.h264$/.test(f.name)).map(f => [f.name, f.size]));
     const tld = new Map();                                   // timelapse files in the hidden folder on the files partition (name -> size)
     try { for (const f of await listDir(TLDIR)) if (f.size > 0 && /\.h264$/.test(f.name)) tld.set(f.name, f.size); } catch (e) { /* folder not there yet */ }
     const old = new Map(HIST.rows.map(r => [r.name, r]));
     HIST.rows = all.map(f => {
       const m = f.name.match(HNAME), prev = old.get(f.name);
-      return {name: f.name, size: f.size, mtime: f.mtime, stem: m[7], tl: tld.get(f.name.replace(/\.csv$/, ".h264")) || tlf.get(f.name.replace(/\.csv$/, ".h264")) || 0, tlhid: tld.has(f.name.replace(/\.csv$/, ".h264")), meta: prev && prev.size === f.size ? prev.meta : undefined,
+      return {name: f.name, size: f.size, mtime: f.mtime, stem: m[7], peel: peelf.has(f.name.replace(/\.csv$/, ".peel.csv")), tl: tld.get(f.name.replace(/\.csv$/, ".h264")) || tlf.get(f.name.replace(/\.csv$/, ".h264")) || 0, tlhid: tld.has(f.name.replace(/\.csv$/, ".h264")), meta: prev && prev.size === f.size ? prev.meta : undefined,
         date: m[1] ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 : 0};
     }).sort((a, b) => (!!a.date !== !!b.date) ? (a.date ? 1 : -1) : a.date ? b.date - a.date : b.mtime - a.mtime);
     for (const n of [...HIST.sel]) if (!HIST.rows.some(r => r.name === n)) HIST.sel.delete(n);
     renderHistory();
+    if (typeof telRefreshJobs === "function") telRefreshJobs();
   } catch (e) { $("hinfo").textContent = "Could not read the job logs: " + e.message; }
 }
 
@@ -442,7 +445,7 @@ function renderHistory() {
       ${pf ? `<img class="th" loading="lazy" alt="" src="${thumbUrl(pf)}" onerror="this.className='th blank';this.removeAttribute('src')">` : `<div class="th blank"></div>`}
       <div style="min-width: 0"><div class="fn" title="${esc(r.name)}">${esc(nm)}${run ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${bits.join(" · ")}</div></div>
-      <div class="fa">${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" title="Download the timelapse (${fmtSize(r.tl)}, H.264: make the video on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4)" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" title="${run ? "Download what is recorded so far" : "Download this log (CSV)"}">${ICON.dl}</a></div></li>`;
+      <div class="fa"><button type="button" class="ib" data-insp="${esc(r.name)}" title="Inspect full print telemetry &amp; algorithms in the Telemetry tab" aria-label="Inspect ${esc(nm)}">${ICON_TEL}</button>${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" title="Download the timelapse (${fmtSize(r.tl)}, H.264: make the video on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4)" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" title="${run ? "Download what is recorded so far" : "Download this log (CSV)"}">${ICON.dl}</a></div></li>`;
   }).join("") : `<li class="empty">No job logs on the printer yet.</li>`;
   $("hmore").hidden = rows.length <= HIST.shown;
   $("hmore").textContent = `Show ${Math.min(8, rows.length - HIST.shown)} more`;
@@ -457,6 +460,10 @@ function renderHistory() {
 $("hlist").addEventListener("change", e => {
   const c = e.target.closest("input[data-n]"); if (!c) return;
   c.checked ? HIST.sel.add(c.dataset.n) : HIST.sel.delete(c.dataset.n); renderHistory();
+});
+$("hlist").addEventListener("click", e => {
+  const b = e.target.closest("button[data-insp]");
+  if (b && typeof telOpenJob === "function") telOpenJob(b.dataset.insp);
 });
 $("hall").addEventListener("change", e => {
   for (const r of HIST.rows) if (!hRun(r)) e.target.checked ? HIST.sel.add(r.name) : HIST.sel.delete(r.name);

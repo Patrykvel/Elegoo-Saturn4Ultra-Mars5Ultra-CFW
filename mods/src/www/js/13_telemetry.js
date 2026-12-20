@@ -1,0 +1,1325 @@
+// ---------- Telemetry & Algorithm Inspector (Athena-style synchronized multi-axis viewer) ----------
+(function () {
+  const TEL = {
+    mode: "replay",      // "live" | "replay"
+    xmode: "time",       // "time" | "layer"
+    preset: "all",
+    job: "",             // current job CSV filename (from SGLOG) or local file name
+    local: false,
+    rows: [],            // parsed 0.5s session rows
+    layers: [],          // aggregated per-layer records (sorted by layer)
+    layerMap: new Map(), // layer# -> layer record
+    peelMap: new Map(),  // layer# -> peel_log row
+    hasPeel: false,
+    hasHeat: false,
+    hasZ: false,
+    view: [0, 1],        // visible [xMin, xMax] in current xmode units
+    full: [0, 1],        // full [xMin, xMax]
+    hoverX: null,        // current crosshair X in xmode units
+    hoverRow: -1,        // nearest row index
+    pinLayer: null,      // pinned layer# in Inspector
+    anoms: [],           // detected anomaly events
+    tblFilt: "all",
+    drag: null,          // {chart, x0, x1, pan, v0, v1}
+    miniDrag: null,
+    liveOff: 0,          // byte offset for incremental Range fetch in Live mode
+    liveTimer: 0,
+    livePeelLayer: -1,
+    loadedOnce: false,
+    rawCsvText: "",
+    kpis: null
+  };
+
+  // Series definitions: id, pane (1|2), label, unit, colorVar, axisGroup, kind, tip, get(row, layerRec)
+  const SERIES = [
+    // Pane 1: Force, Geometry & Layer Timing
+    {id: "force",  p: 1, name: "Force",        u: "g",   c: "--ambertxt", ag: "g",    kind: "force", on: true,
+     tip: "Full strain gauge reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
+     get: r => r.g},
+    {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
+     tip: "Peak peel force recorded during release for each layer (from peel_log or Dynamic Lift).",
+     get: (r, l) => l ? l.peakG : r.dlPeak},
+    {id: "lht",    p: 1, name: "Layer Height", u: "mm",  c: "--warn",     ag: "mm",   kind: "line",  on: true,
+     tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
+     get: (r, l) => l ? l.zMm : NaN},
+    {id: "area",   p: 1, name: "Solid Area",   u: "cm²", c: "--cblue",    ag: "cm2",  kind: "step",  on: true,
+     tip: "Decoded exposed cross-section area of the layer in cm² (from sglayer / .peel.csv). Compare against Force to separate normal large-area suction from FEP or support issues.",
+     get: (r, l) => l ? l.cm2 : NaN},
+    {id: "zones",  p: 1, name: "Zones",        u: "#",   c: "--green",    ag: "cnt",  kind: "step",  on: false,
+     tip: "Number of separate exposed regions (islands / parts) detected on the layer image.",
+     get: (r, l) => l ? l.zones : NaN},
+    {id: "chord",  p: 1, name: "Chord",        u: "mm",  c: "--blue",     ag: "mm",   kind: "step",  on: false,
+     tip: "Effective peel chord length along the tilt direction in mm (used by Geometry Gate & Auto-Slow).",
+     get: (r, l) => l ? l.chord : NaN},
+    {id: "dwait",  p: 1, name: "Dynamic Wait", u: "s",   c: "--pu",       ag: "s",    kind: "step",  on: true,
+     tip: "Time spent waiting after retract before UV exposure started. Compare against Layer Time to see how resin settling scales with area.",
+     get: (r, l) => l ? l.waitS : r.waitS},
+    {id: "ltime",  p: 1, name: "Layer Time",   u: "s",   c: "--st0",      ag: "s",    kind: "step",  on: true,
+     tip: "Total wall-clock duration of each layer (cycle time from layer start to next layer start).",
+     get: (r, l) => l ? l.cycS : NaN},
+    {id: "cure",   p: 1, name: "Cure Time",    u: "s",   c: "--bad",      ag: "s",    kind: "step",  on: false,
+     tip: "Actual UV exposure time used on the layer (including bottom burn-in and any Manual Exposure Override).",
+     get: (r, l) => l ? l.expoUsed : r.expoUsed},
+    {id: "zret",   p: 1, name: "Z Retract",    u: "mm",  c: "--st1",      ag: "mm",   kind: "step",  on: false,
+     tip: "Z-axis retract/lift distance logged by Z-Monitor (shows Z Single Rise or custom lift heights).",
+     get: (r, l) => l ? l.zRet : r.zRet},
+
+    // Pane 2: Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System
+    {id: "relv1",  p: 2, name: "Release V1",   u: "°/s", c: "--gtxt",     ag: "spd",  kind: "step",  on: true,
+     tip: "Tilt stage-1 release start speed (°/s). Drops automatically when Dynamic Lift or Auto-Slow slows the start of peel to protect the model.",
+     get: (r, l) => l ? l.relV1 : r.relV1},
+    {id: "relv2",  p: 2, name: "Release V2",   u: "°/s", c: "--cblue",    ag: "spd",  kind: "step",  on: false,
+     tip: "Tilt stage-2 fast release speed (°/s) after separation or transition angle.",
+     get: (r, l) => l ? l.relV2 : r.relV2},
+    {id: "retv1",  p: 2, name: "Return V1",    u: "°/s", c: "--blue",     ag: "spd",  kind: "step",  on: false,
+     tip: "Tilt return (retract) stage-1 speed (°/s).",
+     get: (r, l) => l ? l.retV1 : r.retV1},
+    {id: "spstop", p: 2, name: "SP Stop",      u: "°",   c: "--ambertxt", ag: "deg",  kind: "step",  on: true,
+     tip: "Smart Peel (Dynamic Tilt) actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
+     get: (r, l) => l ? l.stopDeg : NaN},
+    {id: "spsep",  p: 2, name: "Sep Angle",    u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
+     tip: "Tilt angle (°) where the strain gauge confirmed FEP separation (sep_deg).",
+     get: (r, l) => l ? l.sepDeg : r.sepDeg},
+    {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
+     tip: "Minimum safe release angle (°) enforced by Geometry Gate to protect rear-hinge and multi-part prints.",
+     get: (r, l) => l ? l.gateDeg : NaN},
+    {id: "dlf",    p: 2, name: "DL Factor",    u: "",    c: "--green",    ag: "fac",  kind: "step",  on: false,
+     tip: "Dynamic Lift adaptive speed factor (dl_f). Values below 1.0 indicate the algorithm is actively slowing release to stay under the peel force ceiling.",
+     get: (r, l) => l ? l.dlF : r.dlF},
+    {id: "asds",   p: 2, name: "Start Speed (AS)", u: "°/s", c: "--st1",  ag: "spd",  kind: "step",  on: false,
+     tip: "Initial release speed chosen by Auto-Slow / Dynamic Lift at the start of the layer (start_ds from .peel.csv).",
+     get: (r, l) => l ? l.startDs : NaN},
+    {id: "tank",   p: 2, name: "Vat Temp",     u: "°C",  c: "--bad",      ag: "temp", kind: "line",  on: false,
+     tip: "Vat resin temperature (°C) on printers with a built-in vat heater (Saturn 4 Ultra 16K).",
+     get: r => r.tankC},
+    {id: "cpu",    p: 2, name: "CPU Load",     u: "%",   c: "--axis2",    ag: "pct",  kind: "line",  on: false,
+     tip: "Printer SoC (SSD202D) CPU utilization (%).",
+     get: r => r.cpu}
+  ];
+
+  const PRESETS = {
+    all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
+    peel:  ["force", "ppeak", "area", "zones", "spstop", "spsep", "spgate", "relv1", "dlf"],
+    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "cpu"],
+    speed: ["force", "ppeak", "zret", "relv1", "relv2", "retv1", "dlf", "asds"],
+    geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "asds"]
+  };
+
+  const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const num = v => { if (v === "" || v === undefined || v === null) return NaN; const n = +v; return Number.isFinite(n) ? n : NaN; };
+  const fmtS = s => {
+    if (!Number.isFinite(s) || s < 0) return "–";
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sc = Math.floor(s % 60);
+    return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(sc).padStart(2, "0")}s`;
+  };
+  const fmtClk = s => {
+    if (!Number.isFinite(s) || s < 0) return "–";
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sc = Math.floor(s % 60);
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sc).padStart(2, "0")}`;
+  };
+  const fmtVal = (s, v) => {
+    if (!Number.isFinite(v)) return "–";
+    const d = s.u === "g" ? 1 : s.u === "#" ? 0 : s.u === "" ? 2 : s.u === "cm²" ? 1 : 1;
+    return v.toFixed(d) + (s.u ? s.u : "");
+  };
+
+  // ---------- CSV Parsers ----------
+  function splitCsvLine(line) {
+    const out = [];
+    let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { q = !q; continue; }
+      if (ch === "," && !q) { out.push(cur); cur = ""; } else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function parsePeelCsv(text) {
+    const map = new Map();
+    if (!text) return map;
+    const lines = text.split(/\r?\n/);
+    if (lines.length < 2) return map;
+    const hdr = splitCsvLine(lines[0]).map(s => s.trim());
+    const idx = name => hdr.indexOf(name);
+    const iL = idx("layer");
+    if (iL < 0) return map;
+    const iAct = idx("active"), iSh = idx("shortened"), iK = idx("kind"),
+          iPg = idx("peak_g"), iPd = idx("peak_deg"), iReb = idx("reb_end"),
+          iSep = idx("sep_deg"), iGeo = idx("geom_deg"), iGate = idx("gate_deg"),
+          iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
+          iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
+          iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin");
+    for (let i = 1; i < lines.length; i++) {
+      const ln = lines[i].trim();
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const layer = parseInt(c[iL], 10);
+      if (!Number.isFinite(layer) || layer <= 0) continue;
+      map.set(layer, {
+        layer, active: iAct >= 0 ? +c[iAct] : 0, shortened: iSh >= 0 ? +c[iSh] : 0,
+        kind: iK >= 0 ? c[iK] : "", peakG: iPg >= 0 ? num(c[iPg]) : NaN,
+        peakDeg: iPd >= 0 ? num(c[iPd]) : NaN, rebEnd: iReb >= 0 ? num(c[iReb]) : NaN,
+        sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, geomDeg: iGeo >= 0 ? num(c[iGeo]) : NaN,
+        gateDeg: iGate >= 0 ? num(c[iGate]) : NaN, stopDeg: iStop >= 0 ? num(c[iStop]) : NaN,
+        savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2: iCm2 >= 0 ? num(c[iCm2]) : NaN,
+        ymax: iYm >= 0 ? num(c[iYm]) : NaN, zones: iZn >= 0 ? num(c[iZn]) : NaN,
+        chord: iCh >= 0 ? num(c[iCh]) : NaN, mono: iMo >= 0 ? num(c[iMo]) : NaN,
+        startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN
+      });
+    }
+    return map;
+  }
+
+  function parseSessionCsv(text, peelMap) {
+    const lines = text.split(/\r?\n/);
+    const rows = [];
+    if (lines.length < 2) return {rows, layers: [], layerMap: new Map()};
+    const hdr = splitCsvLine(lines[0]).map(s => s.trim());
+    const idx = name => hdr.indexOf(name);
+    const iUtc = idx("time_utc"), iT = idx("t_s"), iL = idx("layer"), iPh = idx("phase"),
+          iG = idx("g"), iGmn = idx("g_min"), iGmx = idx("g_max"), iTc = idx("tank_c"),
+          iWs = idx("wait_s"), iWe = idx("wait_end"), iHw = idx("heat_w"), iCpu = idx("cpu"),
+          iRv1 = idx("rel_v1"), iRv2 = idx("rel_v2"), iSep = idx("sep_deg"), iSk = idx("sep_kind"),
+          iTv1 = idx("ret_v1"), iTv2 = idx("ret_v2"), iDlp = idx("dl_peak_g"), iDlf = idx("dl_f"),
+          iEf = idx("expo_file"), iEs = idx("expo_set"), iEu = idx("expo_used"),
+          iZr = idx("z_ret_mm"), iZs = idx("z_step_um"), iHo = idx("heat_on");
+    if (iT < 0 || iG < 0) return {rows, layers: [], layerMap: new Map()};
+
+    let hasHeat = false, hasZ = false;
+    for (let i = 1; i < lines.length; i++) {
+      const ln = lines[i];
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const t = num(c[iT]);
+      if (!Number.isFinite(t)) continue; // skips line 2 description row automatically
+      const g = num(c[iG]), gmin = iGmn >= 0 ? num(c[iGmn]) : g, gmax = iGmx >= 0 ? num(c[iGmx]) : g;
+      const layer = iL >= 0 && c[iL] !== "" ? parseInt(c[iL], 10) : -1;
+      const tankC = iTc >= 0 ? num(c[iTc]) : NaN;
+      const zRet = iZr >= 0 ? num(c[iZr]) : NaN;
+      if (Number.isFinite(tankC)) hasHeat = true;
+      if (Number.isFinite(zRet)) hasZ = true;
+      rows.push({
+        utc: iUtc >= 0 ? c[iUtc] : "", t, layer: Number.isFinite(layer) ? layer : -1,
+        ph: iPh >= 0 ? c[iPh] : "",
+        g, gmin: Number.isFinite(gmin) ? gmin : g, gmax: Number.isFinite(gmax) ? gmax : g,
+        tankC, waitS: iWs >= 0 ? num(c[iWs]) : NaN, waitEnd: iWe >= 0 ? c[iWe] : "",
+        heatW: iHw >= 0 ? num(c[iHw]) : NaN, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
+        relV1: iRv1 >= 0 ? num(c[iRv1]) : NaN, relV2: iRv2 >= 0 ? num(c[iRv2]) : NaN,
+        sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, sepKind: iSk >= 0 ? c[iSk] : "",
+        retV1: iTv1 >= 0 ? num(c[iTv1]) : NaN, retV2: iTv2 >= 0 ? num(c[iTv2]) : NaN,
+        dlPeak: iDlp >= 0 ? num(c[iDlp]) : NaN, dlF: iDlf >= 0 ? num(c[iDlf]) : NaN,
+        expoFile: iEf >= 0 ? num(c[iEf]) : NaN, expoSet: iEs >= 0 ? num(c[iEs]) : NaN,
+        expoUsed: iEu >= 0 ? num(c[iEu]) : NaN, zRet, zStep: iZs >= 0 ? num(c[iZs]) : NaN,
+        heatOn: iHo >= 0 ? +c[iHo] : 0
+      });
+    }
+
+    // Aggregate per-layer summaries + join peelMap
+    const layerMap = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.layer < 0) continue;
+      let l = layerMap.get(r.layer);
+      if (!l) {
+        l = {
+          layer: r.layer, t0: r.t, t1: r.t, i0: i, i1: i,
+          gMin: Infinity, gMax: -Infinity, peakG: NaN, peakDeg: NaN, rebEnd: NaN,
+          waitS: NaN, waitEnd: "", heatW: NaN,
+          relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
+          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
+          cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
+          dlPeak: NaN, dlF: NaN, expoFile: NaN, expoSet: NaN, expoUsed: NaN,
+          zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tankC: NaN, cpu: NaN, flags: []
+        };
+        layerMap.set(r.layer, l);
+      }
+      l.t1 = r.t; l.i1 = i;
+      if (Number.isFinite(r.gmin) && r.gmin < l.gMin) l.gMin = r.gmin;
+      if (Number.isFinite(r.gmax) && r.gmax > l.gMax) l.gMax = r.gmax;
+      if (Number.isFinite(r.waitS)) { l.waitS = r.waitS; if (r.waitEnd) l.waitEnd = r.waitEnd; }
+      if (Number.isFinite(r.heatW)) l.heatW = r.heatW;
+      if (Number.isFinite(r.relV1)) l.relV1 = r.relV1;
+      if (Number.isFinite(r.relV2)) l.relV2 = r.relV2;
+      if (Number.isFinite(r.retV1)) l.retV1 = r.retV1;
+      if (Number.isFinite(r.retV2)) l.retV2 = r.retV2;
+      if (Number.isFinite(r.sepDeg)) l.sepDeg = r.sepDeg;
+      if (r.sepKind) l.sepKind = r.sepKind;
+      if (Number.isFinite(r.dlPeak)) l.dlPeak = r.dlPeak;
+      if (Number.isFinite(r.dlF)) l.dlF = r.dlF;
+      if (Number.isFinite(r.expoFile)) l.expoFile = r.expoFile;
+      if (Number.isFinite(r.expoSet)) l.expoSet = r.expoSet;
+      if (Number.isFinite(r.expoUsed)) l.expoUsed = r.expoUsed;
+      if (Number.isFinite(r.zRet)) l.zRet = r.zRet;
+      if (Number.isFinite(r.zStep)) l.zStep = r.zStep;
+      if (Number.isFinite(r.tankC)) l.tankC = r.tankC;
+      if (Number.isFinite(r.cpu)) l.cpu = r.cpu;
+    }
+
+    const layers = Array.from(layerMap.values()).sort((a, b) => a.layer - b.layer);
+    let cumZ = 0, stepDef = 50;
+    for (const l of layers) if (Number.isFinite(l.zStep) && l.zStep > 5 && l.zStep < 500) { stepDef = l.zStep; break; }
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i];
+      if (!Number.isFinite(l.gMin)) l.gMin = NaN;
+      if (!Number.isFinite(l.gMax)) l.gMax = NaN;
+      l.cycS = i + 1 < layers.length ? Math.max(0, layers[i + 1].t0 - l.t0) : Math.max(0, l.t1 - l.t0);
+      cumZ += (Number.isFinite(l.zStep) && l.zStep > 0 ? l.zStep : stepDef) / 1000;
+      l.zMm = cumZ;
+      const p = peelMap ? peelMap.get(l.layer) : null;
+      if (p) {
+        if (Number.isFinite(p.peakG)) l.peakG = p.peakG;
+        l.peakDeg = p.peakDeg; l.rebEnd = p.rebEnd;
+        if (Number.isFinite(p.sepDeg)) l.sepDeg = p.sepDeg;
+        if (p.kind) l.sepKind = p.kind;
+        l.geomDeg = p.geomDeg; l.gateDeg = p.gateDeg; l.stopDeg = p.stopDeg; l.savedDeg = p.savedDeg;
+        l.cm2 = p.cm2; l.ymax = p.ymax; l.zones = p.zones; l.chord = p.chord; l.mono = p.mono;
+        l.startDs = p.startDs; l.shortened = p.shortened;
+      }
+      if (!Number.isFinite(l.peakG)) l.peakG = Number.isFinite(l.dlPeak) ? l.dlPeak : l.gMax;
+    }
+
+    // Anomaly tagging
+    const peaks = layers.map(l => l.peakG).filter(Number.isFinite).sort((a, b) => a - b);
+    const p90 = peaks.length ? peaks[Math.floor(peaks.length * 0.9)] : Infinity;
+    const medV1 = (() => {
+      const vs = layers.map(l => l.relV1).filter(Number.isFinite).sort((a, b) => a - b);
+      return vs.length ? vs[Math.floor(vs.length * 0.5)] : NaN;
+    })();
+    for (const l of layers) {
+      if (l.waitEnd === "max") l.flags.push("max_wait");
+      if (l.sepKind === "nopeel") l.flags.push("nopeel");
+      if (Number.isFinite(l.peakG) && l.peakG >= p90 && peaks.length >= 10) l.flags.push("hi_force");
+      if (Number.isFinite(l.dlF) && l.dlF < 0.92) l.flags.push("dl_slow");
+      else if (Number.isFinite(l.relV1) && Number.isFinite(medV1) && l.relV1 < medV1 * 0.8) l.flags.push("slow");
+    }
+
+    return {rows, layers, layerMap, hasHeat, hasZ, p90};
+  }
+
+  // ---------- Dataset Activation & KPIs ----------
+  function applyDataset(csvText, peelText, label) {
+    TEL.rawCsvText = csvText;
+    TEL.peelMap = parsePeelCsv(peelText);
+    TEL.hasPeel = TEL.peelMap.size > 0;
+    const parsed = parseSessionCsv(csvText, TEL.peelMap);
+    TEL.rows = parsed.rows;
+    TEL.layers = parsed.layers;
+    TEL.layerMap = parsed.layerMap;
+    TEL.hasHeat = parsed.hasHeat;
+    TEL.hasZ = parsed.hasZ;
+    TEL.p90 = parsed.p90;
+
+    if (!TEL.rows.length) {
+      $("telst").textContent = "Empty or unrecognized CSV";
+      $("telmsub").textContent = label || "";
+      return;
+    }
+
+    const prevFull = TEL.full, prevView = TEL.view;
+    const wasFull = prevView[0] <= prevFull[0] + 0.001 && prevView[1] >= prevFull[1] - 0.001;
+    computeBounds();
+    if (TEL.mode === "live" && $("telfollow").checked && !wasFull) {
+      const span = prevView[1] - prevView[0];
+      TEL.view = [Math.max(TEL.full[0], TEL.full[1] - span), TEL.full[1]];
+    } else if (wasFull || TEL.mode === "replay") {
+      TEL.view = [TEL.full[0], TEL.full[1]];
+    }
+
+    computeKpisAndAnoms(label);
+    buildLegends();
+    renderLayerTable();
+    updateInspector();
+    $("telrst").disabled = false;
+    $("telpng").disabled = false;
+    drawAll();
+  }
+
+  function computeBounds() {
+    if (TEL.xmode === "layer" && TEL.layers.length) {
+      TEL.full = [TEL.layers[0].layer, Math.max(TEL.layers[0].layer + 1, TEL.layers[TEL.layers.length - 1].layer)];
+    } else if (TEL.rows.length) {
+      TEL.full = [TEL.rows[0].t, Math.max(TEL.rows[0].t + 1, TEL.rows[TEL.rows.length - 1].t)];
+    } else {
+      TEL.full = [0, 1];
+    }
+  }
+
+  function computeKpisAndAnoms(label) {
+    const ls = TEL.layers, rs = TEL.rows;
+    const dur = rs.length ? rs[rs.length - 1].t - rs[0].t : 0;
+    let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spShort = 0, nopeel = 0, dlSlow = 0;
+    let cycSum = 0, cycN = 0;
+    for (const l of ls) {
+      if (Number.isFinite(l.peakG) && (!maxL || l.peakG > maxL.peakG)) maxL = l;
+      if (Number.isFinite(l.waitS)) { dwCount++; dwSum += l.waitS; if (l.waitEnd === "max") dwMax++; }
+      if (Number.isFinite(l.savedDeg)) { spCount++; spSavedSum += l.savedDeg; if (l.shortened) spShort++; }
+      if (l.sepKind === "nopeel") nopeel++;
+      if (l.flags.includes("dl_slow") || l.flags.includes("slow")) dlSlow++;
+      if (l.cycS > 0 && l.cycS < 600) { cycSum += l.cycS; cycN++; }
+    }
+    const avgCyc = cycN ? cycSum / cycN : NaN;
+    const avgWait = dwCount ? dwSum / dwCount : NaN;
+    const avgSaved = spCount ? spSavedSum / spCount : NaN;
+
+    $("telst").textContent = label || (TEL.mode === "live" ? "Live Print Telemetry" : TEL.job);
+    $("telmsub").textContent = `${ls.length} layers · ${rs.length.toLocaleString()} samples` +
+      (TEL.hasPeel ? ` · ${TEL.peelMap.size} peel_log rows paired` : " · session CSV only (no .peel.csv)");
+    const badge = $("telbadge");
+    badge.hidden = false;
+    badge.textContent = TEL.mode === "live" ? "LIVE" : TEL.hasPeel ? "FULL + PEEL" : "SESSION CSV";
+    badge.className = "dlpill " + (TEL.mode === "live" ? "on" : "");
+
+    $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
+    $("tk-dur").textContent = fmtS(dur);
+    $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(1) + " s" : "–";
+    $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
+    $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
+    $("tk-sp").textContent = spCount ? `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})` : "–";
+    $("tk-dl").textContent = ls.length ? `${dlSlow} slowed` : "–";
+    $("tk-samp").textContent = `${rs.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
+
+    // Build clickable anomaly pills
+    const anoms = [];
+    const topPeaks = ls.filter(l => Number.isFinite(l.peakG)).sort((a, b) => b.peakG - a.peakG).slice(0, 3);
+    for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});
+    const maxWs = ls.filter(l => l.waitEnd === "max");
+    if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
+    const noPs = ls.filter(l => l.sepKind === "nopeel");
+    if (noPs.length) anoms.push({kind: "pu", label: `No-Peel ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Layers where Smart Peel saw no peel drop above floor — click repeatedly to cycle"});
+    const slows = ls.filter(l => l.flags.includes("dl_slow") || l.flags.includes("slow"));
+    if (slows.length) anoms.push({kind: "lo", label: `Slowed ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers slowed by Dynamic Lift, Auto-Slow or Slow Layers — click repeatedly to cycle"});
+    TEL.anoms = anoms;
+
+    const abox = $("telanoms");
+    if (!anoms.length) { abox.hidden = true; return; }
+    abox.hidden = false;
+    abox.innerHTML = `<span class="label">Jump to event:</span>` + anoms.map((a, i) =>
+      `<button type="button" class="tel-apill ${a.kind}" data-ai="${i}" title="${esc(a.tip)}">${esc(a.label)}</button>`
+    ).join("");
+  }
+
+  // ---------- Series Availability & Legends ----------
+  function seriesHasData(s) {
+    if (s.id === "tank") return TEL.hasHeat;
+    if (s.id === "zret") return TEL.hasZ;
+    if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "spstop" || s.id === "spgate" || s.id === "asds") return TEL.hasPeel;
+    return true;
+  }
+
+  function buildLegends() {
+    for (const p of [1, 2]) {
+      const host = $(p === 1 ? "telleg1" : "telleg2");
+      let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
+      for (const s of SERIES) {
+        if (s.p !== p) continue;
+        const na = !seriesHasData(s);
+        html += `<button type="button" class="tel-lbtn${s.on ? "" : " off"}${na ? " na" : ""}" data-sid="${s.id}" data-tip-t="${esc(s.name)}" data-tip-d="${esc(s.tip)}" style="color:var(${s.c})">` +
+                `<span class="tel-sw"></span><span>${esc(s.name)}:</span><span class="tel-lv" id="telv-${s.id}">–</span></button>`;
+      }
+      host.innerHTML = html;
+    }
+  }
+
+  function updateLegendReadout() {
+    const r = TEL.hoverRow >= 0 && TEL.hoverRow < TEL.rows.length ? TEL.rows[TEL.hoverRow] : null;
+    const l = r && r.layer >= 0 ? TEL.layerMap.get(r.layer) : (TEL.pinLayer !== null ? TEL.layerMap.get(TEL.pinLayer) : null);
+    const tStr = r ? `Time: ${fmtClk(r.t)} · L${r.layer >= 0 ? r.layer : "–"}` : (l ? `Layer ${l.layer} · ${fmtClk(l.t0)}` : "Time: –");
+    if ($("tellegt1")) $("tellegt1").textContent = tStr;
+    if ($("tellegt2")) $("tellegt2").textContent = r ? `Phase: ${r.ph || "–"}` : (l ? `Cycle: ${l.cycS.toFixed(1)} s` : "Phase: –");
+    for (const s of SERIES) {
+      const el = $("telv-" + s.id);
+      if (!el) continue;
+      const v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, cpu: l.cpu}, l) : NaN);
+      el.textContent = fmtVal(s, v);
+    }
+  }
+
+  // ---------- Canvas Drawing Engine ----------
+  function setupCanvas(cv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = cv.getBoundingClientRect();
+    const w = Math.max(200, Math.round(r.width)), h = Math.max(40, Math.round(r.height));
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return {ctx, w, h};
+  }
+
+  function rowX(r) {
+    if (TEL.xmode === "layer") {
+      if (r.layer < 0) return TEL.full[0];
+      const l = TEL.layerMap.get(r.layer);
+      if (!l || l.t1 <= l.t0) return r.layer;
+      return r.layer + Math.max(0, Math.min(0.99, (r.t - l.t0) / (l.t1 - l.t0)));
+    }
+    return r.t;
+  }
+
+  function findRowRange(x0, x1) {
+    const rs = TEL.rows;
+    if (!rs.length) return [0, -1];
+    let lo = 0, hi = rs.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (rowX(rs[m]) < x0) lo = m + 1; else hi = m; }
+    const i0 = Math.max(0, lo - 1);
+    lo = i0; hi = rs.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (rowX(rs[m]) > x1) hi = m - 1; else lo = m; }
+    const i1 = Math.min(rs.length - 1, hi + 1);
+    return [i0, i1];
+  }
+
+  function drawPane(paneNum) {
+    const cv = $(paneNum === 1 ? "telc1" : "telc2");
+    if (!cv || cv.offsetParent === null) return;
+    const {ctx, w, h} = setupCanvas(cv);
+    const bg = cssVar("--canvas-bg"), gridC = cssVar("--grid"), axisC = cssVar("--axis"),
+          axis2C = cssVar("--axis2"), inkC = cssVar("--ink"), mutedC = cssVar("--muted"),
+          amberC = cssVar("--ambertxt"), areaTint = cssVar("--area-tint"), warnTint = cssVar("--warn-tint");
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    if (!TEL.rows.length) {
+      ctx.fillStyle = mutedC;
+      ctx.font = "13px " + cssVar("--font-sans");
+      ctx.textAlign = "center";
+      ctx.fillText("Load a print log or switch to Live mode to inspect full telemetry", w / 2, h / 2);
+      return;
+    }
+
+    const active = SERIES.filter(s => s.p === paneNum && s.on && seriesHasData(s));
+    // Group active series into distinct Y-axes (up to 2 left + 2 right)
+    const groups = [];
+    const gMap = new Map();
+    for (const s of active) {
+      let g = gMap.get(s.ag);
+      if (!g) {
+        g = {ag: s.ag, u: s.u, color: cssVar(s.c), series: [], mn: Infinity, mx: -Infinity};
+        gMap.set(s.ag, g);
+        groups.push(g);
+      }
+      g.series.push(s);
+    }
+
+    const leftN = Math.min(2, groups.length > 0 ? Math.ceil(Math.min(4, groups.length) / 2) : 1);
+    const rightN = Math.min(2, Math.max(0, Math.min(4, groups.length) - leftN));
+    const padL = 10 + leftN * 48, padR = 10 + rightN * 48, padT = 16, padB = 26;
+    const pw = Math.max(60, w - padL - padR), ph = Math.max(40, h - padT - padB);
+    const [vx0, vx1] = TEL.view, vSpan = Math.max(1e-6, vx1 - vx0);
+    const x2px = x => padL + ((x - vx0) / vSpan) * pw;
+
+    const [i0, i1] = findRowRange(vx0, vx1);
+    const rs = TEL.rows;
+
+    // 1. Optional stage background shading when zoomed in enough
+    if ($("telstg").checked && (i1 - i0) < 3200) {
+      const stCol = {
+        expose: cssVar("--st0"), exposure: cssVar("--st0"),
+        release: cssVar("--st2"), lift: cssVar("--st2"),
+        retract: cssVar("--st3"),
+        wait: cssVar("--st1")
+      };
+      ctx.save();
+      ctx.globalAlpha = 0.11;
+      let runPh = null, runX0 = padL;
+      for (let i = i0; i <= i1; i++) {
+        const ph = rs[i].ph, px = Math.max(padL, Math.min(padL + pw, x2px(rowX(rs[i]))));
+        if (ph !== runPh) {
+          if (runPh && stCol[runPh]) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, px - runX0, ph); }
+          runPh = ph; runX0 = px;
+        }
+      }
+      if (runPh && stCol[runPh]) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, padL + pw - runX0, ph); }
+      ctx.restore();
+    }
+
+    // 2. Horizontal grid lines
+    ctx.strokeStyle = gridC;
+    ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+      const y = Math.round(padT + (ph * k) / 4) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    }
+
+    // 3. Compute Y min/max per axis group inside visible window
+    const envOn = $("telenv").checked;
+    for (const g of groups) {
+      for (const s of g.series) {
+        if (s.kind === "force") {
+          for (let i = i0; i <= i1; i++) {
+            const r = rs[i];
+            const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
+            if (Number.isFinite(lo) && lo < g.mn) g.mn = lo;
+            if (Number.isFinite(hi) && hi > g.mx) g.mx = hi;
+          }
+        } else if (s.kind === "step") {
+          for (const l of TEL.layers) {
+            const lx = TEL.xmode === "layer" ? l.layer : l.t0;
+            const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
+            if (lx1 < vx0 || lx > vx1) continue;
+            const v = s.get(rs[l.i0] || {}, l);
+            if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+          }
+        } else {
+          for (let i = i0; i <= i1; i++) {
+            const r = rs[i], l = r.layer >= 0 ? TEL.layerMap.get(r.layer) : null;
+            const v = s.get(r, l);
+            if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+          }
+        }
+      }
+      if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.mn = 0; g.mx = 1; }
+      else {
+        if (g.ag !== "g" && g.ag !== "temp" && g.mn > 0) g.mn = 0;
+        const pad = (g.mx - g.mn) * 0.08 || Math.abs(g.mx) * 0.1 || 1;
+        g.mx += pad;
+        if (g.ag === "g" || g.ag === "temp") g.mn -= pad;
+      }
+    }
+
+    // 4. Draw series inside clipped plot area
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+
+    const y2px = (g, v) => padT + ph - ((v - g.mn) / Math.max(1e-9, g.mx - g.mn)) * ph;
+
+    // Zero line for grams if visible
+    const gGrp = gMap.get("g");
+    if (gGrp && gGrp.mn < 0 && gGrp.mx > 0) {
+      const y0 = Math.round(y2px(gGrp, 0)) + 0.5;
+      ctx.strokeStyle = axisC;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(padL + pw, y0); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    for (const s of active) {
+      const g = gMap.get(s.ag);
+      const col = cssVar(s.c);
+      if (s.kind === "force") {
+        // Bucket per pixel column for crisp 60fps Athena-style full-print waveform
+        const nB = Math.ceil(pw);
+        const bMin = new Float64Array(nB), bMax = new Float64Array(nB), bLast = new Float64Array(nB);
+        const bCnt = new Uint32Array(nB);
+        bMin.fill(Infinity); bMax.fill(-Infinity);
+        for (let i = i0; i <= i1; i++) {
+          const r = rs[i];
+          const px = Math.floor(((rowX(r) - vx0) / vSpan) * pw);
+          if (px < 0 || px >= nB) continue;
+          const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
+          if (Number.isFinite(lo) && lo < bMin[px]) bMin[px] = lo;
+          if (Number.isFinite(hi) && hi > bMax[px]) bMax[px] = hi;
+          if (Number.isFinite(r.g)) bLast[px] = r.g;
+          bCnt[px]++;
+        }
+        // Min-max vertical bars (envelope)
+        if (envOn) {
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let b = 0; b < nB; b++) {
+            if (!bCnt[b]) continue;
+            const x = padL + b + 0.5;
+            const yHi = y2px(g, bMax[b]), yLo = y2px(g, bMin[b]);
+            ctx.moveTo(x, yHi); ctx.lineTo(x, Math.max(yHi + 1, yLo));
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        // Main crisp line
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        let started = false;
+        if ((i1 - i0) <= pw * 1.5) {
+          for (let i = i0; i <= i1; i++) {
+            const r = rs[i];
+            if (!Number.isFinite(r.g)) continue;
+            const x = x2px(rowX(r)), y = y2px(g, r.g);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          }
+        } else {
+          for (let b = 0; b < nB; b++) {
+            if (!bCnt[b]) continue;
+            const x = padL + b + 0.5, y = y2px(g, bLast[b]);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      } else if (s.kind === "step") {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        let started = false;
+        for (const l of TEL.layers) {
+          const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
+          const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
+          if (lx1 < vx0 || lx0 > vx1) continue;
+          const v = s.get(rs[l.i0] || {}, l);
+          if (!Number.isFinite(v)) { started = false; continue; }
+          const xA = x2px(lx0), xB = x2px(lx1), y = y2px(g, v);
+          if (!started) { ctx.moveTo(xA, y); started = true; } else ctx.lineTo(xA, y);
+          ctx.lineTo(xB, y);
+        }
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        const step = Math.max(1, Math.floor((i1 - i0) / pw));
+        let started = false;
+        for (let i = i0; i <= i1; i += step) {
+          const r = rs[i], l = r.layer >= 0 ? TEL.layerMap.get(r.layer) : null;
+          const v = s.get(r, l);
+          if (!Number.isFinite(v)) continue;
+          const x = x2px(rowX(r)), y = y2px(g, v);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // 5. Anomaly top ticks
+    if ($("telanomon").checked) {
+      for (const l of TEL.layers) {
+        if (!l.flags.length) continue;
+        const lx = TEL.xmode === "layer" ? l.layer : l.t0;
+        if (lx < vx0 || lx > vx1) continue;
+        const px = x2px(lx);
+        ctx.fillStyle = l.flags.includes("nopeel") ? cssVar("--pu") : l.flags.includes("max_wait") ? cssVar("--warn") : cssVar("--bad");
+        ctx.fillRect(px - 1.5, padT, 3, 6);
+      }
+    }
+
+    // 6. Pinned layer highlight
+    if (TEL.pinLayer !== null) {
+      const pl = TEL.layerMap.get(TEL.pinLayer);
+      if (pl) {
+        const px0 = x2px(TEL.xmode === "layer" ? pl.layer : pl.t0);
+        const px1 = Math.max(px0 + 2, x2px(TEL.xmode === "layer" ? pl.layer + 1 : pl.t1));
+        ctx.fillStyle = warnTint;
+        ctx.fillRect(px0, padT, px1 - px0, ph);
+      }
+    }
+
+    // 7. Drag-to-zoom selection overlay
+    if (TEL.drag && !TEL.drag.pan && Math.abs(TEL.drag.x1 - TEL.drag.x0) > 4) {
+      const sx0 = Math.min(TEL.drag.x0, TEL.drag.x1), sx1 = Math.max(TEL.drag.x0, TEL.drag.x1);
+      ctx.fillStyle = areaTint;
+      ctx.fillRect(sx0, padT, sx1 - sx0, ph);
+      ctx.strokeStyle = cssVar("--cblue");
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sx0 + 0.5, padT + 0.5, sx1 - sx0, ph - 1);
+    }
+
+    // 8. Synchronized crosshair
+    if (TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1) {
+      const cx = Math.round(x2px(TEL.hoverX)) + 0.5;
+      ctx.strokeStyle = axis2C;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    // 9. Draw Y axes (up to 2 left + 2 right)
+    ctx.font = "11px " + cssVar("--font-mono");
+    for (let gi = 0; gi < Math.min(4, groups.length); gi++) {
+      const g = groups[gi];
+      const isRight = gi >= leftN;
+      const slot = isRight ? gi - leftN : gi;
+      const axX = isRight ? padL + pw + slot * 48 : padL - slot * 48;
+      ctx.fillStyle = g.color;
+      ctx.textAlign = isRight ? "left" : "right";
+      ctx.fillText(g.u || g.ag, isRight ? axX + 4 : axX - 4, padT - 4);
+      for (let k = 0; k <= 4; k++) {
+        const val = g.mx - ((g.mx - g.mn) * k) / 4;
+        const y = padT + (ph * k) / 4 + 3;
+        const txt = Math.abs(val) >= 100 ? val.toFixed(0) : Math.abs(val) >= 10 ? val.toFixed(1) : val.toFixed(2);
+        ctx.fillText(txt, isRight ? axX + 4 : axX - 4, y);
+      }
+    }
+
+    // 10. Draw X axis ticks
+    ctx.fillStyle = mutedC;
+    ctx.textAlign = "center";
+    const xTicks = Math.max(3, Math.min(10, Math.floor(pw / 95)));
+    for (let k = 0; k <= xTicks; k++) {
+      const xv = vx0 + (vSpan * k) / xTicks;
+      const px = padL + (pw * k) / xTicks;
+      const lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
+      ctx.fillText(lbl, px, h - 8);
+    }
+
+    cv._plot = {padL, padR, padT, padB, pw, ph};
+  }
+
+  function drawMini() {
+    const cv = $("telmini");
+    if (!cv || cv.offsetParent === null) return;
+    const {ctx, w, h} = setupCanvas(cv);
+    ctx.fillStyle = cssVar("--canvas-bg");
+    ctx.fillRect(0, 0, w, h);
+    const rs = TEL.rows;
+    if (!rs.length) return;
+    const [fx0, fx1] = TEL.full, fSpan = Math.max(1e-6, fx1 - fx0);
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < rs.length; i++) {
+      if (Number.isFinite(rs[i].gmin) && rs[i].gmin < mn) mn = rs[i].gmin;
+      if (Number.isFinite(rs[i].gmax) && rs[i].gmax > mx) mx = rs[i].gmax;
+    }
+    if (!Number.isFinite(mn) || !Number.isFinite(mx)) return;
+    const gSpan = Math.max(1, mx - mn);
+    const nB = Math.ceil(w);
+    const bMin = new Float64Array(nB), bMax = new Float64Array(nB), bCnt = new Uint32Array(nB);
+    bMin.fill(Infinity); bMax.fill(-Infinity);
+    for (let i = 0; i < rs.length; i++) {
+      const b = Math.floor(((rowX(rs[i]) - fx0) / fSpan) * w);
+      if (b < 0 || b >= nB) continue;
+      if (rs[i].gmin < bMin[b]) bMin[b] = rs[i].gmin;
+      if (rs[i].gmax > bMax[b]) bMax[b] = rs[i].gmax;
+      bCnt[b]++;
+    }
+    ctx.strokeStyle = cssVar("--ambertxt");
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    for (let b = 0; b < nB; b++) {
+      if (!bCnt[b]) continue;
+      const yHi = 4 + (1 - (bMax[b] - mn) / gSpan) * (h - 8);
+      const yLo = 4 + (1 - (bMin[b] - mn) / gSpan) * (h - 8);
+      ctx.moveTo(b + 0.5, yHi); ctx.lineTo(b + 0.5, Math.max(yHi + 1, yLo));
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Viewport window box
+    const vx0 = ((TEL.view[0] - fx0) / fSpan) * w, vx1 = ((TEL.view[1] - fx0) / fSpan) * w;
+    ctx.fillStyle = cssVar("--area-tint");
+    ctx.fillRect(vx0, 0, Math.max(6, vx1 - vx0), h);
+    ctx.strokeStyle = cssVar("--cblue");
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(vx0 + 0.5, 0.5, Math.max(6, vx1 - vx0) - 1, h - 1);
+  }
+
+  function drawAll() {
+    drawPane(1);
+    drawPane(2);
+    drawMini();
+    const isZoomed = TEL.view[0] > TEL.full[0] + 0.01 || TEL.view[1] < TEL.full[1] - 0.01;
+    $("telwinlbl").textContent = isZoomed
+      ? (TEL.xmode === "layer"
+          ? `Zoomed: L${Math.floor(TEL.view[0])} – L${Math.ceil(TEL.view[1])} (double-click to reset)`
+          : `Zoomed: ${fmtClk(TEL.view[0])} – ${fmtClk(TEL.view[1])} (${fmtS(TEL.view[1] - TEL.view[0])}) · double-click to reset`)
+      : "Drag on chart to zoom · Shift+drag to pan · Click to pin layer";
+    updateLegendReadout();
+  }
+
+  // ---------- Algorithm Inspector & Layer Table ----------
+  function updateInspector() {
+    const targetL = TEL.pinLayer !== null ? TEL.pinLayer : (TEL.hoverRow >= 0 && TEL.rows[TEL.hoverRow] ? TEL.rows[TEL.hoverRow].layer : (TEL.layers.length ? TEL.layers[TEL.layers.length - 1].layer : null));
+    const l = targetL !== null ? TEL.layerMap.get(targetL) : null;
+    $("telunpin").hidden = TEL.pinLayer === null;
+    $("telprev").disabled = !l || !TEL.layers.length;
+    $("telnext").disabled = !l || !TEL.layers.length;
+    $("telzooml").disabled = !l;
+
+    if (!l) {
+      $("telinsp-title").textContent = "Hover or click a layer on the chart";
+      $("telinsp-grid").innerHTML = "";
+      return;
+    }
+    const pinTag = TEL.pinLayer === l.layer ? " · PINNED" : "";
+    $("telinsp-title").textContent = `Layer ${l.layer} (${fmtClk(l.t0)} · cycle ${l.cycS.toFixed(1)} s · Z ${l.zMm.toFixed(2)} mm)${pinTag}`;
+
+    const f1 = (v, u = "") => Number.isFinite(v) ? v.toFixed(1) + u : "–";
+    const f2 = (v, u = "") => Number.isFinite(v) ? v.toFixed(2) + u : "–";
+    const spBadge = l.sepKind ? `<span class="dlpill ${l.sepKind === "sep" ? "on" : "red"}">${esc(l.sepKind.toUpperCase())}</span>` : "";
+    const dwBadge = l.waitEnd ? `<span class="dlpill ${l.waitEnd === "settled" ? "on" : l.waitEnd === "max" ? "red" : ""}">${esc(l.waitEnd)}</span>` : "";
+    const dlBadge = l.flags.includes("dl_slow") ? `<span class="dlpill red">SLOWED</span>` : (Number.isFinite(l.dlF) ? `<span class="dlpill on">ACTIVE</span>` : "");
+
+    $("telinsp-grid").innerHTML = `
+      <div class="tel-icard">
+        <div class="tel-icard-h"><span class="label">Force &amp; Peel</span>${spBadge}</div>
+        <div class="tel-irows">
+          <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}</b></div>
+          <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
+          <div class="tel-irow"><span>Peak / Rebound angle</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "°")}</b></div>
+          <div class="tel-irow"><span>Sep / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
+          <div class="tel-irow"><span>Saved tilt travel</span><b>${f1(l.savedDeg, "°")}</b></div>
+        </div>
+      </div>
+      <div class="tel-icard">
+        <div class="tel-icard-h"><span class="label">Geometry &amp; Gate</span></div>
+        <div class="tel-irows">
+          <div class="tel-irow"><span>Exposed area</span><b>${f2(l.cm2, " cm²")}</b></div>
+          <div class="tel-irow"><span>Islands / zones</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
+          <div class="tel-irow"><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${f2(l.ymax)}</b></div>
+          <div class="tel-irow"><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
+          <div class="tel-irow"><span>Geom / Active Gate</span><b>${f1(l.geomDeg, "°")} / ${f1(l.gateDeg, "°")}</b></div>
+        </div>
+      </div>
+      <div class="tel-icard">
+        <div class="tel-icard-h"><span class="label">Tilt, DL &amp; Auto-Slow</span>${dlBadge}</div>
+        <div class="tel-irows">
+          <div class="tel-irow"><span>Release V1 → V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
+          <div class="tel-irow"><span>Return V1 → V2</span><b>${f1(l.retV1)} → ${f1(l.retV2, " °/s")}</b></div>
+          <div class="tel-irow"><span>Auto-Slow start_ds</span><b>${f1(l.startDs, " °/s")}</b></div>
+          <div class="tel-irow"><span>DL peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
+        </div>
+      </div>
+      <div class="tel-icard">
+        <div class="tel-icard-h"><span class="label">Dynamic Wait, Expo &amp; Z</span>${dwBadge}</div>
+        <div class="tel-irows">
+          <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
+          <div class="tel-irow"><span>Exposure used / file</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
+          <div class="tel-irow"><span>Z retract / step</span><b>${f2(l.zRet, " mm")} / ${f1(l.zStep, " µm")}</b></div>
+          <div class="tel-irow"><span>Vat temp / CPU</span><b>${f1(l.tankC, " °C")} / ${f1(l.cpu, " %")}</b></div>
+        </div>
+      </div>`;
+  }
+
+  function renderLayerTable() {
+    const f = TEL.tblFilt;
+    const rows = TEL.layers.filter(l => {
+      if (f === "anom") return l.flags.length > 0;
+      if (f === "maxw") return l.waitEnd === "max";
+      if (f === "nopeel") return l.sepKind === "nopeel" || (Number.isFinite(l.stopDeg) && l.stopDeg >= 139);
+      if (f === "hi") return l.flags.includes("hi_force");
+      return true;
+    });
+    $("teltblcnt").textContent = `${rows.length} / ${TEL.layers.length} layers`;
+    const body = $("teltblbody");
+    const limit = 600;
+    const f1 = v => Number.isFinite(v) ? v.toFixed(1) : "–";
+    const f0 = v => Number.isFinite(v) ? v.toFixed(0) : "–";
+    let html = "";
+    for (let i = 0; i < Math.min(rows.length, limit); i++) {
+      const l = rows[i];
+      html += `<tr data-l="${l.layer}" class="${TEL.pinLayer === l.layer ? "pin" : ""}">` +
+        `<td>${l.layer}</td><td>${fmtClk(l.t0)}</td><td>${f1(l.cycS)}s</td><td>${f0(l.peakG)}</td>` +
+        `<td>${f0(l.gMin)}..${f0(l.gMax)}</td><td>${f1(l.waitS)}</td><td>${esc(l.waitEnd || "–")}</td>` +
+        `<td>${f1(l.cm2)}</td><td>${Number.isFinite(l.zones) ? l.zones : "–"}</td>` +
+        `<td>${f1(l.sepDeg)} / ${f1(l.stopDeg)}</td><td>${f0(l.savedDeg)}</td>` +
+        `<td>${f0(l.relV1)}→${f0(l.relV2)}</td><td>${Number.isFinite(l.dlF) ? l.dlF.toFixed(2) : "–"}</td>` +
+        `<td>${Number.isFinite(l.expoUsed) ? l.expoUsed.toFixed(2) : "–"}</td><td>${esc(l.flags.join(", "))}</td></tr>`;
+    }
+    if (rows.length > limit) html += `<tr><td colspan="15" class="sub">Showing first ${limit} of ${rows.length} layers — use filter or chart zoom to narrow down.</td></tr>`;
+    body.innerHTML = html;
+  }
+
+  function zoomToLayer(layerNum, padLayers = 6) {
+    const l = TEL.layerMap.get(layerNum);
+    if (!l) return;
+    TEL.pinLayer = layerNum;
+    if (TEL.xmode === "layer") {
+      TEL.view = [Math.max(TEL.full[0], layerNum - padLayers), Math.min(TEL.full[1], layerNum + padLayers + 1)];
+    } else {
+      const padT = Math.max(30, (l.cycS || 15) * padLayers);
+      TEL.view = [Math.max(TEL.full[0], l.t0 - padT), Math.min(TEL.full[1], l.t1 + padT)];
+    }
+    updateInspector();
+    renderLayerTable();
+    drawAll();
+  }
+
+  // ---------- Pointer Interactions (Drag-to-Zoom, Shift-Pan, Wheel, Click-Pin) ----------
+  function bindChartEvents(paneNum) {
+    const cv = $(paneNum === 1 ? "telc1" : "telc2");
+    const pxToX = clientX => {
+      const rect = cv.getBoundingClientRect(), p = cv._plot;
+      if (!p) return TEL.view[0];
+      const rel = Math.max(0, Math.min(1, (clientX - rect.left - p.padL) / p.pw));
+      return TEL.view[0] + rel * (TEL.view[1] - TEL.view[0]);
+    };
+    const nearestRow = x => {
+      const rs = TEL.rows;
+      if (!rs.length) return -1;
+      let lo = 0, hi = rs.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (rowX(rs[m]) < x) lo = m + 1; else hi = m; }
+      return lo;
+    };
+
+    cv.addEventListener("pointerdown", e => {
+      if (!TEL.rows.length || (e.button !== 0 && e.button !== 1)) return;
+      cv.setPointerCapture(e.pointerId);
+      const rect = cv.getBoundingClientRect();
+      TEL.drag = {
+        pane: paneNum, x0: e.clientX - rect.left, x1: e.clientX - rect.left,
+        pan: e.shiftKey || e.button === 1,
+        v0: TEL.view[0], v1: TEL.view[1], startX: e.clientX
+      };
+    });
+    cv.addEventListener("pointermove", e => {
+      if (!TEL.rows.length) return;
+      const rect = cv.getBoundingClientRect();
+      TEL.hoverX = pxToX(e.clientX);
+      TEL.hoverRow = nearestRow(TEL.hoverX);
+      if (TEL.drag && TEL.drag.pane === paneNum) {
+        const p = cv._plot;
+        if (TEL.drag.pan && p) {
+          const dx = (e.clientX - TEL.drag.startX) / p.pw * (TEL.drag.v1 - TEL.drag.v0);
+          const span = TEL.drag.v1 - TEL.drag.v0;
+          let n0 = TEL.drag.v0 - dx, n1 = TEL.drag.v1 - dx;
+          if (n0 < TEL.full[0]) { n0 = TEL.full[0]; n1 = n0 + span; }
+          if (n1 > TEL.full[1]) { n1 = TEL.full[1]; n0 = Math.max(TEL.full[0], n1 - span); }
+          TEL.view = [n0, n1];
+        } else {
+          TEL.drag.x1 = e.clientX - rect.left;
+        }
+      }
+      drawAll();
+      if (TEL.pinLayer === null) updateInspector();
+    });
+    cv.addEventListener("pointerup", e => {
+      if (!TEL.drag || TEL.drag.pane !== paneNum) return;
+      const d = TEL.drag;
+      TEL.drag = null;
+      const p = cv._plot;
+      if (!d.pan && p && Math.abs(d.x1 - d.x0) > 8) {
+        const a = Math.max(0, Math.min(1, (Math.min(d.x0, d.x1) - p.padL) / p.pw));
+        const b = Math.max(0, Math.min(1, (Math.max(d.x0, d.x1) - p.padL) / p.pw));
+        if (b - a > 0.004) {
+          const span = TEL.view[1] - TEL.view[0];
+          TEL.view = [TEL.view[0] + a * span, TEL.view[0] + b * span];
+        }
+      } else if (Math.abs(d.x1 - d.x0) <= 6) {
+        // Click pins/unpins layer
+        const r = TEL.hoverRow >= 0 ? TEL.rows[TEL.hoverRow] : null;
+        if (r && r.layer >= 0) {
+          TEL.pinLayer = TEL.pinLayer === r.layer ? null : r.layer;
+          updateInspector();
+          renderLayerTable();
+        }
+      }
+      drawAll();
+    });
+    cv.addEventListener("pointerleave", () => {
+      if (!TEL.drag) { TEL.hoverX = null; TEL.hoverRow = -1; drawAll(); }
+    });
+    cv.addEventListener("dblclick", () => {
+      if (!TEL.rows.length) return;
+      TEL.view = [TEL.full[0], TEL.full[1]];
+      drawAll();
+    });
+    cv.addEventListener("wheel", e => {
+      if (!TEL.rows.length) return;
+      e.preventDefault();
+      const cx = pxToX(e.clientX);
+      const factor = e.deltaY > 0 ? 1.25 : 0.8;
+      const span = Math.max((TEL.full[1] - TEL.full[0]) * 0.002, Math.min(TEL.full[1] - TEL.full[0], (TEL.view[1] - TEL.view[0]) * factor));
+      const frac = (cx - TEL.view[0]) / Math.max(1e-6, TEL.view[1] - TEL.view[0]);
+      let n0 = cx - frac * span, n1 = n0 + span;
+      if (n0 < TEL.full[0]) { n0 = TEL.full[0]; n1 = Math.min(TEL.full[1], n0 + span); }
+      if (n1 > TEL.full[1]) { n1 = TEL.full[1]; n0 = Math.max(TEL.full[0], n1 - span); }
+      TEL.view = [n0, n1];
+      drawAll();
+    }, {passive: false});
+  }
+
+  // Minimap drag to pan
+  (function bindMini() {
+    const cv = $("telmini");
+    const moveTo = clientX => {
+      const r = cv.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+      const span = TEL.view[1] - TEL.view[0];
+      const mid = TEL.full[0] + frac * (TEL.full[1] - TEL.full[0]);
+      let n0 = mid - span / 2, n1 = mid + span / 2;
+      if (n0 < TEL.full[0]) { n0 = TEL.full[0]; n1 = n0 + span; }
+      if (n1 > TEL.full[1]) { n1 = TEL.full[1]; n0 = Math.max(TEL.full[0], n1 - span); }
+      TEL.view = [n0, n1];
+      drawAll();
+    };
+    cv.addEventListener("pointerdown", e => { if (!TEL.rows.length) return; cv.setPointerCapture(e.pointerId); TEL.miniDrag = true; moveTo(e.clientX); });
+    cv.addEventListener("pointermove", e => { if (TEL.miniDrag) moveTo(e.clientX); });
+    cv.addEventListener("pointerup", () => { TEL.miniDrag = false; });
+  })();
+
+  // ---------- Data Loading (Server Jobs, Live Range Poll, Local CSV Drop) ----------
+  async function loadJobByName(name, isLive = false) {
+    if (!name) return;
+    TEL.job = name;
+    TEL.local = false;
+    $("telst").textContent = "Loading " + name + "…";
+    try {
+      const resp = await fetch(SGLOG + encodeURIComponent(name), {cache: "no-store"});
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const csvText = await resp.text();
+      TEL.liveOff = new TextEncoder().encode(csvText).length;
+      let peelText = "";
+      const peelUrl = isLive ? (SGLOG + "peel_log.csv") : (SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv")));
+      try {
+        const pr = await fetch(peelUrl, {cache: "no-store"});
+        if (pr.ok) peelText = await pr.text();
+      } catch (e) { /* optional */ }
+      applyDataset(csvText, peelText, (isLive ? "LIVE · " : "") + name.replace(/\.csv$/, ""));
+    } catch (e) {
+      $("telst").textContent = "Failed to load log";
+      $("telmsub").textContent = e.message;
+    }
+  }
+
+  async function pollLive() {
+    if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden) return;
+    const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
+    if (!activeCsv) {
+      if (!TEL.rows.length && HIST.rows.length) loadJobByName(HIST.rows[0].name, false);
+      return;
+    }
+    if (TEL.job !== activeCsv) {
+      await loadJobByName(activeCsv, true);
+      return;
+    }
+    try {
+      const resp = await fetch(SGLOG + encodeURIComponent(activeCsv), {
+        headers: {Range: `bytes=${TEL.liveOff}-`}, cache: "no-store"
+      });
+      if (resp.status === 206) {
+        const chunk = await resp.text();
+        if (chunk.length) {
+          TEL.liveOff += new TextEncoder().encode(chunk).length;
+          TEL.rawCsvText += chunk;
+          let peelText = "";
+          const curL = L.job.layer;
+          if (curL !== TEL.livePeelLayer) {
+            TEL.livePeelLayer = curL;
+            try { const pr = await fetch(SGLOG + "peel_log.csv", {cache: "no-store"}); if (pr.ok) peelText = await pr.text(); } catch (e) {}
+          }
+          if (peelText) applyDataset(TEL.rawCsvText, peelText, "LIVE · " + activeCsv.replace(/\.csv$/, ""));
+          else {
+            const p = parseSessionCsv(TEL.rawCsvText, TEL.peelMap);
+            TEL.rows = p.rows; TEL.layers = p.layers; TEL.layerMap = p.layerMap;
+            computeBounds();
+            if ($("telfollow").checked) {
+              const span = TEL.view[1] - TEL.view[0];
+              TEL.view = [Math.max(TEL.full[0], TEL.full[1] - span), TEL.full[1]];
+            }
+            computeKpisAndAnoms("LIVE · " + activeCsv.replace(/\.csv$/, ""));
+            updateInspector();
+            drawAll();
+          }
+        }
+      }
+    } catch (e) { /* transient */ }
+  }
+
+  function refreshJobDropdown() {
+    const sel = $("teljob");
+    if (!sel) return;
+    const prev = sel.value || TEL.job;
+    sel.innerHTML = HIST.rows.length
+      ? HIST.rows.map(r => {
+          const d = r.date ? hDate(r.date) + " · " : "";
+          const tag = r.peel ? " [+peel]" : "";
+          return `<option value="${esc(r.name)}">${esc(d + r.stem + " (" + fmtSize(r.size) + ")" + tag)}</option>`;
+        }).join("")
+      : `<option value="">No job logs found</option>`;
+    if (prev && HIST.rows.some(r => r.name === prev)) sel.value = prev;
+  }
+
+  async function handleLocalFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => /\.csv$/i.test(f.name));
+    if (!files.length) return;
+    let sessTxt = "", peelTxt = "", sessName = "";
+    for (const f of files) {
+      const txt = await f.text();
+      const first = (txt.split(/\r?\n/, 1)[0] || "");
+      if (first.includes("peak_deg") && first.includes("stop_deg")) peelTxt = txt;
+      else if (first.includes("t_s") && first.includes("g_min")) { sessTxt = txt; sessName = f.name; }
+    }
+    if (!sessTxt && peelTxt) { toast("Drop the main session .csv together with .peel.csv", true); return; }
+    if (!sessTxt) { toast("Unrecognized CSV format", true); return; }
+    TEL.mode = "replay";
+    TEL.local = true;
+    syncModeUi();
+    applyDataset(sessTxt, peelTxt, "Local · " + sessName);
+  }
+
+  function exportPng() {
+    const c1 = $("telc1"), c2 = $("telc2");
+    if (!c1 || !c2) return;
+    const out = document.createElement("canvas");
+    const pad = 16, hdrH = 38;
+    out.width = Math.max(c1.width, c2.width) + pad * 2;
+    out.height = hdrH + c1.height + c2.height + pad * 3;
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = cssVar("--bg");
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.fillStyle = cssVar("--ink");
+    ctx.font = "bold 20px " + cssVar("--font-sans");
+    ctx.fillText($("telst").textContent + " — " + $("telmsub").textContent, pad, 28);
+    ctx.drawImage(c1, pad, hdrH);
+    ctx.drawImage(c2, pad, hdrH + c1.height + pad);
+    const a = document.createElement("a");
+    a.href = out.toDataURL("image/png");
+    a.download = (TEL.job || "telemetry").replace(/\.csv$/, "") + "_telemetry.png";
+    a.click();
+  }
+
+  function syncModeUi() {
+    $("telmlive").classList.toggle("on", TEL.mode === "live");
+    $("telmrep").classList.toggle("on", TEL.mode === "replay");
+    $("telfollowwrap").hidden = TEL.mode !== "live";
+    $("teljob").disabled = TEL.mode === "live";
+    if (TEL.liveTimer) { clearInterval(TEL.liveTimer); TEL.liveTimer = 0; }
+    if (TEL.mode === "live") {
+      pollLive();
+      TEL.liveTimer = setInterval(pollLive, 2500);
+    }
+  }
+
+  // ---------- Wire UI Controls ----------
+  bindChartEvents(1);
+  bindChartEvents(2);
+
+  $("telsrc").addEventListener("click", e => {
+    const b = e.target.closest("button[data-m]");
+    if (!b || b.dataset.m === TEL.mode) return;
+    TEL.mode = b.dataset.m;
+    syncModeUi();
+    if (TEL.mode === "replay" && $("teljob").value) loadJobByName($("teljob").value, false);
+  });
+
+  $("teljob").addEventListener("change", () => {
+    if ($("teljob").value) { TEL.mode = "replay"; syncModeUi(); loadJobByName($("teljob").value, false); }
+  });
+  $("telrel").addEventListener("click", async () => {
+    await loadHistory();
+    refreshJobDropdown();
+    if (TEL.mode === "live") pollLive();
+    else if ($("teljob").value) loadJobByName($("teljob").value, false);
+  });
+  $("telfile").addEventListener("change", e => { handleLocalFiles(e.target.files); e.target.value = ""; });
+
+  const studio = $("telstudio");
+  studio.addEventListener("dragover", e => { if (e.dataTransfer && e.dataTransfer.types.includes("Files")) { e.preventDefault(); studio.classList.add("tel-drop"); } });
+  studio.addEventListener("dragleave", () => studio.classList.remove("tel-drop"));
+  studio.addEventListener("drop", e => {
+    studio.classList.remove("tel-drop");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); handleLocalFiles(e.dataTransfer.files); }
+  });
+
+  $("telxmode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-x]");
+    if (!b || b.dataset.x === TEL.xmode) return;
+    TEL.xmode = b.dataset.x;
+    for (const x of $("telxmode").querySelectorAll("button")) x.classList.toggle("on", x === b);
+    computeBounds();
+    TEL.view = [TEL.full[0], TEL.full[1]];
+    drawAll();
+  });
+
+  $("telpre").addEventListener("click", e => {
+    const b = e.target.closest("button[data-p]");
+    if (!b) return;
+    TEL.preset = b.dataset.p;
+    for (const x of $("telpre").querySelectorAll("button")) x.classList.toggle("on", x === b);
+    const onSet = new Set(PRESETS[TEL.preset] || PRESETS.all);
+    for (const s of SERIES) s.on = onSet.has(s.id);
+    buildLegends();
+    drawAll();
+  });
+
+  for (const id of ["telstg", "telenv", "telanomon"]) $(id).addEventListener("change", drawAll);
+  $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
+  $("telpng").addEventListener("click", exportPng);
+
+  for (const lid of ["telleg1", "telleg2"]) {
+    $(lid).addEventListener("click", e => {
+      const b = e.target.closest("button[data-sid]");
+      if (!b) return;
+      const s = SERIES.find(x => x.id === b.dataset.sid);
+      if (!s) return;
+      s.on = !s.on;
+      b.classList.toggle("off", !s.on);
+      drawAll();
+    });
+  }
+
+  $("telanoms").addEventListener("click", e => {
+    const b = e.target.closest("button[data-ai]");
+    if (!b) return;
+    const a = TEL.anoms[+b.dataset.ai];
+    if (!a) return;
+    let targetL = a.layer;
+    if (a.list && a.list.length > 1) {
+      targetL = a.list[a.idx % a.list.length].layer;
+      a.idx = (a.idx + 1) % a.list.length;
+      b.textContent = b.textContent.replace(/\(L\d+\)/, `(L${a.list[a.idx].layer})`);
+    }
+    zoomToLayer(targetL, 5);
+  });
+
+  $("telprev").addEventListener("click", () => {
+    if (!TEL.layers.length) return;
+    const cur = TEL.pinLayer !== null ? TEL.pinLayer : TEL.layers[TEL.layers.length - 1].layer;
+    const i = TEL.layers.findIndex(l => l.layer === cur);
+    const next = TEL.layers[Math.max(0, (i < 0 ? 0 : i - 1))];
+    if (next) zoomToLayer(next.layer, 4);
+  });
+  $("telnext").addEventListener("click", () => {
+    if (!TEL.layers.length) return;
+    const cur = TEL.pinLayer !== null ? TEL.pinLayer : TEL.layers[0].layer;
+    const i = TEL.layers.findIndex(l => l.layer === cur);
+    const next = TEL.layers[Math.min(TEL.layers.length - 1, (i < 0 ? 0 : i + 1))];
+    if (next) zoomToLayer(next.layer, 4);
+  });
+  $("telzooml").addEventListener("click", () => {
+    if (TEL.pinLayer !== null) zoomToLayer(TEL.pinLayer, 1);
+    else if (TEL.layers.length) zoomToLayer(TEL.layers[TEL.layers.length - 1].layer, 1);
+  });
+  $("telunpin").addEventListener("click", () => { TEL.pinLayer = null; updateInspector(); renderLayerTable(); drawAll(); });
+
+  $("teltblfilt").addEventListener("click", e => {
+    const b = e.target.closest("button[data-f]");
+    if (!b) return;
+    TEL.tblFilt = b.dataset.f;
+    for (const x of $("teltblfilt").querySelectorAll("button")) x.classList.toggle("on", x === b);
+    renderLayerTable();
+  });
+  $("teltblbody").addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-l]");
+    if (!tr) return;
+    zoomToLayer(+tr.dataset.l, 3);
+    $("telp1").scrollIntoView({behavior: "smooth", block: "nearest"});
+  });
+
+  window.addEventListener("resize", () => { if (curTab === "telemetry") drawAll(); });
+  // Re-render charts immediately when user switches theme
+  new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+
+  window.telRefreshJobs = refreshJobDropdown;
+  window.telOpenJob = name => {
+    tabSet("telemetry");
+    TEL.mode = "replay";
+    syncModeUi();
+    refreshJobDropdown();
+    if ($("teljob")) $("teljob").value = name;
+    loadJobByName(name, false);
+  };
+  window.telOnTabOpen = async () => {
+    if (!HIST.rows.length) await loadHistory();
+    refreshJobDropdown();
+    if (!TEL.loadedOnce) {
+      TEL.loadedOnce = true;
+      if (L && L.job && L.job.active && L.job.csv) {
+        TEL.mode = "live";
+        syncModeUi();
+      } else if (HIST.rows.length) {
+        TEL.mode = "replay";
+        syncModeUi();
+        loadJobByName(HIST.rows[0].name, false);
+      } else {
+        buildLegends();
+        drawAll();
+      }
+    } else {
+      drawAll();
+    }
+  };
+})();

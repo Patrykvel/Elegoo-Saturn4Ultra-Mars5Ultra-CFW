@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard", "calstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -77,6 +77,7 @@ wideApply();
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard", "gscard"],
+  telemetry:   ["telstudio"],
   tuning:      ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
   files:       ["filescard", "histcard", "slowcard", "excard", "rpcard"],
   calibration: ["calstudio"],
@@ -84,6 +85,7 @@ const TAB_CARDS = {
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
+  telstudio: "telemetry",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
   filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
   calstudio: "calibration",
@@ -154,9 +156,12 @@ function tabSet(tab, save = true) {
     requestAnimationFrame(() => {
       for (const el of WIDE.work.children) WIDE.masSpan(el);
       if (tab === "overview") drawChart();
+      if (tab === "telemetry" && typeof telOnTabOpen === "function") telOnTabOpen();
     });
   } else if (tab === "overview") {
     requestAnimationFrame(drawChart);
+  } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
+    requestAnimationFrame(telOnTabOpen);
   }
 }
 function tabEnsureCard(id) {

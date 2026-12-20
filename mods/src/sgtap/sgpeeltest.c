@@ -352,6 +352,65 @@ static void test_multipart_island_nopeel_relaxed(void)
            d.geom_deg, d.vfast_gate, d.trig_deg);
 }
 
+static void test_sec_pull_debounce_and_followthrough(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 8.0, 0.10, 0.70, 1, 0.0, 0.0, 0};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 10;
+    cfg.vis_mode = 0; /* pure force mode so vfast fires on first peel */
+    sp_cfg_clamp(&cfg);
+
+    /* Case A: First peel at 22 deg (-300 g), rebounds at 26..30 deg -> vfast_fired=1 at ~29 deg.
+     * Then second peel at 36 deg pulls deeper (-600 g < -300 - 150 = -450 g).
+     * A single noisy rebounded sample at 50 deg must NOT release sec_pull; only nrise consecutive
+     * samples release it AND shift vfast_deg so follow-through (win_deg=12) still applies! */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -300.0, 22.0);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -150.0, 26.0 + i);
+    assert(d.vfast_fired == 1 && !d.triggered && d.vfast_deg <= 30.0);
+
+    /* Deeper secondary pull at 36 deg */
+    assert((sp_det_feed(&d, &cfg, -600.0, 36.0) & 1) == 0);
+    /* Single noisy rebound at 50 deg (past original stop_target 45 deg) must NOT brake */
+    assert((sp_det_feed(&d, &cfg, -300.0, 50.0) & 1) == 0);
+    assert(!d.triggered);
+    /* Pulls back down -> reb_hold resets */
+    assert((sp_det_feed(&d, &cfg, -550.0, 52.0) & 1) == 0);
+    /* Genuine secondary separation: 4 consecutive rebounded samples at 55..58 deg */
+    for (int i = 0; i < 4; i++)
+        assert((sp_det_feed(&d, &cfg, -300.0, 55.0 + i) & 1) == 0);
+    assert(!d.triggered && d.vfast_deg >= 57.5);
+    /* Must wait full win_deg (12 deg) past 58 deg before braking */
+    assert((sp_det_angle(&d, &cfg, 68.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, 70.5) & 1) != 0 && d.triggered == 1);
+
+    /* Case B: Sub-pmin ripple after nopeel (-50 g -> -220 g when pmin=350 g) must NOT deadlock sec_pull */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.peak_min = 350.0;
+    d.nrise = 4;
+    assert((sp_det_feed(&d, &cfg, -50.0, 22.0) & 2) != 0 && d.nopeel == 1);
+    assert((sp_det_feed(&d, &cfg, -220.0, 35.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, 46.0) & 1) != 0 && d.triggered == 1);
+
+    /* Case C: Stop margin consistency (134..136 deg must NOT set triggered=1) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 2;
+    sp_det_feed(&d, &cfg, -500.0, 120.0);
+    sp_det_feed(&d, &cfg, -200.0, 122.0);
+    sp_det_feed(&d, &cfg, -200.0, 123.0); /* vfast_deg=123 -> stop_target=135 >= 134 */
+    assert(d.vfast_fired == 1);
+    assert((sp_det_angle(&d, &cfg, 135.5) & 1) == 0 && !d.triggered);
+
+    printf("PASS test_sec_pull_debounce_and_followthrough: trig=%.1f\n", d.trig_deg);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -364,6 +423,7 @@ int main(void)
     test_calibrated_plate_weight_peakmin();
     test_buoyancy_drain_release();
     test_multipart_island_nopeel_relaxed();
+    test_sec_pull_debounce_and_followthrough();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

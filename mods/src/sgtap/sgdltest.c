@@ -72,6 +72,67 @@ int main(void)
     dl_ctl_update(&c, &cfg, 8.0, 3000.0, 0);
     CHECK(fabs(dl_start_ds(&c, 8.0) - 8.0) < 1e-9, "base 8 stays");
 
+    /* 8: Auto-Slow on dense supports -> solid body (raw cm2 15 -> 24 < 1.8x, but eff 3.75 -> 20.4 = 5.4x)
+     * AND when peel force exceeds limit, tail recovery must NOT overwrite the closed-loop step-down! */
+    {
+        struct dl_cfg acfg = {1, 2000, 1};
+        double after_cut;
+        dl_ctl_reset(&c);
+        c.f = 1.0; /* 50 deg/s */
+        dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 15.0, 1.5, 0.0); /* supports: eff = 3.75 */
+        CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.05, "supports latch no slow");
+        dl_ctl_geom(&c, &acfg, 50.0, 41, 30, 24.0, 16.0, 0.8); /* solid: eff = 20.4 -> Auto-Slow! */
+        CHECK(c.as_rem == 3 && c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
+              "dense supports->solid Auto-Slow: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
+        /* Heavy peel (3000 g > 2000 g limit) steps down further and cancels tail recovery */
+        dl_ctl_update(&c, &acfg, 50.0, 3000.0, 0);
+        after_cut = dl_start_ds(&c, 50.0);
+        CHECK(c.as_rem == 0 && c.mode == 1 && after_cut < 14.0,
+              "heavy peel cancels Auto-Slow tail: rem=%d ds=%.2f", c.as_rem, after_cut);
+        /* Next layer must stay at after_cut, NOT jump back up to 0.70 * 50 = 35 deg/s! */
+        dl_ctl_geom(&c, &acfg, 50.0, 42, 30, 24.0, 16.0, 0.8);
+        CHECK(fabs(dl_start_ds(&c, 50.0) - after_cut) < 0.05,
+              "no tail jump after over-limit: got %.2f want %.2f", dl_start_ds(&c, 50.0), after_cut);
+
+        /* Light peel (< 55% limit) still triggers early-exit and restores saved speed */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom(&c, &acfg, 50.0, 50, 30, 4.0, 1.5, 0.0);
+        dl_ctl_geom(&c, &acfg, 50.0, 51, 30, 20.0, 16.0, 0.9);
+        CHECK(c.as_rem == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1, "Auto-Slow armed");
+        dl_ctl_update(&c, &acfg, 50.0, 800.0, 0);
+        CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.1,
+              "early-exit restores 50 deg/s: %.2f", dl_start_ds(&c, 50.0));
+    }
+
+    /* 9: 1-layer soft-handoff when base_ds jumps up at Layer N+1 (20 -> 50 deg/s):
+     *   A) light / nopeel layer (< 55% limit) -> unlocks 50 deg/s on Layer N+2 (no slowdown)
+     *   B) heavy layer (>= 55% limit) -> stays safely at 20 deg/s under closed-loop control */
+    {
+        struct dl_cfg acfg = {1, 2000, 1};
+        /* Case A: light / supports */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 5.0, 4.0, 0.2);
+        CHECK(fabs(dl_start_ds(&c, 20.0) - 20.0) < 0.05, "L30 at 20 deg/s");
+        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 5.0, 4.0, 0.2);
+        CHECK(c.as_rem == 1 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05,
+              "L31 soft-handoff holds 20 deg/s: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
+        dl_ctl_update(&c, &acfg, 50.0, 200.0, 1); /* nopeel / light */
+        CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.05,
+              "L32 unlocks 50 deg/s after light probe: %.2f", dl_start_ds(&c, 50.0));
+
+        /* Case B: heavy layer */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 25.0, 18.0, 0.9);
+        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 25.0, 18.0, 0.9);
+        CHECK(c.as_rem == 1 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05, "L31 heavy probe at 20 deg/s");
+        dl_ctl_update(&c, &acfg, 50.0, 1650.0, 0); /* inside deadband [1500..2000] */
+        CHECK(c.as_rem == 0 && c.mode == 0 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05,
+              "L32 stays at safe 20 deg/s on heavy peel: %.2f", dl_start_ds(&c, 50.0));
+    }
+
     printf(fails ? "%d FAILED\n" : "all sgdl tests passed\n", fails);
     return fails != 0;
 }

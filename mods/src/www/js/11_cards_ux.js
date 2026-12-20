@@ -268,6 +268,26 @@
     fanstate:["Smart UV Fan Control", "Drives the UV cooling fan with ultrasonic 25 kHz PWM (silent) and scales fan speed dynamically instead of running full blast at all times."],
     fanen:   ["Manual Fan Speed", "Overrides automatic cooling fan control with your chosen fixed PWM percentage while enabled."],
     exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
+    telmlive:["Live Telemetry Mode", "Streams the currently running print from layer 1 to now using incremental log fetches, plus live peel_log.csv updates as each layer completes."],
+    telmrep: ["Job Replay Mode", "Inspect any completed print stored on the printer (with paired .peel.csv geometry & Smart Peel data) or drop local CSV files from your PC."],
+    teljob:  ["Print Job Selector", "Choose a recorded print session from sglog/. Entries tagged [+peel] include archived per-layer Smart Peel, Geometry Gate, and cross-section area data."],
+    telopenlbl:["Open Local CSV", "Load one or two local CSV files from your computer (session .csv + optional .peel.csv). You can also drag and drop files directly onto the Telemetry card."],
+    telxtime:["Time X-Axis", "Plot the entire print against elapsed print time (HH:MM:SS) so you can see true settling curves, exposure durations, and real-time peel spikes."],
+    telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
+    telpall: ["Overview Preset", "Balanced view showing full strain gauge force, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
+    telppeel:["Peel & Force Preset", "Focuses on separation mechanics: force waveform, per-layer peel peaks, cross-section area, zones, Smart Peel stop/sep/gate angles, release V1, and Dynamic Lift factor."],
+    telpwait:["Wait & Settle Preset", "Focuses on resin settling and cycle time: force waveform, Dynamic Wait duration, layer cycle time, cure time, release V1, vat temperature (16K), and CPU load."],
+    telpspeed:["Speeds & Tilt Preset", "Focuses on motion control: force waveform, peel peaks, Z retract, Release V1/V2, Return V1, Dynamic Lift factor, and Auto-Slow start speed."],
+    telpgeom:["Geometry Preset", "Focuses on layer geometry & hinge protection: force waveform, exposed area (cm²), island zones, peel chord (mm), layer height, Smart Peel stop/gate/sep, and Auto-Slow start speed."],
+    telstg:  ["Stage Shading", "Shades print phases (exposure, release, retract, wait) behind the curves when zoomed in so you can align every force spike with its exact mechanical stage."],
+    telenv:  ["40 Hz Min/Max Envelope", "Draws the true min–max force range captured at full 40 Hz (or 5 Hz on 16K) inside every 0.5 s log row so narrow peel spikes are never hidden by downsampling."],
+    telanomon:["Anomaly Markers", "Highlights top peel peaks, max-wait ceilings, and no-peel layers along the top edge of both charts for rapid visual scanning."],
+    telfollow:["Auto-Follow (Live)", "Keeps your zoomed viewport anchored to the newest incoming samples during a live print. Turn off to inspect earlier layers without the chart scrolling away."],
+    telrst:  ["Reset Zoom", "Zoom both synchronized charts back out to 100% of the print (same as double-clicking on either chart)."],
+    telpng:  ["Export PNG Snapshot", "Combines both synchronized charts and the job header into a single PNG image for sharing or archiving."],
+    telprev: ["Previous Layer", "Step the Algorithm Inspector and chart zoom back by one layer."],
+    telnext: ["Next Layer", "Step the Algorithm Inspector and chart zoom forward by one layer."],
+    telzooml:["Zoom Selected Layer", "Zoom both charts tightly around the currently inspected layer (±1 layer) to examine its raw settling and peel waveform."],
     exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
     rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
@@ -380,6 +400,22 @@
     el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
+
+  // Delegated #sgtip support for dynamically rendered elements with data-tip-t / data-tip-d (e.g. Telemetry legend buttons)
+  document.addEventListener("mouseover", e => {
+    const h = e.target.closest("[data-tip-t]");
+    if (!h || h === tipTarget) return;
+    clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+    tipTarget = h; tipX = e.clientX; tipY = e.clientY;
+    tipTimer = setTimeout(() => { if (tipTarget === h) tipShow([h.dataset.tipT, h.dataset.tipD || ""], tipX, tipY); }, 200);
+  });
+  document.addEventListener("mousemove", e => {
+    if (tipTarget && tipTarget.dataset && tipTarget.dataset.tipT && tipEl.hidden) { tipX = e.clientX; tipY = e.clientY; }
+  });
+  document.addEventListener("mouseout", e => {
+    const h = e.target.closest("[data-tip-t]");
+    if (h && tipTarget === h && !h.contains(e.relatedTarget)) { tipTarget = null; tipScheduleHide(); }
+  });
 
   /* Generic delegated +/- handler for Design System .sg-step capsules */
   document.addEventListener("click", e => {

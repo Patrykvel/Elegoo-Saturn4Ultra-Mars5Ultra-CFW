@@ -273,6 +273,125 @@
     </details>
   </section>
 
+  <section class="card" id="telstudio">
+    <div class="cal-head">
+      <div class="tel-title">
+        <div class="label">Telemetry &amp; Algorithm Inspector</div>
+        <div class="status" id="telst">No log loaded</div>
+        <div class="sub" id="telmsub">Select Live or a completed print job, or drop a .csv (+ optional .peel.csv) file here.</div>
+      </div>
+      <div class="tel-topctl">
+        <span class="seg" id="telsrc">
+          <button type="button" data-m="live" id="telmlive">Live</button><button type="button" data-m="replay" id="telmrep" class="on">Job Replay</button>
+        </span>
+        <select id="teljob" class="tel-sel" aria-label="Select print job log"></select>
+        <button type="button" class="btn sm" id="telrel">Refresh</button>
+        <label class="btn sm tel-dropbtn" id="telopenlbl">Open CSV<input type="file" id="telfile" accept=".csv" multiple hidden></label>
+        <span class="hbtns">
+          <span class="dlpill" id="telbadge" hidden>–</span>
+          <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
+        </span>
+      </div>
+    </div>
+    <div class="tnote qnote" hidden>
+      <b>Full-print synchronized telemetry:</b> Drag across either chart to zoom both charts to the exact same moment. Double-click or press <b>Reset Zoom</b> to view the whole print. Hold <b>Shift + drag</b> (or drag the minimap) to pan, scroll wheel to zoom at cursor, and click any point to pin that layer in the Algorithm Inspector below. Toggle any metric in the legend bars to show/hide its curve and Y-axis.
+    </div>
+
+    <div class="tel-bar">
+      <div class="tel-bar-grp">
+        <span class="seg" id="telxmode">
+          <button type="button" data-x="time" id="telxtime" class="on">Time</button><button type="button" data-x="layer" id="telxlayer">Layer</button>
+        </span>
+        <span class="seg" id="telpre">
+          <button type="button" data-p="all" id="telpall" class="on">Overview</button><button type="button" data-p="peel" id="telppeel">Peel &amp; Force</button><button type="button" data-p="wait" id="telpwait">Wait &amp; Settle</button><button type="button" data-p="speed" id="telpspeed">Speeds &amp; Tilt</button><button type="button" data-p="geom" id="telpgeom">Geometry</button>
+        </span>
+      </div>
+      <div class="tel-bar-grp">
+        <label class="hsw stgsw" id="telstgwrap"><span>Stages</span><input type="checkbox" id="telstg" role="switch" checked></label>
+        <label class="hsw stgsw" id="telenvwrap"><span>40Hz Min/Max</span><input type="checkbox" id="telenv" role="switch" checked></label>
+        <label class="hsw stgsw" id="telanomsw"><span>Anomalies</span><input type="checkbox" id="telanomon" role="switch" checked></label>
+        <label class="hsw stgsw" id="telfollowwrap" hidden><span>Auto-Follow</span><input type="checkbox" id="telfollow" role="switch" checked></label>
+        <button type="button" class="btn sm" id="telrst" disabled>Reset Zoom</button>
+        <button type="button" class="btn sm" id="telpng" disabled>Export PNG</button>
+      </div>
+    </div>
+
+    <div class="stats tel-kpis" id="telkpis">
+      <div class="stat"><span class="label">Layers</span><b id="tk-layers">–</b></div>
+      <div class="stat"><span class="label">Duration</span><b id="tk-dur">–</b></div>
+      <div class="stat"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
+      <div class="stat"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
+      <div class="stat"><span class="label">DW Time Saved</span><b id="tk-dw">–</b></div>
+      <div class="stat"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
+      <div class="stat"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
+      <div class="stat"><span class="label">Samples / Peel Log</span><b id="tk-samp">–</b></div>
+    </div>
+
+    <div class="tel-anoms" id="telanoms" hidden></div>
+
+    <div class="tel-pane" id="telp1">
+      <div class="tel-pane-head">
+        <span class="label">Strain Gauge Force, Geometry &amp; Layer Timing</span>
+        <span class="sub" id="telwinlbl">Drag on chart to zoom · Shift+drag to pan · Click to pin layer</span>
+      </div>
+      <div class="tel-cwrap" id="telc1wrap">
+        <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
+      </div>
+      <div class="tel-leg" id="telleg1"></div>
+    </div>
+
+    <div class="tel-pane" id="telp2">
+      <div class="tel-pane-head">
+        <span class="label">Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift &amp; System</span>
+        <span class="sub" id="telp2sub">Synchronized timeline &amp; crosshair</span>
+      </div>
+      <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
+        <canvas id="telc2" role="img" aria-label="Algorithm speeds, Smart Peel angles, Dynamic Lift and system chart"></canvas>
+      </div>
+      <div class="tel-leg" id="telleg2"></div>
+    </div>
+
+    <div class="tel-miniwrap" id="telminiwrap">
+      <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
+    </div>
+
+    <div class="tel-insp" id="telinsp">
+      <div class="tel-insp-head">
+        <div>
+          <span class="label">Algorithm Inspector</span>
+          <b id="telinsp-title">Hover or click a layer on the chart</b>
+        </div>
+        <div class="tel-insp-btns">
+          <button type="button" class="btn sm" id="telprev" disabled>◀ Prev Layer</button>
+          <button type="button" class="btn sm" id="telnext" disabled>Next Layer ▶</button>
+          <button type="button" class="btn sm" id="telzooml" disabled>Zoom Layer</button>
+          <button type="button" class="btn sm" id="telunpin" hidden>Unpin</button>
+        </div>
+      </div>
+      <div class="tel-insp-grid" id="telinsp-grid"></div>
+    </div>
+
+    <details class="caldet tel-tbl-det" id="teltbldet">
+      <summary>Per-Layer Telemetry Table <span class="dlpill" id="teltblcnt">0 layers</span></summary>
+      <div class="tel-tbl-bar">
+        <span class="seg" id="teltblfilt">
+          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="anom">Anomalies</button><button type="button" data-f="maxw">Max Wait</button><button type="button" data-f="nopeel">No-Peel / Full</button><button type="button" data-f="hi">High Force (&gt;P90)</button>
+        </span>
+        <span class="sub">Click any row to zoom and inspect that layer.</span>
+      </div>
+      <div class="tel-tbl-scroll">
+        <table class="fxt tel-tbl">
+          <thead>
+            <tr>
+              <th>L#</th><th>Time</th><th>Cycle</th><th>Peak g</th><th>Min..Max g</th><th>DW s</th><th>DW End</th><th>Area cm²</th><th>Zones</th><th>Sep° / Stop°</th><th>Saved°</th><th>Rel V1→V2</th><th>DL f</th><th>Expo s</th><th>Flags</th>
+            </tr>
+          </thead>
+          <tbody id="teltblbody"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
   </div>
   </div>
   <section class="card" id="setcard">

@@ -417,7 +417,7 @@ function render() {
   zmRender();
   wtRender();
   exRender(); rpRender();
-  mxRender();
+  mxRender(); efcRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   fanRender();

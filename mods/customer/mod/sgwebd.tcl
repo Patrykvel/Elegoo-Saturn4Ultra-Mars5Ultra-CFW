@@ -818,6 +818,11 @@ proc handle {c method path query host body origin} {
                 foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^mx set6 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
                 foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+            } elseif {$cmd eq "efc on" || $cmd eq "efc off" || $cmd eq "efc cal 0"} {
+            } elseif {[regexp {^efc set ([012]) ([0-9]{1,3}) ([0-9]{2,3}) ([0-9]{2}) ([012]) ([0-9]{1,2})$} $cmd -> em ei eep edp et el]} {
+                if {$ei > 500 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^efc cal 1 ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3})$} $cmd -> c0 c1 c2 c3 c4 c5]} {
+                foreach cz [list $c0 $c1 $c2 $c3 $c4 $c5] { if {$cz > 500} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
             } elseif {[regexp {^zlift (on|off)$} $cmd]} {
             } elseif {[regexp {^zlift (speed|[01]) ([0-9]+(\.[0-9]{1,3})?)$} $cmd -> - zsp]} {

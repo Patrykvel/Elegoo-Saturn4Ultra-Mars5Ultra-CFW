@@ -116,6 +116,9 @@ static void sgdisp_tick(void);
 static void sgmx_cmd(const char *c, char *res, size_t len);
 static void sgmx_tick(void);
 static int sgmx_json(char *buf, size_t len);
+static void sgefc_cmd(const char *c, char *res, size_t len);
+static void sgefc_tick(void);
+static int sgefc_json(char *buf, size_t len);
 static void sglayer_tick(void);
 static int sglayer_geom_ex(unsigned *seq, double *cm2, double *ymin, double *ymax, int *zones,
                            double *chord_mm, double *mono);
@@ -652,6 +655,8 @@ static void run_cmd(const char *id, char *c)
         sgdisp_clean(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "mx ", 3) == 0) {
         sgmx_cmd(c + 3, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "efc ", 4) == 0) {
+        sgefc_cmd(c + 4, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdoff", 6) == 0) {
         sgdisp_cmd("off", cmd_res, sizeof cmd_res);
     } else if (strcmp(c, "bldump") == 0) {
@@ -825,6 +830,8 @@ static void write_live(void)
         len += sgspi_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgmx_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sgefc_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sglayer_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

@@ -758,3 +758,189 @@ $("fxon").addEventListener("click", () => fxApply(true));
 $("fxopen").addEventListener("click", () => fxOpen(!FX.open));
 $("fxclose").addEventListener("click", () => fxOpen(false));
 
+// ---- Elephant Foot Compensation (Files & Exposure card #efccard) ----
+const EFC_GUIDES = [
+  "<b>2-Stage (Core + Edge) — Recommended:</b> Cures the outer <b>Inset</b> border <b>only for your normal layer time</b> (e.g. 2.5 s, same UV power), then blanks that border and cures only the inner core for the remaining bottom/transition time (e.g. 22.5 s). <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
+  "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
+  "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
+];
+const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0 };
+
+function efcSetVal(el, val) {
+  if (el && document.activeElement !== el && el.value !== val) el.value = val;
+}
+
+function efcSyncModeUi() {
+  $("efcguide").innerHTML = EFC_GUIDES[EFC.mode] || EFC_GUIDES[0];
+  $("efcedgerow").hidden = EFC.mode !== 0;
+  $("efcdimrow").hidden = EFC.mode !== 2;
+  $("efctaperrow").hidden = EFC.mode === 0;
+  $("efclayrow").hidden = EFC.laymode === 0;
+  $("efcmode").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.m === EFC.mode));
+  $("efctaper").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.t === EFC.taper));
+  $("efclaymode").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.l === EFC.laymode));
+}
+
+function efcOpen(open) {
+  const card = $("efccard");
+  if (!card) return;
+  EFC.open = !!open;
+  card.hidden = !EFC.open;
+  if (EFC.open) {
+    EFC.dirty = false;
+    efcRender();
+  }
+  if (typeof tabApply === "function") tabApply();
+}
+
+function efcRender() {
+  const EF = L && L.efc;
+  const card = $("efccard");
+  if (!EF || !card) { if (card) card.hidden = true; return; }
+  const mnames = ["2-STAGE", "EROSION", "EDGE DIM"];
+  const snames = ["2-Stage (Core + Edge)", "Erosion", "Edge Dimming"];
+  const stEl = $("efcstate");
+  if (stEl) stEl.textContent = !EF.on ? "Off" : EF.cal ? "Calibration (6-zone)" : `${snames[EF.mode] || "2-Stage"} · ${(EF.inset / 1000).toFixed(2)} mm`;
+  const pill = $("efcpill");
+  if (pill) {
+    pill.textContent = !EF.on ? "OFF" : EF.cal ? "CAL 6-ZONE" : `${mnames[EF.mode] || "2-STAGE"} ${(EF.inset / 1000).toFixed(2)}mm`;
+    pill.className = "dlpill" + (EF.on ? (EF.cal ? " red" : " on") : "");
+  }
+  if (!EFC.dirty) {
+    $("efcsw").checked = !!EF.on;
+    EFC.mode = EF.mode || 0;
+    EFC.taper = EF.taper || 0;
+    EFC.laymode = EF.layers > 0 ? 1 : 0;
+    efcSetVal($("efcinset"), (EF.inset / 1000).toFixed(2));
+    efcSetVal($("efcedge"), String(EF.edge_pct));
+    efcSetVal($("efcdim"), String(EF.dim_pct));
+    efcSetVal($("efclay"), String(EF.layers > 0 ? EF.layers : 8));
+    $("efccalsw").checked = !!EF.cal;
+    if (Array.isArray(EF.cz)) {
+      document.querySelectorAll(".efccz").forEach(inp => {
+        const z = +inp.dataset.z;
+        if (EF.cz[z] != null) efcSetVal(inp, (EF.cz[z] / 1000).toFixed(2));
+      });
+    }
+    efcSyncModeUi();
+  }
+  const st = $("efcstat");
+  if (st) {
+    if (EF.layer > 0) {
+      const tstr = EF.mode === 0 && EF.t2 > 0 ? ` · ${EF.t1.toFixed(1)}s + ${EF.t2.toFixed(1)}s` : "";
+      st.textContent = `Last compensated: L${EF.layer}/${EF.nlay || "?"}${tstr} · compute ${EF.ms} ms`;
+    } else {
+      st.textContent = EF.on ? "Armed: will compensate layers 1..N on the next print." : "Off: layer images pass through unmodified.";
+    }
+  }
+  const err = $("efcerr");
+  if (err) { err.hidden = !EF.err; err.textContent = EF.err || ""; }
+}
+
+async function efcApply() {
+  if (EFC.busy) return;
+  const on = $("efcsw").checked;
+  const insetUm = Math.max(0, Math.min(500, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
+  const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
+  const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
+  const layers = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay").value) || 8))) : 0;
+  const calOn = $("efccalsw").checked;
+  const cz = [];
+  document.querySelectorAll(".efccz").forEach(inp => {
+    cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
+  });
+  EFC.busy = true;
+  try {
+    await cmd(`efc set ${EFC.mode} ${insetUm} ${edgePct} ${dimPct} ${EFC.taper} ${layers}`);
+    if (calOn) {
+      await cmd(`efc cal 1 ${cz[0] || 0} ${cz[1] || 0} ${cz[2] || 0} ${cz[3] || 0} ${cz[4] || 0} ${cz[5] || 0}`);
+    } else {
+      await cmd("efc cal 0");
+      await cmd(on ? "efc on" : "efc off");
+    }
+    EFC.dirty = false;
+    toast(calOn ? "Elephant Foot 6-Zone Calibration armed" : (on ? `Elephant Foot on (${(insetUm / 1000).toFixed(2)} mm)` : "Elephant Foot off"));
+  } catch (e) {
+    toast("Elephant Foot: " + e.message, true);
+  }
+  EFC.busy = false;
+  efcRender();
+}
+
+function efcStep(id, delta, min, max, dec) {
+  const inp = $(id); if (!inp) return;
+  const v = Math.max(min, Math.min(max, Math.round(((parseDec(inp.value) || 0) + delta) * 1000) / 1000));
+  inp.value = dec ? v.toFixed(dec) : String(Math.round(v));
+  EFC.dirty = true;
+}
+
+if ($("efccard")) {
+  $("efcclose").addEventListener("click", () => efcOpen(false));
+  $("efcmode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-m]"); if (!b) return;
+    EFC.mode = +b.dataset.m; EFC.dirty = true; efcSyncModeUi();
+  });
+  $("efctaper").addEventListener("click", e => {
+    const b = e.target.closest("button[data-t]"); if (!b) return;
+    EFC.taper = +b.dataset.t; EFC.dirty = true; efcSyncModeUi();
+  });
+  $("efclaymode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-l]"); if (!b) return;
+    EFC.laymode = +b.dataset.l; EFC.dirty = true; efcSyncModeUi();
+  });
+  $("efcinsetm").addEventListener("click", () => efcStep("efcinset", -0.02, 0, 0.5, 2));
+  $("efcinsetp").addEventListener("click", () => efcStep("efcinset", 0.02, 0, 0.5, 2));
+  $("efcedgem").addEventListener("click", () => efcStep("efcedge", -5, 50, 150, 0));
+  $("efcedgep").addEventListener("click", () => efcStep("efcedge", 5, 50, 150, 0));
+  $("efcdimm").addEventListener("click", () => efcStep("efcdim", -5, 10, 90, 0));
+  $("efcdimp").addEventListener("click", () => efcStep("efcdim", 5, 10, 90, 0));
+  $("efclaym").addEventListener("click", () => efcStep("efclay", -1, 1, 30, 0));
+  $("efclayp").addEventListener("click", () => efcStep("efclay", 1, 1, 30, 0));
+  $("efccard").addEventListener("input", () => { EFC.dirty = true; });
+  $("efccard").addEventListener("change", () => { EFC.dirty = true; });
+  $("efccalbar").addEventListener("click", () => {
+    const box = $("efccalbox"), open = box.hidden;
+    box.hidden = !open;
+    $("efccalbar").setAttribute("aria-expanded", String(open));
+    $("efccalbar").querySelector("i").textContent = open ? "▴" : "▾";
+  });
+  $("efcapply").addEventListener("click", efcApply);
+  const efcRunGen = async (doUpload) => {
+    if (EFC.busy || typeof window.efcGenCalibrationGOO !== "function") return;
+    const cz = [];
+    document.querySelectorAll(".efccz").forEach(inp => {
+      cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
+    });
+    const prog = $("efccalprog");
+    EFC.busy = true;
+    $("efcgencal").disabled = true;
+    $("efcdlcal").disabled = true;
+    try {
+      if (doUpload) {
+        const insetUm = Math.max(0, Math.min(500, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
+        const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
+        const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
+        const layers = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay").value) || 8))) : 0;
+        if (prog) prog.textContent = "Arming 6-zone EFC calibration…";
+        await cmd(`efc set ${EFC.mode} ${insetUm} ${edgePct} ${dimPct} ${EFC.taper} ${layers}`);
+        await cmd(`efc cal 1 ${cz[0] || 0} ${cz[1] || 0} ${cz[2] || 0} ${cz[3] || 0} ${cz[4] || 0} ${cz[5] || 0}`);
+        $("efccalsw").checked = true;
+        $("efcsw").checked = true;
+        EFC.dirty = false;
+      }
+      const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; });
+      toast(doUpload ? `Uploaded ${fname} & armed 6-zone EFC` : `Downloaded ${fname}`);
+    } catch (e) {
+      if (prog) prog.textContent = e.message;
+      toast("EFC Calibration: " + e.message, true);
+    }
+    EFC.busy = false;
+    $("efcgencal").disabled = false;
+    $("efcdlcal").disabled = false;
+    efcRender();
+  };
+  $("efcgencal").addEventListener("click", () => efcRunGen(true));
+  $("efcdlcal").addEventListener("click", () => efcRunGen(false));
+}
+
+

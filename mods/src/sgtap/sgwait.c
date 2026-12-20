@@ -84,6 +84,8 @@ static void sgzmon_step(uintptr_t P, uint64_t now_ms);   /* sgzmon.c */
 static void sgzmon_idle(uint64_t now_ms);
 static void sgzmon_init(void);
 static void sgmx_init(void);                             /* sgmx.c (stand-in in sgnoaa.c) */
+static void sgefc_init(void);                            /* sgefc.c (stand-in in sgnoaa.c) */
+static int sgefc_busy_wait(void);
 static volatile pid_t w_pid;           /* process running the wait thread */
 static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 2.5, 1.0, 1.0, WOV_CEIL_DEF};
 static int wait_is_early(int layer0)
@@ -1152,7 +1154,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
             }
         }
     }
-    if (wc.dyn && wc.settled && !wc.released && wc.target_ms < wc.max_ms) {
+    if (wc.dyn && wc.settled && !wc.released && !sgefc_busy_wait() && wc.target_ms < wc.max_ms) {
         float v = (float)(wc.target_ms - wc.extra);
         if (v < 0)
             v = 0;
@@ -1449,6 +1451,7 @@ static void sgwait_init(void)
     sgzl_init();
     sgzmon_init();
     sgmx_init();
+    sgefc_init();
 }
 
 /* writer thread, every 0.5 s: settings + the wait thread (once per process) */

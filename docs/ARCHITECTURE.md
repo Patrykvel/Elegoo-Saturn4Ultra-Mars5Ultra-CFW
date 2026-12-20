@@ -56,7 +56,7 @@ the other files into one translation unit (static, no headers).
 | `sgzmon.c` | Z monitor: print height per layer from the Z step counter and the app's Z targets; `LEVELS.csv` (Z zero found by each job's levelling) |
 | `sgmach.c` | machine settings file (live struct + app saver), Flex Plate set |
 | `sgsys.c` | CPU / RAM / storage meters |
-| `sgspi.c`, `sgdisp.c`, `sgmx.c`, `sgmxmask.h` | display-board link (SPI tap), LCD image / fan / UV control (Rev A SoC + Rev B FPGA `SG_DSP_PWM_GET`), **Multi Exposure** (masking the layer stream per quadrant for 16K & 12K). `sgnoaa.c` holds stand-ins when built without `-DSGTAP_AA` |
+| `sgspi.c`, `sgdisp.c`, `sgmx.c`, `sgmxmask.h`, `sgefc.c`, `sgefcalg.h` | display-board link (SPI tap), LCD image / fan / UV control (Rev A SoC + Rev B FPGA `SG_DSP_PWM_GET`), **Multi Exposure** (masking the layer stream per quadrant/6-zone), and **Elephant Foot Compensation** (isotropic bitmask RLE 2-Stage Core+Edge, Erosion, Edge Dimming & 6-Zone Calibration for bottom + transition layers). `sgnoaa.c` holds stand-ins when built without `-DSGTAP_AA` |
 
 ### How a patch is made safe
 1. A `*_sig[]` table lists code words at fixed addresses (for example `{0x7d17c, 0xeb01570b}`); the module
@@ -92,7 +92,7 @@ the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by
 
 ## Kill switches
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
-`sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgmx_disable`,
+`sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgmx_disable`, `sgefc_disable`,
 `sgtilt_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 

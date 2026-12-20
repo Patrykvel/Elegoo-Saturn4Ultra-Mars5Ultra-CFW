@@ -771,3 +771,38 @@ static const char *sgphase_app(const char *cur)
         return "rest";
     return cur;
 }
+
+#ifdef SGTAP_AA
+/* Effective normal / bottom exposure time (ms) for Elephant Foot Compensation (sgefc.c). */
+static double sgexpo_normal_ms(void)
+{
+    double v = 0.0;
+    pthread_mutex_lock(&elock);
+    if (eset.non && eset.n > 0)
+        v = (double)eset.n;
+    else if (rp.name[0] && rp.rowi >= 0 && rp.rowi < rp.n && rp.row[rp.rowi].n > 0)
+        v = (double)rp.row[rp.rowi].n;
+    else if (estat.hn > 0)
+        v = (double)estat.hn;
+    else if (estat.fn > 0)
+        v = (double)estat.fn;
+    pthread_mutex_unlock(&elock);
+    return v;
+}
+
+static double sgexpo_bottom_ms(void)
+{
+    double v = 0.0;
+    pthread_mutex_lock(&elock);
+    if (eset.bon && eset.b > 0)
+        v = (double)eset.b;
+    else if (rp.name[0] && rp.rowi >= 0 && rp.rowi < rp.n && rp.row[rp.rowi].b > 0)
+        v = (double)rp.row[rp.rowi].b;
+    else if (estat.hb > 0)
+        v = (double)estat.hb;
+    else if (estat.fb > 0)
+        v = (double)estat.fb;
+    pthread_mutex_unlock(&elock);
+    return v;
+}
+#endif

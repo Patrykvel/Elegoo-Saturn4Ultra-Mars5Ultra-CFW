@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "mxcard", "slsetcard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "efccard", "mxcard", "slsetcard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -79,7 +79,7 @@ const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard", "gscard"],
   telemetry:   ["telstudio"],
   tuning:      ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
-  files:       ["filescard", "histcard", "slowcard", "excard", "rpcard"],
+  files:       ["filescard", "histcard", "slowcard", "excard", "rpcard", "efccard"],
   calibration: ["calstudio"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
 };
@@ -87,7 +87,7 @@ const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
   tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
-  filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", mxcard: "files",
+  filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", efccard: "files", mxcard: "files",
   calstudio: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
@@ -105,12 +105,13 @@ function tabAutoOpen(tab) {
   } else if (tab === "files") {
     if (L.expo && !EX.open && !closed.excard) exOpen(true);
     if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
+    if (L.efc && !EFC.open && !closed.efccard) efcOpen(true);
     if (L.mx && !MX.open && !closed.mxcard) mxOpen(true);
   }
 }
 
 // Files & Exposure: Resin Profiles (#rpcard) and Manual Override (#excard) stacked directly (no sub-tab bar)
-const EX_STUDIO_IDS = ["rpcard", "excard"];
+const EX_STUDIO_IDS = ["rpcard", "excard", "efccard"];
 let curExTab = "rpcard";
 const exStudioBar = document.createElement("div");
 exStudioBar.id = "extabs";
@@ -382,6 +383,16 @@ function featRows() {
       go: async () => { if (MX.dirty) { clearTimeout(MX.tmr); await mxSend(); }       // typed times first, then the switch
         featSend("Multi Exposure", [M.on ? "mx off" : "mx on"], M.on ? "Multi Exposure off: back to the file" : "Multi Exposure on: from the next print layer"); }});
   }
+  const EF = L && L.efc;
+  if (EF) {
+    const mnames = ["2-Stage", "Erosion", "Edge Dim"];
+    const evals = EF.on
+      ? (EF.cal ? `Cal 6-zone (${mnames[EF.mode] || "2-Stage"})` : `${mnames[EF.mode] || "2-Stage"} · ${(EF.inset / 1000).toFixed(2)} mm`)
+      : "bottom & transition edge compensation";
+    exrows.push({key: "efc", name: "Elephant Foot", on: !!EF.on, open: () => efcOpen(true),
+      val: evals,
+      go: () => featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on")});
+  }
   if (exrows.length) g.push({t: "Exposure", rows: exrows});
   const FN = L && L.fan;
   if (FN && FN.ok) {
@@ -429,7 +440,7 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", slow: "slowcard", mex: "excard", rpr: "rpcard", mxe: "mxcard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", slow: "slowcard", mex: "excard", rpr: "rpcard", efc: "efccard", mxe: "mxcard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard", fxopen: "fxcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {

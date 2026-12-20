@@ -186,6 +186,7 @@ static int matches(const char *path)
 #include "sgspi.c"
 #include "sgdisp.c"
 #include "sgmx.c"
+#include "sgefc.c"
 #else
 #include "sgnoaa.c"
 #endif
@@ -245,10 +246,12 @@ ssize_t write(int fd, const void *buf, size_t n)
         emit(1, fd, buf, (uint32_t)r);
         sglog_on_write(fd);
         errno = e;
-    } else if (r > 0 && fd == spi_fd && (spi_on || mx_cap || lp_en) && is_owner()) {   /* board link tracer (8.25), Multi Exposure, live layer preview */
+    } else if (r > 0 && fd == spi_fd && (spi_on || mx_cap || efc_cap || lp_en) && is_owner()) {   /* board link tracer (8.25), Multi Exposure, EFC, live layer preview */
         int e = errno;
         if (mx_cap)
             sgmx_capture(buf, (size_t)r);
+        if (efc_cap)
+            sgefc_capture(buf, (size_t)r);
         if (lp_en)
             sglayer_capture(buf, (size_t)r);
         if (spi_on)
@@ -507,6 +510,7 @@ static void atfork_child(void)
 #ifdef SGTAP_AA
     memcpy(&spi_lock, &fresh, sizeof spi_lock);
     memcpy(&mx_lock, &fresh, sizeof mx_lock);
+    memcpy(&efc_lock, &fresh, sizeof efc_lock);
 #endif
     capturing = 0;
     head = tail = dropped = 0;

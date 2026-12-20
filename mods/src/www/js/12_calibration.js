@@ -1380,6 +1380,211 @@
   const _origRecalc = calRecalcTimes;
   calRecalcTimes = function () { _origRecalc(); if ($("calscbox") && !$("calscbox").hidden) scRenderGrid(); };
 
+  // ---------- Auto-generated 6-Zone 10x10x5 mm EFC Calibration Cubes (.goo) ----------
+  const EFC_CAL_FILE = "_cfw_efc_cal_10mm.goo";
+
+  async function buildEfcCalibrationGOO(czUm, onProg) {
+    const tgt = calTarget();
+    const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
+    const pxX = mmW / lcdW, pxY = mmH / lcdH;
+
+    // Pull exposure/wait/UV from active Resin Profile (closest to 50 um) if available
+    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, uvPct = 100;
+    const botN = 4, transN = 4;
+    try {
+      const rpName = L && L.expo && L.expo.rp && L.expo.rp.name;
+      const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
+        ? RP.list.find(p => p.name === rpName) : null;
+      if (prof && Array.isArray(prof.rows) && prof.rows.length) {
+        const row = prof.rows.slice().sort((a, b) => Math.abs((a.um || 50) - 50) - Math.abs((b.um || 50) - 50))[0];
+        if (row.um > 0) lhUm = row.um;
+        if (row.b > 0) botExpo = row.b / 1000;
+        if (row.n > 0) normExpo = row.n / 1000;
+        if (row.wn > 0) waitS = row.wn / 1000;
+        else if (row.wb > 0) waitS = row.wb / 1000;
+        if (row.uv >= 30 && row.uv <= 100) uvPct = row.uv;
+      }
+    } catch (_) {}
+
+    const lhMm = lhUm / 1000;
+    const pwm = Math.round(uvPct * 255 / 100);
+    const cubeMm = 10.0, heightMm = 5.0, textMm = 0.60;
+    const cw = Math.max(8, Math.round(cubeMm / pxX));
+    const ch = Math.max(8, Math.round(cubeMm / pxY));
+    const bodyLayers = Math.max(botN + transN + 10, Math.round((heightMm - textMm) / lhMm));
+    const textLayers = Math.max(4, Math.round(textMm / lhMm));
+    const totalLayers = bodyLayers + textLayers;
+
+    const zwPx = Math.floor(lcdW / 3), zhPx = Math.floor(lcdH / 2);
+    const tiles = [];
+    for (let i = 0; i < 6; i++) {
+      const col = i % 3, row = Math.floor(i / 3);
+      const ox = col * zwPx + ((zwPx - cw) >> 1);
+      const oy = row * zhPx + ((zhPx - ch) >> 1);
+      const mmTxt = ((czUm[i] || 0) / 1000).toFixed(2);
+      const tmask = makeTabTextMask(cw, ch, cubeMm, cubeMm, false, `#${i + 1}`, mmTxt);
+      tiles.push({i, col, row, ox, oy, tmask});
+    }
+
+    // Render clean offscreen preview thumbnail (290x290)
+    const prevCv = document.createElement("canvas");
+    prevCv.width = 290; prevCv.height = 290;
+    const pctx = prevCv.getContext("2d");
+    pctx.fillStyle = "#0b0e14";
+    pctx.fillRect(0, 0, 290, 290);
+    pctx.strokeStyle = "#334155";
+    pctx.strokeRect(10, 55, 270, 180);
+    for (let i = 0; i < 6; i++) {
+      const col = i % 3, row = Math.floor(i / 3);
+      const cx = 10 + (col + 0.5) * 90, cy = 55 + (row + 0.5) * 90;
+      pctx.fillStyle = "#4ade80";
+      pctx.fillRect(cx - 18, cy - 18, 36, 36);
+      pctx.fillStyle = "#0b0e14";
+      pctx.font = "bold 11px sans-serif";
+      pctx.textAlign = "center"; pctx.textBaseline = "middle";
+      pctx.fillText(`#${i + 1}`, cx, cy - 5);
+      pctx.fillText(((czUm[i] || 0) / 1000).toFixed(2), cx, cy + 7);
+    }
+
+    // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
+    const HDR_SZ = 0x2fb95;
+    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
+    writeStr(hdr, 0, 5, "V3.0");
+    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    writeStr(hdr, 0x0c, 32, "CFW EFC Calibration");
+    writeStr(hdr, 0x2c, 24, "1.40");
+    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
+    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
+    writeStr(hdr, 0x5c, 32, gooMachine);
+    writeStr(hdr, 0x7c, 32, gooMachine);
+    writeStr(hdr, 0x9c, 32, "EFC 10mm Cubes");
+    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
+    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
+    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
+    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
+    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
+    hdv.setUint32(0x2faee, totalLayers, false);
+    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
+    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
+    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
+    hdv.setFloat32(0x2fb04, lhMm, false);
+    hdv.setFloat32(0x2fb08, normExpo, false);
+    hdr[0x2fb0c] = 1;
+    hdv.setFloat32(0x2fb19, waitS, false);
+    hdv.setFloat32(0x2fb25, waitS, false);
+    hdv.setFloat32(0x2fb29, botExpo, false);
+    hdv.setUint32(0x2fb2d, botN, false);
+    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
+    hdv.setUint32(0x2fb76, Math.round(totalLayers * (normExpo + waitS + 3.5) + botN * botExpo), false);
+    writeStr(hdr, 0x2fb86, 8, "USD");
+    hdv.setUint32(0x2fb8e, HDR_SZ, false);
+    hdr[0x2fb92] = 1;
+    hdv.setUint16(0x2fb93, transN, false);
+
+    // Pre-encode the two unique layer RLE payloads: (1) solid 6 cubes, (2) embossed top text
+    const encodePlane = (isText) => {
+      const rle = [], rowPix = new Uint8Array(lcdW);
+      let curCol = 0, curRun = 0;
+      for (let y = 0; y < lcdH; y++) {
+        let any = false;
+        for (let t = 0; t < 6; t++) if (y >= tiles[t].oy && y < tiles[t].oy + ch) { any = true; break; }
+        if (!any) {
+          if (curCol === 0) curRun += lcdW;
+          else { gooEmitRun(rle, true, curRun); curCol = 0; curRun = lcdW; }
+          continue;
+        }
+        rowPix.fill(0);
+        for (let t = 0; t < 6; t++) {
+          const ti = tiles[t], ly = y - ti.oy;
+          if (ly < 0 || ly >= ch) continue;
+          const x0 = Math.max(0, ti.ox), x1 = Math.min(lcdW, ti.ox + cw);
+          if (!isText) {
+            rowPix.fill(1, x0, x1);
+          } else if (ti.tmask) {
+            const mOff = ly * cw;
+            for (let x = x0; x < x1; x++) if (ti.tmask[mOff + (x - ti.ox)]) rowPix[x] = 1;
+          }
+        }
+        for (let x = 0; x < lcdW; x++) {
+          const v = rowPix[x];
+          if (v === curCol) curRun++;
+          else {
+            if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+            curCol = v; curRun = 1;
+          }
+        }
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      let sum = 0;
+      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
+      return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+    };
+
+    onProg(0.2, "Encoding 6× 10mm cubes…");
+    await new Promise(r => setTimeout(r, 0));
+    const bodyEnc = encodePlane(false);
+    onProg(0.55, "Encoding embossed zone labels…");
+    await new Promise(r => setTimeout(r, 0));
+    const textEnc = encodePlane(true);
+
+    const parts = [hdr];
+    for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
+      const enc = layerIdx < bodyLayers ? bodyEnc : textEnc;
+      const dataSize = 1 + enc.rle.length + 1;
+      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
+      rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
+      let lexpo = normExpo;
+      if (layerIdx < botN) lexpo = botExpo;
+      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+      rdv.setFloat32(10, lexpo, false);
+      rdv.setFloat32(26, waitS, false);
+      rdv.setUint16(62, pwm, false);
+      rec[64] = 0x0d; rec[65] = 0x0a;
+      rdv.setUint32(66, dataSize, false);
+      rec[70] = 0x55;
+      rec.set(enc.rle, 71);
+      rec[71 + enc.rle.length] = enc.chk;
+      rec[72 + enc.rle.length] = 0x0d; rec[73 + enc.rle.length] = 0x0a;
+      parts.push(rec);
+    }
+    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    return new Blob(parts, {type: "application/octet-stream"});
+  }
+
+  window.efcGenCalibrationGOO = async function (czUm, doUpload, onProg) {
+    const blob = await buildEfcCalibrationGOO(czUm, onProg || (() => {}));
+    if (!doUpload) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = EFC_CAL_FILE;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return EFC_CAL_FILE;
+    }
+    const file = new File([blob], EFC_CAL_FILE, {type: "application/octet-stream"});
+    const CHUNK = 1024 * 1024;
+    if (onProg) onProg(0.65, `Uploading ${EFC_CAL_FILE} (${(file.size / 1048576).toFixed(2)} MB)…`);
+    const m = MD5();
+    for (let o = 0; o < file.size; o += CHUNK)
+      m.update(new Uint8Array(await file.slice(o, o + CHUNK).arrayBuffer()));
+    const hash = m.hex(), uid = hex32();
+    for (let off = 0; off < file.size; off += CHUNK) {
+      const sl = file.slice(off, off + CHUNK);
+      const fd = new FormData();
+      fd.append("S-File-MD5", hash); fd.append("Check", "1"); fd.append("Offset", String(off));
+      fd.append("Uuid", uid); fd.append("TotalSize", String(file.size));
+      fd.append("File", sl, EFC_CAL_FILE);
+      const r = await fetch("/uploadFile/upload", {method: "POST", body: fd});
+      if (!r.ok) throw new Error(`Upload failed (HTTP ${r.status})`);
+    }
+    for (let i = 0; i < 20; i++) {
+      if ((await listDir(LOCAL.dir)).some(f => f.name === EFC_CAL_FILE && f.size === file.size)) break;
+      await new Promise(r => setTimeout(r, 300));
+    }
+    if (onProg) onProg(1, `Uploaded ${EFC_CAL_FILE} — ready to print from Files!`);
+    return EFC_CAL_FILE;
+  };
+
   // Initial render
   calRecalcTimes();
   setTimeout(calLoadPrinterFiles, 1200);

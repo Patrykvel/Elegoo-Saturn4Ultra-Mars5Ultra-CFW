@@ -188,6 +188,8 @@ static void sglayer_capture(const void *buf, size_t n)
         return;
 #ifdef SGTAP_AA
     if (mx_tid && (pid_t)syscall(SYS_gettid) == mx_tid)
+        return;
+    if (efc_tid && (pid_t)syscall(SYS_gettid) == efc_tid)
         return;                        /* never capture Multi Exposure's masked swaps */
 #endif
     pthread_mutex_lock(&lp_lock);

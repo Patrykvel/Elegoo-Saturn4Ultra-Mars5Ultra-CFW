@@ -322,7 +322,17 @@
     gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
-    themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."]
+    themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."],
+    efcsw:   ["Enable Elephant Foot Compensation", "Compensates bottom and transition layers automatically on every print (works with any slicer: Chitubox, Lychee, USB, or Wi-Fi). Disable slicer bottom-tolerance compensation when using this."],
+    efcmode: ["Compensation Mode", "Choose between 2-Stage Core+Edge (recommended: linear UV dose, keeps thin supports), Erosion (1-stage physical shrink), or Edge Dim (1-stage grayscale border)."],
+    efcinset:["Inset Width (mm)", "Outer contour border width compensated in millimeters (isotropic across non-square pixels on 16K/12K). Start with half your measured elephant foot width (typically 0.12–0.20 mm)."],
+    efcedge: ["Edge Exposure Time (%)", "Controls how long the outer border is exposed in Stage 1, as a % of your normal layer time (100% = exact normal layer time; UV power stays unchanged). Only the inner core is cured for the remaining bottom/transition time."],
+    efcdim:  ["Edge Brightness (%)", "7-bit LCD grayscale brightness applied to the outer border in Edge Dimming mode. Test 30–60% to account for mono LCD UV gamma."],
+    efctaper:["Transition Layer Taper", "Controls how 1-stage Erosion / Edge Dimming fades across transition layers: Auto follows the exposure drop from bottom to normal time, Linear fades evenly, Flat keeps full inset."],
+    efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers read from the print file. Custom N lets you override the exact number of compensated layers (1–30)."],
+    efccalsw:["6-Zone Calibration Print", "Applies 6 different inset widths across the 3×2 plate zones in a single short test print so you can pick the exact inset with calipers. Auto-disables after the job."],
+    efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
+    efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."]
   };
 
   window.sgSetTip = function (id, title, desc) {

@@ -95,3 +95,38 @@ static int sgmx_json(char *buf, size_t len)
     (void)len;
     return 0;
 }
+
+/* Elephant Foot Compensation (sgefc.c) is part of the AA variant only */
+#define efc_cap 0
+#define efc_tid 0
+static void sgefc_capture(const void *buf, size_t n)
+{
+    (void)buf;
+    (void)n;
+}
+
+static int sgefc_busy_wait(void)
+{
+    return 0;
+}
+
+static void sgefc_init(void)
+{
+}
+
+static void sgefc_cmd(const char *c, char *res, size_t len)
+{
+    (void)c;
+    snprintf(res, len, "error: not in this build (Elephant Foot Compensation is in the AA variant)");
+}
+
+static void sgefc_tick(void)
+{
+}
+
+static int sgefc_json(char *buf, size_t len)
+{
+    (void)buf;
+    (void)len;
+    return 0;
+}

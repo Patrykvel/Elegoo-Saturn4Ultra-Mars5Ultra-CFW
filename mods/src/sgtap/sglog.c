@@ -75,9 +75,11 @@ static unsigned char gbuf[64];
 static int glen;
 static int g_have;
 static int32_t g_last, w_min, w_max;
+static int32_t g_prev_unfilt;
+static int g_have_unfilt;
 static int w_n;
 static uint32_t g_crc_bad, g_frames;
-static struct { uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } hist[HIST];
+static struct { uint64_t ts; int32_t raw; uint8_t phase; uint8_t uniq; int16_t layer; } hist[HIST];
 static volatile uint8_t s_phase_code;
 static volatile int16_t s_layer_live = -1;
 static unsigned hpos;
@@ -97,6 +99,81 @@ static int sg_gauge_hz(void)
     }
     pthread_mutex_unlock(&glock);
     return cnt;
+}
+
+static double sg_sqrt(double x)
+{
+    double r;
+    if (x <= 0.0)
+        return 0.0;
+    r = x > 1.0 ? x : 1.0;
+    for (int i = 0; i < 16; i++)
+        r = 0.5 * (r + x / r);
+    return r;
+}
+
+/* live gauge diagnostics over the last 2.0 s (max 128 samples): poll Hz, unique Hz, median dt ms, RMS noise (raw) */
+static void sg_gauge_stats(double *hz_out, double *uhz_out, double *dt_ms_out, double *sd_raw_out)
+{
+    uint64_t now = now_us();
+    uint64_t ts_buf[128];
+    int32_t raw_buf[128];
+    uint8_t uniq_buf[128];
+    uint64_t dts[127];
+    int n = 0, uniq = 0, ndt = 0;
+    double hz = 0.0, uhz = 0.0, dt_ms = 0.0, sd = 0.0;
+    unsigned pos;
+
+    pthread_mutex_lock(&glock);
+    pos = hpos;
+    for (unsigned k = 0; k < 128 && k < pos; k++) {
+        unsigned idx = (pos - 1u - k) % HIST;
+        uint64_t ts = hist[idx].ts;
+        if (!ts || now < ts || now - ts > 2000000u)
+            break;
+        ts_buf[n] = ts;
+        raw_buf[n] = hist[idx].raw;
+        uniq_buf[n] = hist[idx].uniq;
+        n++;
+    }
+    pthread_mutex_unlock(&glock);
+
+    if (n >= 2 && ts_buf[0] > ts_buf[n - 1]) {
+        double span_s = (double)(ts_buf[0] - ts_buf[n - 1]) / 1e6;
+        double sum = 0.0, mean, var = 0.0;
+        if (span_s > 0.0) {
+            hz = (double)(n - 1) / span_s;
+            for (int i = n - 2; i >= 0; i--) {
+                if (uniq_buf[i])
+                    uniq++;
+                if (ts_buf[i] > ts_buf[i + 1]) {
+                    uint64_t d = ts_buf[i] - ts_buf[i + 1];
+                    int j = ndt++;
+                    while (j > 0 && dts[j - 1] > d) {
+                        dts[j] = dts[j - 1];
+                        j--;
+                    }
+                    dts[j] = d;
+                }
+            }
+            uhz = (double)uniq / span_s;
+            if (ndt > 0)
+                dt_ms = (double)dts[ndt / 2] / 1e3;
+        }
+        for (int i = 0; i < n; i++)
+            sum += (double)raw_buf[i];
+        mean = sum / (double)n;
+        for (int i = 0; i < n; i++) {
+            double dv = (double)raw_buf[i] - mean;
+            var += dv * dv;
+        }
+        sd = sg_sqrt(var / (double)n);
+    }
+
+    if (hz_out) *hz_out = hz;
+    if (uhz_out) *uhz_out = uhz;
+    if (dt_ms_out) *dt_ms_out = dt_ms;
+    if (sd_raw_out) *sd_raw_out = sd;
 }
 /* the gauge readings for the tilt code (Dynamic lift, sgtilt.c): position counter, readings since a position, mean of the last n */
 static unsigned sg_hist_pos(void)
@@ -235,8 +312,11 @@ static void sglog_on_write(int fd)
     }
 }
 
-static void sglog_push_raw_locked(int32_t v)
+static void sglog_push_raw_locked_u(int32_t v, int32_t unfilt)
 {
+    uint8_t uniq = (!g_have_unfilt || unfilt != g_prev_unfilt) ? 1u : 0u;
+    g_prev_unfilt = unfilt;
+    g_have_unfilt = 1;
     g_last = v;
     g_have = 1;
     if (!w_n || v < w_min)
@@ -248,8 +328,14 @@ static void sglog_push_raw_locked(int32_t v)
     hist[hpos % HIST].ts = now_us();
     hist[hpos % HIST].raw = v;
     hist[hpos % HIST].phase = s_phase_code;
+    hist[hpos % HIST].uniq = uniq;
     hist[hpos % HIST].layer = s_layer_live;
     hpos++;
+}
+
+static void sglog_push_raw_locked(int32_t v)
+{
+    sglog_push_raw_locked_u(v, v);
 }
 
 /* Direct CS1237 ADC driver (/dev/cs1237_device, cs1237.ko): 4-byte LE signed 24-bit sample, 40 Hz.
@@ -372,7 +458,7 @@ static void sglog_on_cs1237_read(const void *buf)
     out = cs1237_median3(cs1237_m1, cs1237_m0, v);
     cs1237_m1 = out;
     cs1237_m0 = v;
-    sglog_push_raw_locked(out);
+    sglog_push_raw_locked_u(out, v);
     pthread_mutex_unlock(&glock);
 }
 

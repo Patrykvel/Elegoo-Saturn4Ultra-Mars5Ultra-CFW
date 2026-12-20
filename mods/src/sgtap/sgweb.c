@@ -778,6 +778,18 @@ static void write_live(void)
                     "\"cmd\":{\"id\":\"%s\",\"res\":\"%s\"},\"cq\":%d",
                     w_auto, auto_note, s_active, s_active ? s_phase : "", s_active ? s_layer : -1,
                     csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res, cq_n);
+    {
+        double ghz = 0.0, guhz = 0.0, gdt = 0.0, gsd = 0.0;
+        sg_gauge_stats(&ghz, &guhz, &gdt, &gsd);
+        if (w_k > 0.0)
+            gsd /= w_k;
+        else
+            gsd = 0.0;
+        if (len < (int)sizeof buf)
+            len += snprintf(buf + len, sizeof buf - (size_t)len,
+                            ",\"gauge\":{\"hz\":%.1f,\"uhz\":%.1f,\"dt\":%.1f,\"sd\":%.2f}",
+                            ghz, guhz, gdt, gsd);
+    }
     if (len < (int)sizeof buf)
         len += sgalerts_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

@@ -8,11 +8,11 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,360/1,360 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **Live strain gauge telemetry badge (`#gpill` + `#gdiagpill`):** `sg_gauge_stats()` in `sglog.c` (unfiltered raw `uniq` flag before `median3`) → `live.json` `"gauge"` → Force chart & Diagnostics UI, verified live on `192.168.1.42` (~37 Hz).
 - **Skills `sgtap-module-safety`, `add-target-address`, `host-tests` + slimmed `AGENTS.md`/`STATUS.md`, `CLAUDE.md` removed (start cost ~11k → ~2.5k tokens).**
 - **`tools/deploy_live.py` + `live-deploy` skill:** one-session build + atomic telnet deploy to `192.168.1.42` (git-change detection, MD5 skip/verify, backup, `--dry-run/--watch/--bg`); password never stored.
 - **RELEASE V1.4.0:** WebGUI auto-update badge + 1-click installer (`#upddlg`, `cfwStageAndApply()`), GitHub Pages mirror workflow (`publish-updates.yml`), all 6 bundles published to release `v1.4.0`.
 - **Calibration Studio:** `.ctb`/`.cbd` parsing, nameplate tab side/rotation, auto resin-level mixing in `sgheat.c`, tz drift fix, mandatory `#sgtip` tooltips rule.
-- **STL slicer:** non-zero winding fill + signed-volume auto-flip (`12_calibration.js`).
 
 ## Known Gaps
 - **Mars 5 Ultra (`m5u_*`):** first live print pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.

@@ -297,7 +297,9 @@
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
-    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."]
+    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
+    gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz (unique samples changing every ~25 ms). Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
+    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."]
   };
 
   const tipEl = document.createElement("div");

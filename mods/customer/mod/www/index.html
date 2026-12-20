@@ -1742,6 +1742,7 @@
         <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
         <span id="lg-tt" hidden><i class="lg-tt"></i>Target</span>
       </span>
+      <span class="dlpill" id="gpill" hidden>–</span>
     </div>
     <div class="chart" id="chartbox">
       <canvas id="chart" role="img" aria-label="Force in grams over time"></canvas>
@@ -2623,6 +2624,10 @@
       <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
     </div>
     <div class="msrow">
+      <div style="min-width: 0"><div style="font-weight: 500">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+      <span class="dlpill" id="gdiagpill" hidden>–</span>
+    </div>
+    <div class="msrow">
       <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
       <button class="btn sm" id="diagdl" title="Download a single .tar.gz archive of all diagnostic logs for bug reports (excludes passwords and Wi-Fi credentials)">Download logs…</button>
     </div>
@@ -3070,6 +3075,30 @@ function render() {
   if (L) {
     if (document.activeElement !== $("auto") && !C.open) $("auto").checked = !!L.auto.on;
     $("autonote").textContent = L.auto.on && L.auto.note ? "· " + L.auto.note : "";
+  }
+  {
+    const G = L && L.gauge, bad = L && L.crc_bad || 0;
+    const gp = $("gpill"), dp = $("gdiagpill"), ds = $("gdiagsub");
+    if (G && G.hz > 0) {
+      const fast = G.hz >= 25 && G.uhz >= 25 && !bad;
+      const dup = G.hz >= 25 && G.uhz < 15;
+      const cls = "dlpill" + (bad || dup ? " red" : fast ? " on" : "");
+      const txt = bad ? `CRC err ${bad}` : dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
+        fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
+        `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
+      if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
+      if (dp) {
+        dp.hidden = false; dp.className = cls;
+        dp.textContent = bad ? `CRC err ${bad}` : dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
+      }
+      if (ds) {
+        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}`;
+      }
+    } else {
+      if (gp) gp.hidden = true;
+      if (dp) dp.hidden = true;
+      if (ds) ds.textContent = "Waiting for sensor readings…";
+    }
   }
   featRender();
   gsRender();
@@ -8499,7 +8528,9 @@ themeSet(document.documentElement.dataset.theme === "light", false);
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
-    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."]
+    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
+    gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz (unique samples changing every ~25 ms). Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
+    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."]
   };
 
   const tipEl = document.createElement("div");

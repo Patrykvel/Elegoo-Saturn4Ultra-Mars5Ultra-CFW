@@ -15,6 +15,7 @@
 - **Dynamic Wait algorithm & `#dwcard` overhaul (`sgwait.c`, `sgwebd.tcl`, `04_force.html`, `04_heat_wait.js`, `11_cards_ux.js`):** fixed `wc.wrote` restore/saved bug, `wlock` sync, `settle_diff()` underflow, and `0.5` validation floor; upgraded `settle_grad()` to 3-subwindow drift + `2.25×` apex curvature (with trimmed-RMS fallback) + 2-tick debounce, area-jump `min_eff` guard, EMA+area-jump Wait & Heat trigger, noise-floor tracking (`nf`), and net `saved` vs slicer; exposed `#dwon` + live progress/cooling strip + noise-floor warning + `g/s` readout + `Fast/Balanced/Thick` presets + stepped early/normal ceiling line + `#sgtip` tooltips (`s4u12k_revB` `AA=1` 0 warnings, `build_www.py --check` + `audit_gui.py` OK).
 
 ## Known Gaps
+- **`/customer` free-space budget (`s4u12k_revB`):** `~860 KB` free (was `776 KB`); `cfw_update.sh` checks `(delta + max_file)/1024 + 128 KB`. If packaged `index.html` (currently `604 KB` minified) or any bundle grows near the limit, **notify the user first** with the best fix (e.g. moving static WebGUI assets to `/media/mmcblk0p2/sgweb/`, `214 MB` free).
 - **Mars 5 Ultra (`m5u_*`):** first live print pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.
 
 ## Next Steps

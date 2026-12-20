@@ -339,13 +339,27 @@
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
     tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
+    tN:      ["Layer Switch (N)", "Shared boundary layer shared by Tilt Speed and Dynamic Tilt: layers 1..N use the slow profile and a full 140° stroke; layers after N use the fast profile and Dynamic Tilt."],
+    tcon:    ["Custom Tilt Speeds", "Switches between your custom speed dials and the printer's stock tilt speeds."],
+    tstock:  ["Stock Values", "Fills the speed dials with the factory stock values so you can compare or revert. Press Apply speeds to save."],
+    treload: ["Reload Speeds", "Discards unsaved dial edits and reloads the currently active tilt speeds from the printer."],
+    tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
+    slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
+    zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
     dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
     dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
+    "dl-lim":["Max Peel Force (g)", "Target peak peel force limit for Dynamic Lift. It holds start speed steady in the 75–100% band, slows down when exceeded, and gently ramps back up below 75%."],
+    dlreset: ["Reset Start Speed", "Resets Dynamic Lift's adaptive start speed back to the lowest safe speed (10 °/s)."],
+    dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
     spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
     spvis:   ["Geometry Gate (Hinge Protection)", "Uses the live decoded layer image to protect rear-hinge and multi-part prints so an early front peel never accelerates or stops before rear parts detach. Scales down automatically for pure support islands."],
     spsnap:  ["Snap-off Finish (12° Burst)", "Runs the final 12° before Dynamic Tilt stops at full fast stage-2 speed to cleanly break tiny hanging details free without inflating Dynamic Lift peel metrics."],
+    spmin:   ["Min Release Angle (°)", "Lowest motor angle at which Dynamic Tilt is allowed to stop after peel is confirmed (40–130°). Base layers 1..N always run the full 140° stroke."],
+    spwin:   ["Follow-through Angle (°)", "Extra release angle (0–40°) traveled after separation is detected before stopping, giving large or flexible parts clean clearance from the FEP."],
+    spgrad:  ["Peel Rebound (%)", "Shared separation detector threshold for Dynamic Lift and Dynamic Tilt: peel is confirmed once force drops at least this % below its peak above the buoyancy floor."],
+    spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and unified peel rebound threshold on the printer."],
     dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the strain gauge after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
     dwon:    ["Enable Dynamic Wait", "Switches closed-loop resin-settle waiting on or off. Takes effect from the next layer."],
     dwpresets:["Dynamic Wait Presets", "Fills in tuned starting values for Fast (low-viscosity), Balanced (general), or Thick resin. Review the fields and press Apply to save."],
@@ -405,9 +419,11 @@
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
     slbeep:  ["Beep Before Slow Layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (developer/debug aid)."],
+    callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
     callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
+    callblsz:["Nameplate Text Size (%)", "Scales the raised exposure-time text on the Side Nameplate Tab (60–140%)."],
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
@@ -488,10 +504,7 @@
   tipEl.addEventListener("mouseenter", () => { tipOver = true; clearTimeout(tipHideTimer); tipHideTimer = 0; });
   tipEl.addEventListener("mouseleave", () => { tipOver = false; tipScheduleHide(); });
 
-  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
-    const el = $(id);
-    if (!el) continue;
-    const host = el.closest("label") || el;
+  const bindTip = (host, id, info, focusEl) => {
     host.dataset.sgtip = id;
     if (host.hasAttribute("title")) host.removeAttribute("title");
     host.addEventListener("mouseenter", e => {
@@ -507,11 +520,21 @@
       tipScheduleHide();
     });
     host.addEventListener("mousedown", tipHideNow);
-    el.addEventListener("focus", () => {
-      const r = host.getBoundingClientRect();
-      tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
-    });
-    el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+    if (focusEl) {
+      focusEl.addEventListener("focus", () => {
+        const r = host.getBoundingClientRect();
+        tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+      });
+      focusEl.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+    }
+  };
+  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
+    const el = $(id);
+    if (!el) continue;
+    const host = el.closest("label") || el;
+    bindTip(host, id, info, el);
+    const lbl = document.querySelector(`label[for="${id}"]`);
+    if (lbl && lbl !== host) bindTip(lbl, id, info, null);
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
 

@@ -424,13 +424,36 @@ function featRender(force) {
   if (!$("slowcard").hidden) slbeepSync();                  // the card switch shows the same setting
   $("featlist").hidden = false;
   $("fxm").hidden = !(L && L.xm);
+  const FEAT_TIPS = {
+    pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
+    hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
+    mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
+    tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
+    dw:   ["Dynamic wait", "Uses the strain gauge to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
+    dl:   ["Dynamic lift", "Starts each release gently (down to 10 °/s) and jumps to fast stage-2 speed as soon as separation is confirmed, staying under your peel force limit."],
+    sp:   ["Dynamic Tilt", "Stops the tilt release early once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."],
+    slow: ["Slow layers", "Applies the dedicated slow tilt speed set to specific layer ranges configured for the active print file."],
+    mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
+    rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
+    mxe:  ["Multi Exposure", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
+    efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
+    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."]
+  };
+  const NOTE_TIPS = {
+    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
+    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
+    slow: ["Beep before slow layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (debug aid)."]
+  };
   const rowHtml = r => {
+    const tip = FEAT_TIPS[r.key] || [r.name, ""];
+    const swTipD = r.dis ? r.dis : `Toggle ${r.name} ${r.on ? "off" : "on"}.`;
     const right = r.tag ? `<span class="ftag ${r.tag}">${r.tag.toUpperCase()}</span>` :
       `<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
-      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}><i></i></button>`;
-    const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}"${r.note.dis ? ` title="${esc(r.note.dis)}"` : ""}><span>${esc(r.note.label)}</span>` +
+      ` data-tip-t="${esc(r.name)}" data-tip-d="${esc(swTipD)}"${r.dis ? " disabled" : ""}><i></i></button>`;
+    const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
+    const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
-    return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" title="Open its card">` +
+    return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
       `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
   };
   const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div>${x.rows.map(rowHtml).join("")}</div>`;

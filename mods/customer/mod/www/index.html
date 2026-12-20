@@ -2453,9 +2453,9 @@
     </div>
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
-      <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true"><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
-      <button type="button" role="tab" data-ttab="dl" aria-selected="false"><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
-      <button type="button" role="tab" data-ttab="sp" aria-selected="false"><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
+      <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true" data-tip-t="Tilt Speed" data-tip-d="Configure custom two-stage release and return speeds for early layers (1–N) and normal layers (after N)."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
+      <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Adapts the peel start speed using the strain gauge to keep peak force under your limit, then switches to fast stage-2 speed after separation."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
+      <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Shortens the tilt release stroke once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
     </div>
 
     <div class="ttab-pane" id="tspdpanel">
@@ -2488,7 +2488,7 @@
       <div class="cx tfoot">
         <div class="desc" style="margin-top: 0">Steps of 2 · speeds 10–144 °/s · angles 10–120°<br><span id="tres"></span></div>
         <div class="fbtns">
-          <button class="btn" id="tstock" title="Fill the dials with the stock values (not applied until you press Apply)">Stock values</button>
+          <button class="btn" id="tstock">Stock values</button>
           <button class="btn" id="treload">Reload</button>
           <button class="btn primary" id="tapply">Apply speeds</button>
         </div>
@@ -2528,7 +2528,7 @@
       <div class="cx tfoot">
         <div class="sub" id="dlres"></div>
         <div class="fbtns">
-          <button class="btn" id="dlreset" title="Reset start speed back to the lowest safe speed (10 °/s)">Reset speed</button>
+          <button class="btn" id="dlreset">Reset speed</button>
           <button class="btn primary" id="dlapply">Apply</button>
         </div>
       </div>
@@ -2789,7 +2789,7 @@
               <label class="sg-cap-name" for="callbl">Nameplate Tab</label>
               <div class="sg-step">
                 <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Nameplate Tab">−</button>
-                <span class="sg-step-val"><input type="number" id="callbl" value="9" min="0" max="18" step="1" title="Side nameplate tab width in mm (0 = off). Printed with raised text on top face above bottom layers."><em>mm</em></span>
+                <span class="sg-step-val"><input type="number" id="callbl" value="9" min="0" max="18" step="1"><em>mm</em></span>
                 <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Nameplate Tab">+</button>
               </div>
             </div>
@@ -7342,7 +7342,7 @@ $("fxclose").addEventListener("click", () => fxOpen(false));
 
 // ---- Elephant Foot Compensation (Files & Exposure card #efccard) ----
 const EFC_GUIDES = [
-  "<b>2-Stage (Core + Edge) — Recommended:</b> Works <b>inside-out</b>: Stage 1 cures only the inner core (outer <b>Inset</b> border blanked during Wait Before Print) for the bulk bottom/transition time (e.g. 22.5 s) so the part anchors solidly while any moving resin can escape freely outward; then Stage 2 restores the <b>full original image</b> for your normal layer time (e.g. 2.5 s, same UV power) — so the core reaches the full 25 s while the outer border gets only 2.5 s. <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, resin isn't trapped behind a thin outer wall, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
+  "<b>Stage 1 (Core Curing):</b> The printer first exposes only the inner core of the bottom layer (leaving the outer edges blank) for 22.5 s. This allows the model to anchor firmly to the build plate from the inside out, while any excess squeezed resin can escape freely outward instead of being trapped behind a cured perimeter wall.<br><br><b>Stage 2 (Edge Curing):</b> Next, the full contour is restored, and just the outer edges are cured for the final 2.5 s (matching your normal layer exposure time). Together, both stages add up to your set 25 s bottom exposure. This eliminates \"elephant's foot\" (bottom flare/over-exposure) while keeping full bed adhesion and razor-sharp fine details.",
   "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
   "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
 ];
@@ -7953,13 +7953,36 @@ function featRender(force) {
   if (!$("slowcard").hidden) slbeepSync();                  // the card switch shows the same setting
   $("featlist").hidden = false;
   $("fxm").hidden = !(L && L.xm);
+  const FEAT_TIPS = {
+    pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
+    hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
+    mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
+    tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
+    dw:   ["Dynamic wait", "Uses the strain gauge to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
+    dl:   ["Dynamic lift", "Starts each release gently (down to 10 °/s) and jumps to fast stage-2 speed as soon as separation is confirmed, staying under your peel force limit."],
+    sp:   ["Dynamic Tilt", "Stops the tilt release early once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."],
+    slow: ["Slow layers", "Applies the dedicated slow tilt speed set to specific layer ranges configured for the active print file."],
+    mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
+    rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
+    mxe:  ["Multi Exposure", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
+    efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
+    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."]
+  };
+  const NOTE_TIPS = {
+    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
+    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
+    slow: ["Beep before slow layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (debug aid)."]
+  };
   const rowHtml = r => {
+    const tip = FEAT_TIPS[r.key] || [r.name, ""];
+    const swTipD = r.dis ? r.dis : `Toggle ${r.name} ${r.on ? "off" : "on"}.`;
     const right = r.tag ? `<span class="ftag ${r.tag}">${r.tag.toUpperCase()}</span>` :
       `<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
-      ` title="${esc(r.dis || "Click to turn " + (r.on ? "off" : "on"))}"${r.dis ? " disabled" : ""}><i></i></button>`;
-    const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}"${r.note.dis ? ` title="${esc(r.note.dis)}"` : ""}><span>${esc(r.note.label)}</span>` +
+      ` data-tip-t="${esc(r.name)}" data-tip-d="${esc(swTipD)}"${r.dis ? " disabled" : ""}><i></i></button>`;
+    const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
+    const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
-    return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" title="Open its card">` +
+    return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
       `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
   };
   const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div>${x.rows.map(rowHtml).join("")}</div>`;
@@ -9628,13 +9651,27 @@ themeSet(curTheme(), false);
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
     tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
+    tN:      ["Layer Switch (N)", "Shared boundary layer shared by Tilt Speed and Dynamic Tilt: layers 1..N use the slow profile and a full 140° stroke; layers after N use the fast profile and Dynamic Tilt."],
+    tcon:    ["Custom Tilt Speeds", "Switches between your custom speed dials and the printer's stock tilt speeds."],
+    tstock:  ["Stock Values", "Fills the speed dials with the factory stock values so you can compare or revert. Press Apply speeds to save."],
+    treload: ["Reload Speeds", "Discards unsaved dial edits and reloads the currently active tilt speeds from the printer."],
+    tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
+    slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
+    zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
     dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
     dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
+    "dl-lim":["Max Peel Force (g)", "Target peak peel force limit for Dynamic Lift. It holds start speed steady in the 75–100% band, slows down when exceeded, and gently ramps back up below 75%."],
+    dlreset: ["Reset Start Speed", "Resets Dynamic Lift's adaptive start speed back to the lowest safe speed (10 °/s)."],
+    dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
     spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
     spvis:   ["Geometry Gate (Hinge Protection)", "Uses the live decoded layer image to protect rear-hinge and multi-part prints so an early front peel never accelerates or stops before rear parts detach. Scales down automatically for pure support islands."],
     spsnap:  ["Snap-off Finish (12° Burst)", "Runs the final 12° before Dynamic Tilt stops at full fast stage-2 speed to cleanly break tiny hanging details free without inflating Dynamic Lift peel metrics."],
+    spmin:   ["Min Release Angle (°)", "Lowest motor angle at which Dynamic Tilt is allowed to stop after peel is confirmed (40–130°). Base layers 1..N always run the full 140° stroke."],
+    spwin:   ["Follow-through Angle (°)", "Extra release angle (0–40°) traveled after separation is detected before stopping, giving large or flexible parts clean clearance from the FEP."],
+    spgrad:  ["Peel Rebound (%)", "Shared separation detector threshold for Dynamic Lift and Dynamic Tilt: peel is confirmed once force drops at least this % below its peak above the buoyancy floor."],
+    spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and unified peel rebound threshold on the printer."],
     dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the strain gauge after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
     dwon:    ["Enable Dynamic Wait", "Switches closed-loop resin-settle waiting on or off. Takes effect from the next layer."],
     dwpresets:["Dynamic Wait Presets", "Fills in tuned starting values for Fast (low-viscosity), Balanced (general), or Thick resin. Review the fields and press Apply to save."],
@@ -9694,9 +9731,11 @@ themeSet(curTheme(), false);
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
     slbeep:  ["Beep Before Slow Layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (developer/debug aid)."],
+    callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
     callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
+    callblsz:["Nameplate Text Size (%)", "Scales the raised exposure-time text on the Side Nameplate Tab (60–140%)."],
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
@@ -9777,10 +9816,7 @@ themeSet(curTheme(), false);
   tipEl.addEventListener("mouseenter", () => { tipOver = true; clearTimeout(tipHideTimer); tipHideTimer = 0; });
   tipEl.addEventListener("mouseleave", () => { tipOver = false; tipScheduleHide(); });
 
-  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
-    const el = $(id);
-    if (!el) continue;
-    const host = el.closest("label") || el;
+  const bindTip = (host, id, info, focusEl) => {
     host.dataset.sgtip = id;
     if (host.hasAttribute("title")) host.removeAttribute("title");
     host.addEventListener("mouseenter", e => {
@@ -9796,11 +9832,21 @@ themeSet(curTheme(), false);
       tipScheduleHide();
     });
     host.addEventListener("mousedown", tipHideNow);
-    el.addEventListener("focus", () => {
-      const r = host.getBoundingClientRect();
-      tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
-    });
-    el.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+    if (focusEl) {
+      focusEl.addEventListener("focus", () => {
+        const r = host.getBoundingClientRect();
+        tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+      });
+      focusEl.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
+    }
+  };
+  for (const [id, info] of Object.entries(FEATURE_TIPS)) {
+    const el = $(id);
+    if (!el) continue;
+    const host = el.closest("label") || el;
+    bindTip(host, id, info, el);
+    const lbl = document.querySelector(`label[for="${id}"]`);
+    if (lbl && lbl !== host) bindTip(lbl, id, info, null);
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
 

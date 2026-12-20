@@ -1,94 +1,112 @@
   /* Base shell, header, theme/login buttons & card-level toggles (tokens & core primitives live in 00_design_system.css) */
-  .themebtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 40px; height: 40px; border-radius: 10px;
-    display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; padding: 0; }
-  .themebtn:hover { background: var(--card2); }
-  .themebtn:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
-  .hdrbtns { display: flex; gap: 8px; flex: none; }
+  .themebtn, .loginbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    height: 40px; min-width: 40px; border-radius: var(--r-md); box-shadow: var(--shadow-card);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none;
+    transition: background .15s, border-color .15s; }
+  .themebtn { width: 40px; padding: 0; }
+  .loginbtn { gap: var(--sp-2); padding: 0 11px; font: inherit; font-size: var(--fs-sm); font-weight: 500; }
+  .themebtn:hover, .loginbtn:hover { background: var(--card2); border-color: var(--bd3); }
+  .themebtn:focus-visible, .loginbtn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .loginbtn.in { border-color: var(--gbd); color: var(--gtxt); background: var(--onbg2); }
+  .hdrbtns { display: flex; align-items: center; gap: var(--sp-sm); flex: none; flex-wrap: wrap; }
+
   /* ON / OFF cards: ON / OFF text in the header, the settings fold away; a click on the graph or on the Settings line opens / closes them */
   .cxfold { display: none !important; }
   #heatcard.mixonly .honly { display: none !important; }
   #heatcard.mixonly #mixbox.cxfold { display: block !important; }
-  .cxbar { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-top: 1px solid var(--line);
-    color: var(--ink2); font: inherit; font-size: 12px; padding: 8px 0 0; margin-top: 8px; cursor: pointer; }
+  .cxbar { display: flex; justify-content: center; align-items: center; gap: var(--sp-sm); width: 100%; background: none; border: 0; border-top: 1px solid var(--line);
+    color: var(--ink2); font: inherit; font-size: var(--fs-label); padding: var(--sp-sm) 0 0; margin-top: var(--sp-sm); cursor: pointer;
+    transition: color .15s; }
   .cxbar:hover { color: var(--ink); }
-  .cxbar i { font-style: normal; font-size: 14px; }
+  .cxbar:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-xs); }
+  .cxbar i { font-style: normal; font-size: var(--fs-base); }
   .cxg { cursor: pointer; }
   .cxhide { display: none !important; }
-  /* the On / Off status line of a card is its switch (set up by script: data-tg) */
-  [data-tg] { display: flex; align-items: center; gap: 10px; cursor: pointer; width: fit-content; user-select: none; }
-  [data-tg]::before { content: ""; flex: none; width: 40px; height: 22px; border-radius: 11px;
-    background: radial-gradient(circle at 11px 50%, var(--knob) 8px, transparent 8.5px), var(--swoff); transition: background .15s; }
-  [data-tg][aria-checked="true"]::before { background: radial-gradient(circle at 29px 50%, var(--knobon) 8px, transparent 8.5px), var(--swon); }
+
+  /* Unified crisp toggle switch for card headers ([data-tg]) */
+  [data-tg] { display: flex; align-items: center; gap: var(--sp-3); cursor: pointer; width: fit-content; user-select: none; position: relative; }
+  [data-tg]::before { content: ""; flex: none; width: 40px; height: 22px; border-radius: var(--r-pill);
+    background: var(--swoff); transition: background .15s; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22); }
+  [data-tg]::after { content: ""; position: absolute; left: 3px; top: 50%; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--knob); box-shadow: var(--shadow-knob);
+    transform: translate(0, -50%); transition: transform .15s ease, background .15s; pointer-events: none; }
+  [data-tg][aria-checked="true"]::before { background: var(--swon); }
+  [data-tg][aria-checked="true"]::after { transform: translate(18px, -50%); background: var(--knobon); }
   [data-tg][data-dis="1"] { opacity: .5; cursor: default; }
-  [data-tg]:focus-visible { outline: 2px solid var(--gfill); outline-offset: 3px; border-radius: 6px; }
-  /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card (each card keeps its own height ) */
+  [data-tg]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--r-xs); }
+
+  /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card */
   #dwopen, #dlopen, #dwclose, #dlclose { display: none !important; }
-  #wtop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; align-items: start; margin-bottom: 12px; }
+  #wtop { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-md) var(--sp-lg); align-items: start; margin-bottom: var(--sp-md); }
   @media (min-width: 1200px) { #wtop { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   #wtop > .card { margin: 0; min-width: 0; }
   #wtop:not(:has(> .card:not([hidden]))) { display: none; }
-  .loginbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); height: 40px; min-width: 40px; border-radius: 10px;
-    display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
-  .loginbtn:hover { background: var(--card2); }
-  .loginbtn:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
-  .loginbtn.in { border-color: var(--gbd); color: var(--gtxt); }
-  .vonly { background: var(--card2); border-radius: 8px; padding: 10px 12px; color: var(--ink2); font-size: 13px; margin: 0 2px 12px; }
-  .vonly { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+
+  .vonly { display: flex; gap: var(--sp-sm); align-items: center; justify-content: space-between; flex-wrap: wrap;
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px;
+    color: var(--ink2); font-size: var(--fs-sm); margin: 0 0 var(--sp-md); }
   .vonly .tnote { flex-basis: 100%; }
-  .lgrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  .screen { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: 18px 16px 28px;
+  .lgrow { display: flex; flex-wrap: wrap; gap: var(--sp-sm); align-items: center; margin-top: var(--sp-md); }
+
+  .screen { max-width: 640px; min-height: 100vh; margin: 0 auto; padding: 18px var(--sp-lg) 28px;
     background: var(--bg) var(--bgimg) top center / 480px auto no-repeat; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; align-items: start; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--sp-lg); align-items: start; }
   @media (min-width: 900px) {
-    .screen { max-width: 1440px; padding: 18px 24px 32px; background-size: 640px auto; }
+    .screen { max-width: 1440px; padding: 18px var(--sp-xl) 32px; background-size: 640px auto; }
     .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
   @media (max-width: 380px) {
-    .hero { font-size: 44px !important; }
-    h1 { font-size: 20px; }
-    .trow { gap: 4px 10px; }
-    .pclock { font-size: 13px; }
+    .hero { font-size: 40px !important; }
+    h1 { font-size: var(--fs-title); }
+    .trow { gap: var(--sp-1) var(--sp-3); }
+    .pclock { font-size: var(--fs-sm); }
     header > .sub { display: none; }
   }
-  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px;
-    margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .hbrand { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: .1px; }
-  .trow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-  .pclock { color: var(--ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3) var(--sp-lg);
+    margin: 0 0 14px; padding-bottom: var(--sp-md); border-bottom: 1px solid var(--line); }
+  .hbrand { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+  h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; letter-spacing: -.15px; line-height: 1.2; }
+  .trow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+  .pclock { color: var(--ink); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pclock.unset { color: var(--warn); }
-  .build { color: var(--muted); font-size: 11px; font-weight: 500; background: var(--card2); border: 1px solid var(--line);
-    padding: 2px 7px; border-radius: 6px; letter-spacing: .2px; white-space: nowrap; }
+  .build { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; background: var(--card2); border: 1px solid var(--line);
+    padding: 2px 7px; border-radius: var(--r-xs); letter-spacing: .25px; white-space: nowrap; }
   .build:empty { display: none; }
+
   .navtabs { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 10px; padding: 3px; overflow-x: auto; max-width: 100%; }
-  .navtabs button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 500;
-    padding: 6px 13px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+    border-radius: var(--r-md); padding: 3px; overflow-x: auto; max-width: 100%; box-shadow: var(--shadow-card); }
+  .navtabs button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: var(--fs-sm); font-weight: 500;
+    padding: 7px 14px; border-radius: var(--r-ctl); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
   .navtabs button:hover { color: var(--ink); background: var(--card2); }
-  .navtabs button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
-  .hdrmeters { display: inline-flex; align-items: center; gap: 6px; }
+  .navtabs button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .navtabs button.on { background: var(--amberbg); color: var(--ambertxt); font-weight: 600; box-shadow: inset 0 0 0 1px var(--amberbd); }
+
+  .hdrmeters { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .hmpill { display: inline-flex; align-items: center; gap: 5px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 8px; padding: 5px 9px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
-    cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s; }
-  .hmpill:hover { border-color: var(--btnbd); background: var(--card2); color: var(--ink2); }
+    border-radius: var(--r-ctl); padding: 5px 9px; font-size: var(--fs-label); color: var(--muted); font-variant-numeric: tabular-nums;
+    cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s, color .15s; }
+  .hmpill:hover { border-color: var(--bd3); background: var(--card2); color: var(--ink2); }
+  .hmpill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; }
   .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
   .hmpill.updpill.reboot { background: var(--dangerbg); border-color: var(--bad); color: var(--errtxt); font-weight: 700; }
   .hmpill.updpill.reboot:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
-  .updnotes { margin-top: 10px; padding: 10px; background: var(--input2); border: 1px solid var(--line); border-radius: var(--r-ctl);
-    max-height: 180px; overflow: auto; font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: var(--ink2); }
-  .updlinks { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 13px; }
+
+  .updnotes { margin-top: var(--sp-3); padding: var(--sp-3); background: var(--input2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+    max-height: 180px; overflow: auto; font-size: var(--fs-label); line-height: 1.45; white-space: pre-wrap; color: var(--ink2); }
+  .updlinks { display: flex; flex-wrap: wrap; gap: var(--sp-md); margin-top: var(--sp-3); font-size: var(--fs-sm); }
   .updlinks a { color: var(--gtxt); text-decoration: underline; }
-  .hdrbtns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
-  .chips { display: flex; gap: 10px; margin: 0; flex-wrap: wrap; align-items: center; }
-  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
+
+  .chips { display: flex; gap: var(--sp-3); margin: 0; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-label); color: var(--ink2); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); }
   .dot.ok { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .dot.bad { background: var(--bad); }
   @media (max-width: 1120px) { .hdrmeters { display: none; } }
+
   /* the card opened from the Features list: the green of the "on" switches, fading out in 10 s */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--card); } }
   .card.fsel { scroll-margin-top: 10px; animation: fselfade 10s ease-out forwards; }
   .card.fsoff { scroll-margin-top: 10px; background: var(--fill1); }   /* a feature that is OFF: its card greyed like the OFF switch, no fade */
-

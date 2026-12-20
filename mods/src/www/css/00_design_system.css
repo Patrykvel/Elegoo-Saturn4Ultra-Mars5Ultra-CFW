@@ -94,6 +94,46 @@
     --dangerbg: #3b181b;
     --errbg: #2a1316;
 
+    /* Button semantic borders & hovers (theme-aware) */
+    --btn-hov-bd: #3d567d;
+    --btn-pri-bd: #2f7a4d;
+    --btn-pri-hov: #1c442b;
+    --btn-dan-bd: #99353c;
+    --btn-dan-hov: #4d2025;
+    --btn-stop-bg: #dc2626;
+    --btn-stop-hov: #b91c1c;
+    --btn-stop-bd: #ef4444;
+    --btn-stop-bd-hov: #f87171;
+    --on-accent: #0b1a05;
+    --on-warn: #1a1205;
+    --on-danger: #ffffff;
+
+    /* Elevation, focus & media overlays */
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 4px 14px rgba(0, 0, 0, 0.22);
+    --shadow-knob: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.52);
+    --focus-ring: var(--gfill);
+    --media-bg: #000000;
+    --canvas-bg: #090c12;
+    --overlay-bg: rgba(0, 0, 0, 0.72);
+    --overlay-hov: rgba(0, 0, 0, 0.88);
+    --overlay-fg: #ffffff;
+    --overlay-bd: rgba(255, 255, 255, 0.18);
+    --area-tint: rgba(56, 189, 248, 0.18);
+    --cell-bg: rgba(255, 255, 255, 0.04);
+    --cell-bd: rgba(255, 255, 255, 0.08);
+    --tip-surface: #0f172a;
+    --tip-ink: #e2e8f0;
+    --tip-title: #f8fafc;
+    --tip-desc: #cbd5e1;
+    --tip-bd: rgba(148, 163, 184, 0.32);
+    --tip-underline: rgba(148, 163, 184, 0.35);
+    --bad-tint: rgba(239, 68, 68, 0.18);
+    --bad-bd: rgba(239, 68, 68, 0.65);
+    --warn-tint: rgba(245, 158, 11, 0.22);
+    --warn-bd: rgba(245, 158, 11, 0.65);
+    --warn-glow: rgba(245, 158, 11, 0.25);
+
     --grey: #2d3644;
     --pilltxt: #94a3b8;
     --pillbd: #94a3b855;
@@ -155,6 +195,37 @@
     --cgreen: #267818; --ringtrack: #2f852226; --muted2: #726756; --ink3: #3d362b; --axis: #8c806c; --grid: #dfd6c3;
     --axis2: #8c806c; --bd2: #c4b89f; --bd3: #b2a48a; --input: #efe8da; --input2: #e6dcc9; --tipbg: #f5efe3f2;
     --backdrop: #1e180f66; --st0: #355cb8; --st1: #137f86; --st2: #8c806c; --st3: #7d44b8; --st4: #996400;
+    /* Button semantic borders & hovers (Warm Sand high-contrast) */
+    --btn-hov-bd: #8f8068;
+    --btn-pri-bd: #2f8522;
+    --btn-pri-hov: #c3deb3;
+    --btn-dan-bd: #c24b4b;
+    --btn-dan-hov: #e8bcb6;
+    --btn-stop-bg: #b82929;
+    --btn-stop-hov: #991f1f;
+    --btn-stop-bd: #991f1f;
+    --btn-stop-bd-hov: #7f1a1a;
+    --on-accent: #f7f2e8;
+    --on-warn: #261b05;
+    --on-danger: #f7f2e8;
+    --shadow-card: 0 1px 2px rgba(38, 33, 25, 0.06), 0 4px 12px rgba(38, 33, 25, 0.05);
+    --shadow-knob: 0 1px 2px rgba(38, 33, 25, 0.28);
+    --shadow-pop: 0 12px 28px rgba(38, 33, 25, 0.22);
+    --canvas-bg: #dfd5c2;
+    --area-tint: rgba(30, 92, 184, 0.14);
+    --cell-bg: rgba(38, 33, 25, 0.05);
+    --cell-bd: rgba(38, 33, 25, 0.12);
+    --tip-surface: #262119;
+    --tip-ink: #f3ede0;
+    --tip-title: #faf6ee;
+    --tip-desc: #ddd3c0;
+    --tip-bd: rgba(207, 196, 174, 0.35);
+    --tip-underline: rgba(82, 73, 59, 0.45);
+    --bad-tint: rgba(184, 41, 41, 0.14);
+    --bad-bd: rgba(184, 41, 41, 0.55);
+    --warn-tint: rgba(184, 118, 22, 0.18);
+    --warn-bd: rgba(184, 118, 22, 0.6);
+    --warn-glow: rgba(184, 118, 22, 0.2);
   }
   :root[data-theme="light"] body { background: linear-gradient(160deg, #eee7da 0%, #e4dac8 55%, #dad0bc 100%) fixed; }
   :root[data-theme="light"] .screen { background: transparent; }
@@ -198,20 +269,22 @@
 
   /* 3. Core Card & Section Header Primitives (Overview Source of Truth) */
   .card { background: var(--card); border-radius: var(--r-card); padding: var(--sp-lg); margin-bottom: var(--sp-md);
-    border: 1px solid var(--cardbd); position: relative; }
+    border: 1px solid var(--cardbd); box-shadow: var(--shadow-card); position: relative; }
   section.card > .cal-head .label, section.card > .files-head .label { color: var(--ink2); font-weight: 600; letter-spacing: .7px; }
-  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .cal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-sm); }
   .hbtns { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
 
   /* 4. Buttons, Segmented Controls & Pills (Overview Source of Truth) */
   .actions, .pctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-sm); margin-top: var(--sp-1); }
   .btn { border: 1px solid var(--btnbd, var(--line)); border-radius: var(--r-ctl); padding: 8px 14px; font: inherit; font-weight: 500;
-    font-size: var(--fs-sm); cursor: pointer; color: var(--ink); background: var(--btnbg); transition: background .15s, border-color .15s; }
-  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: #3d567d; }
-  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: #2f7a4d; font-weight: 600; }
-  .btn.primary:hover:not(:disabled) { background: #1c442b; border-color: var(--gfill); }
-  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: #99353c; }
-  .btn.danger:hover:not(:disabled) { background: #4d2025; border-color: var(--bad); }
+    font-size: var(--fs-sm); cursor: pointer; color: var(--ink); background: var(--btnbg);
+    transition: background .15s, border-color .15s, color .15s; }
+  .btn:hover:not(:disabled) { background: var(--btnhov); border-color: var(--btn-hov-bd); }
+  .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .btn.primary { background: var(--onbg3); color: var(--gtxt); border-color: var(--btn-pri-bd); font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: var(--btn-pri-hov); border-color: var(--gfill); }
+  .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: var(--btn-dan-bd); }
+  .btn.danger:hover:not(:disabled) { background: var(--btn-dan-hov); border-color: var(--bad); }
   .btn:disabled { opacity: .45; cursor: default; }
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn.sm { padding: 5px 10px; font-size: var(--fs-label); min-height: 0; border-radius: var(--r-ctl); }
@@ -220,7 +293,9 @@
 
   .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; gap: 1px; }
   .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: var(--fs-label); font-weight: 500;
-    padding: 4px 9px; border-radius: var(--r-xs); cursor: pointer; white-space: nowrap; }
+    padding: 4px 9px; border-radius: var(--r-xs); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+  .seg button:hover:not(.on) { color: var(--ink); background: var(--fill1); }
+  .seg button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
   .seg button.on { background: var(--amberbg); color: var(--ambertxt); box-shadow: inset 0 0 0 1px var(--amberbd); }
 
   .dlpill { font-size: var(--fs-label); font-weight: 700; border-radius: var(--r-pill); padding: 2px 10px;
@@ -272,12 +347,12 @@
   .sg-step:focus-within { border-color: var(--amberbd); }
   .sg-step.dis { opacity: .45; pointer-events: none; }
   .sg-step.compact { width: auto; min-height: 32px; padding: 2px; gap: 2px; }
-  .sg-step.compact .sg-step-btn { width: 28px; min-width: 28px; height: 26px; font-size: 15px; }
+  .sg-step.compact .sg-step-btn { width: 28px; min-width: 28px; height: 26px; font-size: var(--fs-base); }
   .sg-step.compact .sg-step-val { font-size: var(--fs-sm); padding: 0 6px; }
 
   .sg-step-btn { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); flex: none;
     border: 0; border-radius: var(--r-xs); padding: 0; margin: 0;
-    background: var(--btnbg); color: var(--ink2); font: inherit; font-size: 17px; font-weight: 600; line-height: 1;
+    background: var(--btnbg); color: var(--ink2); font: inherit; font-size: calc(var(--fs-val) + 1px); font-weight: 600; line-height: 1;
     display: grid; place-items: center; cursor: pointer; user-select: none;
     transition: background .12s, color .12s; }
   .sg-step-btn:hover:not(:disabled) { background: var(--btnhov); color: var(--ink); }

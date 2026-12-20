@@ -394,9 +394,29 @@
     }
   }
 
+  function printDurationInfo(rs, ls) {
+    if (!rs.length) return {print: NaN, total: 0};
+    const total = Math.max(0, rs[rs.length - 1].t - rs[0].t);
+    if (!ls.length) return {print: NaN, total};
+    const t0 = ls[0].t0;
+    let t1 = rs[rs.length - 1].t;
+    const lastL = ls[ls.length - 1].layer;
+    for (let i = rs.length - 1; i >= 0 && rs[i].layer === lastL; i--) {
+      if (rs[i].ph !== "settle") { t1 = rs[i].t; break; }
+    }
+    return {print: Math.max(0, t1 - t0), total};
+  }
+
+  function updateDurKpi(rs, ls) {
+    const d = printDurationInfo(rs, ls);
+    $("tk-dur").textContent = Number.isFinite(d.print) ? fmtS(d.print) : "–";
+    $("tk-dur").title = Number.isFinite(d.print)
+      ? `Print time from layer 0 (excludes pre-print calibration/leveling and post-print park)\nTotal session: ${fmtS(d.total)}`
+      : (d.total > 0 ? `Waiting for layer 0 (pre-print session: ${fmtS(d.total)})` : "");
+  }
+
   function computeKpisAndAnoms(label) {
     const ls = TEL.layers, rs = TEL.rows;
-    const dur = rs.length ? rs[rs.length - 1].t - rs[0].t : 0;
     let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spShort = 0, nopeel = 0;
     let dlCut = 0, dlHold = 0, dlRamp = 0;
     let cycSum = 0, cycN = 0;
@@ -424,7 +444,7 @@
     badge.className = "dlpill " + (TEL.mode === "live" ? "on" : "");
 
     $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
-    $("tk-dur").textContent = fmtS(dur);
+    updateDurKpi(rs, ls);
     $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
@@ -1580,8 +1600,7 @@
       if (wasFull) TEL.view = [TEL.full[0], TEL.full[1]];
       else TEL.view = [Math.max(TEL.full[0], TEL.full[1] - prevSpan), TEL.full[1]];
     }
-    const dur = TEL.rows.length > 1 ? TEL.rows[TEL.rows.length - 1].t - TEL.rows[0].t : 0;
-    $("tk-dur").textContent = fmtS(dur);
+    updateDurKpi(TEL.rows, TEL.layers);
     $("tk-layers").textContent = TEL.layers.length ? String(TEL.layers.length) : "–";
     $("tk-samp").textContent = `${TEL.rows.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
     drawAll();

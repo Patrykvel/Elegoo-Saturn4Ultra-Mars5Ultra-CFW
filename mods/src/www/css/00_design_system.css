@@ -401,3 +401,32 @@
   .mt-lg { margin-top: var(--sp-lg); }
   .hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
   .sep-actions { justify-content: flex-end; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+
+  /* 8. Unified Checkbox Toggle Switch (single source of truth for .hsw, .wtoggle, .auto, .fnote) */
+  .hsw input, .wtoggle input, .auto input, .fnote input {
+    --sw-w: 40px; --sw-h: 22px; --sw-k: 16px; --sw-pad: 3px;
+    appearance: none; -webkit-appearance: none; position: relative; flex: none; margin: 0;
+    width: var(--sw-w); height: var(--sw-h); border-radius: var(--r-pill);
+    background: var(--swoff); box-shadow: var(--shadow-track); cursor: pointer;
+    transition: background .15s;
+  }
+  .hsw input::after, .wtoggle input::after, .auto input::after, .fnote input::after {
+    content: ""; position: absolute; top: var(--sw-pad); left: var(--sw-pad);
+    width: var(--sw-k); height: var(--sw-k); border-radius: 50%;
+    background: var(--knob); box-shadow: var(--shadow-knob);
+    transform: translateX(0); transition: transform .15s ease, background .15s;
+  }
+  .hsw input:checked, .wtoggle input:checked, .auto input:checked, .fnote input:checked { background: var(--swon); }
+  .hsw input:checked::after, .wtoggle input:checked::after, .auto input:checked::after, .fnote input:checked::after {
+    transform: translateX(calc(var(--sw-w) - var(--sw-k) - var(--sw-pad) * 2)); background: var(--knobon);
+  }
+  .hsw input:disabled, .wtoggle input:disabled, .auto input:disabled, .fnote input:disabled { opacity: .45; cursor: default; }
+  .hsw input:focus-visible, .wtoggle input:focus-visible, .auto input:focus-visible, .fnote input:focus-visible {
+    outline: 2px solid var(--focus-ring); outline-offset: 2px;
+  }
+  .fnote input { --sw-w: 34px; --sw-h: 18px; --sw-k: 14px; --sw-pad: 2px; }
+
+  /* 9. Mobile Touch Ergonomics (<= 640px) */
+  @media (max-width: 640px) {
+    .pctl .btn, .actions .btn:not(.sm), .pc-btn, .pc-step { min-height: 44px; }
+  }

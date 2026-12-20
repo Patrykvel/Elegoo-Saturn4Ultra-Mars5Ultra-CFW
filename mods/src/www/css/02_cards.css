@@ -125,14 +125,7 @@
   .hscale { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--fs-label); }
   .hsw { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
     margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 500; cursor: pointer; }
-  .hsw input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .hsw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .hsw input:checked { background: var(--swon); }
-  .hsw input:checked::after { left: 21px; background: var(--knobon); }
-  .hsw input:disabled { opacity: .45; cursor: default; }
-  .hsw input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  /* toggle switch appearance unified in 00_design_system.css */
   .hrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
   .hbox { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px;
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; transition: border-color .15s; }
@@ -328,12 +321,6 @@
   .ftag.stock { background: var(--fill1); color: var(--pilltxt); }
   .fnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px;
     border-top: 1px solid var(--line); font-size: var(--fs-label); color: var(--ink2); cursor: pointer; }
-  .fnote input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; flex: none; cursor: pointer; transition: background .15s; }
-  .fnote input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; }
-  .fnote input:checked { background: var(--swon); }
-  .fnote input:checked::after { left: 18px; background: var(--knobon); }
   .fnote.dis { opacity: .45; cursor: default; }
   .fnote.dis input { cursor: default; }
   .sysfs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-top: 10px;
@@ -515,8 +502,6 @@
   .exctl input { width: 5ch; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: var(--fs-val); font-weight: 400; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
   .exctl input:focus { outline: none; }
   .exctl input.ed { color: var(--ambertxt); }
-  .exctl input::-webkit-inner-spin-button, .exctl input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .exctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
   .exbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   /* Plate Control card (Overview) */

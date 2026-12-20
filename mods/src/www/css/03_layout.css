@@ -2,10 +2,6 @@
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
   .wtoggle { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--ink2); background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-pill); padding: 4px 6px 4px 12px; cursor: pointer; white-space: nowrap; }
-  .wtoggle input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill); background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .wtoggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .wtoggle input:checked { background: var(--swon); }
-  .wtoggle input:checked::after { left: 21px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
   body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
@@ -155,13 +151,6 @@
   /* Stepper buttons unified in 02_cards.css / 00_design_system.css */
   .auto { display: inline-flex; align-items: center; gap: 9px; margin-top: 0; font-size: var(--fs-sm);
     color: var(--ink); cursor: pointer; flex-wrap: wrap; }
-  .auto input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .auto input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .auto input:checked { background: var(--swon); }
-  .auto input:checked::after { left: 21px; background: var(--knobon); }
-  .auto input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
   .auto em { font-style: normal; color: var(--muted); font-size: var(--fs-label); }
 
   /* calibration wizard */

@@ -413,6 +413,35 @@
   .mt-lg { margin-top: var(--sp-lg); }
   .hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
   .sep-actions { justify-content: flex-end; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+
+  /* 8. Unified Checkbox Toggle Switch (single source of truth for .hsw, .wtoggle, .auto, .fnote) */
+  .hsw input, .wtoggle input, .auto input, .fnote input {
+    --sw-w: 40px; --sw-h: 22px; --sw-k: 16px; --sw-pad: 3px;
+    appearance: none; -webkit-appearance: none; position: relative; flex: none; margin: 0;
+    width: var(--sw-w); height: var(--sw-h); border-radius: var(--r-pill);
+    background: var(--swoff); box-shadow: var(--shadow-track); cursor: pointer;
+    transition: background .15s;
+  }
+  .hsw input::after, .wtoggle input::after, .auto input::after, .fnote input::after {
+    content: ""; position: absolute; top: var(--sw-pad); left: var(--sw-pad);
+    width: var(--sw-k); height: var(--sw-k); border-radius: 50%;
+    background: var(--knob); box-shadow: var(--shadow-knob);
+    transform: translateX(0); transition: transform .15s ease, background .15s;
+  }
+  .hsw input:checked, .wtoggle input:checked, .auto input:checked, .fnote input:checked { background: var(--swon); }
+  .hsw input:checked::after, .wtoggle input:checked::after, .auto input:checked::after, .fnote input:checked::after {
+    transform: translateX(calc(var(--sw-w) - var(--sw-k) - var(--sw-pad) * 2)); background: var(--knobon);
+  }
+  .hsw input:disabled, .wtoggle input:disabled, .auto input:disabled, .fnote input:disabled { opacity: .45; cursor: default; }
+  .hsw input:focus-visible, .wtoggle input:focus-visible, .auto input:focus-visible, .fnote input:focus-visible {
+    outline: 2px solid var(--focus-ring); outline-offset: 2px;
+  }
+  .fnote input { --sw-w: 34px; --sw-h: 18px; --sw-k: 14px; --sw-pad: 2px; }
+
+  /* 9. Mobile Touch Ergonomics (<= 640px) */
+  @media (max-width: 640px) {
+    .pctl .btn, .actions .btn:not(.sm), .pc-btn, .pc-step { min-height: 44px; }
+  }
   /* Base shell, header, theme/login buttons & card-level toggles (tokens & core primitives live in 00_design_system.css) */
   .themebtn, .loginbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink);
     height: 40px; min-width: 40px; border-radius: var(--r-md); box-shadow: var(--shadow-card);
@@ -652,14 +681,7 @@
   .hscale { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--fs-label); }
   .hsw { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px;
     margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 500; cursor: pointer; }
-  .hsw input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .hsw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .hsw input:checked { background: var(--swon); }
-  .hsw input:checked::after { left: 21px; background: var(--knobon); }
-  .hsw input:disabled { opacity: .45; cursor: default; }
-  .hsw input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
+  /* toggle switch appearance unified in 00_design_system.css */
   .hrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
   .hbox { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px;
     display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; transition: border-color .15s; }
@@ -855,12 +877,6 @@
   .ftag.stock { background: var(--fill1); color: var(--pilltxt); }
   .fnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 7px;
     border-top: 1px solid var(--line); font-size: var(--fs-label); color: var(--ink2); cursor: pointer; }
-  .fnote input { appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; flex: none; cursor: pointer; transition: background .15s; }
-  .fnote input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; }
-  .fnote input:checked { background: var(--swon); }
-  .fnote input:checked::after { left: 18px; background: var(--knobon); }
   .fnote.dis { opacity: .45; cursor: default; }
   .fnote.dis input { cursor: default; }
   .sysfs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-top: 10px;
@@ -1042,8 +1058,6 @@
   .exctl input { width: 5ch; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: var(--fs-val); font-weight: 400; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
   .exctl input:focus { outline: none; }
   .exctl input.ed { color: var(--ambertxt); }
-  .exctl input::-webkit-inner-spin-button, .exctl input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .exctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .exctl :disabled, .exfield.off { opacity: .45; cursor: default; }
   .exbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   /* Plate Control card (Overview) */
@@ -1076,10 +1090,6 @@
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
   .wtoggle { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--ink2); background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-pill); padding: 4px 6px 4px 12px; cursor: pointer; white-space: nowrap; }
-  .wtoggle input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill); background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .wtoggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .wtoggle input:checked { background: var(--swon); }
-  .wtoggle input:checked::after { left: 21px; background: var(--knobon); }
   .wtoggle.dis { opacity: .45; cursor: default; }
   .wtoggle.dis input { cursor: default; }
   body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
@@ -1229,13 +1239,6 @@
   /* Stepper buttons unified in 02_cards.css / 00_design_system.css */
   .auto { display: inline-flex; align-items: center; gap: 9px; margin-top: 0; font-size: var(--fs-sm);
     color: var(--ink); cursor: pointer; flex-wrap: wrap; }
-  .auto input { appearance: none; -webkit-appearance: none; width: 40px; height: 22px; border-radius: var(--r-pill);
-    background: var(--swoff); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
-  .auto input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-    border-radius: 50%; background: var(--knob); transition: left .15s; box-shadow: var(--shadow-knob); }
-  .auto input:checked { background: var(--swon); }
-  .auto input:checked::after { left: 21px; background: var(--knobon); }
-  .auto input:focus-visible { outline: 2px solid var(--gfill); outline-offset: 2px; }
   .auto em { font-style: normal; color: var(--muted); font-size: var(--fs-label); }
 
   /* calibration wizard */

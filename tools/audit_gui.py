@@ -22,7 +22,7 @@ RGB_RE = re.compile(r"rgba?\([^)]+\)")
 FS_RE = re.compile(r"font-size\s*:\s*([^;}\n]+)")
 BR_RE = re.compile(r"border-radius\s*:\s*([^;}\n]+)")
 IMP_RE = re.compile(r"!important")
-VAR_USE_RE = re.compile(r"var\(\s*(--[a-zA-Z0-9_-]+)")
+VAR_USE_RE = re.compile(r"var\(\s*(--[a-zA-Z0-9_-]+)\s*([,)])")
 VAR_DEF_RE = re.compile(r"(--[a-zA-Z0-9_-]+)\s*:")
 STYLE_HTML_RE = re.compile(r'style="([^"]*)"')
 STYLE_JS_RE = re.compile(r'style=\\?["\']')
@@ -78,14 +78,21 @@ def main() -> int:
     )
 
     used_css_vars = set()
+    used_required = set()
     for p in sorted(CSS_DIR.glob("*.css")):
         txt = strip_comments(p.read_text(encoding="utf-8"))
         defined.update(VAR_DEF_RE.findall(txt))
-        used_css_vars.update(VAR_USE_RE.findall(txt))
+        for name, delim in VAR_USE_RE.findall(txt):
+            used_css_vars.add(name)
+            if delim == ")":
+                used_required.add(name)
     for p in sorted(HTML_DIR.glob("*.html")):
-        used_css_vars.update(VAR_USE_RE.findall(p.read_text(encoding="utf-8")))
+        for name, delim in VAR_USE_RE.findall(p.read_text(encoding="utf-8")):
+            used_css_vars.add(name)
+            if delim == ")":
+                used_required.add(name)
 
-    missing = sorted(used_css_vars - defined)
+    missing = sorted(used_required - defined)
     print(f"\n=== Tokens ===\nDefined (all CSS): {len(defined)} | Used: {len(used_css_vars)} | Undefined: {len(missing)}")
     if missing:
         print("  Undefined vars:", ", ".join(missing))

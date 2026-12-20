@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.4.0` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.4.5` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
 **Plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
 **Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.
 
@@ -8,11 +8,11 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,360/1,360 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **Release V1.4.5 (`v1.4.5`):** bumped `VERSION`, added `docs/img/telemetry_inspector.png`, built & verified all 6 `RELEASE=1` WebGUI update bundles (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`) + `MD5SUMS`, published GitHub Release and Pages OTA mirror.
 - **Telemetry `Duration` = print time (`13_telemetry.js`):** added `printDurationInfo()`/`updateDurKpi()` (live + replay) so `Duration` measures from layer 0 start to final non-`settle` row (matching Overview `ELAPSED`; full session span shown in tooltip); verified A/B logs (`20261220_183332` vs `20261220_213641`) confirming DW overhaul removed premature L20/L23 stops and tightened L15–L43 residual drift (`10.8 → 8.1 g/s`).
 - **EFC boot persistence fix (`sgefc.c`):** gated `efc_load()` on `csvdir_ready()` with `efc_loaded` retry in `sgefc_tick()` (and marked loaded on `efc` commands) so Elephant Foot Compensation stays enabled across printer reboots/power cycles once `/media/mmcblk0p2` mounts (`s4u12k_revB` `AA=1` 0 warnings).
 - **Shared `SGChartFx` renderer + persisted chart toggle pills & active tab (`02_chart.js`, `08_layout_cal.js`, `13_telemetry.js`, `04_force.html`, `05_files_sys.html`, `02_cards.css`, `11_cards_ux.js`):** extracted single-source-of-truth canvas effects, renamed `DL max`/`DL limit` → `Peel Limit` (synced `#cdl`/`#teldl`), added synced `Force Fill` (`#cfill`/`#telfill`) and Telemetry-only `Markers` (`#telmm`, off by default), styled `.hsw.stgsw` as capsule pills with `:has(input:checked)` highlight, persisted all Telemetry bar toggles and active nav tab (`localStorage` `sgTab`, with Telemetry auto-init on boot) + `#sgtip` tooltips (`node --check`, `build_www.py --check`, `audit_gui.py` OK).
 - **Dynamic Wait algorithm & `#dwcard` overhaul (`sgwait.c`, `sgwebd.tcl`, `04_force.html`, `04_heat_wait.js`, `11_cards_ux.js`):** fixed `wc.wrote` restore/saved bug, `wlock` sync, `settle_diff()` underflow, and `0.5` validation floor; upgraded `settle_grad()` to 3-subwindow drift + `2.25×` apex curvature (with trimmed-RMS fallback) + 2-tick debounce, area-jump `min_eff` guard, EMA+area-jump Wait & Heat trigger, noise-floor tracking (`nf`), and net `saved` vs slicer; exposed `#dwon` + live progress/cooling strip + noise-floor warning + `g/s` readout + `Fast/Balanced/Thick` presets + stepped early/normal ceiling line + `#sgtip` tooltips (`s4u12k_revB` `AA=1` 0 warnings, `build_www.py --check` + `audit_gui.py` OK).
-- **Strain-gauge calibration wizard polish (`08_layout_cal.js`):** replaced raw mean/`sd` with 15% trimmed mean + MAD robust σ (CS1237 spike resistant), scaled stability threshold by `|k|` (`1.5 g`, clamped 80–400 raw), switched weight input parsing to `parseDec`, rejected any duplicate weight pair, and added dry-plate reminder in Step 2 (`build_www.py --check` + `node --check` OK).
 
 ## Known Gaps
 - **Mars 5 Ultra (`m5u_*`):** first live print pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.

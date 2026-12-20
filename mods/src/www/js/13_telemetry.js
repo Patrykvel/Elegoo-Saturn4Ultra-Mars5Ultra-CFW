@@ -19,6 +19,7 @@
     hoverRow: -1,        // nearest row index
     lastReadRow: -1,     // last hovered row kept when pointer leaves chart onto legend
     hoverSeries: null,   // legend-hovered series id (highlight + glow)
+    hoverAxis: null,     // hovered Y-axis scale {pane, ag}
     pinLayer: null,      // pinned layer# in Inspector
     anoms: [],           // detected anomaly events
     tblFilt: "all",
@@ -81,10 +82,10 @@
     {id: "retv1",  p: 2, name: "Return V1",    u: "°/s", c: "--blue",     ag: "spd",  kind: "step",  on: false,
      tip: "Tilt return (retract) stage-1 speed (°/s).",
      get: (r, l) => l ? l.retV1 : r.retV1},
-    {id: "spstop", p: 2, name: "SP Stop",      u: "°",   c: "--ambertxt", ag: "deg",  kind: "step",  on: true,
+    {id: "spstop", p: 2, name: "Stop Angle",   u: "°",   c: "--ambertxt", ag: "deg",  kind: "step",  on: true,
      tip: "Smart Peel (Dynamic Tilt) actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
      get: (r, l) => l ? l.stopDeg : NaN},
-    {id: "spsep",  p: 2, name: "Sep Angle",    u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
+    {id: "spsep",  p: 2, name: "Peel Angle",   u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
      tip: "Tilt angle (°) where the strain gauge confirmed FEP separation (sep_deg).",
      get: (r, l) => l ? l.sepDeg : r.sepDeg},
     {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
@@ -157,7 +158,7 @@
           iSep = idx("sep_deg"), iGeo = idx("geom_deg"), iGate = idx("gate_deg"),
           iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
           iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
-          iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin");
+          iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms");
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i].trim();
       if (!ln) continue;
@@ -173,7 +174,8 @@
         savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2: iCm2 >= 0 ? num(c[iCm2]) : NaN,
         ymax: iYm >= 0 ? num(c[iYm]) : NaN, zones: iZn >= 0 ? num(c[iZn]) : NaN,
         chord: iCh >= 0 ? num(c[iCh]) : NaN, mono: iMo >= 0 ? num(c[iMo]) : NaN,
-        startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN
+        startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN,
+        tMs: iTms >= 0 ? num(c[iTms]) : NaN
       });
     }
     return map;
@@ -237,8 +239,8 @@
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
-          dlPeak: NaN, dlF: NaN, expoFile: NaN, expoSet: NaN, expoUsed: NaN,
-          zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tankC: NaN, cpu: NaN, flags: []
+          dlPeak: NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
+          zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
         layerMap.set(r.layer, l);
       }
@@ -271,7 +273,6 @@
       const l = layers[i];
       if (!Number.isFinite(l.gMin)) l.gMin = NaN;
       if (!Number.isFinite(l.gMax)) l.gMax = NaN;
-      l.cycS = i + 1 < layers.length ? Math.max(0, layers[i + 1].t0 - l.t0) : Math.max(0, l.t1 - l.t0);
       cumZ += (Number.isFinite(l.zStep) && l.zStep > 0 ? l.zStep : stepDef) / 1000;
       l.zMm = cumZ;
       // session CSV layer is 0-based (0,1,2...), while peel_log.csv layer is 1-based (1,2,3...)
@@ -284,24 +285,51 @@
         l.geomDeg = p.geomDeg; l.gateDeg = p.gateDeg; l.stopDeg = p.stopDeg; l.savedDeg = p.savedDeg;
         l.cm2 = p.cm2; l.ymax = p.ymax; l.zones = p.zones; l.chord = p.chord; l.mono = p.mono;
         l.startDs = p.startDs; l.shortened = p.shortened;
+        if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
       if (!Number.isFinite(l.peakG)) l.peakG = Number.isFinite(l.dlPeak) ? l.dlPeak : l.gMax;
     }
+    // Prefer 1 ms hardware tilt-start timestamps from .peel.csv (t_ms); fall back to 0.5 s session CSV deltas
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i], nxt = i + 1 < layers.length ? layers[i + 1] : null;
+      if (nxt && Number.isFinite(l.tMs) && Number.isFinite(nxt.tMs) && nxt.tMs >= l.tMs) {
+        l.cycS = (nxt.tMs - l.tMs) / 1000;
+      } else {
+        l.cycS = nxt ? Math.max(0, nxt.t0 - l.t0) : Math.max(0, l.t1 - l.t0);
+      }
+    }
 
-    // Anomaly tagging
+    // Dynamic Lift / Auto-Slow 4-state speed classification + anomaly tagging
     const peaks = layers.map(l => l.peakG).filter(Number.isFinite).sort((a, b) => a - b);
     const p90 = peaks.length ? peaks[Math.floor(peaks.length * 0.9)] : Infinity;
     const medV1 = (() => {
       const vs = layers.map(l => l.relV1).filter(Number.isFinite).sort((a, b) => a - b);
       return vs.length ? vs[Math.floor(vs.length * 0.5)] : NaN;
     })();
+    let prevF = null, prevV1 = null;
     for (const l of layers) {
+      if (Number.isFinite(l.dlF)) {
+        const df = prevF !== null ? l.dlF - prevF : 0;
+        const dv = (prevV1 !== null && Number.isFinite(l.relV1)) ? l.relV1 - prevV1 : 0;
+        if (prevF !== null && (df < -0.005 || (Math.abs(df) <= 0.005 && dv < -0.3))) l.dlState = "slowing";
+        else if (l.dlF >= 0.98) l.dlState = "full";
+        else if (prevF !== null && (df > 0.005 || (Math.abs(df) <= 0.005 && dv > 0.3))) l.dlState = "ramping";
+        else l.dlState = "holding";
+        prevF = l.dlF;
+      } else if (Number.isFinite(l.relV1)) {
+        if (prevV1 !== null && l.relV1 < prevV1 - 1.0) l.dlState = "slowing";
+        else if (prevV1 !== null && l.relV1 > prevV1 + 1.0) l.dlState = "ramping";
+        else if (Number.isFinite(medV1) && l.relV1 < medV1 * 0.85) l.dlState = "holding";
+        else l.dlState = "full";
+      }
+      if (Number.isFinite(l.relV1)) prevV1 = l.relV1;
+
       if (l.waitEnd === "max") l.flags.push("max_wait");
       // Only flag No-Peel as an anomaly when exposed area >= 1.5 cm² (small tips/supports below floor are normal "Light Peel")
       if (l.sepKind === "nopeel" && Number.isFinite(l.cm2) && l.cm2 >= 1.5) l.flags.push("nopeel");
       if (Number.isFinite(l.peakG) && l.peakG >= p90 && peaks.length >= 10) l.flags.push("hi_force");
-      if (Number.isFinite(l.dlF) && l.dlF < 0.92) l.flags.push("dl_slow");
-      else if (Number.isFinite(l.relV1) && Number.isFinite(medV1) && l.relV1 < medV1 * 0.8) l.flags.push("slow");
+      // Only flag actual speed reductions (algorithm actively braking/cutting), not recovery ramps or deadband holds
+      if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
     return {rows, layers, layerMap, hasHeat, hasZ, p90};
@@ -369,14 +397,17 @@
   function computeKpisAndAnoms(label) {
     const ls = TEL.layers, rs = TEL.rows;
     const dur = rs.length ? rs[rs.length - 1].t - rs[0].t : 0;
-    let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spShort = 0, nopeel = 0, dlSlow = 0;
+    let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spShort = 0, nopeel = 0;
+    let dlCut = 0, dlHold = 0, dlRamp = 0;
     let cycSum = 0, cycN = 0;
     for (const l of ls) {
       if (Number.isFinite(l.peakG) && (!maxL || l.peakG > maxL.peakG)) maxL = l;
       if (Number.isFinite(l.waitS)) { dwCount++; dwSum += l.waitS; if (l.waitEnd === "max") dwMax++; }
       if (Number.isFinite(l.savedDeg)) { spCount++; spSavedSum += l.savedDeg; if (l.shortened) spShort++; }
       if (l.sepKind === "nopeel") nopeel++;
-      if (l.flags.includes("dl_slow") || l.flags.includes("slow")) dlSlow++;
+      if (l.dlState === "slowing") dlCut++;
+      else if (l.dlState === "holding") dlHold++;
+      else if (l.dlState === "ramping") dlRamp++;
       if (l.cycS > 0 && l.cycS < 600) { cycSum += l.cycS; cycN++; }
     }
     const avgCyc = cycN ? cycSum / cycN : NaN;
@@ -394,11 +425,14 @@
 
     $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
     $("tk-dur").textContent = fmtS(dur);
-    $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(1) + " s" : "–";
+    $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
     $("tk-sp").textContent = spCount ? `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})` : "–";
-    $("tk-dl").textContent = ls.length ? `${dlSlow} slowed` : "–";
+    $("tk-dl").textContent = !ls.length ? "–"
+      : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
+      : dlHold ? `${dlHold} holding`
+      : "Full speed";
     $("tk-samp").textContent = `${rs.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
 
     // Build clickable anomaly pills
@@ -409,8 +443,8 @@
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
     const noPs = ls.filter(l => l.flags.includes("nopeel"));
     if (noPs.length) anoms.push({kind: "pu", label: `No-Peel Alert ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Large cross-section (>= 1.5 cm²) with no peel force above floor — check plate adhesion or supports"});
-    const slows = ls.filter(l => l.flags.includes("dl_slow") || l.flags.includes("slow"));
-    if (slows.length) anoms.push({kind: "lo", label: `Slowed ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers slowed by Dynamic Lift, Auto-Slow or Slow Layers — click repeatedly to cycle"});
+    const slows = ls.filter(l => l.flags.includes("slowing"));
+    if (slows.length) anoms.push({kind: "lo", label: `Slowing ↓ ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers where Dynamic Lift or Auto-Slow actively reduced vat release speed — click repeatedly to cycle"});
     TEL.anoms = anoms;
 
     const abox = $("telanoms");
@@ -430,14 +464,16 @@
   }
 
   function buildLegends() {
+    const LV_W = {g: "9ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
     for (const p of [1, 2]) {
       const host = $(p === 1 ? "telleg1" : "telleg2");
       let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
       for (const s of SERIES) {
         if (s.p !== p) continue;
         const na = !seriesHasData(s);
+        const w = LV_W[s.ag] || "6ch";
         html += `<button type="button" class="tel-lbtn${s.on ? "" : " off"}${na ? " na" : ""}" data-sid="${s.id}" data-tip-t="${esc(s.name)}" data-tip-d="${esc(s.tip)}" style="color:var(${s.c})">` +
-                `<span class="tel-sw"></span><span>${esc(s.name)}:</span><span class="tel-lv" id="telv-${s.id}">–</span></button>`;
+                `<span class="tel-sw"></span><span>${esc(s.name)}:</span><span class="tel-lv" id="telv-${s.id}" style="width:${w}">–</span></button>`;
       }
       host.innerHTML = html;
     }
@@ -510,10 +546,19 @@
     return [i0, i1];
   }
 
-  function drawPane(paneNum) {
-    const cv = $(paneNum === 1 ? "telc1" : "telc2");
-    if (!cv || cv.offsetParent === null) return;
-    const {ctx, w, h} = setupCanvas(cv);
+  function drawPane(paneNum, opts) {
+    const cv = opts ? opts.cv : $(paneNum === 1 ? "telc1" : "telc2");
+    if (!cv || (!opts && cv.offsetParent === null)) return;
+    let ctx, w, h;
+    if (opts) {
+      const dpr = opts.dpr || 2;
+      w = opts.w; h = opts.h;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      ctx = cv.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } else {
+      ({ctx, w, h} = setupCanvas(cv));
+    }
     const bg = cssVar("--canvas-bg"), gridC = cssVar("--grid"), axisC = cssVar("--axis"),
           axis2C = cssVar("--axis2"), inkC = cssVar("--ink"), mutedC = cssVar("--muted"),
           amberC = cssVar("--ambertxt"), areaTint = cssVar("--area-tint"), warnTint = cssVar("--warn-tint");
@@ -663,13 +708,14 @@
       ctx.setLineDash([]);
     }
 
-    const hlSeries = TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
+    const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
+    const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
     const ordered = hlSeries ? [...active.filter(s => s !== hlSeries), hlSeries] : active;
     for (const s of ordered) {
       const g = gMap.get(s.ag);
       const col = cssVar(s.c);
-      const isHl = hlSeries === s;
-      const dim = !!(hlSeries && !isHl);
+      const isHl = hlSeries ? hlSeries === s : (hlAxisAg && s.ag === hlAxisAg);
+      const dim = !!(hlSeries ? !isHl : (hlAxisAg && !isHl));
       ctx.save();
       if (dim) ctx.globalAlpha = 0.25;
       else if (isHl) { ctx.shadowColor = col; ctx.shadowBlur = 10; }
@@ -777,7 +823,7 @@
       ctx.restore();
     }
 
-    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowed)
+    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowing ↓)
     const anomColor = flags =>
       flags.includes("nopeel") ? cssVar("--pu")
       : flags.includes("max_wait") ? cssVar("--warn")
@@ -816,7 +862,7 @@
     }
 
     // 8. Synchronized crosshair + hovered anomaly tag
-    if (TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1) {
+    if (!opts && TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1) {
       const cx = Math.round(x2px(TEL.hoverX)) + 0.5;
       ctx.strokeStyle = axis2C;
       ctx.setLineDash([3, 3]);
@@ -826,7 +872,7 @@
       if (paneNum === 1 && $("telanomon").checked && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
         const hl = TEL.layerMap.get(rs[TEL.hoverRow].layer);
         if (hl && hl.flags.length) {
-          const names = {hi_force: "High Force (>P90)", max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", dl_slow: "Dynamic Lift Slowed", slow: "Auto-Slow"};
+          const names = {hi_force: "High Force (>P90)", max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
           const lbl = `L${hl.layer} · ` + hl.flags.map(f => names[f] || f).join(" · ");
           const tagCol = anomColor(hl.flags);
           ctx.font = "600 11px " + cssVar("--font-sans");
@@ -849,17 +895,19 @@
     ctx.restore();
 
     // 9. Draw Y axes (up to 2 left + 2 right; skip axes with no data yet)
+    const axisBoxes = [];
     for (let gi = 0; gi < Math.min(4, groups.length); gi++) {
       const g = groups[gi];
       if (g.empty) continue;
       const isRight = gi >= leftN;
       const slot = isRight ? gi - leftN : gi;
       const axX = isRight ? padL + pw + slot * 48 : padL - slot * 48;
-      const axHl = !!(hlSeries && g.ag === hlSeries.ag);
+      const axHl = !!(hlSeries ? g.ag === hlSeries.ag : (hlAxisAg && g.ag === hlAxisAg));
+      const axDim = !!(hlSeries ? !axHl : (hlAxisAg && !axHl));
       ctx.save();
       ctx.font = (axHl ? "bold 11px " : "11px ") + cssVar("--font-mono");
-      ctx.fillStyle = axHl ? cssVar(hlSeries.c) : g.color;
-      if (hlSeries && !axHl) ctx.globalAlpha = 0.35;
+      ctx.fillStyle = axHl && hlSeries ? cssVar(hlSeries.c) : g.color;
+      if (axDim) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
       ctx.fillText(g.u || g.ag, isRight ? axX + 4 : axX - 4, padT - 10);
       for (let k = 0; k <= 4; k++) {
@@ -869,6 +917,13 @@
         ctx.fillText(txt, isRight ? axX + 4 : axX - 4, y);
       }
       ctx.restore();
+      axisBoxes.push({
+        x0: isRight ? axX : axX - 48,
+        x1: isRight ? axX + 48 : axX,
+        y0: padT - 20,
+        y1: padT + ph + 8,
+        ag: g.ag, u: g.u, mn: g.mn, mx: g.mx, series: g.series
+      });
     }
     ctx.font = "11px " + cssVar("--font-mono");
 
@@ -884,6 +939,7 @@
     }
 
     cv._plot = {padL, padR, padT, padB, pw, ph};
+    if (!opts) cv._axes = axisBoxes;
   }
 
   function drawMini() {
@@ -967,7 +1023,7 @@
       return;
     }
     const pinTag = TEL.pinLayer === l.layer ? " · PINNED" : "";
-    $("telinsp-title").textContent = `Layer ${l.layer} (${fmtClk(l.t0)} · cycle ${l.cycS.toFixed(1)} s · Z ${l.zMm.toFixed(2)} mm)${pinTag}`;
+    $("telinsp-title").textContent = `Layer ${l.layer} (${fmtClk(l.t0)} · cycle ${l.cycS.toFixed(Number.isFinite(l.tMs) ? 2 : 1)} s · Z ${l.zMm.toFixed(2)} mm)${pinTag}`;
 
     const f1 = (v, u = "") => Number.isFinite(v) ? v.toFixed(1) + u : "–";
     const f2 = (v, u = "") => Number.isFinite(v) ? v.toFixed(2) + u : "–";
@@ -980,7 +1036,15 @@
             : `<span class="dlpill red" data-tip-t="No-Peel Alert" data-tip-d="Large cross-section (≥ 1.5 cm²) with no peel force above floor — check plate adhesion or supports.">NO-PEEL</span>`)
         : l.sepKind ? `<span class="dlpill">${esc(l.sepKind.toUpperCase())}</span>` : "";
     const dwBadge = l.waitEnd ? `<span class="dlpill ${l.waitEnd === "settled" ? "on" : l.waitEnd === "max" ? "red" : ""}">${esc(l.waitEnd)}</span>` : "";
-    const dlBadge = l.flags.includes("dl_slow") ? `<span class="dlpill red">SLOWED</span>` : (Number.isFinite(l.dlF) ? `<span class="dlpill on">ACTIVE</span>` : "");
+    const dlBadge = l.dlState === "slowing"
+      ? `<span class="dlpill bad" data-tip-t="Slowing Down" data-tip-d="Algorithm actively reduced vat release speed on this layer (peel force exceeded limit or Auto-Slow / area-jump cut).">SLOWING ↓</span>`
+      : l.dlState === "holding"
+        ? `<span class="dlpill red" data-tip-t="Holding Speed" data-tip-d="Vat is holding a steady reduced speed (peel force inside the 75–100% target deadband, no-peel cap, or Slow Layers).">HOLDING</span>`
+        : l.dlState === "ramping"
+          ? `<span class="dlpill lo" data-tip-t="Ramping Up" data-tip-d="Vat is accelerating back toward full set speed (+6%/layer) — peel force is below the target band and no braking is needed.">RAMPING ↑</span>`
+          : l.dlState === "full"
+            ? `<span class="dlpill on" data-tip-t="Full Speed" data-tip-d="Vat is running at full configured release speed (no speed reduction active).">FULL SPEED</span>`
+            : "";
 
     $("telinsp-grid").innerHTML = `
       <div class="tel-icard">
@@ -989,7 +1053,7 @@
           <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}</b></div>
           <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
           <div class="tel-irow"><span>Peak / Rebound angle</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "°")}</b></div>
-          <div class="tel-irow"><span>Sep / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
+          <div class="tel-irow"><span>Peel / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
           <div class="tel-irow"><span>Saved tilt travel</span><b>${f1(l.savedDeg, "°")}</b></div>
         </div>
       </div>
@@ -1041,7 +1105,7 @@
     for (let i = 0; i < Math.min(rows.length, limit); i++) {
       const l = rows[i];
       html += `<tr data-l="${l.layer}" class="${TEL.pinLayer === l.layer ? "pin" : ""}">` +
-        `<td>${l.layer}</td><td>${fmtClk(l.t0)}</td><td>${f1(l.cycS)}s</td><td>${f0(l.peakG)}</td>` +
+        `<td>${l.layer}</td><td>${fmtClk(l.t0)}</td><td>${Number.isFinite(l.cycS) ? l.cycS.toFixed(Number.isFinite(l.tMs) ? 2 : 1) : "–"}s</td><td>${f0(l.peakG)}</td>` +
         `<td>${f0(l.gMin)}..${f0(l.gMax)}</td><td>${f1(l.waitS)}</td><td>${esc(l.waitEnd || "–")}</td>` +
         `<td>${f1(l.cm2)}</td><td>${Number.isFinite(l.zones) ? l.zones : "–"}</td>` +
         `<td>${f1(l.sepDeg)} / ${f1(l.stopDeg)}</td><td>${f0(l.savedDeg)}</td>` +
@@ -1084,8 +1148,32 @@
       return lo;
     };
 
+    const AXIS_NAMES = {
+      g: "Force Scale", mm: "Distance / Height Scale", cm2: "Area Scale",
+      cnt: "Region Count Scale", s: "Time / Duration Scale", spd: "Tilt Speed Scale",
+      deg: "Tilt Angle Scale", fac: "Speed Factor Scale", temp: "Temperature Scale",
+      pct: "CPU Load Scale"
+    };
+    const fmtAx = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+    const findAxis = (lx, ly) => {
+      const list = cv._axes;
+      if (!list) return null;
+      for (const a of list) {
+        if (lx >= a.x0 && lx <= a.x1 && ly >= a.y0 && ly <= a.y1) return a;
+      }
+      return null;
+    };
+    const clearAxisTip = () => {
+      if (TEL.hoverAxis && TEL.hoverAxis.pane === paneNum) {
+        TEL.hoverAxis = null;
+        if (window.sgHideTip) window.sgHideTip();
+      }
+      if (cv.style.cursor === "help") cv.style.cursor = "";
+    };
+
     cv.addEventListener("pointerdown", e => {
       if (!TEL.rows.length || (e.button !== 0 && e.button !== 1)) return;
+      clearAxisTip();
       cv.setPointerCapture(e.pointerId);
       const rect = cv.getBoundingClientRect();
       TEL.drag = {
@@ -1097,6 +1185,24 @@
     cv.addEventListener("pointermove", e => {
       if (!TEL.rows.length) return;
       const rect = cv.getBoundingClientRect();
+      const lx = e.clientX - rect.left, ly = e.clientY - rect.top;
+      if (!TEL.drag) {
+        const ax = findAxis(lx, ly);
+        if (ax) {
+          TEL.hoverAxis = {pane: paneNum, ag: ax.ag};
+          TEL.hoverX = null; TEL.hoverRow = -1;
+          cv.style.cursor = "help";
+          if (window.sgShowTip) {
+            const title = esc((AXIS_NAMES[ax.ag] || ax.ag) + (ax.u ? ` (${ax.u})` : ""));
+            const names = ax.series.map(s => `<span style="color:var(${s.c});font-weight:600">${esc(s.name)}</span>`).join(", ");
+            const rng = `${fmtAx(ax.mn)} – ${fmtAx(ax.mx)}${ax.u ? " " + esc(ax.u) : ""}`;
+            window.sgShowTip(title, `${names}<br>Range: ${rng}`, e.clientX, e.clientY);
+          }
+          drawAll();
+          return;
+        }
+        clearAxisTip();
+      }
       TEL.hoverX = pxToX(e.clientX);
       TEL.hoverRow = nearestRow(TEL.hoverX);
       if (TEL.drag && TEL.drag.pane === paneNum) {
@@ -1139,6 +1245,7 @@
       drawAll();
     });
     cv.addEventListener("pointerleave", () => {
+      clearAxisTip();
       if (!TEL.drag) { TEL.hoverX = null; TEL.hoverRow = -1; drawAll(); }
     });
     cv.addEventListener("dblclick", () => {
@@ -1358,7 +1465,7 @@
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: L.limg && L.limg.seq > 0 && L.limg.cm2 > 0 ? L.limg.cm2 : NaN,
           ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
-          dlPeak: NaN, dlF: NaN, expoFile: NaN, expoSet: NaN, expoUsed: NaN,
+          dlPeak: NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: stepDef, zMm: (prevL && Number.isFinite(prevL.zMm) ? prevL.zMm : 0) + stepDef / 1000,
           cycS: 0, tankC, cpu, flags: []
         };
@@ -1420,24 +1527,223 @@
   }
 
   function exportPng() {
-    const c1 = $("telc1"), c2 = $("telc2");
-    if (!c1 || !c2) return;
+    if (!TEL.rows.length) return;
+    const dpr = 2; // 3840px-wide (4K UHD) crisp lossless PNG
+    const chartW = 1920, h1 = 520, h2 = 380;
+    const pad = 24, cardPad = 16, paneHdrH = 26, legPadT = 12, legRowH = 22, gap = 18;
+    const fontSans = cssVar("--font-sans");
+    const fontMono = cssVar("--font-mono");
+
+    const active1 = SERIES.filter(s => s.p === 1 && s.on && seriesHasData(s));
+    const active2 = SERIES.filter(s => s.p === 2 && s.on && seriesHasData(s));
+    const shortTip = tip => {
+      const i = tip.indexOf(". ");
+      return i > 0 ? tip.slice(0, i) : tip.replace(/\.$/, "");
+    };
+    const legCols = 2;
+    const legH1 = active1.length ? legPadT + Math.ceil(active1.length / legCols) * legRowH + 8 : 8;
+    const legH2 = active2.length ? legPadT + Math.ceil(active2.length / legCols) * legRowH + 8 : 8;
+    const showAnom = $("telanomon").checked;
+    const showStg = $("telstg").checked;
+    const footH = (showAnom || showStg) ? 38 : 0;
+    const hdrH = 62;
+
+    const card1H = cardPad + paneHdrH + h1 + legH1 + cardPad;
+    const card2H = cardPad + paneHdrH + h2 + legH2 + cardPad;
+    const totalW = chartW + cardPad * 2 + pad * 2;
+    const totalH = pad + hdrH + card1H + gap + card2H + (footH ? gap + footH : 0) + pad;
+
+    // Render both charts at 4K HiDPI onto clean offscreen canvases
+    const oc1 = document.createElement("canvas");
+    const oc2 = document.createElement("canvas");
+    drawPane(1, {cv: oc1, w: chartW, h: h1, dpr});
+    drawPane(2, {cv: oc2, w: chartW, h: h2, dpr});
+
     const out = document.createElement("canvas");
-    const pad = 16, hdrH = 38;
-    out.width = Math.max(c1.width, c2.width) + pad * 2;
-    out.height = hdrH + c1.height + c2.height + pad * 3;
+    out.width = Math.round(totalW * dpr);
+    out.height = Math.round(totalH * dpr);
     const ctx = out.getContext("2d");
-    ctx.fillStyle = cssVar("--bg");
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.fillStyle = cssVar("--ink");
-    ctx.font = "bold 20px " + cssVar("--font-sans");
-    ctx.fillText($("telst").textContent + " — " + $("telmsub").textContent, pad, 28);
-    ctx.drawImage(c1, pad, hdrH);
-    ctx.drawImage(c2, pad, hdrH + c1.height + pad);
-    const a = document.createElement("a");
-    a.href = out.toDataURL("image/png");
-    a.download = (TEL.job || "telemetry").replace(/\.csv$/, "") + "_telemetry.png";
-    a.click();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bg = cssVar("--bg"), card = cssVar("--card"), line = cssVar("--line"),
+          ink = cssVar("--ink"), ink2 = cssVar("--ink2"), muted = cssVar("--muted");
+
+    const fillRoundRect = (x, y, w, h, r, fill, stroke) => {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+      else ctx.rect(x, y, w, h);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    };
+    const fitText = (txt, maxW) => {
+      if (ctx.measureText(txt).width <= maxW) return txt;
+      let lo = 0, hi = txt.length;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (ctx.measureText(txt.slice(0, m) + "…").width <= maxW) lo = m; else hi = m - 1;
+      }
+      return txt.slice(0, Math.max(0, lo)) + "…";
+    };
+
+    // Background
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    // Top Header (title, subtitle, range & KPI strip)
+    ctx.fillStyle = ink;
+    ctx.font = "700 20px " + fontSans;
+    ctx.textAlign = "left";
+    ctx.fillText($("telst").textContent || "Print Telemetry", pad, pad + 20);
+
+    const rangeStr = TEL.xmode === "layer"
+      ? `Range: L${Math.floor(TEL.view[0])} – L${Math.ceil(TEL.view[1])}`
+      : `Range: ${fmtClk(TEL.view[0])} – ${fmtClk(TEL.view[1])}`;
+    ctx.fillStyle = ink2;
+    ctx.font = "600 13px " + fontMono;
+    ctx.textAlign = "right";
+    ctx.fillText(rangeStr, totalW - pad, pad + 20);
+
+    const kpiStr = [
+      $("telmsub").textContent,
+      `Peak: ${$("tk-peak").textContent}`,
+      `Avg Layer: ${$("tk-cyc").textContent}`,
+      `DW: ${$("tk-dw").textContent}`,
+      `Smart Peel: ${$("tk-sp").textContent}`,
+      `DL: ${$("tk-dl").textContent}`
+    ].filter(s => s && !s.endsWith(": –")).join("   ·   ");
+    ctx.fillStyle = muted;
+    ctx.font = "400 12.5px " + fontSans;
+    ctx.textAlign = "left";
+    ctx.fillText(fitText(kpiStr, totalW - pad * 2), pad, pad + 44);
+
+    // Helper to draw a chart card + its color-coded legend with descriptions underneath
+    const drawCard = (yTop, title, subRight, chartCanvas, chH, seriesList) => {
+      const cardX = pad, cardW = chartW + cardPad * 2;
+      const legH = seriesList.length ? legPadT + Math.ceil(seriesList.length / legCols) * legRowH + 8 : 8;
+      const cardH = cardPad + paneHdrH + chH + legH + cardPad;
+      fillRoundRect(cardX, yTop, cardW, cardH, 12, card, line);
+
+      // Pane header
+      ctx.fillStyle = ink2;
+      ctx.font = "600 12px " + fontSans;
+      ctx.textAlign = "left";
+      ctx.fillText(title.toUpperCase(), cardX + cardPad, yTop + cardPad + 12);
+      if (subRight) {
+        ctx.fillStyle = muted;
+        ctx.font = "400 12px " + fontSans;
+        ctx.textAlign = "right";
+        ctx.fillText(subRight, cardX + cardW - cardPad, yTop + cardPad + 12);
+      }
+
+      // High-res chart canvas
+      const cx = cardX + cardPad, cy = yTop + cardPad + paneHdrH;
+      ctx.drawImage(chartCanvas, 0, 0, chartCanvas.width, chartCanvas.height, cx, cy, chartW, chH);
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx + 0.5, cy + 0.5, chartW - 1, chH - 1);
+
+      // Legend & descriptions underneath
+      const colW = (chartW - 24) / legCols;
+      const ly0 = cy + chH + legPadT;
+      for (let i = 0; i < seriesList.length; i++) {
+        const s = seriesList[i];
+        const col = i % legCols, row = Math.floor(i / legCols);
+        const lx = cx + col * (colW + 24);
+        const ly = ly0 + row * legRowH + 13;
+        const scol = cssVar(s.c);
+
+        // Colored swatch bar
+        fillRoundRect(lx, ly - 5.5, 18, 4, 2, scol, null);
+
+        // Series name + unit
+        const nameTxt = s.name + (s.u ? ` (${s.u})` : "");
+        ctx.font = "700 12.5px " + fontSans;
+        ctx.fillStyle = scol;
+        ctx.textAlign = "left";
+        ctx.fillText(nameTxt, lx + 24, ly);
+        const nameW = ctx.measureText(nameTxt).width;
+
+        // Description
+        const descX = lx + 24 + nameW + 8;
+        const maxDescW = lx + colW - descX;
+        if (maxDescW > 40) {
+          ctx.font = "400 12px " + fontSans;
+          ctx.fillStyle = ink2;
+          ctx.fillText(fitText("— " + shortTip(s.tip), maxDescW), descX, ly);
+        }
+      }
+      return yTop + cardH;
+    };
+
+    const optFlags = [
+      $("telenv").checked ? "40Hz Min/Max envelope" : "",
+      showStg ? "Stage shading" : "",
+      showAnom ? "Anomaly ticks" : ""
+    ].filter(Boolean).join(" · ");
+
+    let curY = pad + hdrH;
+    curY = drawCard(curY, "Strain Gauge Force, Geometry & Layer Timing", optFlags, oc1, h1, active1);
+    curY += gap;
+    curY = drawCard(curY, "Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
+
+    // Footer key for Anomalies & Stage Shading
+    if (footH) {
+      curY += gap;
+      fillRoundRect(pad, curY, chartW + cardPad * 2, footH, 10, card, line);
+      let fx = pad + cardPad;
+      const fy = curY + 23;
+      const drawKey = (label, items) => {
+        ctx.font = "600 11.5px " + fontSans;
+        ctx.fillStyle = muted;
+        ctx.textAlign = "left";
+        ctx.fillText(label, fx, fy);
+        fx += ctx.measureText(label).width + 10;
+        for (const [colVar, text] of items) {
+          fillRoundRect(fx, fy - 9, 10, 10, 2, cssVar(colVar), null);
+          fx += 14;
+          ctx.font = "500 12px " + fontSans;
+          ctx.fillStyle = ink2;
+          ctx.fillText(text, fx, fy);
+          fx += ctx.measureText(text).width + 16;
+        }
+        fx += 14;
+      };
+      if (showAnom) {
+        drawKey("ANOMALIES:", [
+          ["--bad", "High Force (>P90)"],
+          ["--cblue", "Slowing ↓ (DL / Auto-Slow)"],
+          ["--warn", "Max Wait"],
+          ["--pu", "No-Peel Alert"]
+        ]);
+      }
+      if (showStg) {
+        drawKey("STAGES:", [
+          ["--st0", "Lift / Release"],
+          ["--st1", "Drop / Retract"],
+          ["--st2", "Wait"],
+          ["--st3", "Exposure"],
+          ["--st4", "Rest"]
+        ]);
+      }
+    }
+
+    const fname = (TEL.job || "telemetry").replace(/\.csv$/, "") + "_telemetry.png";
+    if (out.toBlob) {
+      out.toBlob(blob => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }, "image/png");
+    } else {
+      const a = document.createElement("a");
+      a.href = out.toDataURL("image/png");
+      a.download = fname;
+      a.click();
+    }
   }
 
   function syncModeUi() {

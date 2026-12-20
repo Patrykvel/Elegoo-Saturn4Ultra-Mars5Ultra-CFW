@@ -431,7 +431,7 @@ proc valid_t {t max} {
 
 # dynamic wait: same ranges as libsgtap (sgwait.c)
 proc valid_wait {g w m} {
-    expr {$g >= 0.05 && $g <= 20 && $w >= 0.6 && $w <= 600 && $m >= 0.6}
+    expr {$g >= 0.05 && $g <= 20 && $w >= 0.5 && $w <= 600 && $m >= 0.5}
 }
 
 # tilt profile: same ranges as libsgtap (sgtilt.c tp_valid)

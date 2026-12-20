@@ -401,24 +401,32 @@ class TelnetSession:
     def upload_file(self, local_path: str, remote_path: str) -> None:
         with open(local_path, "rb") as fh:
             payload = fh.read()
-        b64 = base64.b64encode(gzip.compress(payload, compresslevel=6)).decode("ascii")
+        b64 = base64.b64encode(gzip.compress(payload, compresslevel=9)).decode("ascii")
         qdst = shlex.quote(remote_path)
-        qb64 = shlex.quote(remote_path + ".b64")
-        self.sock.sendall(f"rm -f {qb64} {qdst}\r\n".encode())
+        tmp_b64 = f"/tmp/.dlup_{os.getpid()}_{self.seq}.b64"
+        qb64 = shlex.quote(tmp_b64)
+        self.run(f"rm -f {qb64} {qdst} {shlex.quote(remote_path + '.b64')}", timeout=15)
         lines = [b64[i : i + 512] for i in range(0, len(b64), 512)]
+        # Pace every 6 lines (~3.2 KB < 4096 B Linux N_TTY PTY buffer) to prevent silent drops under load
+        batch = 6
         for i, chunk in enumerate(lines):
             self.sock.sendall(f"echo {chunk} >> {qb64}\r\n".encode())
-            if i % 32 == 31 or i == len(lines) - 1:
+            if i % batch == batch - 1 or i == len(lines) - 1:
                 self.sock.sendall(f"echo __S{i}''__\r\n".encode())
                 ack = read_until(self.sock, [f"__S{i}__".encode()], 30)
                 if f"__S{i}__".encode() not in ack:
+                    self.run(f"rm -f {qb64}", timeout=10)
                     raise RuntimeError(f"Upload stalled on {remote_path} (chunk {i}/{len(lines)})")
         self.sock.sendall(
-            f"base64 -d {qb64} | gunzip > {qdst} && rm -f {qb64} && echo __U''P_OK__\r\n".encode()
+            f"(base64 -d {qb64} | gunzip > {qdst}) && echo __U''P_OK__ || echo __U''P_ERR__; rm -f {qb64}\r\n".encode()
         )
-        ack = read_until(self.sock, [b"__UP_OK__"], 30)
+        ack = read_until(self.sock, [b"__UP_OK__", b"__UP_ERR__"], 45)
         if b"__UP_OK__" not in ack:
-            raise RuntimeError(f"Upload decode failed on {remote_path}")
+            detail = ack.decode("utf-8", "replace").replace("__UP_ERR__", "").strip()
+            detail = " | ".join(ln.strip() for ln in detail.splitlines() if ln.strip())[-200:]
+            raise RuntimeError(
+                f"Upload decode failed on {remote_path}" + (f" ({detail})" if detail else "")
+            )
 
     def close(self) -> None:
         try:

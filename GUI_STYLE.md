@@ -185,7 +185,7 @@ All numeric parameters (times, temperatures, speeds, thresholds, percentages, la
 - **Inline switch:** `.hsw` (`<label class="hsw"><span>Name</span><input type="checkbox" role="switch"></label>`) or `.frow` + `.fsw` (for feature lists like Quick Features)
 - **Segmented control:** `.seg > button` + `.on` (mode / range / step picker)
 - **KPI tile:** `.stat > .label + b`
-- **Status pill / badge:** `.dlpill` (`.on` green, `.red` warning) or `.ftag` (`.custom` / `.stock`)
+- **Status pill / badge:** `.dlpill` (`.on` green, `.lo` blue, `.red` amber/warning, `.bad` red/danger) or `.ftag` (`.custom` / `.stock`)
 - **Progress / usage bars:** `.meter > div` or `.prog > div`
 - **Data tables:** `.fxt` / `.res` (`11–12px` uppercase `--muted` headers, `tabular-nums` cells, `1px solid var(--line)` dividers)
 - **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`

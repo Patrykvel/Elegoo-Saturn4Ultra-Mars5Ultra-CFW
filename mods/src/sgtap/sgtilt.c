@@ -831,7 +831,7 @@ static struct {
     int armed, active, braking, brake_still, layer, new_job;
     uint32_t gen, vmax_restore;
     int32_t x0, target, brake_x;
-    uint64_t brake_t0, deadline_us;
+    uint64_t brake_t0, deadline_us, t0_us, job_t0_us;
     unsigned pos0;
     struct sp_det det;
     struct sp_geom geom;
@@ -840,6 +840,7 @@ static struct {
 
 struct sp_fin {
     int on, layer, active, shortened, zones, kind, new_job;
+    uint64_t t_ms;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
     double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
     struct sp_cfg cfg;
@@ -872,7 +873,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     static const char h[] =
         "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
         "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
-        "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin\n";
+        "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin,t_ms\n";
     char path[160], prev[168], jpath[272], line[320], tbuf[20];
     int n;
     time_t now;
@@ -889,13 +890,14 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
-                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f\n",
+                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
                  f->cm2, f->ymax, f->zones, f->chord_mm, f->mono, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
-                 f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min);
+                 f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min,
+                 (unsigned long long)f->t_ms);
     if (n <= 0 || n >= (int)sizeof line)
         return;
     sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
@@ -1006,6 +1008,12 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         pthread_mutex_unlock(&t_lock);
     }
     gm.auto_slow = as_active;
+    {
+        uint64_t now_us = raw_us();
+        if (new_job || !sp.job_t0_us)
+            sp.job_t0_us = now_us;
+        sp.t0_us = now_us;
+    }
     sp.armed = 1;
     sp.braking = 0;
     sp.brake_still = 0;
@@ -1047,6 +1055,7 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->active = active;
     f->shortened = shortened;
     f->new_job = sp.new_job;
+    f->t_ms = sp.t0_us >= sp.job_t0_us ? (sp.t0_us - sp.job_t0_us) / 1000u : 0u;
     f->kind = sp.det.peak_sep ? 0 : sp.det.nopeel ? 1 : 2;
     f->zones = sp.geom.valid ? sp.geom.zones : 0;
     f->geom_deg = sp.det.geom_deg;

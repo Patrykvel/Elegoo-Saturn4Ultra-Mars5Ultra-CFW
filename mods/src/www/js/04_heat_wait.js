@@ -312,10 +312,10 @@ function waitRender() {
   $("dwon").checked = !!W.dw;
   $("dwon").disabled = DW.busy;
   $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
-  const dirtyW = Math.abs((+$("dwg").value) - W.grad) > 0.004 || Math.abs((+$("dww").value) - W.win) > 0.049 ||
-    Math.abs((+$("dwm").value) - W.min) > 0.049 || Math.abs((+$("dwmaxw").value || 45) - maxw) > 0.49 ||
-    Math.round(+$("dwen").value || 0) !== en || Math.abs((+$("dweg").value) - eg) > 0.004 ||
-    Math.abs((+$("dwem").value) - em) > 0.049 || Math.abs((+$("dwemax").value || 20) - emx) > 0.49 ||
+  const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
+    Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
+    Math.round(Number.isFinite(parseDec($("dwen").value)) ? parseDec($("dwen").value) : 0) !== en || Math.abs(parseDec($("dweg").value) - eg) > 0.004 ||
+    Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 20) - emx) > 0.49 ||
     $("dwdb").checked !== !!W.db;
   if (!dirtyW && !DW.sent) {
     if (document.activeElement !== $("dwg")) $("dwg").value = W.grad.toFixed(2);
@@ -376,16 +376,17 @@ $("dwon").addEventListener("change", async () => {
 
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;
-  const g = clampW("dwg", parseDec($("dwg").value) || 2.5);
-  const w = clampW("dww", parseDec($("dww").value) || 1.0);
-  let m = clampW("dwm", parseDec($("dwm").value) || 1.0);
-  let mw = clampW("dwmaxw", parseDec($("dwmaxw").value) || 45);
+  const gRaw = parseDec($("dwg").value), wRaw = parseDec($("dww").value), mRaw = parseDec($("dwm").value), mwRaw = parseDec($("dwmaxw").value);
+  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 2.5);
+  const w = clampW("dww", Number.isFinite(wRaw) ? wRaw : 1.0);
+  let m = clampW("dwm", Number.isFinite(mRaw) ? mRaw : 1.0);
+  let mw = clampW("dwmaxw", Number.isFinite(mwRaw) ? mwRaw : 45);
   if (mw < m + 0.5) mw = Math.min(300, Math.ceil(m + 1));
-  const enRaw = parseDec($("dwen").value);
+  const enRaw = parseDec($("dwen").value), egRaw = parseDec($("dweg").value), emRaw = parseDec($("dwem").value), emxRaw = parseDec($("dwemax").value);
   const en = clampW("dwen", Number.isFinite(enRaw) ? enRaw : 20);
-  const eg = clampW("dweg", parseDec($("dweg").value) || 6.0);
-  let em = clampW("dwem", parseDec($("dwem").value) || 2.0);
-  let emx = clampW("dwemax", parseDec($("dwemax").value) || 20);
+  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 6.0);
+  let em = clampW("dwem", Number.isFinite(emRaw) ? emRaw : 2.0);
+  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 20);
   if (emx < em + 0.5) emx = Math.min(300, Math.ceil(em + 1));
   $("dwg").value = g.toFixed(2); $("dww").value = w.toFixed(1); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
   $("dwen").value = en; $("dweg").value = eg.toFixed(2); $("dwem").value = em.toFixed(1); $("dwemax").value = emx.toFixed(0);

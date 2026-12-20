@@ -898,6 +898,7 @@ if ($("efccard")) {
   $("efclayp").addEventListener("click", () => efcStep("efclay", 1, 1, 30, 0));
   $("efccard").addEventListener("input", () => { EFC.dirty = true; });
   $("efccard").addEventListener("change", () => { EFC.dirty = true; });
+  $("efcsw").addEventListener("change", () => { efcApply(); });
   $("efccalbar").addEventListener("click", () => {
     const box = $("efccalbox"), open = box.hidden;
     box.hidden = !open;

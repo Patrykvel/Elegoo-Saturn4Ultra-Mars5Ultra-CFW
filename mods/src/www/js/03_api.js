@@ -150,6 +150,7 @@ async function pollLive() {
     ST.sensor = {ok: false, err: e.message};
   }
   render(); calAutoCheck(); calTick(); calRender();
+  if (typeof telOnLiveTick === "function") telOnLiveTick();
   setTimeout(pollLive, 250);
 }
 

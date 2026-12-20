@@ -364,7 +364,7 @@
     telpgeom:["Geometry Preset", "Focuses on layer geometry & hinge protection: force waveform, exposed area (cm²), island zones, peel chord (mm), layer height, Smart Peel stop/gate/sep, and Auto-Slow start speed."],
     telstg:  ["Stage Shading", "Shades print phases (exposure, release, retract, wait) behind the curves when zoomed in so you can align every force spike with its exact mechanical stage."],
     telenv:  ["40 Hz Min/Max Envelope", "Draws the true min–max force range captured at full 40 Hz (or 5 Hz on 16K) inside every 0.5 s log row so narrow peel spikes are never hidden by downsampling."],
-    telanomon:["Anomaly Markers", "Highlights top peel peaks, max-wait ceilings, and no-peel layers along the top edge of both charts for rapid visual scanning."],
+    telanomon:["Anomaly Markers", "Shows color-coded event ticks along the top edge of both charts (hover any tick to see its exact label): Red = High Force (>P90), Blue = Dynamic Lift / Auto-Slow, Amber = Max Wait, Purple = No-Peel Alert (area ≥ 1.5 cm² with no peel force; tiny tips stay unflagged as Light Peel)."],
     telfollow:["Auto-Follow (Live)", "Keeps your zoomed viewport anchored to the newest incoming samples during a live print. Turn off to inspect earlier layers without the chart scrolling away."],
     telrst:  ["Reset Zoom", "Zoom both synchronized charts back out to 100% of the print (same as double-clicking on either chart)."],
     telpng:  ["Export PNG Snapshot", "Combines both synchronized charts and the job header into a single PNG image for sharing or archiving."],

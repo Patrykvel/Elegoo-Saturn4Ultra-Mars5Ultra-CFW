@@ -57,6 +57,8 @@ static uint32_t efc_ready_len;
 static unsigned efc_ready_seq, efc_used_seq;
 static int efc_pre_layer = -1, efc_pre_idx = -1, efc_pre_ms;
 static uint32_t efc_pre_len;
+static int efc_fb_layer = -1, efc_fb_ms; /* fallback eroded frame if UV started mid-prepare (e.g. L0) */
+static size_t efc_fb_len;
 
 /* Live status (under efc_lock) */
 static int efc_st;                     /* 0=idle, 1=working/swapping, 2=exposing 2-stage */
@@ -75,6 +77,9 @@ static void efc_clear_pre(void)
     efc_pre_len = 0;
     efc_pre_layer = -1;
     efc_pre_ms = 0;
+    efc_fb_layer = -1;
+    efc_fb_len = 0;
+    efc_fb_ms = 0;
     pthread_mutex_unlock(&efc_lock);
 }
 
@@ -340,6 +345,7 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     const uint8_t *s2_buf = NULL;
     size_t s2_len = 0;
     int core_first = (efc_pre_layer == layer && efc_pre_idx >= 0 && efc_buf[efc_pre_idx] && efc_pre_len > 0);
+    int fb_ready = (!core_first && efc_fb_layer == layer && efc_fb_len > 0 && efc_out);
 
     if (HW(E_MODE) != 0xffffffffu || !mx_uvcode_ok() ||
         !efc_calc_2stage_ms(orig, edge_pct, &t_core_ms, &t_edge_ms)) {
@@ -348,7 +354,8 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     }
 
     t0_ms = mx_fresh_start(P);
-    if (!t0_ms || mono_raw_ms() - t0_ms > 400u) {
+    uint64_t max_age_ms = (!core_first && t_edge_ms > 450.0) ? (uint64_t)(t_edge_ms - 200.0) : 400u;
+    if (!t0_ms || mono_raw_ms() - t0_ms > max_age_ms) {
         efc_clear_pre();
         return;
     }
@@ -382,14 +389,21 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
         s2_len = efc_pre_len;
         ms = efc_pre_ms;
     } else {
-        /* Fallback (Wait Before Print was 0 s): Stage 1 is exposing full image, compute eroded core for Stage 2. */
+        /* Fallback (Wait Before Print was 0 s or UV started during pre-prepare, e.g. L0):
+         * Stage 1 is exposing full image; reuse already-computed efc_out if ready, else compute eroded core for Stage 2. */
         t_s1_ms = t_edge_ms;
         t_s2_ms = t_core_ms;
-        s2_len = efc_prepare_frame(0, inset_mm, cal_on, cz_um, 1.0, 0, &ms, 0, NULL, NULL);
+        if (fb_ready) {
+            s2_len = efc_fb_len;
+            ms = efc_fb_ms;
+        } else {
+            s2_len = efc_prepare_frame(0, inset_mm, cal_on, cz_um, 1.0, 0, &ms, 0, NULL, NULL);
+        }
         s2_buf = efc_out;
         if (s2_len == 0) {
             HF(P + E_EXPO) = orig;
             __sync_synchronize();
+            efc_clear_pre();
             pthread_mutex_lock(&efc_lock);
             efc_st = 0;
             pthread_mutex_unlock(&efc_lock);
@@ -543,21 +557,17 @@ static void *efc_thread(void *arg)
                         efc_err[0] = 0;
                         pthread_mutex_unlock(&efc_lock);
 
+                        /* Guard against UV turning on mid-prepare/SPI-swap when slicer wait < 3 s */
+                        float sw = HF(P + W_WAIT), raised = 0.0f;
+                        if (sw >= 0.0f && sw < 3000.0f) {
+                            raised = sw + 3000.0f;
+                            HF(P + W_WAIT) = raised;
+                            __sync_synchronize();
+                        }
                         size_t olen = efc_prepare_frame(0, (double)inset_um / 1000.0, cal_on, cz, 1.0, 0,
                                                         &ms, 1, &orig_idx, &orig_len);
                         if (olen > 0 && HB(P + E_FLAG) == 0) {
-                            /* Guard against UV turning on mid-SPI-swap when slicer wait < 2.5 s */
-                            float sw = HF(P + W_WAIT), raised = 0.0f;
-                            if (sw >= 0.0f && sw < 2500.0f) {
-                                raised = sw + 2500.0f;
-                                HF(P + W_WAIT) = raised;
-                                __sync_synchronize();
-                            }
                             int rc = (HB(P + E_FLAG) == 0) ? mx_swap(efc_out, olen) : -1;
-                            if (raised > 0.0f && HF(P + W_WAIT) == raised) {
-                                HF(P + W_WAIT) = sw;
-                                __sync_synchronize();
-                            }
                             if (rc == 0) {
                                 efc_pre_layer = layer;
                                 efc_pre_idx = orig_idx;
@@ -571,9 +581,17 @@ static void *efc_thread(void *arg)
                                 pthread_mutex_unlock(&efc_lock);
                             }
                         } else if (olen > 0) {
+                            /* UV turned on while computing erosion (e.g. L0): keep efc_out for Stage 2 fallback */
+                            efc_fb_layer = layer;
+                            efc_fb_len = olen;
+                            efc_fb_ms = ms;
                             pthread_mutex_lock(&efc_lock);
                             if (efc_busy == orig_idx) efc_busy = -1;
                             pthread_mutex_unlock(&efc_lock);
+                        }
+                        if (raised > 0.0f && HF(P + W_WAIT) == raised) {
+                            HF(P + W_WAIT) = sw;
+                            __sync_synchronize();
                         }
                         pthread_mutex_lock(&efc_lock);
                         efc_st = 0;
@@ -725,17 +743,17 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
     double v[8];
     int n;
     if (!efc_avail) {
-        snprintf(res, len, "err efc unavailable");
+        snprintf(res, len, "error: EFC unavailable");
         return;
     }
-    if (strcmp(c, "on") == 0) {
+    if (strncmp(c, "on", 2) == 0 && (c[2] == 0 || c[2] == '\n' || c[2] == '\r' || c[2] == ' ')) {
         pthread_mutex_lock(&efc_lock);
         efc_on = 1;
         efc_err[0] = 0;
         efc_save();
         pthread_mutex_unlock(&efc_lock);
         snprintf(res, len, "ok efc on");
-    } else if (strcmp(c, "off") == 0) {
+    } else if (strncmp(c, "off", 3) == 0 && (c[3] == 0 || c[3] == '\n' || c[3] == '\r' || c[3] == ' ')) {
         pthread_mutex_lock(&efc_lock);
         efc_on = 0;
         efc_cal_on = 0;
@@ -746,13 +764,13 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
     } else if (strncmp(c, "set ", 4) == 0) {
         n = parse_nums(c + 4, v, 6);
         if (n != 6) {
-            snprintf(res, len, "err efc set needs 6 args");
+            snprintf(res, len, "error: efc set needs 6 args");
             return;
         }
         int mode = (int)v[0], inset = (int)v[1], ep = (int)v[2], dp = (int)v[3], tap = (int)v[4], lay = (int)v[5];
         if (mode < 0 || mode > 2 || inset < 0 || inset > 500 || ep < 50 || ep > 150 ||
             dp < 10 || dp > 90 || tap < 0 || tap > 2 || lay < 0 || lay > 30) {
-            snprintf(res, len, "err efc range");
+            snprintf(res, len, "error: efc range");
             return;
         }
         pthread_mutex_lock(&efc_lock);
@@ -769,12 +787,12 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
     } else if (strncmp(c, "cal ", 4) == 0) {
         n = parse_nums(c + 4, v, 7);
         if (n < 1) {
-            snprintf(res, len, "err efc cal");
+            snprintf(res, len, "error: efc cal");
             return;
         }
         int on = v[0] >= 0.5 ? 1 : 0;
         if (on && n != 7) {
-            snprintf(res, len, "err efc cal needs 6 zones");
+            snprintf(res, len, "error: efc cal needs 6 zones");
             return;
         }
         pthread_mutex_lock(&efc_lock);
@@ -793,7 +811,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         pthread_mutex_unlock(&efc_lock);
         snprintf(res, len, "ok efc cal %d", on);
     } else {
-        snprintf(res, len, "err efc cmd");
+        snprintf(res, len, "error: efc cmd");
     }
 }
 

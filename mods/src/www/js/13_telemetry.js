@@ -17,6 +17,8 @@
     full: [0, 1],        // full [xMin, xMax]
     hoverX: null,        // current crosshair X in xmode units
     hoverRow: -1,        // nearest row index
+    lastReadRow: -1,     // last hovered row kept when pointer leaves chart onto legend
+    hoverSeries: null,   // legend-hovered series id (highlight + glow)
     pinLayer: null,      // pinned layer# in Inspector
     anoms: [],           // detected anomaly events
     tblFilt: "all",
@@ -25,15 +27,20 @@
     liveOff: 0,          // byte offset for incremental Range fetch in Live mode
     liveTimer: 0,
     livePeelLayer: -1,
+    liveTickLayer: -1,
+    liveSeq: 0,          // last readings[] seq appended at 4 Hz from live.json
+    liveT0: 0,           // Unix epoch (s) corresponding to CSV t_s = 0
+    loading: false,
     loadedOnce: false,
     rawCsvText: "",
+    rawPeelText: "",
     kpis: null
   };
 
   // Series definitions: id, pane (1|2), label, unit, colorVar, axisGroup, kind, tip, get(row, layerRec)
   const SERIES = [
     // Pane 1: Force, Geometry & Layer Timing
-    {id: "force",  p: 1, name: "Force",        u: "g",   c: "--ambertxt", ag: "g",    kind: "force", on: true,
+    {id: "force",  p: 1, name: "Force",        u: "g",   c: "--cgreen",   ag: "g",    kind: "force", on: true,
      tip: "Full strain gauge reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
      get: r => r.g},
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
@@ -45,7 +52,7 @@
     {id: "area",   p: 1, name: "Solid Area",   u: "cm²", c: "--cblue",    ag: "cm2",  kind: "step",  on: true,
      tip: "Decoded exposed cross-section area of the layer in cm² (from sglayer / .peel.csv). Compare against Force to separate normal large-area suction from FEP or support issues.",
      get: (r, l) => l ? l.cm2 : NaN},
-    {id: "zones",  p: 1, name: "Zones",        u: "#",   c: "--green",    ag: "cnt",  kind: "step",  on: false,
+    {id: "zones",  p: 1, name: "Zones",        u: "#",   c: "--ambertxt", ag: "cnt",  kind: "step",  on: false,
      tip: "Number of separate exposed regions (islands / parts) detected on the layer image.",
      get: (r, l) => l ? l.zones : NaN},
     {id: "chord",  p: 1, name: "Chord",        u: "mm",  c: "--blue",     ag: "mm",   kind: "step",  on: false,
@@ -267,7 +274,8 @@
       l.cycS = i + 1 < layers.length ? Math.max(0, layers[i + 1].t0 - l.t0) : Math.max(0, l.t1 - l.t0);
       cumZ += (Number.isFinite(l.zStep) && l.zStep > 0 ? l.zStep : stepDef) / 1000;
       l.zMm = cumZ;
-      const p = peelMap ? peelMap.get(l.layer) : null;
+      // session CSV layer is 0-based (0,1,2...), while peel_log.csv layer is 1-based (1,2,3...)
+      const p = peelMap ? peelMap.get(l.layer + 1) : null;
       if (p) {
         if (Number.isFinite(p.peakG)) l.peakG = p.peakG;
         l.peakDeg = p.peakDeg; l.rebEnd = p.rebEnd;
@@ -289,7 +297,8 @@
     })();
     for (const l of layers) {
       if (l.waitEnd === "max") l.flags.push("max_wait");
-      if (l.sepKind === "nopeel") l.flags.push("nopeel");
+      // Only flag No-Peel as an anomaly when exposed area >= 1.5 cm² (small tips/supports below floor are normal "Light Peel")
+      if (l.sepKind === "nopeel" && Number.isFinite(l.cm2) && l.cm2 >= 1.5) l.flags.push("nopeel");
       if (Number.isFinite(l.peakG) && l.peakG >= p90 && peaks.length >= 10) l.flags.push("hi_force");
       if (Number.isFinite(l.dlF) && l.dlF < 0.92) l.flags.push("dl_slow");
       else if (Number.isFinite(l.relV1) && Number.isFinite(medV1) && l.relV1 < medV1 * 0.8) l.flags.push("slow");
@@ -301,7 +310,8 @@
   // ---------- Dataset Activation & KPIs ----------
   function applyDataset(csvText, peelText, label) {
     TEL.rawCsvText = csvText;
-    TEL.peelMap = parsePeelCsv(peelText);
+    TEL.rawPeelText = peelText || "";
+    TEL.peelMap = parsePeelCsv(TEL.rawPeelText);
     TEL.hasPeel = TEL.peelMap.size > 0;
     const parsed = parseSessionCsv(csvText, TEL.peelMap);
     TEL.rows = parsed.rows;
@@ -310,6 +320,7 @@
     TEL.hasHeat = parsed.hasHeat;
     TEL.hasZ = parsed.hasZ;
     TEL.p90 = parsed.p90;
+    TEL.lastReadRow = -1;
 
     if (!TEL.rows.length) {
       $("telst").textContent = "Empty or unrecognized CSV";
@@ -338,9 +349,18 @@
 
   function computeBounds() {
     if (TEL.xmode === "layer" && TEL.layers.length) {
-      TEL.full = [TEL.layers[0].layer, Math.max(TEL.layers[0].layer + 1, TEL.layers[TEL.layers.length - 1].layer)];
+      const l0 = TEL.layers[0].layer, l1 = Math.max(l0 + 1, TEL.layers[TEL.layers.length - 1].layer);
+      TEL.full = [l0, TEL.mode === "live" && l1 - l0 >= 10 ? Math.ceil((l1 + 1) / 5) * 5 : l1];
     } else if (TEL.rows.length) {
-      TEL.full = [TEL.rows[0].t, Math.max(TEL.rows[0].t + 1, TEL.rows[TEL.rows.length - 1].t)];
+      const t0 = TEL.rows[0].t, t1 = Math.max(t0 + 1, TEL.rows[TEL.rows.length - 1].t);
+      if (TEL.mode === "live") {
+        // Quantize live right edge so historical peaks stay locked on exact pixels (no 4Hz rescaling flicker)
+        const dur = t1 - t0;
+        const step = dur < 120 ? 15 : dur < 600 ? 30 : dur < 2400 ? 60 : 120;
+        TEL.full = [t0, t0 + Math.ceil((dur + 1) / step) * step];
+      } else {
+        TEL.full = [t0, t1];
+      }
     } else {
       TEL.full = [0, 1];
     }
@@ -363,9 +383,10 @@
     const avgWait = dwCount ? dwSum / dwCount : NaN;
     const avgSaved = spCount ? spSavedSum / spCount : NaN;
 
+    const peelMatched = ls.filter(l => TEL.peelMap.has(l.layer + 1)).length;
     $("telst").textContent = label || (TEL.mode === "live" ? "Live Print Telemetry" : TEL.job);
     $("telmsub").textContent = `${ls.length} layers · ${rs.length.toLocaleString()} samples` +
-      (TEL.hasPeel ? ` · ${TEL.peelMap.size} peel_log rows paired` : " · session CSV only (no .peel.csv)");
+      (peelMatched ? ` · ${peelMatched} peel_log layers paired` : TEL.hasPeel && !ls.length ? " · waiting for first layer…" : " · session CSV only (no .peel.csv)");
     const badge = $("telbadge");
     badge.hidden = false;
     badge.textContent = TEL.mode === "live" ? "LIVE" : TEL.hasPeel ? "FULL + PEEL" : "SESSION CSV";
@@ -386,8 +407,8 @@
     for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});
     const maxWs = ls.filter(l => l.waitEnd === "max");
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
-    const noPs = ls.filter(l => l.sepKind === "nopeel");
-    if (noPs.length) anoms.push({kind: "pu", label: `No-Peel ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Layers where Smart Peel saw no peel drop above floor — click repeatedly to cycle"});
+    const noPs = ls.filter(l => l.flags.includes("nopeel"));
+    if (noPs.length) anoms.push({kind: "pu", label: `No-Peel Alert ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Large cross-section (>= 1.5 cm²) with no peel force above floor — check plate adhesion or supports"});
     const slows = ls.filter(l => l.flags.includes("dl_slow") || l.flags.includes("slow"));
     if (slows.length) anoms.push({kind: "lo", label: `Slowed ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers slowed by Dynamic Lift, Auto-Slow or Slow Layers — click repeatedly to cycle"});
     TEL.anoms = anoms;
@@ -423,15 +444,33 @@
   }
 
   function updateLegendReadout() {
-    const r = TEL.hoverRow >= 0 && TEL.hoverRow < TEL.rows.length ? TEL.rows[TEL.hoverRow] : null;
-    const l = r && r.layer >= 0 ? TEL.layerMap.get(r.layer) : (TEL.pinLayer !== null ? TEL.layerMap.get(TEL.pinLayer) : null);
+    const hovered = TEL.hoverRow >= 0 && TEL.hoverRow < TEL.rows.length ? TEL.rows[TEL.hoverRow] : null;
+    if (hovered) TEL.lastReadRow = TEL.hoverRow;
+    const pinnedL = TEL.pinLayer !== null ? TEL.layerMap.get(TEL.pinLayer) : null;
+    const fallback = !hovered && !pinnedL && TEL.rows.length
+      ? (TEL.mode === "live"
+          ? TEL.rows[TEL.rows.length - 1]
+          : TEL.rows[Math.min(TEL.rows.length - 1, TEL.lastReadRow >= 0 ? TEL.lastReadRow : TEL.rows.length - 1)])
+      : null;
+    const r = hovered || fallback;
+    const l = r && r.layer >= 0 ? TEL.layerMap.get(r.layer) : (pinnedL || (TEL.layers.length ? TEL.layers[TEL.layers.length - 1] : null));
     const tStr = r ? `Time: ${fmtClk(r.t)} · L${r.layer >= 0 ? r.layer : "–"}` : (l ? `Layer ${l.layer} · ${fmtClk(l.t0)}` : "Time: –");
     if ($("tellegt1")) $("tellegt1").textContent = tStr;
     if ($("tellegt2")) $("tellegt2").textContent = r ? `Phase: ${r.ph || "–"}` : (l ? `Cycle: ${l.cycS.toFixed(1)} s` : "Phase: –");
     for (const s of SERIES) {
       const el = $("telv-" + s.id);
       if (!el) continue;
-      const v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, cpu: l.cpu}, l) : NaN);
+      let v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, cpu: l.cpu}, l) : NaN);
+      // Carry forward last known value for per-layer step metrics so in-progress/brief layers never blank to "–"
+      if (!Number.isFinite(v) && s.kind === "step" && TEL.layers.length) {
+        const refL = l ? l.layer : (r && r.layer >= 0 ? r.layer : TEL.layers[TEL.layers.length - 1].layer);
+        for (let k = TEL.layers.length - 1; k >= 0; k--) {
+          const pl = TEL.layers[k];
+          if (pl.layer > refL) continue;
+          const pv = s.get(TEL.rows[pl.i0] || {}, pl);
+          if (Number.isFinite(pv)) { v = pv; break; }
+        }
+      }
       el.textContent = fmtVal(s, v);
     }
   }
@@ -506,7 +545,7 @@
 
     const leftN = Math.min(2, groups.length > 0 ? Math.ceil(Math.min(4, groups.length) / 2) : 1);
     const rightN = Math.min(2, Math.max(0, Math.min(4, groups.length) - leftN));
-    const padL = 10 + leftN * 48, padR = 10 + rightN * 48, padT = 16, padB = 26;
+    const padL = 10 + leftN * 48, padR = 10 + rightN * 48, padT = 24, padB = 26;
     const pw = Math.max(60, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const [vx0, vx1] = TEL.view, vSpan = Math.max(1e-6, vx1 - vx0);
     const x2px = x => padL + ((x - vx0) / vSpan) * pw;
@@ -514,25 +553,27 @@
     const [i0, i1] = findRowRange(vx0, vx1);
     const rs = TEL.rows;
 
-    // 1. Optional stage background shading when zoomed in enough
+    // 1. Optional stage background shading when zoomed in enough (same palette as Overview: lift/retract/wait/exposure/rest)
     if ($("telstg").checked && (i1 - i0) < 3200) {
       const stCol = {
-        expose: cssVar("--st0"), exposure: cssVar("--st0"),
-        release: cssVar("--st2"), lift: cssVar("--st2"),
-        retract: cssVar("--st3"),
-        wait: cssVar("--st1")
+        lift: cssVar("--st0"), release: cssVar("--st0"),
+        drop: cssVar("--st1"), settle: cssVar("--st1"), retract: cssVar("--st1"),
+        wait: cssVar("--st2"),
+        exposure: cssVar("--st3"), expose: cssVar("--st3"),
+        rest: cssVar("--st4")
       };
       ctx.save();
-      ctx.globalAlpha = 0.11;
-      let runPh = null, runX0 = padL;
+      ctx.globalAlpha = 0.14;
+      let runPh = null, runX0 = padL, lastPx = padL;
       for (let i = i0; i <= i1; i++) {
-        const ph = rs[i].ph, px = Math.max(padL, Math.min(padL + pw, x2px(rowX(rs[i]))));
-        if (ph !== runPh) {
-          if (runPh && stCol[runPh]) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, px - runX0, ph); }
-          runPh = ph; runX0 = px;
+        const phase = rs[i].ph, px = Math.max(padL, Math.min(padL + pw, x2px(rowX(rs[i]))));
+        if (phase !== runPh) {
+          if (runPh && stCol[runPh] && px > runX0) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, px - runX0, ph); }
+          runPh = phase; runX0 = px;
         }
+        lastPx = px;
       }
-      if (runPh && stCol[runPh]) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, padL + pw - runX0, ph); }
+      if (runPh && stCol[runPh] && lastPx > runX0) { ctx.fillStyle = stCol[runPh]; ctx.fillRect(runX0, padT, lastPx - runX0, ph); }
       ctx.restore();
     }
 
@@ -544,6 +585,23 @@
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
     }
 
+    // Optional high-res (~40 Hz) RAM samples from shared live.json readings[] for recent ≤15 min in Live Time mode
+    let hrPts = null, hrStartT = Infinity;
+    if (paneNum === 1 && TEL.mode === "live" && TEL.xmode === "time" && TEL.liveT0 > 0 &&
+        vSpan <= 360 && L && L.ref && typeof L.ref.raw === "number" && readings.length > 1) {
+      const refRaw = L.ref.raw, kVal = L.k || 100;
+      const pts = [];
+      for (let i = 0; i < readings.length; i++) {
+        const x = readings[i];
+        if (x[5] !== TEL.job) continue;
+        const t = x[1] - TEL.liveT0;
+        if (t < vx0 - 2 || t > vx1 + 2) continue;
+        const gv = (x[2] - refRaw) / kVal;
+        if (Number.isFinite(gv)) pts.push(t, gv);
+      }
+      if (pts.length >= 4) { hrPts = pts; hrStartT = pts[0]; }
+    }
+
     // 3. Compute Y min/max per axis group inside visible window
     const envOn = $("telenv").checked;
     for (const g of groups) {
@@ -551,9 +609,17 @@
         if (s.kind === "force") {
           for (let i = i0; i <= i1; i++) {
             const r = rs[i];
+            if (hrPts && r.t >= hrStartT) break;
             const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
             if (Number.isFinite(lo) && lo < g.mn) g.mn = lo;
             if (Number.isFinite(hi) && hi > g.mx) g.mx = hi;
+          }
+          if (hrPts) {
+            for (let k = 1; k < hrPts.length; k += 2) {
+              const gv = hrPts[k];
+              if (gv < g.mn) g.mn = gv;
+              if (gv > g.mx) g.mx = gv;
+            }
           }
         } else if (s.kind === "step") {
           for (const l of TEL.layers) {
@@ -571,8 +637,9 @@
           }
         }
       }
-      if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.mn = 0; g.mx = 1; }
+      if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.empty = true; g.mn = 0; g.mx = 1; }
       else {
+        g.empty = false;
         if (g.ag !== "g" && g.ag !== "temp" && g.mn > 0) g.mn = 0;
         const pad = (g.mx - g.mn) * 0.08 || Math.abs(g.mx) * 0.1 || 1;
         g.mx += pad;
@@ -596,30 +663,41 @@
       ctx.setLineDash([]);
     }
 
-    for (const s of active) {
+    const hlSeries = TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
+    const ordered = hlSeries ? [...active.filter(s => s !== hlSeries), hlSeries] : active;
+    for (const s of ordered) {
       const g = gMap.get(s.ag);
       const col = cssVar(s.c);
+      const isHl = hlSeries === s;
+      const dim = !!(hlSeries && !isHl);
+      ctx.save();
+      if (dim) ctx.globalAlpha = 0.25;
+      else if (isHl) { ctx.shadowColor = col; ctx.shadowBlur = 10; }
       if (s.kind === "force") {
-        // Bucket per pixel column for crisp 60fps Athena-style full-print waveform
+        // Bucket per pixel column (mean + true 40Hz min/max) for CSV history (before hrStartT when high-res RAM samples active)
         const nB = Math.ceil(pw);
-        const bMin = new Float64Array(nB), bMax = new Float64Array(nB), bLast = new Float64Array(nB);
-        const bCnt = new Uint32Array(nB);
+        const bMin = new Float64Array(nB), bMax = new Float64Array(nB), bSum = new Float64Array(nB);
+        const bCnt = new Uint32Array(nB), bGCnt = new Uint32Array(nB);
         bMin.fill(Infinity); bMax.fill(-Infinity);
+        let csvEnd = i1;
         for (let i = i0; i <= i1; i++) {
           const r = rs[i];
+          if (hrPts && r.t >= hrStartT) { csvEnd = i - 1; break; }
           const px = Math.floor(((rowX(r) - vx0) / vSpan) * pw);
           if (px < 0 || px >= nB) continue;
           const lo = envOn ? r.gmin : r.g, hi = envOn ? r.gmax : r.g;
           if (Number.isFinite(lo) && lo < bMin[px]) bMin[px] = lo;
           if (Number.isFinite(hi) && hi > bMax[px]) bMax[px] = hi;
-          if (Number.isFinite(r.g)) bLast[px] = r.g;
+          if (Number.isFinite(r.g)) { bSum[px] += r.g; bGCnt[px]++; }
           bCnt[px]++;
         }
-        // Min-max vertical bars (envelope)
-        if (envOn) {
+        // Min-max vertical bars (uniform 40Hz envelope for 0.5s CSV region)
+        if (envOn && csvEnd >= i0) {
+          ctx.save();
           ctx.strokeStyle = col;
-          ctx.globalAlpha = 0.65;
-          ctx.lineWidth = 1;
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = dim ? 0.16 : isHl ? 0.9 : 0.72;
+          ctx.lineWidth = isHl ? 1.5 : 1;
           ctx.beginPath();
           for (let b = 0; b < nB; b++) {
             if (!bCnt[b]) continue;
@@ -628,47 +706,62 @@
             ctx.moveTo(x, yHi); ctx.lineTo(x, Math.max(yHi + 1, yLo));
           }
           ctx.stroke();
-          ctx.globalAlpha = 1;
+          ctx.restore();
         }
-        // Main crisp line
+        // Main crisp line: CSV portion up to hrStartT, then full ~40 Hz Overview-grade RAM samples
         ctx.strokeStyle = col;
-        ctx.lineWidth = 1.35;
+        ctx.lineWidth = isHl ? 2.6 : 1.65;
+        ctx.lineJoin = "round";
         ctx.beginPath();
         let started = false;
-        if ((i1 - i0) <= pw * 1.5) {
-          for (let i = i0; i <= i1; i++) {
-            const r = rs[i];
-            if (!Number.isFinite(r.g)) continue;
-            const x = x2px(rowX(r)), y = y2px(g, r.g);
-            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        if (csvEnd >= i0) {
+          if ((csvEnd - i0) <= pw) {
+            for (let i = i0; i <= csvEnd; i++) {
+              const r = rs[i];
+              if (!Number.isFinite(r.g)) continue;
+              const x = x2px(rowX(r)), y = y2px(g, r.g);
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            }
+          } else {
+            for (let b = 0; b < nB; b++) {
+              if (!bGCnt[b]) continue;
+              const x = padL + b + 0.5, y = y2px(g, bSum[b] / bGCnt[b]);
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            }
           }
-        } else {
-          for (let b = 0; b < nB; b++) {
-            if (!bCnt[b]) continue;
-            const x = padL + b + 0.5, y = y2px(g, bLast[b]);
+        }
+        if (hrPts) {
+          const hrN = hrPts.length >> 1;
+          const step = hrN > pw * 2.5 ? Math.max(1, Math.floor(hrN / (pw * 2))) : 1;
+          for (let k = 0; k < hrPts.length; k += step * 2) {
+            const x = x2px(hrPts[k]), y = y2px(g, hrPts[k + 1]);
             if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
           }
         }
         ctx.stroke();
       } else if (s.kind === "step") {
         ctx.strokeStyle = col;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = isHl ? 2.8 : 1.6;
         ctx.beginPath();
-        let started = false;
-        for (const l of TEL.layers) {
+        let started = false, holdVal = NaN;
+        const endT = rs.length ? rs[rs.length - 1].t : 0;
+        for (let li = 0; li < TEL.layers.length; li++) {
+          const l = TEL.layers[li];
+          const rawV = s.get(rs[l.i0] || {}, l);
+          if (Number.isFinite(rawV)) holdVal = rawV;
+          if (!Number.isFinite(holdVal)) continue;
           const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
-          const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
+          const nextL = li + 1 < TEL.layers.length ? TEL.layers[li + 1] : null;
+          const lx1 = TEL.xmode === "layer" ? l.layer + 1 : (nextL ? nextL.t0 : Math.max(l.t1, endT));
           if (lx1 < vx0 || lx0 > vx1) continue;
-          const v = s.get(rs[l.i0] || {}, l);
-          if (!Number.isFinite(v)) { started = false; continue; }
-          const xA = x2px(lx0), xB = x2px(lx1), y = y2px(g, v);
+          const xA = x2px(lx0), xB = x2px(lx1), y = y2px(g, holdVal);
           if (!started) { ctx.moveTo(xA, y); started = true; } else ctx.lineTo(xA, y);
           ctx.lineTo(xB, y);
         }
         ctx.stroke();
       } else {
         ctx.strokeStyle = col;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = isHl ? 2.8 : 1.5;
         ctx.beginPath();
         const step = Math.max(1, Math.floor((i1 - i0) / pw));
         let started = false;
@@ -681,16 +774,22 @@
         }
         ctx.stroke();
       }
+      ctx.restore();
     }
 
-    // 5. Anomaly top ticks
+    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowed)
+    const anomColor = flags =>
+      flags.includes("nopeel") ? cssVar("--pu")
+      : flags.includes("max_wait") ? cssVar("--warn")
+      : flags.includes("hi_force") ? cssVar("--bad")
+      : cssVar("--cblue");
     if ($("telanomon").checked) {
       for (const l of TEL.layers) {
         if (!l.flags.length) continue;
         const lx = TEL.xmode === "layer" ? l.layer : l.t0;
         if (lx < vx0 || lx > vx1) continue;
         const px = x2px(lx);
-        ctx.fillStyle = l.flags.includes("nopeel") ? cssVar("--pu") : l.flags.includes("max_wait") ? cssVar("--warn") : cssVar("--bad");
+        ctx.fillStyle = anomColor(l.flags);
         ctx.fillRect(px - 1.5, padT, 3, 6);
       }
     }
@@ -716,7 +815,7 @@
       ctx.strokeRect(sx0 + 0.5, padT + 0.5, sx1 - sx0, ph - 1);
     }
 
-    // 8. Synchronized crosshair
+    // 8. Synchronized crosshair + hovered anomaly tag
     if (TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1) {
       const cx = Math.round(x2px(TEL.hoverX)) + 0.5;
       ctx.strokeStyle = axis2C;
@@ -724,26 +823,54 @@
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
       ctx.setLineDash([]);
+      if (paneNum === 1 && $("telanomon").checked && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
+        const hl = TEL.layerMap.get(rs[TEL.hoverRow].layer);
+        if (hl && hl.flags.length) {
+          const names = {hi_force: "High Force (>P90)", max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", dl_slow: "Dynamic Lift Slowed", slow: "Auto-Slow"};
+          const lbl = `L${hl.layer} · ` + hl.flags.map(f => names[f] || f).join(" · ");
+          const tagCol = anomColor(hl.flags);
+          ctx.font = "600 11px " + cssVar("--font-sans");
+          const tw = ctx.measureText(lbl).width + 12;
+          const tx = Math.min(padL + pw - tw - 4, Math.max(padL + 4, cx + 6));
+          const ty = padT + 9;
+          ctx.fillStyle = bg;
+          ctx.globalAlpha = 0.92;
+          ctx.fillRect(tx, ty, tw, 18);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = tagCol;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 17);
+          ctx.fillStyle = tagCol;
+          ctx.textAlign = "left";
+          ctx.fillText(lbl, tx + 6, ty + 13);
+        }
+      }
     }
     ctx.restore();
 
-    // 9. Draw Y axes (up to 2 left + 2 right)
-    ctx.font = "11px " + cssVar("--font-mono");
+    // 9. Draw Y axes (up to 2 left + 2 right; skip axes with no data yet)
     for (let gi = 0; gi < Math.min(4, groups.length); gi++) {
       const g = groups[gi];
+      if (g.empty) continue;
       const isRight = gi >= leftN;
       const slot = isRight ? gi - leftN : gi;
       const axX = isRight ? padL + pw + slot * 48 : padL - slot * 48;
-      ctx.fillStyle = g.color;
+      const axHl = !!(hlSeries && g.ag === hlSeries.ag);
+      ctx.save();
+      ctx.font = (axHl ? "bold 11px " : "11px ") + cssVar("--font-mono");
+      ctx.fillStyle = axHl ? cssVar(hlSeries.c) : g.color;
+      if (hlSeries && !axHl) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
-      ctx.fillText(g.u || g.ag, isRight ? axX + 4 : axX - 4, padT - 4);
+      ctx.fillText(g.u || g.ag, isRight ? axX + 4 : axX - 4, padT - 10);
       for (let k = 0; k <= 4; k++) {
         const val = g.mx - ((g.mx - g.mn) * k) / 4;
         const y = padT + (ph * k) / 4 + 3;
         const txt = Math.abs(val) >= 100 ? val.toFixed(0) : Math.abs(val) >= 10 ? val.toFixed(1) : val.toFixed(2);
         ctx.fillText(txt, isRight ? axX + 4 : axX - 4, y);
       }
+      ctx.restore();
     }
+    ctx.font = "11px " + cssVar("--font-mono");
 
     // 10. Draw X axis ticks
     ctx.fillStyle = mutedC;
@@ -785,7 +912,7 @@
       if (rs[i].gmax > bMax[b]) bMax[b] = rs[i].gmax;
       bCnt[b]++;
     }
-    ctx.strokeStyle = cssVar("--ambertxt");
+    ctx.strokeStyle = cssVar("--cgreen");
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
     for (let b = 0; b < nB; b++) {
@@ -821,7 +948,13 @@
 
   // ---------- Algorithm Inspector & Layer Table ----------
   function updateInspector() {
-    const targetL = TEL.pinLayer !== null ? TEL.pinLayer : (TEL.hoverRow >= 0 && TEL.rows[TEL.hoverRow] ? TEL.rows[TEL.hoverRow].layer : (TEL.layers.length ? TEL.layers[TEL.layers.length - 1].layer : null));
+    let defL = null;
+    if (TEL.layers.length) {
+      const last = TEL.layers[TEL.layers.length - 1];
+      const inProg = TEL.mode === "live" && TEL.layers.length >= 2 && !Number.isFinite(last.stopDeg) && !Number.isFinite(last.cm2);
+      defL = inProg ? TEL.layers[TEL.layers.length - 2].layer : last.layer;
+    }
+    const targetL = TEL.pinLayer !== null ? TEL.pinLayer : (TEL.hoverRow >= 0 && TEL.rows[TEL.hoverRow] ? TEL.rows[TEL.hoverRow].layer : defL);
     const l = targetL !== null ? TEL.layerMap.get(targetL) : null;
     $("telunpin").hidden = TEL.pinLayer === null;
     $("telprev").disabled = !l || !TEL.layers.length;
@@ -838,7 +971,14 @@
 
     const f1 = (v, u = "") => Number.isFinite(v) ? v.toFixed(1) + u : "–";
     const f2 = (v, u = "") => Number.isFinite(v) ? v.toFixed(2) + u : "–";
-    const spBadge = l.sepKind ? `<span class="dlpill ${l.sepKind === "sep" ? "on" : "red"}">${esc(l.sepKind.toUpperCase())}</span>` : "";
+    const isLightPeel = l.sepKind === "nopeel" && (!Number.isFinite(l.cm2) || l.cm2 < 1.5);
+    const spBadge = l.sepKind === "sep"
+      ? `<span class="dlpill on">SEP</span>`
+      : l.sepKind === "nopeel"
+        ? (isLightPeel
+            ? `<span class="dlpill" data-tip-t="Light Peel" data-tip-d="Small cross-section (&lt; 1.5 cm²) — peel force stayed below detection floor. Normal for thin tips, text, or supports.">LIGHT PEEL</span>`
+            : `<span class="dlpill red" data-tip-t="No-Peel Alert" data-tip-d="Large cross-section (≥ 1.5 cm²) with no peel force above floor — check plate adhesion or supports.">NO-PEEL</span>`)
+        : l.sepKind ? `<span class="dlpill">${esc(l.sepKind.toUpperCase())}</span>` : "";
     const dwBadge = l.waitEnd ? `<span class="dlpill ${l.waitEnd === "settled" ? "on" : l.waitEnd === "max" ? "red" : ""}">${esc(l.waitEnd)}</span>` : "";
     const dlBadge = l.flags.includes("dl_slow") ? `<span class="dlpill red">SLOWED</span>` : (Number.isFinite(l.dlF) ? `<span class="dlpill on">ACTIVE</span>` : "");
 
@@ -888,7 +1028,7 @@
     const rows = TEL.layers.filter(l => {
       if (f === "anom") return l.flags.length > 0;
       if (f === "maxw") return l.waitEnd === "max";
-      if (f === "nopeel") return l.sepKind === "nopeel" || (Number.isFinite(l.stopDeg) && l.stopDeg >= 139);
+      if (f === "nopeel") return l.flags.includes("nopeel") || (Number.isFinite(l.stopDeg) && l.stopDeg >= 139);
       if (f === "hi") return l.flags.includes("hi_force");
       return true;
     });
@@ -1042,7 +1182,8 @@
 
   // ---------- Data Loading (Server Jobs, Live Range Poll, Local CSV Drop) ----------
   async function loadJobByName(name, isLive = false) {
-    if (!name) return;
+    if (!name || TEL.loading) return;
+    TEL.loading = true;
     TEL.job = name;
     TEL.local = false;
     $("telst").textContent = "Loading " + name + "…";
@@ -1058,17 +1199,37 @@
         if (pr.ok) peelText = await pr.text();
       } catch (e) { /* optional */ }
       applyDataset(csvText, peelText, (isLive ? "LIVE · " : "") + name.replace(/\.csv$/, ""));
+      if (isLive) {
+        const nowS = readings.length ? readings[readings.length - 1][1] : (L && typeof L.now === "number" ? L.now : Date.now() / 1000);
+        const lastT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : 0;
+        TEL.liveT0 = nowS - lastT;
+        TEL.liveSeq = typeof lastSeq === "number" ? lastSeq : 0;
+        TEL.livePeelLayer = L && L.job ? L.job.layer : -1;
+        TEL.liveTickLayer = TEL.livePeelLayer;
+      }
     } catch (e) {
       $("telst").textContent = "Failed to load log";
       $("telmsub").textContent = e.message;
+    } finally {
+      TEL.loading = false;
     }
   }
 
-  async function pollLive() {
+  async function pollLive(forcePeel = false) {
     if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) {
-      if (!TEL.rows.length && HIST.rows.length) loadJobByName(HIST.rows[0].name, false);
+      if (!TEL.rows.length) {
+        if (HIST.rows.length) loadJobByName(HIST.rows[0].name, false);
+        else {
+          $("telst").textContent = "Waiting for active print…";
+          $("telmsub").textContent = (L && L.job && L.job.log === 0)
+            ? "Job Logging is disabled (enable it in System → Features to stream live telemetry)."
+            : "No print is currently running. Start a print to stream live telemetry, or switch to Job Replay.";
+          buildLegends();
+          drawAll();
+        }
+      }
       return;
     }
     if (TEL.job !== activeCsv) {
@@ -1076,6 +1237,7 @@
       return;
     }
     try {
+      let csvChanged = false, peelChanged = false;
       const resp = await fetch(SGLOG + encodeURIComponent(activeCsv), {
         headers: {Range: `bytes=${TEL.liveOff}-`}, cache: "no-store"
       });
@@ -1084,28 +1246,145 @@
         if (chunk.length) {
           TEL.liveOff += new TextEncoder().encode(chunk).length;
           TEL.rawCsvText += chunk;
-          let peelText = "";
-          const curL = L.job.layer;
-          if (curL !== TEL.livePeelLayer) {
-            TEL.livePeelLayer = curL;
-            try { const pr = await fetch(SGLOG + "peel_log.csv", {cache: "no-store"}); if (pr.ok) peelText = await pr.text(); } catch (e) {}
-          }
-          if (peelText) applyDataset(TEL.rawCsvText, peelText, "LIVE · " + activeCsv.replace(/\.csv$/, ""));
-          else {
-            const p = parseSessionCsv(TEL.rawCsvText, TEL.peelMap);
-            TEL.rows = p.rows; TEL.layers = p.layers; TEL.layerMap = p.layerMap;
-            computeBounds();
-            if ($("telfollow").checked) {
-              const span = TEL.view[1] - TEL.view[0];
-              TEL.view = [Math.max(TEL.full[0], TEL.full[1] - span), TEL.full[1]];
-            }
-            computeKpisAndAnoms("LIVE · " + activeCsv.replace(/\.csv$/, ""));
-            updateInspector();
-            drawAll();
-          }
+          csvChanged = true;
         }
       }
+      const curL = L.job.layer;
+      let peelText = TEL.rawPeelText;
+      if (forcePeel || curL !== TEL.livePeelLayer || TEL.peelMap.size < TEL.layers.length) {
+        TEL.livePeelLayer = curL;
+        try {
+          const pr = await fetch(SGLOG + "peel_log.csv", {cache: "no-store"});
+          if (pr.ok) {
+            const pt = await pr.text();
+            if (pt && pt !== TEL.rawPeelText) { peelText = pt; peelChanged = true; }
+          }
+        } catch (e) {}
+      }
+      if (csvChanged || peelChanged) {
+        const wasFull = TEL.view[0] <= TEL.full[0] + 1e-3 && TEL.view[1] >= TEL.full[1] - 1e-3;
+        const prevSpan = TEL.view[1] - TEL.view[0];
+        if (peelChanged) {
+          applyDataset(TEL.rawCsvText, peelText, "LIVE · " + activeCsv.replace(/\.csv$/, ""));
+          if (!wasFull && $("telfollow").checked) {
+            TEL.view = [Math.max(TEL.full[0], TEL.full[1] - prevSpan), TEL.full[1]];
+            drawAll();
+          }
+        } else {
+          const p = parseSessionCsv(TEL.rawCsvText, TEL.peelMap);
+          TEL.rows = p.rows; TEL.layers = p.layers; TEL.layerMap = p.layerMap;
+          computeBounds();
+          if ($("telfollow").checked) {
+            if (wasFull) TEL.view = [TEL.full[0], TEL.full[1]];
+            else TEL.view = [Math.max(TEL.full[0], TEL.full[1] - prevSpan), TEL.full[1]];
+          }
+          computeKpisAndAnoms("LIVE · " + activeCsv.replace(/\.csv$/, ""));
+          updateInspector();
+          drawAll();
+        }
+        const nowS = readings.length ? readings[readings.length - 1][1] : (L && typeof L.now === "number" ? L.now : Date.now() / 1000);
+        const lastT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : 0;
+        TEL.liveT0 = nowS - lastT;
+        TEL.liveSeq = typeof lastSeq === "number" ? lastSeq : 0;
+      }
     } catch (e) { /* transient */ }
+  }
+
+  // 4 Hz (250 ms) live stream piggybacking on Overview's /tmp/sgweb/live.json (0 extra printer requests)
+  function onLiveTick() {
+    if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden || TEL.loading) return;
+    const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
+    if (!activeCsv) return;
+    if (TEL.job !== activeCsv) { loadJobByName(activeCsv, true); return; }
+    if (!L || !L.ref || typeof L.ref.raw !== "number") return;
+
+    // Trigger full CSV + peel_log reconciliation when layer advances
+    if (L.job.layer !== TEL.liveTickLayer) {
+      TEL.liveTickLayer = L.job.layer;
+      pollLive(true);
+    }
+
+    // Collect new 40 Hz samples from shared readings[] since TEL.liveSeq
+    const refRaw = L.ref.raw, kVal = L.k || 100;
+    let gMin = Infinity, gMax = -Infinity, gLast = NaN, tsLast = NaN, phLast = "", lyLast = -1, cnt = 0;
+    for (let i = readings.length - 1; i >= 0; i--) {
+      const x = readings[i];
+      if (x[0] <= TEL.liveSeq) break;
+      const g = (x[2] - refRaw) / kVal;
+      if (!Number.isFinite(g)) continue;
+      if (g < gMin) gMin = g;
+      if (g > gMax) gMax = g;
+      if (cnt === 0) {
+        gLast = g; tsLast = x[1];
+        phLast = x[3] || (L.job.phase || "");
+        lyLast = x[4] !== "" && x[4] !== undefined ? +x[4] : (L.job.layer >= 0 ? L.job.layer : -1);
+      }
+      cnt++;
+    }
+    if (!cnt) return;
+    TEL.liveSeq = readings[readings.length - 1][0];
+
+    const prevT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : -0.25;
+    const t = Math.max(prevT + 0.05, Number.isFinite(tsLast) && TEL.liveT0 ? tsLast - TEL.liveT0 : prevT + 0.25);
+    const tankC = L.heat && L.heat.t != null ? L.heat.t : NaN;
+    const cpu = L.sys && L.sys.cpu != null ? L.sys.cpu : NaN;
+    if (Number.isFinite(tankC)) TEL.hasHeat = true;
+
+    const wasFull = !TEL.rows.length || (TEL.view[0] <= TEL.full[0] + 1e-3 && TEL.view[1] >= TEL.full[1] - 1e-3);
+    const prevSpan = Math.max(1, TEL.view[1] - TEL.view[0]);
+
+    const row = {
+      utc: "", t, layer: lyLast, ph: phLast,
+      g: gLast, gmin: gMin, gmax: gMax,
+      tankC, waitS: NaN, waitEnd: "", heatW: NaN, cpu,
+      relV1: NaN, relV2: NaN, sepDeg: NaN, sepKind: "",
+      retV1: NaN, retV2: NaN, dlPeak: NaN, dlF: NaN,
+      expoFile: NaN, expoSet: NaN, expoUsed: NaN, zRet: NaN, zStep: NaN, heatOn: 0
+    };
+    const rowIdx = TEL.rows.length;
+    TEL.rows.push(row);
+
+    if (lyLast >= 0) {
+      let l = TEL.layerMap.get(lyLast);
+      if (!l) {
+        const prevL = TEL.layers.length ? TEL.layers[TEL.layers.length - 1] : null;
+        if (prevL) prevL.cycS = Math.max(0, t - prevL.t0);
+        const stepDef = prevL && Number.isFinite(prevL.zStep) && prevL.zStep > 0 ? prevL.zStep : 50;
+        l = {
+          layer: lyLast, t0: t, t1: t, i0: rowIdx, i1: rowIdx,
+          gMin, gMax, peakG: gMax, peakDeg: NaN, rebEnd: NaN,
+          waitS: NaN, waitEnd: "", heatW: NaN,
+          relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
+          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
+          cm2: L.limg && L.limg.seq > 0 && L.limg.cm2 > 0 ? L.limg.cm2 : NaN,
+          ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
+          dlPeak: NaN, dlF: NaN, expoFile: NaN, expoSet: NaN, expoUsed: NaN,
+          zRet: NaN, zStep: stepDef, zMm: (prevL && Number.isFinite(prevL.zMm) ? prevL.zMm : 0) + stepDef / 1000,
+          cycS: 0, tankC, cpu, flags: []
+        };
+        TEL.layerMap.set(lyLast, l);
+        TEL.layers.push(l);
+      } else {
+        l.t1 = t; l.i1 = rowIdx;
+        if (gMin < l.gMin) l.gMin = gMin;
+        if (gMax > l.gMax) l.gMax = gMax;
+        if (!Number.isFinite(l.peakG) || gMax > l.peakG) l.peakG = gMax;
+        l.cycS = Math.max(0, t - l.t0);
+        if (Number.isFinite(tankC)) l.tankC = tankC;
+        if (Number.isFinite(cpu)) l.cpu = cpu;
+      }
+    }
+
+    computeBounds();
+    if ($("telfollow").checked) {
+      if (wasFull) TEL.view = [TEL.full[0], TEL.full[1]];
+      else TEL.view = [Math.max(TEL.full[0], TEL.full[1] - prevSpan), TEL.full[1]];
+    }
+    const dur = TEL.rows.length > 1 ? TEL.rows[TEL.rows.length - 1].t - TEL.rows[0].t : 0;
+    $("tk-dur").textContent = fmtS(dur);
+    $("tk-layers").textContent = TEL.layers.length ? String(TEL.layers.length) : "–";
+    $("tk-samp").textContent = `${TEL.rows.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
+    drawAll();
   }
 
   function refreshJobDropdown() {
@@ -1169,7 +1448,7 @@
     if (TEL.liveTimer) { clearInterval(TEL.liveTimer); TEL.liveTimer = 0; }
     if (TEL.mode === "live") {
       pollLive();
-      TEL.liveTimer = setInterval(pollLive, 2500);
+      TEL.liveTimer = setInterval(pollLive, 15000);
     }
   }
 
@@ -1230,14 +1509,24 @@
   $("telpng").addEventListener("click", exportPng);
 
   for (const lid of ["telleg1", "telleg2"]) {
-    $(lid).addEventListener("click", e => {
+    const legEl = $(lid);
+    legEl.addEventListener("click", e => {
       const b = e.target.closest("button[data-sid]");
       if (!b) return;
       const s = SERIES.find(x => x.id === b.dataset.sid);
       if (!s) return;
       s.on = !s.on;
       b.classList.toggle("off", !s.on);
+      if (!s.on && TEL.hoverSeries === s.id) TEL.hoverSeries = null;
       drawAll();
+    });
+    legEl.addEventListener("mouseover", e => {
+      const b = e.target.closest("button[data-sid]");
+      const next = b && !b.classList.contains("off") && !b.classList.contains("na") ? b.dataset.sid : null;
+      if (next !== TEL.hoverSeries) { TEL.hoverSeries = next; drawAll(); }
+    });
+    legEl.addEventListener("mouseleave", () => {
+      if (TEL.hoverSeries !== null) { TEL.hoverSeries = null; drawAll(); }
     });
   }
 
@@ -1294,6 +1583,7 @@
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 
   window.telRefreshJobs = refreshJobDropdown;
+  window.telOnLiveTick = onLiveTick;
   window.telOpenJob = name => {
     tabSet("telemetry");
     TEL.mode = "replay";

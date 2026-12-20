@@ -383,3 +383,21 @@
   @media (max-width: 420px) {
     .sg-cap-row .sg-step { flex: 1 1 100%; }
   }
+
+  /* 7. Shared Utility Classes (replaces repeated inline style= in HTML) */
+  .minw0 { min-width: 0; }
+  .d-blk { display: block; }
+  .fw4 { font-weight: 400; }
+  .fw5 { font-weight: 500; }
+  .c-warn { color: var(--warn); }
+  .c-ink5 { color: var(--ink); font-weight: 500; }
+  .no-caps { text-transform: none; letter-spacing: 0; }
+  .sub-xs { display: block; font-weight: 400; font-size: var(--fs-xs); }
+  .mt-1 { margin-top: var(--sp-1); }
+  .mt-2 { margin-top: var(--sp-2); }
+  .mt-sm { margin-top: var(--sp-sm); }
+  .mt-3 { margin-top: var(--sp-3); }
+  .mt-md { margin-top: var(--sp-md); }
+  .mt-lg { margin-top: var(--sp-lg); }
+  .hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
+  .sep-actions { justify-content: flex-end; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }

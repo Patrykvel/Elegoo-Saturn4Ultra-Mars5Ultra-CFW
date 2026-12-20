@@ -35,15 +35,15 @@
 
   <section class="card" id="slowcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Slow layer list</div>
         <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="slname"></div>
         <div class="sub">These layers tilt with the slow set (Slow layers card), all others with the normal profile</div>
       </div>
       <button class="x" id="slclose" aria-label="Close">×</button>
     </div>
-    <div id="slbrow" hidden style="margin-top: 12px">
-      <label class="hsw"><span>Beep before slow layers <span class="sub" style="font-weight:400">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
+    <div class="mt-md" id="slbrow" hidden>
+      <label class="hsw"><span>Beep before slow layers <span class="sub fw4">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
       <div class="wnote">
         <span>The buzzer beeps twice <b>2 layers before</b> the first layer of each slow range (once per range, not for consecutive layers), at the start of that layer's wait. It uses the printer's beep frequency and volume and works even with the printer's own beep switch off.</span>
         <span><button class="btn" id="slbtest">Test beep</button></span>
@@ -58,8 +58,8 @@
     <label class="sub" style="display: block; margin-top: 12px" for="sltext">Layers, 1-based as in Chitubox (one per line or comma separated, # comments)</label>
     <textarea class="sltext" id="sltext" rows="5" spellcheck="false" placeholder="# overhang under the arch&#10;20-35&#10;120&#10;200-210"></textarea>
     <div class="slchips" id="slchips"></div>
-    <div class="sub" id="slchk" role="status" style="margin-top: 8px"></div>
-    <div class="fbtns" style="justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+    <div class="sub mt-sm" id="slchk" role="status"></div>
+    <div class="fbtns sep-actions">
       <button class="btn" id="slcancel">Cancel</button>
       <button class="btn primary" id="slsave">Save</button>
     </div>
@@ -77,7 +77,7 @@
     <div class="calgrid">
       <div class="calform">
         <div class="calgrp">
-          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub" id="calmodinfo" style="font-weight:400">(pick .stl / .goo / .ctb from disk or printer)</span></div>
+          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub fw4" id="calmodinfo">(pick .stl / .goo / .ctb from disk or printer)</span></div>
           <div class="calrow" style="gap:6px;flex-wrap:wrap">
             <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo / .ctb…</label>
             <input type="file" id="calfile" accept=".stl,.goo,.ctb" hidden>
@@ -90,7 +90,7 @@
         </div>
 
         <div class="calgrp">
-          <div class="callbl">2. Tile Count <span class="sub" id="calfitpill" style="font-weight:400">(2 mm zone margin auto-checked)</span></div>
+          <div class="callbl">2. Tile Count <span class="sub fw4" id="calfitpill">(2 mm zone margin auto-checked)</span></div>
           <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
             <button type="button" class="btn" data-n="1">1</button>
             <button type="button" class="btn" data-n="2">2</button>
@@ -185,7 +185,7 @@
         </div>
 
         <div class="calgrp">
-          <div class="callbl">4. Per-Tile Exposure Table <span class="sub" style="font-weight:400">(editable — base anchored at middle tile)</span></div>
+          <div class="callbl">4. Per-Tile Exposure Table <span class="sub fw4">(editable — base anchored at middle tile)</span></div>
           <div class="caltbl" id="caltbl"></div>
           <div class="calban" id="calban">Generating exposures at: —</div>
         </div>
@@ -221,12 +221,12 @@
       </div>
 
       <div class="calvis">
-        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub" id="calplateinfo" style="font-weight:400"></span></div>
+        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub fw4" id="calplateinfo"></span></div>
         <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
         <div class="callbl" style="margin:10px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
             <label class="hsw stgsw" style="font-size:inherit;font-weight:600;color:var(--ink)"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
-            <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span>
+            <span class="sub fw4" id="callblinfo">(raised text on normal layers)</span>
           </div>
           <div id="callblszwrap" style="display:inline-flex;align-items:center;gap:8px;font-weight:400;flex-wrap:wrap">
             <select id="callblside" class="calin" style="width:auto;min-width:92px" aria-label="Nameplate tab side">
@@ -295,31 +295,31 @@
 
   <section class="card" id="fwcard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
+      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
+      <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
       <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
+      <div class="minw0"><div class="fw5">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
       <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
+      <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
       <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
     </div>
-    <label class="hsw" style="margin-top: 8px"><span>Auto-check for CFW updates<span class="sub" style="display: block">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
+    <label class="hsw mt-sm"><span>Auto-check for CFW updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
+      <div class="minw0"><div class="fw5">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
       <button class="btn danger" id="stockrestore">Restore stock…</button>
     </div>
   </section>
 
   <section class="card" id="machcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Machine settings</div>
         <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="mname">No file chosen</div>
         <div class="sub">Only the lines in the file are changed. Lines that already match are left alone.</div>
@@ -331,22 +331,22 @@
       <input type="file" id="mup" accept=".gcode,.txt" hidden>
       <button class="btn" id="mdl">Download current</button>
     </div>
-    <div class="mchk sub" id="mchk" role="status" style="margin-top: 10px"></div>
+    <div class="mchk sub mt-3" id="mchk" role="status"></div>
     <div id="mtblwrap" hidden>
       <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 10px">
-        <div style="font-weight: 500" id="mcount">0 changes</div>
+        <div class="fw5" id="mcount">0 changes</div>
         <button class="linkbtn" id="mall" style="background: none; border: 0; padding: 0; color: var(--gtxt); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline"></button>
       </div>
-      <div id="mtbl" style="margin-top: 6px"></div>
-      <div class="mnote" id="mtiltnote" hidden style="margin-top: 10px"><b style="font-weight: 500">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
-      <label class="hsw" style="margin-top: 12px"><span>Apply to the running printer now<span class="sub" style="display: block">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
+      <div class="mt-2" id="mtbl"></div>
+      <div class="mnote mt-3" id="mtiltnote" hidden><b class="fw5">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
+      <label class="hsw mt-md"><span>Apply to the running printer now<span class="sub d-blk">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
       <div class="desc">Before writing, the printer keeps a copy of its current settings (the last 10 are kept). The new file is written with its checksum and read back. If the saved file is ever invalid at start-up, the printer puts the last good copy back.</div>
       <div class="fbtns bottom" style="justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
         <button class="btn" id="mcancel">Cancel</button>
         <button class="btn primary" id="mapply" disabled>Apply</button>
       </div>
     </div>
-    <div id="mres" role="status" style="margin-top: 10px"></div>
+    <div class="mt-3" id="mres" role="status"></div>
     <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
       <div class="label">Backups</div>
       <div id="mbaks"></div>
@@ -355,7 +355,7 @@
 
   <section class="card" id="devcard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="devgrid">
@@ -377,19 +377,19 @@
       </div>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+      <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
+      <div class="minw0"><div class="fw5">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+      <div class="minw0"><div class="fw5">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+      <div class="minw0"><div class="fw5">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
       <span class="hbtns">
         <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
         <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
@@ -397,7 +397,7 @@
       </span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
+      <div class="minw0"><div class="fw5">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
       <button class="btn sm" id="diagdl" title="Download a single .tar.gz archive of all diagnostic logs for bug reports (excludes passwords and Wi-Fi credentials)">Download logs…</button>
     </div>
   </section>

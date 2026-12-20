@@ -395,6 +395,24 @@
   @media (max-width: 420px) {
     .sg-cap-row .sg-step { flex: 1 1 100%; }
   }
+
+  /* 7. Shared Utility Classes (replaces repeated inline style= in HTML) */
+  .minw0 { min-width: 0; }
+  .d-blk { display: block; }
+  .fw4 { font-weight: 400; }
+  .fw5 { font-weight: 500; }
+  .c-warn { color: var(--warn); }
+  .c-ink5 { color: var(--ink); font-weight: 500; }
+  .no-caps { text-transform: none; letter-spacing: 0; }
+  .sub-xs { display: block; font-weight: 400; font-size: var(--fs-xs); }
+  .mt-1 { margin-top: var(--sp-1); }
+  .mt-2 { margin-top: var(--sp-2); }
+  .mt-sm { margin-top: var(--sp-sm); }
+  .mt-3 { margin-top: var(--sp-3); }
+  .mt-md { margin-top: var(--sp-md); }
+  .mt-lg { margin-top: var(--sp-lg); }
+  .hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
+  .sep-actions { justify-content: flex-end; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
   /* Base shell, header, theme/login buttons & card-level toggles (tokens & core primitives live in 00_design_system.css) */
   .themebtn, .loginbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink);
     height: 40px; min-width: 40px; border-radius: var(--r-md); box-shadow: var(--shadow-card);
@@ -1461,16 +1479,16 @@
       <button class="btn danger" id="pstop">Stop</button>
     </div>
     <div class="temps" id="tempsrow">
-      <div><span class="label">UV LED</span><b id="tuv">–</b> <span id="tuvfan" class="sub" style="font-weight: 400"></span></div>
+      <div><span class="label">UV LED</span><b id="tuv">–</b> <span id="tuvfan" class="sub fw4"></span></div>
       <div id="ttankbox"><span class="label">Resin tank</span><b id="ttank">–</b></div>
       <div><span class="label">Release film</span><b id="film">–</b><div class="filmbar" id="filmbar" hidden><div></div></div></div>
     </div>
-    <label class="hsw" id="camrow" hidden style="margin-top: 4px"><span>Camera <span class="sub" style="font-weight: 400">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
+    <label class="hsw mt-1" id="camrow" hidden><span>Camera <span class="sub fw4">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
     <div class="sys" id="sys" hidden>
       <button id="syscpu" aria-expanded="false" aria-controls="sysui" title="UI loop sleep">
         <span class="mhead"><span class="label">CPU</span><b id="scpu">–</b></span>
-        <span class="meter" role="meter" aria-label="CPU use" aria-valuemin="0" aria-valuemax="100" id="mcpu" style="display: block"><span style="display: block"></span></span>
-        <span class="msub" id="scpus" style="display: block"></span>
+        <span class="meter d-blk" role="meter" aria-label="CPU use" aria-valuemin="0" aria-valuemax="100" id="mcpu"><span class="d-blk"></span></span>
+        <span class="msub d-blk" id="scpus"></span>
       </button>
       <div>
         <div class="mhead"><span class="label">RAM</span><b id="sram">–</b></div>
@@ -1479,8 +1497,8 @@
       </div>
       <button id="sysdisk" aria-expanded="false" aria-controls="sysfs" title="All storage on the printer">
         <span class="mhead"><span class="label">Storage</span><b id="sdisk">–</b></span>
-        <span class="meter" role="meter" aria-label="Storage use, print files" aria-valuemin="0" aria-valuemax="100" id="mdisk" style="display: block"><span style="display: block"></span></span>
-        <span class="msub" id="sdisks" style="display: block"></span>
+        <span class="meter d-blk" role="meter" aria-label="Storage use, print files" aria-valuemin="0" aria-valuemax="100" id="mdisk"><span class="d-blk"></span></span>
+        <span class="msub d-blk" id="sdisks"></span>
       </button>
     </div>
     <div class="sysfs" id="sysfs" hidden></div>
@@ -1503,7 +1521,7 @@
 
   <section class="card" id="previewcard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Print Preview</div></div>
+      <div class="minw0"><div class="label">Print Preview</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="pv-stage">
@@ -1519,14 +1537,14 @@
 
   <section class="card" id="camcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Camera</div><div class="status" id="camstate">Off</div><div class="sub" id="camsub">Live view, also while printing</div></div>
+      <div class="minw0"><div class="label">Camera</div><div class="status" id="camstate">Off</div><div class="sub" id="camsub">Live view, also while printing</div></div>
       <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
     </div>
     <div style="margin-top: 12px; background: var(--media-bg); border-radius: var(--r-ctl); overflow: hidden; aspect-ratio: 16 / 9; position: relative">
       <video id="camvid" muted playsinline style="width: 100%; height: 100%; display: block; object-fit: contain"></video>
       <div id="cammsg" class="sub" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px"></div>
     </div>
-    <label class="hsw" style="margin-top: 12px"><span>Timelapse <span class="sub" style="font-weight: 400" id="tlinfo">· one picture per layer, for the next jobs</span></span><input type="checkbox" id="tlsw" role="switch" aria-label="Timelapse"></label>
+    <label class="hsw mt-md"><span>Timelapse <span class="sub fw4" id="tlinfo">· one picture per layer, for the next jobs</span></span><input type="checkbox" id="tlsw" role="switch" aria-label="Timelapse"></label>
     <div id="tlwarn" class="sub" style="color: var(--warn); margin-top: 4px" hidden role="alert"></div>
     <div class="tnote qnote" hidden><b>Timelapse:</b> with the switch on at the start of a job, the printer saves one camera picture per layer, taken just after the retract while the plate is at rest, and only from the layer on where the plate is above Z = 40 mm. A separate low-priority program takes them: the print timing is never changed, and a layer whose picture is not ready in time is skipped. The pictures of a job are one H.264 file in the hidden folder .timelapse on the files partition (about 200 KB per picture); download it with the time-lapse button in the Print job history card (make the video on your PC: ffmpeg -framerate 30 -i JOB.h264 -c copy JOB.mp4). The timelapses together are kept under 2 GB: when a new picture would go over, the oldest timelapse is deleted automatically and a warning shows here. Deleting a job log deletes its timelapse too.</div>
     <div class="tnote qnote" hidden>The picture is the printer's own camera, relayed by a small program on the printer (sgcam, port 8091) as a standard video stream. It starts when you open the card or switch it on and stops when you close the card, switch it off or close the page. It also runs during a print (still being tried: it adds some load on the printer, so watch the force curve and switch it off if the prints show any change). Only one viewer at a time. The camera session on the printer is always closed again. The picture is delayed by about half a second, and starts 2 to 3 seconds after opening (it waits for the next key frame). Anyone on your network can open the video address; the printer's own camera port is open to the network in the same way.</div>
@@ -1534,7 +1552,7 @@
 
   <section class="card" id="platecard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Plate Control</div><div class="pc-zval" id="pcz">Z: –</div></div>
+      <div class="minw0"><div class="label">Plate Control</div><div class="pc-zval" id="pcz">Z: –</div></div>
       <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
     </div>
     <div class="pc-body">
@@ -1574,7 +1592,7 @@
 
   <section class="card" id="xmcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Tilt Move <span class="sub" style="text-transform: none; letter-spacing: 0">· test tool</span></div></div>
+      <div class="minw0"><div class="label">Tilt Move <span class="sub no-caps">· test tool</span></div></div>
       <span class="dlpill" id="xmpill">–</span>
       <button class="x" id="xmclose" aria-label="Close Tilt Move">×</button>
     </div>
@@ -1592,12 +1610,12 @@
       <button class="btn primary" id="xmgo">Move</button>
     </div>
     <div class="tnote" id="xmnote">Moves at 36 °/s, only while the printer is idle. 0° and 140° start at once. Custom: type an angle and press Move, or use − and + (2° per press, the motor moves at once). A test tool: nothing is saved.</div>
-    <div class="tnote" style="color: var(--warn)">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
+    <div class="tnote c-warn">Check first that the build plate is clear of the vat and the resin: the vat tilts under it.</div>
   </section>
 
   <section class="card" id="excard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Manual Exposure</div><div class="status" id="exstate">Off</div><div class="sub">Use the times below instead of the file · until the job ends</div></div>
+      <div class="minw0"><div class="label">Manual Exposure</div><div class="status" id="exstate">Off</div><div class="sub">Use the times below instead of the file · until the job ends</div></div>
       <span class="dlpill" id="expill2">–</span>
       <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
     </div>
@@ -1608,33 +1626,33 @@
       <span class="exleg"><span><i class="ld"></i>file</span><span><i class="lg"></i>used</span><span id="exlegy"><i class="ly"></i>edited</span><span><i class="ln"></i>now</span></span></div>
     <div id="exwrap"><div id="exchart"></div><div class="tip" id="extip"></div></div>
     <div class="stats" id="extiles"></div>
-    <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub" style="font-weight:400">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
+    <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub fw4">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cx label" style="margin-top: 16px">Set the exposure time of the next layers</div>
+    <div class="cx label mt-lg">Set the exposure time of the next layers</div>
     <div class="cx exfields">
-      <div class="exfield"><div style="min-width: 0"><div style="font-weight: 500">Bottom layers</div><div class="sub" id="exfb"></div></div>
+      <div class="exfield"><div class="minw0"><div class="fw5">Bottom layers</div><div class="sub" id="exfb"></div></div>
         <div class="exctl"><button class="sb" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
           <label><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><span>s</span></label>
           <button class="sb" id="exbp" aria-label="0.1 s longer, bottom layers">+</button></div></div>
-      <div class="exfield"><div style="min-width: 0"><div style="font-weight: 500">Normal layers</div><div class="sub" id="exfn"></div></div>
+      <div class="exfield"><div class="minw0"><div class="fw5">Normal layers</div><div class="sub" id="exfn"></div></div>
         <div class="exctl"><button class="sb" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
           <label><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><span>s</span></label>
           <button class="sb" id="exnp" aria-label="0.1 s longer, normal layers">+</button></div></div>
     </div>
     <div class="cx exbtns"><button class="btn primary" id="exapply">Apply</button><button class="btn" id="exrevert">Revert to file</button></div>
     <div class="cx tnote" id="exnote">0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
-    <div class="cx tnote" id="exwarn" style="color: var(--warn)" hidden></div>
+    <div class="cx tnote c-warn" id="exwarn" hidden></div>
   </section>
 
   <section class="card" id="rpcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
+      <div class="minw0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
       <span class="dlpill" id="rppill">OFF</span>
       <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
     </div>
     <div class="xmnow"><b id="rpnow">–</b><span class="sub" id="rpsub"></span></div>
     <div class="exban" id="rpban" hidden></div>
-    <label class="hsw"><span>Use the selected profile <span class="sub" style="font-weight:400">· off = the times of the print file</span></span><input type="checkbox" id="rpsw" role="switch"></label>
+    <label class="hsw"><span>Use the selected profile <span class="sub fw4">· off = the times of the print file</span></span><input type="checkbox" id="rpsw" role="switch"></label>
     <div class="rpbar">
       <div style="flex: 1; min-width: 160px"><label class="label" for="rpsel">Profile</label><select id="rpsel" class="dfield"></select></div>
       <button class="btn" id="rpnew">New</button><button class="btn danger" id="rpdel">Delete</button>
@@ -1645,31 +1663,31 @@
     <div class="fbtns" style="justify-content: space-between; flex-wrap: wrap"><button class="btn" id="rpadd">+ Add thickness</button><span class="sub" id="rpchk" role="status"></span></div>
     <div class="exban" id="rpmiss" hidden></div>
     <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
-    <div class="fbtns" style="justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+    <div class="fbtns sep-actions">
       <button class="btn" id="rpcancel">Revert</button><button class="btn primary" id="rpsave">Save profile</button>
     </div>
   </section>
 
   <section class="card" id="mxcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Multi Exposure</div><div class="status" id="mxstate">Off</div><div class="sub">Own UV time per screen quadrant · normal layers · until the job ends</div></div>
+      <div class="minw0"><div class="label">Multi Exposure</div><div class="status" id="mxstate">Off</div><div class="sub">Own UV time per screen quadrant · normal layers · until the job ends</div></div>
       <span class="hbtns"><button class="qbtn" data-q="mxcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="mxclose" aria-label="Close Multi Exposure">×</button></span>
     </div>
     <div class="mxban warn" id="mxexcl" hidden>Manual Exposure is on. Switch it off first: both change the layer exposure time.</div>
     <div class="mxban" id="mxnow" hidden></div>
-    <label class="cxhide hsw" style="margin-top: 12px"><span>Use the quadrant times below <span class="sub" style="font-weight: 400">· normal layers, until the job ends</span></span><input type="checkbox" id="mxsw" role="switch"></label>
-    <div class="msrow" id="mxfromrow" style="margin-top: 12px" hidden>
-      <div style="min-width: 0"><label for="mxfrom" style="font-weight: 500">Start at layer</label><div class="sub">Earlier layers keep the time of the file · 1 = from the first normal layer</div></div>
+    <label class="cxhide hsw mt-md"><span>Use the quadrant times below <span class="sub fw4">· normal layers, until the job ends</span></span><input type="checkbox" id="mxsw" role="switch"></label>
+    <div class="msrow mt-md" id="mxfromrow" hidden>
+      <div class="minw0"><label class="fw5" for="mxfrom">Start at layer</label><div class="sub">Earlier layers keep the time of the file · 1 = from the first normal layer</div></div>
       <div class="step"><button class="sb" id="mxfromm" aria-label="Lower start layer">−</button><span class="sv g"><input id="mxfrom" type="number" min="1" max="99999" step="1" inputmode="numeric"></span><button class="sb" id="mxfromp" aria-label="Higher start layer">+</button></div>
     </div>
-    <div class="label" style="margin-top: 14px">Exposure time per quadrant (s) <span class="sub" style="font-weight: 400">· Parts order as seen on the Slicer</span></div>
+    <div class="label" style="margin-top: 14px">Exposure time per quadrant (s) <span class="sub fw4">· Parts order as seen on the Slicer</span></div>
     <div class="qmap" id="qmap"></div>
     <div class="qaxis"><span>◀ printer right</span><span>rear ▲ · front ▼ (like the build plate in the slicer)</span><span>printer left ▶</span></div>
     <button class="cxbar" type="button" id="mxmorebar" aria-expanded="true" aria-controls="mxmore"><span>Stages and last layers</span><i>▴</i></button>
     <div id="mxmore">
-    <div class="label" style="margin-top: 16px">Per layer: stages</div>
+    <div class="label mt-lg">Per layer: stages</div>
     <table class="stg" id="mxstg" aria-label="Stages of one layer"></table>
-    <div class="label" style="margin-top: 16px">Last layers: UV-on time seen by each quadrant (s)</div>
+    <div class="label mt-lg">Last layers: UV-on time seen by each quadrant (s)</div>
     <table class="stg" id="mxlast" aria-label="Measured times of the last layers"></table>
     </div>
     <div class="tnote qnote" hidden>The quadrants are numbered as the screen image reaches the display board and drawn like the build plate in your slicer (rear row on top, left and right swapped against the view from the front of the printer): 1 front right, 2 front left, 3 rear right, 4 rear left (measured in a dry run). Place the bodies in your slicer at those positions.</div>
@@ -1678,21 +1696,21 @@
 
   <section class="card" id="fxcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Flex Plate</div><div class="status" id="fxstate">Off</div><div class="sub">Plate thickness compensation · +3.0 mm</div></div>
+      <div class="minw0"><div class="label">Flex Plate</div><div class="status" id="fxstate">Off</div><div class="sub">Plate thickness compensation · +3.0 mm</div></div>
       <span class="dlpill" id="fxpill2">–</span>
       <button class="x" id="fxclose" aria-label="Close Flex Plate">×</button>
     </div>
-    <label class="cxhide hsw" style="margin-top: 8px"><span>Flex Plate thickness compensation <span class="sub" style="font-weight: 400">· +3.0 mm</span></span><input type="checkbox" id="fxsw" role="switch"></label>
+    <label class="cxhide hsw mt-sm"><span>Flex Plate thickness compensation <span class="sub fw4">· +3.0 mm</span></span><input type="checkbox" id="fxsw" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <div class="cx tnote" id="fxinfo">OFF writes the factory Z values (standard plate). ON writes the factory values plus 3.0 mm (flex plate). The column “Printer now” is what the printer holds at the moment. Only Z positions and the resin volume compensation differ; no speed does.</div>
     <div class="cx fxwarn" id="fxcustom" hidden>The values of this printer match neither set. Write: <button class="btn" id="fxoff" style="margin-left: 8px">Factory values</button> <button class="btn" id="fxon" style="margin-left: 4px">Flex plate values (+3.0 mm)</button></div>
-    <div class="tnote" id="fxbusy" hidden role="status" style="color: var(--warn)">Locked: a print job is running, or the printer is still in the print state after a stop (for example after a foreign matter error). Close the message on the printer's screen, or wait until the job has ended; then the switch works again.</div>
+    <div class="tnote c-warn" id="fxbusy" hidden role="status">Locked: a print job is running, or the printer is still in the print state after a stop (for example after a foreign matter error). Close the message on the printer's screen, or wait until the job has ended; then the switch works again.</div>
     <div class="cx fxwarn" id="fxaxis" hidden></div>
     <table class="cx fxt" id="fxtab" aria-label="Parameters changed by the switch"></table>
-    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Why the compensation goes up:</b> it is the amount subtracted from the printer's resin volume estimate (143 × 244 mm × the plate position at the resin surface). With the flex plate the plate reaches the surface 3.0 mm higher in the printer's numbers, so the estimate is 104.7 ml too high; subtracting 104.7 ml more takes it back to the right value.</div>
-    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the strain-gauge thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
+    <div class="cx tnote"><b class="c-ink5">Why the compensation goes up:</b> it is the amount subtracted from the printer's resin volume estimate (143 × 244 mm × the plate position at the resin surface). With the flex plate the plate reaches the surface 3.0 mm higher in the printer's numbers, so the estimate is 104.7 ml too high; subtracting 104.7 ml more takes it back to the right value.</div>
+    <div class="cx tnote"><b class="c-ink5">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the strain-gauge thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
     <div class="cx tnote">The factory values come from the default table of the printer software. It has no value for the two resin lines (I4 X / Y): the printer's 8 / 32 are taken as factory.</div>
-    <div class="cx tnote"><b style="color: var(--ink); font-weight: 500">Why “Printer now” shows another Z-axis zero position:</b> after every auto-leveling the printer replaces the Z zero position (I0 A0 Y) with the floor contact it has just measured, so the value in “Printer now” is usually not the 0.0 / 3.0 mm of the table (for example 5.85 mm after a leveling with the flex plate). This is normal. The dashboard does not use the Z zero to decide between OFF, ON and CUSTOM: only the other values of the table decide. Switching Flex Plate on or off writes the table value again, until the next leveling.</div>
+    <div class="cx tnote"><b class="c-ink5">Why “Printer now” shows another Z-axis zero position:</b> after every auto-leveling the printer replaces the Z zero position (I0 A0 Y) with the floor contact it has just measured, so the value in “Printer now” is usually not the 0.0 / 3.0 mm of the table (for example 5.85 mm after a leveling with the flex plate). This is normal. The dashboard does not use the Z zero to decide between OFF, ON and CUSTOM: only the other values of the table decide. Switching Flex Plate on or off writes the table value again, until the next leveling.</div>
   </section>
 
   <section class="card" id="heatcard" hidden>
@@ -1759,7 +1777,7 @@
         <div class="presets" data-t="htprint"><button>25</button><button>30</button><button>35</button><button>40</button></div></div>
     </div>
 
-    <label class="cxb hsw honly"><span>Wait &amp; heat <span class="sub" style="font-weight:400">· heat the vat during the wait after retract</span></span><input type="checkbox" id="hwait" role="switch"></label>
+    <label class="cxb hsw honly"><span>Wait &amp; heat <span class="sub fw4">· heat the vat during the wait after retract</span></span><input type="checkbox" id="hwait" role="switch"></label>
     <div class="cxb wbox honly" id="hwbox" hidden>
       <div class="wrow"><span><span class="wtag h">HEAT IN WAIT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
       <div class="wrow"><span id="hwcount"></span></div>
@@ -1802,7 +1820,7 @@
     <div class="fbtns" style="justify-content: flex-end; margin-top: 8px">
       <button class="btn primary" id="fansave">Apply</button>
     </div>
-    <div class="sub" id="fanres" style="margin-top: 4px"></div>
+    <div class="sub mt-1" id="fanres"></div>
     <div id="fantestrow" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line)">
       <div class="label" style="margin-bottom: 6px">Idle test (25 kHz, 10 s auto-stop)</div>
       <div class="fbtns" style="flex-wrap: wrap">
@@ -1813,7 +1831,7 @@
         <button class="btn" data-fantest="100">100%</button>
         <button class="btn" data-fantest="0">Stop</button>
       </div>
-      <div class="sub" id="fantestmsg" style="margin-top: 4px"></div>
+      <div class="sub mt-1" id="fantestmsg"></div>
     </div>
   </section>
 
@@ -1916,9 +1934,9 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
+    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <label class="cx hsw"><span>Also on bottom layers <span class="sub" style="font-weight:400" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
+    <label class="cx hsw"><span>Also on bottom layers <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
       <div class="hbox" id="dwgbox">
         <label class="label" for="dwg">Force threshold (0.05–20 g)</label>
@@ -1953,7 +1971,7 @@
         </div>
       </div>
     </div>
-    <div class="cx hbox" style="margin-top: 8px">
+    <div class="cx hbox mt-sm">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div style="min-width:0">
           <label class="label" for="dwen">Early layers (1..N) · raft / base override</label>
@@ -2059,7 +2077,7 @@
       <div class="label">Logged peel peak per tried offset, % of the best (offset in ms)</div>
       <svg id="gsbars" role="img" aria-label="Logged peel peak for each tried offset" style="display:block;width:100%;height:80px;margin-top:6px"></svg>
     </div>
-    <label class="cxhide hsw"><span>Sync the release to the gauge reading <span class="sub" style="font-weight:400">· removes the beat in the peel peaks</span></span><input type="checkbox" id="gson" role="switch"></label>
+    <label class="cxhide hsw"><span>Sync the release to the gauge reading <span class="sub fw4">· removes the beat in the peel peaks</span></span><input type="checkbox" id="gson" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <label class="cx hsw"><span>Find the best offset automatically</span><input type="checkbox" id="gsauto" role="switch"></label>
     <div class="cx wgrid">
@@ -2084,7 +2102,7 @@
 
   <section class="card" id="zmcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
+      <div class="minw0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
       <span class="dlpill" id="zmpill">–</span>
       <span class="hbtns"><button class="qbtn" data-q="zmcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
     </div>
@@ -2095,7 +2113,7 @@
 
   <section class="card" id="wtcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Wait Times Testing <span class="sub" style="text-transform: none; letter-spacing: 0">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
+      <div class="minw0"><div class="label">Wait Times Testing <span class="sub no-caps">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
       <span class="dlpill" id="wtpill">–</span>
       <span class="hbtns"><button class="qbtn" data-q="wtcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
     </div>
@@ -2124,17 +2142,17 @@
     <div class="tnote" id="wtset"></div>
     <div class="fbtns"><button class="btn primary" id="wtgo">Start test</button></div>
     <div class="tnote qnote" hidden>Runs a dry print from the levelling on, without UV: calibrate (zero in air), probe for the resin, level, then the layers. The first wait follows the levelling directly (layer 1, as in a print); in every later layer the tilt releases and returns at 36°/s and the plate rises, then the test waits and measures how long the force takes to settle (the average force of the last window differs from the average of the window before by less than the Dynamic wait change value; so at least two windows). There is no maximum wait and the minimum wait is not used. The motions follow a print: the tilt releases first, then the plate rises by one layer height while the tilt returns. Nothing is cured, so the gap under the plate grows by one layer height per layer. Wait &amp; heat follows its dashboard setting. Every run writes its own log in sglog/waittest with the layer height in the name; the logs can be downloaded and deleted below. Idle printer only; Stop (or a print) ends the test and raises the plate to 50 mm.</div>
-    <div class="tnote" style="color: var(--warn)">Needs resin in the vat, the build plate fitted and the lid closed. The plate goes down into the resin and presses on the vat floor with the levelling force, like a print start.</div>
+    <div class="tnote c-warn">Needs resin in the vat, the build plate fitted and the lid closed. The plate goes down into the resin and presses on the vat floor with the levelling force, like a print start.</div>
     <div class="sec" style="border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap"><div class="label">Test logs</div><span class="sub" id="wtlogsub"></span></div>
       <ul class="wtlogs" id="wtlogs"></ul>
-      <div class="fbtns" style="margin-top: 8px"><button class="btn" id="wtdl" disabled>Download</button><button class="btn danger" id="wtdel" disabled>Delete</button></div>
+      <div class="fbtns mt-sm"><button class="btn" id="wtdl" disabled>Download</button><button class="btn danger" id="wtdel" disabled>Delete</button></div>
     </div>
   </section>
 
   <section class="card" id="tiltcard">
     <div class="cal-head" style="margin-bottom: 6px">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Tilt Control</div>
         <div class="sub" id="tpillsum">Tilt Speed · Dynamic Lift · Dynamic Tilt</div>
       </div>
@@ -2194,7 +2212,7 @@
           <div class="sub">Release and return, one or two stages</div>
         </div>
       </div>
-      <label class="hsw" style="margin-top: 4px" hidden><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
+      <label class="hsw mt-1" hidden><span>Custom tilt speeds <span class="sub fw4" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
       <div class="cx slstrip" id="slstrip" hidden>
         <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
@@ -2221,21 +2239,21 @@
           <button class="btn primary" id="tapply">Apply speeds</button>
         </div>
       </div>
-      <div class="cx msrow" style="margin-top: 12px">
-        <div style="min-width: 0"><div style="font-weight: 500">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
+      <div class="cx msrow mt-md">
+        <div class="minw0"><div class="fw5">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
         <button class="btn" id="slsetopen" aria-expanded="false" aria-controls="slsetcard">Slow layers…</button>
       </div>
     </div>
 
     <div class="ttab-pane" id="dlcard" hidden>
       <div class="cal-head">
-        <div style="min-width: 0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
+        <div class="minw0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
         <span class="dlpill" id="dlpill">OFF</span>
         <span class="hbtns" hidden><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
       </div>
-      <div class="tgeombar one" style="margin-top: 8px">
+      <div class="tgeombar one mt-sm">
         <label class="hbox hsw tgeom-sw" id="dlaswrap">
-          <span>Auto-Slow on area jump <span class="sub" style="display:block;font-weight:400;font-size:11px">Pre-slow peel start on supports → solid transitions</span></span>
+          <span>Auto-Slow on area jump <span class="sub sub-xs">Pre-slow peel start on supports → solid transitions</span></span>
           <input type="checkbox" id="dlas" role="switch" checked>
         </label>
       </div>
@@ -2249,7 +2267,7 @@
             <span class="sv g"><input id="dl-lim" type="number" min="100" max="20000" step="100" inputmode="numeric"><small>g</small></span>
             <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
-          <div class="sub" id="dlband" style="margin-top: 6px"></div>
+          <div class="sub mt-2" id="dlband"></div>
         </div>
       </div>
       <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>
@@ -2271,17 +2289,17 @@
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <div class="tgeombar two" style="margin-top: 8px">
+      <div class="tgeombar two mt-sm">
         <label class="hbox hsw tgeom-sw" id="spviswrap">
-          <span>Geometry gate <span class="sub" style="display:block;font-weight:400;font-size:11px">Multi-part &amp; rear-hinge guard</span></span>
+          <span>Geometry gate <span class="sub sub-xs">Multi-part &amp; rear-hinge guard</span></span>
           <input type="checkbox" id="spvis" role="switch" checked>
         </label>
         <label class="hbox hsw tgeom-sw" id="spsnapwrap">
-          <span>Snap-off finish <span class="sub" style="display:block;font-weight:400;font-size:11px">Final 12° fast stage-2 burst</span></span>
+          <span>Snap-off finish <span class="sub sub-xs">Final 12° fast stage-2 burst</span></span>
           <input type="checkbox" id="spsnap" role="switch">
         </label>
       </div>
-      <label class="hsw" style="margin-top: 6px" hidden><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
+      <label class="hsw mt-2" hidden><span>Enable Dynamic Tilt <span class="sub fw4">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
@@ -2314,13 +2332,13 @@
         <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
         <button class="btn primary" id="spsave">Apply</button>
       </div>
-      <div class="cx sub" id="spres" style="margin-top: 4px"></div>
+      <div class="cx sub mt-1" id="spres"></div>
       <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
   <section class="card" id="slsetcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Slow layers</div><div class="sub">One tilt set for every slow layer, any file</div></div>
+      <div class="minw0"><div class="label">Slow layers</div><div class="sub">One tilt set for every slow layer, any file</div></div>
       <button class="x" id="slsetclose" aria-label="Close Slow layers">×</button>
     </div>
     <div class="tgrid">
@@ -2375,15 +2393,15 @@
 
   <section class="card" id="slowcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Slow layer list</div>
         <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="slname"></div>
         <div class="sub">These layers tilt with the slow set (Slow layers card), all others with the normal profile</div>
       </div>
       <button class="x" id="slclose" aria-label="Close">×</button>
     </div>
-    <div id="slbrow" hidden style="margin-top: 12px">
-      <label class="hsw"><span>Beep before slow layers <span class="sub" style="font-weight:400">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
+    <div class="mt-md" id="slbrow" hidden>
+      <label class="hsw"><span>Beep before slow layers <span class="sub fw4">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
       <div class="wnote">
         <span>The buzzer beeps twice <b>2 layers before</b> the first layer of each slow range (once per range, not for consecutive layers), at the start of that layer's wait. It uses the printer's beep frequency and volume and works even with the printer's own beep switch off.</span>
         <span><button class="btn" id="slbtest">Test beep</button></span>
@@ -2398,8 +2416,8 @@
     <label class="sub" style="display: block; margin-top: 12px" for="sltext">Layers, 1-based as in Chitubox (one per line or comma separated, # comments)</label>
     <textarea class="sltext" id="sltext" rows="5" spellcheck="false" placeholder="# overhang under the arch&#10;20-35&#10;120&#10;200-210"></textarea>
     <div class="slchips" id="slchips"></div>
-    <div class="sub" id="slchk" role="status" style="margin-top: 8px"></div>
-    <div class="fbtns" style="justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+    <div class="sub mt-sm" id="slchk" role="status"></div>
+    <div class="fbtns sep-actions">
       <button class="btn" id="slcancel">Cancel</button>
       <button class="btn primary" id="slsave">Save</button>
     </div>
@@ -2417,7 +2435,7 @@
     <div class="calgrid">
       <div class="calform">
         <div class="calgrp">
-          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub" id="calmodinfo" style="font-weight:400">(pick .stl / .goo / .ctb from disk or printer)</span></div>
+          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub fw4" id="calmodinfo">(pick .stl / .goo / .ctb from disk or printer)</span></div>
           <div class="calrow" style="gap:6px;flex-wrap:wrap">
             <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo / .ctb…</label>
             <input type="file" id="calfile" accept=".stl,.goo,.ctb" hidden>
@@ -2430,7 +2448,7 @@
         </div>
 
         <div class="calgrp">
-          <div class="callbl">2. Tile Count <span class="sub" id="calfitpill" style="font-weight:400">(2 mm zone margin auto-checked)</span></div>
+          <div class="callbl">2. Tile Count <span class="sub fw4" id="calfitpill">(2 mm zone margin auto-checked)</span></div>
           <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
             <button type="button" class="btn" data-n="1">1</button>
             <button type="button" class="btn" data-n="2">2</button>
@@ -2525,7 +2543,7 @@
         </div>
 
         <div class="calgrp">
-          <div class="callbl">4. Per-Tile Exposure Table <span class="sub" style="font-weight:400">(editable — base anchored at middle tile)</span></div>
+          <div class="callbl">4. Per-Tile Exposure Table <span class="sub fw4">(editable — base anchored at middle tile)</span></div>
           <div class="caltbl" id="caltbl"></div>
           <div class="calban" id="calban">Generating exposures at: —</div>
         </div>
@@ -2561,12 +2579,12 @@
       </div>
 
       <div class="calvis">
-        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub" id="calplateinfo" style="font-weight:400"></span></div>
+        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub fw4" id="calplateinfo"></span></div>
         <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
         <div class="callbl" style="margin:10px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
             <label class="hsw stgsw" style="font-size:inherit;font-weight:600;color:var(--ink)"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
-            <span class="sub" id="callblinfo" style="font-weight:400">(raised text on normal layers)</span>
+            <span class="sub fw4" id="callblinfo">(raised text on normal layers)</span>
           </div>
           <div id="callblszwrap" style="display:inline-flex;align-items:center;gap:8px;font-weight:400;flex-wrap:wrap">
             <select id="callblside" class="calin" style="width:auto;min-width:92px" aria-label="Nameplate tab side">
@@ -2635,31 +2653,31 @@
 
   <section class="card" id="fwcard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
+      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
+      <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
       <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
+      <div class="minw0"><div class="fw5">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
       <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
+      <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
       <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
     </div>
-    <label class="hsw" style="margin-top: 8px"><span>Auto-check for CFW updates<span class="sub" style="display: block">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
+    <label class="hsw mt-sm"><span>Auto-check for CFW updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
+      <div class="minw0"><div class="fw5">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
       <button class="btn danger" id="stockrestore">Restore stock…</button>
     </div>
   </section>
 
   <section class="card" id="machcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Machine settings</div>
         <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="mname">No file chosen</div>
         <div class="sub">Only the lines in the file are changed. Lines that already match are left alone.</div>
@@ -2671,22 +2689,22 @@
       <input type="file" id="mup" accept=".gcode,.txt" hidden>
       <button class="btn" id="mdl">Download current</button>
     </div>
-    <div class="mchk sub" id="mchk" role="status" style="margin-top: 10px"></div>
+    <div class="mchk sub mt-3" id="mchk" role="status"></div>
     <div id="mtblwrap" hidden>
       <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 10px">
-        <div style="font-weight: 500" id="mcount">0 changes</div>
+        <div class="fw5" id="mcount">0 changes</div>
         <button class="linkbtn" id="mall" style="background: none; border: 0; padding: 0; color: var(--gtxt); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline"></button>
       </div>
-      <div id="mtbl" style="margin-top: 6px"></div>
-      <div class="mnote" id="mtiltnote" hidden style="margin-top: 10px"><b style="font-weight: 500">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
-      <label class="hsw" style="margin-top: 12px"><span>Apply to the running printer now<span class="sub" style="display: block">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
+      <div class="mt-2" id="mtbl"></div>
+      <div class="mnote mt-3" id="mtiltnote" hidden><b class="fw5">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
+      <label class="hsw mt-md"><span>Apply to the running printer now<span class="sub d-blk">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
       <div class="desc">Before writing, the printer keeps a copy of its current settings (the last 10 are kept). The new file is written with its checksum and read back. If the saved file is ever invalid at start-up, the printer puts the last good copy back.</div>
       <div class="fbtns bottom" style="justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
         <button class="btn" id="mcancel">Cancel</button>
         <button class="btn primary" id="mapply" disabled>Apply</button>
       </div>
     </div>
-    <div id="mres" role="status" style="margin-top: 10px"></div>
+    <div class="mt-3" id="mres" role="status"></div>
     <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
       <div class="label">Backups</div>
       <div id="mbaks"></div>
@@ -2695,7 +2713,7 @@
 
   <section class="card" id="devcard">
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="devgrid">
@@ -2717,19 +2735,19 @@
       </div>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
+      <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
+      <div class="minw0"><div class="fw5">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
-      <label class="hsw" style="min-height: 0; border: 0; padding: 0; margin: 0"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+      <div class="minw0"><div class="fw5">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+      <div class="minw0"><div class="fw5">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
       <span class="hbtns">
         <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
         <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
@@ -2737,7 +2755,7 @@
       </span>
     </div>
     <div class="msrow">
-      <div style="min-width: 0"><div style="font-weight: 500">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
+      <div class="minw0"><div class="fw5">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · no passwords)</div></div>
       <button class="btn sm" id="diagdl" title="Download a single .tar.gz archive of all diagnostic logs for bug reports (excludes passwords and Wi-Fi credentials)">Download logs…</button>
     </div>
   </section>
@@ -2788,7 +2806,7 @@
       <div id="updmeta"></div>
       <div class="updnotes" id="updnotes" hidden></div>
       <div class="updlinks" id="updlinks"></div>
-      <div class="sub" id="updstat" style="margin-top: 10px"></div>
+      <div class="sub mt-3" id="updstat"></div>
     </div>
     <div class="actions">
       <button class="btn" type="button" id="updskip">Skip version</button>

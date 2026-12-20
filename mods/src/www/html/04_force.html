@@ -97,9 +97,9 @@
         <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
       </div>
     </div>
-    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub" style="font-weight:400">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
+    <label class="hsw" hidden><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <label class="cx hsw"><span>Also on bottom layers <span class="sub" style="font-weight:400" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
+    <label class="cx hsw"><span>Also on bottom layers <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
       <div class="hbox" id="dwgbox">
         <label class="label" for="dwg">Force threshold (0.05–20 g)</label>
@@ -134,7 +134,7 @@
         </div>
       </div>
     </div>
-    <div class="cx hbox" style="margin-top: 8px">
+    <div class="cx hbox mt-sm">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div style="min-width:0">
           <label class="label" for="dwen">Early layers (1..N) · raft / base override</label>
@@ -240,7 +240,7 @@
       <div class="label">Logged peel peak per tried offset, % of the best (offset in ms)</div>
       <svg id="gsbars" role="img" aria-label="Logged peel peak for each tried offset" style="display:block;width:100%;height:80px;margin-top:6px"></svg>
     </div>
-    <label class="cxhide hsw"><span>Sync the release to the gauge reading <span class="sub" style="font-weight:400">· removes the beat in the peel peaks</span></span><input type="checkbox" id="gson" role="switch"></label>
+    <label class="cxhide hsw"><span>Sync the release to the gauge reading <span class="sub fw4">· removes the beat in the peel peaks</span></span><input type="checkbox" id="gson" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <label class="cx hsw"><span>Find the best offset automatically</span><input type="checkbox" id="gsauto" role="switch"></label>
     <div class="cx wgrid">
@@ -265,7 +265,7 @@
 
   <section class="card" id="zmcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
+      <div class="minw0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
       <span class="dlpill" id="zmpill">–</span>
       <span class="hbtns"><button class="qbtn" data-q="zmcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
     </div>
@@ -276,7 +276,7 @@
 
   <section class="card" id="wtcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Wait Times Testing <span class="sub" style="text-transform: none; letter-spacing: 0">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
+      <div class="minw0"><div class="label">Wait Times Testing <span class="sub no-caps">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
       <span class="dlpill" id="wtpill">–</span>
       <span class="hbtns"><button class="qbtn" data-q="wtcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
     </div>
@@ -305,17 +305,17 @@
     <div class="tnote" id="wtset"></div>
     <div class="fbtns"><button class="btn primary" id="wtgo">Start test</button></div>
     <div class="tnote qnote" hidden>Runs a dry print from the levelling on, without UV: calibrate (zero in air), probe for the resin, level, then the layers. The first wait follows the levelling directly (layer 1, as in a print); in every later layer the tilt releases and returns at 36°/s and the plate rises, then the test waits and measures how long the force takes to settle (the average force of the last window differs from the average of the window before by less than the Dynamic wait change value; so at least two windows). There is no maximum wait and the minimum wait is not used. The motions follow a print: the tilt releases first, then the plate rises by one layer height while the tilt returns. Nothing is cured, so the gap under the plate grows by one layer height per layer. Wait &amp; heat follows its dashboard setting. Every run writes its own log in sglog/waittest with the layer height in the name; the logs can be downloaded and deleted below. Idle printer only; Stop (or a print) ends the test and raises the plate to 50 mm.</div>
-    <div class="tnote" style="color: var(--warn)">Needs resin in the vat, the build plate fitted and the lid closed. The plate goes down into the resin and presses on the vat floor with the levelling force, like a print start.</div>
+    <div class="tnote c-warn">Needs resin in the vat, the build plate fitted and the lid closed. The plate goes down into the resin and presses on the vat floor with the levelling force, like a print start.</div>
     <div class="sec" style="border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap"><div class="label">Test logs</div><span class="sub" id="wtlogsub"></span></div>
       <ul class="wtlogs" id="wtlogs"></ul>
-      <div class="fbtns" style="margin-top: 8px"><button class="btn" id="wtdl" disabled>Download</button><button class="btn danger" id="wtdel" disabled>Delete</button></div>
+      <div class="fbtns mt-sm"><button class="btn" id="wtdl" disabled>Download</button><button class="btn danger" id="wtdel" disabled>Delete</button></div>
     </div>
   </section>
 
   <section class="card" id="tiltcard">
     <div class="cal-head" style="margin-bottom: 6px">
-      <div style="min-width: 0">
+      <div class="minw0">
         <div class="label">Tilt Control</div>
         <div class="sub" id="tpillsum">Tilt Speed · Dynamic Lift · Dynamic Tilt</div>
       </div>
@@ -375,7 +375,7 @@
           <div class="sub">Release and return, one or two stages</div>
         </div>
       </div>
-      <label class="hsw" style="margin-top: 4px" hidden><span>Custom tilt speeds <span class="sub" style="font-weight:400" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
+      <label class="hsw mt-1" hidden><span>Custom tilt speeds <span class="sub fw4" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
       <div class="cx slstrip" id="slstrip" hidden>
         <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
@@ -402,21 +402,21 @@
           <button class="btn primary" id="tapply">Apply speeds</button>
         </div>
       </div>
-      <div class="cx msrow" style="margin-top: 12px">
-        <div style="min-width: 0"><div style="font-weight: 500">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
+      <div class="cx msrow mt-md">
+        <div class="minw0"><div class="fw5">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
         <button class="btn" id="slsetopen" aria-expanded="false" aria-controls="slsetcard">Slow layers…</button>
       </div>
     </div>
 
     <div class="ttab-pane" id="dlcard" hidden>
       <div class="cal-head">
-        <div style="min-width: 0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
+        <div class="minw0"><div class="label">Dynamic Lift</div><div class="status" id="dlstate">Off</div><div class="sub">Adaptive slow peel start → fast speed after separation</div></div>
         <span class="dlpill" id="dlpill">OFF</span>
         <span class="hbtns" hidden><button class="x" id="dlclose" aria-label="Close Dynamic lift" hidden>×</button></span>
       </div>
-      <div class="tgeombar one" style="margin-top: 8px">
+      <div class="tgeombar one mt-sm">
         <label class="hbox hsw tgeom-sw" id="dlaswrap">
-          <span>Auto-Slow on area jump <span class="sub" style="display:block;font-weight:400;font-size:11px">Pre-slow peel start on supports → solid transitions</span></span>
+          <span>Auto-Slow on area jump <span class="sub sub-xs">Pre-slow peel start on supports → solid transitions</span></span>
           <input type="checkbox" id="dlas" role="switch" checked>
         </label>
       </div>
@@ -430,7 +430,7 @@
             <span class="sv g"><input id="dl-lim" type="number" min="100" max="20000" step="100" inputmode="numeric"><small>g</small></span>
             <button class="sb" data-dl="lim" data-d="1" aria-label="Raise Max peel force">+</button>
           </div>
-          <div class="sub" id="dlband" style="margin-top: 6px"></div>
+          <div class="sub mt-2" id="dlband"></div>
         </div>
       </div>
       <div class="cx tnote qnote" id="dlnote" hidden>Starts safely at 10 °/s (or the stage-1 speed if lower) and switches to the fast stage-2 speed once the unified separation detector confirms peel (rebound ≥ <b>Peel rebound %</b> above the buoyancy floor, gated by <b>Geometry gate</b> on multi-part plates). Holds start speed steady inside the green 75–100% band, cuts speed proportionally in one layer if peak force exceeds the limit, gently ramps up below 75%, and pre-slows before large cross-section jumps (<code>cm²</code> feed-forward).</div>
@@ -452,17 +452,17 @@
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
       </div>
-      <div class="tgeombar two" style="margin-top: 8px">
+      <div class="tgeombar two mt-sm">
         <label class="hbox hsw tgeom-sw" id="spviswrap">
-          <span>Geometry gate <span class="sub" style="display:block;font-weight:400;font-size:11px">Multi-part &amp; rear-hinge guard</span></span>
+          <span>Geometry gate <span class="sub sub-xs">Multi-part &amp; rear-hinge guard</span></span>
           <input type="checkbox" id="spvis" role="switch" checked>
         </label>
         <label class="hbox hsw tgeom-sw" id="spsnapwrap">
-          <span>Snap-off finish <span class="sub" style="display:block;font-weight:400;font-size:11px">Final 12° fast stage-2 burst</span></span>
+          <span>Snap-off finish <span class="sub sub-xs">Final 12° fast stage-2 burst</span></span>
           <input type="checkbox" id="spsnap" role="switch">
         </label>
       </div>
-      <label class="hsw" style="margin-top: 6px" hidden><span>Enable Dynamic Tilt <span class="sub" style="font-weight:400">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
+      <label class="hsw mt-2" hidden><span>Enable Dynamic Tilt <span class="sub fw4">· active stroke shortening after layer N</span></span><input type="checkbox" id="spon" role="switch"></label>
       <button class="cxbar" type="button" aria-expanded="false"><span>Dynamic Tilt &amp; peel detector settings</span><i>▾</i></button>
       <div class="cx tnote qnote" hidden>One unified separation detector drives both <b>Dynamic Lift</b> and <b>Dynamic Tilt</b>: confirms peel when peak pull clears the <b>buoyancy floor</b> (<code>0.27 × calibrated build-plate weight</code> from the 5-step Calibration wizard, or the printer's default floor before calibration) and force rebounds at least <b>Peel rebound (%)</b> from the peak. When <b>Geometry gate</b> is enabled, multi-part plates wait for the rear-most part's crank angle and rear-hinge supports are protected from premature 20° no-peel, without slowing down single-part layers that peel normally. Base layers <code>1..N</code> always run a full 140° stroke. Full per-layer data is logged to <code>peel_log.csv</code>.</div>
       <div class="cx wgrid" style="margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))">
@@ -495,13 +495,13 @@
         <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
         <button class="btn primary" id="spsave">Apply</button>
       </div>
-      <div class="cx sub" id="spres" style="margin-top: 4px"></div>
+      <div class="cx sub mt-1" id="spres"></div>
       <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
   <section class="card" id="slsetcard" hidden>
     <div class="cal-head">
-      <div style="min-width: 0"><div class="label">Slow layers</div><div class="sub">One tilt set for every slow layer, any file</div></div>
+      <div class="minw0"><div class="label">Slow layers</div><div class="sub">One tilt set for every slow layer, any file</div></div>
       <button class="x" id="slsetclose" aria-label="Close Slow layers">×</button>
     </div>
     <div class="tgrid">

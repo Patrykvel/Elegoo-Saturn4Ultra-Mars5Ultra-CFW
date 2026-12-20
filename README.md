@@ -6,8 +6,6 @@ This firmware is free and open-source. If it improved your prints or saved you t
 
 <a href="https://www.buymeacoffee.com/patrykvel" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" /></a>
 
-</a>
-
 **Closed-loop dynamic resin printing, a built-in 6-zone STL calibration slicer, and a fast local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`).
 
 Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every single layer regardless of what is actually on the build plate. This custom firmware uses your printer's **built-in force sensor (strain gauge)** and **live layer geometry** to adapt wait times, peel speeds, tilt angles, and Z-axis motion in real time — **100% local on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.
@@ -20,6 +18,8 @@ Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on ev
 ## Dashboard Screenshots
 
 ![Overview — Live Printing, Real-Time Force Chart & Dynamic Modes](docs/screenshots/ui_1_overview_printing.png)
+
+![Telemetry & Algorithm Inspector — Synchronized 40 Hz Force, Geometry, Dynamic Wait, Dynamic Lift & Smart Peel Timeline](docs/screenshots/ui_1b_telemetry.png)
 
 ![Print Tuning — Tilt Kinematics, Z Single Rise & Dynamic Wait](docs/screenshots/ui_2_print_tuning.png)
 
@@ -43,7 +43,14 @@ Every print-altering mode can be toggled on or off independently (and tuned safe
 | **Z Single Rise** | Stock firmware splits every layer step into two separate, ultra-slow Z moves (`0.05 mm/s`), wasting ~3–4 seconds of dead time per layer. **Z Single Rise** merges them into **one smooth, continuous Z lift during the vat return** at your chosen real speed (`0.05–5.0 mm/s`, default `1.0 mm/s`). | Removes thousands of pointless Z pauses over a tall print without changing peel gentleness. |
 | **Custom 2-Stage Tilt, Slow Layers & Quiet Stepper** | Full manual control over Stage 1 & Stage 2 release/return speeds (`°/s`) and angles for bottom vs. normal layers, per-job **Slow Layers** ranges (with optional end-of-range beep), **Wait Times Dry-Run Tester** (measures real resin settling without UV), and opt-in **Quiet Tilt** (`~31 kHz` silent stepper drive). | Dial in difficult engineering/flexible resins and quiet down vat movement. |
 
-### 2. Exposure, Resin Profiles & Vat Control
+### 2. Built-In Elephant's Foot Compensation (On-Printer, Better Than Any Slicer)
+
+* **True 2-Stage Inside-Out Core + Edge Exposure** *(default mode, applied automatically to bottom + transition layers)* — Desktop slicers can only bake a single static image per layer into `.goo`/`.ctb` files: **shrinking (eroding)** the contour weakens bed adhesion and erases thin supports/details, while **pixel dimming** suffers from nonlinear LCD gamma and still cures the outer rim at the same time as the core. Because this CFW operates directly on the live LCD RLE stream, it splits every bottom and transition layer into **two real time-separated exposures**:
+  1. **Stage 1 (Inner Core):** exposes only the isotropically inset core for `(t_bottom − t_edge)` so the model anchors firmly to the build plate **from the inside out** without trapping squeezed resin behind a cured perimeter wall.
+  2. **Stage 2 (Outer Rim):** restores the full unmodified contour for just `t_edge` (your normal layer exposure × `edge_pct%`), delivering an exact, linear normal-layer UV dose to the perimeter — eliminating bottom flare/bloom while keeping **100% full bed adhesion and razor-sharp thin features**.
+* **No Re-Slicing + Multiple Modes & 6-Zone EFC Calibration** — Works live on any already-sliced `.goo` / `.ctb` file with automatic exposure-matched tapering across transition layers. Also includes **1-Stage Erosion**, **1-Stage Edge Dimming**, and a **6-Zone Calibration** mode to test 6 different inset values (`µm`) in a single print.
+
+### 3. Exposure, Resin Profiles & Vat Control
 
 * **Resin Profiles (with UV Power % & Wait Limits)** — Store reusable profiles per resin and layer thickness (`µm`): bottom/normal exposure times, wait limits, and **per-resin UV Power (`30–100%`)** for high-reactivity or clear resins that over-cure at 100% lamp power. Decouples resin tuning from already-sliced `.goo` / `.ctb` files.
 * **Live Manual Exposure Override** — Adjust bottom or normal exposure times before starting a job or **live mid-print** without re-slicing.
@@ -51,9 +58,10 @@ Every print-altering mode can be toggled on or off independently (and tuned safe
 * **Silent Smart UV Cooling Fan** — Set custom fan speed (`20–100%` while printing, `0%` when idle) with automatic spin-up kickstart and post-print shutoff. Driven at **25 kHz ultrasonic frequency** on 12K / Mars 5 Ultra to completely eliminate the stock 200 Hz fan whine.
 * **Flex Plate Compensation (`+3.0 mm`) & Force Calibration Wizard** — One-click Z-offset and resin-level compensation for magnetic flex plates, plus a guided 5-step strain-gauge & build-plate weight wizard.
 
-### 3. Modern Local Web Dashboard, Privacy & Reliability (`http://<printer-ip>/`)
+### 4. Modern Local Web Dashboard, Full-Print Telemetry, Privacy & Reliability (`http://<printer-ip>/`)
 
-* **5-Tab Responsive Dashboard** — Clean **Overview**, **Print Tuning**, **Files & Exposure**, **Calibration**, and **System** tabs with unified `[ − | value | + ]` stepper controls, dark & low-glare warm light themes, automatic **2K / 4K monitor scaling**, hover explanations on every toggle, and drag-and-drop card layout.
+* **6-Tab Responsive Dashboard** — Clean **Overview**, **Telemetry**, **Print Tuning**, **Files & Exposure**, **Calibration**, and **System** tabs with unified `[ − | value | + ]` stepper controls, Dark / Carbon & Amber / low-glare Warm Sand light themes, automatic **2K / 4K monitor scaling**, rich hover tooltips on every control, and drag-and-drop card layout.
+* **Full-Print Telemetry & Algorithm Inspector (`Telemetry` Tab)** — Synchronized dual multi-axis timeline for both **Live prints** (streaming from layer 1) and **Post-Print Replay** (any archived job in `sglog/` or drag-and-drop local `.csv` + `.peel.csv`). Plots the full **40 Hz min/max strain-gauge force envelope** (no peel spike is ever lost) alongside layer height, decoded solid area (`cm²`), island zones, peel chord, Dynamic Wait, layer cycle time, cure time, release/return speeds, Smart Peel stop/separation/gate angles, Dynamic Lift factor, Auto-Slow start speed, vat temp (16K), and CPU load. Includes **drag-to-zoom** across both charts, overview minimap, 5 instant view presets (`Overview`, `Peel & Force`, `Wait & Settle`, `Speeds & Tilt`, `Geometry`), automatic **anomaly jump pills** (Top-3 peaks, Max Wait, No-Peel, Slowed), a per-layer **Algorithm Inspector**, filterable layer table, and **1-click PNG export** — backed by automatic per-job `.peel.csv` archival.
 * **Live Force Chart & Layer Preview** — Real-time force graph (`15 s` to `10 min` live window + **Per-Layer Peak Force `g` vs. Area `cm²` history**), crisp `640×360` live layer preview showing lit area (`cm²`, `%`, and `Islands / Mixed / Solid` geometry badge), and an on-demand live camera stream (uses zero CPU when closed).
 * **Large File Uploads (>2 GB) & Lower Printer CPU Load** — Fixes the stock 2 GB upload cutoff on huge high-resolution `.goo`/`.ctb` files, fixes the stock low-resin pause/resume bug, and cuts idle printer CPU load so the touchscreen and network stay snappy.
 * **Automatic Settings & Wi-Fi Corruption Guard** — Protects your printer against the infamous stock firmware bug where calibration, Z-zero, UI preferences, or saved Wi-Fi credentials randomly reset to factory defaults: validates settings checksums on every boot and automatically keeps rolling backups with self-healing restore.
@@ -65,6 +73,10 @@ Every print-altering mode can be toggled on or off independently (and tuned safe
 ## Exposure Calibration Studio — Built-In Browser STL Slicer & Self-Labelling Plates
 
 ![Exposure Calibration Studio — built-in STL slicer, selectable layer height, 6 exposure zones and self-labelling plates](docs/img/calibration_studio.png)
+
+![Real print of an STL file sliced directly in the browser with auto-generated 3D nameplate tab (#1 1.85s · 35um · UV100%)](docs/img/calibration_print_result.jpg)
+
+*Real printed result: an `.stl` calibration model sliced directly in the browser at native pixel resolution (no desktop slicer used), complete with the automatically fused 3D nameplate tab (`#1 1.85s · 35um · UV100%`).*
 
 Finding the exact exposure time for a new resin or layer thickness normally means opening a desktop slicer, duplicating models, slicing custom files, and trying to remember which test piece came from which corner of the plate. The **Calibration** tab replaces that entire workflow right inside your browser:
 

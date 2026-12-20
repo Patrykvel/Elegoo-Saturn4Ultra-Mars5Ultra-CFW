@@ -586,7 +586,7 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
     CLOUD.on = !!j.on;
     $("cloudsw").checked = CLOUD.on;
     cloudRender(CLOUD.on, !!j.boot);
-    toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked");
+    toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked (restart printer to drop active sessions)");
   } catch (err) { toast("Cloud: " + err.message, true); }
   finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
 });

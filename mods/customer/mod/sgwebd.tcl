@@ -198,7 +198,8 @@ proc telnet_set {on} {
         if {![telnet_running]} { return "could not start telnetd" }
         log "telnet enabled (port 23)"
     } else {
-        catch {file delete -force $flag}
+        catch {file delete $flag}
+        if {[file exists $flag]} { return "could not remove telnet_enable flag" }
         catch {exec killall telnetd}
         log "telnet disabled"
     }
@@ -248,7 +249,8 @@ proc cloud_set {on} {
         if {[cloud_blocked]} { return "could not remove cloud block" }
         log "Elegoo cloud enabled (hosts unmounted, blackhole routes removed)"
     } else {
-        catch {file delete -force $flag}
+        catch {file delete $flag}
+        if {[file exists $flag]} { return "could not remove cloud_enable flag" }
         catch {exec /bin/sh -c {
             if [ -f /customer/mod/hosts ] && ! grep -q " /config/hosts " /proc/mounts; then
                 mount -o bind /customer/mod/hosts /config/hosts 2>/dev/null
@@ -673,7 +675,7 @@ proc handle {c method path query host body origin} {
         "GET /api/diag" {
             set arch "/tmp/sgdiag.tar.gz"
             set info "/tmp/sgdiag_sysinfo.txt"
-            catch {file delete -force $arch $info}
+            catch {file delete $arch $info}
             set shcmd {
                 {
                     echo "=== CFW ==="
@@ -718,11 +720,11 @@ proc handle {c method path query host body origin} {
                 tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
             }
             if {[catch {exec /bin/sh -c $shcmd} err]} {
-                catch {file delete -force $arch $info}
+                catch {file delete $arch $info}
                 return [err $c 500 "diag pack failed"]
             }
             if {![file isfile $arch] || [file size $arch] <= 20} {
-                catch {file delete -force $arch $info}
+                catch {file delete $arch $info}
                 return [err $c 500 "empty diag archive"]
             }
             set tgt "cfw"
@@ -736,7 +738,7 @@ proc handle {c method path query host body origin} {
             set fname "cfw_diag_${tgt}_${ts}.tar.gz"
             set sz [file size $arch]
             if {[catch {set fh [open $arch r]}]} {
-                catch {file delete -force $arch $info}
+                catch {file delete $arch $info}
                 return [err $c 500 "cannot open diag archive"]
             }
             $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
@@ -745,7 +747,7 @@ proc handle {c method path query host body origin} {
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }
             }
             $fh close
-            catch {file delete -force $arch $info}
+            catch {file delete $arch $info}
         }
         "GET /api/pfile" {
             if {![regexp {(^|&)name=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing name"] }
@@ -1240,7 +1242,7 @@ proc handle {c method path query host body origin} {
                 }
             }
             file mkdir $csvdir
-            catch {file delete -force $csvdir/CAL_SKIP}
+            catch {file delete $csvdir/CAL_SKIP}
             set f [open $csvdir/calibration.log a]
             $f puts "[clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S} -gmt 1] k=$k[expr {$plate ne "" ? " plate=$plate" : ""}] [string map {\n { } \r {}} $body]"
             $f close
@@ -1262,7 +1264,7 @@ proc handle {c method path query host body origin} {
                 set f [open $csvdir/CAL_SKIP w]
                 $f close
             } else {
-                catch {file delete -force $csvdir/CAL_SKIP}
+                catch {file delete $csvdir/CAL_SKIP}
             }
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }

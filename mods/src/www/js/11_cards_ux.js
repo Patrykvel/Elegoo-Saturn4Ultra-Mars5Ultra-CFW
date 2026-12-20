@@ -413,7 +413,7 @@
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
     cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
     gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz (unique samples changing every ~25 ms). Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
-    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and UART CRC errors. Useful to verify 40 Hz mode without telnet or log parsing."],
+    gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and filtered sample rejections (Glitch rej on 12K/M5U CS1237 GPIO ADC, UART CRC err on 16K). Useful to verify 40 Hz mode without telnet or log parsing."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
     themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."],

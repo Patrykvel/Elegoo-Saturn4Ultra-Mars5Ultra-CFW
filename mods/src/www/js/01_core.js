@@ -332,9 +332,25 @@ function render() {
     }
   }
 
-  // force (live.json)
+  // force (live.json) — adaptive display smoothing cuts idle ~0.3 g RMS jitter on steady reads
+  // while snapping immediately to real ramps/peels (raw, chart, and logs stay untouched)
   const last = readings[readings.length - 1];
-  $("g").textContent = last ? fmtG(grams(last[2])) : "–";
+  let dispG = last ? grams(last[2]) : null;
+  if (dispG !== null && L && L.ref && readings.length > 1) {
+    const tCut = last[1] - 0.6;
+    let sum = 0, cnt = 0;
+    for (let i = readings.length - 1; i >= 0 && cnt < 10; i--) {
+      if (readings[i][1] < tCut) break;
+      sum += readings[i][2]; cnt++;
+    }
+    if (cnt > 1) {
+      const avgG = grams(sum / cnt);
+      const noiseG = L.gauge && L.gauge.sd > 0 ? L.gauge.sd : 0.3;
+      if (Math.abs(dispG - avgG) <= Math.max(1.5, 5 * noiseG)) dispG = avgG;
+    }
+    if (Math.abs(dispG) < 0.2) dispG = 0;
+  }
+  $("g").textContent = dispG !== null ? fmtG(dispG) : "–";
   $("raw").innerHTML = last ? `raw ${last[2].toLocaleString("en-US")}<br>${clock(last[1])}` : "";
   const jobCsv = L && L.job.csv;
   const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
@@ -395,8 +411,13 @@ function render() {
         dp.textContent = dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
       }
       if (ds) {
+        const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+        const isCs1237 = /^(s4u12k_|m5u_)/i.test(tid) || (!tid && !BL);
+        const tot = L && L.frames > 0 ? L.frames : 0;
+        const pct = tot > 0 && bad > 0 ? ` (${(bad * 100 / tot).toFixed(1)}%)` : "";
+        const errTxt = isCs1237 ? `Glitch rej ${bad}${pct}` : `CRC err ${bad}${pct}`;
         const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
-        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · CRC err ${bad}${blTxt}`;
+        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · ${errTxt}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;

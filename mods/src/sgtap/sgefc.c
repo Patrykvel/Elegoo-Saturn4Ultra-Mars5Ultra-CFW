@@ -34,6 +34,7 @@ static volatile pid_t efc_tid;         /* engine thread tid (own SPI writes skip
 static volatile int efc_swapping;      /* 1 = busy transforming/swapping during Wait Before Print */
 
 /* Persisted settings (under efc_lock) */
+static int efc_loaded;                 /* 1 = loaded from EFC_FILE (or overridden by cmd) */
 static int efc_on;                     /* 0|1 */
 static int efc_mode;                   /* 0=2-stage, 1=erosion, 2=edge dim */
 static int efc_inset_um = 150;         /* 0..500 um (0.15 mm) */
@@ -663,6 +664,14 @@ static void sgefc_tick(void)
     static pid_t th_pid;
     if (!efc_avail)
         return;
+    if (!efc_loaded && csvdir_ready()) {
+        pthread_mutex_lock(&efc_lock);
+        if (!efc_loaded) {
+            efc_load();
+            efc_loaded = 1;
+        }
+        pthread_mutex_unlock(&efc_lock);
+    }
     pid_t me = getpid();
     if (th_pid != me) {
         pthread_t th;
@@ -734,7 +743,10 @@ static void sgefc_init(void)
         return;
     if (access("/customer/mod/sgefc_disable", F_OK) == 0)
         return;
-    efc_load();
+    if (csvdir_ready()) {
+        efc_load();
+        efc_loaded = 1;
+    }
     efc_avail = 1;
 }
 
@@ -749,6 +761,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
     if (strncmp(c, "on", 2) == 0 && (c[2] == 0 || c[2] == '\n' || c[2] == '\r' || c[2] == ' ')) {
         pthread_mutex_lock(&efc_lock);
         efc_on = 1;
+        efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
         pthread_mutex_unlock(&efc_lock);
@@ -757,6 +770,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         pthread_mutex_lock(&efc_lock);
         efc_on = 0;
         efc_cal_on = 0;
+        efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
         pthread_mutex_unlock(&efc_lock);
@@ -780,6 +794,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         efc_dim_pct = dp;
         efc_taper = tap;
         efc_layers = lay;
+        efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
         pthread_mutex_unlock(&efc_lock);
@@ -806,6 +821,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
             }
             efc_on = 1;
         }
+        efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
         pthread_mutex_unlock(&efc_lock);

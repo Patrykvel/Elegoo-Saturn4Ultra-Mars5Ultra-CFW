@@ -1,10 +1,6 @@
 ---
 name: sgtap-module-safety
-description: >-
-  Safety checklist and skeleton for adding or changing a libsgtap C module or any
-  memory patch point in mods/src/sgtap/ (signature tables, kill switch, SG_* macros,
-  fork/vfork rules, glibc 2.28 limits). Use whenever you touch sgaddr.h, a *_sig_target[]
-  table, write to the app's memory (print struct P / machine settings), or create a new sg*.c module.
+description: Safety checklist and skeleton for libsgtap C modules and memory patch points in mods/src/sgtap/. Use when touching sgaddr.h, *_sig_target[], app memory writes, or sg*.c modules.
 ---
 
 # libsgtap Module & Patch-Point Safety

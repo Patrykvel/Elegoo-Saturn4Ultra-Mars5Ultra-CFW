@@ -19,4 +19,4 @@
 
 ## Next Steps
 1. Live print on `192.168.1.42` after power cycle: verify `640×360` preview, `chord_mm`/`mono` in `peel_log.csv`, Auto-Slow transitions, Resin Profile `UV %`.
-2. Push local commits to `main` and package 6-target bundles only when requested.
+2. Package 6-target release bundles only when explicitly requested.

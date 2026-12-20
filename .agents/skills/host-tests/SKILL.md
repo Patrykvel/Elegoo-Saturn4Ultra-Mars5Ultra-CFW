@@ -1,19 +1,13 @@
 ---
 name: host-tests
-description: >-
-  Compile-check and run the libsgtap unit/host tests (sgdltest, sgpeeltest, sgmxtest, sgwtest and the
-  on-printer pty tests). Use after changing sgdl.c, sgpeel.c, sgmxmask.h, sgwait.c or sglog.c, or when asked
-  to run tests for the C library.
+description: Compile-check and run libsgtap host/on-printer tests (sgdltest, sgpeeltest, sgmxtest, sgwtest, pty tests). Use after changing sgdl.c, sgpeel.c, sgmxmask.h, sgwait.c, or sglog.c.
 ---
 
 # libsgtap Host Tests
 
-## Environment fact (check first)
+## Environment
 
-Host `gcc` may be missing (the dev machine is WSL x86_64 and originally had only `arm-linux-gnueabihf-gcc`; check `which gcc`). So:
-
-- **Compile-check works** (ARM compiler, no execution) and catches warnings/type errors.
-- **Running** the host tests needs a host `gcc`. If missing, tell the user: `sudo apt update && sudo apt install -y gcc`. Never claim a test "passed" when it was only compiled.
+Host `gcc` and `arm-linux-gnueabihf-gcc` are both installed. If host `gcc` is missing on another machine, fall back to the ARM compile-check below and never claim a test "passed" when it was only compiled.
 
 ## Test map
 
@@ -39,11 +33,11 @@ done
 
 Run it after every edit to `sgdl.c`, `sgpeel.c`, `sgmxmask.h` or the test files. For the full library use `WORK=work/s4u12k_v154B AA=1 tools/build_sgtap.sh`.
 
-## Known state (2026-12-18)
+## Known pitfalls
 
-Host `gcc` is installed now. `sgdltest` (`all sgdl tests passed`) and `sgpeeltest` (`ALL SMART PEEL UNIT TESTS PASSED!`) build with `gcc -Wall -Wextra -Werror ... -lm` and pass. `sgmxtest` compiles but was not run (it needs a display `DUMP.bin` input, see its header). Build the tests with `-lm`.
-
-Pitfalls found: when a struct in `sgdl.c` / `sgpeel.c` gains a field, update every initializer in the tests (`-Wmissing-field-initializers`; do not drop `-Werror`). When a default in `sp_cfg_defaults()` changes (e.g. `min_deg` 40 → 45 in v1.20), tests that depend on it must set the value explicitly (`test_large_flat_rebound_guard` now sets `cfg.min_deg = 40`).
+- `sgdltest` (`all sgdl tests passed`) and `sgpeeltest` (`ALL SMART PEEL UNIT TESTS PASSED!`) build with `gcc -Wall -Wextra -Werror ... -lm`. `sgmxtest` compiles but needs a display `DUMP.bin` input to run.
+- When a struct in `sgdl.c` / `sgpeel.c` gains a field, update every initializer in the tests (`-Wmissing-field-initializers`; do not drop `-Werror`).
+- When a default in `sp_cfg_defaults()` changes (e.g. `min_deg` 40 → 45 in v1.20), tests depending on it must set the value explicitly (`test_large_flat_rebound_guard` sets `cfg.min_deg = 40`).
 
 ## Rules
 

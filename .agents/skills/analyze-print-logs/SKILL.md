@@ -1,11 +1,6 @@
 ---
 name: analyze-print-logs
-description: >-
-  Pull and diagnose strain-gauge CSV logs, peel_log.csv, LEVELS.csv, and chitu
-  application logs from the printer (/media/mmcblk0p2/sglog/ and log1/log2) to
-  troubleshoot Dynamic Tilt, Dynamic Lift, Dynamic Wait, CS1237 glitches, or UV
-  fan behavior. Use when the user asks to inspect print logs, tune peel/wait
-  parameters, or debug an anomaly from a real print.
+description: Pull and analyze printer logs (sglog/, peel_log.csv, LEVELS.csv, chitu logs) to debug peel, lift, wait, CS1237 glitches, or UV fan behavior.
 ---
 
 # Print Log & Telemetry Diagnostics
@@ -14,7 +9,7 @@ Pull logs from the printer (read-only) and analyze them with the scripts in `too
 
 ## Step 1 — Pull Logs from Printer (Requires User Approval)
 
-Never store `TPW` in any file. Pull `/media/mmcblk0p2/sglog/` via `tools/pull_sglog.sh` (`BypassSandbox: true`):
+Never store `TPW` in any file. Pull `/media/mmcblk0p2/sglog/` via `tools/pull_sglog.sh` (outside sandbox, needs LAN access):
 
 ```bash
 TPW=<pw> tools/pull_sglog.sh 192.168.1.42

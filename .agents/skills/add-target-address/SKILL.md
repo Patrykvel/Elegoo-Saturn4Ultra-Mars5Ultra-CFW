@@ -1,10 +1,6 @@
 ---
 name: add-target-address
-description: >-
-  Step-by-step checklist for adding a new printer model, board revision or stock firmware version
-  (new target) to the CFW: identity registration, sgaddr.h profile and signature tables, CPU patch
-  profile, check_addrs.py, docs and fleet lists. Use when the user supplies a new stock ChituUpgrade.bin
-  or asks to support another printer/revision/firmware.
+description: Checklist for adding a new printer model, board revision, or stock firmware target (sgaddr.h, targets.py, patch_cpu.py, check_addrs.py, docs, fleet lists).
 ---
 
 # Add a New Target (printer / revision / firmware)
@@ -45,7 +41,7 @@ Then run `grep -rIl '<newest_existing_target_id>' . --exclude-dir={work,build,ou
 1. `python3 tools/analysis/check_addrs.py` → 100 % signature match for the new target **and** no regression on the others.
 2. `WORK=work/<dir> AA=1 tools/build_sgtap.sh` and, if `has_aa=0` or `sgnoaa.c` is involved, `AA=0`; zero warnings.
 3. `tools/targets.py detect work/<dir>` returns the new id (5-field match).
-4. Image build with `tools/build_mod.sh` (needs `BypassSandbox`) only after the user approves; then verify the `MD5SUMS` on the USB stick before flashing.
+4. Image build with `tools/build_mod.sh` (outside sandbox) only after the user approves; then verify the `MD5SUMS` on the USB stick before flashing.
 5. `m5u_*`-style display name: confirm what `/customer/mod/TARGET` shows.
 
 ## 5. First live check (owner approval required)

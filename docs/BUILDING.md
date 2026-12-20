@@ -35,7 +35,7 @@ This creates `<work>/manifest.json`, `<work>/raw/*.bin` and `<work>/fs/<volume>/
 and `rootfs`, whose `lib/` is the glibc 2.28 the library is linked against).
 Sanity checks (optional):
 * `python3 tools/pack.py <work> out/check.bin` must reproduce the stock md5.
-* `python3 tools/analysis/check_addrs.py` verifies all 1,312 signature words across all 6 unpacked `chitu` binaries.
+* `python3 tools/analysis/check_addrs.py` verifies all 1,360 signature words across all 6 unpacked `chitu` binaries.
 
 ## 3. Password
 ```bash

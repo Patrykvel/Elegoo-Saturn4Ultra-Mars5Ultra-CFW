@@ -239,6 +239,10 @@ jobs:
               "</urlset>\n",
               encoding="utf-8",
           )
+          Path("site/googlea446f6107a041ee1.html").write_text(
+              "google-site-verification: googlea446f6107a041ee1.html",
+              encoding="utf-8",
+          )
           print(f"Published {tag_name} with {len(assets_map)} target bundles: {sorted(assets_map)}")
           PY
 

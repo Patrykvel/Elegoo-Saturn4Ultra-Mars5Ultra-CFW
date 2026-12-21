@@ -917,7 +917,7 @@ function efcRender() {
     efcSetVal($("efcdim"), String(rpOvr ? (EF.rp_dim || 40) : EF.dim_pct));
     efcSetVal($("efclay"), String(EF.layers > 0 ? EF.layers : 8));
     $("efccalsw").checked = !!EF.cal;
-    const cz = EF.cal && Array.isArray(EF.cz) ? EF.cz : [0, 120, 240, 360, 480, 600];
+    const cz = EF.cal && Array.isArray(EF.cz) ? EF.cz : [0, 100, 200, 300, 400, 500];
     document.querySelectorAll(".efccz").forEach(inp => {
       const z = +inp.dataset.z;
       if (cz[z] != null) efcSetVal(inp, (cz[z] / 1000).toFixed(2));

@@ -43,8 +43,8 @@ static int efc_dim_pct = 40;           /* 10..90 % brightness (edge dim) */
 static int efc_taper;                  /* 0=auto (follow exposure), 1=linear, 2=flat */
 static int efc_layers;                 /* 0=auto (bot+trans), 1..30=custom */
 static int efc_cal_on;                 /* 0|1 (6-zone calibration; auto-clears on job end) */
-static const int efc_cz_def[6] = { 0, 120, 240, 360, 480, 600 };
-static int efc_cz[6] = { 0, 120, 240, 360, 480, 600 };
+static const int efc_cz_def[6] = { 0, 100, 200, 300, 400, 500 };
+static int efc_cz[6] = { 0, 100, 200, 300, 400, 500 };
 
 /* Capture & work buffers (allocated lazily by sgefc_tick when armed, freed after layers 1..N) */
 static uint8_t *efc_buf[2];
@@ -140,7 +140,7 @@ static void efc_load(void)
     if (efc_layers > 30) efc_layers = 30;
     if (n >= 8)
         efc_cal_on = v[7] >= 0.5 ? 1 : 0;
-    /* efc_cz[] is never persisted: always start from efc_cz_def[] (0.00..0.60 mm) */
+    /* efc_cz[] is never persisted: always start from efc_cz_def[] (0.00..0.50 mm) */
     memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
 }
 

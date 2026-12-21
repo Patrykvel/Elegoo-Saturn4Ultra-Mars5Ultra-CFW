@@ -455,7 +455,9 @@
     efcsaverp:["Save EFC to Active Resin Profile", "Links and saves the current EFC Mode, Inset width, and Edge time / Brightness / Taper directly into the active Resin Profile so they auto-apply whenever this resin is selected."],
     rpefcsw: ["Save EFC in Resin Profile", "When on, this Resin Profile stores its own Elephant Foot Compensation settings (mode, inset, edge time/brightness/taper) — edit them directly in the Elephant Foot Compensation card below. When off, uses the printer's global EFC settings."],
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
-    alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."]
+    alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
+    cfgbackup:["Full Config Backup (.tar.gz)", "Downloads a verified archive of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
+    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup archive (.tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."]
   };
 
   const tipEl = document.createElement("div");

@@ -70,6 +70,8 @@ set stockscript [file join $moddir stock_restore.sh]
 set cfwscript   [file join $moddir cfw_update.sh]
 set gaugescript [file join $moddir gauge_mode.sh]
 set cfwstage    [env SGWEBD_CFWSTAGE /tmp/cfw_stage]
+set cfgstage    [env SGWEBD_CFGSTAGE /tmp/sgcfg_stage]
+set cfgbakdir   $csvdir/config_backups
 set targetfile  [file join $moddir TARGET]
 set stock_ver "V1.5.9"
 if {[file exists $targetfile]} {
@@ -163,6 +165,159 @@ proc cfw_msg {result} {
         return [json_esc [string range $line 0 159]]
     }
     return "CFW update check failed"
+}
+
+proc cfg_cur_info {} {
+    global moddir targetfile stock_ver
+    set d [dict create TARGET "" LABEL "" BOARD "" STOCK_VERSION $stock_ver VERSION "" BUILD ""]
+    if {[file isfile $targetfile]} {
+        catch {
+            set f [open $targetfile r]
+            set td [kv_parse [read $f]]
+            close $f
+            foreach {sk dk} {TARGET_ID TARGET LABEL LABEL BOARD BOARD STOCK_VERSION STOCK_VERSION} {
+                set v [kv_get $td $sk]
+                if {$v ne ""} { dict set d $dk $v }
+            }
+        }
+    }
+    foreach {fn dk} {VERSION VERSION BUILD BUILD} {
+        set p [file join $moddir $fn]
+        if {[file isfile $p]} {
+            catch {
+                set f [open $p r]
+                set v [string trim [lindex [split [read $f] "\n"] 0]]
+                close $f
+                if {$v ne ""} { dict set d $dk $v }
+            }
+        }
+    }
+    return $d
+}
+
+proc cfg_is_printing {} {
+    global livedir
+    set lp [file join $livedir live.json]
+    if {![file isfile $lp]} { return 0 }
+    set busy 0
+    catch {
+        set f [open $lp r]
+        set t [read $f]
+        close $f
+        if {[string first "\"job\":\{\"active\":1" $t] >= 0} { set busy 1 }
+    }
+    return $busy
+}
+
+# Future-proof full config backup: packs all sglog/ config files & subdirs (excluding runtime logs,
+# media, and backup folders), machine_param_ref.bin, and non-secret mod flags into a verified .tar.gz.
+proc cfg_pack {out_tgz} {
+    global csvdir mfile moddir
+    set info [cfg_cur_info]
+    set created [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S UTC} -gmt 1]
+    set sh {
+        set -e
+        csvdir=$1; mfile=$2; moddir=$3; out_tgz=$4
+        tgt=$5; lbl=$6; brd=$7; sver=$8; ver=$9; bld=${10}; created=${11}
+        tmp="/tmp/sgcfg_pack_$$"
+        rm -rf "$tmp"
+        mkdir -p "$tmp/sglog"
+        trap 'rm -rf "$tmp"' EXIT
+
+        n_sg=0
+        if [ -d "$csvdir" ]; then
+            for item in "$csvdir"/*; do
+                [ -e "$item" ] || continue
+                base=$(basename "$item")
+                case "$base" in .* ) continue ;; esac
+                if [ -f "$item" ] && [ ! -L "$item" ]; then
+                    inc=1
+                    case "$base" in
+                        calibration.log) inc=1 ;;
+                        *.csv|*.txt|*.log|*.bin|*.tar|*.tar.gz|*.tgz|*.zip|*.gz|*.mp4|*.h264|*.jpg|*.jpeg|*.png|*.tmp|*.bak|*.new) inc=0 ;;
+                    esac
+                    if [ "$inc" = 1 ]; then
+                        sz=$(wc -c < "$item" | tr -d ' ')
+                        if [ "$sz" -le 262144 ]; then
+                            cp "$item" "$tmp/sglog/$base"
+                            n_sg=$((n_sg + 1))
+                        fi
+                    fi
+                elif [ -d "$item" ] && [ ! -L "$item" ]; then
+                    case "$base" in
+                        timelapse|waittest|mod_backup|machine_backups|config_backups|live_backup*|tmp*|logs|log) continue ;;
+                    esac
+                    (cd "$csvdir" && find "$base" -maxdepth 3 -type f 2>/dev/null) | while IFS= read -r rel; do
+                        [ -n "$rel" ] || continue
+                        bn=$(basename "$rel")
+                        case "$bn" in
+                            .*|*.csv|*.bin|*.tar|*.tar.gz|*.tgz|*.zip|*.gz|*.mp4|*.h264|*.jpg|*.jpeg|*.png|*.tmp|*.bak|*.new) continue ;;
+                        esac
+                        src="$csvdir/$rel"
+                        [ -f "$src" ] && [ ! -L "$src" ] || continue
+                        sz=$(wc -c < "$src" | tr -d ' ')
+                        [ "$sz" -le 262144 ] || continue
+                        dst="$tmp/sglog/$rel"
+                        mkdir -p "$(dirname "$dst")"
+                        cp "$src" "$dst"
+                    done
+                fi
+            done
+        fi
+        n_sg=$(find "$tmp/sglog" -type f 2>/dev/null | wc -l | tr -d ' ')
+        [ "$n_sg" -gt 0 ] || rmdir "$tmp/sglog" 2>/dev/null || true
+
+        has_mach=0
+        if [ -f "$mfile" ] && [ ! -L "$mfile" ]; then
+            sz=$(wc -c < "$mfile" | tr -d ' ')
+            if [ "$sz" -gt 0 ] && [ "$sz" -le 65536 ]; then
+                mkdir -p "$tmp/machine"
+                cp "$mfile" "$tmp/machine/machine_param_ref.bin"
+                has_mach=1
+            fi
+        fi
+
+        n_mod=0
+        for mf in telnet_enable cloud_enable tz_min; do
+            src="$moddir/$mf"
+            if [ -f "$src" ] && [ ! -L "$src" ]; then
+                sz=$(wc -c < "$src" | tr -d ' ')
+                if [ "$sz" -le 4096 ]; then
+                    mkdir -p "$tmp/mod"
+                    cp "$src" "$tmp/mod/$mf"
+                    n_mod=$((n_mod + 1))
+                fi
+            fi
+        done
+
+        : > "$tmp/MD5SUMS"
+        (cd "$tmp" && find sglog machine mod -type f 2>/dev/null | sort | while IFS= read -r p; do
+            md5sum "$p"
+        done) > "$tmp/MD5SUMS"
+
+        {
+            printf 'FORMAT=1\n'
+            printf 'TARGET=%s\n' "$tgt"
+            printf 'LABEL=%s\n' "$lbl"
+            printf 'BOARD=%s\n' "$brd"
+            printf 'STOCK_VERSION=%s\n' "$sver"
+            printf 'VERSION=%s\n' "$ver"
+            printf 'BUILD=%s\n' "$bld"
+            printf 'CREATED=%s\n' "$created"
+            printf 'HAS_MACHINE=%s\n' "$has_mach"
+            printf 'SGLOG_FILES=%s\n' "$n_sg"
+            printf 'MOD_FILES=%s\n' "$n_mod"
+        } > "$tmp/MANIFEST"
+
+        parts="MANIFEST MD5SUMS"
+        [ -d "$tmp/sglog" ] && parts="$parts sglog"
+        [ -d "$tmp/machine" ] && parts="$parts machine"
+        [ -d "$tmp/mod" ] && parts="$parts mod"
+        (cd "$tmp" && tar cf - $parts 2>/dev/null) | gzip -c > "$out_tgz"
+    }
+    exec /bin/sh -c $sh _ $csvdir $mfile $moddir $out_tgz \
+        [kv_get $info TARGET] [kv_get $info LABEL] [kv_get $info BOARD] \
+        [kv_get $info STOCK_VERSION] [kv_get $info VERSION] [kv_get $info BUILD] $created
 }
 
 proc telnet_running {} {
@@ -611,7 +766,7 @@ proc popup_tap_confirm {} {
 }
 
 proc handle {c method path query host body origin} {
-    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage stock_ver sess sess_ttl req_tok
+    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
     # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
     if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
@@ -850,6 +1005,215 @@ proc handle {c method path query host body origin} {
         }
         "POST /api/cfw/clear" {
             catch {exec /bin/sh $cfwscript clear}
+            reply $c 200 {{"ok":true}}
+        }
+        "GET /api/config/backup" {
+            set arch "/tmp/sgcfg_backup.tar.gz"
+            catch {file delete $arch}
+            if {[catch {cfg_pack $arch} err]} {
+                catch {file delete $arch}
+                log "config backup failed: $err"
+                return [err $c 500 "config backup failed"]
+            }
+            if {![file isfile $arch] || [file size $arch] <= 20} {
+                catch {file delete $arch}
+                return [err $c 500 "empty config backup"]
+            }
+            set info [cfg_cur_info]
+            set tgt [kv_get $info TARGET "cfw"]
+            if {$tgt eq ""} { set tgt "cfw" }
+            set ts [clock format [clock seconds] -format {%Y%m%d_%H%M%S}]
+            set fname "cfw_backup_${tgt}_${ts}.tar.gz"
+            set sz [file size $arch]
+            if {[catch {set fh [open $arch r]}]} {
+                catch {file delete $arch}
+                return [err $c 500 "cannot open config backup"]
+            }
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            while {![eof $fh]} {
+                set ch [$fh read 65536]
+                if {[string length $ch] > 0} { $c puts -nonewline $ch }
+            }
+            $fh close
+            catch {file delete $arch}
+        }
+        "POST /api/config/stage" {
+            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to restore a backup"] }
+            if {[cfg_is_printing]} { return [err $c 400 "cannot restore while a print is active"] }
+            if {[string length $body] < 16} { return [err $c 400 "empty backup file"] }
+            file mkdir $cfgstage
+            set f [open [file join $cfgstage upload.b64] w]
+            $f puts -nonewline $body
+            $f close
+            set sh {
+                set -e
+                st=$1
+                b64="$st/upload.b64"
+                tgz="$st/upload.tar.gz"
+                pkg="$st/pkg"
+                rm -rf "$pkg" "$tgz"
+                mkdir -p "$pkg"
+                base64 -d "$b64" > "$tgz" 2>/dev/null || { echo "invalid upload encoding"; exit 1; }
+                rm -f "$b64"
+                entries=$(gunzip -c "$tgz" 2>/dev/null | tar tf - 2>/dev/null) || { echo "not a valid .tar.gz backup"; exit 1; }
+                [ -n "$entries" ] || { echo "empty backup archive"; exit 1; }
+                printf '%s\n' "$entries" | while IFS= read -r raw; do
+                    p=${raw#./}
+                    p=${p%/}
+                    [ -z "$p" ] || [ "$p" = "." ] && continue
+                    case "$p" in
+                        /*|*..*|*\\*) echo "unsafe path in backup"; exit 1 ;;
+                        MANIFEST|MD5SUMS|sglog|sglog/*|machine|machine/machine_param_ref.bin|mod|mod/telnet_enable|mod/cloud_enable|mod/tz_min) ;;
+                        *) echo "unexpected entry in backup: $p"; exit 1 ;;
+                    esac
+                done
+                gunzip -c "$tgz" | tar xf - -C "$pkg" 2>/dev/null || { echo "failed to extract backup"; exit 1; }
+                rm -f "$tgz"
+                [ -z "$(find "$pkg" -type l 2>/dev/null)" ] || { echo "symlinks are not allowed in backup"; exit 1; }
+                [ -z "$(find "$pkg" ! -type f ! -type d 2>/dev/null)" ] || { echo "special files are not allowed in backup"; exit 1; }
+                [ -f "$pkg/MANIFEST" ] || { echo "invalid backup: MANIFEST missing"; exit 1; }
+                [ -f "$pkg/MD5SUMS" ] || { echo "invalid backup: MD5SUMS missing"; exit 1; }
+                if [ -s "$pkg/MD5SUMS" ]; then
+                    (cd "$pkg" && md5sum -c MD5SUMS >/dev/null 2>&1) || { echo "checksum verification failed (corrupted backup)"; exit 1; }
+                fi
+                n_listed=$(wc -l < "$pkg/MD5SUMS" | tr -d ' ')
+                n_actual=$(cd "$pkg" && find sglog machine mod -type f 2>/dev/null | wc -l | tr -d ' ')
+                [ "$n_listed" = "$n_actual" ] || { echo "backup file list mismatch"; exit 1; }
+                n_sg=$(find "$pkg/sglog" -type f 2>/dev/null | wc -l | tr -d ' ')
+                n_res=$(find "$pkg/sglog/resins" -type f 2>/dev/null | wc -l | tr -d ' ')
+                n_prof=$(find "$pkg/sglog/profiles" -type f 2>/dev/null | wc -l | tr -d ' ')
+                n_mod=$(find "$pkg/mod" -type f 2>/dev/null | wc -l | tr -d ' ')
+                has_efc=0; [ -f "$pkg/sglog/EFC" ] && has_efc=1
+                has_cal=0; { [ -f "$pkg/sglog/K" ] || [ -f "$pkg/sglog/PLATE" ]; } && has_cal=1
+                has_zl=0; [ -f "$pkg/sglog/ZLIFT" ] && has_zl=1
+                has_set=0; [ -f "$pkg/sglog/SETTINGS" ] && has_set=1
+                has_mach=0; [ -f "$pkg/machine/machine_param_ref.bin" ] && has_mach=1
+                printf 'SGLOG=%s\nRESINS=%s\nPROFILES=%s\nMOD=%s\nHAS_EFC=%s\nHAS_CAL=%s\nHAS_ZLIFT=%s\nHAS_SETTINGS=%s\nHAS_MACHINE=%s\n' \
+                    "$n_sg" "$n_res" "$n_prof" "$n_mod" "$has_efc" "$has_cal" "$has_zl" "$has_set" "$has_mach"
+            }
+            if {[catch {exec /bin/sh -c $sh _ $cfgstage} result]} {
+                catch {exec rm -rf $cfgstage}
+                log "config stage failed: $result"
+                return [err $c 400 [cfw_msg $result]]
+            }
+            set st [kv_parse $result]
+            set mf [open [file join $cfgstage pkg MANIFEST] r]
+            set md [kv_parse [read $mf]]
+            close $mf
+            if {[kv_get $md FORMAT] ne "1"} {
+                catch {exec rm -rf $cfgstage}
+                return [err $c 400 "unsupported backup format"]
+            }
+            set cur [cfg_cur_info]
+            set ctgt [kv_get $cur TARGET]
+            set ptgt [kv_get $md TARGET]
+            set tmatch [expr {$ptgt ne "" && $ctgt ne "" && $ptgt eq $ctgt ? 1 : 0}]
+            set has_m [kv_get $st HAS_MACHINE 0]
+            set mcrc 0
+            if {$has_m} {
+                lassign [mach_read [file join $cfgstage pkg machine machine_param_ref.bin]] mok - -
+                if {$mok} { set mcrc 1 }
+            }
+            log "config staged: target=$ptgt (match=$tmatch), sglog=[kv_get $st SGLOG 0], resins=[kv_get $st RESINS 0], profiles=[kv_get $st PROFILES 0], mach=$has_m/$mcrc"
+            reply $c 200 "{\"ok\":true,\"target\":\"[json_esc $ptgt]\",\"label\":\"[json_esc [kv_get $md LABEL]]\",\"board\":\"[json_esc [kv_get $md BOARD]]\",\"version\":\"[json_esc [kv_get $md VERSION]]\",\"build\":\"[json_esc [kv_get $md BUILD]]\",\"created\":\"[json_esc [kv_get $md CREATED]]\",\"cur_target\":\"[json_esc $ctgt]\",\"target_match\":$tmatch,\"sglog_count\":[kv_get $st SGLOG 0],\"resins_count\":[kv_get $st RESINS 0],\"profiles_count\":[kv_get $st PROFILES 0],\"mod_count\":[kv_get $st MOD 0],\"has_efc\":[kv_get $st HAS_EFC 0],\"has_cal\":[kv_get $st HAS_CAL 0],\"has_zlift\":[kv_get $st HAS_ZLIFT 0],\"has_settings\":[kv_get $st HAS_SETTINGS 0],\"has_machine\":$has_m,\"machine_crc_ok\":$mcrc}"
+        }
+        "POST /api/config/apply" {
+            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to restore a backup"] }
+            if {[cfg_is_printing]} { return [err $c 400 "cannot restore while a print is active"] }
+            set pa [take_auth $body]
+            set m [auth_check [lindex $pa 1]]
+            if {$m ne ""} { return [err $c 403 $m] }
+            if {![regexp {^RESTORE CONFIG ([0-9: A-Z-]+) ([01]) ([01]) ([01])$} [lindex $pa 0] -> want_cr do_sg do_mach do_mod]} {
+                return [err $c 400 "confirmation required"]
+            }
+            if {!$do_sg && !$do_mach && !$do_mod} { return [err $c 400 "nothing selected to restore"] }
+            set mpath [file join $cfgstage pkg MANIFEST]
+            if {![file isfile $mpath]} { return [err $c 400 "no staged backup; please upload again"] }
+            set mf [open $mpath r]
+            set md [kv_parse [read $mf]]
+            close $mf
+            if {[kv_get $md CREATED] eq "" || [kv_get $md CREATED] ne $want_cr} {
+                return [err $c 400 "staged backup mismatch; please upload again"]
+            }
+            set cur [cfg_cur_info]
+            set ctgt [kv_get $cur TARGET]
+            set ptgt [kv_get $md TARGET]
+            set tmatch [expr {$ptgt ne "" && $ctgt ne "" && $ptgt eq $ctgt ? 1 : 0}]
+            set msrc [file join $cfgstage pkg machine machine_param_ref.bin]
+            if {$do_mach} {
+                if {!$tmatch} { return [err $c 400 "refusing to restore machine settings from a different printer target ($ptgt != $ctgt)"] }
+                if {![file isfile $msrc]} { return [err $c 400 "backup does not contain machine settings"] }
+                lassign [mach_read $msrc] mok - -
+                if {!$mok} { return [err $c 400 "backed-up machine settings failed CRC check"] }
+            }
+            # Automatic pre-restore safety backup (keep newest 5)
+            file mkdir $cfgbakdir
+            set bakname "before_restore_[clock format [clock seconds] -format {%Y%m%d_%H%M%S}].tar.gz"
+            set bakpath [file join $cfgbakdir $bakname]
+            catch {cfg_pack $bakpath}
+            catch {
+                set baks [lsort [glob -nocomplain [file join $cfgbakdir before_restore_*.tar.gz]]]
+                foreach old [lrange $baks 0 end-5] { catch {file delete $old} }
+            }
+            set r_sg 0
+            set r_mod 0
+            set r_mach 0
+            if {$do_sg || $do_mod} {
+                set sh {
+                    set -e
+                    pkg=$1; csvdir=$2; moddir=$3; do_sg=$4; do_mod=$5
+                    n_sg=0; n_mod=0
+                    if [ "$do_sg" = 1 ] && [ -d "$pkg/sglog" ]; then
+                        mkdir -p "$csvdir"
+                        (cd "$pkg/sglog" && find . -type f 2>/dev/null | sed 's|^\./||') | while IFS= read -r rel; do
+                            [ -n "$rel" ] || continue
+                            dst="$csvdir/$rel"
+                            mkdir -p "$(dirname "$dst")"
+                            cp "$pkg/sglog/$rel" "$dst.tmp"
+                            mv -f "$dst.tmp" "$dst"
+                        done
+                        n_sg=$(find "$pkg/sglog" -type f 2>/dev/null | wc -l | tr -d ' ')
+                    fi
+                    if [ "$do_mod" = 1 ] && [ -d "$pkg/mod" ]; then
+                        for mf in telnet_enable cloud_enable tz_min; do
+                            if [ -f "$pkg/mod/$mf" ]; then
+                                cp "$pkg/mod/$mf" "$moddir/$mf.tmp"
+                                mv -f "$moddir/$mf.tmp" "$moddir/$mf"
+                                n_mod=$((n_mod + 1))
+                            fi
+                        done
+                    fi
+                    sync
+                    printf 'RSG=%s\nRMOD=%s\n' "$n_sg" "$n_mod"
+                }
+                if {[catch {exec /bin/sh -c $sh _ [file join $cfgstage pkg] $csvdir $moddir $do_sg $do_mod} rres]} {
+                    log "config apply failed: $rres"
+                    return [err $c 500 "restore failed: [cfw_msg $rres]"]
+                }
+                set rd [kv_parse $rres]
+                set r_sg [kv_get $rd RSG 0]
+                set r_mod [kv_get $rd RMOD 0]
+            }
+            if {$do_mach} {
+                set mbak [mach_backup before_cfg_restore]
+                set mtmp [file dirname $mfile]/.machine_tmp
+                file copy -force $msrc $mtmp
+                lassign [mach_read $mtmp] mok2 - -
+                if {!$mok2} {
+                    catch {file delete $mtmp}
+                    return [err $c 500 "machine settings check after copy failed"]
+                }
+                file rename -force $mtmp $mfile
+                catch {exec sync}
+                set r_mach 1
+                log "config restore: machine_param_ref.bin restored (mach backup $mbak)"
+            }
+            catch {exec rm -rf $cfgstage}
+            log "config restored: sglog=$r_sg, machine=$r_mach, mod=$r_mod (safety backup $bakname)"
+            reply $c 200 "{\"ok\":true,\"restored_sglog\":$r_sg,\"restored_machine\":$r_mach,\"restored_mod\":$r_mod,\"backup\":\"[json_esc $bakname]\"}"
+        }
+        "POST /api/config/clear" {
+            catch {exec rm -rf $cfgstage}
             reply $c 200 {{"ok":true}}
         }
         "GET /api/gauge/info" {
@@ -1327,7 +1691,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"
@@ -1373,7 +1737,7 @@ proc on_read {c} {
         regexp -nocase {^host: *([^:\r]+)} $h -> host
         regexp -nocase {^origin: *(https?://[^\r ]+)} $h -> origin
     }
-    set maxlen [expr {$req_ok && $method eq "POST" && $path eq "/api/cfw/stage" ? 4194304 : 8192}]
+    set maxlen [expr {$req_ok && $method eq "POST" && ($path eq "/api/cfw/stage" || $path eq "/api/config/stage") ? 4194304 : 8192}]
     if {$maxlen > 8192 && ![info exists ext($c)]} {
         set ext($c) 1
         catch {if {[info exists tmr($c)]} { after cancel $tmr($c) }}

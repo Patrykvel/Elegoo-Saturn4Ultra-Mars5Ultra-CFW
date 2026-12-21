@@ -871,24 +871,113 @@ $("plist").addEventListener("click", async e => {
   }
   loadProfiles();
 });
-$("setexport").addEventListener("click", () => {
-  if (!L) return toast("Waiting for printer data…", true);
-  const now = new Date(), pad = n => String(n).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
-  const payload = {
-    exported: now.toISOString(),
-    version: $("ver") ? $("ver").textContent.trim() : "",
-    calibration: { k: L.k, plate_g: L.cal ? L.cal.plate : null, peak_min_g: L.cal ? L.cal.pmin : null },
-    current: wait() ? setNow() : null,
-    profiles: profAll().map(p => ({ name: p.name, saved: p.snap.t, values: p.snap }))
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `s4u_cfw_config_${stamp}.json`;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast(`Exported ${a.download}`);
+$("cfgbackup").addEventListener("click", async () => {
+  const b = $("cfgbackup"), orig = b.textContent;
+  b.disabled = true; b.textContent = "Packing…";
+  try {
+    const r = await fetch(HELPER + "/api/config/backup", {cache: "no-store"});
+    if (!r.ok) {
+      let msg = "HTTP " + r.status;
+      try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    const cd = r.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : "cfw_backup.tar.gz";
+    const blob = await r.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = u; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    toast(`Full backup downloaded (${(blob.size / 1024).toFixed(1)} KB)`);
+  } catch (err) {
+    toast("Backup: " + err.message, true);
+  } finally {
+    b.textContent = orig; b.disabled = false;
+  }
+});
+$("cfgrestore").addEventListener("click", async () => {
+  if (!AUTH.in && !await loginAsk()) return;
+  $("cfgfile").value = "";
+  $("cfgfile").click();
+});
+$("cfgfile").addEventListener("change", async () => {
+  const f = $("cfgfile").files && $("cfgfile").files[0];
+  $("cfgfile").value = "";
+  if (!f) return;
+  if (f.size > 3145728) return toast("Backup file is too large (max 3 MB)", true);
+  const b = $("cfgrestore"), orig = b.textContent;
+  b.disabled = true; b.textContent = "Verifying…";
+  let staged = false;
+  try {
+    const ab = await f.arrayBuffer();
+    const st = await helper("/api/config/stage", bufToB64(ab));
+    staged = true;
+    const machOk = !!(st.has_machine && st.machine_crc_ok && st.target_match);
+    const items = [];
+    if (st.sglog_count > 0) {
+      const bits = [];
+      if (st.has_cal) bits.push("Force calibration (k/plate)");
+      if (st.has_settings || st.profiles_count > 0) bits.push(`${(st.has_settings ? 1 : 0) + st.profiles_count} configuration profile(s)`);
+      if (st.resins_count > 0) bits.push(`${st.resins_count} resin profile(s)`);
+      if (st.has_efc) bits.push("Elephant Foot Compensation");
+      if (st.has_zlift) bits.push("Z-Lift");
+      bits.push(`${st.sglog_count} total config file(s)`);
+      items.push(bits.join(" · "));
+    }
+    const mismatchWarn = !st.target_match
+      ? `<p style="color:var(--warn)"><b>Different printer target:</b> backup is from <code>${esc(st.target || "unknown")}</code>, this printer is <code>${esc(st.cur_target || "unknown")}</code>. Machine settings &amp; Flex Plate cannot be restored across different targets and are locked off.</p>`
+      : "";
+    const machNote = !st.has_machine ? "not in backup"
+      : !st.machine_crc_ok ? "CRC invalid — locked off"
+      : !st.target_match ? "locked off (target mismatch)"
+      : "CRC verified · creates automatic backup first";
+    if (!await ask({title: "Restore full backup?", ok: "Restore backup",
+      body: `<b>Backup from:</b> ${esc(st.label || st.target || "CFW")} (<code>${esc(st.target || "unknown")}</code>${st.board ? ` · <code>${esc(st.board)}</code>` : ""})<br>` +
+        `<b>CFW:</b> <code>${esc(st.build || st.version || "–")}</code> · <b>Created:</b> ${esc(st.created || "–")}` +
+        (items.length ? `<div class="sub" style="margin-top:6px">${esc(items.join("; "))}</div>` : "") +
+        mismatchWarn +
+        `<div class="sg-stack" style="margin-top:10px">` +
+          `<label class="hsw"><span>CFW settings, calibrations, profiles, resins &amp; EFC (${st.sglog_count} files)</span><input type="checkbox" id="cfgr_sg" ${st.sglog_count > 0 ? "checked" : "disabled"}></label>` +
+          `<label class="hsw"><span>Machine settings &amp; Flex Plate (${machNote})</span><input type="checkbox" id="cfgr_mach" ${machOk ? "checked" : "disabled"}></label>` +
+          `<label class="hsw"><span>System flags (telnet / cloud / timezone · ${st.mod_count} files)</span><input type="checkbox" id="cfgr_mod" ${st.mod_count > 0 ? "checked" : "disabled"}></label>` +
+        `</div>` +
+        `<p class="sub" style="margin-top:8px">An automatic safety backup of your current config is saved on the printer before restoring. Password is never overwritten.</p>` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON after restoring so all settings and calibrations load cleanly.</p>` +
+        pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
+      init: () => pwEnter(["dpw"]),
+      check: () => {
+        const any = ($("cfgr_sg") && $("cfgr_sg").checked) || ($("cfgr_mach") && $("cfgr_mach").checked) || ($("cfgr_mod") && $("cfgr_mod").checked);
+        if (!any) return "Select at least one section to restore";
+        return $("dpw").value ? "" : "Enter the printer password";
+      }})) {
+      pwTake("dpw");
+      try { await helper("/api/config/clear", ""); } catch (e) {}
+      return;
+    }
+    const doSg = $("cfgr_sg") && $("cfgr_sg").checked ? 1 : 0;
+    const doMach = $("cfgr_mach") && $("cfgr_mach").checked ? 1 : 0;
+    const doMod = $("cfgr_mod") && $("cfgr_mod").checked ? 1 : 0;
+    const pw = pwTake("dpw");
+    b.textContent = "Restoring…";
+    const res = await helper("/api/config/apply", withAuth(`RESTORE CONFIG ${st.created} ${doSg} ${doMach} ${doMod}`, pw));
+    staged = false;
+    loadProfiles();
+    if (typeof rpLoad === "function") rpLoad();
+    toast("Backup restored — power cycle the printer now!");
+    await ask({title: "Backup restored", ok: "OK", cancel: false,
+      body: `<b>Restored:</b> ${res.restored_sglog} CFW config file(s)` +
+        (res.restored_machine ? " · Machine settings &amp; Flex Plate" : "") +
+        (res.restored_mod ? ` · ${res.restored_mod} system flag(s)` : "") +
+        `<br><b>Safety backup saved:</b> <code>${esc(res.backup || "saved")}</code>` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch so <code>chitu</code> and <code>libsgtap</code> load all restored settings and calibrations.</p>`});
+  } catch (err) {
+    if (staged) { try { await helper("/api/config/clear", ""); } catch (e2) {} }
+    toast("Restore: " + err.message, true);
+  } finally {
+    b.textContent = orig; b.disabled = false;
+  }
 });
 async function profSaveAs() {
   const exists = n => profAll().find(p => p.name.toLowerCase() === n.toLowerCase());

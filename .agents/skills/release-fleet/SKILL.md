@@ -12,7 +12,7 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 - **WebGUI bundles only:** build and upload `cfw_update_<target>.tar.gz` for all 6 targets + checksums. No `win_patches.zip` / `.sgpatch` unless explicitly requested.
 - **No secrets or Elegoo files in git:** never stage `mods/customer/mod/shadow`, `mods/release/shadow*`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin`.
 - **Customer-volume-only:** keep all `tools/pack.py` protections and UBIFS `fmt_version` 4 checks intact.
-- **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally in the sandbox; run `tools/build_mod.sh` (**sequentially**, shared `build/`), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox (`fakeroot` hangs in sandbox).
+- **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally; run `BUNDLE_ONLY=1 tools/build_mod.sh` (**sequentially**, shared `build/`; skips `fakeroot`, UBIFS, and 30 MB `ChituUpgrade.bin`). Only omit `BUNDLE_ONLY=1` if a full USB `ChituUpgrade.bin` is explicitly requested (outside sandbox). `git commit`/`tag`/`push` and `gh release create` run outside the sandbox.
 
 ## Step 1 — Pre-Release Verification
 
@@ -30,15 +30,15 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 Use `RELEASE=1` for public distribution (`mods/release/shadow`, plus `mods/release/shadow_m5u` for M5U); omit `RELEASE=1` for personal shadow. Replace `<tag>` with the release slug (e.g. `v140`):
 
 ```bash
-WORK=work/s4u16k_v159  VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_16k_revA_normal
-WORK=work/s4u16k_v157B VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_16k_revB_normal
-WORK=work/s4u12k_v153  VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_12k_revA_normal
-WORK=work/s4u12k_v154B VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_12k_revB_normal
-WORK=work/m5u_v143     VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_m5u_revA_normal
-WORK=work/m5u_v151B    VARIANT=normal RELEASE=1 tools/build_mod.sh <tag>_m5u_revB_normal
+WORK=work/s4u16k_v159  VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_16k_revA_normal
+WORK=work/s4u16k_v157B VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_16k_revB_normal
+WORK=work/s4u12k_v153  VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_12k_revA_normal
+WORK=work/s4u12k_v154B VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_12k_revB_normal
+WORK=work/m5u_v143     VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_m5u_revA_normal
+WORK=work/m5u_v151B    VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_m5u_revB_normal
 ```
 
-Each run writes `/customer/mod/TARGET`, builds `libsgtap.so` (`AA=1`) and `sgcam` against glibc 2.28, runs `compare_fs.sh`, and emits `out/<name>/{cfw_update_<target>.tar.gz,ChituUpgrade.bin,MD5SUMS}`.
+Each run writes `/customer/mod/TARGET`, builds `libsgtap.so` (`AA=1`) and `sgcam` against glibc 2.28, minifies `index.html`, and emits `out/<name>/{cfw_update_<target>.tar.gz,MD5SUMS}` (add `ChituUpgrade.bin` only by omitting `BUNDLE_ONLY=1`).
 
 ## Step 3 — Collect Release Assets & Checksums
 

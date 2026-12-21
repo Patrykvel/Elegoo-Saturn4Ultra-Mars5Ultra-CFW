@@ -9,7 +9,8 @@
 #                                           release, created by the user) is installed as mod/shadow instead; default 0 = dev image
 #   CPU_PATCH=0 tools/build_mod.sh NAME  -> stock chitu (default 1: tools/patch_cpu.py, 8.21)
 #   CPU_UI_MS=5 tools/build_mod.sh NAME  -> UI loop sleep in the patch (default 50 ms; 28 = 5, 29 = 10)
-#   -> out/NAME/ChituUpgrade.bin + out/NAME/MD5SUMS
+#   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
+#   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>.tar.gz + out/NAME/MD5SUMS
 #
 # Steps: copy work/fs/customer under fakeroot (ownership kept), copy the overlay on top
 # (new files root:root), mkfs.ubifs with stock parameters, pack with --only customer,
@@ -27,10 +28,15 @@ VARIANT="${VARIANT:-}"
 [ "$VARIANT" = normal ] || [ "$VARIANT" = aa ] || { echo "set VARIANT=normal or VARIANT=aa"; exit 2; }
 RELEASE="${RELEASE:-0}"
 [ "$RELEASE" = 0 ] || [ "$RELEASE" = 1 ] || { echo "RELEASE must be 0 or 1"; exit 2; }
+BUNDLE_ONLY="${BUNDLE_ONLY:-0}"
+[ "$BUNDLE_ONLY" = 0 ] || [ "$BUNDLE_ONLY" = 1 ] || { echo "BUNDLE_ONLY must be 0 or 1"; exit 2; }
 
-[ -d "$WORK/fs/customer" ] && [ -f "$WORK/fs/customer.fakeroot" ] || { echo "run: $PY tools/unpack.py <stock.bin> $WORK --extract-fs"; exit 1; }
-[ "$RELEASE" = 1 ] || [ -f mods/customer/mod/shadow ] || { echo "mods/customer/mod/shadow missing: run tools/mkshadow.sh $WORK"; exit 1; }
-[ "$RELEASE" = 0 ] || [ -f mods/release/shadow ] || { echo "mods/release/shadow missing (the generic root password file of the public release)"; exit 1; }
+[ -d "$WORK/fs/customer" ] || { echo "run: $PY tools/unpack.py <stock.bin> $WORK --extract-fs"; exit 1; }
+if [ "$BUNDLE_ONLY" = 0 ]; then
+    [ -f "$WORK/fs/customer.fakeroot" ] || { echo "run: $PY tools/unpack.py <stock.bin> $WORK --extract-fs"; exit 1; }
+    [ "$RELEASE" = 1 ] || [ -f mods/customer/mod/shadow ] || { echo "mods/customer/mod/shadow missing: run tools/mkshadow.sh $WORK"; exit 1; }
+    [ "$RELEASE" = 0 ] || [ -f mods/release/shadow ] || { echo "mods/release/shadow missing (the generic root password file of the public release)"; exit 1; }
+fi
 
 # Auto-detect printer/revision target from unpacked stock firmware (fails on unknown/mismatched trees)
 eval "$($PY tools/targets.py detect "$WORK" --shell)"
@@ -38,7 +44,7 @@ echo "== target: $TARGET_ID ($TARGET_LABEL, board=$TARGET_BOARD)"
 REL_SHADOW="mods/release/shadow"
 case "$TARGET_ID" in
     m5u_*)
-        [ "$RELEASE" = 0 ] || [ -f mods/release/shadow_m5u ] || { echo "mods/release/shadow_m5u missing (generic root password file for Mars 5 Ultra public release)"; exit 1; }
+        [ "$BUNDLE_ONLY" = 1 ] || [ "$RELEASE" = 0 ] || [ -f mods/release/shadow_m5u ] || { echo "mods/release/shadow_m5u missing (generic root password file for Mars 5 Ultra public release)"; exit 1; }
         REL_SHADOW="mods/release/shadow_m5u"
         ;;
 esac
@@ -54,6 +60,10 @@ case "$GAUGE40" in
     0|1|recover|dumpbl) ;;
     *) echo "GAUGE40 must be 0, 1, recover, or dumpbl"; exit 2 ;;
 esac
+if [ "$GAUGE40" != 0 ] && [ "$BUNDLE_ONLY" = 1 ]; then
+    echo "error: GAUGE40=$GAUGE40 requires a full ChituUpgrade.bin image (unset BUNDLE_ONLY)" >&2
+    exit 2
+fi
 if [ "$GAUGE40" != 0 ] && [ "$TARGET_ID" != "s4u16k_revA" ] && [ "$TARGET_ID" != "s4u16k_revB" ]; then
     echo "error: GAUGE40=$GAUGE40 is only supported on Saturn 4 Ultra 16K (s4u16k_revA / s4u16k_revB)" >&2
     exit 2
@@ -69,7 +79,7 @@ if [ "$MULTIEXPO" = 1 ] && [ "$TARGET_HAS_MULTIEXPO" != 1 ]; then
     echo "error: MULTIEXPO=1 is not supported on $TARGET_ID ($TARGET_LABEL); use MULTIEXPO=0 (default)" >&2
     exit 2
 fi
-echo "== config: VARIANT=$VARIANT CPU_PATCH=$CPU_PATCH MULTIEXPO=$MULTIEXPO HAS_HEATER=$TARGET_HAS_HEATER GAUGE40=$GAUGE40 RELEASE=$RELEASE"
+echo "== config: VARIANT=$VARIANT CPU_PATCH=$CPU_PATCH MULTIEXPO=$MULTIEXPO HAS_HEATER=$TARGET_HAS_HEATER GAUGE40=$GAUGE40 RELEASE=$RELEASE BUNDLE_ONLY=$BUNDLE_ONLY"
 
 rm -rf "$B"; mkdir -p "$B"
 # 8.3: cross-compile the serial tap, installed as mod/libsgtap.so
@@ -84,7 +94,7 @@ if [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; then
     cp "$STOCK_GF" "$EXTRA/mod/gauge_5hz.bin"
     $PY tools/patch_gauge_40hz.py "$STOCK_GF" "$EXTRA/mod/gauge_40hz.bin" --version 1.1.6 --date 2026-11-16
 fi
-[ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
+[ "$BUNDLE_ONLY" = 1 ] || [ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
 if [ -d mods/src/www ]; then
     $PY tools/build_www.py
     mkdir -p "$EXTRA/mod/www"
@@ -103,60 +113,73 @@ fi
 tools/build_sgcam.sh > "$B/build_sgcam.log"
 cp build/sgcam/sgcam.stripped "$EXTRA/mod/sgcam"
 chmod 755 "$EXTRA/mod/sgcam"
-STATE="$(realpath "$B")/customer.fakeroot"
-# copy stock tree + overlay inside one fakeroot session -> state file with root owners
-fakeroot -i "$WORK/fs/customer.fakeroot" -s "$STATE" -- sh -euc '
-    cp -a "$1/fs/customer" "$2/customer"
-    cp -r --no-preserve=ownership mods/customer/. "$2/customer/"
-    cp -r --no-preserve=ownership "$3/." "$2/customer/"
-    chown -R 0:0 "$2/customer/mod" "$2/customer/app0.sh"
-    chmod 755 "$2/customer/app0.sh" "$2/customer/mod"
-    find "$2/customer/mod" -type f -exec chmod 644 {} +
-    find "$2/customer/mod" -type f -name "*.sh" -exec chmod 755 {} +
-    chmod 755 "$2/customer/mod/sgcam"   # executable program started by hook.sh ([ -x ] check); the chmod 644 above would drop it (build 47 bug)
-    chmod 600 "$2/customer/mod/shadow"
-    find "$2/customer" -type f -name "*:Zone.Identifier" -delete
-    # 8.21: pace the stock busy loops (refuses anything but the stock V1.5.9 chitu)
-    if [ "$4" = 1 ]; then
-        python3 tools/patch_cpu.py --ui-ms "$5" "$2/customer/resources/chitu" "$2/customer/resources/chitu"
-    fi
-    if [ "$7" = 1 ]; then
-        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
-        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --version 1.1.6 --date 2026-11-16
-    elif [ "$7" = recover ]; then
-        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
-        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --header-only --version 1.1.7 --date 2026-12-21
-    elif [ "$7" = dumpbl ]; then
-        GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
-        python3 tools/patch_gauge_40hz.py "$GF" "$GF" --dump-bl --version 1.1.6 --date 2026-12-20
-    fi
-    # UBIFS keeps whole seconds only: round the new timestamps so the verify is exact
-    T="@$(date +%s)"
-    find "$2/customer/mod" "$2/customer/app0.sh" "$2/customer" -maxdepth 0 -exec touch -h -d "$T" {} +
-    find "$2/customer/mod" -exec touch -h -d "$T" {} +
-    (cd mods/customer && find . -type f ! -name "*:Zone.Identifier") | while read -r p; do touch -h -d "$T" "$2/customer/$p"; done
-    if [ "$4" = 1 ]; then touch -h -d "$T" "$2/customer/resources/chitu"; fi
-    if [ "$7" != 0 ]; then touch -h -d "$T" "$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"; fi
-' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE" "$GAUGE40"
-
-python3 tools/build_volume.py "$WORK" customer "$B/customer.ubifs" --root "$B/customer" --state "$STATE"
 mkdir -p "out/$NAME"
-python3 tools/pack.py "$WORK" "$OUT" --only customer --replace customer="$B/customer.ubifs"
-
-echo; echo "== verify: unpack the new image and compare with the built tree"
-$PY tools/unpack.py "$OUT" "$B/verify" --extract-fs > "$B/verify.log"
-tools/compare_fs.sh "$B/customer" "$STATE" "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot"
-
-echo; echo "== changes vs stock (expected: app0.sh + mod/, + resources/chitu with CPU_PATCH=1)"
-tools/compare_fs.sh "$WORK/fs/customer" "$WORK/fs/customer.fakeroot" \
-    "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot" || true
-
-# Build lightweight WebGUI CFW update bundle (.tar.gz, mod/* + app0.sh, never includes shadow)
 CFW_PKG="$B/cfw_pkg"
 CFW_OUT="out/$NAME/cfw_update_${TARGET_ID}.tar.gz"
 rm -rf "$CFW_PKG"; mkdir -p "$CFW_PKG/files"
-cp "$B/customer/app0.sh" "$CFW_PKG/files/app0.sh"
-cp -r "$B/customer/mod" "$CFW_PKG/files/mod"
+
+if [ "$BUNDLE_ONLY" = 0 ]; then
+    STATE="$(realpath "$B")/customer.fakeroot"
+    # copy stock tree + overlay inside one fakeroot session -> state file with root owners
+    fakeroot -i "$WORK/fs/customer.fakeroot" -s "$STATE" -- sh -euc '
+        cp -a "$1/fs/customer" "$2/customer"
+        cp -r --no-preserve=ownership mods/customer/. "$2/customer/"
+        cp -r --no-preserve=ownership "$3/." "$2/customer/"
+        chown -R 0:0 "$2/customer/mod" "$2/customer/app0.sh"
+        chmod 755 "$2/customer/app0.sh" "$2/customer/mod"
+        find "$2/customer/mod" -type f -exec chmod 644 {} +
+        find "$2/customer/mod" -type f -name "*.sh" -exec chmod 755 {} +
+        chmod 755 "$2/customer/mod/sgcam"   # executable program started by hook.sh ([ -x ] check); the chmod 644 above would drop it (build 47 bug)
+        chmod 600 "$2/customer/mod/shadow"
+        find "$2/customer" -type f -name "*:Zone.Identifier" -delete
+        # 8.21: pace the stock busy loops (refuses anything but the stock V1.5.9 chitu)
+        if [ "$4" = 1 ]; then
+            python3 tools/patch_cpu.py --ui-ms "$5" "$2/customer/resources/chitu" "$2/customer/resources/chitu"
+        fi
+        if [ "$7" = 1 ]; then
+            GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+            python3 tools/patch_gauge_40hz.py "$GF" "$GF" --version 1.1.6 --date 2026-11-16
+        elif [ "$7" = recover ]; then
+            GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+            python3 tools/patch_gauge_40hz.py "$GF" "$GF" --header-only --version 1.1.7 --date 2026-12-21
+        elif [ "$7" = dumpbl ]; then
+            GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+            python3 tools/patch_gauge_40hz.py "$GF" "$GF" --dump-bl --version 1.1.6 --date 2026-12-20
+        fi
+        # UBIFS keeps whole seconds only: round the new timestamps so the verify is exact
+        T="@$(date +%s)"
+        find "$2/customer/mod" "$2/customer/app0.sh" "$2/customer" -maxdepth 0 -exec touch -h -d "$T" {} +
+        find "$2/customer/mod" -exec touch -h -d "$T" {} +
+        (cd mods/customer && find . -type f ! -name "*:Zone.Identifier") | while read -r p; do touch -h -d "$T" "$2/customer/$p"; done
+        if [ "$4" = 1 ]; then touch -h -d "$T" "$2/customer/resources/chitu"; fi
+        if [ "$7" != 0 ]; then touch -h -d "$T" "$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"; fi
+    ' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE" "$GAUGE40"
+
+    python3 tools/build_volume.py "$WORK" customer "$B/customer.ubifs" --root "$B/customer" --state "$STATE"
+    python3 tools/pack.py "$WORK" "$OUT" --only customer --replace customer="$B/customer.ubifs"
+
+    echo; echo "== verify: unpack the new image and compare with the built tree"
+    $PY tools/unpack.py "$OUT" "$B/verify" --extract-fs > "$B/verify.log"
+    tools/compare_fs.sh "$B/customer" "$STATE" "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot"
+
+    echo; echo "== changes vs stock (expected: app0.sh + mod/, + resources/chitu with CPU_PATCH=1)"
+    tools/compare_fs.sh "$WORK/fs/customer" "$WORK/fs/customer.fakeroot" \
+        "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot" || true
+
+    cp "$B/customer/app0.sh" "$CFW_PKG/files/app0.sh"
+    cp -r "$B/customer/mod" "$CFW_PKG/files/mod"
+else
+    cp mods/customer/app0.sh "$CFW_PKG/files/app0.sh"
+    cp -r mods/customer/mod "$CFW_PKG/files/mod"
+    cp -r "$EXTRA/mod/." "$CFW_PKG/files/mod/"
+    chmod 755 "$CFW_PKG/files/app0.sh" "$CFW_PKG/files/mod"
+    find "$CFW_PKG/files/mod" -type f -exec chmod 644 {} +
+    find "$CFW_PKG/files/mod" -type f -name "*.sh" -exec chmod 755 {} +
+    chmod 755 "$CFW_PKG/files/mod/sgcam"
+    find "$CFW_PKG/files" -type f -name "*:Zone.Identifier" -delete
+fi
+
+# Build lightweight WebGUI CFW update bundle (.tar.gz, mod/* + app0.sh, never includes shadow)
 rm -f "$CFW_PKG/files/mod/shadow" "$CFW_PKG/files/mod/RELEASE" \
       "$CFW_PKG/files/mod/telnet_enable" "$CFW_PKG/files/mod"/*_disable
 BUILD_DATE="$(sed -n '2p' "$EXTRA/mod/BUILD")"
@@ -186,6 +209,10 @@ done) > "$CFW_PKG/FILES.md5"
 tar --format=ustar --owner=0 --group=0 -C "$CFW_PKG" -cf - MANIFEST FILES.md5 files | gzip -9n > "$CFW_OUT"
 echo "WebGUI update bundle: $CFW_OUT ($(wc -c < "$CFW_OUT") bytes)"
 
-(cd "out/$NAME" && md5sum ChituUpgrade.bin "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
-(cd out && md5sum */ChituUpgrade.bin > MD5SUMS)
+if [ "$BUNDLE_ONLY" = 0 ]; then
+    (cd "out/$NAME" && md5sum ChituUpgrade.bin "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
+    (cd out && md5sum */ChituUpgrade.bin > MD5SUMS)
+else
+    (cd "out/$NAME" && md5sum "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
+fi
 echo; cat "out/$NAME/MD5SUMS"

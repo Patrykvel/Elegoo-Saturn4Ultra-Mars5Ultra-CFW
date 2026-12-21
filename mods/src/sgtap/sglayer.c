@@ -204,13 +204,13 @@ static void sglayer_capture(const void *buf, size_t n)
         lp_finish_burst();
     }
 #else
-    if (n >= 0x400u && b[0] == 0x3cu) {
+    if (b[0] == 0x3cu && (n >= 0x400u || (lp_inburst && n > 1u))) {
         if (!lp_inburst)
             lp_reset_burst();
         if (lp_ok)
             lp_decode_chunk(b + 1, n - 1);
         lp_last_us = now_us();
-    } else if (lp_inburst) {
+    } else if (lp_inburst && (b[0] == 0x4cu || b[0] == 0x29u || b[0] == 0x28u || b[0] == 0x2au || b[0] == 0x2cu)) {
         lp_finish_burst();
     }
 #endif

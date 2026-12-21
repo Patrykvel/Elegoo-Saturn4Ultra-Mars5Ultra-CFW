@@ -15,7 +15,7 @@
  *   SG_GAUGE_CS1237     1 = /dev/cs1237_device 40 Hz ADC (NRISE=4); 0 = /dev/ttyS1 5 Hz UART (NRISE=2)
  *   SG_UV_PWM_FPGA      1 = Rev B FPGA UV PWM0 (read via SG_DSP_PWM_GET); 0 = Rev A SoC pwm0 sysfs
  *   SG_SPI_RAW_STREAM   1 = 2-byte {0xfe,...} cmds + raw chunks + SoC pwm1 fan; 0 = 0x3c packets + SPI fan
- *   SG_STREAM_MIRX/Y    1 = LCD RLE stream X/Y mirrored vs .goo slicer view (12K/M5U = 1, 16K = 0)
+ *   SG_STREAM_MIRX/Y    1 = LCD RLE stream X/Y mirrored 180 deg vs front/.goo view (all 6 targets = 1)
  *   SG_LCD_W / SG_LCD_H LCD pixel resolution; SG_LCD_MM_W / SG_LCD_MM_H physical area (mm)
  *   SG_RLE_MAXRUN       max run byte in SPI RLE stream (72 on 16K, 125 on 12K & Mars 5 Ultra)
  *   SG_Z_MAX_MM         physical Z-axis travel (220.0 on Saturn 4 Ultra, 165.0 on Mars 5 Ultra)
@@ -690,8 +690,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
 #define SG_UV_PWM_FPGA    1
 #define SG_SPI_RAW_STREAM 0
-#define SG_STREAM_MIRX    0
-#define SG_STREAM_MIRY    0
+#define SG_STREAM_MIRX    1
+#define SG_STREAM_MIRY    1
 #define SG_LCD_W          15120u
 #define SG_LCD_H          6230u
 #define SG_LCD_MM_W       211.68
@@ -870,8 +870,8 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 0
-#define SG_STREAM_MIRX    0
-#define SG_STREAM_MIRY    0
+#define SG_STREAM_MIRX    1
+#define SG_STREAM_MIRY    1
 #define SG_LCD_W          15120u
 #define SG_LCD_H          6230u
 #define SG_LCD_MM_W       211.68

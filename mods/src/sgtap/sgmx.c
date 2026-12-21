@@ -114,7 +114,7 @@ static void sgmx_capture(const void *buf, size_t n)
         const uint8_t *pay = b;
         size_t plen = n;
 #else
-    if (mx_cap && n >= SPI_BURST_MIN && b[0] == SPI_IMG_CMD) {
+    if (mx_cap && b[0] == SPI_IMG_CMD && ((n >= SPI_BURST_MIN) || (mx_inburst && n > 1))) {
         const uint8_t *pay = b + 1;
         size_t plen = n - 1;
 #endif
@@ -139,7 +139,8 @@ static void sgmx_capture(const void *buf, size_t n)
         mx_finish_burst();
     }
 #else
-    } else if (mx_inburst) {
+    } else if (mx_inburst && (b[0] == 0x4cu || b[0] == 0x29u || b[0] == 0x28u || b[0] == 0x2au || b[0] == 0x2cu)) {
+        /* 16K: only finalize on display flush/show/reset frames (ignore interleaved 0xfe fan/PWM/stepper frames) */
         mx_finish_burst();
     }
 #endif
@@ -214,6 +215,9 @@ static int mx_prep(void)
     mxp.len = mx_ready_len;
     mxp.buf = idx;
     pthread_mutex_unlock(&mx_lock);
+    /* 16K streams may emit 0x00 (start state, gray 0) as byte 0 instead of 0x80 (see sglayer.c). */
+    if (mxp.len > 0 && mx_buf[idx][0] == 0x00u)
+        mx_buf[idx][0] = 0x80u;
     if (mxm_parse(mx_buf[idx], mxp.len, mx_off) != 0) {
         mx_busy = -1;
         mxp.used_seq = mxp.seq;

@@ -42,7 +42,7 @@ This directory is the **single source of truth** for printer-specific hardware d
 | **`SG_UV_PWM_FPGA`** | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) |
 | **Cooling Fan PWM** | `SG_PWM_FAN_CH=3` (FPGA SPI ch 1, fixed period) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) |
 | **`SG_SPI_RAW_STREAM`** | `0` (`0x28/2a/2c/29` 4B cmds, `0x3c` pkt, `0x4c` tail) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) |
-| **`SG_STREAM_MIRX` / `SG_STREAM_MIRY`** | `0` / `0` (stream matches `.goo` view) | `1` / `1` (stream X/Y mirrored vs `.goo` view) | `1` / `1` (stream X/Y mirrored vs `.goo` view) |
+| **`SG_STREAM_MIRX` / `SG_STREAM_MIRY`** | `1` / `1` (180° vs front view; verified on `exposure_test_image0.bin`) | `1` / `1` (stream X/Y mirrored vs `.goo` view) | `1` / `1` (stream X/Y mirrored vs `.goo` view) |
 | **`SG_LCD_W` × `SG_LCD_H`** | `15120 × 6230` (10" 16K) | `11520 × 5120` (10" 12K) | `8520 × 4320` (7" 9K, 18 µm XY) |
 | **`SG_LCD_MM_W` × `SG_LCD_MM_H`** | `211.68 × 118.37 mm` (`250.57 cm²`) | `218.88 × 122.88 mm` (`268.96 cm²`) | `153.36 × 77.76 mm` (`119.25 cm²`) |
 | **RLE Half-Rows × Half-Width** | `12460 × 7560 px` | `10240 × 5760 px` | `8640 × 4260 px` |

@@ -133,10 +133,17 @@ def write_gz_stub(src: str, dst_dir: str) -> int:
     rt_url = f"/tmp/sgweb/index.html?v={md5_8}"
     stub = (
         '<!doctype html><meta charset="utf-8">'
-        f'<meta http-equiv="refresh" content="0;url={rt_url}">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>CFW Dashboard</title>'
-        f'<script>location.replace("{rt_url}")</script>'
-        f'<a href="{rt_url}">Open dashboard</a>\n'
+        '<style>body{margin:0;background:#0f1115;color:#cbd5e1;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px;text-align:center}a{color:#60a5fa}</style>'
+        f'<div id="m">Loading dashboard…<br><small><a href="{rt_url}">Open dashboard</a></small></div>'
+        '<script>(function(){'
+        f'var u="{rt_url}",m=document.getElementById("m");'
+        'function chk(){var x=new XMLHttpRequest();x.open("HEAD",u,true);'
+        'x.onreadystatechange=function(){if(x.readyState!==4)return;'
+        'if(x.status===200){location.replace(u)}'
+        'else{m.innerHTML="<b>CFW update installed</b><br>Please <b>power cycle</b> the printer (turn OFF and ON), then refresh this page.<br><small>Waiting for dashboard… <a href=\\""+u+"\\">Retry</a></small>";setTimeout(chk,3000)}};'
+        'x.onerror=function(){setTimeout(chk,3000)};x.send()}chk()})()</script>\n'
     )
     with open(os.path.join(dst_dir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(stub)

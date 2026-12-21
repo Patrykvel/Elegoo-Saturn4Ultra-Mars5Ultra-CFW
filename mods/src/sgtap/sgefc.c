@@ -166,7 +166,7 @@ static void sgefc_capture(const void *buf, size_t n)
         const uint8_t *pay = b;
         size_t plen = n;
 #else
-    if (efc_cap && n >= SPI_BURST_MIN && b[0] == SPI_IMG_CMD) {
+    if (efc_cap && b[0] == SPI_IMG_CMD && ((n >= SPI_BURST_MIN) || (efc_inburst && n > 1))) {
         const uint8_t *pay = b + 1;
         size_t plen = n - 1;
 #endif
@@ -194,7 +194,8 @@ static void sgefc_capture(const void *buf, size_t n)
         efc_finish_burst();
     }
 #else
-    } else if (efc_inburst) {
+    } else if (efc_inburst && (b[0] == 0x4cu || b[0] == 0x29u || b[0] == 0x28u || b[0] == 0x2au || b[0] == 0x2cu)) {
+        /* 16K: only finalize on display flush/show/reset frames (ignore interleaved 0xfe fan/PWM/stepper frames) */
         efc_finish_burst();
     }
 #endif
@@ -266,12 +267,18 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
     pthread_mutex_unlock(&efc_lock);
 
     t0 = mx_raw_us();
+    /* 16K streams may emit 0x00 (start state, gray 0) as byte 0 instead of 0x80 (see sglayer.c). */
+    if (len > 0 && efc_buf[idx][0] == 0x00u)
+        efc_buf[idx][0] = 0x80u;
     if (mxm_parse(efc_buf[idx], len, efc_off) != 0) {
+        char em[96];
+        snprintf(em, sizeof em, "invalid layer RLE stream (n=%u b0=%02x)",
+                 (unsigned)len, len > 0 ? (unsigned)efc_buf[idx][0] : 0u);
         pthread_mutex_lock(&efc_lock);
         efc_busy = -1;
         efc_used_seq = seq;
         pthread_mutex_unlock(&efc_lock);
-        efc_seterr("invalid layer RLE stream");
+        efc_seterr(em);
         return 0;
     }
 

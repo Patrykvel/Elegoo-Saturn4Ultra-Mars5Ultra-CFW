@@ -186,7 +186,7 @@ function heatTarget() {
   let defName = "", mmW = 218.88, mmH = 122.88, mirx = 1, miry = 1;
   if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
-  else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 0; miry = 0; }
+  else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 1; miry = 1; }
   window.SG_TARGET = {tid, name: defName || "Saturn 4 Ultra", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
   window.SG_VERSION = rel || "";
   if (defName) {

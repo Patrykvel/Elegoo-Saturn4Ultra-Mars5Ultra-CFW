@@ -646,6 +646,24 @@ function gaugeModeRender() {
     }
   }
 }
+function gaugeModeSyncLive(hz) {
+  if (!GMODE.supported || !(hz > 0)) return;
+  const lm = hz >= 12 ? "40hz" : "5hz";
+  const pend = (GMODE.file_mode === "40hz" && lm === "5hz") || (GMODE.file_mode === "5hz" && lm === "40hz");
+  if (lm === GMODE.live_mode && pend === GMODE.pending) return;
+  GMODE.live_mode = lm;
+  GMODE.pending = pend;
+  gaugeModeRender();
+  if (!pend) {
+    try {
+      const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
+      if (rb && rb.build && /^(40 Hz|Stock 5 Hz) \(v/.test(rb.build)) {
+        localStorage.removeItem(K_UPD_REBOOT);
+        cfwShowBadge(cfwLatestRel);
+      }
+    } catch (e) {}
+  }
+}
 async function gaugeModeLoad() {
   if (GMODE.busy || !$("gmodesw")) return;
   try {

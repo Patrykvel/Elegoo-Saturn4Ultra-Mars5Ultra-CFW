@@ -399,6 +399,7 @@ function render() {
     }
     if (bl) bl.hidden = !(BL && BL.st === 2);
     if (G && G.hz > 0) {
+      if (typeof gaugeModeSyncLive === "function") gaugeModeSyncLive(G.hz);
       const fast = G.hz >= 25 && G.uhz >= 25;
       const dup = G.hz >= 25 && G.uhz < 15;
       const cls = "dlpill" + (dup ? " red" : fast ? " on" : "");

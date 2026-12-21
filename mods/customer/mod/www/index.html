@@ -2706,7 +2706,7 @@
     <div class="cal-head">
       <div>
         <div class="label">Exposure Calibration</div>
-        <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> / <code>.ctb</code> across 1–6 independent exposure zones with auto-engraved bottom labels</div>
+        <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> / <code>.ctb</code> across 1–8 independent exposure zones with raised nameplate tabs</div>
       </div>
       <span class="dlpill" id="calpill">Ready</span>
     </div>
@@ -2729,11 +2729,12 @@
         <div class="calgrp">
           <div class="callbl">2. Tile Count <span class="sub fw4" id="calfitpill">(2 mm zone margin auto-checked)</span></div>
           <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
-            <button type="button" class="btn" data-n="1">1</button>
-            <button type="button" class="btn" data-n="2">2</button>
-            <button type="button" class="btn" data-n="3">3</button>
-            <button type="button" class="btn" data-n="4">4</button>
-            <button type="button" class="btn on" data-n="6">6</button>
+            <button type="button" class="btn" data-n="1">1X</button>
+            <button type="button" class="btn" data-n="2">2X</button>
+            <button type="button" class="btn" data-n="3">3X</button>
+            <button type="button" class="btn" data-n="4">4X</button>
+            <button type="button" class="btn on" data-n="6">6X</button>
+            <button type="button" class="btn" data-n="8" id="calcnt8">8X</button>
           </div>
         </div>
 
@@ -10095,8 +10096,9 @@ themeSet(curTheme(), false);
     efctaper:["Transition Layer Taper", "Controls how 1-stage Erosion / Edge Dimming fades across transition layers: Auto follows the exposure drop from bottom to normal time, Linear fades evenly, Flat keeps full inset."],
     efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers from the active Resin Profile (or the print file when blank). Custom N lets you override the exact number of compensated layers (1–30)."],
     efccalsw:["6-Zone Calibration Print", "Applies 6 different inset widths across the 3×2 plate zones in a single short test print so you can pick the exact inset with calipers. Auto-disables after the job."],
-    calbotn: ["Bottom Layers", "Number of bottom layers baked into _cfw_calibration.goo (1–20). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 4 for .stl)."],
-    caltrn:  ["Transition Layers", "Number of linear transition layers baked into _cfw_calibration.goo (0–30). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 6 for .stl)."],
+    calbotn: ["Bottom Layers", "Number of bottom layers baked into the generated calibration .goo file (1–20). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 4 for .stl)."],
+    caltrn:  ["Transition Layers", "Number of linear transition layers baked into the generated calibration .goo file (0–30). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 6 for .stl)."],
+    calcnt8: ["8-Zone Calibration Layout (Saturn only)", "Tiles 8 independent exposure zones in a 4×2 grid on 10-inch Saturn build plates (hidden on Mars printers whose build plate is too small for 8 tiles)."],
     efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
     efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],
     efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
@@ -10239,13 +10241,13 @@ themeSet(curTheme(), false);
 })();
 // ---------- Calibration Studio: 6-Zone LCD Test, STL Slicer, .goo Tiler & Smart Bottom-Label Engine ----------
 (function () {
-  const CAL_FILE = "_cfw_calibration.goo";
   const LAYOUTS = {
     1: {cols: 1, rows: 1},
     2: {cols: 2, rows: 1},
     3: {cols: 3, rows: 1},
     4: {cols: 2, rows: 2},
-    6: {cols: 3, rows: 2}
+    6: {cols: 3, rows: 2},
+    8: {cols: 4, rows: 2}
   };
 
   const CAL = {
@@ -10258,7 +10260,8 @@ themeSet(curTheme(), false);
     tabRot: 0,
     busy: false,
     profListSig: "",
-    profUserPicked: false
+    profUserPicked: false,
+    lastTid: ""
   };
 
   function fmtExpo(t) {
@@ -10267,6 +10270,39 @@ themeSet(curTheme(), false);
 
   function calTarget() {
     return window.SG_TARGET || {tid: "s4u12k_revB", name: "Saturn 4 Ultra 12K", lcdW: 11520, lcdH: 5120, zMax: 220, mmW: 218.88, mmH: 122.88, mirx: 1, miry: 1};
+  }
+
+  function calSupports8x() {
+    return calTarget().mmW >= 200;
+  }
+
+  function calAllowedCounts() {
+    return calSupports8x() ? [1, 2, 3, 4, 6, 8] : [1, 2, 3, 4, 6];
+  }
+
+  function calSanitizeToken(s, maxLen) {
+    return String(s || "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").replace(/_+/g, "_").slice(0, maxLen || 16);
+  }
+
+  function calBuildFilename(existingSet) {
+    const lhUm = Math.round(parseDec($("callh").value) || 50);
+    const uvPct = Math.max(30, Math.min(100, Math.round(parseDec($("caluv").value) || 100)));
+    const ts = CAL.times.slice(0, CAL.n);
+    const minT = ts.length ? Math.min(...ts) : 2.0;
+    const maxT = ts.length ? Math.max(...ts) : 2.0;
+    const expoStr = Math.abs(maxT - minT) < 0.005 ? `${fmtExpo(minT)}s` : `${fmtExpo(minT)}-${fmtExpo(maxT)}s`;
+    const profRaw = $("calprof") ? $("calprof").value : "";
+    const profSlug = calSanitizeToken(profRaw, 16);
+    const base = `CAL_${CAL.n}X_${expoStr}_${lhUm}um_UV${uvPct}` + (profSlug ? `_${profSlug}` : "");
+    let name = base + ".goo";
+    if (existingSet && existingSet.size) {
+      let idx = 2;
+      while (existingSet.has(name.toLowerCase()) && idx < 1000) {
+        name = `${base}_${idx}.goo`;
+        idx++;
+      }
+    }
+    return name;
   }
 
   // ---------- 6-Zone LCD Screen Test ----------
@@ -10289,6 +10325,12 @@ themeSet(curTheme(), false);
     const boxes = $("t6grid").querySelectorAll(".t6z");
     for (let i = 0; i < boxes.length; i++) boxes[i].classList.toggle("lit", run ? (i >= step - 1) : true);
     calSyncProfiles();
+    const curTid = calTarget().tid || "";
+    if (curTid !== CAL.lastTid) {
+      CAL.lastTid = curTid;
+      calCheckFit();
+      calRecalcTimes();
+    }
   };
 
   $("t6run").addEventListener("click", async () => {
@@ -10309,7 +10351,7 @@ themeSet(curTheme(), false);
     const prev = sel.value;
     try {
       const items = await listDir(LOCAL.dir);
-      const goos = items.filter(f => f.size > 0 && /\.(goo|ctb)$/i.test(f.name) && f.name !== CAL_FILE).sort((a, b) => a.name.localeCompare(b.name));
+      const goos = items.filter(f => f.size > 0 && /\.(goo|ctb)$/i.test(f.name) && !/^(_cfw_calibration\.goo|CAL_\d+X_.*\.goo)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
       sel.innerHTML = '<option value="">— or pick .goo / .ctb from printer —</option>' +
         goos.map(f => `<option value="${esc(f.name)}">${esc(f.name)} (${(f.size / 1048576).toFixed(1)} MB)</option>`).join("");
       if (goos.some(f => f.name === prev)) sel.value = prev;
@@ -10331,7 +10373,7 @@ themeSet(curTheme(), false);
     } else if (!CAL.profUserPicked && act && RP.list.some(p => p.name === act)) {
       sel.value = act;
     }
-    if (sel.value) calApplyProfile(true);
+    if (sel.value) calApplyProfile(sel.value === prev);
   }
   window.calOnResinUpdate = () => { CAL.profListSig = ""; calSyncProfiles(); };
 
@@ -10426,9 +10468,10 @@ themeSet(curTheme(), false);
     const lh = Math.round(parseDec($("callh").value) || 50);
     const tabMm = calTabMm();
     const totalL = CAL.mod ? (CAL.mod.kind === "stl" ? Math.max(1, Math.ceil(CAL.mod.hMm / (lh / 1000))) : CAL.mod.goo.layers.length) : 0;
+    const fname = calBuildFilename();
     $("calban").textContent = (totalL ? `${totalL} layers · ` : "") +
-      (tabMm > 0 ? `side nameplate tab ${tabMm} mm (+0.80 mm raised text)` : "nameplate tab OFF") +
-      ` · ✓ ${CAL.n} zone${CAL.n > 1 ? "s" : ""} active`;
+      (tabMm > 0 ? `tab ${tabMm} mm` : "tab OFF") +
+      ` · ✓ ${CAL.n}X · File: ${fname}`;
   }
 
   // ---------- Fit Check (2 mm margin to every zone edge, including side nameplate tab) ----------
@@ -10442,11 +10485,24 @@ themeSet(curTheme(), false);
 
   function calCheckFit() {
     const tgt = calTarget();
+    const has8 = calSupports8x();
+    const counts = calAllowedCounts();
+    const maxAvail = counts[counts.length - 1];
+    const btn8 = $("calcnt8");
+    if (btn8) btn8.hidden = !has8;
+    if (!has8 && CAL.n > 6) {
+      CAL.n = 6;
+      CAL.custom = false;
+    }
     $("calplateinfo").textContent = `${tgt.mmW.toFixed(1)}×${tgt.mmH.toFixed(1)} mm (${tgt.lcdW}×${tgt.lcdH})`;
     const warn = $("calfitwarn");
     const btns = $("calcnt").querySelectorAll("button[data-n]");
     if (!CAL.mod) {
-      for (const b of btns) b.disabled = false;
+      for (const b of btns) {
+        const n = +b.dataset.n;
+        b.disabled = !has8 && n === 8;
+        b.classList.toggle("on", n === CAL.n);
+      }
       warn.hidden = true;
       $("calprint").disabled = $("calup").disabled = true;
       return;
@@ -10456,7 +10512,7 @@ themeSet(curTheme(), false);
     const d90 = calTabDims(CAL.mod.dMm, CAL.mod.wMm, tabMm);
     const fits = {};
     let maxFit = 0;
-    for (const n of [1, 2, 3, 4, 6]) {
+    for (const n of counts) {
       const lo = LAYOUTS[n];
       const zw = tgt.mmW / lo.cols - 4.0, zh = tgt.mmH / lo.rows - 4.0;
       const f0 = d0.twMm <= zw && d0.tdMm <= zh;
@@ -10467,7 +10523,7 @@ themeSet(curTheme(), false);
     for (const b of btns) {
       const n = +b.dataset.n;
       b.disabled = !fits[n];
-      b.title = fits[n] ? `${n} tiles (fits with ≥2 mm margin)` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
+      b.title = fits[n] ? `${n}X tiles (fits with ≥2 mm margin)` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
     }
     if (!maxFit) {
       warn.textContent = `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) exceeds the build plate with 2 mm margin.`;
@@ -10483,8 +10539,8 @@ themeSet(curTheme(), false);
     CAL.rot90 = fits[CAL.n] === 2;
     for (const b of btns) b.classList.toggle("on", +b.dataset.n === CAL.n);
     $("calfitpill").textContent = `✓ 2 mm margin OK${CAL.rot90 ? " (90°)" : ""}`;
-    if (maxFit < 6) {
-      warn.textContent = `Model + tab fits up to ${maxFit} tile${maxFit > 1 ? "s" : ""} (2 mm zone margin). Larger layouts disabled.`;
+    if (maxFit < maxAvail) {
+      warn.textContent = `Model + tab fits up to ${maxFit}X tile${maxFit > 1 ? "s" : ""} (2 mm zone margin). Larger layouts disabled.`;
       warn.hidden = false;
     } else {
       warn.hidden = true;
@@ -11008,91 +11064,232 @@ themeSet(curTheme(), false);
     }
   }
 
-  function calDrawPreviews() {
-    const cv = $("calcv"), ctx = cv.getContext("2d");
-    const W = cv.width, H = cv.height;
-    const tgt = calTarget(), lo = LAYOUTS[CAL.n];
-    ctx.fillStyle = "#090c12"; ctx.fillRect(0, 0, W, H);
-    const pad = 18, pw = W - pad * 2, ph = H - pad * 2;
-    ctx.strokeStyle = "rgba(148,163,184,.24)"; ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 4]); ctx.strokeRect(pad, pad, pw, ph); ctx.setLineDash([]);
-
-    const zw = pw / lo.cols, zh = ph / lo.rows;
-    const mid = Math.floor((CAL.n - 1) / 2);
-
-    // Pre-build a miniature Layer 0 silhouette canvas if a model is loaded
-    let silNorm = null, silBase = null;
-    if (CAL.mod && CAL.mod.l0) {
-      const {tw, th, buf} = CAL.mod.l0;
-      const mw = CAL.rot90 ? CAL.mod.dMm : CAL.mod.wMm;
-      const md = CAL.rot90 ? CAL.mod.wMm : CAL.mod.dMm;
-      const sw = Math.max(24, Math.round((mw / tgt.mmW) * pw));
-      const sh = Math.max(24, Math.round((md / tgt.mmH) * ph));
-      const mkSil = (r, g, b) => {
-        const c = document.createElement("canvas"); c.width = sw; c.height = sh;
-        const cx = c.getContext("2d"), im = cx.createImageData(sw, sh);
-        for (let y = 0; y < sh; y++) {
-          const sy = Math.min(th - 1, Math.floor(y * th / sh)) * tw;
-          for (let x = 0; x < sw; x++) {
-            const sx = Math.min(tw - 1, Math.floor(x * tw / sw));
-            if (buf[sy + sx]) {
-              const k = (y * sw + x) * 4;
-              im.data[k] = r; im.data[k + 1] = g; im.data[k + 2] = b; im.data[k + 3] = 210;
-            }
+  function calBuildSilhouettes(sw, sh) {
+    if (!CAL.mod || !CAL.mod.l0) return null;
+    const {tw, th, buf} = CAL.mod.l0;
+    const mkSil = (r, g, b, a) => {
+      const c = document.createElement("canvas"); c.width = sw; c.height = sh;
+      const cx = c.getContext("2d"), im = cx.createImageData(sw, sh);
+      for (let y = 0; y < sh; y++) {
+        const sy = Math.min(th - 1, Math.floor(y * th / sh)) * tw;
+        for (let x = 0; x < sw; x++) {
+          const sx = Math.min(tw - 1, Math.floor(x * tw / sw));
+          if (buf[sy + sx]) {
+            const k = (y * sw + x) * 4;
+            im.data[k] = r; im.data[k + 1] = g; im.data[k + 2] = b; im.data[k + 3] = a;
           }
         }
-        cx.putImageData(im, 0, 0);
-        return c;
-      };
-      silNorm = mkSil(56, 84, 118);
-      silBase = mkSil(180, 125, 36);
+      }
+      cx.putImageData(im, 0, 0);
+      return c;
+    };
+    return {norm: mkSil(72, 118, 168, 190), base: mkSil(217, 152, 42, 205)};
+  }
+
+  function calDrawPlateGrid(ctx, px, py, pw, ph, opts) {
+    const tgt = calTarget(), lo = LAYOUTS[CAL.n];
+    const compact = !!(opts && opts.compact);
+    const mid = Math.floor((CAL.n - 1) / 2);
+
+    // Plate background & clean rounded frame
+    const pg = ctx.createLinearGradient(px, py, px, py + ph);
+    pg.addColorStop(0, "#121926");
+    pg.addColorStop(1, "#0d121c");
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = "rgba(148,163,184,.34)";
+    ctx.lineWidth = compact ? 1.25 : 1.5;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, compact ? 6 : 10); ctx.fill(); ctx.stroke();
+
+    const pad = compact ? 4 : 8;
+    const gap = compact ? 3 : 7;
+    const innerW = pw - pad * 2, innerH = ph - pad * 2;
+    const cw = (innerW - gap * (lo.cols - 1)) / lo.cols;
+    const ch = (innerH - gap * (lo.rows - 1)) / lo.rows;
+
+    // Pre-build scaled Layer 0 silhouettes preserving true plate scale
+    let sil = null;
+    const mw = CAL.mod ? (CAL.rot90 ? CAL.mod.dMm : CAL.mod.wMm) : tgt.mmW / lo.cols * 0.62;
+    const md = CAL.mod ? (CAL.rot90 ? CAL.mod.wMm : CAL.mod.dMm) : tgt.mmH / lo.rows * 0.62;
+    const scaleX = innerW / tgt.mmW, scaleY = innerH / tgt.mmH;
+    const rw = Math.min(cw - (compact ? 4 : 10), Math.max(compact ? 10 : 26, mw * scaleX));
+    const rh = Math.min(ch - (compact ? 4 : 10), Math.max(compact ? 10 : 26, md * scaleY));
+    if (CAL.mod && CAL.mod.l0) {
+      sil = calBuildSilhouettes(Math.max(12, Math.round(rw)), Math.max(12, Math.round(rh)));
     }
+    const tabMm = calTabMm();
+    const tabSide = CAL.mod && CAL.mod.l0 ? CAL.mod.l0.side : calTabDims(mw, md, tabMm).side;
 
     for (let i = 0; i < CAL.n; i++) {
       const col = i % lo.cols, row = Math.floor(i / lo.cols);
-      const x = pad + col * zw, y = pad + row * zh;
-      ctx.strokeStyle = "rgba(148,163,184,.16)"; ctx.setLineDash([4, 4]);
-      ctx.strokeRect(x, y, zw, zh); ctx.setLineDash([]);
-
+      const zx = px + pad + col * (cw + gap);
+      const zy = py + pad + row * (ch + gap);
       const isBase = i === mid;
-      const mw = CAL.mod ? (CAL.rot90 ? CAL.mod.dMm : CAL.mod.wMm) : tgt.mmW / lo.cols * 0.64;
-      const md = CAL.mod ? (CAL.rot90 ? CAL.mod.wMm : CAL.mod.dMm) : tgt.mmH / lo.rows * 0.64;
-      const rw = Math.max(28, (mw / tgt.mmW) * pw), rh = Math.max(28, (md / tgt.mmH) * ph);
-      const rx = x + (zw - rw) * 0.5, ry = y + (zh - rh) * 0.5;
 
-      if (isBase) {
-        ctx.save();
-        ctx.shadowColor = "rgba(245,158,11,.45)"; ctx.shadowBlur = 16;
-        ctx.strokeStyle = "rgba(245,158,11,.9)"; ctx.lineWidth = 2;
-        ctx.strokeRect(rx - 2, ry - 2, rw + 4, rh + 4);
-        ctx.restore();
-      }
-      if (silNorm) {
-        ctx.drawImage(isBase ? silBase : silNorm, rx, ry, rw, rh);
-        ctx.strokeStyle = isBase ? "rgba(245,158,11,.85)" : "rgba(148,163,184,.35)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(rx, ry, rw, rh);
+      // Clean rounded zone tile card
+      ctx.fillStyle = isBase ? "rgba(245,158,11,.13)" : "rgba(30,41,59,.55)";
+      ctx.strokeStyle = isBase ? "rgba(245,158,11,.85)" : "rgba(148,163,184,.22)";
+      ctx.lineWidth = isBase ? (compact ? 1.5 : 2) : 1;
+      ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, compact ? 4 : 7); ctx.fill(); ctx.stroke();
+
+      // Model silhouette (or clean placeholder) centered in zone
+      const rx = zx + (cw - rw) * 0.5, ry = zy + (ch - rh) * 0.5;
+      if (sil) {
+        ctx.drawImage(isBase ? sil.base : sil.norm, rx, ry, rw, rh);
       } else {
-        ctx.fillStyle = isBase ? "rgba(245,158,11,.18)" : "rgba(56,189,248,.12)";
-        ctx.strokeStyle = isBase ? "rgba(245,158,11,.85)" : "rgba(148,163,184,.35)";
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = isBase ? "rgba(245,158,11,.16)" : "rgba(56,189,248,.10)";
+        ctx.strokeStyle = isBase ? "rgba(245,158,11,.45)" : "rgba(148,163,184,.20)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, compact ? 2 : 4); ctx.fill(); ctx.stroke();
       }
 
-      // High-contrast badge centered on each tile: small #N on top, big bold exposure time as hero
-      const bw = 96, bh = 54, bx = x + (zw - bw) * 0.5, by = y + (zh - bh) * 0.5;
-      ctx.fillStyle = "rgba(9,12,18,.90)";
-      ctx.strokeStyle = isBase ? "rgba(245,158,11,.85)" : "rgba(148,163,184,.42)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
+      // Subtle nameplate tab bar indicator on non-compact preview
+      if (!compact && tabMm > 0 && tabSide !== "none") {
+        const tPx = Math.max(4, Math.min(10, tabMm * scaleY));
+        ctx.fillStyle = "rgba(245,158,11,.55)";
+        if (tabSide === "bottom") ctx.fillRect(rx + rw * 0.12, Math.min(zy + ch - tPx - 2, ry + rh), rw * 0.76, tPx * 0.65);
+        else if (tabSide === "top") ctx.fillRect(rx + rw * 0.12, Math.max(zy + 2, ry - tPx * 0.65), rw * 0.76, tPx * 0.65);
+        else if (tabSide === "right") ctx.fillRect(Math.min(zx + cw - tPx - 2, rx + rw), ry + rh * 0.12, tPx * 0.65, rh * 0.76);
+        else if (tabSide === "left") ctx.fillRect(Math.max(zx + 2, rx - tPx * 0.65), ry + rh * 0.12, tPx * 0.65, rh * 0.76);
+      }
 
-      ctx.fillStyle = isBase ? "#fbbf24" : "#94a3b8";
-      ctx.font = "700 13px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(isBase ? `#${i + 1} · BASE` : `#${i + 1}`, x + zw * 0.5, by + 14);
-      ctx.fillStyle = isBase ? "#fde68a" : "#ffffff";
-      ctx.font = "700 21px system-ui, sans-serif";
-      ctx.fillText(`${(CAL.times[i] || 2).toFixed(2)} s`, x + zw * 0.5, by + 36);
+      // Centered exposure readout pill
+      const tVal = fmtExpo(CAL.times[i] || 2);
+      if (compact) {
+        const fNum = lo.cols >= 4 ? 8.5 : 10;
+        const fExp = lo.cols >= 4 ? 12.5 : (lo.cols === 3 ? 14.5 : 16.5);
+        const bw = Math.min(cw - 4, lo.cols >= 4 ? 54 : 68);
+        const bh = Math.min(ch - 4, lo.cols >= 4 ? 32 : 38);
+        const bx = zx + (cw - bw) * 0.5, by = zy + (ch - bh) * 0.5;
+        ctx.fillStyle = "rgba(9,12,18,.84)";
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = isBase ? "#fbbf24" : "#94a3b8";
+        ctx.font = `700 ${fNum}px system-ui, sans-serif`;
+        ctx.fillText(isBase ? `#${i + 1} BASE` : `#${i + 1}`, zx + cw * 0.5, by + bh * 0.28);
+        ctx.fillStyle = isBase ? "#fde68a" : "#ffffff";
+        ctx.font = `700 ${fExp}px system-ui, sans-serif`;
+        ctx.fillText(`${tVal}s`, zx + cw * 0.5, by + bh * 0.71);
+      } else {
+        const narrow = lo.cols >= 4;
+        const bw = Math.min(cw - 12, narrow ? 88 : 102);
+        const bh = Math.min(ch - 12, narrow ? 50 : 54);
+        const bx = zx + (cw - bw) * 0.5, by = zy + (ch - bh) * 0.5;
+        ctx.fillStyle = "rgba(9,12,18,.88)";
+        ctx.strokeStyle = isBase ? "rgba(245,158,11,.90)" : "rgba(148,163,184,.36)";
+        ctx.lineWidth = isBase ? 1.6 : 1.2;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = isBase ? "#fbbf24" : "#94a3b8";
+        ctx.font = `700 ${narrow ? 11.5 : 12.5}px system-ui, sans-serif`;
+        ctx.fillText(isBase ? `#${i + 1} · BASE` : `#${i + 1}`, zx + cw * 0.5, by + bh * 0.30);
+        ctx.fillStyle = isBase ? "#fde68a" : "#ffffff";
+        ctx.font = `700 ${narrow ? 18.5 : 21}px system-ui, sans-serif`;
+        ctx.fillText(`${(CAL.times[i] || 2).toFixed(2)} s`, zx + cw * 0.5, by + bh * 0.70);
+      }
     }
+  }
+
+  // Dedicated square high-clarity .goo thumbnail (290x290 & 116x116) — zero aspect distortion
+  function renderCalibrationThumb(size) {
+    const c = document.createElement("canvas");
+    c.width = size; c.height = size;
+    const ctx = c.getContext("2d");
+    const tgt = calTarget();
+    const lhUm = Math.round(parseDec($("callh").value) || 50);
+    const uvPct = Math.max(30, Math.min(100, Math.round(parseDec($("caluv").value) || 100)));
+    const botExpo = parseDec($("calbot").value) || 25;
+    const step = Math.max(0.05, parseDec($("calstep").value) || 0.2);
+    const ts = CAL.times.slice(0, CAL.n);
+    const minT = ts.length ? Math.min(...ts) : 2.0;
+    const maxT = ts.length ? Math.max(...ts) : 2.0;
+    const prof = ($("calprof") && $("calprof").value) || "";
+
+    // Render full detail at 290x290, then smoothly downscale if size < 290
+    if (size < 290) {
+      const hi = renderCalibrationThumb(290);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(hi, 0, 0, size, size);
+      return c;
+    }
+
+    const bg = ctx.createLinearGradient(0, 0, 0, 290);
+    bg.addColorStop(0, "#0b0f17");
+    bg.addColorStop(1, "#111827");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 290, 290);
+
+    // Top header strip
+    ctx.fillStyle = "#161f2e";
+    ctx.fillRect(0, 0, 290, 44);
+    ctx.fillStyle = "rgba(148,163,184,.18)";
+    ctx.fillRect(0, 43, 290, 1);
+
+    // Amber pill: e.g. "8X CAL"
+    ctx.fillStyle = "#33240f";
+    ctx.strokeStyle = "#b47418";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath(); ctx.roundRect(10, 9, 68, 26, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "700 13px system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(`${CAL.n}X CAL`, 44, 22.5);
+
+    // Top-right specs: layer height, UV%, optional resin profile
+    ctx.textAlign = "right";
+    if (prof) {
+      ctx.fillStyle = "#f1f5f9";
+      ctx.font = "700 12.5px system-ui, sans-serif";
+      ctx.fillText(prof.slice(0, 22), 280, 16);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 11.5px system-ui, sans-serif";
+      ctx.fillText(`${lhUm} µm · UV ${uvPct}%`, 280, 32);
+    } else {
+      ctx.fillStyle = "#f1f5f9";
+      ctx.font = "700 13.5px system-ui, sans-serif";
+      ctx.fillText(`${lhUm} µm · UV ${uvPct}%`, 280, 22.5);
+    }
+
+    // Center: true-aspect-ratio build plate (never squashed!)
+    const availW = 270, availH = 192;
+    const aspect = tgt.mmW / Math.max(1, tgt.mmH);
+    let pw = availW, ph = pw / aspect;
+    if (ph > availH) { ph = availH; pw = ph * aspect; }
+    const px = Math.round((290 - pw) * 0.5);
+    const py = Math.round(44 + (208 - ph) * 0.5);
+    calDrawPlateGrid(ctx, px, py, Math.round(pw), Math.round(ph), {compact: true});
+
+    // Bottom footer strip
+    ctx.fillStyle = "#161f2e";
+    ctx.fillRect(0, 252, 290, 38);
+    ctx.fillStyle = "rgba(148,163,184,.18)";
+    ctx.fillRect(0, 252, 290, 1);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const rangeStr = Math.abs(maxT - minT) < 0.005
+      ? `${fmtExpo(minT)} s`
+      : `${fmtExpo(minT)}–${fmtExpo(maxT)} s (Δ${fmtExpo(step)}s)`;
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 12.5px system-ui, sans-serif";
+    ctx.fillText(`${rangeStr} · Bot ${fmtExpo(botExpo)}s`, 145, 271.5);
+    return c;
+  }
+
+  function calDrawPreviews() {
+    const cv = $("calcv"), ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    const tgt = calTarget();
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#090c12");
+    bg.addColorStop(1, "#0d121c");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // True build-plate aspect ratio centered inside canvas
+    const pad = 16, availW = W - pad * 2, availH = H - pad * 2;
+    const aspect = tgt.mmW / Math.max(1, tgt.mmH);
+    let pw = availW, ph = pw / aspect;
+    if (ph > availH) { ph = availH; pw = ph * aspect; }
+    const px = Math.round((W - pw) * 0.5), py = Math.round((H - ph) * 0.5);
+    calDrawPlateGrid(ctx, px, py, Math.round(pw), Math.round(ph), {compact: false});
 
     // Side Nameplate Tab top-down preview canvas (shows model + attached tab + raised text)
     const lcv = $("callblcv"), lctx = lcv.getContext("2d");
@@ -11268,9 +11465,11 @@ themeSet(curTheme(), false);
     writeStr(hdr, 0x7c, 32, gooMachine);
     writeStr(hdr, 0x9c, 32, $("calprof").value || "Calibration");
     hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    hdr.set(makeRGB565Thumb($("calcv"), 116, 116), 0xc2);
+    const thumb290 = renderCalibrationThumb(290);
+    const thumb116 = renderCalibrationThumb(116);
+    hdr.set(makeRGB565Thumb(thumb116, 116, 116), 0xc2);
     hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb($("calcv"), 290, 290), 0x69e4);
+    hdr.set(makeRGB565Thumb(thumb290, 290, 290), 0x69e4);
     hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
     hdv.setUint32(0x2faee, totalLayers, false);
     hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
@@ -11386,7 +11585,7 @@ themeSet(curTheme(), false);
       if (L < botN) lexpo = botExpo;
       else if (transN > 0 && L < botN + transN) lexpo = botExpo - (botExpo - maxExpo) * ((L - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
+      rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -11402,8 +11601,8 @@ themeSet(curTheme(), false);
   }
 
   // ---------- Upload & Arm ----------
-  async function calUploadBlob(blob, onProg) {
-    const file = new File([blob], CAL_FILE, {type: "application/octet-stream"});
+  async function calUploadBlob(blob, fileName, onProg) {
+    const file = new File([blob], fileName, {type: "application/octet-stream"});
     const CHUNK = 1024 * 1024;
     onProg(0.05, `Computing MD5 (${(file.size / 1048576).toFixed(2)} MB)…`);
     const m = MD5();
@@ -11416,13 +11615,13 @@ themeSet(curTheme(), false);
       const fd = new FormData();
       fd.append("S-File-MD5", hash); fd.append("Check", "1"); fd.append("Offset", String(off));
       fd.append("Uuid", uid); fd.append("TotalSize", String(file.size));
-      fd.append("File", sl, CAL_FILE);
+      fd.append("File", sl, fileName);
       const r = await fetch("/uploadFile/upload", {method: "POST", body: fd});
       if (!r.ok) throw new Error(`Upload failed (HTTP ${r.status})`);
-      onProg(Math.min(0.92, (off + sl.size) / file.size * 0.92), `Uploading ${CAL_FILE} (${Math.round(Math.min(100, (off + sl.size) / file.size * 100))}%)…`);
+      onProg(Math.min(0.92, (off + sl.size) / file.size * 0.92), `Uploading ${fileName} (${Math.round(Math.min(100, (off + sl.size) / file.size * 100))}%)…`);
     }
     for (let i = 0; i < 20; i++) {
-      if ((await listDir(LOCAL.dir)).some(f => f.name === CAL_FILE && f.size === file.size)) break;
+      if ((await listDir(LOCAL.dir)).some(f => f.name === fileName && f.size === file.size)) break;
       await new Promise(r => setTimeout(r, 300));
     }
   }
@@ -11437,9 +11636,12 @@ themeSet(curTheme(), false);
     $("calpill").textContent = "Working…";
     const setP = (f, txt) => { $("calprogtxt").textContent = txt; $("calprogbar").style.width = Math.round(f * 100) + "%"; };
     try {
+      let existing = new Set();
+      try { existing = new Set((await listDir(LOCAL.dir)).map(f => f.name.toLowerCase())); } catch (_) {}
+      const fileName = calBuildFilename(existing);
       calComputeL0();
       const blob = await buildCalibrationGOO(setP);
-      await calUploadBlob(blob, setP);
+      await calUploadBlob(blob, fileName, setP);
       setP(0.95, "Arming Multi Exposure zones on printer…");
       const tgt = calTarget();
       await cmd("expo off");
@@ -11450,9 +11652,14 @@ themeSet(curTheme(), false);
         await cmd(`mx set ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
         await cmd("mx from 1");
         await cmd("mx on");
-      } else {
+      } else if (CAL.n === 3 || CAL.n === 6) {
         const t = CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]] : CAL.times.slice(0, 6);
         await cmd(`mx set6 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
+        await cmd("mx from 1");
+        await cmd("mx on");
+      } else {
+        const t = CAL.times.slice(0, 8);
+        await cmd(`mx set8 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
         await cmd("mx from 1");
         await cmd("mx on");
       }
@@ -11463,7 +11670,7 @@ themeSet(curTheme(), false);
           await new Promise(r => setTimeout(r, attempt === 0 ? 2000 : 1500));
           setP(0.98, attempt === 0 ? "Starting calibration print…" : `Waiting for printer ready (${attempt + 1}/6)…`);
           try {
-            await sdcpAck(128, {Filename: "/local/" + CAL_FILE, StartLayer: 0});
+            await sdcpAck(128, {Filename: "/local/" + fileName, StartLayer: 0});
             started = true;
             break;
           } catch (e1) {
@@ -11471,11 +11678,11 @@ themeSet(curTheme(), false);
           }
         }
         if (!started) throw lastErr || new Error("the printer refused to start");
-        toast(`Calibration print started (${CAL.n} tiles)!`);
+        toast(`Calibration print started: ${fileName}`);
       } else {
-        toast(`Uploaded ${CAL_FILE} & armed ${CAL.n}-zone Multi Exposure`);
+        toast(`Uploaded ${fileName} & armed ${CAL.n}X Multi Exposure`);
       }
-      setP(1, andPrint ? "Print started!" : `Ready: ${CAL_FILE} uploaded & zones armed.`);
+      setP(1, andPrint ? `Print started: ${fileName}` : `Ready: ${fileName} uploaded & ${CAL.n}X zones armed.`);
       $("calpill").textContent = andPrint ? "Printing" : "Armed";
     } catch (e) {
       $("calprogtxt").textContent = "Error: " + e.message;
@@ -11558,6 +11765,8 @@ themeSet(curTheme(), false);
       if (CAL.mod.goo.transLayers >= 0) $("caltrn").value = CAL.mod.goo.transLayers;
     }
     calApplyProfile(false);
+    calUpdateBanner();
+    calDrawPreviews();
   });
   $("callh").addEventListener("change", () => { calApplyProfile(true); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
   $("callblon").addEventListener("change", () => {
@@ -11579,7 +11788,7 @@ themeSet(curTheme(), false);
     $("callblrot").textContent = `↻ ${CAL.tabRot}°`;
     calDrawPreviews();
   });
-  for (const id of ["calwait", "caluv"]) $(id).addEventListener("input", () => { calDrawPreviews(); });
+  for (const id of ["calwait", "caluv"]) $(id).addEventListener("input", () => { calUpdateBanner(); calDrawPreviews(); });
   for (const id of ["calbase", "calstep"]) $(id).addEventListener("input", () => { CAL.custom = false; calRecalcTimes(); });
 
   $("calcnt").addEventListener("click", e => {
@@ -11825,7 +12034,7 @@ themeSet(curTheme(), false);
       if (layerIdx < botN) lexpo = botExpo;
       else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
+      rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -11874,6 +12083,7 @@ themeSet(curTheme(), false);
   };
 
   // Initial render
+  calCheckFit();
   calRecalcTimes();
   setTimeout(calLoadPrinterFiles, 1200);
 })();

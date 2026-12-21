@@ -582,7 +582,7 @@ static size_t dsp_clean_gen(uint8_t *buf, unsigned cols, unsigned rows, unsigned
     return off;
 }
 
-/* "lcdclean NZ MASK UV SECS": cure only selected calibration zones (NZ=1|2|3|4|6, MASK=1..63, UV=0..100, SECS=1..30) */
+/* "lcdclean NZ MASK UV SECS": cure only selected calibration zones (NZ=1|2|3|4|6|8, MASK=1..255, UV=0..100, SECS=1..30) */
 static void sgdisp_clean(const char *c, char *res, size_t len)
 {
     double v[4];
@@ -601,7 +601,8 @@ static void sgdisp_clean(const char *c, char *res, size_t len)
     else if (nz == 3) { cols = 3; rows = 1; }
     else if (nz == 4) { cols = 2; rows = 2; }
     else if (nz == 6) { cols = 3; rows = 2; }
-    else { snprintf(res, len, "error: lcdclean NZ must be 1,2,3,4 or 6"); return; }
+    else if (nz == 8) { cols = 4; rows = 2; }
+    else { snprintf(res, len, "error: lcdclean NZ must be 1,2,3,4,6 or 8"); return; }
     if (mask < 1 || mask >= (1 << nz) || uv < 0 || uv > DSP_MAXPCT || secs < 1 || secs > DSP_MAXSECS) {
         snprintf(res, len, "error: bad lcdclean range");
         return;

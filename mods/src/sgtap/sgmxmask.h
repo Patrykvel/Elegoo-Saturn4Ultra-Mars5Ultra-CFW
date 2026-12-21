@@ -22,6 +22,7 @@
 #define MXM_HALFROWS  (SG_LCD_H * 2u)
 #define MXM_HALFPX    (SG_LCD_W / 2u)
 #define MXM_COLW      (SG_LCD_W / 3u)           /* exact on all 6 targets: 16K=5040, 12K=3840, M5U=2840 */
+#define MXM_QTRPX     (MXM_HALFPX / 2u)         /* exact on all 6 targets: 16K=3780, 12K=2880, M5U=2130 */
 #define MXM_MAXRUN    SG_RLE_MAXRUN
 #define MXM_FULLRUNS  ((MXM_HALFPX - 1u) / MXM_MAXRUN)
 #define MXM_REMRUN    ((MXM_HALFPX - 1u) % MXM_MAXRUN)
@@ -262,6 +263,85 @@ static inline int mxm_plan6(const double tq[6], unsigned content, double dt[6], 
     int ord[6], na = 0, n = 0;
     double prev = 0;
     for (int q = 0; q < 6; q++)
+        if (content >> q & 1)
+            ord[na++] = q;
+    for (int i = 1; i < na; i++)
+        for (int j = i; j > 0 && tq[ord[j]] < tq[ord[j - 1]]; j--) {
+            int t = ord[j];
+            ord[j] = ord[j - 1];
+            ord[j - 1] = t;
+        }
+    for (int i = 0; i < na; i++) {
+        double t = tq[ord[i]];
+        if (t > prev + 1e-9) {
+            unsigned m = 0;
+            for (int j = i; j < na; j++)
+                m |= 1u << ord[j];
+            dt[n] = t - prev;
+            lit[n] = m;
+            n++;
+            prev = t;
+        }
+    }
+    return n;
+}
+
+/* ---- 8-zone (4 cols x 2 rows) RLE masker ----
+ * Zone indices in stream order: 0..3 top row (L, ML, MR, R), 4..7 bottom row (L, ML, MR, R).
+ * Each half-row [0, HALFPX) splits cleanly at MXM_QTRPX = HALFPX / 2 (exact on all 6 targets). */
+static size_t mxm_build8(const uint8_t *s, size_t n, const uint32_t *off, unsigned litmask, uint8_t *out)
+{
+    size_t o = 0;
+    for (unsigned h = 0; h < MXM_HALFROWS; h++) {
+        unsigned rh = ((h >> 1) >= SG_LCD_H / 2u) ? 1u : 0u;
+        unsigned is_r = h & 1u;
+        unsigned zl = rh * 4u + (is_r ? 2u : 0u);
+        unsigned zr = zl + 1u;
+        o += mxm_build6_half(s + off[h], off[h + 1] - off[h], MXM_QTRPX,
+                             (litmask >> zl) & 1u ? 1 : 0,
+                             (litmask >> zr) & 1u ? 1 : 0,
+                             out + o);
+    }
+    memcpy(out + o, s + off[MXM_HALFROWS], n - off[MXM_HALFROWS]);
+    o += n - off[MXM_HALFROWS];
+    return o;
+}
+
+/* Which of the 8 zones (bits 0..7) have any non-black pixel in this layer. */
+static inline unsigned mxm_content8(const uint8_t *s, const uint32_t *off)
+{
+    unsigned m = 0;
+    for (unsigned h = 0; h < MXM_HALFROWS && m != 0xffu; h++) {
+        unsigned rh = ((h >> 1) >= SG_LCD_H / 2u) ? 1u : 0u;
+        unsigned is_r = h & 1u;
+        unsigned zl = rh * 4u + (is_r ? 2u : 0u);
+        unsigned zr = zl + 1u;
+        if ((m & (1u << zl)) && (m & (1u << zr)))
+            continue;
+        size_t i = off[h], end = off[h + 1];
+        unsigned px = 0;
+        while (i < end) {
+            uint8_t val = s[i++];
+            unsigned cnt = 1;
+            while (i < end && s[i] < 0x80)
+                cnt += s[i++];
+            if (val != 0x80) {
+                if (px < MXM_QTRPX)
+                    m |= 1u << zl;
+                if (px + cnt > MXM_QTRPX)
+                    m |= 1u << zr;
+            }
+            px += cnt;
+        }
+    }
+    return m;
+}
+
+static inline int mxm_plan8(const double tq[8], unsigned content, double dt[8], unsigned lit[8])
+{
+    int ord[8], na = 0, n = 0;
+    double prev = 0;
+    for (int q = 0; q < 8; q++)
         if (content >> q & 1)
             ord[na++] = q;
     for (int i = 1; i < na; i++)

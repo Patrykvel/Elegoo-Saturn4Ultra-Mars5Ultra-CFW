@@ -944,8 +944,8 @@ proc handle {c method path query host body origin} {
             } elseif {$cmd eq "lcdtest6"} {
             } elseif {[regexp {^lcdtest6 ([0-9]{1,3}) ([0-9]{3,4})$} $cmd -> t6u t6m]} {
                 if {$t6u > 100 || $t6m < 200 || $t6m > 5000} { return [err $c 400 "bad command"] }
-            } elseif {[regexp {^lcdclean ([12346]) ([0-9]{1,2}) ([0-9]{1,3}) ([0-9]{1,2})$} $cmd -> cnz cm cuv cs]} {
-                if {$cm < 1 || $cm > 63 || $cuv > 100 || $cs < 1 || $cs > 30} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^lcdclean ([123468]) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,2})$} $cmd -> cnz cm cuv cs]} {
+                if {$cm < 1 || $cm >= (1 << $cnz) || $cuv > 100 || $cs < 1 || $cs > 30} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^mix ([0-9]{1,4})$} $cmd]} {
             } elseif {$cmd eq "resin off" || ([regexp {^resin (.+)$} $cmd -> rpn] && [valid_profile $rpn])} {
             } elseif {$cmd eq "tl on" || $cmd eq "tl off"} {
@@ -959,6 +959,8 @@ proc handle {c method path query host body origin} {
                 foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^mx set6 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
                 foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+            } elseif {[regexp {^mx set8 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
+                foreach mxt [lrange [split $cmd " "] 2 9] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
             } elseif {$cmd eq "efc on" || $cmd eq "efc off" || $cmd eq "efc cal 0"} {
             } elseif {[regexp {^efc set ([012]) ([0-9]{1,3}) ([0-9]{2,3}) ([0-9]{2}) ([012]) ([0-9]{1,2})$} $cmd -> em ei eep edp et el]} {
                 if {$ei > 500 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "bad command"] }

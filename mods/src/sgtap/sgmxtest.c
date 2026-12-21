@@ -56,10 +56,39 @@ static void zone6_tests(void)
     printf("zone6 tests: %s\n", fails ? "FAILED" : "ok");
 }
 
+static void zone8_tests(void)
+{
+    double dt[8], t8[8] = {1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8};
+    unsigned lit[8];
+    int n = mxm_plan8(t8, 0xff, dt, lit);
+    CHECK(n == 8 && lit[0] == 0xff && lit[1] == 0xfe && lit[2] == 0xfc && lit[3] == 0xf8 &&
+          lit[4] == 0xf0 && lit[5] == 0xe0 && lit[6] == 0xc0 && lit[7] == 0x80,
+          "plan8: n %d lit %x %x %x %x %x %x %x %x", n, lit[0], lit[1], lit[2], lit[3], lit[4], lit[5], lit[6], lit[7]);
+    size_t cap = (size_t)MXM_HALFROWS * (MXM_BLACKLEN + 16u);
+    uint8_t *raw = malloc(cap), *out = malloc(cap + (size_t)MXM_HALFROWS * 4u);
+    uint32_t *off = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
+    uint32_t *off2 = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
+    size_t raw_len = 0;
+    for (unsigned h = 0; h < MXM_HALFROWS; h++)
+        raw_len += mxm_emit_run(raw + raw_len, 0xff, MXM_HALFPX);
+    CHECK(mxm_parse(raw, raw_len, off) == 0, "zone8 raw parse");
+    CHECK(mxm_content8(raw, off) == 0xffu, "zone8 raw content %x", mxm_content8(raw, off));
+    static const unsigned masks[] = {0xff, 0xfe, 0xfc, 0xf8, 0xf0, 0xe0, 0xc0, 0x80, 0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x55, 0xaa};
+    for (size_t i = 0; i < sizeof masks / sizeof masks[0]; i++) {
+        unsigned m = masks[i];
+        size_t olen = mxm_build8(raw, raw_len, off, m, out);
+        CHECK(mxm_parse(out, olen, off2) == 0, "zone8 build8 mask 0x%02x parse", m);
+        CHECK(mxm_content8(out, off2) == m, "zone8 build8 mask 0x%02x got content 0x%02x", m, mxm_content8(out, off2));
+    }
+    free(raw); free(out); free(off); free(off2);
+    printf("zone8 tests: %s\n", fails ? "FAILED" : "ok");
+}
+
 int main(int argc, char **argv)
 {
     plan_tests();
     zone6_tests();
+    zone8_tests();
     if (fails)
         return 1;
     if (argc < 3)

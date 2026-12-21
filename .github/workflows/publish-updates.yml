@@ -31,14 +31,15 @@ jobs:
           EVENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, re, urllib.request
+          import hashlib, html, json, os, re, urllib.request
           from pathlib import Path
 
           repo = os.environ["REPO"]
           token = os.environ["GH_TOKEN"]
           tag = (os.environ.get("INPUT_TAG") or os.environ.get("EVENT_TAG") or "").strip()
           owner, name = repo.split("/", 1)
-          pages_base = f"https://{owner.lower()}.github.io/{name}/updates"
+          site_root = f"https://{owner.lower()}.github.io/{name}/"
+          pages_base = f"{site_root}updates"
 
           headers = {
               "Authorization": f"Bearer {token}",
@@ -111,12 +112,131 @@ jobs:
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
           )
 
-          # Minimal landing page redirecting to the repository
+          repo_url = f"https://github.com/{repo}"
+          profile_url = f"https://github.com/{owner}"
+          releases_url = f"{repo_url}/releases"
+          latest_url = manifest["html_url"]
+          pub_date = (manifest["published_at"] or "")[:10]
+          desc = (
+              "Open custom firmware (CFW) by Patrykvel for Elegoo Saturn 4 Ultra "
+              "(12K & 16K) and Mars 5 Ultra (Rev A & B): local web dashboard, "
+              "40 Hz strain-gauge force logger, Dynamic Wait/Lift/Tilt, Smart Peel, "
+              "Multi Exposure & built-in calibration slicer."
+          )
+          title = (
+              "Elegoo Saturn 4 Ultra (12K & 16K) & Mars 5 Ultra "
+              "Custom Firmware (CFW) — Patrykvel"
+          )
+          ld_json = json.dumps({
+              "@context": "https://schema.org",
+              "@type": "SoftwareSourceCode",
+              "name": "Elegoo Saturn 4 Ultra & Mars 5 Ultra Custom Firmware (CFW)",
+              "alternateName": name,
+              "description": desc,
+              "url": site_root,
+              "codeRepository": repo_url,
+              "downloadUrl": latest_url,
+              "softwareVersion": version,
+              "dateModified": pub_date or None,
+              "keywords": (
+                  "Elegoo, Saturn 4 Ultra, Saturn 4 Ultra 12K, Saturn 4 Ultra 16K, "
+                  "Mars 5 Ultra, custom firmware, CFW, resin 3D printer, MSLA, "
+                  "strain gauge, Dynamic Wait, Smart Peel, Patrykvel"
+              ),
+              "author": {
+                  "@type": "Person",
+                  "name": owner,
+                  "url": profile_url,
+              },
+          }, indent=2)
+          e_title = html.escape(title)
+          e_desc = html.escape(desc, quote=True)
+          e_tag = html.escape(tag_name)
+          e_pub = html.escape(pub_date or "latest")
+          e_targets = "".join(
+              f"<li><code>{html.escape(tid)}</code></li>"
+              for tid in sorted(assets_map)
+          )
+
           Path("site/index.html").write_text(
-              f'<!doctype html><meta charset="utf-8">'
-              f'<meta http-equiv="refresh" content="0;url=https://github.com/{repo}/releases">'
-              f'<title>{name} Updates</title>'
-              f'<a href="https://github.com/{repo}/releases">Releases</a>\n',
+              f"""<!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>{e_title}</title>
+          <meta name="description" content="{e_desc}">
+          <meta name="robots" content="index, follow">
+          <meta name="author" content="{html.escape(owner, quote=True)}">
+          <link rel="canonical" href="{site_root}">
+          <meta property="og:type" content="website">
+          <meta property="og:title" content="{e_title}">
+          <meta property="og:description" content="{e_desc}">
+          <meta property="og:url" content="{site_root}">
+          <meta property="og:site_name" content="{html.escape(name, quote=True)}">
+          <meta name="twitter:card" content="summary">
+          <meta name="twitter:title" content="{e_title}">
+          <meta name="twitter:description" content="{e_desc}">
+          <script type="application/ld+json">{ld_json}</script>
+          <style>
+          body{{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e6e8ee;margin:0;padding:32px 18px;line-height:1.55}}
+          main{{max-width:760px;margin:0 auto}}
+          h1{{font-size:1.7rem;margin:0 0 10px}}
+          h2{{font-size:1.1rem;margin:26px 0 8px;color:#cbd5e1}}
+          p,li{{color:#b6becd}}
+          a{{color:#60a5fa;text-decoration:none}}
+          a:hover{{text-decoration:underline}}
+          .cta{{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}}
+          .btn{{background:#1e293b;border:1px solid #334155;color:#f1f5f9;padding:10px 16px;border-radius:8px;font-weight:600}}
+          .btn.primary{{background:#2563eb;border-color:#2563eb}}
+          .card{{background:#161a22;border:1px solid #262c38;border-radius:10px;padding:16px 18px;margin-top:18px}}
+          ul.targets{{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:8px 0 0}}
+          ul.targets li code{{background:#1f2937;padding:4px 8px;border-radius:6px;color:#e2e8f0;font-size:.9em}}
+          footer{{margin-top:34px;font-size:.88em;color:#8a94a6;border-top:1px solid #232833;padding-top:14px}}
+          </style>
+          </head>
+          <body>
+          <main>
+          <h1>Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra — Open Custom Firmware</h1>
+          <p>{html.escape(desc)}</p>
+          <div class="cta">
+          <a class="btn primary" href="{latest_url}">Latest Release ({e_tag})</a>
+          <a class="btn" href="{repo_url}">GitHub Repository</a>
+          <a class="btn" href="{releases_url}">All Releases</a>
+          <a class="btn" href="{profile_url}">Author: {html.escape(owner)}</a>
+          </div>
+          <div class="card">
+          <h2>Key Features</h2>
+          <ul>
+          <li>Closed-loop printing using the built-in strain-gauge force sensor (40 Hz logger &amp; live chart)</li>
+          <li>Dynamic Wait, Dynamic Lift, Smart Peel &amp; Tilt Control tuned to real layer resistance</li>
+          <li>Built-in 6-zone STL calibration slicer, Multi Exposure, Resin Profiles &amp; Z monitor</li>
+          <li>100% local web dashboard on Wi-Fi/LAN with Elegoo Cloud &amp; forced OTA blocked by default</li>
+          </ul>
+          <h2>Supported Targets ({e_tag}, {e_pub})</h2>
+          <ul class="targets">{e_targets}</ul>
+          </div>
+          <footer>
+          Maintained by <a href="{profile_url}">{html.escape(owner)}</a> ·
+          <a href="{repo_url}">{html.escape(repo)}</a> ·
+          <a href="{pages_base}/latest.json">OTA manifest (latest.json)</a>
+          </footer>
+          </main>
+          </body>
+          </html>
+          """,
+              encoding="utf-8",
+          )
+          Path("site/robots.txt").write_text(
+              f"User-agent: *\nAllow: /\nSitemap: {site_root}sitemap.xml\n",
+              encoding="utf-8",
+          )
+          lastmod_xml = f"<lastmod>{e_pub}</lastmod>" if pub_date else ""
+          Path("site/sitemap.xml").write_text(
+              '<?xml version="1.0" encoding="UTF-8"?>\n'
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+              f"  <url><loc>{site_root}</loc>{lastmod_xml}</url>\n"
+              "</urlset>\n",
               encoding="utf-8",
           )
           print(f"Published {tag_name} with {len(assets_map)} target bundles: {sorted(assets_map)}")

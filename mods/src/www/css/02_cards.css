@@ -536,6 +536,8 @@
   .pc-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .pc-btn:active:not(:disabled) { transform: translateY(1px); }
   .pc-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pc-home:not(.sg-btn-attn) { background: var(--card2); border-color: var(--line); color: var(--ink); font-weight: 500; }
+  .pc-home:not(.sg-btn-attn):hover:not(:disabled) { background: var(--btnhov); border-color: var(--btnbd); }
   .pc-move .pc-ico { color: var(--ambertxt); font-size: var(--fs-xs); }
   .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .pc-step { border-radius: var(--r-ctl); padding: 8px 4px; font-family: inherit; font-size: var(--fs-label); font-weight: 600;
@@ -547,6 +549,6 @@
   .pc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pc-nav { background: var(--card2); border-color: var(--line); color: var(--ink); font-weight: 500; }
   .pc-nav:hover:not(:disabled) { background: var(--btnhov); border-color: var(--btnbd); }
-  .pc-stop { background: var(--btn-stop-bg); border-color: var(--btn-stop-bd); color: var(--on-danger); }
-  .pc-stop:hover:not(:disabled) { background: var(--btn-stop-hov); border-color: var(--btn-stop-bd-hov); }
+  .pc-stop { background: var(--dangerbg); border-color: var(--btn-dan-bd); color: var(--errtxt); }
+  .pc-stop:hover:not(:disabled) { background: var(--btn-dan-hov); border-color: var(--bad); }
   .pc-msg { min-height: 14px; font-size: var(--fs-label); text-align: center; }

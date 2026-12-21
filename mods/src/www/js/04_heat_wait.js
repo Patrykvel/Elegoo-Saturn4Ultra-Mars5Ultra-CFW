@@ -147,16 +147,23 @@ function plateRender() {
   $("pcz").textContent = zNow !== null ? `Z: ${zNow.toFixed(2)} mm` : "Z: not homed";
   $("pctop").textContent = `Top (${zMax} mm)`;
   $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
+  const X = L && L.xm;
   const printing = !!(H && H.printing) || (typeof sdcpPrinting === "function" && sdcpPrinting());
   const moving = !!(H && (H.zmove || H.mix));
+  const zUnhomed = !!H && zNow === null;
+  const xUnhomed = !!(X && !X.idle && /not homed/i.test(X.why || ""));
+  const needsHome = !printing && !moving && !PC.busy && (zUnhomed || xUnhomed);
   const noMove = PC.busy || printing || !H || zNow === null || moving;
   for (const id of ["pcup", "pcdn", "pctop", "pcfloor"]) $(id).disabled = noMove;
+  $("pchome").disabled = PC.busy || printing || !H || moving;
+  $("pchome").classList.toggle("sg-btn-attn", needsHome);
   $("pcstop").disabled = PC.busy || printing || !H;
   let msg = "";
   if (PC.err) msg = PC.err;
   else if (printing) msg = "Disabled while printing";
   else if (!H) msg = "Plate control not available";
-  else if (zNow === null) msg = "Z is not homed";
+  else if (zUnhomed) msg = xUnhomed ? "Z & tilt are not homed — click Home to unlock" : "Z is not homed — click Home to unlock";
+  else if (xUnhomed) msg = "Tilt is not homed — click Home to unlock";
   else if (H.zmsg) msg = H.zmsg;
   $("pcmsg").textContent = msg;
   $("pcmsg").style.color = PC.err || (msg && msg.startsWith("stopped:")) ? "var(--warn)" : "";
@@ -177,6 +184,7 @@ async function plateSend(line) {
   }
   PC.busy = false; plateRender();
 }
+$("pchome").addEventListener("click", () => plateSend("zhome"));
 $("pcup").addEventListener("click", () => plateSend(`zmove +${PC.step}`));
 $("pcdn").addEventListener("click", () => plateSend(`zmove -${PC.step}`));
 $("pctop").addEventListener("click", () => plateSend("zmove top"));

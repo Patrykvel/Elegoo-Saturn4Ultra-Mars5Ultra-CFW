@@ -397,6 +397,61 @@ static void sgheat_zstop_cmd(char *res, size_t len)
     snprintf(res, len, "ok: Z stopped");
 }
 
+static uint32_t xm_axis(double *dps);
+
+/* "zhome": run stock homing sequence on Z (and tilt when available) to unlock unhomed axes */
+static void sgheat_zhome_cmd(char *res, size_t len)
+{
+    double d, td, max_z;
+    uint32_t p;
+    int tilt_ok;
+    float z_home;
+    void (*move)(int, int, float, float);
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
+    if (!h_ok || !in_chitu) {
+        snprintf(res, len, "error: plate control not available");
+        return;
+    }
+    if (HW(H_PSTATE) == 10 || s_active) {
+        snprintf(res, len, "error: a print job is running");
+        return;
+    }
+    if (wt_busy) {
+        snprintf(res, len, "error: a wait test is running");
+        return;
+    }
+    if (mix_ph || z_st) {
+        snprintf(res, len, "error: the plate is still moving");
+        return;
+    }
+    if (!(p = z_axis(&d))) {
+        snprintf(res, len, "error: Z axis not found");
+        return;
+    }
+    max_z = HI(p + 0x3c) * d;
+    if (max_z > SG_Z_MAX_MM)
+        max_z = SG_Z_MAX_MM;
+    z_home = (float)(max_z * 2.0 + 20.0);
+    tilt_ok = xm_axis(&td) != 0;
+    move = (void (*)(int, int, float, float))(uintptr_t)Z_MOVE;
+    /* Z axis (0): fast home to max stop, back off 5 mm, slow final home */
+    move(0, 0xd, z_home, 4.5f);
+    move(0, 0x1, -5.0f, 4.5f);
+    move(0, 0xd, z_home, 1.0f);
+    /* Tilt axis (1): fast home to max stop, back off 60 deg, final home, return flat to 0 deg */
+    if (tilt_ok) {
+        move(1, 0xd, 280.0f, 36.0f);
+        move(1, 0x1, -60.0f, 36.0f);
+        move(1, 0xd, 280.0f, 36.0f);
+        move(1, 0x0, 0.0f, 36.0f);
+    }
+    snprintf(z_msg, sizeof z_msg, "homing Z%s...", tilt_ok ? " & tilt" : "");
+    snprintf(res, len, "ok: homing Z%s", tilt_ok ? " & tilt" : "");
+}
+
 /* every 0.5 s from the writer thread: next stroke when the app says the axis is idle */
 static void sgheat_tick(void)
 {

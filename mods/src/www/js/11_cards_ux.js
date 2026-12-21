@@ -346,6 +346,7 @@
     tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
     slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
     zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
     dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],

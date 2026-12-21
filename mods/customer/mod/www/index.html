@@ -324,6 +324,13 @@
   .btn.sm { padding: 5px 10px; font-size: var(--fs-label); min-height: 0; border-radius: var(--r-ctl); }
   .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
   .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
+  /* Attention pulse for action buttons requiring user action (green saturated fill + glow across all themes) */
+  .sg-btn-attn { background: var(--onbg); border-color: var(--gfill); color: var(--gtxt2); font-weight: 600; animation: sg-btn-attn-pulse 1.4s ease-in-out infinite; }
+  @keyframes sg-btn-attn-pulse {
+    0%, 100% { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt2); box-shadow: 0 0 0 0 var(--gbd); }
+    50% { background: var(--gfill); border-color: var(--gtxt2); color: var(--on-danger); box-shadow: 0 0 28px 6px var(--gbd); }
+  }
+  @media (prefers-reduced-motion: reduce) { .sg-btn-attn { animation: none; } }
 
   .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; gap: 1px; }
   .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: var(--fs-label); font-weight: 500;
@@ -1119,6 +1126,8 @@
   .pc-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .pc-btn:active:not(:disabled) { transform: translateY(1px); }
   .pc-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .pc-home:not(.sg-btn-attn) { background: var(--card2); border-color: var(--line); color: var(--ink); font-weight: 500; }
+  .pc-home:not(.sg-btn-attn):hover:not(:disabled) { background: var(--btnhov); border-color: var(--btnbd); }
   .pc-move .pc-ico { color: var(--ambertxt); font-size: var(--fs-xs); }
   .pc-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .pc-step { border-radius: var(--r-ctl); padding: 8px 4px; font-family: inherit; font-size: var(--fs-label); font-weight: 600;
@@ -1130,8 +1139,8 @@
   .pc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pc-nav { background: var(--card2); border-color: var(--line); color: var(--ink); font-weight: 500; }
   .pc-nav:hover:not(:disabled) { background: var(--btnhov); border-color: var(--btnbd); }
-  .pc-stop { background: var(--btn-stop-bg); border-color: var(--btn-stop-bd); color: var(--on-danger); }
-  .pc-stop:hover:not(:disabled) { background: var(--btn-stop-hov); border-color: var(--btn-stop-bd-hov); }
+  .pc-stop { background: var(--dangerbg); border-color: var(--btn-dan-bd); color: var(--errtxt); }
+  .pc-stop:hover:not(:disabled) { background: var(--btn-dan-hov); border-color: var(--bad); }
   .pc-msg { min-height: 14px; font-size: var(--fs-label); text-align: center; }
   /* Two columns: from 900 px the cards are moved by script into a left column (Status, Files list, Job history, Slow layers list) and a right one (Force, the opened cards, Tilt speed, Settings); the .col boxes stay empty */
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
@@ -1704,6 +1713,7 @@
         <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
         <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
       </div>
+      <button type="button" class="pc-btn pc-home" id="pchome">⌂ Home (Z + Tilt)</button>
       <button type="button" class="pc-btn pc-stop" id="pcstop">■ Stop</button>
       <div class="sub pc-msg" id="pcmsg"></div>
     </div>
@@ -4814,16 +4824,23 @@ function plateRender() {
   $("pcz").textContent = zNow !== null ? `Z: ${zNow.toFixed(2)} mm` : "Z: not homed";
   $("pctop").textContent = `Top (${zMax} mm)`;
   $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
+  const X = L && L.xm;
   const printing = !!(H && H.printing) || (typeof sdcpPrinting === "function" && sdcpPrinting());
   const moving = !!(H && (H.zmove || H.mix));
+  const zUnhomed = !!H && zNow === null;
+  const xUnhomed = !!(X && !X.idle && /not homed/i.test(X.why || ""));
+  const needsHome = !printing && !moving && !PC.busy && (zUnhomed || xUnhomed);
   const noMove = PC.busy || printing || !H || zNow === null || moving;
   for (const id of ["pcup", "pcdn", "pctop", "pcfloor"]) $(id).disabled = noMove;
+  $("pchome").disabled = PC.busy || printing || !H || moving;
+  $("pchome").classList.toggle("sg-btn-attn", needsHome);
   $("pcstop").disabled = PC.busy || printing || !H;
   let msg = "";
   if (PC.err) msg = PC.err;
   else if (printing) msg = "Disabled while printing";
   else if (!H) msg = "Plate control not available";
-  else if (zNow === null) msg = "Z is not homed";
+  else if (zUnhomed) msg = xUnhomed ? "Z & tilt are not homed — click Home to unlock" : "Z is not homed — click Home to unlock";
+  else if (xUnhomed) msg = "Tilt is not homed — click Home to unlock";
   else if (H.zmsg) msg = H.zmsg;
   $("pcmsg").textContent = msg;
   $("pcmsg").style.color = PC.err || (msg && msg.startsWith("stopped:")) ? "var(--warn)" : "";
@@ -4844,6 +4861,7 @@ async function plateSend(line) {
   }
   PC.busy = false; plateRender();
 }
+$("pchome").addEventListener("click", () => plateSend("zhome"));
 $("pcup").addEventListener("click", () => plateSend(`zmove +${PC.step}`));
 $("pcdn").addEventListener("click", () => plateSend(`zmove -${PC.step}`));
 $("pctop").addEventListener("click", () => plateSend("zmove top"));
@@ -10248,6 +10266,7 @@ themeSet(curTheme(), false);
     tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
     slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
     zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
     dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],

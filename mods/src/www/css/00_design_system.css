@@ -312,6 +312,13 @@
   .btn.sm { padding: 5px 10px; font-size: var(--fs-label); min-height: 0; border-radius: var(--r-ctl); }
   .btn.sm.active { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
   .btn.sm.paused { border-color: var(--amberbd); color: var(--ambertxt); background: var(--amberbg); }
+  /* Attention pulse for action buttons requiring user action (green saturated fill + glow across all themes) */
+  .sg-btn-attn { background: var(--onbg); border-color: var(--gfill); color: var(--gtxt2); font-weight: 600; animation: sg-btn-attn-pulse 1.4s ease-in-out infinite; }
+  @keyframes sg-btn-attn-pulse {
+    0%, 100% { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt2); box-shadow: 0 0 0 0 var(--gbd); }
+    50% { background: var(--gfill); border-color: var(--gtxt2); color: var(--on-danger); box-shadow: 0 0 28px 6px var(--gbd); }
+  }
+  @media (prefers-reduced-motion: reduce) { .sg-btn-attn { animation: none; } }
 
   .seg { display: inline-flex; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; gap: 1px; }
   .seg button { background: none; border: 0; color: var(--ink2); font: inherit; font-size: var(--fs-label); font-weight: 500;

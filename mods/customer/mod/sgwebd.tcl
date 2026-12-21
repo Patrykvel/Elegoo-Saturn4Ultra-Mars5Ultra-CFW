@@ -62,13 +62,19 @@
 set ports   [env SGWEBD_PORT {80 8080}]
 set livedir [env SGWEBD_LIVEDIR /tmp/sgweb]
 set csvdir  [env SGWEBD_CSVDIR /media/mmcblk0p2/sglog]
-set page    /customer/mod/www/index.html
-set page_gz /customer/mod/www/app.gz.bin
-set page_rt [file join $livedir index.html]
+set page_src /customer/mod/www/index.html
+set page     $page_src
+set page_gz  /customer/mod/www/app.gz.bin
+set page_rt  [file join $livedir index.html]
 set page_ver ""
 proc ensure_www {{force 0}} {
-    global page page_gz page_rt page_ver livedir
+    global page page_src page_gz page_rt page_ver livedir
     if {![file isfile $page_gz]} { return }
+    if {[file isfile $page_src] && [file size $page_src] > 4096} {
+        set page $page_src
+        set page_ver ""
+        return
+    }
     if {!$force && [file isfile $page_rt] && [file size $page_rt] > 1000} {
         set page $page_rt
         return
@@ -1426,7 +1432,7 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
-            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop"} {
+            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome"} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
                 if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {

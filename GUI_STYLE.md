@@ -179,6 +179,7 @@ All numeric parameters (times, temperatures, speeds, thresholds, percentages, la
 - `.btn.primary` — primary / save action (`Apply`, `Save & Use`)
 - `.btn.danger` — destructive / stop action (`Stop`, `Delete`)
 - `.btn.sm` (+ `.active` / `.paused`) — compact header / chart button
+- `.sg-btn-attn` — reusable attention-pulse modifier for buttons signaling required/important action (e.g., `Home` when unhomed). Pulses over `1.4s` between `var(--onbg)`/`var(--gbd)`/`var(--gtxt2)` and saturated `var(--gfill)`/`var(--gtxt2)`/`var(--on-danger)` with `box-shadow: 0 0 28px 6px var(--gbd)` (works across Dark, Light, and Carbon themes; disables animation under `prefers-reduced-motion`). Never use `--onbg3` for green pulse (it is amber in Carbon).
 - `.actions` / `.fbtns` — right-aligned wrapping button row (`flex-wrap: wrap; gap: var(--sp-sm)`)
 
 ### E. Switches, Segments, KPI Tiles, Pills, Tables & Dialogs

@@ -108,7 +108,31 @@ $("stockrestore").addEventListener("click", async () => {
   try {
     const r = await fetch(HELPER + "/api/stock/check", {cache: "no-store"});
     const j = await r.json();
-    if (!r.ok || !j.ok) throw new Error(j.error || "stock image check failed");
+    if (!r.ok || !j.ok) {
+      if (j && j.gauge_block) {
+        info.textContent = "Return to stock blocked: " + (j.error || "40 Hz gauge mode is active");
+        const pend = !!j.gauge_pending;
+        await ask({
+          title: "Switch back to 5 Hz before restoring stock",
+          ok: "OK",
+          cancel: false,
+          body: (pend
+            ? `<p>The <b>Stock 5 Hz</b> gauge firmware is already staged on the printer, but the strain-gauge board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
+            : `<p><b>40 Hz strain-gauge mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
+            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the STM32G0 gauge board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
+            `<p><b>How to return to stock safely:</b><br>` +
+            (pend
+              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the gauge board flashes back to stock 5 Hz.<br>` +
+                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the gauge reads <b>~5 Hz</b>.<br>` +
+                `3. Click <b>Return to stock</b> again.`
+              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Strain gauge 40 Hz mode</b>.<br>` +
+                `2. Perform a full physical <b>power cycle</b> (OFF / ON) and confirm the sensor is back at <b>~5 Hz</b>.<br>` +
+                `3. Click <b>Return to stock</b> again.`) + `</p>`
+        });
+        return;
+      }
+      throw new Error(j.error || "stock image check failed");
+    }
     info.textContent = `Stock ${j.version} verified (${j.md5}). No USB or internet needed.`;
     const flexOn = L && L.flex && L.flex.st === 1;
     if (!await ask({title: "Return to stock firmware?", danger: true, ok: "Install stock and restart",
@@ -589,6 +613,101 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
     toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked (restart printer to drop active sessions)");
   } catch (err) { toast("Cloud: " + err.message, true); }
   finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
+});
+
+// ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, version: "", date: "", next_version: "", next_date: ""};
+function gaugeModeRender() {
+  const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
+  if (!row || !sw) return;
+  row.hidden = !GMODE.supported;
+  if (!GMODE.supported) return;
+  sw.checked = GMODE.file_mode === "40hz";
+  if (pill) {
+    if (GMODE.pending) {
+      pill.textContent = "Power cycle needed";
+      pill.className = "dlpill red";
+    } else if (GMODE.file_mode === "40hz") {
+      pill.textContent = "40 Hz · v" + (GMODE.version || "?");
+      pill.className = "dlpill on";
+    } else if (GMODE.file_mode === "5hz") {
+      pill.textContent = "Stock 5 Hz · v" + (GMODE.version || "?");
+      pill.className = "dlpill";
+    } else {
+      pill.textContent = "Custom · v" + (GMODE.version || "?");
+      pill.className = "dlpill red";
+    }
+  }
+  if (sub) {
+    if (GMODE.pending) {
+      sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
+    } else {
+      sub.textContent = `File: ${GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+    }
+  }
+}
+async function gaugeModeLoad() {
+  if (GMODE.busy || !$("gmodesw")) return;
+  try {
+    const r = await fetch(HELPER + "/api/gauge/info", {cache: "no-store"});
+    const j = await r.json();
+    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); return; }
+    GMODE.supported = true;
+    GMODE.file_mode = j.file_mode || "";
+    GMODE.live_mode = j.live_mode || "";
+    GMODE.pending = !!j.pending_reboot;
+    GMODE.version = j.version || "";
+    GMODE.date = j.date || "";
+    GMODE.next_version = j.next_version || "";
+    GMODE.next_date = j.next_date || "";
+    gaugeModeRender();
+    if (GMODE.pending && !cfwGetReboot()) {
+      cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
+    }
+  } catch (e) {}
+}
+if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
+  e.preventDefault();
+  if (GMODE.busy || !GMODE.supported) return;
+  if (!AUTH.in && !await loginAsk()) return;
+  await gaugeModeLoad();
+  const want = GMODE.file_mode === "40hz" ? "5hz" : "40hz";
+  const wantLbl = want === "40hz" ? "40 Hz" : "Stock 5 Hz";
+  const curLbl = GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : (GMODE.file_mode || "unknown");
+  if (!await ask({
+    title: want === "40hz" ? "Enable 40 Hz strain-gauge mode?" : "Switch back to Stock 5 Hz mode?",
+    ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
+    body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
+      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +
+      `<p class="sub">The STM32G0 gauge bootloader only accepts a higher header version, so every switch bumps the version automatically to keep 5 Hz ↔ 40 Hz reversible.</p>` +
+      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so <code>chitu</code> flashes the gauge board at boot.</p>` +
+      (want === "40hz"
+        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock image cannot downgrade the gauge board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
+        : "") +
+      pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
+    init: () => pwEnter(["dpw"]),
+    check: () => $("dpw").value ? "" : "Enter the printer password"
+  })) { pwTake("dpw"); gaugeModeRender(); return; }
+  const pw = pwTake("dpw");
+  GMODE.busy = true; $("gmodesw").disabled = true;
+  try {
+    const res = await helper("/api/gauge/mode", withAuth("GAUGE MODE " + want, pw));
+    GMODE.busy = false;
+    cfwSetReboot(`${wantLbl} (v${res.version})`);
+    await gaugeModeLoad();
+    toast(`${wantLbl} staged (v${res.version}) — perform a physical power cycle now!`);
+    await ask({
+      title: `${wantLbl} staged`,
+      ok: "OK",
+      cancel: false,
+      body: `<b>Mode staged:</b> ${esc(wantLbl)} (<code>v${esc(res.version)}</code> · ${esc(res.date)})` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. On boot, the printer will automatically flash the STM32G0 gauge board over YMODEM.</p>`
+    });
+  } catch (err) {
+    toast("Gauge mode: " + err.message, true);
+  } finally {
+    GMODE.busy = false; $("gmodesw").disabled = false; gaugeModeRender();
+  }
 });
 
 // ---------- 16K STM32G0 Bootloader Dump (POST /api/cmd "bldump", GET /api/stm32_bl.bin) ----------

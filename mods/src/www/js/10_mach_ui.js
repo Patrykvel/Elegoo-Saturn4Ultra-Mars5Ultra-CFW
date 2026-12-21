@@ -200,7 +200,7 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); popupPoll();
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); gaugeModeLoad(); popupPoll();
 setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
 setInterval(popupPoll, 3000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard

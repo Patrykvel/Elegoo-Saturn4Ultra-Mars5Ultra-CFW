@@ -117,6 +117,10 @@
     if (+row.b > 0) $("calbot").value = (+row.b).toFixed(1);
     if (+row.wn > 0) $("calwait").value = (+row.wn).toFixed(1);
     if (+row.uv >= 30 && +row.uv <= 100) $("caluv").value = Math.round(+row.uv);
+    if (!locked) {
+      $("calbotn").value = row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20 ? Math.round(+row.bl) : 4;
+      $("caltrn").value = row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30 ? Math.round(+row.tl) : 6;
+    }
     CAL.custom = false;
     calRecalcTimes();
   }
@@ -1121,7 +1125,7 @@
       if (L < botN) lexpo = botExpo;
       else if (transN > 0 && L < botN + transN) lexpo = botExpo - (botExpo - maxExpo) * ((L - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
+      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -1383,28 +1387,44 @@
   // ---------- Auto-generated 6-Zone 10x10x5 mm EFC Calibration Cubes (.goo) ----------
   const EFC_CAL_FILE = "_cfw_efc_cal_10mm.goo";
 
-  async function buildEfcCalibrationGOO(czUm, onProg) {
+  function efcResolveParams(opts) {
+    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, botWaitS = 2.0, uvPct = 100;
+    let botN = 4, transN = 6;
+    let rpName = "", fromProfile = false;
+    try {
+      rpName = (L && L.expo && L.expo.rp && L.expo.rp.name) || "";
+      const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
+        ? RP.list.find(p => p.name === rpName) : null;
+      if (prof && Array.isArray(prof.rows) && prof.rows.length) {
+        const rowUm = r => Math.round((+r.t || 0.05) * 1000);
+        const row = prof.rows.slice().sort((a, b) => Math.abs(rowUm(a) - 50) - Math.abs(rowUm(b) - 50))[0];
+        const um = rowUm(row);
+        if (um > 0) lhUm = um;
+        const b = +row.b, n = +row.n, wn = +row.wn, wb = +row.wb, uv = +row.uv;
+        if (b > 0) botExpo = b;
+        if (n > 0) normExpo = n;
+        if (wn > 0) waitS = wn;
+        if (wb > 0) botWaitS = wb;
+        else if (wn > 0) botWaitS = wn;
+        if (uv >= 30 && uv <= 100) uvPct = Math.round(uv);
+        if (row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20) botN = Math.round(+row.bl);
+        if (row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30) transN = Math.round(+row.tl);
+        fromProfile = true;
+      }
+    } catch (_) {}
+    if (opts && opts.botN != null && isFinite(+opts.botN)) botN = Math.max(1, Math.min(20, Math.round(+opts.botN)));
+    if (opts && opts.transN != null && isFinite(+opts.transN)) transN = Math.max(0, Math.min(30, Math.round(+opts.transN)));
+    return {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, rpName, fromProfile};
+  }
+  window.efcResolveCalParams = efcResolveParams;
+
+  async function buildEfcCalibrationGOO(czUm, onProg, opts) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
 
     // Pull exposure/wait/UV from active Resin Profile (closest to 50 um) if available
-    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, uvPct = 100;
-    const botN = 4, transN = 4;
-    try {
-      const rpName = L && L.expo && L.expo.rp && L.expo.rp.name;
-      const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
-        ? RP.list.find(p => p.name === rpName) : null;
-      if (prof && Array.isArray(prof.rows) && prof.rows.length) {
-        const row = prof.rows.slice().sort((a, b) => Math.abs((a.um || 50) - 50) - Math.abs((b.um || 50) - 50))[0];
-        if (row.um > 0) lhUm = row.um;
-        if (row.b > 0) botExpo = row.b / 1000;
-        if (row.n > 0) normExpo = row.n / 1000;
-        if (row.wn > 0) waitS = row.wn / 1000;
-        else if (row.wb > 0) waitS = row.wb / 1000;
-        if (row.uv >= 30 && row.uv <= 100) uvPct = row.uv;
-      }
-    } catch (_) {}
+    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams(opts);
 
     const lhMm = lhUm / 1000;
     const pwm = Math.round(uvPct * 255 / 100);
@@ -1470,12 +1490,12 @@
     hdv.setFloat32(0x2fb04, lhMm, false);
     hdv.setFloat32(0x2fb08, normExpo, false);
     hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, waitS, false);
+    hdv.setFloat32(0x2fb19, botWaitS, false);
     hdv.setFloat32(0x2fb25, waitS, false);
     hdv.setFloat32(0x2fb29, botExpo, false);
     hdv.setUint32(0x2fb2d, botN, false);
     hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(totalLayers * (normExpo + waitS + 3.5) + botN * botExpo), false);
+    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
     writeStr(hdr, 0x2fb86, 8, "USD");
     hdv.setUint32(0x2fb8e, HDR_SZ, false);
     hdr[0x2fb92] = 1;
@@ -1537,7 +1557,7 @@
       if (layerIdx < botN) lexpo = botExpo;
       else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
+      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -1551,8 +1571,8 @@
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
-  window.efcGenCalibrationGOO = async function (czUm, doUpload, onProg) {
-    const blob = await buildEfcCalibrationGOO(czUm, onProg || (() => {}));
+  window.efcGenCalibrationGOO = async function (czUm, doUpload, onProg, opts) {
+    const blob = await buildEfcCalibrationGOO(czUm, onProg || (() => {}), opts);
     if (!doUpload) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

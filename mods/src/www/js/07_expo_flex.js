@@ -152,13 +152,18 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms]"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
 const RP = {open: false, list: [], name: "", rows: [], dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
-const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5 || a.length === 6) && a.every(isFinite))
-  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length >= 5 ? rpFmtW(a[3]) : "", wn: a.length >= 5 ? rpFmtW(a[4]) : "", uv: a.length === 6 ? rpFmtUv(a[5]) : ""}));
+const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/)).filter(p => (p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))
+  .map(p => {
+    const a = p.slice(0, 6).map(Number);
+    const bl = p.length === 8 && p[6] !== "-" && isFinite(+p[6]) && +p[6] >= 1 && +p[6] <= 20 ? Math.round(+p[6]) + "" : "";
+    const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
+    return {t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl};
+  });
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
   const list = []; let items = [];
@@ -173,7 +178,7 @@ async function loadResins() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = !p;
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.dirty = false; RP.isnew = !p;
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -200,6 +205,8 @@ function rpTable() {
     rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Max wait before print on bottom layers (blank = slicer)") +
     rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Max wait before print on normal layers (blank = slicer)") +
     rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % PWM (30–100, blank = 100%)") +
+    rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "4", "4", "Bottom layers for Exposure & EFC Calibration generators (1–20, blank = 4)") +
+    rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "6", "6", "Transition layers for Exposure & EFC Calibration generators (0–30, blank = 6)") +
     `</div></div></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
@@ -209,14 +216,19 @@ function rpCheck() {                                   // -> {err, lines}
   for (const r of RP.rows) {
     const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
     const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
+    const bls = (r.bl || "").trim(), tls = (r.tl || "").trim();
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
+    const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
     if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
+    if (bl !== null && !(bl >= 1 && bl <= 20)) return {err: "bottom layers 1 to 20 (or blank for 4)"};
+    if (tl !== null && !(tl >= 0 && tl <= 30)) return {err: "transition layers 0 to 30 (or blank for 6)"};
     if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
-    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn} ${uv}`);
+    seen.add(um);
+    lines.push(bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`);
   }
   return {err: "", lines, name};
 }
@@ -262,11 +274,11 @@ $("rpsel").addEventListener("change", () => rpDo(async () => {
   const v = $("rpsel").value; if (v === "\u0001new") return;
   rpPick(v); rpTable(); if (rpAct()) await cmd("resin " + v);          // while a profile is in use the picked one takes over at once
 }));
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);
@@ -788,6 +800,7 @@ function efcOpen(open) {
   card.hidden = !EFC.open;
   if (EFC.open) {
     EFC.dirty = false;
+    EFC.calLayDirty = false;
     efcRender();
   }
   if (typeof tabApply === "function") tabApply();
@@ -835,6 +848,30 @@ function efcRender() {
   }
   const err = $("efcerr");
   if (err) { err.hidden = !EF.err; err.textContent = EF.err || ""; }
+  const rpEl = $("efccalrp");
+  if (rpEl && typeof window.efcResolveCalParams === "function") {
+    const baseP = window.efcResolveCalParams();
+    if (EFC.calRpSig !== `${baseP.rpName}:${baseP.botN}:${baseP.transN}`) {
+      EFC.calRpSig = `${baseP.rpName}:${baseP.botN}:${baseP.transN}`;
+      EFC.calLayDirty = false;
+    }
+    if (!EFC.calLayDirty) {
+      efcSetVal($("efccalbot"), String(baseP.botN));
+      efcSetVal($("efccaltrans"), String(baseP.transN));
+    }
+    const p = window.efcResolveCalParams({
+      botN: parseDec($("efccalbot") && $("efccalbot").value),
+      transN: parseDec($("efccaltrans") && $("efccaltrans").value)
+    });
+    const wStr = p.botWaitS !== p.waitS ? `${p.botWaitS.toFixed(1)}/${p.waitS.toFixed(1)}s` : `${p.waitS.toFixed(1)}s`;
+    if (p.fromProfile) {
+      rpEl.className = "mxban";
+      rpEl.textContent = `Resin Profile "${p.rpName}": ${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%`;
+    } else {
+      rpEl.className = "mxban warn";
+      rpEl.textContent = `No active Resin Profile — fallback defaults will be used (${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%). Activate a Resin Profile first to avoid over-exposure.`;
+    }
+  }
 }
 
 async function efcApply() {
@@ -896,6 +933,12 @@ if ($("efccard")) {
   $("efcdimp").addEventListener("click", () => efcStep("efcdim", 5, 10, 90, 0));
   $("efclaym").addEventListener("click", () => efcStep("efclay", -1, 1, 30, 0));
   $("efclayp").addEventListener("click", () => efcStep("efclay", 1, 1, 30, 0));
+  $("efccalbotm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", -1, 1, 20, 0); efcRender(); });
+  $("efccalbotp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", 1, 1, 20, 0); efcRender(); });
+  $("efccaltransm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", -1, 0, 30, 0); efcRender(); });
+  $("efccaltransp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", 1, 0, 30, 0); efcRender(); });
+  $("efccalbot").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
+  $("efccaltrans").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
   $("efccard").addEventListener("input", () => { EFC.dirty = true; });
   $("efccard").addEventListener("change", () => { EFC.dirty = true; });
   $("efcsw").addEventListener("change", () => { efcApply(); });
@@ -908,6 +951,23 @@ if ($("efccard")) {
   $("efcapply").addEventListener("click", efcApply);
   const efcRunGen = async (doUpload) => {
     if (EFC.busy || typeof window.efcGenCalibrationGOO !== "function") return;
+    const botRaw = parseDec($("efccalbot") && $("efccalbot").value);
+    const transRaw = parseDec($("efccaltrans") && $("efccaltrans").value);
+    const opts = {
+      botN: isFinite(botRaw) ? Math.max(1, Math.min(20, Math.round(botRaw))) : null,
+      transN: isFinite(transRaw) ? Math.max(0, Math.min(30, Math.round(transRaw))) : null
+    };
+    if (typeof window.efcResolveCalParams === "function") {
+      const p = window.efcResolveCalParams(opts);
+      if (!p.fromProfile) {
+        const ok = await ask({
+          title: "No active Resin Profile",
+          body: `No Resin Profile is currently active. The calibration file will use fallback defaults (<b>${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)} s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)} s · UV ${p.uvPct}%</b>), which may over-expose many resins.<br><br>Activate a Resin Profile first, or continue with fallback defaults?`,
+          ok: "Continue anyway"
+        });
+        if (!ok) return;
+      }
+    }
     const cz = [];
     document.querySelectorAll(".efccz").forEach(inp => {
       cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
@@ -929,7 +989,7 @@ if ($("efccard")) {
         $("efcsw").checked = true;
         EFC.dirty = false;
       }
-      const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; });
+      const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; }, opts);
       toast(doUpload ? `Uploaded ${fname} & armed 6-zone EFC` : `Downloaded ${fname}`);
     } catch (e) {
       if (prog) prog.textContent = e.message;

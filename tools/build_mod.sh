@@ -78,6 +78,12 @@ EXTRA="$(realpath "$B")/extra"; mkdir -p "$EXTRA/mod"
 printf '%s\n%s\n' "$NAME" "$(date -u '+%Y-%m-%d %H:%M UTC')" > "$EXTRA/mod/BUILD"
 # target metadata read by stock_restore.sh and sgwebd.tcl on the printer
 $PY tools/targets.py detect "$WORK" --target-file > "$EXTRA/mod/TARGET"
+# 16K-only: pre-built STM32G0 gauge board templates for WebGUI 5 Hz <-> 40 Hz toggle (~32 KB total)
+if [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; then
+    STOCK_GF="$WORK/fs/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+    cp "$STOCK_GF" "$EXTRA/mod/gauge_5hz.bin"
+    $PY tools/patch_gauge_40hz.py "$STOCK_GF" "$EXTRA/mod/gauge_40hz.bin" --version 1.1.6 --date 2026-11-16
+fi
 [ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
 if [ -d mods/src/www ]; then
     $PY tools/build_www.py

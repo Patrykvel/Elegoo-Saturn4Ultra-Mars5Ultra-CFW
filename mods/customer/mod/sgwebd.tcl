@@ -68,6 +68,7 @@ set mbakdir $csvdir/machine_backups
 set moddir  [file dirname [info script]]
 set stockscript [file join $moddir stock_restore.sh]
 set cfwscript   [file join $moddir cfw_update.sh]
+set gaugescript [file join $moddir gauge_mode.sh]
 set cfwstage    [env SGWEBD_CFWSTAGE /tmp/cfw_stage]
 set targetfile  [file join $moddir TARGET]
 set stock_ver "V1.5.9"
@@ -610,7 +611,7 @@ proc popup_tap_confirm {} {
 }
 
 proc handle {c method path query host body origin} {
-    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript cfwstage stock_ver sess sess_ttl req_tok
+    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
     # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
     if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
@@ -851,10 +852,46 @@ proc handle {c method path query host body origin} {
             catch {exec /bin/sh $cfwscript clear}
             reply $c 200 {{"ok":true}}
         }
+        "GET /api/gauge/info" {
+            if {![file exists $gaugescript]} {
+                return [reply $c 200 {{"ok":true,"supported":0}}]
+            }
+            if {[catch {exec /bin/sh $gaugescript info} result]} {
+                log "gauge info failed: $result"
+                return [err $c 500 [cfw_msg $result]]
+            }
+            set d [kv_parse $result]
+            set sup [kv_get $d SUPPORTED 0]
+            if {$sup != 1} {
+                return [reply $c 200 {{"ok":true,"supported":0}}]
+            }
+            reply $c 200 "{\"ok\":true,\"supported\":1,\"file_mode\":\"[json_esc [kv_get $d FILE_MODE]]\",\"live_mode\":\"[json_esc [kv_get $d LIVE_MODE]]\",\"live_hz\":[kv_get $d LIVE_HZ 0.0],\"pending_reboot\":[kv_get $d PENDING_REBOOT 0],\"version\":\"[json_esc [kv_get $d FILE_VER]]\",\"date\":\"[json_esc [kv_get $d FILE_DATE]]\",\"next_version\":\"[json_esc [kv_get $d NEXT_VER]]\",\"next_date\":\"[json_esc [kv_get $d NEXT_DATE]]\"}"
+        }
+        "POST /api/gauge/mode" {
+            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to change gauge mode"] }
+            set pa [take_auth $body]
+            set m [auth_check [lindex $pa 1]]
+            if {$m ne ""} { return [err $c 403 $m] }
+            if {![regexp {^GAUGE MODE (5hz|40hz)$} [lindex $pa 0] -> want_mode]} {
+                return [err $c 400 "confirmation required"]
+            }
+            if {[catch {exec /bin/sh $gaugescript set $want_mode} result]} {
+                log "gauge mode $want_mode failed: $result"
+                return [err $c 400 [cfw_msg $result]]
+            }
+            set d [kv_parse $result]
+            log "gauge mode switched to [kv_get $d MODE] (v[kv_get $d VERSION] / [kv_get $d DATE])"
+            reply $c 200 "{\"ok\":true,\"mode\":\"[json_esc [kv_get $d MODE]]\",\"version\":\"[json_esc [kv_get $d VERSION]]\",\"date\":\"[json_esc [kv_get $d DATE]]\",\"need_power_cycle\":[kv_get $d NEED_POWER_CYCLE 1]}"
+        }
         "GET /api/stock/check" {
             if {[catch {exec /bin/sh $stockscript check} result]} {
                 log "stock restore check: $result"
-                return [err $c 400 [stock_msg $result]]
+                set msg [stock_msg $result]
+                if {[string match "40Hz*" $msg] || [string match "Gauge board*" $msg]} {
+                    set pend [expr {[string match "Gauge board*" $msg] ? "true" : "false"}]
+                    return [reply $c 400 "{\"error\":\"[json_esc $msg]\",\"gauge_block\":true,\"gauge_pending\":$pend}"]
+                }
+                return [err $c 400 $msg]
             }
             reply $c 200 "{\"ok\":true,\"version\":\"$stock_ver\",\"md5\":\"$result\"}"
         }
@@ -1008,19 +1045,30 @@ proc handle {c method path query host body origin} {
             foreach ln [split [string range $body $i+1 end] \n] {
                 set ln [string trim $ln]
                 if {$ln eq ""} continue
-                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3})$} $ln -> um b n wb wn uv]} {
+                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})$} $ln -> um b n wb wn uv botn trn]} {
+                } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3})$} $ln -> um b n wb wn uv]} {
+                    set botn "-"; set trn "-"
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6})$} $ln -> um b n wb wn]} {
-                    set uv 0
+                    set uv 0; set botn "-"; set trn "-"
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5})$} $ln -> um b n]} {
-                    set wb 0; set wn 0; set uv 0
+                    set wb 0; set wn 0; set uv 0; set botn "-"; set trn "-"
                 } else {
                     return [err $c 400 "bad row: $ln"]
                 }
                 foreach v {um b n wb wn uv} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
-                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000 || ($uv != 0 && ($uv < 30 || $uv > 100))} { return [err $c 400 "row out of range: $ln"] }
+                foreach v {botn trn} {
+                    if {[set $v] ne "-"} {
+                        set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x
+                    }
+                }
+                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000 || ($uv != 0 && ($uv < 30 || $uv > 100)) || ($botn ne "-" && ($botn < 1 || $botn > 20)) || ($trn ne "-" && ($trn < 0 || $trn > 30))} { return [err $c 400 "row out of range: $ln"] }
                 if {$um in $seen} { return [err $c 400 "thickness $um um twice"] }
                 lappend seen $um
-                lappend rows "$um $b $n $wb $wn $uv"
+                if {$botn eq "-" && $trn eq "-"} {
+                    lappend rows "$um $b $n $wb $wn $uv"
+                } else {
+                    lappend rows "$um $b $n $wb $wn $uv $botn $trn"
+                }
             }
             if {[llength $rows] < 1 || [llength $rows] > 16} { return [err $c 400 "1 to 16 rows"] }
             file mkdir $csvdir/resins
@@ -1269,7 +1317,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

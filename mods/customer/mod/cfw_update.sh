@@ -268,7 +268,7 @@ cmd_apply() {
     # Back up current /customer/app0.sh and /customer/mod (excluding shadow) before changing anything
     mkdir -p "$bak_dir"
     bak_name="mod_$(date '+%Y%m%d_%H%M%S').tar.gz"
-    (cd "$customer_dir" && tar cf - app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh mod/stock_restore.sh mod/cfw_update.sh 2>/dev/null || true) | gzip -c > "$bak_dir/$bak_name" || true
+    (cd "$customer_dir" && tar cf - app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh mod/gauge_5hz.bin mod/gauge_40hz.bin 2>/dev/null || true) | gzip -c > "$bak_dir/$bak_name" || true
     # Keep newest 5 backups (BusyBox head has no negative -n)
     count=$(ls -1 "$bak_dir"/mod_*.tar.gz 2>/dev/null | wc -l | tr -d ' ')
     if [ "$count" -gt 5 ]; then

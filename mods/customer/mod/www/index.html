@@ -1892,6 +1892,25 @@
           <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="0.50" step="0.01" value="0.25" inputmode="decimal"><em>mm</em></span></div></div>
           <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="0.50" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
         </div>
+        <div class="sg-cap-grid" id="efccallaygrid">
+          <div class="sg-cap">
+            <span class="sg-cap-name">Bottom layers</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn" id="efccalbotm" aria-label="Decrease calibration bottom layers">−</button>
+              <span class="sg-step-val"><input id="efccalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
+              <button type="button" class="sg-step-btn" id="efccalbotp" aria-label="Increase calibration bottom layers">+</button>
+            </div>
+          </div>
+          <div class="sg-cap">
+            <span class="sg-cap-name">Transition layers</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn" id="efccaltransm" aria-label="Decrease calibration transition layers">−</button>
+              <span class="sg-step-val"><input id="efccaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
+              <button type="button" class="sg-step-btn" id="efccaltransp" aria-label="Increase calibration transition layers">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="mxban" id="efccalrp"></div>
         <div class="fbtns">
           <button class="btn primary" type="button" id="efcgencal">Generate &amp; Upload 10mm Cubes</button>
           <button class="btn" type="button" id="efcdlcal">Download .goo</button>
@@ -3121,6 +3140,13 @@
     <div class="msrow">
       <div class="minw0"><div class="fw5">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
       <label class="hsw hsw-bare"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+    </div>
+    <div class="msrow" id="gmoderow" hidden>
+      <div class="minw0">
+        <div class="fw5">Strain gauge 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
+        <div class="sub" id="gmodesub">16K only · switches STM32G0 gauge board between stock 5 Hz and 40 Hz (power cycle required)</div>
+      </div>
+      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Strain gauge 40 Hz mode"></label>
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
@@ -4509,7 +4535,7 @@ async function authPoll() {
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#setdef",
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
-  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)",
+  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#popdismiss", "#alertdismiss",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
@@ -5173,7 +5199,31 @@ $("stockrestore").addEventListener("click", async () => {
   try {
     const r = await fetch(HELPER + "/api/stock/check", {cache: "no-store"});
     const j = await r.json();
-    if (!r.ok || !j.ok) throw new Error(j.error || "stock image check failed");
+    if (!r.ok || !j.ok) {
+      if (j && j.gauge_block) {
+        info.textContent = "Return to stock blocked: " + (j.error || "40 Hz gauge mode is active");
+        const pend = !!j.gauge_pending;
+        await ask({
+          title: "Switch back to 5 Hz before restoring stock",
+          ok: "OK",
+          cancel: false,
+          body: (pend
+            ? `<p>The <b>Stock 5 Hz</b> gauge firmware is already staged on the printer, but the strain-gauge board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
+            : `<p><b>40 Hz strain-gauge mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
+            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the STM32G0 gauge board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
+            `<p><b>How to return to stock safely:</b><br>` +
+            (pend
+              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the gauge board flashes back to stock 5 Hz.<br>` +
+                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the gauge reads <b>~5 Hz</b>.<br>` +
+                `3. Click <b>Return to stock</b> again.`
+              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Strain gauge 40 Hz mode</b>.<br>` +
+                `2. Perform a full physical <b>power cycle</b> (OFF / ON) and confirm the sensor is back at <b>~5 Hz</b>.<br>` +
+                `3. Click <b>Return to stock</b> again.`) + `</p>`
+        });
+        return;
+      }
+      throw new Error(j.error || "stock image check failed");
+    }
     info.textContent = `Stock ${j.version} verified (${j.md5}). No USB or internet needed.`;
     const flexOn = L && L.flex && L.flex.st === 1;
     if (!await ask({title: "Return to stock firmware?", danger: true, ok: "Install stock and restart",
@@ -5654,6 +5704,101 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
     toast(CLOUD.on ? "Elegoo Cloud allowed (Matrix app enabled)" : "Elegoo Cloud blocked (restart printer to drop active sessions)");
   } catch (err) { toast("Cloud: " + err.message, true); }
   finally { CLOUD.busy = false; $("cloudsw").disabled = false; }
+});
+
+// ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, version: "", date: "", next_version: "", next_date: ""};
+function gaugeModeRender() {
+  const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
+  if (!row || !sw) return;
+  row.hidden = !GMODE.supported;
+  if (!GMODE.supported) return;
+  sw.checked = GMODE.file_mode === "40hz";
+  if (pill) {
+    if (GMODE.pending) {
+      pill.textContent = "Power cycle needed";
+      pill.className = "dlpill red";
+    } else if (GMODE.file_mode === "40hz") {
+      pill.textContent = "40 Hz · v" + (GMODE.version || "?");
+      pill.className = "dlpill on";
+    } else if (GMODE.file_mode === "5hz") {
+      pill.textContent = "Stock 5 Hz · v" + (GMODE.version || "?");
+      pill.className = "dlpill";
+    } else {
+      pill.textContent = "Custom · v" + (GMODE.version || "?");
+      pill.className = "dlpill red";
+    }
+  }
+  if (sub) {
+    if (GMODE.pending) {
+      sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
+    } else {
+      sub.textContent = `File: ${GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+    }
+  }
+}
+async function gaugeModeLoad() {
+  if (GMODE.busy || !$("gmodesw")) return;
+  try {
+    const r = await fetch(HELPER + "/api/gauge/info", {cache: "no-store"});
+    const j = await r.json();
+    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); return; }
+    GMODE.supported = true;
+    GMODE.file_mode = j.file_mode || "";
+    GMODE.live_mode = j.live_mode || "";
+    GMODE.pending = !!j.pending_reboot;
+    GMODE.version = j.version || "";
+    GMODE.date = j.date || "";
+    GMODE.next_version = j.next_version || "";
+    GMODE.next_date = j.next_date || "";
+    gaugeModeRender();
+    if (GMODE.pending && !cfwGetReboot()) {
+      cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
+    }
+  } catch (e) {}
+}
+if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
+  e.preventDefault();
+  if (GMODE.busy || !GMODE.supported) return;
+  if (!AUTH.in && !await loginAsk()) return;
+  await gaugeModeLoad();
+  const want = GMODE.file_mode === "40hz" ? "5hz" : "40hz";
+  const wantLbl = want === "40hz" ? "40 Hz" : "Stock 5 Hz";
+  const curLbl = GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : (GMODE.file_mode || "unknown");
+  if (!await ask({
+    title: want === "40hz" ? "Enable 40 Hz strain-gauge mode?" : "Switch back to Stock 5 Hz mode?",
+    ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
+    body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
+      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +
+      `<p class="sub">The STM32G0 gauge bootloader only accepts a higher header version, so every switch bumps the version automatically to keep 5 Hz ↔ 40 Hz reversible.</p>` +
+      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so <code>chitu</code> flashes the gauge board at boot.</p>` +
+      (want === "40hz"
+        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock image cannot downgrade the gauge board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
+        : "") +
+      pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
+    init: () => pwEnter(["dpw"]),
+    check: () => $("dpw").value ? "" : "Enter the printer password"
+  })) { pwTake("dpw"); gaugeModeRender(); return; }
+  const pw = pwTake("dpw");
+  GMODE.busy = true; $("gmodesw").disabled = true;
+  try {
+    const res = await helper("/api/gauge/mode", withAuth("GAUGE MODE " + want, pw));
+    GMODE.busy = false;
+    cfwSetReboot(`${wantLbl} (v${res.version})`);
+    await gaugeModeLoad();
+    toast(`${wantLbl} staged (v${res.version}) — perform a physical power cycle now!`);
+    await ask({
+      title: `${wantLbl} staged`,
+      ok: "OK",
+      cancel: false,
+      body: `<b>Mode staged:</b> ${esc(wantLbl)} (<code>v${esc(res.version)}</code> · ${esc(res.date)})` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. On boot, the printer will automatically flash the STM32G0 gauge board over YMODEM.</p>`
+    });
+  } catch (err) {
+    toast("Gauge mode: " + err.message, true);
+  } finally {
+    GMODE.busy = false; $("gmodesw").disabled = false; gaugeModeRender();
+  }
 });
 
 // ---------- 16K STM32G0 Bootloader Dump (POST /api/cmd "bldump", GET /api/stm32_bl.bin) ----------
@@ -6734,13 +6879,18 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms]"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
 const RP = {open: false, list: [], name: "", rows: [], dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
-const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/).map(Number)).filter(a => (a.length === 3 || a.length === 5 || a.length === 6) && a.every(isFinite))
-  .map(a => ({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: a.length >= 5 ? rpFmtW(a[3]) : "", wn: a.length >= 5 ? rpFmtW(a[4]) : "", uv: a.length === 6 ? rpFmtUv(a[5]) : ""}));
+const rpParse = t => t.split("\n").map(l => l.trim().split(/\s+/)).filter(p => (p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))
+  .map(p => {
+    const a = p.slice(0, 6).map(Number);
+    const bl = p.length === 8 && p[6] !== "-" && isFinite(+p[6]) && +p[6] >= 1 && +p[6] <= 20 ? Math.round(+p[6]) + "" : "";
+    const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
+    return {t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl};
+  });
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
   const list = []; let items = [];
@@ -6755,7 +6905,7 @@ async function loadResins() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = !p;
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.dirty = false; RP.isnew = !p;
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -6782,6 +6932,8 @@ function rpTable() {
     rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Max wait before print on bottom layers (blank = slicer)") +
     rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Max wait before print on normal layers (blank = slicer)") +
     rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % PWM (30–100, blank = 100%)") +
+    rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "4", "4", "Bottom layers for Exposure & EFC Calibration generators (1–20, blank = 4)") +
+    rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "6", "6", "Transition layers for Exposure & EFC Calibration generators (0–30, blank = 6)") +
     `</div></div></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
@@ -6791,14 +6943,19 @@ function rpCheck() {                                   // -> {err, lines}
   for (const r of RP.rows) {
     const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
     const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
+    const bls = (r.bl || "").trim(), tls = (r.tl || "").trim();
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
+    const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
     if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
+    if (bl !== null && !(bl >= 1 && bl <= 20)) return {err: "bottom layers 1 to 20 (or blank for 4)"};
+    if (tl !== null && !(tl >= 0 && tl <= 30)) return {err: "transition layers 0 to 30 (or blank for 6)"};
     if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
-    seen.add(um); lines.push(`${um} ${b} ${n} ${wb} ${wn} ${uv}`);
+    seen.add(um);
+    lines.push(bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`);
   }
   return {err: "", lines, name};
 }
@@ -6844,11 +7001,11 @@ $("rpsel").addEventListener("change", () => rpDo(async () => {
   const v = $("rpsel").value; if (v === "\u0001new") return;
   rpPick(v); rpTable(); if (rpAct()) await cmd("resin " + v);          // while a profile is in use the picked one takes over at once
 }));
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.dirty = false; RP.isnew = true; rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);
@@ -7370,6 +7527,7 @@ function efcOpen(open) {
   card.hidden = !EFC.open;
   if (EFC.open) {
     EFC.dirty = false;
+    EFC.calLayDirty = false;
     efcRender();
   }
   if (typeof tabApply === "function") tabApply();
@@ -7417,6 +7575,30 @@ function efcRender() {
   }
   const err = $("efcerr");
   if (err) { err.hidden = !EF.err; err.textContent = EF.err || ""; }
+  const rpEl = $("efccalrp");
+  if (rpEl && typeof window.efcResolveCalParams === "function") {
+    const baseP = window.efcResolveCalParams();
+    if (EFC.calRpSig !== `${baseP.rpName}:${baseP.botN}:${baseP.transN}`) {
+      EFC.calRpSig = `${baseP.rpName}:${baseP.botN}:${baseP.transN}`;
+      EFC.calLayDirty = false;
+    }
+    if (!EFC.calLayDirty) {
+      efcSetVal($("efccalbot"), String(baseP.botN));
+      efcSetVal($("efccaltrans"), String(baseP.transN));
+    }
+    const p = window.efcResolveCalParams({
+      botN: parseDec($("efccalbot") && $("efccalbot").value),
+      transN: parseDec($("efccaltrans") && $("efccaltrans").value)
+    });
+    const wStr = p.botWaitS !== p.waitS ? `${p.botWaitS.toFixed(1)}/${p.waitS.toFixed(1)}s` : `${p.waitS.toFixed(1)}s`;
+    if (p.fromProfile) {
+      rpEl.className = "mxban";
+      rpEl.textContent = `Resin Profile "${p.rpName}": ${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%`;
+    } else {
+      rpEl.className = "mxban warn";
+      rpEl.textContent = `No active Resin Profile — fallback defaults will be used (${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%). Activate a Resin Profile first to avoid over-exposure.`;
+    }
+  }
 }
 
 async function efcApply() {
@@ -7478,6 +7660,12 @@ if ($("efccard")) {
   $("efcdimp").addEventListener("click", () => efcStep("efcdim", 5, 10, 90, 0));
   $("efclaym").addEventListener("click", () => efcStep("efclay", -1, 1, 30, 0));
   $("efclayp").addEventListener("click", () => efcStep("efclay", 1, 1, 30, 0));
+  $("efccalbotm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", -1, 1, 20, 0); efcRender(); });
+  $("efccalbotp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", 1, 1, 20, 0); efcRender(); });
+  $("efccaltransm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", -1, 0, 30, 0); efcRender(); });
+  $("efccaltransp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", 1, 0, 30, 0); efcRender(); });
+  $("efccalbot").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
+  $("efccaltrans").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
   $("efccard").addEventListener("input", () => { EFC.dirty = true; });
   $("efccard").addEventListener("change", () => { EFC.dirty = true; });
   $("efcsw").addEventListener("change", () => { efcApply(); });
@@ -7490,6 +7678,23 @@ if ($("efccard")) {
   $("efcapply").addEventListener("click", efcApply);
   const efcRunGen = async (doUpload) => {
     if (EFC.busy || typeof window.efcGenCalibrationGOO !== "function") return;
+    const botRaw = parseDec($("efccalbot") && $("efccalbot").value);
+    const transRaw = parseDec($("efccaltrans") && $("efccaltrans").value);
+    const opts = {
+      botN: isFinite(botRaw) ? Math.max(1, Math.min(20, Math.round(botRaw))) : null,
+      transN: isFinite(transRaw) ? Math.max(0, Math.min(30, Math.round(transRaw))) : null
+    };
+    if (typeof window.efcResolveCalParams === "function") {
+      const p = window.efcResolveCalParams(opts);
+      if (!p.fromProfile) {
+        const ok = await ask({
+          title: "No active Resin Profile",
+          body: `No Resin Profile is currently active. The calibration file will use fallback defaults (<b>${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)} s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)} s · UV ${p.uvPct}%</b>), which may over-expose many resins.<br><br>Activate a Resin Profile first, or continue with fallback defaults?`,
+          ok: "Continue anyway"
+        });
+        if (!ok) return;
+      }
+    }
     const cz = [];
     document.querySelectorAll(".efccz").forEach(inp => {
       cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
@@ -7511,7 +7716,7 @@ if ($("efccard")) {
         $("efcsw").checked = true;
         EFC.dirty = false;
       }
-      const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; });
+      const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; }, opts);
       toast(doUpload ? `Uploaded ${fname} & armed 6-zone EFC` : `Downloaded ${fname}`);
     } catch (e) {
       if (prog) prog.textContent = e.message;
@@ -9083,7 +9288,7 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); popupPoll();
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); gaugeModeLoad(); popupPoll();
 setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
 setInterval(popupPoll, 3000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
@@ -9742,6 +9947,8 @@ themeSet(curTheme(), false);
     cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
     gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. Green means healthy 40 Hz mode — in practice ~33–38 Hz (~25–30 ms interval) is completely normal on CS1237 GPIO bit-bang due to ADC clock tolerance, kernel scheduling, and filtered glitches, as long as unique samples match poll rate. Neutral/amber indicates 5 Hz stock mode, duplicate cached reads, or UART CRC errors."],
     gdiagpill:["Strain Gauge Diagnostics", "Summarizes live poll rate, unique (non-duplicate) rate, median interval (dt), RMS noise, and filtered sample rejections (Glitch rej on 12K/M5U CS1237 GPIO ADC, UART CRC err on 16K). On CS1237, brief 33–38 Hz (25–30 ms) fluctuations and low Glitch rej (~0.5–1%) are normal. Useful to verify 40 Hz mode without telnet or log parsing."],
+    gmodesw: ["Strain Gauge 40 Hz Mode (16K)", "Switches the Saturn 4 Ultra 16K STM32G0 strain-gauge board between stock ~5 Hz and patched ~40 Hz sampling. Automatically bumps the header version and date on every switch so you can freely toggle back and forth. Requires confirmation, printer password, and a full physical power cycle. Switch back to 5 Hz and power-cycle before restoring stock Elegoo firmware."],
+    gmodepill:["Active Strain Gauge Firmware Mode", "Shows the currently staged STM32G0 gauge firmware mode and header version on disk, or warns if a physical power cycle is still required for the board to flash the staged mode."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
     themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."],
@@ -9753,6 +9960,8 @@ themeSet(curTheme(), false);
     efctaper:["Transition Layer Taper", "Controls how 1-stage Erosion / Edge Dimming fades across transition layers: Auto follows the exposure drop from bottom to normal time, Linear fades evenly, Flat keeps full inset."],
     efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers read from the print file. Custom N lets you override the exact number of compensated layers (1–30)."],
     efccalsw:["6-Zone Calibration Print", "Applies 6 different inset widths across the 3×2 plate zones in a single short test print so you can pick the exact inset with calipers. Auto-disables after the job."],
+    efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
+    efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],
     efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
     efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."],
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
@@ -10008,6 +10217,10 @@ themeSet(curTheme(), false);
     if (+row.b > 0) $("calbot").value = (+row.b).toFixed(1);
     if (+row.wn > 0) $("calwait").value = (+row.wn).toFixed(1);
     if (+row.uv >= 30 && +row.uv <= 100) $("caluv").value = Math.round(+row.uv);
+    if (!locked) {
+      $("calbotn").value = row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20 ? Math.round(+row.bl) : 4;
+      $("caltrn").value = row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30 ? Math.round(+row.tl) : 6;
+    }
     CAL.custom = false;
     calRecalcTimes();
   }
@@ -11012,7 +11225,7 @@ themeSet(curTheme(), false);
       if (L < botN) lexpo = botExpo;
       else if (transN > 0 && L < botN + transN) lexpo = botExpo - (botExpo - maxExpo) * ((L - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
+      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -11274,28 +11487,44 @@ themeSet(curTheme(), false);
   // ---------- Auto-generated 6-Zone 10x10x5 mm EFC Calibration Cubes (.goo) ----------
   const EFC_CAL_FILE = "_cfw_efc_cal_10mm.goo";
 
-  async function buildEfcCalibrationGOO(czUm, onProg) {
+  function efcResolveParams(opts) {
+    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, botWaitS = 2.0, uvPct = 100;
+    let botN = 4, transN = 6;
+    let rpName = "", fromProfile = false;
+    try {
+      rpName = (L && L.expo && L.expo.rp && L.expo.rp.name) || "";
+      const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
+        ? RP.list.find(p => p.name === rpName) : null;
+      if (prof && Array.isArray(prof.rows) && prof.rows.length) {
+        const rowUm = r => Math.round((+r.t || 0.05) * 1000);
+        const row = prof.rows.slice().sort((a, b) => Math.abs(rowUm(a) - 50) - Math.abs(rowUm(b) - 50))[0];
+        const um = rowUm(row);
+        if (um > 0) lhUm = um;
+        const b = +row.b, n = +row.n, wn = +row.wn, wb = +row.wb, uv = +row.uv;
+        if (b > 0) botExpo = b;
+        if (n > 0) normExpo = n;
+        if (wn > 0) waitS = wn;
+        if (wb > 0) botWaitS = wb;
+        else if (wn > 0) botWaitS = wn;
+        if (uv >= 30 && uv <= 100) uvPct = Math.round(uv);
+        if (row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20) botN = Math.round(+row.bl);
+        if (row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30) transN = Math.round(+row.tl);
+        fromProfile = true;
+      }
+    } catch (_) {}
+    if (opts && opts.botN != null && isFinite(+opts.botN)) botN = Math.max(1, Math.min(20, Math.round(+opts.botN)));
+    if (opts && opts.transN != null && isFinite(+opts.transN)) transN = Math.max(0, Math.min(30, Math.round(+opts.transN)));
+    return {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, rpName, fromProfile};
+  }
+  window.efcResolveCalParams = efcResolveParams;
+
+  async function buildEfcCalibrationGOO(czUm, onProg, opts) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
 
     // Pull exposure/wait/UV from active Resin Profile (closest to 50 um) if available
-    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, uvPct = 100;
-    const botN = 4, transN = 4;
-    try {
-      const rpName = L && L.expo && L.expo.rp && L.expo.rp.name;
-      const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
-        ? RP.list.find(p => p.name === rpName) : null;
-      if (prof && Array.isArray(prof.rows) && prof.rows.length) {
-        const row = prof.rows.slice().sort((a, b) => Math.abs((a.um || 50) - 50) - Math.abs((b.um || 50) - 50))[0];
-        if (row.um > 0) lhUm = row.um;
-        if (row.b > 0) botExpo = row.b / 1000;
-        if (row.n > 0) normExpo = row.n / 1000;
-        if (row.wn > 0) waitS = row.wn / 1000;
-        else if (row.wb > 0) waitS = row.wb / 1000;
-        if (row.uv >= 30 && row.uv <= 100) uvPct = row.uv;
-      }
-    } catch (_) {}
+    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams(opts);
 
     const lhMm = lhUm / 1000;
     const pwm = Math.round(uvPct * 255 / 100);
@@ -11361,12 +11590,12 @@ themeSet(curTheme(), false);
     hdv.setFloat32(0x2fb04, lhMm, false);
     hdv.setFloat32(0x2fb08, normExpo, false);
     hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, waitS, false);
+    hdv.setFloat32(0x2fb19, botWaitS, false);
     hdv.setFloat32(0x2fb25, waitS, false);
     hdv.setFloat32(0x2fb29, botExpo, false);
     hdv.setUint32(0x2fb2d, botN, false);
     hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(totalLayers * (normExpo + waitS + 3.5) + botN * botExpo), false);
+    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
     writeStr(hdr, 0x2fb86, 8, "USD");
     hdv.setUint32(0x2fb8e, HDR_SZ, false);
     hdr[0x2fb92] = 1;
@@ -11428,7 +11657,7 @@ themeSet(curTheme(), false);
       if (layerIdx < botN) lexpo = botExpo;
       else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
+      rdv.setFloat32(26, layerIdx < botN ? botWaitS : waitS, false);
       rdv.setUint16(62, pwm, false);
       rec[64] = 0x0d; rec[65] = 0x0a;
       rdv.setUint32(66, dataSize, false);
@@ -11442,8 +11671,8 @@ themeSet(curTheme(), false);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
-  window.efcGenCalibrationGOO = async function (czUm, doUpload, onProg) {
-    const blob = await buildEfcCalibrationGOO(czUm, onProg || (() => {}));
+  window.efcGenCalibrationGOO = async function (czUm, doUpload, onProg, opts) {
+    const blob = await buildEfcCalibrationGOO(czUm, onProg || (() => {}), opts);
     if (!doUpload) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

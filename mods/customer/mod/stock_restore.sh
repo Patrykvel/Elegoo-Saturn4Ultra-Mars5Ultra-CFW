@@ -32,11 +32,40 @@ live=${STOCK_LIVE:-/tmp/sgweb/live.json}
 fw_printenv=${STOCK_FW_PRINTENV:-/etc/fw_printenv}
 fw_setenv=${STOCK_FW_SETENV:-/etc/fw_setenv}
 usb_root=${STOCK_USB_ROOT:-/media}
+gauge_bin=${STOCK_GAUGE_BIN:-/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin}
 expected_md5=${STOCK_MD5:-$t_md5}
 expected_size=${STOCK_SIZE:-$t_size}
 has_heater=${STOCK_HAS_HEATER:-$t_heater}
+STOCK_GAUGE_PAY_MD5="be888c2f1f335d1b7a71a598c6180e4e"
+
+check_gauge_stock() {
+    # Only applies to 16K targets that have the STM32G0 gauge board binary
+    [ -f "$gauge_bin" ] || return 0
+    # 1. On-disk binary must carry stock 5 Hz payload (otherwise board has/will have 40 Hz)
+    gpay=$(od -An -tx1 -j16 -N16 "$gauge_bin" 2>/dev/null | tr -d ' \n\r\t')
+    if [ "$gpay" != "$STOCK_GAUGE_PAY_MD5" ]; then
+        echo '40Hz gauge mode active, switch back to 5Hz and power cycle first'
+        return 1
+    fi
+    # 2. Live sensor rate must also be back at stock ~5 Hz (catches missing power cycle after 5 Hz switch)
+    if [ -r "$live" ]; then
+        ghz=$(sed -n 's/.*"gauge":{"hz":\([0-9][0-9.]*\).*/\1/p' "$live" 2>/dev/null | head -n 1)
+        ghz_int=${ghz%%.*}
+        case "$ghz_int" in
+            ''|*[!0-9]*) ;;
+            *)
+                if [ "$ghz_int" -ge 12 ]; then
+                    echo 'Gauge board still at 40Hz, power cycle to finish 5Hz switch first'
+                    return 1
+                fi
+                ;;
+        esac
+    fi
+}
 
 check() {
+    # Block stock restore on 16K first if 40 Hz gauge firmware is active or pending power cycle
+    check_gauge_stock || return 1
     [ -f "$image" ] || { echo 'stock image missing'; return 1; }
     [ "$(wc -c < "$image" | tr -d ' ')" = "$expected_size" ] || { echo 'stock image size differs'; return 1; }
     [ "$($fw_printenv -n EMMCUpgradeEnable 2>/dev/null)" = 0 ] || { echo 'an internal update is already armed'; return 1; }
@@ -45,7 +74,8 @@ check() {
     stamp=$(head -c 90 "$live" | sed -n 's/.*"now":\([0-9]*\)\..*/\1/p')
     case "$stamp" in ''|*[!0-9]*) echo 'printer status has no clock'; return 1 ;; esac
     now=$(date +%s)
-    [ "$now" -ge "$stamp" ] && [ $((now - stamp)) -le 5 ] || { echo 'printer status is stale'; return 1; }
+    diff=$((now - stamp))
+    [ "$diff" -ge -1 ] && [ "$diff" -le 5 ] || { echo 'printer status is stale'; return 1; }
     grep -q '"job":{"active":0,' "$live" || { echo 'printer is printing'; return 1; }
     # "xm" (sgtilt.c) = printer state idle, no logger session, tilt homed and not moving.
     grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live" || { echo 'printer is busy or the tilt is not homed'; return 1; }
@@ -56,7 +86,7 @@ check() {
             echo 'stop resin mixing first'; return 1
         }
     else
-        grep -q '"heat":{[^}]*"state":0,[^}]*"printing":0,"pre":0,[^}]*"mix":0,' "$live" || {
+        grep -q '"heat":null' "$live" || grep -q '"heat":{[^}]*"state":0,[^}]*"printing":0,"pre":0,[^}]*"mix":0,' "$live" || {
             echo 'switch the resin heating and mixing off first'; return 1
         }
     fi

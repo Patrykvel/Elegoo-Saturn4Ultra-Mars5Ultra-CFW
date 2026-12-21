@@ -169,6 +169,25 @@
           <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="0.50" step="0.01" value="0.25" inputmode="decimal"><em>mm</em></span></div></div>
           <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="0.50" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
         </div>
+        <div class="sg-cap-grid" id="efccallaygrid">
+          <div class="sg-cap">
+            <span class="sg-cap-name">Bottom layers</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn" id="efccalbotm" aria-label="Decrease calibration bottom layers">−</button>
+              <span class="sg-step-val"><input id="efccalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
+              <button type="button" class="sg-step-btn" id="efccalbotp" aria-label="Increase calibration bottom layers">+</button>
+            </div>
+          </div>
+          <div class="sg-cap">
+            <span class="sg-cap-name">Transition layers</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn" id="efccaltransm" aria-label="Decrease calibration transition layers">−</button>
+              <span class="sg-step-val"><input id="efccaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
+              <button type="button" class="sg-step-btn" id="efccaltransp" aria-label="Increase calibration transition layers">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="mxban" id="efccalrp"></div>
         <div class="fbtns">
           <button class="btn primary" type="button" id="efcgencal">Generate &amp; Upload 10mm Cubes</button>
           <button class="btn" type="button" id="efcdlcal">Download .goo</button>

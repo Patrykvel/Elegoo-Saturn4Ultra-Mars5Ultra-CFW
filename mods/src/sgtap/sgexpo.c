@@ -55,7 +55,7 @@ static struct {
 
 
 /* ---- RESIN PROFILES: a named table "layer thickness (um) -> bottom / normal exposure (ms) [max wait bottom / normal (ms)]" in
- * <csvdir>/resins/NAME.txt, one line "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms]" each (wait = 0 keeps slicer wait).
+ * <csvdir>/resins/NAME.txt, one line "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" each (wait = 0 keeps slicer wait).
  * The selected name is in <csvdir>/RESIN (command "resin NAME|off").
  * In e_latch, when no Manual Exposure override is set, the thickness of the layer (its target Z P+0x220 minus the one of the layer
  * before; the first layer: minus the Z zero) picks the nearest row (within 1 um) and its time is written like a manual override; a layer
@@ -127,7 +127,7 @@ static void rp_load(void)                             /* elock held or at init *
         }
         if (*q == '\n')
             q++;
-        if ((k == 3 || k == 5 || k == 6) && v[0] >= 1 && v[0] <= 2000 && v[1] <= (long)E_MAXMS && v[2] <= (long)E_MAXMS &&
+        if ((k == 3 || k == 5 || (k >= 6 && k <= 8)) && v[0] >= 1 && v[0] <= 2000 && v[1] <= (long)E_MAXMS && v[2] <= (long)E_MAXMS &&
             (k == 3 || (v[3] <= RP_WAITMAX && v[4] <= RP_WAITMAX)) &&
             (k < 6 || v[5] == 0 || (v[5] >= 30 && v[5] <= 100))) {
             rp.row[rp.n].um = (int)v[0];
@@ -135,7 +135,7 @@ static void rp_load(void)                             /* elock held or at init *
             rp.row[rp.n].n = (float)v[2];
             rp.row[rp.n].wb = k >= 5 ? (float)v[3] : 0.0f;
             rp.row[rp.n].wn = k >= 5 ? (float)v[4] : 0.0f;
-            rp.row[rp.n].uv = k == 6 ? (int)v[5] : 0;
+            rp.row[rp.n].uv = k >= 6 ? (int)v[5] : 0;
             rp.n++;
         }
     }

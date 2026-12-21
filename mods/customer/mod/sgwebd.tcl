@@ -830,9 +830,74 @@ proc handle {c method path query host body origin} {
         }
         "GET /api/diag" {
             set arch "/tmp/sgdiag.tar.gz"
-            set info "/tmp/sgdiag_sysinfo.txt"
-            catch {file delete $arch $info}
+            set stage "/tmp/sgdiag_stage"
+            catch {exec /bin/sh -c {rm -rf /tmp/sgdiag_stage /tmp/sgdiag.tar.gz /tmp/sgdiag_sysinfo.txt}}
             set shcmd {
+                stage="/tmp/sgdiag_stage"
+                ids="/tmp/sgdiag_ids"
+                rm -rf "$stage" "$ids"
+                mkdir -p "$stage/tmp"
+                # Collect literal MainboardIDs from app logs so even unlabeled/bare occurrences are masked
+                for f in /media/mmcblk0p2/log1 /media/mmcblk0p2/log2; do
+                    [ -f "$f" ] || continue
+                    sed -n -E \
+                        -e 's/.*"MainboardID"[[:space:]]*:[[:space:]]*"([^"]{8,})".*/\1/p' \
+                        -e 's/.*\\"MainboardID\\"[[:space:]]*:[[:space:]]*\\"([^\\"]{8,})\\".*/\1/p' \
+                        -e 's/.*sdcp\/(status|request|response|notice|attributes|error)\/([A-Za-z0-9_-]{8,}).*/\2/p' \
+                        "$f" 2>/dev/null
+                done | sort -u > "$ids"
+                redact_sed() {
+                    sed -E \
+                        -e 's/([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/XX:XX:XX:XX:XX:XX/g' \
+                        -e 's/([0-9a-fA-F]{2}-){5}[0-9a-fA-F]{2}/XX-XX-XX-XX-XX-XX/g' \
+                        -e 's/127\.0\.0\.1/__SG_LOOPBACK__/g' \
+                        -e 's/0\.0\.0\.0/__SG_ZEROIP__/g' \
+                        -e 's/(^|[^0-9A-Za-z.])([0-9]{1,3}\.){3}[0-9]{1,3}/\1<IP>/g' \
+                        -e 's/__SG_LOOPBACK__/127.0.0.1/g' \
+                        -e 's/__SG_ZEROIP__/0.0.0.0/g' \
+                        -e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<UUID>/g' \
+                        -e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<EMAIL>/g' \
+                        -e 's/(^|[^A-Za-z0-9_])peer-[A-Za-z0-9_-]{3,}/\1peer-<REDACTED>/g' \
+                        -e 's/((sdcp|elegoo|chitu)\/(status|request|response|notice|attributes|error|cmd|ack|data)\/)[A-Za-z0-9_-]+/\1<MAINBOARD_ID>/g' \
+                        -e 's/(https?:\/\/[^[:space:]"'\''\\?]+)\?[^[:space:]"'\''\\<>]+/\1?<REDACTED>/g' \
+                        -e 's/("([Ss][Ss][Ii][Dd]|[Bb][Ss][Ss][Ii][Dd]|[Ee][Ss][Ss][Ii][Dd]|[Ww][Ii][Ff][Ii]_[Ss][Ss][Ii][Dd]|[Ww][Ii][Ff][Ii]_[Nn][Aa][Mm][Ee]|[Aa][Pp]_[Ss][Ss][Ii][Dd]|[Pp][Ss][Kk]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Pp][Ww][Dd]|[Pp][Aa][Ss][Ss][Pp][Hh][Rr][Aa][Ss][Ee]|[Ww][Ii][Ff][Ii]_[Pp][Ww][Dd]|[Ww][Ii][Ff][Ii]_[Pp][Aa][Ss][Ss]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]|[Rr][Ee][Ff][Rr][Ee][Ss][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Mm]_?[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Cc]_?[Tt][Oo][Kk][Ee][Nn]|[Oo][Ss][Ss]_?[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]_?[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Aa][Pp][Pp]_?[Kk][Ee][Yy]|[Aa][Pp][Pp]_?[Ii][Dd]|[Aa][Gg][Oo][Rr][Aa]_?[Aa][Pp][Pp]_?[Ii][Dd]|[Aa][Cc][Cc][Ee][Ss][Ss]_?[Kk][Ee][Yy]_?[Ii][Dd]|[Aa][Cc][Cc][Ee][Ss][Ss]_?[Kk][Ee][Yy]_?[Ss][Ee][Cc][Rr][Ee][Tt]|[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Aa][Pp][Pp]_?[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Aa][Gg][Oo][Rr][Aa]_?[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Cc][Ee][Rr][Tt][Ii][Ff][Ii][Cc][Aa][Tt][Ee]|[Aa][Pp][Pp]_?[Cc][Ee][Rr][Tt][Ii][Ff][Ii][Cc][Aa][Tt][Ee]|[Ss][Ii][Gg]_?[Ee][Nn][Cc][Rr][Yy][Pp][Tt]_?[Dd][Aa][Tt][Aa]|[Ee][Nn][Cc][Rr][Yy][Pp][Tt]_?[Dd][Aa][Tt][Aa]|[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]|[Ss][Ii][Gg][Nn]|[Cc][Hh][Aa][Nn][Nn][Ee][Ll]|[Cc][Hh][Aa][Nn][Nn][Ee][Ll]_?[Nn][Aa][Mm][Ee]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Dd]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Pp]|[Bb][Oo][Aa][Rr][Dd]_?[Ii][Dd]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Nn][Aa][Mm][Ee]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Ii][Dd]|[Dd][Ee][Vv][Ii][Cc][Ee]_?[Ii][Dd]|[Dd][Ee][Vv]_?[Ii][Dd]|[Cc][Ll][Ii][Ee][Nn][Tt]_?[Ii][Dd]|[Ss][Ee][Rr][Ii][Aa][Ll]_?[Nn][Uu][Mm][Bb][Ee][Rr]|[Ss][Ee][Rr][Ii][Aa][Ll]|[Ss][Nn]|[Uu][Uu][Ii][Dd]|[Rr][Ee][Qq][Uu][Ee][Ss][Tt]_?[Ii][Dd]|[Rr][Ee][Qq]_?[Ii][Dd]|[Tt][Rr][Aa][Cc][Ee]_?[Ii][Dd]|[Tt][Aa][Ss][Kk]_?[Ii][Dd]|[Jj][Oo][Bb]_?[Ii][Dd]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]_?[Ii][Dd]|[Oo][Rr][Dd][Ee][Rr]_?[Ii][Dd]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]_?[Nn][Uu][Mm]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]|[Uu][Ii][Dd]|[Aa][Cc][Cc][Oo][Uu][Nn][Tt]|[Ee][Mm][Aa][Ii][Ll])"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"<REDACTED>"/g' \
+                        -e 's/(\\"([Ss][Ss][Ii][Dd]|[Bb][Ss][Ss][Ii][Dd]|[Ee][Ss][Ss][Ii][Dd]|[Pp][Ss][Kk]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Mm]_?[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Cc]_?[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Aa][Pp][Pp]_?[Ii][Dd]|[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Ss][Ii][Gg]_?[Ee][Nn][Cc][Rr][Yy][Pp][Tt]_?[Dd][Aa][Tt][Aa]|[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]|[Cc][Hh][Aa][Nn][Nn][Ee][Ll]_?[Nn][Aa][Mm][Ee]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Dd]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Pp]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Nn][Aa][Mm][Ee]|[Dd][Ee][Vv][Ii][Cc][Ee]_?[Ii][Dd]|[Ss][Ee][Rr][Ii][Aa][Ll]_?[Nn][Uu][Mm][Bb][Ee][Rr]|[Ss][Ee][Rr][Ii][Aa][Ll]|[Ss][Nn]|[Uu][Uu][Ii][Dd]|[Rr][Ee][Qq][Uu][Ee][Ss][Tt]_?[Ii][Dd]|[Tt][Rr][Aa][Cc][Ee]_?[Ii][Dd]|[Tt][Aa][Ss][Kk]_?[Ii][Dd]|[Jj][Oo][Bb]_?[Ii][Dd]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]_?[Nn][Uu][Mm]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]|[Uu][Ii][Dd])\\"[[:space:]]*:[[:space:]]*)\\"[^\\"]*\\"/\1\\"<REDACTED>\\"/g' \
+                        -e 's/("([Uu][Ss][Ee][Rr]_?[Ii][Dd]_?[Nn][Uu][Mm]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]|[Uu][Ii][Dd]|[Aa][Cc][Cc][Oo][Uu][Nn][Tt]_?[Ii][Dd]|[Dd][Ee][Vv][Ii][Cc][Ee]_?[Ii][Dd]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Ii][Dd]|[Tt][Aa][Ss][Kk]_?[Ii][Dd]|[Jj][Oo][Bb]_?[Ii][Dd]|[Tt][Rr][Aa][Cc][Ee]_?[Ii][Dd]|[Rr][Ee][Qq][Uu][Ee][Ss][Tt]_?[Ii][Dd])"[[:space:]]*:[[:space:]]*)[0-9]+/\10/g' \
+                        -e 's/(\\"([Uu][Ss][Ee][Rr]_?[Ii][Dd]_?[Nn][Uu][Mm]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]|[Uu][Ii][Dd]|[Dd][Ee][Vv][Ii][Cc][Ee]_?[Ii][Dd]|[Tt][Aa][Ss][Kk]_?[Ii][Dd]|[Jj][Oo][Bb]_?[Ii][Dd]|[Tt][Rr][Aa][Cc][Ee]_?[Ii][Dd]|[Rr][Ee][Qq][Uu][Ee][Ss][Tt]_?[Ii][Dd])\\"[[:space:]]*:[[:space:]]*)[0-9]+/\10/g' \
+                        -e 's/(set_network[[:space:]]+[0-9]+[[:space:]]+([Ss][Ss][Ii][Dd]|[Pp][Ss][Kk]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Ii][Dd][Ee][Nn][Tt][Ii][Tt][Yy])[[:space:]]+).*/\1<REDACTED>/g' \
+                        -e 's/(^|[^A-Za-z0-9_])([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn][[:space:]]*:[[:space:]]*)([Bb][Ee][Aa][Rr][Ee][Rr]|[Bb][Aa][Ss][Ii][Cc]|[Tt][Oo][Kk][Ee][Nn])[[:space:]]+[^[:space:],;{}'\''"]+/\1\2\3 <REDACTED>/g' \
+                        -e 's/(^|[^A-Za-z0-9_])(([Ss][Ss][Ii][Dd]|[Bb][Ss][Ss][Ii][Dd]|[Ee][Ss][Ss][Ii][Dd]|[Ww][Ii][Ff][Ii]_[Ss][Ss][Ii][Dd]|[Ww][Ii][Ff][Ii]_[Nn][Aa][Mm][Ee]|[Pp][Ss][Kk]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Pp][Ww][Dd]|[Pp][Aa][Ss][Ss][Pp][Hh][Rr][Aa][Ss][Ee]|[Ww][Ii][Ff][Ii]_[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Mm]_?[Tt][Oo][Kk][Ee][Nn]|[Rr][Tt][Cc]_?[Tt][Oo][Kk][Ee][Nn]|[Oo][Ss][Ss]_?[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]_?[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Aa][Pp][Pp]_?[Ii][Dd]|[Aa][Gg][Oo][Rr][Aa]_?[Aa][Pp][Pp]_?[Ii][Dd]|[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Aa][Pp][Pp]_?[Ll][Ii][Cc][Ee][Nn][Ss][Ee]|[Cc][Ee][Rr][Tt][Ii][Ff][Ii][Cc][Aa][Tt][Ee]|[Ss][Ii][Gg]_?[Ee][Nn][Cc][Rr][Yy][Pp][Tt]_?[Dd][Aa][Tt][Aa]|[Ee][Nn][Cc][Rr][Yy][Pp][Tt]_?[Dd][Aa][Tt][Aa]|[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]|[Cc][Hh][Aa][Nn][Nn][Ee][Ll]_?[Nn][Aa][Mm][Ee]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Dd]|[Mm][Aa][Ii][Nn][Bb][Oo][Aa][Rr][Dd]_?[Ii][Pp]|[Bb][Oo][Aa][Rr][Dd]_?[Ii][Dd]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Nn][Aa][Mm][Ee]|[Mm][Aa][Cc][Hh][Ii][Nn][Ee]_?[Ii][Dd]|[Dd][Ee][Vv][Ii][Cc][Ee]_?[Ii][Dd]|[Cc][Ll][Ii][Ee][Nn][Tt]_?[Ii][Dd]|[Ss][Ee][Rr][Ii][Aa][Ll]_?[Nn][Uu][Mm][Bb][Ee][Rr]|[Rr][Ee][Qq][Uu][Ee][Ss][Tt]_?[Ii][Dd]|[Rr][Ee][Qq]_?[Ii][Dd]|[Tt][Rr][Aa][Cc][Ee]_?[Ii][Dd]|[Tt][Aa][Ss][Kk]_?[Ii][Dd]|[Jj][Oo][Bb]_?[Ii][Dd]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]_?[Ii][Dd]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]_?[Nn][Uu][Mm]|[Uu][Ss][Ee][Rr]_?[Ii][Dd]|[Uu][Ii][Dd]|[Uu][Uu][Ii][Dd]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Xx]-[Ss][Gg]-[Tt][Oo][Kk][Ee][Nn])[[:space:]]*[=:][[:space:]]*)("[^"]*"|'\''[^'\'']*'\''|[^[:space:],;{}'\''"]*)/\1\2<REDACTED>/g' \
+                        -e 's/(^|[^A-Za-z0-9_])([Ss][Nn][=:][[:space:]]*)[A-Za-z0-9_-]{4,}/\1\2<REDACTED>/g'
+                }
+                redact() {
+                    if [ -s "$ids" ]; then
+                        redact_sed | awk -v idf="$ids" '
+                            BEGIN { n=0; while ((getline k < idf) > 0) if (length(k) >= 8) { n++; a[n]=k } close(idf) }
+                            {
+                                s = $0
+                                for (i = 1; i <= n; i++) {
+                                    k = a[i]; kl = length(k)
+                                    while ((p = index(s, k)) > 0)
+                                        s = substr(s, 1, p - 1) "<MAINBOARD_ID>" substr(s, p + kl)
+                                }
+                                print s
+                            }'
+                    else
+                        redact_sed
+                    fi
+                }
+                stage_redact() {
+                    [ -f "$1" ] || return 0
+                    rel="${1#/}"
+                    mkdir -p "$stage/$(dirname "$rel")"
+                    redact < "$1" > "$stage/$rel"
+                }
+                stage_copy() {
+                    [ -f "$1" ] || return 0
+                    rel="${1#/}"
+                    mkdir -p "$stage/$(dirname "$rel")"
+                    cp "$1" "$stage/$rel"
+                }
                 {
                     echo "=== CFW ==="
                     echo "VERSION=$(cat /customer/mod/VERSION 2>/dev/null)"
@@ -847,13 +912,14 @@ proc handle {c method path query host body origin} {
                     echo ""; echo "=== DIRS ==="
                     ls -la /media/mmcblk0p1 /media/mmcblk0p1/mg /media/mmcblk0p2 /media/mmcblk0p2/sglog /customer/mod 2>/dev/null
                     echo ""; echo "=== DMESG (tail 250) ==="; dmesg 2>/dev/null | tail -n 250
-                } > /tmp/sgdiag_sysinfo.txt
-                set -- /tmp/sgdiag_sysinfo.txt
+                } | redact > "$stage/tmp/sgdiag_sysinfo.txt"
                 for p in /tmp/sgweb/live.json /tmp/mod_hook.log /tmp/sgwebd.log /tmp/sgcam.log /tmp/sgtl.log \
                          /media/mmcblk0p2/log1 /media/mmcblk0p2/log2 \
                          /media/mmcblk0p2/sglog/machguard.log /media/mmcblk0p2/sglog/MACHRESET \
-                         /media/mmcblk0p1/mg/boot.log \
-                         /media/mmcblk0p2/sglog/peel_log.csv /media/mmcblk0p2/sglog/peel_log_prev.csv \
+                         /media/mmcblk0p1/mg/boot.log; do
+                    stage_redact "$p"
+                done
+                for p in /media/mmcblk0p2/sglog/peel_log.csv /media/mmcblk0p2/sglog/peel_log_prev.csv \
                          /media/mmcblk0p2/sglog/LEVELS.csv \
                          /media/mmcblk0p2/sglog/WAIT /media/mmcblk0p2/sglog/WAITEARLY /media/mmcblk0p2/sglog/WAITOV \
                          /media/mmcblk0p2/sglog/WAIT2 /media/mmcblk0p2/sglog/K /media/mmcblk0p2/sglog/PLATE \
@@ -861,26 +927,25 @@ proc handle {c method path query host body origin} {
                          /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
                          /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
                          /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL; do
-                    [ -f "$p" ] && set -- "$@" "$p"
+                    stage_copy "$p"
                 done
                 IFS='
 '
                 for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | grep -v '\.peel\.csv$' | head -n 5); do
-                    [ -f "$p" ] && set -- "$@" "$p"
-                    t="${p%.csv}.txt"
-                    [ -f "$t" ] && set -- "$@" "$t"
-                    pl="${p%.csv}.peel.csv"
-                    [ -f "$pl" ] && set -- "$@" "$pl"
+                    stage_copy "$p"
+                    stage_copy "${p%.csv}.txt"
+                    stage_copy "${p%.csv}.peel.csv"
                 done
                 unset IFS
-                tar cf - "$@" 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
+                (cd "$stage" && tar cf - .) 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
+                rm -rf "$stage" "$ids"
             }
             if {[catch {exec /bin/sh -c $shcmd} err]} {
-                catch {file delete $arch $info}
+                catch {exec /bin/sh -c {rm -rf /tmp/sgdiag_stage /tmp/sgdiag_ids /tmp/sgdiag.tar.gz}}
                 return [err $c 500 "diag pack failed"]
             }
             if {![file isfile $arch] || [file size $arch] <= 20} {
-                catch {file delete $arch $info}
+                catch {file delete $arch}
                 return [err $c 500 "empty diag archive"]
             }
             set tgt "cfw"
@@ -894,7 +959,7 @@ proc handle {c method path query host body origin} {
             set fname "cfw_diag_${tgt}_${ts}.tar.gz"
             set sz [file size $arch]
             if {[catch {set fh [open $arch r]}]} {
-                catch {file delete $arch $info}
+                catch {file delete $arch}
                 return [err $c 500 "cannot open diag archive"]
             }
             $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
@@ -903,7 +968,7 @@ proc handle {c method path query host body origin} {
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }
             }
             $fh close
-            catch {file delete $arch $info}
+            catch {file delete $arch}
         }
         "GET /api/pfile" {
             if {![regexp {(^|&)name=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing name"] }

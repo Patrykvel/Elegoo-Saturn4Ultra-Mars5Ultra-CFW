@@ -124,6 +124,32 @@ static uint32_t z_axis(double *mm_step)
     return p;
 }
 
+/* Auto-recover from stock chitu foreign-matter deadlock at top of Z travel:
+ * if boot sg_calibrate captures a corrupted zero (e.g. plate pressed at max stop),
+ * chitu's -5 mm Z-homing back-off trips sg_trig 1/2 before print-start calibrate can
+ * run, deadlocking all prints & self-inspection until reboot. Clearing Z_ARMED here
+ * lets the next homing finish cleanly so chitu's own start-calibrate re-zeros and
+ * re-arms Z_ARMED before descending to the vat. Kill switch: /customer/mod/zguard_disable. */
+static void z_clear_deadlock(const char *why)
+{
+    double d;
+    uint32_t p;
+    if (!h_ok || !in_chitu)
+        return;
+    if (access("/customer/mod/zguard_disable", F_OK) == 0)
+        return;
+    if (!HW(Z_ARMED))
+        return;
+    if ((p = z_axis(&d)) && HB(p + 0x49) == 3 && HB(p + 0x4a)) {
+        double pos = HI(p + 0x50) * d;
+        if (pos >= -1.0 && pos < SG_Z_MAX_MM - 50.0)
+            return;
+    }
+    HW(Z_ARMED) = 0;
+    snprintf(z_msg, sizeof z_msg, "auto-cleared top-Z gauge deadlock; will re-calibrate");
+    alert_add(5, "calibrate", "Bad gauge zero at top of Z — guard auto-reset (will re-calibrate on next print)", why);
+}
+
 /* NULL = the plate may move (down = the move goes down); else why not */
 static const char *z_why_not(int down, double *pos_mm)
 {

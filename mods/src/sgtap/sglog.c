@@ -683,6 +683,8 @@ static int s_active, s_pending;       /* pending: CSV opens 1 s after the start 
 static volatile int lg_heat_on;                 /* the app's tank heater output: 1 after "heat_control on", 0 after "heat_control off" (shown as the yellow dot in the Status card) */
 static volatile int lg_last_layer, lg_print_done; /* post-print fan guard: chitu turns fan off after last-layer Z lift ~36 s before printer_main_routine exit */
 static volatile unsigned lg_z_idle, lg_x_idle, lg_z_trig;   /* app log: "axis 0 is idle" / "sg_trig" lines seen (sgheat.c plate move) */
+static uint64_t lg_z_top_ms, lg_cal_done_ms;                /* tick_ms of "index 0 max stop" / "sg_calibrate done" (top-Z deadlock guard) */
+static void z_clear_deadlock(const char *why);              /* sgheat.c: disarm Z_ARMED on top-of-Z false sg_trig deadlock */
 static uint64_t s_idle_tick;           /* log tick of the first of the consecutive IDLE state lines, 0 = none */
 static uint64_t s_start_us;
 static int s_layer = -1;
@@ -1105,12 +1107,22 @@ static void log_line(char *l)
     }
     if (strstr(m, "lifting = 2"))
         lg_lift2++;
+    if (strstr(m, "index 0 max stop:"))
+        lg_z_top_ms = tick_ms ? tick_ms : 1;
+    else if (strstr(m, "sg_calibrate done"))
+        lg_cal_done_ms = tick_ms ? tick_ms : 1;
+    else if (strstr(m, "sg_calibrate sg_trigered failed") || strstr(m, "sg_calibrate_err -2"))
+        z_clear_deadlock(m);
     if (strstr(m, "axis 0 is idle"))
         lg_z_idle++;
     else if (strstr(m, "axis 1 is idle"))
         lg_x_idle++;
-    else if (strncmp(m, "sg_trig ", 8) == 0)       /* a REAL trip ("sg_trig 1" / "sg_trig 2"); NOT the per-check lines "foregin zero .. sg_trigered 0" */
+    else if (strncmp(m, "sg_trig ", 8) == 0) {     /* a REAL trip ("sg_trig 1" / "sg_trig 2"); NOT the per-check lines "foregin zero .. sg_trigered 0" */
         lg_z_trig++;
+        if ((lg_z_top_ms && tick_ms >= lg_z_top_ms && tick_ms - lg_z_top_ms <= 5000) ||
+            (lg_cal_done_ms && tick_ms >= lg_cal_done_ms && tick_ms - lg_cal_done_ms <= 8000))
+            z_clear_deadlock(m);
+    }
     if (strncmp(m, "heat_control on", 15) == 0)
         lg_heat_on = 1;
     else if (strstr(m, "heat_control off"))

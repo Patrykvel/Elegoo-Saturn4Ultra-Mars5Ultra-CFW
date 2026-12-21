@@ -68,6 +68,8 @@ static int efc_cur_nlay;               /* total EFC layers for this job */
 static int efc_last_ms;                /* transform duration (ms) */
 static float efc_last_t1, efc_last_t2; /* 2-stage measured Stage 1 (core) / Stage 2 (edge) seconds */
 static char efc_err[96];
+static unsigned efc_cnt_pre, efc_cnt_ok; /* per-job counters: pre-swaps OK, 2-stage/1-stage runs OK */
+static unsigned efc_sk_mode, efc_sk_uv, efc_sk_calc, efc_sk_stale, efc_sk_img, efc_sk_fail;
 
 static void efc_clear_pre(void)
 {
@@ -190,9 +192,16 @@ static void sgefc_capture(const void *buf, size_t n)
             }
         }
         efc_last_us = now_us();
+#if SG_SPI_RAW_STREAM
+    } else if (efc_inburst && n == 2 && b[0] == 0xfe && (b[1] == 0x08 || b[1] == 0x00 || b[1] == 0xfd)) {
+        /* 12K/M5U: only finalize on display show/reset frames (ignore interleaved 3..7 B channel-1 motor/PWM polls) */
+        efc_finish_burst();
+    }
+#else
     } else if (efc_inburst) {
         efc_finish_burst();
     }
+#endif
     pthread_mutex_unlock(&efc_lock);
 }
 
@@ -347,15 +356,46 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     int core_first = (efc_pre_layer == layer && efc_pre_idx >= 0 && efc_buf[efc_pre_idx] && efc_pre_len > 0);
     int fb_ready = (!core_first && efc_fb_layer == layer && efc_fb_len > 0 && efc_out);
 
-    if (HW(E_MODE) != 0xffffffffu || !mx_uvcode_ok() ||
-        !efc_calc_2stage_ms(orig, edge_pct, &t_core_ms, &t_edge_ms)) {
+    if (HW(E_MODE) != 0xffffffffu) {
+        pthread_mutex_lock(&efc_lock);
+        efc_sk_mode++;
+        snprintf(efc_err, sizeof efc_err, "L%d skip: emode=0x%x", layer + 1, HW(E_MODE));
+        pthread_mutex_unlock(&efc_lock);
+        efc_clear_pre();
+        return;
+    }
+    if (!mx_uvcode_ok()) {
+        pthread_mutex_lock(&efc_lock);
+        efc_sk_uv++;
+        snprintf(efc_err, sizeof efc_err, "L%d skip: uvcode", layer + 1);
+        pthread_mutex_unlock(&efc_lock);
+        efc_clear_pre();
+        return;
+    }
+    if (!efc_calc_2stage_ms(orig, edge_pct, &t_core_ms, &t_edge_ms)) {
+        pthread_mutex_lock(&efc_lock);
+        efc_sk_calc++;
+        snprintf(efc_err, sizeof efc_err, "L%d skip: calc orig=%.0f norm=%.0f ep=%d",
+                 layer + 1, (double)orig, sgexpo_normal_ms(), edge_pct);
+        pthread_mutex_unlock(&efc_lock);
         efc_clear_pre();
         return;
     }
 
     t0_ms = mx_fresh_start(P);
-    uint64_t max_age_ms = (!core_first && t_edge_ms > 450.0) ? (uint64_t)(t_edge_ms - 200.0) : 400u;
-    if (!t0_ms || mono_raw_ms() - t0_ms > max_age_ms) {
+    double s1_ms = core_first ? t_core_ms : t_edge_ms;
+    uint64_t max_age_ms = s1_ms > 600.0 ? (uint64_t)(s1_ms - 200.0) : 400u;
+    uint64_t now_ms = mono_raw_ms();
+    uint64_t age_ms = (t0_ms && now_ms >= t0_ms) ? (now_ms - t0_ms) : 0u;
+    if (!t0_ms || age_ms > max_age_ms) {
+        pthread_mutex_lock(&efc_lock);
+        efc_sk_stale++;
+        if (!t0_ms)
+            snprintf(efc_err, sizeof efc_err, "L%d skip: start time not fresh", layer + 1);
+        else
+            snprintf(efc_err, sizeof efc_err, "L%d skip: stale age=%ums>%ums (pre=%d)",
+                     layer + 1, (unsigned)age_ms, (unsigned)max_age_ms, core_first);
+        pthread_mutex_unlock(&efc_lock);
         efc_clear_pre();
         return;
     }
@@ -374,7 +414,6 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     efc_st = 2;
     efc_cur_layer = layer + 1;
     efc_cur_nlay = nlay;
-    efc_err[0] = 0;
     pthread_mutex_unlock(&efc_lock);
 
     t_on = t0_ms * 1000u;
@@ -405,6 +444,8 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
             __sync_synchronize();
             efc_clear_pre();
             pthread_mutex_lock(&efc_lock);
+            efc_sk_img++;
+            snprintf(efc_err, sizeof efc_err, "L%d skip: no layer image", layer + 1);
             efc_st = 0;
             pthread_mutex_unlock(&efc_lock);
             return;
@@ -417,9 +458,10 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
         mx_uv_off();
         if (HB(P + E_FLAG) == 1)
             HF(P + E_EXPO) = 0.0f;
-        efc_seterr("stopped during Stage 1");
         efc_clear_pre();
         pthread_mutex_lock(&efc_lock);
+        efc_sk_fail++;
+        snprintf(efc_err, sizeof efc_err, "L%d: stopped during Stage 1", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
         return;
@@ -431,9 +473,10 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     if (mx_swap(s2_buf, s2_len) != 0) {
         if (HB(P + E_FLAG) == 1)
             HF(P + E_EXPO) = 0.0f;
-        efc_seterr("Stage 2 swap failed (UV off)");
         efc_clear_pre();
         pthread_mutex_lock(&efc_lock);
+        efc_sk_fail++;
+        snprintf(efc_err, sizeof efc_err, "L%d: Stage 2 swap failed (UV off)", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
         return;
@@ -443,6 +486,8 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
         if (HB(P + E_FLAG) == 1)
             HF(P + E_EXPO) = 0.0f;
         pthread_mutex_lock(&efc_lock);
+        efc_sk_fail++;
+        snprintf(efc_err, sizeof efc_err, "L%d: stopped after Stage 2 swap", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
         return;
@@ -450,12 +495,13 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
 
     ((void (*)(int, int))(uintptr_t)MX_UVON)(2, (int)pwm);
     t_on2 = mx_raw_us();
-    if (duty1 >= 0 && dsp_uv_duty_now() != duty1) {
+    if (duty1 > 0 && dsp_uv_duty_now() != duty1) {
         ((void (*)(int, int))(uintptr_t)MX_UVON)(1, 0);
         if (HB(P + E_FLAG) == 1)
             HF(P + E_EXPO) = 0.0f;
-        efc_seterr("UV PWM mismatch on Stage 2 (UV off)");
         pthread_mutex_lock(&efc_lock);
+        efc_sk_fail++;
+        snprintf(efc_err, sizeof efc_err, "L%d: UV PWM mismatch on Stage 2 (UV off)", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
         return;
@@ -474,6 +520,7 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
 
     pthread_mutex_lock(&efc_lock);
     efc_st = 0;
+    efc_cnt_ok++;
     efc_last_ms = ms;
     efc_last_t1 = (float)got1;
     efc_last_t2 = (float)got2;
@@ -513,7 +560,16 @@ static void *efc_thread(void *arg)
             efc_swapping = 0;
             continue;
         }
-        was_job = 1;
+        if (!was_job) {
+            was_job = 1;
+            pthread_mutex_lock(&efc_lock);
+            efc_cnt_pre = efc_cnt_ok = 0;
+            efc_sk_mode = efc_sk_uv = efc_sk_calc = efc_sk_stale = efc_sk_img = efc_sk_fail = 0;
+            efc_last_ms = 0;
+            efc_last_t1 = efc_last_t2 = 0.0f;
+            efc_err[0] = 0;
+            pthread_mutex_unlock(&efc_lock);
+        }
 
         int layer = HI(P + W_LAYER);
         int nlay = efc_target_layers(P);
@@ -565,13 +621,12 @@ static void *efc_thread(void *arg)
                         efc_st = 1;
                         efc_cur_layer = layer + 1;
                         efc_cur_nlay = nlay;
-                        efc_err[0] = 0;
                         pthread_mutex_unlock(&efc_lock);
 
-                        /* Guard against UV turning on mid-prepare/SPI-swap when slicer wait < 3 s */
+                        /* Guard against UV turning on mid-prepare/SPI-swap (16K erosion + SPI can take >2 s) */
                         float sw = HF(P + W_WAIT), raised = 0.0f;
-                        if (sw >= 0.0f && sw < 3000.0f) {
-                            raised = sw + 3000.0f;
+                        if (sw >= 0.0f && sw < 3.6e6f) {
+                            raised = sw + 5000.0f;
                             HF(P + W_WAIT) = raised;
                             __sync_synchronize();
                         }
@@ -584,10 +639,15 @@ static void *efc_thread(void *arg)
                                 efc_pre_idx = orig_idx;
                                 efc_pre_len = orig_len;
                                 efc_pre_ms = ms;
-                            } else {
-                                if (HB(P + E_FLAG) == 0)
-                                    efc_seterr("Core pre-swap failed (kept original)");
                                 pthread_mutex_lock(&efc_lock);
+                                efc_cnt_pre++;
+                                pthread_mutex_unlock(&efc_lock);
+                            } else {
+                                pthread_mutex_lock(&efc_lock);
+                                if (HB(P + E_FLAG) == 0) {
+                                    efc_sk_fail++;
+                                    snprintf(efc_err, sizeof efc_err, "L%d: Core pre-swap failed (kept original)", layer + 1);
+                                }
                                 if (efc_busy == orig_idx) efc_busy = -1;
                                 pthread_mutex_unlock(&efc_lock);
                             }
@@ -639,18 +699,25 @@ static void *efc_thread(void *arg)
                 efc_st = 1;
                 efc_cur_layer = layer + 1;
                 efc_cur_nlay = nlay;
-                efc_err[0] = 0;
                 pthread_mutex_unlock(&efc_lock);
 
                 size_t olen = efc_prepare_frame(mode, (double)inset_um / 1000.0, cal_on, cz, scale, dim_pct,
                                                 &ms, 0, NULL, NULL);
+                int ok1 = 0;
                 if (olen > 0 && HB(P + E_FLAG) == 0) {
-                    if (mx_swap(efc_out, olen) != 0)
-                        efc_seterr("1-stage swap failed (kept original)");
+                    if (mx_swap(efc_out, olen) != 0) {
+                        pthread_mutex_lock(&efc_lock);
+                        efc_sk_fail++;
+                        snprintf(efc_err, sizeof efc_err, "L%d: 1-stage swap failed (kept original)", layer + 1);
+                        pthread_mutex_unlock(&efc_lock);
+                    } else {
+                        ok1 = 1;
+                    }
                 }
 
                 pthread_mutex_lock(&efc_lock);
                 efc_st = 0;
+                if (ok1) efc_cnt_ok++;
                 efc_last_ms = ms;
                 efc_last_t1 = orig / 1000.0f;
                 efc_last_t2 = 0.0f;
@@ -846,6 +913,7 @@ static int sgefc_json(char *buf, size_t len)
 {
     int on, mode, inset, ep, dp, tap, lay, cal, cz[6], st, cl, nl, ms;
     int rp_ovr = 0, rm = 0, ri = 0, re = 100, rd = 40, rt = 0;
+    unsigned c_pre, c_ok, sk_m, sk_u, sk_c, sk_s, sk_i, sk_f;
     float t1, t2;
     char err[96];
     if (!efc_avail)
@@ -856,6 +924,9 @@ static int sgefc_json(char *buf, size_t len)
     memcpy(cz, efc_cz, sizeof cz);
     st = efc_st; cl = efc_cur_layer; nl = efc_cur_nlay; ms = efc_last_ms;
     t1 = efc_last_t1; t2 = efc_last_t2;
+    c_pre = efc_cnt_pre; c_ok = efc_cnt_ok;
+    sk_m = efc_sk_mode; sk_u = efc_sk_uv; sk_c = efc_sk_calc;
+    sk_s = efc_sk_stale; sk_i = efc_sk_img; sk_f = efc_sk_fail;
     snprintf(err, sizeof err, "%s", efc_err);
     pthread_mutex_unlock(&efc_lock);
     rp_ovr = sgexpo_rp_efc(&rm, &ri, &re, &rd, &rt);
@@ -863,8 +934,10 @@ static int sgefc_json(char *buf, size_t len)
         ",\"efc\":{\"on\":%d,\"mode\":%d,\"inset\":%d,\"edge_pct\":%d,\"dim_pct\":%d,"
         "\"taper\":%d,\"layers\":%d,\"cal\":%d,\"cz\":[%d,%d,%d,%d,%d,%d],"
         "\"st\":%d,\"layer\":%d,\"nlay\":%d,\"ms\":%d,\"t1\":%.2f,\"t2\":%.2f,\"err\":\"%s\","
+        "\"pre\":%u,\"ok\":%u,\"sk_m\":%u,\"sk_u\":%u,\"sk_c\":%u,\"sk_s\":%u,\"sk_i\":%u,\"sk_f\":%u,"
         "\"rp_ovr\":%d,\"rp_mode\":%d,\"rp_inset\":%d,\"rp_edge\":%d,\"rp_dim\":%d,\"rp_taper\":%d}",
         on, mode, inset, ep, dp, tap, lay, cal, cz[0], cz[1], cz[2], cz[3], cz[4], cz[5],
         st, cl, nl, ms, (double)t1, (double)t2, err,
+        c_pre, c_ok, sk_m, sk_u, sk_c, sk_s, sk_i, sk_f,
         rp_ovr, rm, ri, re, rd, rt);
 }

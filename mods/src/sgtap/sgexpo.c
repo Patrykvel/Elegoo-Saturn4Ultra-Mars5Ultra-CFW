@@ -240,14 +240,43 @@ static void rp_reset_job(void)                        /* elock held */
     rp.cur_layer = rp.prev_layer = -1;
 }
 
-static void rp_track(uintptr_t P, int layer)          /* thickness of this layer into rp.th */
+static int rp_match_um(int um)                        /* elock held; best row within +-1 um, or -1 */
+{
+    int best = -1, bd = 2;
+    if (um <= 0)
+        return -1;
+    for (int i = 0; i < rp.n; i++) {
+        int d = rp.row[i].um > um ? rp.row[i].um - um : um - rp.row[i].um;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static int rp_peek_th(uintptr_t P, int layer)         /* elock held; read-only thickness (um) without mutating rp_track */
+{
+    if (layer == rp.cur_layer && rp.th > 0)
+        return rp.th;
+    if (P && !(P & 3)) {
+        float lhf = HF(P + SG_PO_THK);
+        if (lhf > 0.004f && lhf < 1.0f)
+            return (int)(lhf * 1000.0 + 0.5);
+    }
+    return rp.th;
+}
+
+static void rp_track(uintptr_t P, int layer)          /* e_latch only (W_STATE == 2, layer block loaded) */
 {
     double zt = HF(P + SG_PO_ZT), th = 0, zero = 0;
     int zok = zt > -20.0 && zt < 500.0;               /* Z zero can be negative (e.g. -0.6 mm on 12K) */
-    if (layer != rp.cur_layer) {                      /* a new layer (a resumed wait of the same layer keeps the values) */
+    if (layer != rp.cur_layer) {                      /* a new layer (a resumed wait of the same layer keeps prev_*) */
         rp.prev_layer = rp.cur_layer;
         rp.prev_zt = rp.cur_zt;
         rp.cur_layer = layer;
+        rp.cur_zt = zt;
+    } else if (zok) {
         rp.cur_zt = zt;
     }
     if (zok && rp.prev_layer >= 0 && rp.prev_layer == layer - 1 && rp.prev_zt > -20.0 && rp.prev_zt < 500.0)
@@ -264,14 +293,7 @@ static void rp_track(uintptr_t P, int layer)          /* thickness of this layer
 
 static void rp_pick(void)                             /* rp.th -> rp.rowi, counters */
 {
-    int best = -1, bd = 2;
-    for (int i = 0; i < rp.n; i++) {
-        int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
-        if (d < bd) {
-            bd = d;
-            best = i;
-        }
-    }
+    int best = rp_match_um(rp.th);
     rp.rowi = rp.th ? best : -1;
     if (rp.counted == rp.cur_layer || !rp.th)
         return;
@@ -295,7 +317,7 @@ static void rp_pick(void)                             /* rp.th -> rp.rowi, count
 /* max wait before print (ms) from the active resin profile for this layer, or 0 if none */
 static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom)
 {
-    int best = -1, bd = 2;
+    int best = -1;
     double w = 0;
     if (!e_ok || sgmx_active())
         return 0;
@@ -307,16 +329,7 @@ static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom)
     if (!estat.job || (layer == 0 && rp.cur_layer > 0))
         rp_load();
     if (rp.n > 0) {
-        rp_track(P, layer);
-        if (rp.th > 0) {
-            for (int i = 0; i < rp.n; i++) {
-                int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
-                if (d < bd) {
-                    bd = d;
-                    best = i;
-                }
-            }
-        }
+        best = rp_match_um(rp_peek_th(P, layer));
         if (best >= 0) {
             int bot = rp.row[best].bl >= 1 ? rp.row[best].bl : HI(P + E_BOT);
             int is_bot = (bot >= 0 && bot <= 1000) ? (layer < bot) : fallback_bottom;
@@ -338,19 +351,9 @@ static int sgexpo_rp_bot(uintptr_t P, int layer)
         if (!estat.job || (layer == 0 && rp.cur_layer > 0))
             rp_load();
         if (rp.n > 0) {
-            rp_track(P, layer);
-            if (rp.th > 0) {
-                int best = -1, bd = 2;
-                for (int i = 0; i < rp.n; i++) {
-                    int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
-                    if (d < bd) {
-                        bd = d;
-                        best = i;
-                    }
-                }
-                if (best >= 0 && rp.row[best].bl >= 1 && rp.row[best].bl <= 20)
-                    bl = rp.row[best].bl;
-            }
+            int best = rp_match_um(rp_peek_th(P, layer));
+            if (best >= 0 && rp.row[best].bl >= 1 && rp.row[best].bl <= 20)
+                bl = rp.row[best].bl;
         }
     }
     pthread_mutex_unlock(&elock);
@@ -373,21 +376,9 @@ static void sgexpo_eff_layers(uintptr_t P, int *bot_out, int *trans_out)
             if (!estat.job || (layer == 0 && rp.cur_layer > 0))
                 rp_load();
             if (rp.n > 0) {
-                int idx = rp.rowi;
-                if (idx < 0 || idx >= rp.n) {
-                    rp_track(P, layer);
-                    if (rp.th > 0) {
-                        int best = -1, bd = 2;
-                        for (int i = 0; i < rp.n; i++) {
-                            int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
-                            if (d < bd) {
-                                bd = d;
-                                best = i;
-                            }
-                        }
-                        idx = best;
-                    }
-                }
+                int idx = (layer == rp.cur_layer) ? rp.rowi : -1;
+                if (idx < 0 || idx >= rp.n)
+                    idx = rp_match_um(rp_peek_th(P, layer));
                 if (idx >= 0 && idx < rp.n) {
                     if (rp.row[idx].bl >= 1 && rp.row[idx].bl <= 20)
                         bot = rp.row[idx].bl;
@@ -986,14 +977,30 @@ static const char *sgphase_app(const char *cur)
 
 #ifdef SGTAP_AA
 /* Effective normal / bottom exposure time (ms) for Elephant Foot Compensation (sgefc.c). */
+static int sgexpo_rp_row_now(void)                    /* elock held; active Resin Profile row for current layer */
+{
+    if (!rp.name[0] || rp.n <= 0)
+        return -1;
+    if (rp.rowi >= 0 && rp.rowi < rp.n)
+        return rp.rowi;
+    uintptr_t P = HW(W_PPTR);
+    if (P && !(P & 3)) {
+        int idx = rp_match_um(rp_peek_th(P, HI(P + W_LAYER)));
+        if (idx >= 0 && idx < rp.n)
+            return idx;
+    }
+    return rp.n == 1 ? 0 : -1;
+}
+
 static double sgexpo_normal_ms(void)
 {
     double v = 0.0;
     pthread_mutex_lock(&elock);
+    int idx = sgexpo_rp_row_now();
     if (eset.non && eset.n > 0)
         v = (double)eset.n;
-    else if (rp.name[0] && rp.rowi >= 0 && rp.rowi < rp.n && rp.row[rp.rowi].n > 0)
-        v = (double)rp.row[rp.rowi].n;
+    else if (idx >= 0 && rp.row[idx].n > 0)
+        v = (double)rp.row[idx].n;
     else if (estat.hn > 0)
         v = (double)estat.hn;
     else if (estat.fn > 0)
@@ -1006,10 +1013,11 @@ static double sgexpo_bottom_ms(void)
 {
     double v = 0.0;
     pthread_mutex_lock(&elock);
+    int idx = sgexpo_rp_row_now();
     if (eset.bon && eset.b > 0)
         v = (double)eset.b;
-    else if (rp.name[0] && rp.rowi >= 0 && rp.rowi < rp.n && rp.row[rp.rowi].b > 0)
-        v = (double)rp.row[rp.rowi].b;
+    else if (idx >= 0 && rp.row[idx].b > 0)
+        v = (double)rp.row[idx].b;
     else if (estat.hb > 0)
         v = (double)estat.hb;
     else if (estat.fb > 0)

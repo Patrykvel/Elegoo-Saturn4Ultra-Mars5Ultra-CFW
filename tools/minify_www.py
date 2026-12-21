@@ -7,7 +7,10 @@ comment/indentation stripping. Leaves the checked-in source index.html untouched
 
 Usage:
   python3 tools/minify_www.py <src_index.html> <dst_index.html>
+  python3 tools/minify_www.py --gz-stub <src_index.html> <dst_www_dir>
 """
+import gzip
+import hashlib
 import os
 import re
 import shutil
@@ -113,9 +116,39 @@ def minify_file(src: str, dst: str) -> int:
     return 0
 
 
+def write_gz_stub(src: str, dst_dir: str) -> int:
+    os.makedirs(dst_dir, exist_ok=True)
+    tmp_min = os.path.join(dst_dir, ".index.min.tmp")
+    rc = minify_file(src, tmp_min)
+    if rc != 0:
+        return rc
+    with open(tmp_min, "rb") as fh:
+        raw = fh.read()
+    os.unlink(tmp_min)
+    gz = gzip.compress(raw, compresslevel=9, mtime=0)
+    md5_8 = hashlib.md5(gz).hexdigest()[:8]
+    gz_path = os.path.join(dst_dir, "app.gz.bin")
+    with open(gz_path, "wb") as fh:
+        fh.write(gz)
+    rt_url = f"/tmp/sgweb/index.html?v={md5_8}"
+    stub = (
+        '<!doctype html><meta charset="utf-8">'
+        f'<meta http-equiv="refresh" content="0;url={rt_url}">'
+        '<title>CFW Dashboard</title>'
+        f'<script>location.replace("{rt_url}")</script>'
+        f'<a href="{rt_url}">Open dashboard</a>\n'
+    )
+    with open(os.path.join(dst_dir, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(stub)
+    print(f"Packaged app.gz.bin: {len(raw):,} -> {len(gz):,} bytes (stub {len(stub)} B, v={md5_8})")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "--gz-stub":
+        return write_gz_stub(sys.argv[2], sys.argv[3])
     if len(sys.argv) != 3:
-        print("Usage: minify_www.py <src_index.html> <dst_index.html>", file=sys.stderr)
+        print("Usage: minify_www.py [--gz-stub] <src_index.html> <dst>", file=sys.stderr)
         return 2
     return minify_file(sys.argv[1], sys.argv[2])
 

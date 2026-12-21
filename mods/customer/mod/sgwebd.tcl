@@ -63,6 +63,27 @@ set ports   [env SGWEBD_PORT {80 8080}]
 set livedir [env SGWEBD_LIVEDIR /tmp/sgweb]
 set csvdir  [env SGWEBD_CSVDIR /media/mmcblk0p2/sglog]
 set page    /customer/mod/www/index.html
+set page_gz /customer/mod/www/app.gz.bin
+set page_rt [file join $livedir index.html]
+set page_ver ""
+proc ensure_www {{force 0}} {
+    global page page_gz page_rt page_ver livedir
+    if {![file isfile $page_gz]} { return }
+    if {!$force && [file isfile $page_rt] && [file size $page_rt] > 1000} {
+        set page $page_rt
+        return
+    }
+    catch {file mkdir $livedir}
+    if {![catch {exec /bin/sh -c {gzip -dc "$1" > "$2.tmp" && chmod 644 "$2.tmp" && mv -f "$2.tmp" "$2"} _ $page_gz $page_rt} err]} {
+        set page $page_rt
+        if {[catch {set page_ver [string range [lindex [exec md5sum $page_gz] 0] 0 7]}]} {
+            set page_ver [file size $page_gz]
+        }
+        log "unpacked $page_gz -> $page_rt (v=$page_ver)"
+    } else {
+        log "unpack $page_gz failed: $err"
+    }
+}
 set mfile   [env SGWEBD_MACHFILE /media/mmcblk0p1/machine_param_ref.bin]
 set mbakdir $csvdir/machine_backups
 set moddir  [file dirname [info script]]
@@ -766,7 +787,7 @@ proc popup_tap_confirm {} {
 }
 
 proc handle {c method path query host body origin} {
-    global moddir csvdir page mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
+    global moddir csvdir page page_rt page_ver mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
     # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
     if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
@@ -796,7 +817,10 @@ proc handle {c method path query host body origin} {
             reply $c 200 {{"ok":true}}
         }
         "GET /" - "GET /index.html" {
-            reply $c 302 "" text/plain [list Location "http://$host:3030$page"]
+            ensure_www 0
+            set loc "http://$host:3030$page"
+            if {$page eq $page_rt && $page_ver ne ""} { set loc "http://$host:3030$page?v=$page_ver" }
+            reply $c 302 "" text/plain [list Location $loc]
         }
         "GET /api/ping" { reply $c 200 {{"ok":true}} }
         "GET /api/popup" {
@@ -1065,7 +1089,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"applied\":[kv_get $d APPLIED 0],\"build\":\"[json_esc [kv_get $d BUILD]]\",\"need_power_cycle\":$npc,\"need_sgwebd_restart\":$nsr,\"backup\":\"[json_esc [kv_get $d BACKUP]]\"}"
             if {$nsr} {
                 log "sgwebd updated: exiting for watchdog restart"
-                after 400 {exit 0}
+                after 400 {catch {exec kill [pid]}}
             }
         }
         "POST /api/cfw/clear" {
@@ -1831,6 +1855,7 @@ proc accept {srv} {
     set tmr($c) [after 10000 [list drop $c]]
 }
 
+ensure_www 1
 foreach port $ports {
     set srv [socket stream.server 0.0.0.0:$port]
     $srv readable [list accept $srv]

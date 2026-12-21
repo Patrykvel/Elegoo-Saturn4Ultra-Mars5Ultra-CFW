@@ -69,7 +69,7 @@ static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
 static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
 /* Variant B: optional override for early layers 1..n (n = 0 -> disabled, main wset applies to all layers) */
-static struct { int n; double grad, min, maxw; } wearly = {20, 6.0, 2.0, 20.0};
+static struct { int n; double grad, min, maxw; } wearly = {20, 7.0, 2.0, 25.0};
 
 
 static int w_ok;                       /* code verified */
@@ -87,7 +87,7 @@ static void sgmx_init(void);                             /* sgmx.c (stand-in in 
 static void sgefc_init(void);                            /* sgefc.c (stand-in in sgnoaa.c) */
 static int sgefc_busy_wait(void);
 static volatile pid_t w_pid;           /* process running the wait thread */
-static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 2.5, 1.0, 1.0, WOV_CEIL_DEF};
+static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 3.5, 1.0, 1.0, WOV_CEIL_DEF};
 static int wait_is_early(int layer0)
 {
     return wearly.n > 0 && layer0 + 1 <= wearly.n;
@@ -356,7 +356,7 @@ static void sgwait_load(void)
     }
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, WEARLY_FILE);
     int have_we = 0, en = 20;
-    double eg = 6.0, em = 2.0, emx = 20.0;
+    double eg = 7.0, em = 2.0, emx = 25.0;
     if (read_small(path, buf, sizeof buf) > 0) {
         double ev[4];
         if (parse_nums(buf, ev, 4) == 4 && ev[0] >= 0 && ev[0] <= 999 && ev[0] == (double)(int)ev[0] &&
@@ -575,7 +575,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[5] = {0, 2000, 1500, 20, 5}, tcon = 0, ext4_defaults = 0;
     int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, ext7 = 0, en = 20;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[8] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1}, min2 = 1.0, grad2 = 3.0;
-    double egrad = 6.0, emin = 2.0, emax = 20.0;
+    double egrad = 7.0, emin = 2.0, emax = 25.0;
     if (!w_ok) {
         snprintf(res, len, "error: settings not available (unknown app version or disabled)");
         return;
@@ -683,7 +683,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         }
     } else if (strncmp(c, "defaults", 8) == 0) {
         dw = 0; wh = 0; db = 1; wt = 0; au = 1;
-        g = 2.5; w = 1.0; m = 1.0;
+        g = 3.5; w = 1.0; m = 1.0;
         hp = 1; tpre = 30; tprint = 40;
         tilt = 0;                      /* the stored custom values stay: only the switch goes off (below) */
         sgtilt_stock(tv);

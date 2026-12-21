@@ -2193,7 +2193,7 @@
     <label class="cx hsw"><span>Also on bottom layers <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
     <div class="cx wgrid dl2" id="dwset1">
       <div class="hbox" id="dwgbox">
-        <label class="label" for="dwg">Force threshold (0.05–20 g) <span class="sub fw4" id="dwgrate"></span></label>
+        <label class="label" for="dwg">Force threshold (0.05–20 g) <span class="sub fw4" id="dwgrate" style="white-space:nowrap"></span></label>
         <div class="step">
           <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Force threshold">−</button>
           <span class="sv g"><input id="dwg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal"><small>g</small></span>
@@ -4776,9 +4776,9 @@ $("pcstop").addEventListener("click", () => plateSend("zstop"));
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
 const DW = {open: false, busy: false, hov: null, base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 const DW_PRESETS = {
-  fast:  {g: 3.50, w: 1.0, m: 1.0, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 15},
-  bal:   {g: 2.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 6.00, em: 2.0, emx: 20},
-  thick: {g: 1.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 4.50, em: 3.0, emx: 30}
+  fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 20},
+  bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 25},
+  thick: {g: 3.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 7.50, em: 3.0, emx: 35}
 };
 function dwPresetMatch() {
   const g = parseDec($("dwg").value), w = parseDec($("dww").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
@@ -4795,10 +4795,10 @@ const waitLine = (dw, wh, g, w, m, db, wt, maxw) => {
   return `wait ${dw ? 1 : 0} ${wh ? 1 : 0} ${(+g).toFixed(2)} ${(+w).toFixed(1)} ${(+m).toFixed(1)} ${db ? 1 : 0} ${wt ? 1 : 0} ${(+mw).toFixed(1)}`;
 };
 const isEarlyLayer = (W, layer0) => (W.en || 0) > 0 && (layer0 | 0) + 1 <= W.en;
-const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 6) : W.grad;
+const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 7) : W.grad;
 const effWin = W => W.win;
 const effMin = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emin || 2) : W.min;
-const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 20) : (W.maxw || 45);
+const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 25) : (W.maxw || 45);
 const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };
 const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
 const fmtS = s => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`;
@@ -4814,9 +4814,9 @@ function waitOpen(open) {
     $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = (W.maxw || 45).toFixed(0);
     $("dwen").value = W.en !== undefined ? W.en : 20;
-    $("dweg").value = (W.egrad !== undefined ? W.egrad : 6).toFixed(2);
+    $("dweg").value = (W.egrad !== undefined ? W.egrad : 7).toFixed(2);
     $("dwem").value = (W.emin !== undefined ? W.emin : 2).toFixed(1);
-    $("dwemax").value = (W.emax !== undefined ? W.emax : 20).toFixed(0);
+    $("dwemax").value = (W.emax !== undefined ? W.emax : 25).toFixed(0);
     waitRender();
   }
 }
@@ -4901,7 +4901,7 @@ function waitRender() {
   if (!W) { $("dwbox").hidden = true; if (DW.open) waitOpen(false); return; }
   $("wlgheat").hidden = !W.heat_ok;
   const maxw = W.maxw || 45;
-  const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 6, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 20;
+  const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 7, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 25;
   // Force card: the wait in progress (no permanent yellow card alarm; note only while actually waiting on an excluded bottom layer)
   $("dwbox").hidden = !W.dw;
   $("dwbox").classList.remove("nobot"); $("dwcard").classList.remove("nobot");
@@ -4958,7 +4958,7 @@ function waitRender() {
   const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
     Math.round(Number.isFinite(parseDec($("dwen").value)) ? parseDec($("dwen").value) : 0) !== en || Math.abs(parseDec($("dweg").value) - eg) > 0.004 ||
-    Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 20) - emx) > 0.49 ||
+    Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 25) - emx) > 0.49 ||
     $("dwdb").checked !== !!W.db;
   if (!dirtyW && !DW.sent) {
     if (document.activeElement !== $("dwg")) $("dwg").value = W.grad.toFixed(2);
@@ -5039,16 +5039,16 @@ $("dwon").addEventListener("change", async () => {
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;
   const gRaw = parseDec($("dwg").value), wRaw = parseDec($("dww").value), mRaw = parseDec($("dwm").value), mwRaw = parseDec($("dwmaxw").value);
-  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 2.5);
+  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 3.5);
   const w = clampW("dww", Number.isFinite(wRaw) ? wRaw : 1.0);
   let m = clampW("dwm", Number.isFinite(mRaw) ? mRaw : 1.0);
   let mw = clampW("dwmaxw", Number.isFinite(mwRaw) ? mwRaw : 45);
   if (mw < m + 0.5) mw = Math.min(300, Math.ceil(m + 1));
   const enRaw = parseDec($("dwen").value), egRaw = parseDec($("dweg").value), emRaw = parseDec($("dwem").value), emxRaw = parseDec($("dwemax").value);
   const en = clampW("dwen", Number.isFinite(enRaw) ? enRaw : 20);
-  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 6.0);
+  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 7.0);
   let em = clampW("dwem", Number.isFinite(emRaw) ? emRaw : 2.0);
-  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 20);
+  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 25);
   if (emx < em + 0.5) emx = Math.min(300, Math.ceil(em + 1));
   $("dwg").value = g.toFixed(2); $("dww").value = w.toFixed(1); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
   $("dwen").value = en; $("dweg").value = eg.toFixed(2); $("dwem").value = em.toFixed(1); $("dwemax").value = emx.toFixed(0);
@@ -7342,7 +7342,7 @@ $("fxclose").addEventListener("click", () => fxOpen(false));
 
 // ---- Elephant Foot Compensation (Files & Exposure card #efccard) ----
 const EFC_GUIDES = [
-  "<b>Stage 1 (Core Curing):</b> The printer first exposes only the inner core of the bottom layer (leaving the outer edges blank) for 22.5 s. This allows the model to anchor firmly to the build plate from the inside out, while any excess squeezed resin can escape freely outward instead of being trapped behind a cured perimeter wall.<br><br><b>Stage 2 (Edge Curing):</b> Next, the full contour is restored, and just the outer edges are cured for the final 2.5 s (matching your normal layer exposure time). Together, both stages add up to your set 25 s bottom exposure. This eliminates \"elephant's foot\" (bottom flare/over-exposure) while keeping full bed adhesion and razor-sharp fine details.",
+  "<b>2-Stage (Core + Edge) — Recommended:</b> Works <b>inside-out</b>: Stage 1 cures only the inner core (outer <b>Inset</b> border blanked during Wait Before Print) for the bulk bottom/transition time (e.g. 22.5 s) so the part anchors solidly while any moving resin can escape freely outward; then Stage 2 restores the <b>full original image</b> for your normal layer time (e.g. 2.5 s, same UV power) — so the core reaches the full 25 s while the outer border gets only 2.5 s. <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, resin isn't trapped behind a thin outer wall, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
   "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
   "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
 ];

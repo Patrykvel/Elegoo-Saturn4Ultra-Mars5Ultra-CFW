@@ -186,9 +186,9 @@ $("pcstop").addEventListener("click", () => plateSend("zstop"));
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
 const DW = {open: false, busy: false, hov: null, base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 const DW_PRESETS = {
-  fast:  {g: 3.50, w: 1.0, m: 1.0, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 15},
-  bal:   {g: 2.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 6.00, em: 2.0, emx: 20},
-  thick: {g: 1.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 4.50, em: 3.0, emx: 30}
+  fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 20},
+  bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 25},
+  thick: {g: 3.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 7.50, em: 3.0, emx: 35}
 };
 function dwPresetMatch() {
   const g = parseDec($("dwg").value), w = parseDec($("dww").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
@@ -205,10 +205,10 @@ const waitLine = (dw, wh, g, w, m, db, wt, maxw) => {
   return `wait ${dw ? 1 : 0} ${wh ? 1 : 0} ${(+g).toFixed(2)} ${(+w).toFixed(1)} ${(+m).toFixed(1)} ${db ? 1 : 0} ${wt ? 1 : 0} ${(+mw).toFixed(1)}`;
 };
 const isEarlyLayer = (W, layer0) => (W.en || 0) > 0 && (layer0 | 0) + 1 <= W.en;
-const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 6) : W.grad;
+const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 7) : W.grad;
 const effWin = W => W.win;
 const effMin = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emin || 2) : W.min;
-const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 20) : (W.maxw || 45);
+const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 25) : (W.maxw || 45);
 const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };
 const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
 const fmtS = s => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`;
@@ -224,9 +224,9 @@ function waitOpen(open) {
     $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = (W.maxw || 45).toFixed(0);
     $("dwen").value = W.en !== undefined ? W.en : 20;
-    $("dweg").value = (W.egrad !== undefined ? W.egrad : 6).toFixed(2);
+    $("dweg").value = (W.egrad !== undefined ? W.egrad : 7).toFixed(2);
     $("dwem").value = (W.emin !== undefined ? W.emin : 2).toFixed(1);
-    $("dwemax").value = (W.emax !== undefined ? W.emax : 20).toFixed(0);
+    $("dwemax").value = (W.emax !== undefined ? W.emax : 25).toFixed(0);
     waitRender();
   }
 }
@@ -311,7 +311,7 @@ function waitRender() {
   if (!W) { $("dwbox").hidden = true; if (DW.open) waitOpen(false); return; }
   $("wlgheat").hidden = !W.heat_ok;
   const maxw = W.maxw || 45;
-  const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 6, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 20;
+  const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 7, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 25;
   // Force card: the wait in progress (no permanent yellow card alarm; note only while actually waiting on an excluded bottom layer)
   $("dwbox").hidden = !W.dw;
   $("dwbox").classList.remove("nobot"); $("dwcard").classList.remove("nobot");
@@ -368,7 +368,7 @@ function waitRender() {
   const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
     Math.round(Number.isFinite(parseDec($("dwen").value)) ? parseDec($("dwen").value) : 0) !== en || Math.abs(parseDec($("dweg").value) - eg) > 0.004 ||
-    Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 20) - emx) > 0.49 ||
+    Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 25) - emx) > 0.49 ||
     $("dwdb").checked !== !!W.db;
   if (!dirtyW && !DW.sent) {
     if (document.activeElement !== $("dwg")) $("dwg").value = W.grad.toFixed(2);
@@ -449,16 +449,16 @@ $("dwon").addEventListener("change", async () => {
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;
   const gRaw = parseDec($("dwg").value), wRaw = parseDec($("dww").value), mRaw = parseDec($("dwm").value), mwRaw = parseDec($("dwmaxw").value);
-  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 2.5);
+  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 3.5);
   const w = clampW("dww", Number.isFinite(wRaw) ? wRaw : 1.0);
   let m = clampW("dwm", Number.isFinite(mRaw) ? mRaw : 1.0);
   let mw = clampW("dwmaxw", Number.isFinite(mwRaw) ? mwRaw : 45);
   if (mw < m + 0.5) mw = Math.min(300, Math.ceil(m + 1));
   const enRaw = parseDec($("dwen").value), egRaw = parseDec($("dweg").value), emRaw = parseDec($("dwem").value), emxRaw = parseDec($("dwemax").value);
   const en = clampW("dwen", Number.isFinite(enRaw) ? enRaw : 20);
-  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 6.0);
+  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 7.0);
   let em = clampW("dwem", Number.isFinite(emRaw) ? emRaw : 2.0);
-  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 20);
+  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 25);
   if (emx < em + 0.5) emx = Math.min(300, Math.ceil(em + 1));
   $("dwg").value = g.toFixed(2); $("dww").value = w.toFixed(1); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
   $("dwen").value = en; $("dweg").value = eg.toFixed(2); $("dwem").value = em.toFixed(1); $("dwemax").value = emx.toFixed(0);

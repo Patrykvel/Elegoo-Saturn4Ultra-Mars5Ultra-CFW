@@ -456,7 +456,39 @@
       </div>
       <button class="x" id="mclose" aria-label="Close">×</button>
     </div>
-    <div class="fbtns" style="flex-wrap: wrap; margin-top: 12px">
+    <div class="sg-stack mt-md">
+      <div class="sg-section-bar">
+        <span>Levelling &amp; Foreign Matter Thresholds</span>
+        <span class="dlpill" id="msqpill">–</span>
+      </div>
+      <div class="sg-cap-grid">
+        <div class="sg-cap">
+          <span class="sg-cap-name">Levelling force <small class="no-caps">(I205 E)</small></span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease levelling force">−</button>
+            <span class="sg-step-val"><input type="number" id="mslevinp" min="0" max="100000" step="1" data-step="500" aria-label="Levelling force I205 E"><em>raw</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase levelling force">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mslevsub">Reading current value…</span>
+        </div>
+        <div class="sg-cap">
+          <span class="sg-cap-name">Foreign matter limit <small class="no-caps">(I206 C)</small></span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease foreign matter limit">−</button>
+            <span class="sg-step-val"><input type="number" id="msforinp" min="0" max="100000" step="1" data-step="500" aria-label="Foreign matter limit I206 C"><em>raw</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase foreign matter limit">+</button>
+          </div>
+          <span class="sg-cap-sub" id="msforsub">Reading current value…</span>
+        </div>
+      </div>
+      <div class="tnote c-warn" id="msqwarn" hidden role="status"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="msqreset" disabled>Revert</button>
+        <button type="button" class="btn primary" id="msqsave" disabled>Apply thresholds</button>
+      </div>
+      <div class="mchk sub" id="msqmsg" role="status"></div>
+    </div>
+    <div class="fbtns mt-md" style="flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px">
       <label class="btn" for="mup">Upload .gcode</label>
       <input type="file" id="mup" accept=".gcode,.txt" hidden>
       <button class="btn" id="mdl">Download current</button>

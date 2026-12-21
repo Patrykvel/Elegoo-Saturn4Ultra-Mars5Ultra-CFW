@@ -157,7 +157,7 @@ static void rp_load(void)                             /* elock held or at init *
             }
             if (*q == '\n')
                 q++;
-            if (!ebad && ek == 5 && ev[0] >= 0 && ev[0] <= 2 && ev[1] >= 0 && ev[1] <= 500 &&
+            if (!ebad && ek == 5 && ev[0] >= 0 && ev[0] <= 2 && ev[1] >= 0 && ev[1] <= 1000 &&
                 ev[2] >= 50 && ev[2] <= 150 && ev[3] >= 10 && ev[3] <= 90 && ev[4] >= 0 && ev[4] <= 2) {
                 rp.efc_set = 1;
                 rp.efc_mode = (int)ev[0];

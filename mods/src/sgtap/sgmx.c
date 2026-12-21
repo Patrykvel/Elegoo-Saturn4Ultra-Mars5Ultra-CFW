@@ -53,7 +53,8 @@ static unsigned mx_ready_seq, mx_overs;
 static double mx_t[8] = {5, 10, 15, 20, 20, 20, 20, 20};
 static int mx_nz = 4;                 /* 4 (2x2 quadrants), 6 (3x2), or 8 (4x2 calibration zones) */
 static volatile int mx_from = 1;      /* first layer (1-based, as in the slicer) that gets the quadrant times; earlier normal layers keep the file time. File MXFROM, "mx from N" */
-static int mx_mirx, mx_miry;
+static int mx_mirx = SG_STREAM_MIRX, mx_miry = SG_STREAM_MIRY;
+static int mx_loaded, mx_from_loaded;
 static volatile int mx_uv_on;        /* we switched the UV on and have not switched it off */
 static volatile int mx_st;           /* 0 idle, 1 planned (waiting for the exposure), 2 running */
 static int mx_k, mx_n;
@@ -672,6 +673,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             return;
         }
         mx_from = (int)v[0];
+        mx_from_loaded = 1;
         mx_from_save();
         return;
     }
@@ -691,6 +693,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
         mx_nz = 4;
         mx_mirx = (int)v[4];
         mx_miry = (int)v[5];
+        mx_loaded = 1;
         mx_save();
         return;
     }
@@ -710,6 +713,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
         mx_nz = 6;
         mx_mirx = (int)v[6];
         mx_miry = (int)v[7];
+        mx_loaded = 1;
         mx_save();
         return;
     }
@@ -729,6 +733,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
         mx_nz = 8;
         mx_mirx = (int)v[8];
         mx_miry = (int)v[9];
+        mx_loaded = 1;
         mx_save();
         return;
     }
@@ -742,10 +747,18 @@ static void sgmx_tick(void)
     pid_t me = getpid();
     if (!mx_avail)
         return;
+    if ((!mx_loaded || !mx_from_loaded) && csvdir_ready()) {
+        if (!mx_loaded) {
+            mx_load();
+            mx_loaded = 1;
+        }
+        if (!mx_from_loaded) {
+            mx_from_load();
+            mx_from_loaded = 1;
+        }
+    }
     if (mx_pid != me) {
         pthread_t th;
-        mx_load();
-        mx_from_load();
         pthread_attr_t at;
         mx_pid = me;
         pthread_attr_init(&at);

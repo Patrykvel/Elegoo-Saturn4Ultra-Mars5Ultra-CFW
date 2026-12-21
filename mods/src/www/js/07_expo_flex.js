@@ -264,7 +264,7 @@ function rpCheck() {                                   // -> {err, lines}
   }
   if (RP.efc) {
     const em = Math.max(0, Math.min(2, Math.round(RP.efc.mode || 0)));
-    const ei = Math.max(0, Math.min(500, Math.round(RP.efc.inset || 0)));
+    const ei = Math.max(0, Math.min(1000, Math.round(RP.efc.inset || 0)));
     const ee = Math.max(50, Math.min(150, Math.round(RP.efc.edge || 100)));
     const ed = Math.max(10, Math.min(90, Math.round(RP.efc.dim || 40)));
     const et = Math.max(0, Math.min(2, Math.round(RP.efc.taper || 0)));
@@ -917,12 +917,11 @@ function efcRender() {
     efcSetVal($("efcdim"), String(rpOvr ? (EF.rp_dim || 40) : EF.dim_pct));
     efcSetVal($("efclay"), String(EF.layers > 0 ? EF.layers : 8));
     $("efccalsw").checked = !!EF.cal;
-    if (Array.isArray(EF.cz)) {
-      document.querySelectorAll(".efccz").forEach(inp => {
-        const z = +inp.dataset.z;
-        if (EF.cz[z] != null) efcSetVal(inp, (EF.cz[z] / 1000).toFixed(2));
-      });
-    }
+    const cz = EF.cal && Array.isArray(EF.cz) ? EF.cz : [0, 120, 240, 360, 480, 600];
+    document.querySelectorAll(".efccz").forEach(inp => {
+      const z = +inp.dataset.z;
+      if (cz[z] != null) efcSetVal(inp, (cz[z] / 1000).toFixed(2));
+    });
     efcSyncModeUi();
   }
   const st = $("efcstat");
@@ -984,14 +983,14 @@ async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
 async function efcApply() {
   if (EFC.busy) return;
   const on = $("efcsw").checked;
-  const insetUm = Math.max(0, Math.min(500, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
+  const insetUm = Math.max(0, Math.min(1000, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
   const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
   const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
   const layers = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay").value) || 8))) : 0;
   const calOn = $("efccalsw").checked;
   const cz = [];
   document.querySelectorAll(".efccz").forEach(inp => {
-    cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
+    cz[+inp.dataset.z] = Math.max(0, Math.min(1000, Math.round((parseDec(inp.value) || 0) * 1000)));
   });
   EFC.busy = true;
   try {
@@ -1037,8 +1036,8 @@ if ($("efccard")) {
     const b = e.target.closest("button[data-l]"); if (!b) return;
     EFC.laymode = +b.dataset.l; EFC.dirty = true; efcSyncModeUi();
   });
-  $("efcinsetm").addEventListener("click", () => efcStep("efcinset", -0.02, 0, 0.5, 2));
-  $("efcinsetp").addEventListener("click", () => efcStep("efcinset", 0.02, 0, 0.5, 2));
+  $("efcinsetm").addEventListener("click", () => efcStep("efcinset", -0.02, 0, 1.0, 2));
+  $("efcinsetp").addEventListener("click", () => efcStep("efcinset", 0.02, 0, 1.0, 2));
   $("efcedgem").addEventListener("click", () => efcStep("efcedge", -5, 50, 150, 0));
   $("efcedgep").addEventListener("click", () => efcStep("efcedge", 5, 50, 150, 0));
   $("efcdimm").addEventListener("click", () => efcStep("efcdim", -5, 10, 90, 0));
@@ -1064,7 +1063,7 @@ if ($("efccard")) {
   if ($("efcsaverp")) $("efcsaverp").addEventListener("click", async () => {
     const act = rpAct();
     if (!act || EFC.busy) return;
-    const insetUm = Math.max(0, Math.min(500, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
+    const insetUm = Math.max(0, Math.min(1000, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
     const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
     const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
     EFC.busy = true;
@@ -1099,7 +1098,7 @@ if ($("efccard")) {
     }
     const cz = [];
     document.querySelectorAll(".efccz").forEach(inp => {
-      cz[+inp.dataset.z] = Math.max(0, Math.min(500, Math.round((parseDec(inp.value) || 0) * 1000)));
+      cz[+inp.dataset.z] = Math.max(0, Math.min(1000, Math.round((parseDec(inp.value) || 0) * 1000)));
     });
     const prog = $("efccalprog");
     EFC.busy = true;
@@ -1107,7 +1106,7 @@ if ($("efccard")) {
     $("efcdlcal").disabled = true;
     try {
       if (doUpload) {
-        const insetUm = Math.max(0, Math.min(500, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
+        const insetUm = Math.max(0, Math.min(1000, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
         const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
         const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
         const layers = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay").value) || 8))) : 0;

@@ -442,6 +442,7 @@ function render() {
   mxRender(); efcRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
+  if (typeof msQuickRender === "function") msQuickRender();
   fanRender();
   spRender();
   zlRender();

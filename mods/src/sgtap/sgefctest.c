@@ -184,6 +184,48 @@ static void test_6zone_calibration(uint8_t *in, uint8_t *out, uint32_t *off, uin
     printf("  PASS test_6zone_calibration\n");
 }
 
+static void test_1mm_erosion(uint8_t *in, uint8_t *out, uint32_t *off, uint32_t *off2, struct efc_ws *ws)
+{
+    /* 1.00 mm on 16K (14x19 um): rx = floor(1.00 / 0.014) = 71 px, ry = floor(1.00 / 0.019) = 52 px.
+     * Place a 300x300 px square spanning the half-row split (x = 7560). */
+    struct rect r = { 7410, 2000, 7710, 2300, 0xff };
+    size_t n = make_stream(&r, 1, in, 4u << 20);
+    assert(mxm_parse(in, n, off) == 0);
+
+    size_t n2 = efc_transform(in, n, off, 1.00, NULL, 0, ws, out, 4u << 20);
+    assert(n2 > 0 && mxm_parse(out, n2, off2) == 0);
+
+    /* Verify kernel reaches 1.00 mm without hitting EFC_MAX_RY */
+    assert(get_px(out, off2, 7560, 2150) == 0xff);
+    assert(get_px(out, off2, 7480, 2150) == 0x80);
+    assert(get_px(out, off2, 7481, 2150) == 0xff);
+    assert(get_px(out, off2, 7638, 2150) == 0xff);
+    assert(get_px(out, off2, 7639, 2150) == 0x80);
+    assert(get_px(out, off2, 7560, 2051) == 0x80);
+    assert(get_px(out, off2, 7560, 2052) == 0xff);
+    assert(get_px(out, off2, 7560, 2247) == 0xff);
+    assert(get_px(out, off2, 7560, 2248) == 0x80);
+
+    /* Also test 6-zone calibration up to 0.60 mm (ry = 31, rx = 42 on 16K) */
+    struct rect rs[6] = {
+        {  2000, 1000,  2200, 1200, 0xff }, /* z0: 0.00 mm */
+        {  7000, 1000,  7200, 1200, 0xff }, /* z1: 0.12 mm */
+        { 12000, 1000, 12200, 1200, 0xff }, /* z2: 0.24 mm */
+        {  2000, 4000,  2200, 4200, 0xff }, /* z3: 0.36 mm */
+        {  7000, 4000,  7200, 4200, 0xff }, /* z4: 0.48 mm */
+        { 12000, 4000, 12200, 4200, 0xff }, /* z5: 0.60 mm */
+    };
+    double zmm[6] = { 0.0, 0.12, 0.24, 0.36, 0.48, 0.60 };
+    n = make_stream(rs, 6, in, 4u << 20);
+    assert(mxm_parse(in, n, off) == 0);
+    n2 = efc_transform(in, n, off, 0.0, zmm, 0, ws, out, 4u << 20);
+    assert(n2 > 0 && mxm_parse(out, n2, off2) == 0);
+    assert(get_px(out, off2, 2000, 1100) == 0xff);
+    assert(get_px(out, off2, 12041, 4100) == 0x80);
+    assert(get_px(out, off2, 12042, 4100) == 0xff);
+    printf("  PASS test_1mm_erosion (incl. 0.00..0.60 mm 6-zone)\n");
+}
+
 int main(void)
 {
     uint8_t *in  = malloc(4u << 20);
@@ -194,10 +236,11 @@ int main(void)
     assert(in && out && off && off2 && ws);
 
     printf("sgefctest (16K %ux%u, ws=%zu KB):\n", SG_LCD_W, SG_LCD_H, sizeof(*ws) / 1024u);
-    (void)mxm_build; (void)mxm_content; (void)mxm_build6;
+    (void)mxm_build; (void)mxm_content; (void)mxm_build6; (void)mxm_build8;
     test_isotropic_erosion(in, out, off, off2, ws);
     test_edge_dimming(in, out, off, off2, ws);
     test_6zone_calibration(in, out, off, off2, ws);
+    test_1mm_erosion(in, out, off, off2, ws);
     printf("ALL EFC UNIT TESTS PASSED!\n");
 
     free(ws); free(off2); free(off); free(out); free(in);

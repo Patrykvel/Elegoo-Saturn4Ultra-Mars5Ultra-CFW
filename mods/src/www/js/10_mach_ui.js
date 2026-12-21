@@ -20,7 +20,63 @@ const MTILT = "ABCDEFSPRTXY";
 const MTN = {A: "return speed 1", B: "return speed 2", C: "release speed 1", D: "release speed 2", E: "return stage angle", F: "release stage angle"};
 const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first N layers" : "after N layers"}: ${MTN["ABCDEF"[i % 6]]} (${"EFXY".includes(l) ? "°" : "°/s"})`; };
 const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
-const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false};
+const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false};
+const msKg = v => {
+  const k = Math.abs(L && L.k ? L.k : 100.33);
+  if (!Number.isFinite(v) || !k) return "";
+  const cal = L && L.cal && L.cal.done;
+  return `≈ ${(v / (10 * k)).toFixed(2)} kg${cal ? "" : " (uncal. k)"}`;
+};
+function msQuickSub(key, val, sv, lv) {
+  const parts = [];
+  if (lv && sv && lv[key] !== sv[key]) parts.push(`live ${lv[key]} · saved ${sv[key]}`);
+  else if (lv) parts.push(`live ${lv[key]}`);
+  else if (sv && sv[key] !== undefined) parts.push(`saved ${sv[key]}`);
+  if (Number.isFinite(val)) parts.push(msKg(val));
+  return parts.join(" · ") || "Unavailable";
+}
+function msQuickRender() {
+  if (!MS.open) return;
+  const levEl = $("mslevinp"), forEl = $("msforinp");
+  if (!levEl || !forEl) return;
+  const lv = msLive(), sv = MS.saved, idle = fxIdle();
+  const baseLev = lv ? lv.sg_leveing_ths : sv ? sv.sg_leveing_ths : NaN;
+  const baseFor = lv ? lv.sg_foregin_triger_ths : sv ? sv.sg_foregin_triger_ths : NaN;
+  const hasBase = Number.isFinite(baseLev) && Number.isFinite(baseFor);
+  if (!MS.qdirty && hasBase) {
+    if (document.activeElement !== levEl) levEl.value = String(baseLev);
+    if (document.activeElement !== forEl) forEl.value = String(baseFor);
+  }
+  const levV = levEl.value.trim() === "" ? NaN : +levEl.value;
+  const forV = forEl.value.trim() === "" ? NaN : +forEl.value;
+  const valid = Number.isInteger(levV) && levV >= 0 && levV <= 100000 && Number.isInteger(forV) && forV >= 0 && forV <= 100000;
+  const diff = hasBase && (levV !== baseLev || forV !== baseFor);
+  const dis = !idle || MS.qbusy || !hasBase;
+  levEl.disabled = forEl.disabled = dis;
+  levEl.closest(".sg-step").classList.toggle("dis", dis);
+  forEl.closest(".sg-step").classList.toggle("dis", dis);
+  $("mslevsub").textContent = msQuickSub("sg_leveing_ths", Number.isFinite(levV) ? levV : baseLev, sv, lv);
+  $("msforsub").textContent = msQuickSub("sg_foregin_triger_ths", Number.isFinite(forV) ? forV : baseFor, sv, lv);
+  const pill = $("msqpill");
+  if (!hasBase) { pill.textContent = "N/A"; pill.className = "dlpill"; }
+  else if (MS.qdirty && diff) { pill.textContent = "EDITED"; pill.className = "dlpill red"; }
+  else if (lv) { pill.textContent = "LIVE"; pill.className = "dlpill on"; }
+  else { pill.textContent = "SAVED"; pill.className = "dlpill lo"; }
+  const warns = [];
+  if (!idle) warns.push("Locked while printing (or while a stopped-job dialog is still open on the printer).");
+  if (!lv && hasBase) warns.push("Live settings unavailable: changes apply after a printer restart.");
+  if (Number.isFinite(levV) && Number.isFinite(forV) && forV < levV) warns.push("Foreign matter limit (I206 C) is below the levelling force (I205 E). Usually I206 C should stay above I205 E.");
+  if (Number.isFinite(levV) && levV > 0 && levV < 1500) warns.push("Very low levelling force: thick or cold resin can stop levelling too early and cause poor plate adhesion.");
+  if (!valid && hasBase && MS.qdirty) warns.push("Enter whole numbers between 0 and 100000.");
+  $("msqwarn").hidden = !warns.length;
+  $("msqwarn").textContent = warns.join(" ");
+  $("msqreset").disabled = MS.qbusy || !MS.qdirty;
+  $("msqsave").disabled = dis || !valid || !diff;
+}
+async function msLoadSaved() {
+  try { MS.saved = await msSaved(); } catch (e) { MS.saved = null; }
+  msQuickRender();
+}
 
 function msParse(text) {
   const o = {lines: 0, save: false, set: {}, tilt: {}, n: null, ignored: 0, errors: []};
@@ -119,9 +175,52 @@ $("mtbl").addEventListener("change", e => {
 });
 $("mall").addEventListener("click", () => { MS.all = !MS.all; msRender(); });
 function msOpen(open) {
+  MS.open = open;
   $("machcard").hidden = !open; $("machopen").setAttribute("aria-expanded", open);
-  if (open) { loadMachBaks(); $("machcard").scrollIntoView({behavior: "smooth", block: "nearest"}); }
+  if (open) {
+    $("msqmsg").innerHTML = "";
+    msQuickRender(); msLoadSaved(); loadMachBaks();
+    $("machcard").scrollIntoView({behavior: "smooth", block: "nearest"});
+  }
 }
+["mslevinp", "msforinp"].forEach(id => {
+  $(id).addEventListener("input", () => { MS.qdirty = true; $("msqmsg").innerHTML = ""; msQuickRender(); });
+  $(id).addEventListener("change", () => { MS.qdirty = true; msQuickRender(); });
+});
+$("msqreset").addEventListener("click", () => { MS.qdirty = false; $("msqmsg").innerHTML = ""; msQuickRender(); });
+$("msqsave").addEventListener("click", async () => {
+  const levV = +$("mslevinp").value, forV = +$("msforinp").value, lv = msLive(), sv = MS.saved;
+  if (!Number.isInteger(levV) || levV < 0 || levV > 100000 || !Number.isInteger(forV) || forV < 0 || forV > 100000) return;
+  if (!fxIdle() || MS.qbusy) return;
+  if (forV < levV) {
+    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply"});
+    if (!ok) return;
+  }
+  const edits = [];
+  const curLev = lv ? lv.sg_leveing_ths : sv ? sv.sg_leveing_ths : NaN;
+  const curFor = lv ? lv.sg_foregin_triger_ths : sv ? sv.sg_foregin_triger_ths : NaN;
+  if (levV !== curLev) edits.push({id: "sg_leveing_ths", now: curLev, v: levV});
+  if (forV !== curFor) edits.push({id: "sg_foregin_triger_ths", now: curFor, v: forV});
+  if (!edits.length) return;
+  MS.qbusy = true; $("msqmsg").innerHTML = ""; msQuickRender();
+  const res = [], live = $("mlive").checked;
+  try {
+    const r = await helper("/api/machine", "thresholds\n" + edits.map(x => `${x.id} ${x.v}`).join("\n"));
+    res.push(`${r.n} saved (backup ${r.backup})`);
+    if (live && lv) {
+      let ok = 0;
+      for (const x of edits) if (lv[x.id] !== x.v) { await cmd(`mset ${x.id} ${lv[x.id]} ${x.v}`); ok++; }
+      if (ok) res.push(`${ok} applied live`);
+    } else if (!live) res.push("running printer not changed (switch off)");
+    $("msqmsg").innerHTML = `<div class="ok">✓ ${esc(res.join(" · "))}</div>`;
+    MS.qdirty = false;
+  } catch (e) {
+    $("msqmsg").innerHTML = `<div class="er">${esc(res.length ? res.join(" · ") + " — then: " : "")}${esc(e.message)}</div>`;
+  }
+  MS.qbusy = false;
+  await msLoadSaved();
+  setTimeout(() => { msQuickRender(); loadMachBaks(); }, 800);
+});
 $("machopen").addEventListener("click", () => msOpen($("machcard").hidden));
 $("mclose").addEventListener("click", () => msOpen(false));
 $("mcancel").addEventListener("click", () => { MS.parsed = null; MS.sel = new Set(); $("mname").textContent = "No file chosen"; msRender(); $("mchk").innerHTML = ""; });
@@ -196,7 +295,7 @@ $("mbaks").addEventListener("click", async e => {
   try {
     const r = await helper("/api/machine/restore", b.dataset.restore), sv = await msSaved(), lv = msLive(); let n = 0;
     if (lv) for (const d of MSET) if (lv[d.key] !== sv[d.key]) { await cmd(`mset ${d.key} ${lv[d.key]} ${sv[d.key]}`); n++; }
-    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; loadMachBaks();
+    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; MS.qdirty = false; msQuickRender(); loadMachBaks();
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 

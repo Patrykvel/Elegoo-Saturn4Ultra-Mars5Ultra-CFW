@@ -37,13 +37,14 @@ static volatile int efc_swapping;      /* 1 = busy transforming/swapping during 
 static int efc_loaded;                 /* 1 = loaded from EFC_FILE (or overridden by cmd) */
 static int efc_on;                     /* 0|1 */
 static int efc_mode;                   /* 0=2-stage, 1=erosion, 2=edge dim */
-static int efc_inset_um = 150;         /* 0..500 um (0.15 mm) */
+static int efc_inset_um = 150;         /* 0..1000 um (0.15 mm) */
 static int efc_edge_pct = 100;         /* 50..150 % of normal layer time (2-stage) */
 static int efc_dim_pct = 40;           /* 10..90 % brightness (edge dim) */
 static int efc_taper;                  /* 0=auto (follow exposure), 1=linear, 2=flat */
 static int efc_layers;                 /* 0=auto (bot+trans), 1..30=custom */
 static int efc_cal_on;                 /* 0|1 (6-zone calibration; auto-clears on job end) */
-static int efc_cz[6] = { 0, 100, 150, 200, 250, 300 };
+static const int efc_cz_def[6] = { 0, 120, 240, 360, 480, 600 };
+static int efc_cz[6] = { 0, 120, 240, 360, 480, 600 };
 
 /* Capture & work buffers (allocated lazily by sgefc_tick when armed, freed after layers 1..N) */
 static uint8_t *efc_buf[2];
@@ -102,7 +103,7 @@ static void efc_save(void)             /* efc_lock held */
     snprintf(path, sizeof path, "%s/" EFC_FILE, sg_csvdir);
     n = snprintf(b, sizeof b, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
                  efc_on, efc_mode, efc_inset_um, efc_edge_pct, efc_dim_pct, efc_taper, efc_layers,
-                 efc_cal_on, efc_cz[0], efc_cz[1], efc_cz[2], efc_cz[3], efc_cz[4], efc_cz[5]);
+                 efc_cal_on, efc_cz_def[0], efc_cz_def[1], efc_cz_def[2], efc_cz_def[3], efc_cz_def[4], efc_cz_def[5]);
     if (n > 0)
         write_small(path, b, (size_t)n);
 }
@@ -125,7 +126,7 @@ static void efc_load(void)
     if (efc_mode < 0 || efc_mode > 2) efc_mode = 0;
     efc_inset_um = (int)v[2];
     if (efc_inset_um < 0) efc_inset_um = 0;
-    if (efc_inset_um > 500) efc_inset_um = 500;
+    if (efc_inset_um > 1000) efc_inset_um = 1000;
     efc_edge_pct = (int)v[3];
     if (efc_edge_pct < 50) efc_edge_pct = 50;
     if (efc_edge_pct > 150) efc_edge_pct = 150;
@@ -137,15 +138,10 @@ static void efc_load(void)
     efc_layers = (int)v[6];
     if (efc_layers < 0) efc_layers = 0;
     if (efc_layers > 30) efc_layers = 30;
-    if (n >= 14) {
+    if (n >= 8)
         efc_cal_on = v[7] >= 0.5 ? 1 : 0;
-        for (int i = 0; i < 6; i++) {
-            int cz = (int)v[8 + i];
-            if (cz < 0) cz = 0;
-            if (cz > 500) cz = 500;
-            efc_cz[i] = cz;
-        }
-    }
+    /* efc_cz[] is never persisted: always start from efc_cz_def[] (0.00..0.60 mm) */
+    memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
 }
 
 /* ---- SPI capture (called from write() wrapper when efc_cap == 1) ---- */
@@ -280,8 +276,13 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
     }
 
     if (cal_on) {
-        for (int i = 0; i < 6; i++)
-            z_mm[mx_stream_zone(i, 6)] = ((double)cz_um[i] / 1000.0) * scale;
+        /* Always use hardware stream mirror flags so stale MULTIEXPO state cannot flip 6-zone calibration */
+        for (int i = 0; i < 6; i++) {
+            unsigned col = (unsigned)i % 3u, row = (unsigned)i / 3u;
+            unsigned qx = SG_STREAM_MIRX ? (2u - col) : col;
+            unsigned qy = row ^ (unsigned)SG_STREAM_MIRY;
+            z_mm[qy * 3u + qx] = ((double)cz_um[i] / 1000.0) * scale;
+        }
     }
     size_t olen = efc_transform(efc_buf[idx], len, efc_off,
                                 cal_on ? 0.0 : (inset_mm * scale),
@@ -552,6 +553,7 @@ static void *efc_thread(void *arg)
                 pthread_mutex_lock(&efc_lock);
                 if (efc_cal_on) {
                     efc_cal_on = 0;
+                    memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
                     efc_save();
                 }
                 efc_st = 0;
@@ -848,6 +850,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         pthread_mutex_lock(&efc_lock);
         efc_on = 0;
         efc_cal_on = 0;
+        memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
         efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
@@ -860,7 +863,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
             return;
         }
         int mode = (int)v[0], inset = (int)v[1], ep = (int)v[2], dp = (int)v[3], tap = (int)v[4], lay = (int)v[5];
-        if (mode < 0 || mode > 2 || inset < 0 || inset > 500 || ep < 50 || ep > 150 ||
+        if (mode < 0 || mode > 2 || inset < 0 || inset > 1000 || ep < 50 || ep > 150 ||
             dp < 10 || dp > 90 || tap < 0 || tap > 2 || lay < 0 || lay > 30) {
             snprintf(res, len, "error: efc range");
             return;
@@ -894,10 +897,12 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
             for (int i = 0; i < 6; i++) {
                 int z = (int)v[1 + i];
                 if (z < 0) z = 0;
-                if (z > 500) z = 500;
+                if (z > 1000) z = 1000;
                 efc_cz[i] = z;
             }
             efc_on = 1;
+        } else {
+            memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
         }
         efc_loaded = 1;
         efc_err[0] = 0;

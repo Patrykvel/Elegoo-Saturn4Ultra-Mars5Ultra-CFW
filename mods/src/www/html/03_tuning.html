@@ -107,11 +107,11 @@
       <div class="sg-cap-row">
         <div class="sg-cap-label">
           <span class="sg-cap-name">Inset width</span>
-          <span class="sg-cap-sub">Border width compensated from the outer contour (0.00–0.50 mm)</span>
+          <span class="sg-cap-sub">Border width compensated from the outer contour (0.00–1.00 mm)</span>
         </div>
         <div class="sg-step">
           <button type="button" class="sg-step-btn" id="efcinsetm" aria-label="Decrease inset width">−</button>
-          <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="0.50" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
+          <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="1.00" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
           <button type="button" class="sg-step-btn" id="efcinsetp" aria-label="Increase inset width">+</button>
         </div>
       </div>
@@ -167,12 +167,12 @@
       <div id="efccalbox" class="sg-stack" hidden>
         <label class="hsw"><span>Enable 6-Zone Calibration <span class="sub fw4">· auto-clears after job</span></span><input type="checkbox" id="efccalsw" role="switch"></label>
         <div class="sg-cap-grid" id="efccalgrid">
-          <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="0" type="number" min="0" max="0.50" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="1" type="number" min="0" max="0.50" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="2" type="number" min="0" max="0.50" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="3" type="number" min="0" max="0.50" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="0.50" step="0.01" value="0.25" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="0.50" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="0" type="number" min="0" max="1.00" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="1" type="number" min="0" max="1.00" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="2" type="number" min="0" max="1.00" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="3" type="number" min="0" max="1.00" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="1.00" step="0.01" value="0.40" inputmode="decimal"><em>mm</em></span></div></div>
+          <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="1.00" step="0.01" value="0.50" inputmode="decimal"><em>mm</em></span></div></div>
         </div>
         <div class="sg-cap-grid" id="efccallaygrid">
           <div class="sg-cap">

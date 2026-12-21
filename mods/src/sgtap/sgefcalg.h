@@ -25,7 +25,7 @@
 #define SG_LCD_MM_H   118.37
 #endif
 
-#define EFC_MAX_RY    31u                      /* covers >= 0.55 mm on all 6 targets */
+#define EFC_MAX_RY    56u                      /* covers >= 1.00 mm on all 6 targets (M5U 18um -> 1.008 mm) */
 #define EFC_WIN       (2u * EFC_MAX_RY + 1u)   /* 63 rows */
 #define EFC_NWORDS    ((SG_LCD_W + 63u) / 64u)
 #define EFC_LAST_MASK ((SG_LCD_W & 63u) ? ((1ULL << (SG_LCD_W & 63u)) - 1ULL) : ~0ULL)

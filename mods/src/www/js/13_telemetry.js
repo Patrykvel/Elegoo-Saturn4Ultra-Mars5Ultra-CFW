@@ -68,9 +68,6 @@
     {id: "cure",   p: 1, name: "Cure Time",    u: "s",   c: "--bad",      ag: "s",    kind: "step",  on: false,
      tip: "Actual UV exposure time used on the layer (including bottom burn-in and any Manual Exposure Override).",
      get: (r, l) => l ? l.expoUsed : r.expoUsed},
-    {id: "zret",   p: 1, name: "Z Retract",    u: "mm",  c: "--st1",      ag: "mm",   kind: "step",  on: false,
-     tip: "Z-axis retract/lift distance logged by Z-Monitor (shows Z Single Rise or custom lift heights).",
-     get: (r, l) => l ? l.zRet : r.zRet},
 
     // Pane 2: Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System
     {id: "relv1",  p: 2, name: "Release V1",   u: "°/s", c: "--gtxt",     ag: "spd",  kind: "step",  on: true,
@@ -109,7 +106,7 @@
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
     peel:  ["force", "ppeak", "area", "zones", "spstop", "spsep", "spgate", "relv1", "dlf"],
     wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "cpu"],
-    speed: ["force", "ppeak", "zret", "relv1", "relv2", "retv1", "dlf", "asds"],
+    speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
     geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "asds"]
   };
 
@@ -181,7 +178,7 @@
     return map;
   }
 
-  function parseSessionCsv(text, peelMap) {
+  function parseSessionCsv(text, peelMap, trimTail = false) {
     const lines = text.split(/\r?\n/);
     const rows = [];
     if (lines.length < 2) return {rows, layers: [], layerMap: new Map()};
@@ -223,6 +220,25 @@
         expoUsed: iEu >= 0 ? num(c[iEu]) : NaN, zRet, zStep: iZs >= 0 ? num(c[iZs]) : NaN,
         heatOn: iHo >= 0 ? +c[iHo] : 0
       });
+    }
+
+    // Trim post-print empty tail on completed (replay) logs: chitu can stay in "settle" on the
+    // final layer for minutes/hours until "print complete" / touchscreen confirmation.
+    if (trimTail && rows.length > 2) {
+      let lastL = -1;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].layer >= 0) { lastL = rows[i].layer; break; }
+      }
+      if (lastL > 0) {
+        let cut = rows.length;
+        for (let i = rows.length - 1; i >= 0 && rows[i].layer === lastL; i--) {
+          if (rows[i].ph !== "settle") { cut = i + 1; break; }
+          cut = i;
+        }
+        if (cut > 0 && cut < rows.length && rows[cut - 1].layer === lastL && (rows[rows.length - 1].t - rows[cut - 1].t) > 10) {
+          rows.length = cut;
+        }
+      }
     }
 
     // Aggregate per-layer summaries + join peelMap
@@ -341,7 +357,7 @@
     TEL.rawPeelText = peelText || "";
     TEL.peelMap = parsePeelCsv(TEL.rawPeelText);
     TEL.hasPeel = TEL.peelMap.size > 0;
-    const parsed = parseSessionCsv(csvText, TEL.peelMap);
+    const parsed = parseSessionCsv(csvText, TEL.peelMap, TEL.mode !== "live");
     TEL.rows = parsed.rows;
     TEL.layers = parsed.layers;
     TEL.layerMap = parsed.layerMap;
@@ -478,7 +494,6 @@
   // ---------- Series Availability & Legends ----------
   function seriesHasData(s) {
     if (s.id === "tank") return TEL.hasHeat;
-    if (s.id === "zret") return TEL.hasZ;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "spstop" || s.id === "spgate" || s.id === "asds") return TEL.hasPeel;
     return true;
   }
@@ -1432,6 +1447,7 @@
       $("telmsub").textContent = e.message;
     } finally {
       TEL.loading = false;
+      syncDelBtn();
     }
   }
 
@@ -1618,6 +1634,46 @@
         }).join("")
       : `<option value="">No job logs found</option>`;
     if (prev && HIST.rows.some(r => r.name === prev)) sel.value = prev;
+    syncDelBtn();
+  }
+
+  function syncDelBtn() {
+    const b = $("teldel");
+    if (!b) return;
+    const name = TEL.job || ($("teljob") ? $("teljob").value : "");
+    const row = HIST.rows.find(r => r.name === name);
+    b.disabled = TEL.mode === "live" || TEL.local || !name || !row || hRun(row);
+  }
+
+  function clearTelemetryView() {
+    TEL.job = "";
+    TEL.local = false;
+    TEL.rawCsvText = "";
+    TEL.rawPeelText = "";
+    TEL.rows = [];
+    TEL.layers = [];
+    TEL.layerMap = new Map();
+    TEL.peelMap = new Map();
+    TEL.hasPeel = false;
+    TEL.pinLayer = null;
+    TEL.anoms = [];
+    TEL.full = [0, 1];
+    TEL.view = [0, 1];
+    $("telst").textContent = "No log loaded";
+    $("telmsub").textContent = "Select Live or a completed print job, or drop a .csv (+ optional .peel.csv) file here.";
+    $("telbadge").hidden = true;
+    for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-samp"]) {
+      if ($(id)) $(id).textContent = "–";
+    }
+    $("telanoms").hidden = true;
+    $("telanoms").innerHTML = "";
+    $("telrst").disabled = true;
+    $("telpng").disabled = true;
+    renderLayerTable();
+    updateInspector();
+    buildLegends();
+    drawAll();
+    syncDelBtn();
   }
 
   async function handleLocalFiles(fileList) {
@@ -1863,6 +1919,7 @@
     $("telmrep").classList.toggle("on", TEL.mode === "replay");
     $("telfollowwrap").hidden = TEL.mode !== "live";
     $("teljob").disabled = TEL.mode === "live";
+    syncDelBtn();
     if (TEL.liveTimer) { clearInterval(TEL.liveTimer); TEL.liveTimer = 0; }
     if (TEL.mode === "live") {
       pollLive();
@@ -1892,6 +1949,33 @@
     else if ($("teljob").value) loadJobByName($("teljob").value, false);
   });
   $("telfile").addEventListener("change", e => { handleLocalFiles(e.target.files); e.target.value = ""; });
+  $("teldel").addEventListener("click", async () => {
+    const name = TEL.job || ($("teljob") ? $("teljob").value : "");
+    const row = HIST.rows.find(r => r.name === name);
+    if (!name || TEL.local || TEL.mode === "live" || !row) return;
+    if (hRun(row)) { toast("Cannot delete the currently running print log", true); return; }
+    const freed = fmtSize(row.size + (row.tl || 0));
+    if (!await ask({
+      title: "Delete job log?",
+      body: `<b>${esc(row.stem)}</b>${row.tl ? " and its time-lapse" : ""} will be deleted from the printer (${freed} freed). This cannot be undone. The print file is not touched.`,
+      ok: "Delete",
+      danger: true
+    })) return;
+    try {
+      const r = await helper("/api/logdel", name);
+      HIST.sel.delete(name);
+      toast(`Deleted ${r.deleted} job log${r.deleted === 1 ? "" : "s"}` + (r.skipped ? `, ${r.skipped} skipped` : ""));
+      await loadHistory();
+      refreshJobDropdown();
+      if (HIST.rows.length) {
+        const next = HIST.rows[0].name;
+        $("teljob").value = next;
+        await loadJobByName(next, false);
+      } else {
+        clearTelemetryView();
+      }
+    } catch (e) { toast("Delete failed: " + e.message, true); }
+  });
 
   const studio = $("telstudio");
   studio.addEventListener("dragover", e => { if (e.dataTransfer && e.dataTransfer.types.includes("Files")) { e.preventDefault(); studio.classList.add("tel-drop"); } });

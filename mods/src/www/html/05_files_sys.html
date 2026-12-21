@@ -281,17 +281,22 @@
         <div class="status" id="telst">No log loaded</div>
         <div class="sub" id="telmsub">Select Live or a completed print job, or drop a .csv (+ optional .peel.csv) file here.</div>
       </div>
-      <div class="tel-topctl">
+      <span class="hbtns">
+        <span class="dlpill" id="telbadge" hidden>–</span>
+        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
+      </span>
+    </div>
+    <div class="tel-srcbar">
+      <div class="tel-bar-grp">
         <span class="seg" id="telsrc">
           <button type="button" data-m="live" id="telmlive">Live</button><button type="button" data-m="replay" id="telmrep" class="on">Job Replay</button>
         </span>
         <select id="teljob" class="tel-sel" aria-label="Select print job log"></select>
+      </div>
+      <div class="tel-bar-grp">
         <button type="button" class="btn sm" id="telrel">Refresh</button>
         <label class="btn sm tel-dropbtn" id="telopenlbl">Open CSV<input type="file" id="telfile" accept=".csv" multiple hidden></label>
-        <span class="hbtns">
-          <span class="dlpill" id="telbadge" hidden>–</span>
-          <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
-        </span>
+        <button type="button" class="btn sm danger" id="teldel" disabled>Delete</button>
       </div>
     </div>
     <div class="tnote qnote" hidden>

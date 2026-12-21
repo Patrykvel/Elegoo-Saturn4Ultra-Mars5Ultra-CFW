@@ -375,6 +375,8 @@
     telmlive:["Live Telemetry Mode", "Streams the currently running print from layer 1 to now using incremental log fetches, plus live peel_log.csv updates as each layer completes."],
     telmrep: ["Job Replay Mode", "Inspect any completed print stored on the printer (with paired .peel.csv geometry & Smart Peel data) or drop local CSV files from your PC."],
     teljob:  ["Print Job Selector", "Choose a recorded print session from sglog/. Entries tagged [+peel] include archived per-layer Smart Peel, Geometry Gate, and cross-section area data."],
+    telrel:  ["Refresh Job Logs", "Reloads the list of print logs from the printer and refreshes the currently displayed telemetry session."],
+    teldel:  ["Delete Job Log", "Permanently deletes the currently selected print log (session .csv, .txt, .peel.csv, and any linked timelapse). The currently running print log cannot be deleted."],
     telopenlbl:["Open Local CSV", "Load one or two local CSV files from your computer (session .csv + optional .peel.csv). You can also drag and drop files directly onto the Telemetry card."],
     telxtime:["Time X-Axis", "Plot the entire print against elapsed print time (HH:MM:SS) so you can see true settling curves, exposure durations, and real-time peel spikes."],
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],

@@ -1138,7 +1138,7 @@ static void log_line(char *l)
     if (!s_active)
         return;
     alert_scan(m);
-    if (strstr(m, "printer_main_routine exit")) {
+    if (strstr(m, "printer_main_routine exit") || strstr(m, "print complete")) {
         csv_row();                                /* last row, then close */
         session_end();
     } else if (strncmp(m, "layer ", 6) == 0 && strchr(m, ':')) {

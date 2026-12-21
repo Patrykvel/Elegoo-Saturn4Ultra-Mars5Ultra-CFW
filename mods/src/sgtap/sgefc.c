@@ -199,9 +199,8 @@ static void sgefc_capture(const void *buf, size_t n)
 /* Compute target layer count for this job (0-based layers 0 .. nlay-1 are compensated). */
 static int efc_target_layers(uintptr_t P)
 {
-    int bot = HI(P + E_BOT), trans = (int)(HW(P + E_TRANS) & 0xffffu);
-    if (bot < 0 || bot > 1000) bot = 0;
-    if (trans < 0 || trans > 1000) trans = 0;
+    int bot = 0, trans = 0;
+    sgexpo_eff_layers(P, &bot, &trans);
     if (efc_layers > 0)
         return efc_layers;
     return bot + trans;
@@ -533,6 +532,17 @@ static void *efc_thread(void *arg)
         memcpy(cz, efc_cz, sizeof cz);
         pthread_mutex_unlock(&efc_lock);
 
+        if (!cal_on) {
+            int rm, ri, re, rd, rt;
+            if (sgexpo_rp_efc(&rm, &ri, &re, &rd, &rt)) {
+                mode = rm;
+                inset_um = ri;
+                edge_pct = re;
+                dim_pct = rd;
+                taper = rt;
+            }
+        }
+
         if (!cal_on && inset_um <= 0)
             continue;
 
@@ -607,7 +617,8 @@ static void *efc_thread(void *arg)
         } else {
             /* 1-Stage Erosion / Edge Dim: transform & swap during Wait Before Print (before UV turns on) */
             if (HB(P + E_FLAG) == 0 && HB(P + W_STATE) == 2) {
-                int bot = HI(P + E_BOT), trans = (int)(HW(P + E_TRANS) & 0xffffu);
+                int bot = 0, trans = 0;
+                sgexpo_eff_layers(P, &bot, &trans);
                 float orig = HF(P + E_EXPO);
                 double t_bot = sgexpo_bottom_ms(), t_norm = sgexpo_normal_ms();
                 double scale = efc_taper_scale(layer, bot, trans, nlay, (double)orig, t_bot, t_norm, taper);
@@ -834,6 +845,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
 static int sgefc_json(char *buf, size_t len)
 {
     int on, mode, inset, ep, dp, tap, lay, cal, cz[6], st, cl, nl, ms;
+    int rp_ovr = 0, rm = 0, ri = 0, re = 100, rd = 40, rt = 0;
     float t1, t2;
     char err[96];
     if (!efc_avail)
@@ -846,10 +858,13 @@ static int sgefc_json(char *buf, size_t len)
     t1 = efc_last_t1; t2 = efc_last_t2;
     snprintf(err, sizeof err, "%s", efc_err);
     pthread_mutex_unlock(&efc_lock);
+    rp_ovr = sgexpo_rp_efc(&rm, &ri, &re, &rd, &rt);
     return snprintf(buf, len,
         ",\"efc\":{\"on\":%d,\"mode\":%d,\"inset\":%d,\"edge_pct\":%d,\"dim_pct\":%d,"
         "\"taper\":%d,\"layers\":%d,\"cal\":%d,\"cz\":[%d,%d,%d,%d,%d,%d],"
-        "\"st\":%d,\"layer\":%d,\"nlay\":%d,\"ms\":%d,\"t1\":%.2f,\"t2\":%.2f,\"err\":\"%s\"}",
+        "\"st\":%d,\"layer\":%d,\"nlay\":%d,\"ms\":%d,\"t1\":%.2f,\"t2\":%.2f,\"err\":\"%s\","
+        "\"rp_ovr\":%d,\"rp_mode\":%d,\"rp_inset\":%d,\"rp_edge\":%d,\"rp_dim\":%d,\"rp_taper\":%d}",
         on, mode, inset, ep, dp, tap, lay, cal, cz[0], cz[1], cz[2], cz[3], cz[4], cz[5],
-        st, cl, nl, ms, (double)t1, (double)t2, err);
+        st, cl, nl, ms, (double)t1, (double)t2, err,
+        rp_ovr, rm, ri, re, rd, rt);
 }

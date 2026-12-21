@@ -1042,9 +1042,16 @@ proc handle {c method path query host body origin} {
             if {$i < 0 || ![valid_profile $name] || $name eq "off"} { return [err $c 400 "bad resin name"] }
             set rows {}
             set seen {}
+            set efcline ""
             foreach ln [split [string range $body $i+1 end] \n] {
                 set ln [string trim $ln]
                 if {$ln eq ""} continue
+                if {[regexp {^#efc ([0-2]) ([0-9]{1,3}) ([0-9]{2,3}) ([0-9]{2}) ([0-2])$} $ln -> em ei ee ed et]} {
+                    foreach v {em ei ee ed et} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
+                    if {$ei > 500 || $ee < 50 || $ee > 150 || $ed < 10 || $ed > 90} { return [err $c 400 "efc out of range: $ln"] }
+                    set efcline "#efc $em $ei $ee $ed $et"
+                    continue
+                }
                 if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})$} $ln -> um b n wb wn uv botn trn]} {
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3})$} $ln -> um b n wb wn uv]} {
                     set botn "-"; set trn "-"
@@ -1071,6 +1078,7 @@ proc handle {c method path query host body origin} {
                 }
             }
             if {[llength $rows] < 1 || [llength $rows] > 16} { return [err $c 400 "1 to 16 rows"] }
+            if {$efcline ne ""} { lappend rows $efcline }
             file mkdir $csvdir/resins
             set f [open $csvdir/resins/.tmp w]
             puts $f [join $rows \n]

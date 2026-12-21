@@ -75,11 +75,12 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
     zl.done_layer = layer;
     {
         float drop = zl.cur_drop, lift = HF(P + ZL_LIFTP), ld = HF(P + ZL_LDIST), step = 0;
-        uint32_t bot = HW(P + E_BOT), tr = *(volatile uint16_t *)(uintptr_t)(P + E_TRANS);
+        int bot = 0, tr = 0;
+        sgexpo_eff_layers(P, &bot, &tr);
         int why = 0;
         if (!zl_on)
             why = 6;
-        else if ((uint32_t)layer < bot + tr)
+        else if (layer < bot + tr)
             why = 1;
         else if (zl.prev_layer != layer - 1 || !(zl.prev_drop > 0 || zl.prev_drop <= 0))
             why = 2;

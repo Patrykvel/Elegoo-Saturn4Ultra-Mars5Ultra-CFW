@@ -70,7 +70,11 @@
     <table class="rptab" id="rptab"></table>
     <div class="fbtns" style="justify-content: space-between; flex-wrap: wrap"><button class="btn" id="rpadd">+ Add thickness</button><span class="sub" id="rpchk" role="status"></span></div>
     <div class="exban" id="rpmiss" hidden></div>
-    <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
+    <div class="sg-stack mt-sm">
+      <label class="hsw"><span>Save Elephant Foot Compensation in profile <span class="sub fw4">· off = global EFC settings</span></span><input type="checkbox" id="rpefcsw" role="switch"></label>
+      <div class="sub" id="rpefcsum" hidden></div>
+    </div>
+    <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. Optional <b>Bottom layers</b> (1–20) and <b>Transition layers</b> (0–30) apply globally to live prints (exposure, wait, EFC Auto, Z-lift), Exposure Calibration Studio, and EFC 6-Zone Calibration; leave blank to use the print file's own values. Optional <b>Elephant Foot Compensation</b> settings (mode, inset width, edge time/brightness/taper) override global EFC settings whenever this profile is active (off = use global EFC). A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
     <div class="fbtns sep-actions">
       <button class="btn" id="rpcancel">Revert</button><button class="btn primary" id="rpsave">Save profile</button>
     </div>
@@ -90,6 +94,7 @@
     </div>
     <div class="sg-stack mt-sm">
       <label class="hsw"><span>Enable Elephant Foot Compensation <span class="sub fw4">· bottom &amp; transition layers</span></span><input type="checkbox" id="efcsw" role="switch"></label>
+      <div class="mxban" id="efcrpban" hidden></div>
       <div>
         <div class="label mb-1">Compensation Mode</div>
         <div class="seg" id="efcmode" role="group" aria-label="Elephant foot compensation mode">
@@ -200,6 +205,7 @@
     </div>
     <div class="fbtns sep-actions">
       <button class="btn primary" type="button" id="efcapply">Apply</button>
+      <button class="btn" type="button" id="efcsaverp" hidden>Save to Resin Profile</button>
     </div>
   </section>
 

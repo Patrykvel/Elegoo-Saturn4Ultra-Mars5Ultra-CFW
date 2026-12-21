@@ -69,11 +69,12 @@ static int zm_zero_mm(double *zero);                  /* sgzmon.c */
 static struct {
     char name[40];                                    /* selected profile ("" = none) */
     int n, err;                                       /* rows loaded, 1 = file missing / empty */
-    struct { int um; float b, n, wb, wn; int uv; } row[RP_ROWS];
+    struct { int um; float b, n, wb, wn; int uv; int bl, tl; } row[RP_ROWS];
     int cnt[RP_ROWS];                                 /* layers of this job per row */
     struct { int um, cnt; } miss[RP_MISS];
     int nmiss;
     int th, rowi, uv;                                 /* the current layer: thickness (um), row (-1 none), active UV % (0/100 = stock) */
+    int efc_set, efc_mode, efc_inset, efc_edge, efc_dim, efc_taper; /* optional #efc override in profile */
     int counted;                                      /* last layer counted */
     int cur_layer, prev_layer;                        /* thickness tracking: layer numbers latched */
     double cur_zt, prev_zt;
@@ -98,6 +99,12 @@ static void rp_load(void)                             /* elock held or at init *
     ssize_t r;
     rp.n = 0;
     rp.err = 0;
+    rp.efc_set = 0;
+    rp.efc_mode = 0;
+    rp.efc_inset = 150;
+    rp.efc_edge = 100;
+    rp.efc_dim = 40;
+    rp.efc_taper = 0;
     if (!rp.name[0])
         return;
     snprintf(path, sizeof path, "%s/resins/%s.txt", sg_csvdir, rp.name);
@@ -110,32 +117,111 @@ static void rp_load(void)                             /* elock held or at init *
         return;
     }
     buf[r] = 0;
-    for (const char *q = buf; *q && rp.n < RP_ROWS;) {
-        long v[6] = {0, 0, 0, 0, 0, 0};
-        int k = 0;
+    for (const char *q = buf; *q;) {
+        while (*q == ' ' || *q == '\t' || *q == '\r')
+            q++;
+        if (*q == '\n') {
+            q++;
+            continue;
+        }
+        if (!*q)
+            break;
+        if (strncmp(q, "#efc", 4) == 0 && (q[4] == ' ' || q[4] == '\t')) {
+            long ev[5] = {0, 0, 0, 0, 0};
+            int ek = 0, ebad = 0;
+            q += 4;
+            while (*q && *q != '\n') {
+                while (*q == ' ' || *q == '\t' || *q == '\r')
+                    q++;
+                if (!*q || *q == '\n')
+                    break;
+                if (*q >= '0' && *q <= '9') {
+                    long x = 0;
+                    while (*q >= '0' && *q <= '9' && x < 1000000)
+                        x = x * 10 + (*q++ - '0');
+                    if (*q && *q != ' ' && *q != '\t' && *q != '\r' && *q != '\n') {
+                        ebad = 1;
+                        while (*q && *q != '\n')
+                            q++;
+                        break;
+                    }
+                    if (ek < 5)
+                        ev[ek] = x;
+                    ek++;
+                } else {
+                    ebad = 1;
+                    while (*q && *q != '\n')
+                        q++;
+                    break;
+                }
+            }
+            if (*q == '\n')
+                q++;
+            if (!ebad && ek == 5 && ev[0] >= 0 && ev[0] <= 2 && ev[1] >= 0 && ev[1] <= 500 &&
+                ev[2] >= 50 && ev[2] <= 150 && ev[3] >= 10 && ev[3] <= 90 && ev[4] >= 0 && ev[4] <= 2) {
+                rp.efc_set = 1;
+                rp.efc_mode = (int)ev[0];
+                rp.efc_inset = (int)ev[1];
+                rp.efc_edge = (int)ev[2];
+                rp.efc_dim = (int)ev[3];
+                rp.efc_taper = (int)ev[4];
+            }
+            continue;
+        }
+        if (rp.n >= RP_ROWS) {
+            while (*q && *q != '\n')
+                q++;
+            if (*q == '\n')
+                q++;
+            continue;
+        }
+        long v[8] = {0, 0, 0, 0, 0, 0, -1, -1};
+        int k = 0, bad = 0;
         while (*q && *q != '\n') {
-            if (*q >= '0' && *q <= '9') {
+            while (*q == ' ' || *q == '\t' || *q == '\r')
+                q++;
+            if (!*q || *q == '\n')
+                break;
+            if (*q == '-' && (q[1] == ' ' || q[1] == '\t' || q[1] == '\r' || q[1] == '\n' || !q[1])) {
+                if (k < 8)
+                    v[k] = -1;
+                k++;
+                q++;
+            } else if (*q >= '0' && *q <= '9') {
                 long x = 0;
                 while (*q >= '0' && *q <= '9' && x < 10000000)
                     x = x * 10 + (*q++ - '0');
-                if (k < 6)
+                if (*q && *q != ' ' && *q != '\t' && *q != '\r' && *q != '\n') {
+                    bad = 1;
+                    while (*q && *q != '\n')
+                        q++;
+                    break;
+                }
+                if (k < 8)
                     v[k] = x;
                 k++;
             } else {
-                q++;
+                bad = 1;
+                while (*q && *q != '\n')
+                    q++;
+                break;
             }
         }
         if (*q == '\n')
             q++;
-        if ((k == 3 || k == 5 || (k >= 6 && k <= 8)) && v[0] >= 1 && v[0] <= 2000 && v[1] <= (long)E_MAXMS && v[2] <= (long)E_MAXMS &&
-            (k == 3 || (v[3] <= RP_WAITMAX && v[4] <= RP_WAITMAX)) &&
-            (k < 6 || v[5] == 0 || (v[5] >= 30 && v[5] <= 100))) {
+        if (!bad && (k == 3 || k == 5 || k == 6 || k == 8) &&
+            v[0] >= 1 && v[0] <= 2000 && v[1] >= 0 && v[1] <= (long)E_MAXMS && v[2] >= 0 && v[2] <= (long)E_MAXMS &&
+            (k == 3 || (v[3] >= 0 && v[3] <= RP_WAITMAX && v[4] >= 0 && v[4] <= RP_WAITMAX)) &&
+            (k < 6 || v[5] == 0 || (v[5] >= 30 && v[5] <= 100)) &&
+            (k < 8 || ((v[6] == -1 || (v[6] >= 1 && v[6] <= 20)) && (v[7] == -1 || (v[7] >= 0 && v[7] <= 30))))) {
             rp.row[rp.n].um = (int)v[0];
             rp.row[rp.n].b = (float)v[1];
             rp.row[rp.n].n = (float)v[2];
             rp.row[rp.n].wb = k >= 5 ? (float)v[3] : 0.0f;
             rp.row[rp.n].wn = k >= 5 ? (float)v[4] : 0.0f;
             rp.row[rp.n].uv = k >= 6 ? (int)v[5] : 0;
+            rp.row[rp.n].bl = k == 8 ? (int)v[6] : -1;
+            rp.row[rp.n].tl = k == 8 ? (int)v[7] : -1;
             rp.n++;
         }
     }
@@ -232,13 +318,109 @@ static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom)
             }
         }
         if (best >= 0) {
-            int bot = HI(P + E_BOT);
+            int bot = rp.row[best].bl >= 1 ? rp.row[best].bl : HI(P + E_BOT);
             int is_bot = (bot >= 0 && bot <= 1000) ? (layer < bot) : fallback_bottom;
             w = is_bot ? (double)rp.row[best].wb : (double)rp.row[best].wn;
         }
     }
     pthread_mutex_unlock(&elock);
     return w > 0 ? w : 0;
+}
+
+/* bottom layer count override from active Resin Profile for this layer (1..20), or 0 if blank / none */
+static int sgexpo_rp_bot(uintptr_t P, int layer)
+{
+    int bl = 0;
+    if (!e_ok || sgmx_active())
+        return 0;
+    pthread_mutex_lock(&elock);
+    if (rp.name[0]) {
+        if (!estat.job || (layer == 0 && rp.cur_layer > 0))
+            rp_load();
+        if (rp.n > 0) {
+            rp_track(P, layer);
+            if (rp.th > 0) {
+                int best = -1, bd = 2;
+                for (int i = 0; i < rp.n; i++) {
+                    int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
+                    if (d < bd) {
+                        bd = d;
+                        best = i;
+                    }
+                }
+                if (best >= 0 && rp.row[best].bl >= 1 && rp.row[best].bl <= 20)
+                    bl = rp.row[best].bl;
+            }
+        }
+    }
+    pthread_mutex_unlock(&elock);
+    return bl;
+}
+
+/* Effective bottom & transition layer counts: active Resin Profile row overrides the print file when set;
+ * blank (-1) or no matching profile row keeps the file's values from P+E_BOT / P+E_TRANS. */
+static void sgexpo_eff_layers(uintptr_t P, int *bot_out, int *trans_out)
+{
+    int bot = HI(P + E_BOT), trans = (int)(HW(P + E_TRANS) & 0xffffu);
+    if (bot < 0 || bot > 1000)
+        bot = 0;
+    if (trans < 0 || trans > 1000)
+        trans = 0;
+    if (e_ok && !sgmx_active()) {
+        int layer = HI(P + W_LAYER);
+        pthread_mutex_lock(&elock);
+        if (rp.name[0]) {
+            if (!estat.job || (layer == 0 && rp.cur_layer > 0))
+                rp_load();
+            if (rp.n > 0) {
+                int idx = rp.rowi;
+                if (idx < 0 || idx >= rp.n) {
+                    rp_track(P, layer);
+                    if (rp.th > 0) {
+                        int best = -1, bd = 2;
+                        for (int i = 0; i < rp.n; i++) {
+                            int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
+                            if (d < bd) {
+                                bd = d;
+                                best = i;
+                            }
+                        }
+                        idx = best;
+                    }
+                }
+                if (idx >= 0 && idx < rp.n) {
+                    if (rp.row[idx].bl >= 1 && rp.row[idx].bl <= 20)
+                        bot = rp.row[idx].bl;
+                    if (rp.row[idx].tl >= 0 && rp.row[idx].tl <= 30)
+                        trans = rp.row[idx].tl;
+                }
+            }
+        }
+        pthread_mutex_unlock(&elock);
+    }
+    if (bot_out)
+        *bot_out = bot;
+    if (trans_out)
+        *trans_out = trans;
+}
+
+/* Optional per-profile EFC settings from active Resin Profile (#efc mode inset edge_pct dim_pct taper). 1 = override active. */
+static int sgexpo_rp_efc(int *mode, int *inset, int *edge_pct, int *dim_pct, int *taper)
+{
+    int ok = 0;
+    if (!e_ok || sgmx_active())
+        return 0;
+    pthread_mutex_lock(&elock);
+    if (rp.name[0] && rp.efc_set) {
+        if (mode) *mode = rp.efc_mode;
+        if (inset) *inset = rp.efc_inset;
+        if (edge_pct) *edge_pct = rp.efc_edge;
+        if (dim_pct) *dim_pct = rp.efc_dim;
+        if (taper) *taper = rp.efc_taper;
+        ok = 1;
+    }
+    pthread_mutex_unlock(&elock);
+    return ok;
 }
 
 static void e_reset_job(void)                         /* elock held */
@@ -316,18 +498,19 @@ static void e_push_run(int layer, float file, float set, double used_ms)       /
 /* a wait has just started: read the file's value of this layer, work out and write the override */
 static void e_latch(uintptr_t P)
 {
-    int layer = HI(P + W_LAYER), bot = HI(P + E_BOT), trans = (int)(HW(P + E_TRANS) & 0xffff), cls;
+    int layer = HI(P + W_LAYER), file_bot = HI(P + E_BOT), file_trans = (int)(HW(P + E_TRANS) & 0xffff), file_cls, cls;
+    int bot, trans, rp_lay_ov = 0, rp_idx = -1;
     float orig = HF(P + E_EXPO), target = -1;
     int mode_ok = HW(E_MODE) == 0xffffffffu;
     int bon, non;
     float b, n;
-    if (!(orig >= 0 && orig < 3.6e6f) || bot < 0 || bot > 1000 || trans < 0 || trans > 1000)
+    if (!(orig >= 0 && orig < 3.6e6f) || file_bot < 0 || file_bot > 1000 || file_trans < 0 || file_trans > 1000)
         return;
     if (layer == ex.last_layer && orig == ex.last_written)    /* resumed wait of the same layer: our own value is not the file's */
         orig = ex.last_orig;
     ex.last_layer = layer;
     ex.last_orig = orig;
-    cls = layer < bot ? 0 : layer < bot + trans ? 1 : 2;
+    file_cls = layer < file_bot ? 0 : layer < file_bot + file_trans ? 1 : 2;
     pthread_mutex_lock(&elock);
     if (!estat.job) {                                        /* first wait of a job */
         float he, hb;
@@ -348,19 +531,13 @@ static void e_latch(uintptr_t P)
         }
     }
     estat.layer = layer;
-    estat.bot = bot;
-    estat.trans = trans;
     estat.mode_ok = mode_ok;
-    if (cls == 0)
+    if (file_cls == 0)
         estat.fb = orig;
-    else if (cls == 2)
+    else if (file_cls == 2)
         estat.fn = orig;
     if (!estat.heap_ok && estat.hb >= 0 && estat.fb >= 0 && estat.hb - estat.fb < 1.5f && estat.fb - estat.hb < 1.5f)
         estat.heap_ok = 1;                                   /* the heap block agrees with what the app loaded for a bottom layer */
-    if (eset.bon && layer >= bot + trans) {                  /* past bottom & transition layers: never keep a stale bottom override */
-        eset.bon = 0;
-        eset.b = -1;
-    }
     bon = eset.bon;
     non = eset.non;
     b = eset.b;
@@ -370,9 +547,42 @@ static void e_latch(uintptr_t P)
     rp.rowi = -1;
     if (rp.n > 0 && mode_ok) {
         rp_track(P, layer);
-        if (!(bon || non))
+        if (!(bon || non)) {
             rp_pick();
+            rp_idx = rp.rowi;
+        } else if (rp.th > 0) {
+            int best = -1, bd = 2;
+            for (int i = 0; i < rp.n; i++) {
+                int d = rp.row[i].um > rp.th ? rp.row[i].um - rp.th : rp.th - rp.row[i].um;
+                if (d < bd) {
+                    bd = d;
+                    best = i;
+                }
+            }
+            rp_idx = best;
+        }
     }
+    bot = file_bot;
+    trans = file_trans;
+    if (mode_ok && rp.n > 0 && rp_idx >= 0) {
+        if (rp.row[rp_idx].bl >= 1 && rp.row[rp_idx].bl <= 20) {
+            bot = rp.row[rp_idx].bl;
+            rp_lay_ov = 1;
+        }
+        if (rp.row[rp_idx].tl >= 0 && rp.row[rp_idx].tl <= 30) {
+            trans = rp.row[rp_idx].tl;
+            rp_lay_ov = 1;
+        }
+    }
+    estat.bot = bot;
+    estat.trans = trans;
+    if (eset.bon && layer >= bot + trans) {                  /* past bottom & transition layers: never keep a stale bottom override */
+        eset.bon = 0;
+        eset.b = -1;
+        bon = 0;
+        b = -1;
+    }
+    cls = layer < bot ? 0 : layer < bot + trans ? 1 : 2;
     if (mode_ok && !(bon || non) && rp.n > 0 && rp.rowi >= 0) {   /* resin profile row of this layer's thickness */
         float rb = rp.row[rp.rowi].b, rn = rp.row[rp.rowi].n;
         uv = rp.row[rp.rowi].uv;
@@ -380,11 +590,10 @@ static void e_latch(uintptr_t P)
             target = rb;
         else if (cls == 2)
             target = rn;
-        else if (estat.heap_ok) {
-            float fb = estat.hb, fn = estat.hn;
-            if (fn - fb > 1.0f || fb - fn > 1.0f)
-                target = rb + (orig - fb) * (rn - rb) / (fn - fb);
-        }
+        else if (!rp_lay_ov && estat.heap_ok && (estat.hn - estat.hb > 1.0f || estat.hb - estat.hn > 1.0f))
+            target = rb + (orig - estat.hb) * (rn - rb) / (estat.hn - estat.hb);
+        else if (trans > 0)
+            target = rb + (rn - rb) * (float)(layer - bot + 1) / (float)(trans + 1);
         if (target > (float)E_MAXMS)
             target = (float)E_MAXMS;
         if (target < 0 && target != -1)
@@ -394,10 +603,13 @@ static void e_latch(uintptr_t P)
             target = b;
         else if (cls == 2 && non)
             target = n;
-        else if (cls == 1 && estat.heap_ok) {                /* transition: remap the file's grading */
+        else if (cls == 1 && !rp_lay_ov && estat.heap_ok) {   /* transition: remap the file's grading */
             float fb = estat.hb, fn = estat.hn, nb = bon ? b : fb, nn = non ? n : fn;
             if (fn - fb > 1.0f || fb - fn > 1.0f)
                 target = nb + (orig - fb) * (nn - nb) / (fn - fb);
+        } else if (cls == 1 && trans > 0 && (bon || estat.hb >= 0) && (non || estat.hn >= 0)) {
+            float nb = bon ? b : estat.hb, nn = non ? n : estat.hn;
+            target = nb + (nn - nb) * (float)(layer - bot + 1) / (float)(trans + 1);
         }
         if (target > (float)E_MAXMS)
             target = (float)E_MAXMS;

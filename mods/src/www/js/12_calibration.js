@@ -18,7 +18,8 @@
     tabSide: "auto",
     tabRot: 0,
     busy: false,
-    profListSig: ""
+    profListSig: "",
+    profUserPicked: false
   };
 
   function fmtExpo(t) {
@@ -79,14 +80,21 @@
   function calSyncProfiles() {
     const sel = $("calprof");
     if (!sel || typeof RP === "undefined") return;
-    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => r.t).join(",")).join("|");
+    const act = (L && L.expo && L.expo.rp && L.expo.rp.name) || "";
+    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => `${r.t}/${r.b}/${r.n}/${r.wb}/${r.wn}/${r.uv}/${r.bl}/${r.tl}`).join(",")).join("|") + "#" + act;
     if (sig === CAL.profListSig) return;
     CAL.profListSig = sig;
     const prev = sel.value;
     sel.innerHTML = '<option value="">Manual / Custom parameters</option>' +
       RP.list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.rows.map(r => Math.round(+r.t * 1000) + "µm").join(", ")})</option>`).join("");
-    if (RP.list.some(p => p.name === prev)) sel.value = prev;
+    if (prev && RP.list.some(p => p.name === prev)) {
+      sel.value = prev;
+    } else if (!CAL.profUserPicked && act && RP.list.some(p => p.name === act)) {
+      sel.value = act;
+    }
+    if (sel.value) calApplyProfile(true);
   }
+  window.calOnResinUpdate = () => { CAL.profListSig = ""; calSyncProfiles(); };
 
   function calApplyProfile(fromLhChange) {
     const sel = $("calprof"), warn = $("calprofwarn");
@@ -117,9 +125,21 @@
     if (+row.b > 0) $("calbot").value = (+row.b).toFixed(1);
     if (+row.wn > 0) $("calwait").value = (+row.wn).toFixed(1);
     if (+row.uv >= 30 && +row.uv <= 100) $("caluv").value = Math.round(+row.uv);
-    if (!locked) {
-      $("calbotn").value = row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20 ? Math.round(+row.bl) : 4;
-      $("caltrn").value = row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30 ? Math.round(+row.tl) : 6;
+    const hasBl = row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20;
+    const hasTl = row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30;
+    if (hasBl) {
+      $("calbotn").value = Math.round(+row.bl);
+    } else if (locked && CAL.mod.goo && CAL.mod.goo.botLayers > 0) {
+      $("calbotn").value = CAL.mod.goo.botLayers;
+    } else if (!locked) {
+      $("calbotn").value = 4;
+    }
+    if (hasTl) {
+      $("caltrn").value = Math.round(+row.tl);
+    } else if (locked && CAL.mod.goo && CAL.mod.goo.transLayers >= 0) {
+      $("caltrn").value = CAL.mod.goo.transLayers;
+    } else if (!locked) {
+      $("caltrn").value = 6;
     }
     CAL.custom = false;
     calRecalcTimes();
@@ -964,8 +984,10 @@
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
     const lhUm = Math.round(parseDec($("callh").value) || 50), lhMm = lhUm / 1000;
     const botExpo = parseDec($("calbot").value) || 25;
-    const botN = Math.max(1, Math.round(parseDec($("calbotn").value) || 4));
-    const transN = Math.max(0, Math.round(parseDec($("caltrn").value) || 6));
+    const botRaw = parseDec($("calbotn").value);
+    const trnRaw = parseDec($("caltrn").value);
+    const botN = isFinite(botRaw) ? Math.max(1, Math.min(20, Math.round(botRaw))) : 4;
+    const transN = isFinite(trnRaw) ? Math.max(0, Math.min(30, Math.round(trnRaw))) : 6;
     const waitS = Math.max(0, parseDec($("calwait").value) || 2.0);
     const uvPct = Math.max(30, Math.min(100, Math.round(parseDec($("caluv").value) || 100)));
     const pwm = Math.round(uvPct * 255 / 100);
@@ -1290,7 +1312,14 @@
   });
 
   $("calpref").addEventListener("click", calLoadPrinterFiles);
-  $("calprof").addEventListener("change", () => calApplyProfile(false));
+  $("calprof").addEventListener("change", () => {
+    CAL.profUserPicked = true;
+    if (!$("calprof").value && CAL.mod && CAL.mod.kind === "goo" && CAL.mod.goo) {
+      if (CAL.mod.goo.botLayers > 0) $("calbotn").value = CAL.mod.goo.botLayers;
+      if (CAL.mod.goo.transLayers >= 0) $("caltrn").value = CAL.mod.goo.transLayers;
+    }
+    calApplyProfile(false);
+  });
   $("callh").addEventListener("change", () => { calApplyProfile(true); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews(); });
   $("callblon").addEventListener("change", () => {
     if ($("callblon").checked && !(parseDec($("callbl").value) > 0)) $("callbl").value = "9";

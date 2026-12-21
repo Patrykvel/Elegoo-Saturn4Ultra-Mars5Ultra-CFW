@@ -115,6 +115,7 @@ static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTING
 
 /* the wait in progress (wait thread only, except the copy in wstat) */
 static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom);
+static int sgexpo_rp_bot(uintptr_t P, int layer);
 static struct {
     int active, layer, bottom, dyn, fixed, handsoff, heat, heating, released, settled;
     uint64_t t0;                       /* app wait start, ms */
@@ -1110,8 +1111,9 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.t0 = t0;
     wc.us0 = now_us() - (now_ms > t0 ? (now_ms - t0) * 1000u : 0);
     wc.layer = layer;
+    int rp_bot = sgexpo_rp_bot(P, layer);
     pthread_mutex_lock(&wlock);
-    wc.bottom = wc.layer < w_bot;
+    wc.bottom = wc.layer < (rp_bot > 0 ? rp_bot : w_bot);
     dw = wset.dw;
     wh = wset.wh;
     db = wset.db;

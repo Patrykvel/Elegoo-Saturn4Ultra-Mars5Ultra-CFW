@@ -441,12 +441,16 @@
     efcedge: ["Edge Exposure Time (%)", "Controls how long the outer border is exposed in Stage 2 (after the inner core has cured in Stage 1), as a % of your normal layer time (100% = exact normal layer time; UV power stays unchanged)."],
     efcdim:  ["Edge Brightness (%)", "7-bit LCD grayscale brightness applied to the outer border in Edge Dimming mode. Test 30–60% to account for mono LCD UV gamma."],
     efctaper:["Transition Layer Taper", "Controls how 1-stage Erosion / Edge Dimming fades across transition layers: Auto follows the exposure drop from bottom to normal time, Linear fades evenly, Flat keeps full inset."],
-    efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers read from the print file. Custom N lets you override the exact number of compensated layers (1–30)."],
+    efclaymode:["Compensated Layers", "Auto covers all bottom + transition layers from the active Resin Profile (or the print file when blank). Custom N lets you override the exact number of compensated layers (1–30)."],
     efccalsw:["6-Zone Calibration Print", "Applies 6 different inset widths across the 3×2 plate zones in a single short test print so you can pick the exact inset with calipers. Auto-disables after the job."],
+    calbotn: ["Bottom Layers", "Number of bottom layers baked into _cfw_calibration.goo (1–20). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 4 for .stl)."],
+    caltrn:  ["Transition Layers", "Number of linear transition layers baked into _cfw_calibration.goo (0–30). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 6 for .stl)."],
     efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
     efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],
     efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
     efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."],
+    efcsaverp:["Save EFC to Active Resin Profile", "Links and saves the current EFC Mode, Inset width, and Edge time / Brightness / Taper directly into the active Resin Profile so they auto-apply whenever this resin is selected."],
+    rpefcsw: ["Save EFC in Resin Profile", "When on, this Resin Profile stores its own Elephant Foot Compensation settings (mode, inset, edge time/brightness/taper) — edit them directly in the Elephant Foot Compensation card below. When off, uses the printer's global EFC settings."],
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."]
   };

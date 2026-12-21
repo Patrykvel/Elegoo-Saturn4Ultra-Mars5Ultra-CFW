@@ -52,6 +52,7 @@ WWW_SRC = "mods/src/www"
 SGTAP_SRC = "mods/src/sgtap"
 CUST_ROOT = "mods/customer"
 WWW_OUT = "mods/customer/mod/www/index.html"
+WWW_MIN_OUT = "build/www/index.min.html"
 SGTAP_OUT = "build/sgtap/libsgtap.stripped.so"
 SGCAM_OUT = "build/sgcam/sgcam.stripped"
 
@@ -320,11 +321,12 @@ def build_and_collect(
 
     if "www" in comps:
         if dry_run:
-            log_line(f"PLAN  build www -> {WWW_OUT}")
-            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
+            log_line(f"PLAN  build www -> {WWW_OUT} -> {WWW_MIN_OUT}")
+            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
         else:
-            digest = run_build("www", [sys.executable, "tools/build_www.py"], env, WWW_OUT, verbose)
-            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": digest})
+            run_build("www", [sys.executable, "tools/build_www.py"], env, WWW_OUT, verbose)
+            digest = run_build("www-min", [sys.executable, "tools/minify_www.py", WWW_OUT, WWW_MIN_OUT], env, WWW_MIN_OUT, verbose)
+            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": digest})
 
     if "sgtap" in comps:
         if not os.path.isdir(os.path.join(REPO_ROOT, work, "fs", "rootfs", "lib")):
@@ -347,6 +349,14 @@ def build_and_collect(
             items.append({"name": "sgcam", "local": os.path.join(REPO_ROOT, SGCAM_OUT), "remote": "/customer/mod/sgcam", "mode": "755", "md5": digest})
 
     for rel in sorted(files):
+        if rel == WWW_OUT:
+            if dry_run:
+                log_line(f"PLAN  minify {WWW_OUT} -> {WWW_MIN_OUT}")
+                items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
+            else:
+                digest = run_build("www-min", [sys.executable, "tools/minify_www.py", WWW_OUT, WWW_MIN_OUT], env, WWW_MIN_OUT, verbose)
+                items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": digest})
+            continue
         mapped = customer_to_remote(rel)
         if not mapped:
             continue
@@ -415,10 +425,10 @@ class TelnetSession:
                 self.sock.sendall(f"echo __S{i}''__\r\n".encode())
                 ack = read_until(self.sock, [f"__S{i}__".encode()], 30)
                 if f"__S{i}__".encode() not in ack:
-                    self.run(f"rm -f {qb64}", timeout=10)
+                    self.run(f"rm -f {qb64} {qdst}", timeout=10)
                     raise RuntimeError(f"Upload stalled on {remote_path} (chunk {i}/{len(lines)})")
         self.sock.sendall(
-            f"(base64 -d {qb64} | gunzip > {qdst}) && echo __U''P_OK__ || echo __U''P_ERR__; rm -f {qb64}\r\n".encode()
+            f"(base64 -d {qb64} | gunzip > {qdst}) && echo __U''P_OK__ || (rm -f {qdst}; echo __U''P_ERR__); rm -f {qb64}\r\n".encode()
         )
         ack = read_until(self.sock, [b"__UP_OK__", b"__UP_ERR__"], 45)
         if b"__UP_OK__" not in ack:
@@ -514,35 +524,24 @@ def deploy_items(
             bk_cmds.append(f"[ ! -f {qrem} ] || [ -e {qdst} ] || cp -p {qrem} {qdst}")
         sess.run("; ".join(bk_cmds))
 
-        # 3) Upload to <remote>.new
-        for it in todo:
-            sess.upload_file(it["local"], it["remote"] + ".new")
-
-        # 4) Verify every .new MD5 on printer BEFORE any mv
-        new_paths = " ".join(shlex.quote(it["remote"] + ".new") for it in todo)
-        checks = []
+        # 3) Clean stale .new staging files, then upload, verify MD5, and swap one file at a time
+        #    so peak /customer flash overhead is max(file_size) instead of sum(all_files).
+        sess.run("rm -f /customer/mod/*.new /customer/mod/www/*.new")
         for it in todo:
             qnew = shlex.quote(it["remote"] + ".new")
-            checks.append(f'test "$(md5sum {qnew} | cut -d\' \' -f1)" = {shlex.quote(it["md5"])}')
-        swap_cmds = [
-            f"chmod {it['mode']} {shlex.quote(it['remote'] + '.new')} && mv {shlex.quote(it['remote'] + '.new')} {shlex.quote(it['remote'])}"
-            for it in todo
-        ]
-        swap_script = (
-            "if "
-            + " && ".join(checks)
-            + "; then "
-            + " && ".join(swap_cmds)
-            + " && sync && printf '%s%s\\n' '@@SW' 'AP_OK'; "
-            + f"else rm -f {new_paths}; printf '%s%s\\n' '@@SW' 'AP_FAIL'; fi"
-        )
-        out = sess.run(swap_script, timeout=30)
-        if "@@SWAP_OK" not in out:
-            raise RuntimeError(f"Remote MD5 verification or swap failed on {host}; live files untouched")
-
-        for it in todo:
+            qrem = shlex.quote(it["remote"])
+            sess.upload_file(it["local"], it["remote"] + ".new")
+            swap_script = (
+                f'if test "$(md5sum {qnew} | cut -d\' \' -f1)" = {shlex.quote(it["md5"])}; then '
+                f"chmod {it['mode']} {qnew} && mv {qnew} {qrem} && printf '%s%s\\n' '@@SW' 'AP_OK'; "
+                f"else rm -f {qnew}; printf '%s%s\\n' '@@SW' 'AP_FAIL'; fi"
+            )
+            out = sess.run(swap_script, timeout=30)
+            if "@@SWAP_OK" not in out:
+                raise RuntimeError(f"Remote MD5 verification or swap failed on {host} ({it['name']}); live file untouched")
             size = os.path.getsize(it["local"])
             log_line(f"SEND  {it['name']} -> {it['remote']} ({size}B, md5={it['md5']})")
+        sess.run("sync", timeout=30)
 
         # 5) Activate / restart hints
         names = {it["remote"] for it in todo}

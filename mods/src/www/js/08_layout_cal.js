@@ -342,20 +342,104 @@ function featRows() {
       go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
                          "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
   }
-  const detOn = typeof telDetachAlertOn === "function" ? telDetachAlertOn() : true;
-  g.push({t: "Safety", rows: [{key: "det", name: "Detach Alert", on: detOn,
+  const V = L && L.vat;
+  const detOn = (V && V.ok && typeof V.det === "number") ? !!V.det : (typeof telDetachAlertOn === "function" ? telDetachAlertOn() : true);
+  const safRows = [{key: "det", name: "Failed Print Alert", on: detOn,
     val: detOn ? "live popup + Pause Print" : "Telemetry banner only",
     open: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
     go: () => {
-      if (typeof telSetDetachAlert === "function") telSetDetachAlert(!detOn);
-      toast("Detach Alert popup " + (!detOn ? "on" : "off"));
-      featRender(true);
-    }}]});
+      const next = !detOn;
+      if (typeof telSetDetachAlert === "function") telSetDetachAlert(next);
+      if (V && V.ok) {
+        featSend("Failed Print Alert", [`vatguard det ${next ? 1 : 0}`], "Failed Print Alert " + (next ? "on" : "off"));
+      } else {
+        toast("Failed Print Alert popup " + (next ? "on" : "off"));
+        featRender(true);
+      }
+    }}];
+  if (V && V.ok) {
+    const busy = V.st > 0;
+    const vval = busy
+      ? `Testing… Z ${V.z_now.toFixed(2)} mm · ${Math.round(V.g_now)} g`
+      : (V.trip
+          ? `TRIPPED · ${V.tmsg || "inspect vat"}`
+          : `base ${V.z_base.toFixed(2)} mm` + (V.n_base ? ` (auto, ${V.n_base} prints)` : " (machine zero)"));
+    safRows.push({
+      key: "vat",
+      name: "Vat Debris Guard",
+      on: !!V.on,
+      val: vval,
+      act: {label: "Test", tipT: "Vat Debris Test", tipD: "Open the Vat Debris Test popup to run a gentle probe check and compare detected Z against your saved baseline."},
+      open: () => vatOpen(),
+      go: () => featSend("Vat Debris Guard", [`vatguard ${V.on ? 0 : 1}`],
+                         "Vat Debris Guard " + (V.on ? "off" : "on"))
+    });
+  }
+  g.push({t: "Safety", rows: safRows});
   return g;
 }
+let vatTripStopped = false;
+function vatRender() {
+  const V = L && L.vat;
+  if (V && V.ok) {
+    if (V.trip && !vatTripStopped) {
+      vatTripStopped = true;
+      if (typeof sdcpAck === "function") sdcpAck(130).catch(() => {});
+    } else if (!V.trip) {
+      vatTripStopped = false;
+    }
+  }
+  const dlg = $("vatdlg");
+  if (!dlg || !dlg.open || !V || !V.ok) return;
+  const busy = V.st > 0;
+  $("vatzbase").textContent = `${V.z_base.toFixed(2)} mm`;
+  $("vatzhit").textContent = busy
+    ? `${V.z_now.toFixed(2)} mm`
+    : (V.has_res ? `${V.z_hit.toFixed(2)} mm` : "–");
+  const stEl = $("vatstatus");
+  const metaEl = $("vatmeta");
+  if (busy) {
+    stEl.textContent = V.st === 5 ? "Lifting the build plate back up…" : "Checking the vat — lowering the build plate gently…";
+    stEl.style.color = "var(--warn)";
+    metaEl.textContent = "Stops automatically as soon as gentle contact is felt.";
+  } else if (V.has_res) {
+    if (V.verdict === "debris" || V.verdict === "warn") {
+      stEl.textContent = `⚠ Something was detected in the vat (${V.dz >= 0 ? "+" : ""}${V.dz.toFixed(2)} mm higher than usual).`;
+      stEl.style.color = V.verdict === "debris" ? "var(--bad)" : "var(--warn)";
+      metaEl.textContent = "Inspect the vat for leftover resin or supports, or run Vat Clean before printing.";
+    } else {
+      stEl.textContent = "✓ Vat is clean — no debris detected.";
+      stEl.style.color = "var(--gtxt)";
+      metaEl.textContent = "Safe to start your next print.";
+    }
+  } else {
+    stEl.textContent = "Press Run Test to check if anything is left in the vat.";
+    stEl.style.color = "var(--ink)";
+    metaEl.textContent = V.n_base
+      ? "Expected bottom height is learned automatically from your recent prints."
+      : "Expected bottom height updates automatically after your first print.";
+  }
+  $("vatgo").hidden = busy;
+  $("vatstop").hidden = !busy;
+}
+function vatOpen() {
+  const dlg = $("vatdlg");
+  if (!dlg) return;
+  if (!dlg.open) dlg.showModal();
+  vatRender();
+}
+if ($("vatgo")) $("vatgo").addEventListener("click", async () => {
+  try { await cmd("vatcheck start"); toast("Vat check started"); vatRender(); }
+  catch (e) { toast(e.message, true); }
+});
+if ($("vatstop")) $("vatstop").addEventListener("click", async () => {
+  try { await cmd("vatcheck stop"); toast("Vat check stopped"); vatRender(); }
+  catch (e) { toast(e.message, true); }
+});
 function featRender(force) {
   exStudioSyncDots();
   featSelCheck();
+  vatRender();
   const g = featRows(), rows = g.flatMap(x => x.rows);
   if ($("featcard")) $("featcard").hidden = !rows.length;
   $("feat").hidden = !rows.length;
@@ -376,7 +460,8 @@ function featRender(force) {
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
     fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."],
-    det:  ["Plate Detachment Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates detachment from the build plate."]
+    det:  ["Failed Print Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates the print fell off the build plate or stuck to the FEP."],
+    vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
   const NOTE_TIPS = {
     pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
@@ -385,8 +470,9 @@ function featRender(force) {
   const rowHtml = r => {
     const tip = FEAT_TIPS[r.key] || [r.name, ""];
     const swTipD = r.dis ? r.dis : `Toggle ${r.name} ${r.on ? "off" : "on"}.`;
-    const right = r.tag ? `<span class="ftag ${r.tag}">${r.tag.toUpperCase()}</span>` :
-      `<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
+    const act = r.act ? `<button class="btn sm" type="button" data-act="${r.key}" data-tip-t="${esc(r.act.tipT)}" data-tip-d="${esc(r.act.tipD)}">${esc(r.act.label)}</button>` : "";
+    const right = r.tag ? `<span class="ftag ${r.tag}">${esc(r.tagTxt || r.tag.toUpperCase())}</span>` :
+      `${act}<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
       ` data-tip-t="${esc(r.name)}" data-tip-d="${esc(swTipD)}"${r.dis ? " disabled" : ""}><i></i></button>`;
     const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
@@ -400,9 +486,10 @@ function featRender(force) {
   FEAT.rows = rows;
 }
 $("featlist").addEventListener("click", e => {
-  const sw = e.target.closest("[data-sw]"), op = e.target.closest("[data-open]");
+  const sw = e.target.closest("[data-sw]"), act = e.target.closest("[data-act]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);
   if (sw && !sw.disabled) { const r = row(sw.dataset.sw); if (r) r.go(); }
+  else if (act) { const r = row(act.dataset.act); if (r && r.open) r.open(); }
   else if (op) { const r = row(op.dataset.open); if (r && r.open) r.open(); }
 });
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in

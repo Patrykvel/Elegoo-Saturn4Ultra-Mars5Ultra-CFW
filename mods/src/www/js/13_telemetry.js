@@ -499,7 +499,7 @@
   }
 
   async function checkLiveDetach() {
-    if (!TEL.detachAlertOn || document.hidden || TEL.detachBusy) return;
+    if (!(L && L.vat && L.vat.ok && typeof L.vat.det === "number" ? !!L.vat.det : TEL.detachAlertOn) || document.hidden || TEL.detachBusy) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) { TEL.detachCheckedLayer = -1; return; }
     if (TEL.detachDismissedJob === activeCsv) return;
@@ -794,7 +794,7 @@
           : `${TEL.detLayers.length} layers`;
         const whyList = curL !== undefined ? (TEL.detReasonMap.get(curL) || []) : [];
         detBox.innerHTML =
-          `<span><b>Possible Plate Detachment (confirmed L${det.first.layer}${orig}):</b> ${summary}</span>` +
+          `<span><b>Possible Print Failure (confirmed L${det.first.layer}${orig}):</b> ${summary}</span>` +
           `<span class="tel-det-btns">` +
             `<button type="button" class="btn sm${TEL.detHlOn ? " danger" : ""}" data-det="hl" data-tip-t="Highlight Problem Layers" data-tip-d="Highlights all ${TEL.detLayers.length} flagged detachment layers in red across both charts and the minimap. While active, ← / → keys step through flagged layers.">Highlight (${TEL.detLayers.length})</button>` +
             `<button type="button" class="btn sm" data-det="prev" data-tip-t="Previous Flagged Layer" data-tip-d="Step to previous flagged layer (← while highlighted)">◀</button>` +
@@ -815,7 +815,7 @@
     const anoms = [];
     if (det.detected) {
       const fl = TEL.layerMap.get(det.first.layer);
-      anoms.push({kind: "bad", label: `Detach Alert (L${det.first.layer})`, layer: det.first.layer, t: fl ? fl.t0 : 0, tip: det.first.detail});
+      anoms.push({kind: "bad", label: `Failed Print Alert (L${det.first.layer})`, layer: det.first.layer, t: fl ? fl.t0 : 0, tip: det.first.detail});
     }
     const topPeaks = ls.filter(l => Number.isFinite(l.peakG)).sort((a, b) => b.peakG - a.peakG).slice(0, 3);
     for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});

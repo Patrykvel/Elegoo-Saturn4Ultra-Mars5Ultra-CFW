@@ -29,12 +29,32 @@
 
 <dialog id="detachdlg">
   <form method="dialog">
-    <h3 style="color: var(--bad)">⚠ Possible Plate Detachment</h3>
+    <h3 style="color: var(--bad)">⚠ Possible Print Failure</h3>
     <div class="dbody" id="detachbody"></div>
     <div class="actions">
       <button class="btn" type="button" id="detachignore">Ignore for this print</button>
       <button class="btn primary" type="button" id="detachinsp">Inspect Telemetry</button>
       <button class="btn danger" type="button" id="detachpause">Pause Print</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="vatdlg">
+  <form method="dialog">
+    <h3>Vat Debris Test</h3>
+    <div class="dbody">
+      <div class="sub">Checks the resin vat for leftover cured resin or fallen supports before printing. Gently lowers the build plate and stops softly on contact to protect the film and LCD.</div>
+      <div class="stats mt-3" id="vatstats">
+        <div class="stat"><div class="label">Expected Bottom</div><b id="vatzbase">–</b></div>
+        <div class="stat"><div class="label">Measured Bottom</div><b id="vatzhit">–</b></div>
+      </div>
+      <div class="sub mt-3" id="vatstatus" style="color: var(--ink)">Press Run Test to check the vat.</div>
+      <div class="sub mt-2" id="vatmeta"></div>
+    </div>
+    <div class="actions">
+      <button class="btn" value="close">Close</button>
+      <button class="btn danger" type="button" id="vatstop" hidden>Stop</button>
+      <button class="btn primary" type="button" id="vatgo">Run Test</button>
     </div>
   </form>
 </dialog>

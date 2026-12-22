@@ -83,6 +83,11 @@ static void sgexpo_reload(void);
 static void sgzmon_step(uintptr_t P, uint64_t now_ms);   /* sgzmon.c */
 static void sgzmon_idle(uint64_t now_ms);
 static void sgzmon_init(void);
+static void sgvat_step(uintptr_t P, uint64_t now_ms);    /* sgvat.c */
+static void sgvat_idle(uint64_t now_ms);
+static void sgvat_init(void);
+static void sgvat_get_cfg(int *on, int *det);
+static void sgvat_set_cfg(int on, int det);
 static void sgmx_init(void);                             /* sgmx.c (stand-in in sgnoaa.c) */
 static void sgefc_init(void);                            /* sgefc.c (stand-in in sgnoaa.c) */
 static int sgefc_busy_wait(void);
@@ -109,7 +114,7 @@ static double wait_max_for(int layer0)
 {
     return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], ext4, tcon, ext5, fan[7], ext6, min2n, ng, ext7, en;
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], ext4, tcon, ext5, fan[7], ext6, min2n, ng, ext7, en, ext8, vat_on, vat_det;
                 double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
@@ -232,15 +237,15 @@ static int write_small(const char *path, const char *line, int n)
     return rename(tmp, path) == 0;
 }
 
-/* a snapshot file (one line, 12-69 numbers) into *o; o->have = 0 if it is missing or not valid */
+/* a snapshot file (one line, 12-71 numbers) into *o; o->have = 0 if it is missing or not valid */
 static void load_snap(const char *path, wsnap_t *o)
 {
     char buf[540];
-    double v[69];
+    double v[71];
     int n;
     o->have = 0;
     if (read_small(path, buf, sizeof buf) <= 0 ||
-        ((n = parse_nums(buf, v, 69)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68 && n != 69) ||
+        ((n = parse_nums(buf, v, 71)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68 && n != 69 && n != 71) ||
         !is01(v[0]) || !is01(v[1]) || !is01(v[5]) || !is01(v[6]) || !is01(v[7]) ||
         !valid_wait(v[2], v[3], v[4]))
         return;
@@ -304,7 +309,7 @@ static void load_snap(const char *path, wsnap_t *o)
         o->win2 = v[66];
         o->ng = (int)v[67];
     }
-    o->ext7 = o->ext5 && n == 69 && valid_maxw(v[63]) && v[64] >= 0 && v[64] <= 999 && v[64] == (double)(int)v[64] &&
+    o->ext7 = o->ext5 && (n == 69 || n == 71) && valid_maxw(v[63]) && v[64] >= 0 && v[64] <= 999 && v[64] == (double)(int)v[64] &&
               v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.5 && v[66] <= 60.0 && valid_maxw(v[67]) && v[68] == 1.0;
     if (o->ext7) {
         o->maxw = v[63];
@@ -312,6 +317,11 @@ static void load_snap(const char *path, wsnap_t *o)
         o->egrad = v[65];
         o->emin = v[66];
         o->emax = v[67];
+    }
+    o->ext8 = o->ext7 && n == 71 && is01(v[69]) && is01(v[70]);
+    if (o->ext8) {
+        o->vat_on = (int)v[69];
+        o->vat_det = (int)v[70];
     }
     o->have = 1;
 }
@@ -574,7 +584,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[5] = {0, 2000, 1500, 20, 5}, tcon = 0, ext4_defaults = 0;
-    int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, ext7 = 0, en = 20;
+    int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[8] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1}, min2 = 1.0, grad2 = 3.0;
     double egrad = 7.0, emin = 2.0, emax = 25.0;
     if (!w_ok) {
@@ -621,11 +631,12 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
                           peelv[4], peelv[5], peelv[6], (int)peelv[7]);
-            pthread_mutex_lock(&wlock);                     /* + Variant B (maxw + WAITEARLY, 6 fields -> 69 total) */
+            pthread_mutex_lock(&wlock);                     /* + Variant B (maxw + WAITEARLY, 6 fields) + Safety (vat_on, vat_det -> 71 total) */
             maxw = wset.maxw; en = wearly.n; egrad = wearly.grad; emin = wearly.min; emax = wearly.maxw;
             pthread_mutex_unlock(&wlock);
-            n += snprintf(line + n, sizeof line - (size_t)n, " %.1f %d %.2f %.1f %.1f 1\n",
-                          maxw, en, egrad, emin, emax);
+            sgvat_get_cfg(&vat_on, &vat_det);
+            n += snprintf(line + n, sizeof line - (size_t)n, " %.1f %d %.2f %.1f %.1f 1 %d %d\n",
+                          maxw, en, egrad, emin, emax, vat_on, vat_det);
         }
         if (!write_small(path, line, n))
             snprintf(res, len, "error: saving %s failed", path);
@@ -674,6 +685,10 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         if (ext7) {
             maxw = ws.maxw; en = ws.en; egrad = ws.egrad; emin = ws.emin; emax = ws.emax;
         }
+        ext8 = ws.ext8;
+        if (ext8) {
+            vat_on = ws.vat_on; vat_det = ws.vat_det;
+        }
         if (!ws.ext4 && ws.tilt) {          /* an older snapshot: custom speeds on when the saved profile is not the stock one */
             double st[13];
             sgtilt_stock(st);
@@ -699,6 +714,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ext5 = 1;
         ext6 = 0;
         ext7 = 1;
+        ext8 = 1; vat_on = 1; vat_det = 1;
     } else {
         snprintf(res, len, "error: bad settings command");
         return;
@@ -771,6 +787,8 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         snprintf(b, sizeof b, "%d %.2f %.1f %.1f", leg_n, ng > 0 ? g : grad2, min2n > 0 ? m : min2, 20.0);
         sgwait_early_cmd(b, tmpres, sizeof tmpres);
     }
+    if (ext8)
+        sgvat_set_cfg(vat_on, vat_det);
 }
 
 /* wait thread -> sgweb.c: a new zero from the tare in the wait (1 = take it) */
@@ -1465,6 +1483,7 @@ static void *wait_thread(void *arg)
             sgexpo_idle(now_ms);
             sgzl_idle(now_ms);
             sgzmon_idle(now_ms);
+            sgvat_idle(now_ms);
         } else {
             int st = HB(P + W_STATE);
             uint64_t t0 = read_u64(P + W_START);
@@ -1540,6 +1559,7 @@ static void *wait_thread(void *arg)
             sgexpo_step(P, now_ms);
             sgzl_step(P, now_ms);
             sgzmon_step(P, now_ms);
+            sgvat_step(P, now_ms);
         }
         sgwtest_poll();                           /* Wait Times Testing sequencer (sgwtest.c), 20 Hz */
         next.tv_nsec += 50000000;                 /* 20 Hz */
@@ -1565,6 +1585,7 @@ static void sgwait_init(void)
     sgexpo_init();
     sgzl_init();
     sgzmon_init();
+    sgvat_init();
     sgmx_init();
     sgefc_init();
 }

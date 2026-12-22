@@ -175,6 +175,7 @@ static int matches(const char *path)
 #include "sgexpo.c"
 #include "sgzlift.c"
 #include "sgzmon.c"
+#include "sgvat.c"
 #include "sgdl.c"
 #include "sgpeel.c"
 #include "sgtilt.c"
@@ -501,6 +502,7 @@ static void atfork_child(void)
     memcpy(&wlock, &fresh, sizeof wlock);
     memcpy(&elock, &fresh, sizeof elock);
     memcpy(&zm_lock, &fresh, sizeof zm_lock);
+    memcpy(&vat_lock, &fresh, sizeof vat_lock);
     memcpy(&t_lock, &fresh, sizeof t_lock);
     memcpy(&t_cond, &fresh_cond, sizeof t_cond);
     memcpy(&sl_lock, &fresh, sizeof sl_lock);

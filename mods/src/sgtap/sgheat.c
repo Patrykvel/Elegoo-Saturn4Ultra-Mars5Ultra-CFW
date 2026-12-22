@@ -91,6 +91,8 @@ static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the pla
 static int home_tilt;          /* 1 = zhome also queued tilt axis homing */
 static int home_idle_n;        /* consecutive ticks with homed axes idle during z_st == 7 */
 static volatile int wt_busy;      /* 1 = a Wait Times Testing run owns the plate and the tilt (sgwtest.c) */
+static volatile int vat_busy;     /* 1 = a Vat Debris Check run owns the plate (sgvat.c) */
+static void sgvat_abort(const char *why);
 static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: the guard is ignored */
 static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF */
 static int g_saved;            /* the app's limit while g_off */
@@ -262,8 +264,8 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
             mix_stop("mixing stopped");
         return;
     }
-    if (wt_busy) {
-        snprintf(res, len, "error: a wait test is running");
+    if (wt_busy || vat_busy) {
+        snprintf(res, len, "error: a plate test is running");
         return;
     }
     if (mix_ph || z_st) {
@@ -320,8 +322,8 @@ static void sgheat_zmove_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: plate control not available");
         return;
     }
-    if (wt_busy) {
-        snprintf(res, len, "error: a wait test is running");
+    if (wt_busy || vat_busy) {
+        snprintf(res, len, "error: a plate test is running");
         return;
     }
     if (mix_ph || z_st) {
@@ -390,6 +392,8 @@ static void sgheat_zstop_cmd(char *res, size_t len)
         snprintf(res, len, "error: a print job is running");
         return;
     }
+    if (vat_busy)
+        sgvat_abort("Stopped by user");
     if (z_st == 7 && home_tilt)
         ((void (*)(int))(uintptr_t)Z_STOP)(1);
     guard_restore();
@@ -425,8 +429,8 @@ static void sgheat_zhome_cmd(char *res, size_t len)
         snprintf(res, len, "error: a print job is running");
         return;
     }
-    if (wt_busy) {
-        snprintf(res, len, "error: a wait test is running");
+    if (wt_busy || vat_busy) {
+        snprintf(res, len, "error: a plate test is running");
         return;
     }
     if (mix_ph || z_st) {

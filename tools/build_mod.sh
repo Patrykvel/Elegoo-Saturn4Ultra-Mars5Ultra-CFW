@@ -95,23 +95,34 @@ if [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; then
     $PY tools/patch_gauge_40hz.py "$STOCK_GF" "$EXTRA/mod/gauge_40hz.bin" --version 1.1.6 --date 2026-11-16
 fi
 [ "$BUNDLE_ONLY" = 1 ] || [ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
-if [ -d mods/src/www ]; then
+if [ -n "${PREBUILT_WWW_DIR:-}" ] && [ -d "$PREBUILT_WWW_DIR" ]; then
+    mkdir -p "$EXTRA/mod/www"
+    cp -r "$PREBUILT_WWW_DIR/." "$EXTRA/mod/www/"
+elif [ -d mods/src/www ]; then
     $PY tools/build_www.py
     mkdir -p "$EXTRA/mod/www"
     $PY tools/minify_www.py --gz-stub mods/customer/mod/www/index.html "$EXTRA/mod/www"
 fi
-if [ -d mods/src/sgtap ]; then
+if [ -n "${PREBUILT_SGTAP:-}" ] && [ -f "$PREBUILT_SGTAP" ]; then
+    cp "$PREBUILT_SGTAP" "$EXTRA/mod/libsgtap.so"
+elif [ -d mods/src/sgtap ]; then
     # Multi Exposure (sgmx.c) needs the board link code of sgspi.c / sgdisp.c; targets without it (e.g. 12K) use AA=0 (sgnoaa.c stand-ins)
+    SGTAP_BUILD_DIR="$B/sgtap"
     if [ "$VARIANT" = aa ] || [ "$MULTIEXPO" = 1 ]; then
-        TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=1 tools/build_sgtap.sh > "$B/build_sgtap.log"
+        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=1 tools/build_sgtap.sh > "$B/build_sgtap.log"
     else
-        TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=0 tools/build_sgtap.sh > "$B/build_sgtap.log"
+        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=0 tools/build_sgtap.sh > "$B/build_sgtap.log"
     fi
-    cp build/sgtap/libsgtap.stripped.so "$EXTRA/mod/libsgtap.so"
+    cp "$SGTAP_BUILD_DIR/libsgtap.stripped.so" "$EXTRA/mod/libsgtap.so"
 fi
 # camera relay (sgcam.c, the dashboard's Camera card): a plain executable, started by hook.sh
-tools/build_sgcam.sh > "$B/build_sgcam.log"
-cp build/sgcam/sgcam.stripped "$EXTRA/mod/sgcam"
+if [ -n "${PREBUILT_SGCAM:-}" ] && [ -f "$PREBUILT_SGCAM" ]; then
+    cp "$PREBUILT_SGCAM" "$EXTRA/mod/sgcam"
+else
+    SGCAM_BUILD_DIR="$B/sgcam"
+    SGCAM_OUT="$SGCAM_BUILD_DIR" tools/build_sgcam.sh > "$B/build_sgcam.log"
+    cp "$SGCAM_BUILD_DIR/sgcam.stripped" "$EXTRA/mod/sgcam"
+fi
 chmod 755 "$EXTRA/mod/sgcam"
 mkdir -p "out/$NAME"
 CFW_PKG="$B/cfw_pkg"
@@ -211,7 +222,9 @@ echo "WebGUI update bundle: $CFW_OUT ($(wc -c < "$CFW_OUT") bytes)"
 
 if [ "$BUNDLE_ONLY" = 0 ]; then
     (cd "out/$NAME" && md5sum ChituUpgrade.bin "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
-    (cd out && md5sum */ChituUpgrade.bin > MD5SUMS)
+    if [ "${SKIP_GLOBAL_MD5:-0}" != 1 ]; then
+        (cd out && md5sum */ChituUpgrade.bin > MD5SUMS)
+    fi
 else
     (cd "out/$NAME" && md5sum "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
 fi

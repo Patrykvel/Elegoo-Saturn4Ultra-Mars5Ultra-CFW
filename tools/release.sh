@@ -11,9 +11,11 @@
 #
 # Optional flags:
 #   --title "..."        Custom GitHub release title
+#   --jobs N / -j N      Parallel build workers (default: auto)
 #   --skip-checks        Skip pre-release checks (build_www, check_addrs, C unit tests)
 #   --no-commit          With --publish, do not git commit/push (assume already pushed)
 set -euo pipefail
+SECONDS=0
 
 cd "$(dirname "$0")/.."
 
@@ -35,6 +37,7 @@ MODE="build-only"
 NOTES=""
 NOTES_FILE=""
 TITLE="Saturn 4 Ultra 12K / 16K & Mars 5 Ultra CFW — Release V${VER}"
+JOBS=0
 SKIP_CHECKS=0
 NO_COMMIT=0
 
@@ -45,6 +48,7 @@ while [ $# -gt 0 ]; do
         --notes)        NOTES="${2:-}"; shift 2 ;;
         --notes-file)   NOTES_FILE="${2:-}"; shift 2 ;;
         --title)        TITLE="${2:-}"; shift 2 ;;
+        --jobs|-j)      JOBS="${2:-0}"; shift 2 ;;
         --skip-checks)  SKIP_CHECKS=1; shift ;;
         --no-commit)    NO_COMMIT=1; shift ;;
         -h|--help)      usage ;;
@@ -76,9 +80,9 @@ fi
 # 3. Build all 6 targets + 16K gauge variants + win_patches.zip + MD5SUMS
 LOG="build/release_${TAG}.log"
 mkdir -p build
-echo "== [2/3] Building & round-trip verifying all 6 targets (log: $LOG)..."
+echo "== [2/3] Building & round-trip verifying all 6 targets in parallel (log: $LOG)..."
 rm -rf build/win_patches
-if ! python3 tools/build_release_patches.py --release-tag "$TAG" --release 1 --bundle-release >"$LOG" 2>&1; then
+if ! python3 tools/build_release_patches.py --release-tag "$TAG" --release 1 --jobs "$JOBS" --bundle-release >"$LOG" 2>&1; then
     echo "ERROR: build_release_patches.py failed! Tail of $LOG:" >&2
     tail -n 40 "$LOG" >&2
     exit 1
@@ -91,7 +95,7 @@ ls -lh "$REL_DIR"
 
 if [ "$MODE" = "build-only" ]; then
     echo ""
-    echo "Done (--build-only). To publish:"
+    echo "Done (--build-only) in ${SECONDS}s. To publish:"
     echo "  tools/release.sh $TAG --publish --notes-file <notes.md>"
     exit 0
 fi
@@ -106,8 +110,9 @@ if [ -z "$NOTES" ] && [ -z "$NOTES_FILE" ]; then
 fi
 
 if [ "$NO_COMMIT" = 0 ]; then
-    if ! git diff --quiet mods/customer/mod/VERSION; then
+    if ! git diff --quiet mods/customer/mod/VERSION STATUS.md; then
         git add mods/customer/mod/VERSION
+        git diff --quiet STATUS.md || git add STATUS.md
         git commit -m "Release V${VER}"
     fi
     git push origin main
@@ -119,4 +124,4 @@ if [ -n "$NOTES_FILE" ]; then
 else
     gh release create "$TAG" "$REL_DIR"/* --title "$TITLE" --notes "$NOTES"
 fi
-echo "== Release $TAG published! GitHub Pages OTA & Windows CFW Builder will sync automatically."
+echo "== Release $TAG published in ${SECONDS}s! GitHub Pages OTA & Windows CFW Builder will sync automatically."

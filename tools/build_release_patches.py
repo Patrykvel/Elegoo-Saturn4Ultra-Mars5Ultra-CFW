@@ -24,6 +24,7 @@ require the user's own stock `ChituUpgrade.bin` fetched from their printer.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
@@ -31,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 
@@ -117,12 +119,15 @@ def main() -> None:
     ap.add_argument("--default-password-hint", default="Set in public release (change in WebGUI after first login)",
                     help="Non-secret note displayed to users in the Windows builder after flashing")
     ap.add_argument("--preset", type=int, default=6, help="LZMA compression preset for .sgpatch (0-9, default 6)")
+    ap.add_argument("--jobs", "-j", type=int, default=0,
+                    help="Parallel build workers (default: auto = min(6, cpu_count); 1 = sequential)")
     ap.add_argument("--targets", nargs="*", help="Optional subset of target IDs to build (default: all unpacked in work/)")
     ap.add_argument("--bundle-release", action="store_true",
                     help="Also package win_patches.zip + 6x cfw_update_<target>.tar.gz + MD5SUMS into out/release_<tag>/ ready for gh release create")
     args = ap.parse_args()
     if not args.release_tag:
         args.release_tag = default_release_tag()
+    jobs = args.jobs if args.jobs > 0 else min(6, os.cpu_count() or 4)
 
     out_dir = os.path.join(REPO_ROOT, args.out_dir) if not os.path.isabs(args.out_dir) else args.out_dir
     os.makedirs(out_dir, exist_ok=True)
@@ -144,125 +149,212 @@ def main() -> None:
     if not found_trees:
         sys.exit("No unpacked stock firmware trees found in work/. Run tools/unpack.py first.")
 
-    manifest_targets = []
     safe_tag = "".join(c if c.isalnum() or c in "._-" else "_" for c in args.release_tag)
+    print_lock = threading.Lock()
+    t_total = time.monotonic()
 
-    for wrel, wpath, hint_bin, t in found_trees:
-        tid = t["id"]
-        build_name = f"rel_{safe_tag}_{tid}_normal"
-        print(f"\n================ Building {tid} ({t['label']}) ================")
-        env = dict(os.environ, WORK=wrel, VARIANT="normal", RELEASE=str(args.release))
-        subprocess.run(
-            ["bash", os.path.join(REPO_ROOT, "tools", "build_mod.sh"), build_name],
-            cwd=REPO_ROOT,
-            env=env,
-            check=True,
-        )
+    with tempfile.TemporaryDirectory(prefix="rel_shared_") as shared_tmp:
+        # Pre-build shared target-independent artifacts once (WebGUI + sgcam)
+        prebuilt_www = os.path.join(shared_tmp, "www")
+        os.makedirs(prebuilt_www, exist_ok=True)
+        if os.path.isdir(os.path.join(REPO_ROOT, "mods", "src", "www")):
+            subprocess.run([sys.executable, os.path.join(REPO_ROOT, "tools", "build_www.py")],
+                           cwd=REPO_ROOT, check=True)
+            subprocess.run([sys.executable, os.path.join(REPO_ROOT, "tools", "minify_www.py"),
+                            "--gz-stub",
+                            os.path.join(REPO_ROOT, "mods", "customer", "mod", "www", "index.html"),
+                            prebuilt_www],
+                           cwd=REPO_ROOT, check=True)
 
-        stock_cust_path = os.path.join(wpath, "raw", "customer.bin")
-        mod_cust_path = os.path.join(REPO_ROOT, "build", "mod", build_name, "customer.ubifs")
-        out_bin_path = os.path.join(REPO_ROOT, "out", build_name, "ChituUpgrade.bin")
-        web_tgz_path = os.path.join(REPO_ROOT, "out", build_name, f"cfw_update_{tid}.tar.gz")
+        prebuilt_sgcam_dir = os.path.join(shared_tmp, "sgcam")
+        sgcam_env = dict(os.environ, WORK=found_trees[0][0], SGCAM_OUT=prebuilt_sgcam_dir)
+        subprocess.run(["bash", os.path.join(REPO_ROOT, "tools", "build_sgcam.sh")],
+                       cwd=REPO_ROOT, env=sgcam_env, check=True, stdout=subprocess.DEVNULL)
+        prebuilt_sgcam = os.path.join(prebuilt_sgcam_dir, "sgcam.stripped")
 
-        stock_cust = open(stock_cust_path, "rb").read()
-        mod_cust = open(mod_cust_path, "rb").read()
+        print(f"Shared WebGUI + sgcam ready in {time.monotonic() - t_total:.1f}s; building {len(found_trees)} targets with jobs={jobs}")
 
-        t0 = time.monotonic()
-        patch_bytes = delta.create_bytes(stock_cust, mod_cust, preset=args.preset)
-        patch_name = f"{tid}.sgpatch"
-        patch_path = os.path.join(out_dir, patch_name)
-        with open(patch_path, "wb") as f:
-            f.write(patch_bytes)
-        dt = time.monotonic() - t0
-        print(f"Delta patch: {patch_name} = {len(patch_bytes):,} bytes ({len(patch_bytes)/1024:.1f} KB) in {dt:.2f} s")
-
-        web_tgz_dest = None
-        if os.path.isfile(web_tgz_path):
-            web_tgz_dest = f"cfw_update_{tid}.tar.gz"
-            shutil.copy2(web_tgz_path, os.path.join(out_dir, web_tgz_dest))
-
-        # Find full stock .bin to record exact stock SHA-256 and run full round-trip verification
-        stock_bin_path = find_stock_bin(wpath, t["stock_md5"], hint_bin)
-        if not stock_bin_path:
-            sys.exit(f"Stock .bin for {tid} (MD5 {t['stock_md5']}) not found in work/ — needed for stock SHA-256 & verification")
-
-        is_mars = tid.startswith("m5u_")
-        entry = {
-            "target_id": tid,
-            "label": t["label"],
-            "model": t["model"],
-            "family": "mars" if is_mars else "saturn",
-            "experimental": is_mars,
-            "fw_url": core.ELEGOO_MARS_FW_URL if is_mars else core.ELEGOO_SATURN_FW_URL,
-            "revision": t["revision"],
-            "board": t["board_name"],
-            "stock_version": t["fw_version"],
-            "has_heater": bool(t["has_heater"]),
-            "stock_size": t["stock_size"],
-            "stock_md5": t["stock_md5"],
-            "stock_sha256": sha256_file(stock_bin_path),
-            "stock_customer_sha256": hashlib.sha256(stock_cust).hexdigest(),
-            "mod_customer_sha256": hashlib.sha256(mod_cust).hexdigest(),
-            "build": build_name,
-            "patch_file": patch_name,
-            "patch_size": len(patch_bytes),
-            "patch_sha256": hashlib.sha256(patch_bytes).hexdigest(),
-            "webgui_update_file": web_tgz_dest,
-            "out_bin_size": os.path.getsize(out_bin_path),
-            "out_bin_md5": md5_file(out_bin_path),
-            "out_bin_sha256": sha256_file(out_bin_path),
-        }
-
-        # Strict end-to-end round-trip verification via pure-Python win_builder/core.py!
-        with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_") as td:
-            rt_out = os.path.join(td, "ChituUpgrade.bin")
-            res = core.build_cfw_image(stock_bin_path, rt_out, entry, out_dir)
-            assert res["md5"] == entry["out_bin_md5"]
-            assert res["sha256"] == entry["out_bin_sha256"]
-            assert open(rt_out, "rb").read() == open(out_bin_path, "rb").read()
-        print(f"ROUND-TRIP PASS ({tid}): pure-Python builder output is 100% byte-for-byte identical (MD5 {entry['out_bin_md5']})")
-
-        # Saturn 4 Ultra 16K optional strain-gauge board variants: 40 Hz (v1.1.6) & Stock 5 Hz Recovery (v1.1.7)
-        if tid in ("s4u16k_revA", "s4u16k_revB"):
-            entry["gauge_variants"] = {}
-            for gmode, gflag, gsuffix in (
-                ("40hz", "1", "gauge40"),
-                ("recover5hz", "recover", "gauge_recover5hz"),
-            ):
-                gbname = f"rel_{safe_tag}_{tid}_{gsuffix}"
-                print(f"\n---- Building {tid} gauge variant: {gmode} (GAUGE40={gflag}) ----")
-                genv = dict(os.environ, WORK=wrel, VARIANT="normal", RELEASE=str(args.release), GAUGE40=gflag)
-                subprocess.run(
-                    ["bash", os.path.join(REPO_ROOT, "tools", "build_mod.sh"), gbname],
-                    cwd=REPO_ROOT,
-                    env=genv,
-                    check=True,
+        def run_build_mod(build_name: str, env: dict) -> str:
+            res = subprocess.run(
+                ["bash", os.path.join(REPO_ROOT, "tools", "build_mod.sh"), build_name],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(
+                    f"build_mod.sh {build_name} failed (rc={res.returncode}):\n{res.stdout}\n{res.stderr}"
                 )
-                g_mod_cust = open(os.path.join(REPO_ROOT, "build", "mod", gbname, "customer.ubifs"), "rb").read()
-                g_out_bin = os.path.join(REPO_ROOT, "out", gbname, "ChituUpgrade.bin")
-                g_patch_bytes = delta.create_bytes(stock_cust, g_mod_cust, preset=args.preset)
-                g_patch_name = f"{tid}_{gsuffix}.sgpatch"
-                with open(os.path.join(out_dir, g_patch_name), "wb") as gf:
-                    gf.write(g_patch_bytes)
-                g_entry = {
-                    "build": gbname,
-                    "patch_file": g_patch_name,
-                    "patch_size": len(g_patch_bytes),
-                    "patch_sha256": hashlib.sha256(g_patch_bytes).hexdigest(),
-                    "mod_customer_sha256": hashlib.sha256(g_mod_cust).hexdigest(),
-                    "out_bin_size": os.path.getsize(g_out_bin),
-                    "out_bin_md5": md5_file(g_out_bin),
-                    "out_bin_sha256": sha256_file(g_out_bin),
-                }
-                entry["gauge_variants"][gmode] = g_entry
-                with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_{gmode}_") as td:
-                    rt_out = os.path.join(td, "ChituUpgrade.bin")
-                    res = core.build_cfw_image(stock_bin_path, rt_out, entry, out_dir, gauge_mode=gmode)
-                    assert res["md5"] == g_entry["out_bin_md5"]
-                    assert res["sha256"] == g_entry["out_bin_sha256"]
-                    assert open(rt_out, "rb").read() == open(g_out_bin, "rb").read()
-                print(f"ROUND-TRIP PASS ({tid}/{gmode}): {g_patch_name} ({len(g_patch_bytes)/1024:.1f} KB, MD5 {g_entry['out_bin_md5']})")
+            return res.stdout
 
+        def build_base_target(item: tuple) -> tuple[str, dict, bytes, str, str]:
+            wrel, wpath, hint_bin, t = item
+            tid = t["id"]
+            build_name = f"rel_{safe_tag}_{tid}_normal"
+            env = dict(
+                os.environ,
+                WORK=wrel,
+                VARIANT="normal",
+                RELEASE=str(args.release),
+                PREBUILT_WWW_DIR=prebuilt_www,
+                PREBUILT_SGCAM=prebuilt_sgcam,
+                SKIP_GLOBAL_MD5="1",
+            )
+            log_out = run_build_mod(build_name, env)
+
+            stock_cust_path = os.path.join(wpath, "raw", "customer.bin")
+            mod_cust_path = os.path.join(REPO_ROOT, "build", "mod", build_name, "customer.ubifs")
+            out_bin_path = os.path.join(REPO_ROOT, "out", build_name, "ChituUpgrade.bin")
+            web_tgz_path = os.path.join(REPO_ROOT, "out", build_name, f"cfw_update_{tid}.tar.gz")
+            base_sgtap = os.path.join(REPO_ROOT, "build", "mod", build_name, "extra", "mod", "libsgtap.so")
+
+            stock_cust = open(stock_cust_path, "rb").read()
+            mod_cust = open(mod_cust_path, "rb").read()
+
+            t0 = time.monotonic()
+            patch_bytes = delta.create_bytes(stock_cust, mod_cust, preset=args.preset)
+            patch_name = f"{tid}.sgpatch"
+            patch_path = os.path.join(out_dir, patch_name)
+            with open(patch_path, "wb") as f:
+                f.write(patch_bytes)
+            dt = time.monotonic() - t0
+
+            web_tgz_dest = None
+            if os.path.isfile(web_tgz_path):
+                web_tgz_dest = f"cfw_update_{tid}.tar.gz"
+                shutil.copy2(web_tgz_path, os.path.join(out_dir, web_tgz_dest))
+
+            stock_bin_path = find_stock_bin(wpath, t["stock_md5"], hint_bin)
+            if not stock_bin_path:
+                raise RuntimeError(
+                    f"Stock .bin for {tid} (MD5 {t['stock_md5']}) not found in work/ — needed for stock SHA-256 & verification"
+                )
+
+            is_mars = tid.startswith("m5u_")
+            entry = {
+                "target_id": tid,
+                "label": t["label"],
+                "model": t["model"],
+                "family": "mars" if is_mars else "saturn",
+                "experimental": is_mars,
+                "fw_url": core.ELEGOO_MARS_FW_URL if is_mars else core.ELEGOO_SATURN_FW_URL,
+                "revision": t["revision"],
+                "board": t["board_name"],
+                "stock_version": t["fw_version"],
+                "has_heater": bool(t["has_heater"]),
+                "stock_size": t["stock_size"],
+                "stock_md5": t["stock_md5"],
+                "stock_sha256": sha256_file(stock_bin_path),
+                "stock_customer_sha256": hashlib.sha256(stock_cust).hexdigest(),
+                "mod_customer_sha256": hashlib.sha256(mod_cust).hexdigest(),
+                "build": build_name,
+                "patch_file": patch_name,
+                "patch_size": len(patch_bytes),
+                "patch_sha256": hashlib.sha256(patch_bytes).hexdigest(),
+                "webgui_update_file": web_tgz_dest,
+                "out_bin_size": os.path.getsize(out_bin_path),
+                "out_bin_md5": md5_file(out_bin_path),
+                "out_bin_sha256": sha256_file(out_bin_path),
+            }
+
+            with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_") as td:
+                rt_out = os.path.join(td, "ChituUpgrade.bin")
+                res = core.build_cfw_image(stock_bin_path, rt_out, entry, out_dir)
+                assert res["md5"] == entry["out_bin_md5"]
+                assert res["sha256"] == entry["out_bin_sha256"]
+                assert open(rt_out, "rb").read() == open(out_bin_path, "rb").read()
+
+            with print_lock:
+                print(f"\n================ Built {tid} ({t['label']}) ================")
+                print(log_out.rstrip())
+                print(f"Delta patch: {patch_name} = {len(patch_bytes):,} bytes ({len(patch_bytes)/1024:.1f} KB) in {dt:.2f} s")
+                print(f"ROUND-TRIP PASS ({tid}): pure-Python builder output is 100% byte-for-byte identical (MD5 {entry['out_bin_md5']})", flush=True)
+
+            return tid, entry, stock_cust, stock_bin_path, base_sgtap
+
+        def build_gauge_variant(
+            tid: str, wrel: str, entry: dict, stock_cust: bytes, stock_bin_path: str,
+            base_sgtap: str, gmode: str, gflag: str, gsuffix: str
+        ) -> tuple[str, str, dict]:
+            gbname = f"rel_{safe_tag}_{tid}_{gsuffix}"
+            genv = dict(
+                os.environ,
+                WORK=wrel,
+                VARIANT="normal",
+                RELEASE=str(args.release),
+                GAUGE40=gflag,
+                PREBUILT_WWW_DIR=prebuilt_www,
+                PREBUILT_SGCAM=prebuilt_sgcam,
+                PREBUILT_SGTAP=base_sgtap,
+                SKIP_GLOBAL_MD5="1",
+            )
+            log_out = run_build_mod(gbname, genv)
+            g_mod_cust = open(os.path.join(REPO_ROOT, "build", "mod", gbname, "customer.ubifs"), "rb").read()
+            g_out_bin = os.path.join(REPO_ROOT, "out", gbname, "ChituUpgrade.bin")
+            g_patch_bytes = delta.create_bytes(stock_cust, g_mod_cust, preset=args.preset)
+            g_patch_name = f"{tid}_{gsuffix}.sgpatch"
+            with open(os.path.join(out_dir, g_patch_name), "wb") as gf:
+                gf.write(g_patch_bytes)
+            g_entry = {
+                "build": gbname,
+                "patch_file": g_patch_name,
+                "patch_size": len(g_patch_bytes),
+                "patch_sha256": hashlib.sha256(g_patch_bytes).hexdigest(),
+                "mod_customer_sha256": hashlib.sha256(g_mod_cust).hexdigest(),
+                "out_bin_size": os.path.getsize(g_out_bin),
+                "out_bin_md5": md5_file(g_out_bin),
+                "out_bin_sha256": sha256_file(g_out_bin),
+            }
+            rt_entry = dict(entry, gauge_variants={gmode: g_entry})
+            with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_{gmode}_") as td:
+                rt_out = os.path.join(td, "ChituUpgrade.bin")
+                res = core.build_cfw_image(stock_bin_path, rt_out, rt_entry, out_dir, gauge_mode=gmode)
+                assert res["md5"] == g_entry["out_bin_md5"]
+                assert res["sha256"] == g_entry["out_bin_sha256"]
+                assert open(rt_out, "rb").read() == open(g_out_bin, "rb").read()
+
+            with print_lock:
+                print(f"\n---- Built {tid} gauge variant: {gmode} (GAUGE40={gflag}) ----")
+                print(log_out.rstrip())
+                print(f"ROUND-TRIP PASS ({tid}/{gmode}): {g_patch_name} ({len(g_patch_bytes)/1024:.1f} KB, MD5 {g_entry['out_bin_md5']})", flush=True)
+
+            return tid, gmode, g_entry
+
+        entries_by_tid: dict[str, dict] = {}
+        gauge_by_tid: dict[str, dict[str, dict]] = {}
+        wrel_by_tid = {t["id"]: wrel for wrel, _, _, t in found_trees}
+
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            base_futs = {pool.submit(build_base_target, item): item[3]["id"] for item in found_trees}
+            gauge_futs = []
+            for fut in as_completed(base_futs):
+                tid, entry, stock_cust, stock_bin_path, base_sgtap = fut.result()
+                entries_by_tid[tid] = entry
+                if tid in ("s4u16k_revA", "s4u16k_revB"):
+                    for gmode, gflag, gsuffix in (
+                        ("40hz", "1", "gauge40"),
+                        ("recover5hz", "recover", "gauge_recover5hz"),
+                    ):
+                        gauge_futs.append(
+                            pool.submit(
+                                build_gauge_variant,
+                                tid, wrel_by_tid[tid], entry, stock_cust, stock_bin_path,
+                                base_sgtap, gmode, gflag, gsuffix,
+                            )
+                        )
+            for gfut in as_completed(gauge_futs):
+                tid, gmode, g_entry = gfut.result()
+                gauge_by_tid.setdefault(tid, {})[gmode] = g_entry
+
+    manifest_targets = []
+    for _, _, _, t in found_trees:
+        tid = t["id"]
+        entry = entries_by_tid[tid]
+        if tid in gauge_by_tid:
+            entry["gauge_variants"] = {
+                m: gauge_by_tid[tid][m] for m in ("40hz", "recover5hz") if m in gauge_by_tid[tid]
+            }
         manifest_targets.append(entry)
 
     manifest = {
@@ -280,7 +372,7 @@ def main() -> None:
         f.write("\n")
 
     total_patch_kb = sum(e["patch_size"] for e in manifest_targets) / 1024.0
-    print(f"\n=== ALL {len(manifest_targets)} TARGETS VERIFIED PASS ===")
+    print(f"\n=== ALL {len(manifest_targets)} TARGETS VERIFIED PASS in {time.monotonic() - t_total:.1f}s ===")
     print(f"Manifest: {manifest_path}")
     print(f"Total delta patches size: {total_patch_kb:.1f} KB ({total_patch_kb/1024:.2f} MB)")
 

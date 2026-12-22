@@ -52,7 +52,14 @@ check_idle() {
     now=$(date +%s)
     [ "$now" -ge "$stamp" ] && [ $((now - stamp)) -le 5 ] || { echo "printer status is stale"; return 1; }
     grep -q '"job":{"active":0,' "$live" || { echo "printer is printing"; return 1; }
-    grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live" || { echo "printer is busy or the tilt is not homed"; return 1; }
+    if ! grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live"; then
+        if grep -q '"xm":{[^}]*"why":"the printer is not idle"' "$live"; then
+            echo "printer is not idle (return to the main screen on the printer touchscreen)"
+        else
+            echo "printer is busy or the tilt is not homed"
+        fi
+        return 1
+    fi
     if [ "$cur_heater" = 0 ]; then
         grep -q '"heat":null' "$live" || grep -q '"heat":{[^}]*"state":0,[^}]*"printing":0,"pre":0,[^}]*"mix":0,' "$live" || {
             echo "stop resin mixing first"; return 1

@@ -78,7 +78,14 @@ check() {
     [ "$diff" -ge -1 ] && [ "$diff" -le 5 ] || { echo 'printer status is stale'; return 1; }
     grep -q '"job":{"active":0,' "$live" || { echo 'printer is printing'; return 1; }
     # "xm" (sgtilt.c) = printer state idle, no logger session, tilt homed and not moving.
-    grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live" || { echo 'printer is busy or the tilt is not homed'; return 1; }
+    if ! grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live"; then
+        if grep -q '"xm":{[^}]*"why":"the printer is not idle"' "$live"; then
+            echo 'printer is not idle (return to the main screen on the printer touchscreen)'
+        else
+            echo 'printer is busy or the tilt is not homed'
+        fi
+        return 1
+    fi
     # Nothing may heat or mix while the app is down for the flash: heater state 0, pre-heat off, mix idle.
     # Printers without a built-in vat heater (HAS_HEATER=0, e.g. 12K) report "has_heater":0 (or "heat":null if sgheat disabled).
     if [ "$has_heater" = 0 ]; then

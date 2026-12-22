@@ -10,8 +10,20 @@ This firmware is free and open-source. If it improved your prints or saved you t
 
 > [!IMPORTANT]
 > ### ⬇️ Download Windows CFW Builder (Dedicated Auto-Updating Release)
-> **[Download `Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder)** *(always kept in its own permanent [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release — automatically fetches the latest CFW updates, patches & supported printer definitions from GitHub on startup, with built-in `V1.4.7` offline fallback)*  
-> Looking for Wi-Fi `.tar.gz` update bundles only? See [**Latest CFW Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
+>
+> <p>
+>   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/download/cfw-builder/Saturn4Ultra-Mars5Ultra-CFW-Builder.exe">
+>     <img src="https://img.shields.io/badge/Download-Windows%20CFW%20Builder%20(.exe)-22c55e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows CFW Builder (.exe)" />
+>   </a>
+>   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder">
+>     <img src="https://img.shields.io/badge/Release-cfw--builder%20(SHA256%20%2F%20MD5)-1e293b?style=for-the-badge&logo=github&logoColor=white" alt="cfw-builder Release" />
+>   </a>
+>   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest">
+>     <img src="https://img.shields.io/badge/Latest%20CFW-Wi--Fi%20OTA%20(.tar.gz)-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Latest CFW Release" />
+>   </a>
+> </p>
+>
+> Standalone Windows installer kept in its own permanent [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release — automatically fetches the latest CFW updates, patches & supported printer definitions from GitHub on startup (with built-in `V1.4.7` offline fallback).
 
 Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every single layer regardless of what is actually on the build plate. This custom firmware uses your printer's **built-in force sensor (strain gauge)** and **live layer geometry** to adapt wait times, peel speeds, tilt angles, and Z-axis motion in real time — **100% local on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.
 

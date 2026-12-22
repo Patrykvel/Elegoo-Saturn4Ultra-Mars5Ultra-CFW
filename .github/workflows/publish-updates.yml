@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'release' || (!startsWith(github.event.release.tag_name, 'cfw-builder') && !startsWith(github.event.release.tag_name, 'builder-')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Prepare updates mirror from GitHub Release
@@ -115,6 +116,7 @@ jobs:
           repo_url = f"https://github.com/{repo}"
           profile_url = f"https://github.com/{owner}"
           releases_url = f"{repo_url}/releases"
+          builder_url = f"{repo_url}/releases/tag/cfw-builder"
           latest_url = manifest["html_url"]
           pub_date = (manifest["published_at"] or "")[:10]
           desc = (
@@ -200,7 +202,8 @@ jobs:
           <h1>Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra — Open Custom Firmware</h1>
           <p>{html.escape(desc)}</p>
           <div class="cta">
-          <a class="btn primary" href="{latest_url}">Latest Release ({e_tag})</a>
+          <a class="btn primary" href="{builder_url}">Download Windows CFW Builder (.exe)</a>
+          <a class="btn" href="{latest_url}">Latest CFW Release ({e_tag})</a>
           <a class="btn" href="{repo_url}">GitHub Repository</a>
           <a class="btn" href="{releases_url}">All Releases</a>
           <a class="btn" href="{profile_url}">Author: {html.escape(owner)}</a>

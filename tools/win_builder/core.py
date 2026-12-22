@@ -17,12 +17,15 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import struct
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 import zlib
 
 # Allow importing tools/delta.py whether run from repo root or PyInstaller bundle
@@ -45,6 +48,13 @@ PROTECTED_SECTIONS = {"cis", "set_partition", "ipl", "ipl_cust", "uboot", "set_c
 ELEGOO_SATURN_FW_URL = "https://wiki.elegoo.com/en/download-center/firmware/saturn"
 ELEGOO_MARS_FW_URL = "https://wiki.elegoo.com/en/download-center/firmware/mars"
 ELEGOO_FW_URL = ELEGOO_SATURN_FW_URL
+
+GITHUB_REPO = "Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=15"
+GITHUB_PAGES_LATEST_URL = "https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json"
+BUILDER_RELEASE_TAG = "cfw-builder"
+BUILDER_RELEASE_URL = f"https://github.com/{GITHUB_REPO}/releases/tag/{BUILDER_RELEASE_TAG}"
+HTTP_UA = "ElegooCFWBuilder/2.1"
 
 FATLOAD_RE = re.compile(
     r"(fatload usb 0 0x[0-9a-fA-F]+ \$\(UpgradeImage\) )(0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)"
@@ -76,6 +86,87 @@ def default_patches_dir() -> str:
     return candidates[0]
 
 
+def parse_cfw_version(ver: str) -> tuple[int, ...]:
+    """Parse a CFW release version string ('v1.4.7', 'v1.31', 'RELEASE V1.4.7') into a comparable tuple.
+
+    Normalizes legacy 2-part tags like 'v1.31' -> (1, 3, 1) so they sort below 'v1.3.5' / 'v1.4.7'.
+    """
+    if not ver:
+        return ()
+    m = re.search(r"(?:RELEASE\s+)?[vV]?(\d+(?:\.\d+)+)", ver)
+    if not m:
+        return ()
+    parts = [int(p) for p in m.group(1).split(".")]
+    if len(parts) == 2:
+        if parts[1] >= 10:
+            parts = [parts[0], parts[1] // 10, parts[1] % 10]
+        else:
+            parts = [parts[0], parts[1], 0]
+    return tuple(parts)
+
+
+def format_cfw_version(manifest: dict | None) -> str:
+    """Return a clean display version like 'V1.4.7' from a manifest dict."""
+    if not manifest:
+        return "CFW"
+    cv = manifest.get("cfw_version") or ""
+    m = re.search(r"RELEASE\s+(V[0-9][0-9.]*)", cv, re.IGNORECASE)
+    if m:
+        return m.group(1).upper()
+    tag = (manifest.get("release_tag") or manifest.get("version") or "CFW").strip()
+    if tag.lower().startswith("v") and len(tag) > 1 and tag[1].isdigit():
+        return "V" + tag[1:]
+    if tag and tag[0].isdigit():
+        return "V" + tag
+    return tag
+
+
+def user_cache_dir() -> str:
+    """Return a persistent per-user cache directory for downloaded GitHub CFW patches."""
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        return os.path.join(base, "ElegooCFWBuilder", "patches_cache")
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "elegoo-cfw-builder", "patches_cache")
+
+
+def verify_patches_dir(patches_dir: str) -> dict:
+    """Load manifest.json and verify SHA-256 integrity of every referenced .sgpatch file."""
+    mpath = os.path.join(patches_dir, "manifest.json")
+    if not os.path.isfile(mpath):
+        raise FileNotFoundError(f"manifest.json not found in {patches_dir}")
+    with open(mpath, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+    targets = manifest.get("targets")
+    if not isinstance(targets, list) or not targets:
+        raise ValueError("Invalid manifest.json: no targets defined")
+
+    def _check_patch(spec: dict) -> None:
+        pf = spec.get("patch_file") or ""
+        psha = spec.get("patch_sha256") or ""
+        if not pf or "/" in pf or "\\" in pf or ".." in pf:
+            raise ValueError(f"Invalid patch filename in manifest: {pf!r}")
+        pp = os.path.join(patches_dir, pf)
+        if not os.path.isfile(pp):
+            raise FileNotFoundError(f"Missing patch file: {pf}")
+        if psha:
+            h = hashlib.sha256()
+            with open(pp, "rb") as f:
+                while True:
+                    b = f.read(262144)
+                    if not b:
+                        break
+                    h.update(b)
+            if h.hexdigest() != psha:
+                raise ValueError(f"Patch SHA-256 mismatch for {pf}")
+
+    for t in targets:
+        _check_patch(t)
+        for gv in (t.get("gauge_variants") or {}).values():
+            _check_patch(gv)
+    return manifest
+
+
 def load_manifest(patches_dir: str | None = None) -> tuple[dict, str]:
     pdir = patches_dir or default_patches_dir()
     mpath = os.path.join(pdir, "manifest.json")
@@ -85,6 +176,286 @@ def load_manifest(patches_dir: str | None = None) -> tuple[dict, str]:
         )
     with open(mpath, "r", encoding="utf-8") as f:
         return json.load(f), pdir
+
+
+def load_best_local_manifest(patches_dir: str | None = None) -> tuple[dict, str, str]:
+    """Load the newest valid local manifest (bundled vs previously cached GitHub patches).
+
+    Returns (manifest, patches_dir, source) where source is 'custom', 'cached', or 'bundled'.
+    """
+    if patches_dir:
+        m, pdir = load_manifest(patches_dir)
+        return m, pdir, "custom"
+
+    bundled_m, bundled_dir = load_manifest(None)
+    best_m, best_dir, best_src = bundled_m, bundled_dir, "bundled"
+    best_ver = parse_cfw_version(format_cfw_version(bundled_m))
+
+    cdir = user_cache_dir()
+    if os.path.isdir(cdir):
+        for name in os.listdir(cdir):
+            cand = os.path.join(cdir, name)
+            if not os.path.isdir(cand) or not os.path.isfile(os.path.join(cand, "manifest.json")):
+                continue
+            try:
+                cm = verify_patches_dir(cand)
+                cv = parse_cfw_version(format_cfw_version(cm))
+                if cv and cv > best_ver:
+                    best_m, best_dir, best_src, best_ver = cm, cand, "cached", cv
+            except Exception:
+                continue
+
+    return best_m, best_dir, best_src
+
+
+def _is_builder_release_tag(tag: str) -> bool:
+    t = (tag or "").strip().lower()
+    return t == BUILDER_RELEASE_TAG or t.startswith("builder-") or t.startswith("cfw-builder")
+
+
+def _http_get_json(url: str, timeout: float = 8.0) -> dict | list:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": HTTP_UA,
+            "Accept": "application/vnd.github+json, application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def fetch_github_status(timeout: float = 8.0) -> dict:
+    """Query GitHub Pages OTA manifest and GitHub Releases for latest CFW & builder patches.
+
+    Returns:
+      {
+        "latest_ota": {version, tag, name, html_url, published_at, notes, assets} | None,
+        "latest_patch_release": {version, tag, html_url, published_at, win_patches_url,
+                                 win_patches_size, manifest_url, assets_by_name} | None,
+        "errors": [str, ...],
+      }
+    """
+    out: dict = {
+        "latest_ota": None,
+        "latest_patch_release": None,
+        "errors": [],
+    }
+
+    # 1. Fast CDN check via GitHub Pages updates/latest.json (no GitHub API rate limit)
+    try:
+        pages = _http_get_json(GITHUB_PAGES_LATEST_URL, timeout=timeout)
+        if isinstance(pages, dict) and pages.get("tag"):
+            out["latest_ota"] = {
+                "version": str(pages.get("version") or "").lstrip("vV"),
+                "tag": str(pages.get("tag") or ""),
+                "name": str(pages.get("name") or pages.get("tag") or ""),
+                "html_url": str(pages.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases"),
+                "published_at": str(pages.get("published_at") or ""),
+                "notes": str(pages.get("notes") or ""),
+                "assets": pages.get("assets") or {},
+            }
+    except Exception as e:
+        out["errors"].append(f"GitHub Pages: {e}")
+
+    # 2. GitHub Releases API for full release list (win_patches.zip / manifest.json + *.sgpatch)
+    try:
+        rels = _http_get_json(GITHUB_RELEASES_API, timeout=timeout)
+        if isinstance(rels, list):
+            for rel in rels:
+                if not isinstance(rel, dict) or rel.get("draft") or rel.get("prerelease"):
+                    continue
+                tag = str(rel.get("tag_name") or "").strip()
+                if not tag or _is_builder_release_tag(tag):
+                    continue
+                vt = parse_cfw_version(tag)
+                if not vt:
+                    continue
+                ver_str = ".".join(str(x) for x in vt)
+                assets = rel.get("assets") or []
+                by_name = {
+                    str(a.get("name") or ""): {
+                        "url": str(a.get("browser_download_url") or ""),
+                        "size": int(a.get("size") or 0),
+                    }
+                    for a in assets
+                    if a.get("name") and a.get("browser_download_url")
+                }
+
+                # Update latest_ota if GitHub API has an even newer release than Pages
+                cur_ota_v = parse_cfw_version((out["latest_ota"] or {}).get("version", ""))
+                if not out["latest_ota"] or vt > cur_ota_v:
+                    ota_assets = {}
+                    for fname, ainfo in by_name.items():
+                        m = re.match(r"^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$", fname)
+                        if m:
+                            ota_assets[m.group(1)] = {
+                                "file": fname,
+                                "size": ainfo["size"],
+                                "md5": "",
+                                "url": ainfo["url"],
+                                "github_url": ainfo["url"],
+                            }
+                    out["latest_ota"] = {
+                        "version": ver_str,
+                        "tag": tag,
+                        "name": str(rel.get("name") or tag),
+                        "html_url": str(rel.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}"),
+                        "published_at": str(rel.get("published_at") or ""),
+                        "notes": str(rel.get("body") or "")[:3000],
+                        "assets": ota_assets,
+                    }
+
+                # Check if this release carries builder patches (win_patches.zip or manifest.json + *.sgpatch)
+                wp = by_name.get("win_patches.zip")
+                mf = by_name.get("manifest.json")
+                has_patches = bool(wp) or (bool(mf) and any(k.endswith(".sgpatch") for k in by_name))
+                if has_patches:
+                    cur_pv = parse_cfw_version((out["latest_patch_release"] or {}).get("version", ""))
+                    if not out["latest_patch_release"] or vt > cur_pv:
+                        out["latest_patch_release"] = {
+                            "version": ver_str,
+                            "tag": tag,
+                            "html_url": str(rel.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/tag/{tag}"),
+                            "published_at": str(rel.get("published_at") or ""),
+                            "win_patches_url": wp["url"] if wp else "",
+                            "win_patches_size": wp["size"] if wp else 0,
+                            "manifest_url": mf["url"] if mf else "",
+                            "assets_by_name": by_name,
+                        }
+    except Exception as e:
+        out["errors"].append(f"GitHub API: {e}")
+
+    if not out["latest_ota"] and not out["latest_patch_release"] and out["errors"]:
+        raise ConnectionError("; ".join(out["errors"]))
+    return out
+
+
+def _download_file(url: str, dest_path: str, progress_cb=None, label: str = "Downloading...", timeout: float = 25.0) -> int:
+    req = urllib.request.Request(url, headers={"User-Agent": HTTP_UA})
+    got = 0
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest_path, "wb") as f:
+        cl = resp.headers.get("Content-Length")
+        total = int(cl) if cl and cl.isdigit() else 0
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            f.write(chunk)
+            got += len(chunk)
+            if progress_cb and total > 0:
+                progress_cb(got / total, f"{label} ({got / 1024:.0f} / {total / 1024:.0f} KB)")
+    return got
+
+
+def download_and_verify_patches(
+    patch_release: dict,
+    progress_cb=None,
+    timeout: float = 30.0,
+) -> tuple[dict, str]:
+    """Download, verify (SHA-256), and cache remote builder patches from a GitHub release."""
+    tag = str(patch_release.get("tag") or "latest")
+    safe_tag = re.sub(r"[^A-Za-z0-9._-]+", "_", tag)
+    cache_root = user_cache_dir()
+    os.makedirs(cache_root, exist_ok=True)
+    target_dir = os.path.join(cache_root, safe_tag)
+
+    # Reuse already cached and verified directory if present
+    if os.path.isdir(target_dir):
+        try:
+            m = verify_patches_dir(target_dir)
+            return m, target_dir
+        except Exception:
+            shutil.rmtree(target_dir, ignore_errors=True)
+
+    tmp_dir = tempfile.mkdtemp(prefix=f"dl_{safe_tag}_", dir=cache_root)
+    try:
+        stage_dir = os.path.join(tmp_dir, "stage")
+        os.makedirs(stage_dir, exist_ok=True)
+
+        wp_url = patch_release.get("win_patches_url") or ""
+        if wp_url:
+            zip_path = os.path.join(tmp_dir, "win_patches.zip")
+            _download_file(
+                wp_url,
+                zip_path,
+                progress_cb=progress_cb,
+                label=f"Downloading CFW {tag} patches from GitHub",
+                timeout=timeout,
+            )
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    # Extract flat basename safely (prevents zip-slip)
+                    bn = os.path.basename(info.filename)
+                    if not bn or bn.startswith("."):
+                        continue
+                    with zf.open(info, "r") as src, open(os.path.join(stage_dir, bn), "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+        else:
+            # Individual manifest.json + *.sgpatch assets
+            mf_url = patch_release.get("manifest_url") or ""
+            by_name = patch_release.get("assets_by_name") or {}
+            if not mf_url:
+                raise ValueError(f"Release {tag} has neither win_patches.zip nor manifest.json")
+            mf_path = os.path.join(stage_dir, "manifest.json")
+            _download_file(mf_url, mf_path, label=f"Downloading {tag} manifest.json", timeout=timeout)
+            with open(mf_path, "r", encoding="utf-8") as f:
+                mf_data = json.load(f)
+            needed = []
+            for t in mf_data.get("targets") or []:
+                if t.get("patch_file"):
+                    needed.append(t["patch_file"])
+                for gv in (t.get("gauge_variants") or {}).values():
+                    if gv.get("patch_file"):
+                        needed.append(gv["patch_file"])
+            for i, pf in enumerate(sorted(set(needed))):
+                if pf not in by_name:
+                    raise FileNotFoundError(f"Asset {pf} missing from GitHub release {tag}")
+                if progress_cb:
+                    progress_cb(i / max(1, len(needed)), f"Downloading {pf} ({tag})...")
+                _download_file(by_name[pf]["url"], os.path.join(stage_dir, pf), timeout=timeout)
+
+        manifest = verify_patches_dir(stage_dir)
+        if os.path.exists(target_dir):
+            shutil.rmtree(target_dir, ignore_errors=True)
+        os.replace(stage_dir, target_dir)
+        return manifest, target_dir
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def download_ota_bundle(ota_asset: dict, dest_dir: str, timeout: float = 25.0) -> str:
+    """Download a cfw_update_<target>.tar.gz OTA bundle from GitHub Pages/Releases and verify MD5."""
+    fname = ota_asset.get("file") or ""
+    if not fname or "/" in fname or "\\" in fname or ".." in fname:
+        raise ValueError(f"Invalid OTA filename: {fname!r}")
+    urls = [u for u in (ota_asset.get("url"), ota_asset.get("github_url")) if u]
+    if not urls:
+        raise ValueError("No download URL for OTA bundle")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, fname)
+    part = dest + ".part"
+    last_err: Exception | None = None
+    for url in urls:
+        try:
+            _download_file(url, part, timeout=timeout)
+            expected_md5 = (ota_asset.get("md5") or "").strip().lower()
+            if expected_md5:
+                actual_md5 = hash_file(part)["md5"]
+                if actual_md5 != expected_md5:
+                    raise ValueError(f"OTA bundle MD5 mismatch ({actual_md5} != {expected_md5})")
+            os.replace(part, dest)
+            return dest
+        except Exception as e:
+            last_err = e
+            try:
+                if os.path.exists(part):
+                    os.remove(part)
+            except OSError:
+                pass
+    raise IOError(f"Failed to download {fname}: {last_err}")
 
 
 def discover_printers(timeout: float = 2.5) -> list[dict]:
@@ -191,9 +562,11 @@ def is_experimental_target(target: dict | None) -> bool:
 
 
 def is_16k_target(target: dict | None) -> bool:
-    """Return True if a manifest target entry is a Saturn 4 Ultra 16K printer (STM32 UART gauge)."""
+    """Return True if a manifest target supports STM32 strain-gauge board variants (e.g. Saturn 4 Ultra 16K)."""
     if not target:
         return False
+    if target.get("gauge_variants"):
+        return True
     return str(target.get("target_id") or "") in ("s4u16k_revA", "s4u16k_revB")
 
 
@@ -253,6 +626,13 @@ def pick_board_target(
         by_sz = [t for t in cands if t.get("stock_size") == stock_size]
         if len(by_sz) == 1:
             return by_sz[0], cands
+
+    # If all candidates belong to the same printer model/family (e.g. multiple stock FW versions
+    # for the same board in a future manifest), pick the one with the highest supported stock FW.
+    families = {t.get("model") or t.get("family") or t.get("target_id") for t in cands}
+    if len(families) == 1:
+        best = max(cands, key=lambda t: parse_fw_version(t.get("stock_version", "")) or ())
+        return best, cands
 
     pv = parse_fw_version(stock_version)
     if pv and len(pv) >= 2:

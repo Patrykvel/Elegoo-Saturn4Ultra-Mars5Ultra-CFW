@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Saturn 4 Ultra & Mars 5 Ultra CFW Builder — Standalone Windows GUI (WebGUI V1.35 Theme).
+"""Saturn 4 Ultra & Mars 5 Ultra CFW Builder — Standalone Windows GUI (Dark Theme + GitHub Auto-Sync).
 
-Supports all 6 Elegoo targets:
-  - Saturn 4 Ultra 16K Rev A (V1.5.9) & Rev B (V1.5.7B)
-  - Saturn 4 Ultra 12K Rev A (V1.5.3) & Rev B (V1.5.4B)
-  - Mars 5 Ultra Rev A (V1.4.3) & Rev B (V1.5.1B)  [Experimental]
+Supports all targets defined in the active CFW manifest (6 built-in targets for V1.4.7,
+plus any new printers or stock firmware revisions fetched automatically from GitHub).
 
 Connects to the printer over LAN (or opens a local stock ChituUpgrade.bin),
 probes its hardware revision, downloads & verifies the cached stock image,
-applies the bundled customer-volume-only binary delta patch in pure Python,
+applies the customer-volume-only binary delta patch in pure Python (preferring the
+latest verified patches from GitHub, with bundled V1.4.7 offline fallback),
 and optionally writes ChituUpgrade.bin to a FAT32 USB stick with full
 read-back MD5 verification.
 """
@@ -34,72 +33,63 @@ if _HERE not in sys.path:
 import core  # noqa: E402
 
 APP_TITLE = "Saturn 4 Ultra & Mars 5 Ultra CFW Builder"
-APP_SUBTITLE = "16K · 12K · Mars 5 Ultra (Rev A & Rev B)"
+APP_SUBTITLE = "16K · 12K · Mars 5 Ultra (Rev A & Rev B) · Auto-Syncs Latest CFW from GitHub"
 
-# Exact (light, dark) industrial telemetry palette sampled from mods/src/www/css/01_base.css (V1.35)
-BG = ("#f3f4f1", "#0b0e14")
-CARD = ("#ffffff", "#121721")
-CARD2 = ("#eef0eb", "#181f2c")
-CARD_BD = ("#d8dbd3", "#232b3b")
-LINE = ("#d8dbd3", "#232b3b")
-INPUT_BG = ("#f3f4f1", "#0e1217")
-INPUT_BD = ("#c9ccc3", "#2a3240")
-INK = ("#15170f", "#eef2f6")
-INK2 = ("#4a4d44", "#a9b4c4")
-MUTED = ("#666a5f", "#8b96a8")
+# Dark-only industrial telemetry palette matching the WebGUI dark theme
+BG = "#0b0e14"
+CARD = "#121721"
+CARD2 = "#181f2c"
+CARD_BD = "#232b3b"
+LINE = "#232b3b"
+INPUT_BG = "#0e1217"
+INPUT_BD = "#2a3240"
+INK = "#eef2f6"
+INK2 = "#a9b4c4"
+MUTED = "#8b96a8"
 
-GREEN = ("#3c9a20", "#22c55e")
-GREEN_HOV = ("#2a7414", "#4ade80")
-GREEN_TXT = ("#ffffff", "#052e16")
-ON_BG = ("#dff3d6", "#122b1d")
-ON_BD = ("#2a7414", "#2a5a3a")
-ON_TXT = ("#1f5a10", "#4ade80")
+GREEN = "#22c55e"
+GREEN_HOV = "#4ade80"
+GREEN_TXT = "#052e16"
+ON_BG = "#122b1d"
+ON_BD = "#2a5a3a"
+ON_TXT = "#4ade80"
 
-AMBER = ("#d97706", "#f59e0b")
-AMBER_HOV = ("#b45309", "#fbbf24")
-AMBER_TXT = ("#ffffff", "#1a1200")
-AMBER_BG = ("#fef3c7", "#33240f")
-AMBER_BD = ("#d97706", "#b47418")
-AMBER_INK = ("#92400e", "#fbbf24")
+AMBER = "#f59e0b"
+AMBER_HOV = "#fbbf24"
+AMBER_TXT = "#1a1200"
+AMBER_BG = "#33240f"
+AMBER_BD = "#b47418"
+AMBER_INK = "#fbbf24"
 
-BLUE = ("#2450c0", "#38bdf8")
-BLUE_BG = ("#dbe8fb", "#0f2537")
-BLUE_BD = ("#93b4e8", "#1d3a5f")
-BLUE_TXT = ("#1d47a8", "#93c5fd")
+BLUE = "#38bdf8"
+BLUE_BG = "#0f2537"
+BLUE_BD = "#1d3a5f"
+BLUE_TXT = "#93c5fd"
 
-BAD = ("#c02424", "#ef4444")
-ERR_BG = ("#fbe3e3", "#2a1316")
-ERR_BD = ("#e09a9a", "#7f1d1d")
-ERR_TXT = ("#991b1b", "#fca5a5")
+BAD = "#ef4444"
+ERR_BG = "#2a1316"
+ERR_BD = "#7f1d1d"
+ERR_TXT = "#fca5a5"
 
-BTN_BG = ("#e3eaf5", "#1a2230")
-BTN_HOV = ("#d2dff2", "#232e42")
-BTN_BD = ("#b5c7e3", "#2d394e")
-DOT_OFF = ("#868a80", "#475569")
+BTN_BG = "#1a2230"
+BTN_HOV = "#232e42"
+BTN_BD = "#2d394e"
+DOT_OFF = "#475569"
 
 
 def _extract_short_version(manifest: dict) -> str:
-    """Return clean display version like 'V1.35' from manifest cfw_version or release_tag."""
-    cv = manifest.get("cfw_version") or ""
-    m = re.search(r"RELEASE\s+(V[0-9][0-9.]*)", cv, re.IGNORECASE)
-    if m:
-        return m.group(1).upper()
-    tag = (manifest.get("release_tag") or "CFW").strip()
-    if tag.lower().startswith("v") and len(tag) > 1 and tag[1].isdigit():
-        return "V" + tag[1:]
-    return tag
+    return core.format_cfw_version(manifest)
 
 
 class CFWBuilderApp(ctk.CTk):
     def __init__(self, patches_dir: str | None = None) -> None:
-        self._theme = "dark"
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("green")
         super().__init__(fg_color=BG)
 
         self.title(APP_TITLE)
-        self.minsize(840, 790)
-        self.geometry("900x860")
+        self.minsize(840, 810)
+        self.geometry("910x880")
 
         # Set window icon if bundled/present (Windows .ico)
         try:
@@ -111,9 +101,15 @@ class CFWBuilderApp(ctk.CTk):
 
         self._q: queue.Queue = queue.Queue()
         self._busy = False
+        self._syncing = False
         self._cancel_flag = False
+        self._custom_patches_dir = patches_dir
         self._manifest: dict | None = None
         self._patches_dir: str = ""
+        self._manifest_source: str = "bundled"  # 'bundled' | 'cached' | 'github' | 'custom'
+        self._bundled_version: str = ""
+        self._gh_status: dict | None = None
+        self._latest_ota: dict | None = None
         self._probe: dict | None = None
         self._local_stock: dict | None = None
         self._built: dict | None = None
@@ -124,6 +120,8 @@ class CFWBuilderApp(ctk.CTk):
         self._load_manifest(patches_dir)
         self._refresh_usb_drives()
         self.after(60, self._poll_queue)
+        if not patches_dir:
+            self.after(250, lambda: self._on_sync_github(auto=True))
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _on_close(self) -> None:
@@ -228,11 +226,6 @@ class CFWBuilderApp(ctk.CTk):
         ).pack(side="left", padx=(0, 9), pady=4)
         return dot
 
-    def _toggle_theme(self) -> None:
-        self._theme = "light" if self._theme == "dark" else "dark"
-        ctk.set_appearance_mode(self._theme)
-        self.btn_theme.configure(text="☾" if self._theme == "light" else "☀")
-
     def _build_ui(self) -> None:
         wrap = ctk.CTkFrame(self, fg_color=BG)
         wrap.pack(fill="both", expand=True, padx=18, pady=14)
@@ -273,32 +266,63 @@ class CFWBuilderApp(ctk.CTk):
             anchor="w",
         ).pack(fill="x", pady=(2, 0))
 
-        # Right side controls: Supported Printers + Theme switch
+        # Right side controls: Sync GitHub + Supported Printers
         hdr_r = ctk.CTkFrame(hdr, fg_color="transparent")
         hdr_r.pack(side="right", anchor="ne")
+
+        self.btn_sync_gh = self._btn(
+            hdr_r, "Sync GitHub", lambda: self._on_sync_github(auto=False), kind="blue_soft", height=32
+        )
+        self.btn_sync_gh.pack(side="left", padx=(0, 6))
 
         self.btn_supported = self._btn(
             hdr_r, "Supported (6)", self._on_show_supported, kind="amber_soft", height=32
         )
-        self.btn_supported.pack(side="left", padx=(0, 6))
-
-        self.btn_theme = self._btn(
-            hdr_r, "☀", self._toggle_theme, kind="secondary", width=34, height=32
-        )
-        self.btn_theme.pack(side="left")
+        self.btn_supported.pack(side="left")
 
         # Status pills strip (like WebGUI .hdrmeters / .chips)
         chips = ctk.CTkFrame(wrap, fg_color="transparent")
         chips.pack(fill="x", pady=(0, 8))
         self.dot_printer = self._status_pill(chips, "Printer")
         self.dot_patches = self._status_pill(chips, "Patches")
+        self.dot_github = self._status_pill(chips, "GitHub")
         self.dot_usb = self._status_pill(chips, "FAT32 USB")
 
+        self.lbl_gh_chip = ctk.CTkLabel(
+            chips,
+            text="Checking GitHub...",
+            text_color=MUTED,
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            anchor="e",
+        )
+        self.lbl_gh_chip.pack(side="right", padx=(8, 0))
+
         # Header divider line
-        ctk.CTkFrame(wrap, fg_color=LINE, height=1).pack(fill="x", pady=(0, 12))
+        ctk.CTkFrame(wrap, fg_color=LINE, height=1).pack(fill="x", pady=(0, 10))
+
+        # GitHub sync / update info banner (shown when upgraded from GitHub or newer OTA available)
+        self.gh_banner = ctk.CTkFrame(
+            wrap, fg_color=BLUE_BG, border_color=BLUE_BD, border_width=1, corner_radius=10
+        )
+        self.lbl_gh_banner = ctk.CTkLabel(
+            self.gh_banner,
+            text="",
+            text_color=BLUE_TXT,
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            anchor="w",
+            justify="left",
+            wraplength=700,
+        )
+        self.lbl_gh_banner.pack(side="left", fill="x", expand=True, padx=12, pady=7)
+        self.btn_gh_release = self._btn(
+            self.gh_banner, "Release Notes", self._on_open_latest_release, kind="blue_soft", height=26
+        )
+        self.btn_gh_release.pack(side="right", padx=10, pady=5)
+        self._wrap = wrap
 
         # ---------- Card 1: Printer Connection ----------
         c1 = self._make_card(wrap, "1. Printer Connection (or Local Stock Firmware)")
+        self._c1 = c1
         r1 = ctk.CTkFrame(c1, fg_color="transparent")
         r1.pack(fill="x", padx=16, pady=(0, 10))
 
@@ -697,25 +721,204 @@ class CFWBuilderApp(ctk.CTk):
                 text_color=MUTED,
             )
 
+    def _apply_active_manifest(self, manifest: dict, patches_dir: str, source: str) -> None:
+        self._manifest = manifest
+        self._patches_dir = patches_dir
+        self._manifest_source = source
+        targets = manifest.get("targets", [])
+        ver = _extract_short_version(manifest)
+        src_lbl = {
+            "github": "GitHub",
+            "cached": "Cached",
+            "bundled": "Bundled",
+            "custom": "Local",
+        }.get(source, source)
+        self.badge_release.configure(
+            text=f"{ver} ({src_lbl}) · {len(targets)} targets",
+            fg_color=ON_BG,
+            text_color=ON_TXT,
+        )
+        self.btn_supported.configure(text=f"Supported ({len(targets)})")
+        self.dot_patches.configure(text_color=GREEN)
+
+    def _show_gh_banner(self, text: str, kind: str = "blue", show_release_btn: bool = True) -> None:
+        if kind == "green":
+            bg, bd, txt = ON_BG, ON_BD, ON_TXT
+        elif kind == "amber":
+            bg, bd, txt = AMBER_BG, AMBER_BD, AMBER_INK
+        else:
+            bg, bd, txt = BLUE_BG, BLUE_BD, BLUE_TXT
+        self.gh_banner.configure(fg_color=bg, border_color=bd)
+        self.lbl_gh_banner.configure(text=text, text_color=txt)
+        if show_release_btn:
+            if not self.btn_gh_release.winfo_ismapped():
+                self.btn_gh_release.pack(side="right", padx=10, pady=5)
+        else:
+            self.btn_gh_release.pack_forget()
+        if not self.gh_banner.winfo_ismapped():
+            self.gh_banner.pack(fill="x", pady=(0, 10), before=self._c1)
+
+    def _on_open_latest_release(self) -> None:
+        url = (
+            (self._latest_ota or {}).get("html_url")
+            or f"https://github.com/{core.GITHUB_REPO}/releases"
+        )
+        self._open_url(url, "GitHub Release")
+
     def _load_manifest(self, patches_dir: str | None) -> None:
         try:
-            self._manifest, self._patches_dir = core.load_manifest(patches_dir)
-            targets = self._manifest.get("targets", [])
-            ver = _extract_short_version(self._manifest)
-            names = ", ".join(t["target_id"] for t in targets)
-            self.badge_release.configure(
-                text=f"{ver} · {len(targets)} targets", fg_color=ON_BG, text_color=ON_TXT
-            )
-            self.btn_supported.configure(text=f"Supported ({len(targets)})")
-            self.dot_patches.configure(text_color=GREEN)
+            manifest, pdir, source = core.load_best_local_manifest(patches_dir)
+            self._apply_active_manifest(manifest, pdir, source)
+            ver = _extract_short_version(manifest)
+            if source == "bundled":
+                self._bundled_version = ver
+            else:
+                try:
+                    bm, _ = core.load_manifest(None)
+                    self._bundled_version = _extract_short_version(bm)
+                except Exception:
+                    self._bundled_version = ver
+            names = ", ".join(t["target_id"] for t in manifest.get("targets", []))
             self._log(
-                f"Loaded patch manifest ({ver}, built {self._manifest.get('built_utc', '')}): {names}"
+                f"Loaded {source} patch manifest ({ver}, built {manifest.get('built_utc', '')}): {names}"
             )
+            if patches_dir:
+                self.dot_github.configure(text_color=DOT_OFF)
+                self.lbl_gh_chip.configure(text="Custom local patches", text_color=MUTED)
         except Exception as e:
             self.badge_release.configure(text="No patches bundled", fg_color=ERR_BG, text_color=ERR_TXT)
             self.dot_patches.configure(text_color=BAD)
             self._log(f"ERROR loading patches: {e}")
             messagebox.showerror(APP_TITLE, f"Could not load CFW patch manifest:\n{e}", parent=self)
+
+    def _on_sync_github(self, auto: bool = False) -> None:
+        if self._syncing:
+            return
+        if self._custom_patches_dir:
+            if not auto:
+                messagebox.showinfo(
+                    APP_TITLE,
+                    "Builder was started with a custom local patches folder; GitHub auto-sync is disabled.",
+                    parent=self,
+                )
+            return
+        self._syncing = True
+        self.btn_sync_gh.configure(state="disabled", text="Syncing...")
+        self.dot_github.configure(text_color=AMBER)
+        self.lbl_gh_chip.configure(text="Checking GitHub for latest CFW...", text_color=AMBER_INK)
+        if not auto:
+            self._log("Checking GitHub for newer CFW patches & printer definitions...")
+
+        cur_ver_str = _extract_short_version(self._manifest) if self._manifest else ""
+        cur_ver_tup = core.parse_cfw_version(cur_ver_str)
+
+        def worker():
+            try:
+                status = core.fetch_github_status(timeout=8.0)
+                downloaded = None
+                dl_err = None
+                pr = status.get("latest_patch_release")
+                if pr:
+                    remote_tup = core.parse_cfw_version(pr.get("version", ""))
+                    if remote_tup and remote_tup > cur_ver_tup:
+                        self._q.put(("log", f"Newer CFW patches found on GitHub: {pr['tag']} (current: {cur_ver_str or 'none'}) — downloading..."))
+                        try:
+                            downloaded = core.download_and_verify_patches(pr, timeout=30.0)
+                        except Exception as e:
+                            dl_err = str(e)
+                self._q.put(("done", (self._on_sync_github_done, (True, (status, downloaded, dl_err, auto)))))
+            except Exception as e:
+                self._q.put(("done", (self._on_sync_github_done, (False, (e, auto)))))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_sync_github_done(self, res) -> None:
+        self._syncing = False
+        self.btn_sync_gh.configure(state="normal", text="Sync GitHub")
+        ok, payload = res
+        cur_ver = _extract_short_version(self._manifest) if self._manifest else "V1.4.7"
+
+        if not ok:
+            err, auto = payload
+            self.dot_github.configure(text_color=AMBER)
+            self.lbl_gh_chip.configure(
+                text=f"Offline — using {cur_ver} fallback", text_color=MUTED
+            )
+            self._log(f"GitHub sync unavailable ({err}) — using local {cur_ver} patches.")
+            if not auto:
+                self._show_gh_banner(
+                    f"Could not reach GitHub — using built-in {cur_ver} patches (after flashing, you can update via WebGUI OTA).",
+                    kind="amber",
+                    show_release_btn=False,
+                )
+            return
+
+        status, downloaded, dl_err, auto = payload
+        self._gh_status = status
+        self._latest_ota = status.get("latest_ota")
+        prev_ver = cur_ver
+
+        if downloaded:
+            new_manifest, new_dir = downloaded
+            self._apply_active_manifest(new_manifest, new_dir, "github")
+            new_ver = _extract_short_version(new_manifest)
+            n_targets = len(new_manifest.get("targets", []))
+            self.dot_github.configure(text_color=GREEN)
+            self.lbl_gh_chip.configure(text=f"GitHub synced · {new_ver}", text_color=ON_TXT)
+            self._log(
+                f"GitHub sync upgraded builder patches: {prev_ver} -> {new_ver} ({n_targets} targets)."
+            )
+            self._show_gh_banner(
+                f"Updated from GitHub: {prev_ver} → {new_ver} ({n_targets} targets). "
+                f"ChituUpgrade.bin will be built directly with {new_ver}.",
+                kind="green",
+                show_release_btn=True,
+            )
+            # Re-match any already probed printer/local stock against the updated manifest
+            if self._probe and self._probe.get("ip") and not self._busy:
+                self._log("Re-checking connected printer against updated GitHub manifest...")
+                self._on_probe()
+            elif self._local_stock and self._local_stock.get("path") and not self._busy:
+                self._recheck_local_stock()
+            return
+
+        if dl_err:
+            self._log(f"GitHub patch download failed ({dl_err}) — falling back to {cur_ver}.")
+
+        ota = self._latest_ota
+        cur_tup = core.parse_cfw_version(cur_ver)
+        ota_tup = core.parse_cfw_version((ota or {}).get("version", ""))
+        if ota and ota_tup and ota_tup > cur_tup:
+            ota_v = f"V{ota['version']}"
+            self.dot_github.configure(text_color=BLUE)
+            self.lbl_gh_chip.configure(
+                text=f"Latest CFW: {ota_v} (WebGUI OTA)", text_color=BLUE_TXT
+            )
+            self._log(
+                f"GitHub reports newer CFW {ota_v} (WebGUI OTA bundle). "
+                f"USB image will use {cur_ver} + save latest {ota_v} .tar.gz alongside."
+            )
+            self._show_gh_banner(
+                f"Newer CFW {ota_v} is available on GitHub (WebGUI OTA). "
+                f"USB image builds with {cur_ver} — after flashing, open WebGUI to 1-click update to {ota_v}.",
+                kind="blue",
+                show_release_btn=True,
+            )
+        else:
+            self.dot_github.configure(text_color=GREEN)
+            self.lbl_gh_chip.configure(text=f"GitHub ✓ {cur_ver} (up to date)", text_color=ON_TXT)
+            self.gh_banner.pack_forget()
+            if not auto:
+                self._log(f"GitHub check complete: {cur_ver} is the latest release.")
+
+    def _recheck_local_stock(self) -> None:
+        if not self._local_stock or not self._manifest:
+            return
+        path = self._local_stock.get("path")
+        if not path or not os.path.isfile(path):
+            return
+        self._log(f"Re-checking local stock image against updated manifest: {os.path.basename(path)}")
+        self._check_local_stock_path(path)
 
     def _poll_queue(self) -> None:
         try:
@@ -784,9 +987,11 @@ class CFWBuilderApp(ctk.CTk):
         wrap = ctk.CTkFrame(dlg, fg_color="transparent")
         wrap.pack(fill="both", expand=True, padx=16, pady=14)
 
+        targets = (self._manifest or {}).get("targets", [])
+        ver = _extract_short_version(self._manifest) if self._manifest else "CFW"
         ctk.CTkLabel(
             wrap,
-            text="Supported Printers (6 Targets)",
+            text=f"Supported Printers ({len(targets)} Targets · {ver} / {self._manifest_source})",
             text_color=INK,
             font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
             anchor="w",
@@ -794,10 +999,12 @@ class CFWBuilderApp(ctk.CTk):
 
         ctk.CTkLabel(
             wrap,
-            text="Your printer must be running the required stock Elegoo firmware version below before building CFW.",
+            text="Your printer must be running the required stock Elegoo firmware version below before building CFW. New printers & firmware revisions sync automatically from GitHub.",
             text_color=MUTED,
             font=ctk.CTkFont(family="Segoe UI", size=12),
             anchor="w",
+            justify="left",
+            wraplength=630,
         ).pack(fill="x", pady=(0, 10))
 
         box = ctk.CTkScrollableFrame(
@@ -805,7 +1012,6 @@ class CFWBuilderApp(ctk.CTk):
         )
         box.pack(fill="both", expand=True, pady=(0, 12))
 
-        targets = (self._manifest or {}).get("targets", [])
         if not targets:
             ctk.CTkLabel(box, text="No manifest loaded.", text_color=MUTED).pack(pady=16)
         else:
@@ -1043,6 +1249,30 @@ class CFWBuilderApp(ctk.CTk):
                         f"Older stock firmware ({data['stock_version']}) on {bt['target_id']} — "
                         f"update to {bt['stock_version']} via OTA or {fw_url}"
                     )
+                elif bt and mm == "newer":
+                    fw_url = core.fw_url_for_target(bt)
+                    self.lbl_status.configure(
+                        text=f"Newer stock firmware detected on printer: {data['stock_version'] or '?'} (currently supported: {bt['stock_version']})",
+                        text_color=AMBER_INK,
+                    )
+                    self.lbl_details.configure(
+                        text=(
+                            f"Printer: {bt['label']}   Board: {data['board']}   Cached stock image: {sz_mb}\n"
+                            "Elegoo released a newer stock firmware than this manifest supports. "
+                            "Click 'Sync GitHub' above to check for updated CFW definitions, or click "
+                            "'Dump Stock Firmware & Report' below to submit it for porting support."
+                        ),
+                        text_color=INK,
+                    )
+                    self._show_fw_link_buttons(bt, bts)
+                    self.btn_dump_fw.configure(state="normal" if data.get("has_stock_cache") else "disabled")
+                    self.btn_dump_fw.pack(side="left", padx=(0, 8))
+                    self.btn_report.pack(side="left")
+                    self.unsup_bar.pack(fill="x", padx=16, pady=(0, 12))
+                    self._log(
+                        f"Newer stock firmware ({data['stock_version']}) detected on {bt['target_id']} "
+                        f"(manifest supports {bt['stock_version']})."
+                    )
                 elif bt:
                     fw_url = core.fw_url_for_target(bt)
                     self.lbl_status.configure(
@@ -1119,6 +1349,11 @@ class CFWBuilderApp(ctk.CTk):
             parent=self,
         )
         if not path:
+            return
+        self._check_local_stock_path(path)
+
+    def _check_local_stock_path(self, path: str) -> None:
+        if not self._manifest:
             return
         self._probe = None
         self._local_stock = None
@@ -1418,7 +1653,22 @@ class CFWBuilderApp(ctk.CTk):
             )
             web_name = target.get("webgui_update_file")
             res["webgui_bundle"] = ""
-            if web_name:
+            res["webgui_bundle_ver"] = _extract_short_version(self._manifest)
+            # Prefer newer GitHub OTA bundle if available for this target
+            ota = self._latest_ota
+            cur_tup = core.parse_cfw_version(res["webgui_bundle_ver"])
+            ota_tup = core.parse_cfw_version((ota or {}).get("version", ""))
+            ota_asset = ((ota or {}).get("assets") or {}).get(tid)
+            if ota and ota_asset and ota_tup > cur_tup:
+                try:
+                    self._q.put(("log", f"Downloading latest GitHub WebGUI OTA bundle ({ota['tag']}: {ota_asset['file']})..."))
+                    dl_ota = core.download_ota_bundle(ota_asset, out_dir)
+                    res["webgui_bundle"] = os.path.basename(dl_ota)
+                    res["webgui_bundle_ver"] = f"V{ota['version']}"
+                    self._q.put(("log", f"Saved latest OTA bundle: {dl_ota}"))
+                except Exception as e:
+                    self._q.put(("log", f"Could not download latest OTA bundle ({e}); falling back to local bundle."))
+            if not res["webgui_bundle"] and web_name:
                 web_src = os.path.join(self._patches_dir, web_name)
                 if os.path.isfile(web_src):
                     shutil.copy2(web_src, os.path.join(out_dir, web_name))
@@ -1442,10 +1692,14 @@ class CFWBuilderApp(ctk.CTk):
             self.pbar.set(1.0)
             self.lbl_prog.configure(text="Build complete & verified")
             pw_hint = self._manifest.get("default_password_hint", "")
-            bundle_note = f"   |   WebGUI bundle: {data['webgui_bundle']}" if data.get("webgui_bundle") else ""
+            cfw_v = _extract_short_version(self._manifest)
+            bundle_note = ""
+            if data.get("webgui_bundle"):
+                bv = data.get("webgui_bundle_ver") or cfw_v
+                bundle_note = f"   |   WebGUI OTA ({bv}): {data['webgui_bundle']}"
             self.lbl_out.configure(
                 text=(
-                    f"Verified CFW ready: {data['path']}\n"
+                    f"Verified CFW {cfw_v} ready: {data['path']}\n"
                     f"Target: {data['label']}   Size: {data['size']:,} B   MD5: {data['md5']}{bundle_note}"
                     + (f"\nInitial dashboard password: {pw_hint}" if pw_hint else "")
                 ),

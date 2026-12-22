@@ -8,6 +8,11 @@ This firmware is free and open-source. If it improved your prints or saved you t
 
 **Closed-loop dynamic resin printing, a built-in 6-zone STL calibration slicer, and a fast local web dashboard** for Elegoo tilt-release printers (`Saturn 4 Ultra 16K`, `Saturn 4 Ultra 12K`, and `Mars 5 Ultra 9K`, both `Rev A` and `Rev B`).
 
+> [!IMPORTANT]
+> ### ⬇️ Download Windows CFW Builder (Dedicated Auto-Updating Release)
+> **[Download `Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder)** *(always kept in its own permanent [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release — automatically fetches the latest CFW updates, patches & supported printer definitions from GitHub on startup, with built-in `V1.4.7` offline fallback)*  
+> Looking for Wi-Fi `.tar.gz` update bundles only? See [**Latest CFW Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
+
 Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every single layer regardless of what is actually on the build plate. This custom firmware uses your printer's **built-in force sensor (strain gauge)** and **live layer geometry** to adapt wait times, peel speeds, tilt angles, and Z-axis motion in real time — **100% local on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.
 
 > **Try the Interactive Force Chart Demo (Live 40 Hz + Per-Layer `g` / `cm²`):**  
@@ -97,7 +102,7 @@ Full end-user manual: [`docs/user_manual.html`](docs/user_manual.html).
 
 ## Quick Start — Windows App (Saturn 4 Ultra 12K/16K & Mars 5 Ultra)
 
-Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the [**Latest GitHub Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest):
+Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [**Windows CFW Builder Release (`cfw-builder`)**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) *(auto-syncs the latest CFW releases & printer definitions directly from GitHub, with `V1.4.7` built in for offline use)*:
 
 ![Saturn 4 Ultra & Mars 5 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.png)
 

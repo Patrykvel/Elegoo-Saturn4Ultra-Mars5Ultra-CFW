@@ -3,14 +3,18 @@ name: Build Windows CFW Builder (.exe)
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: "GitHub Release tag (draft or published) containing win_patches.zip"
+      patches_release_tag:
+        description: "CFW Release tag containing fallback win_patches.zip (e.g. v1.4.7)"
         required: false
-        default: ""
+        default: "v1.4.7"
       patches_url:
-        description: "Optional direct URL to win_patches.zip"
+        description: "Optional direct URL to win_patches.zip (overrides patches_release_tag)"
         required: false
         default: ""
+      builder_release_tag:
+        description: "Dedicated GitHub Release tag to upload the .exe to (kept separate from CFW releases, never Latest)"
+        required: false
+        default: "cfw-builder"
       release_name:
         description: "Executable name"
         required: false
@@ -31,21 +35,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Prepare delta patches
+      - name: Prepare fallback delta patches
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ("${{ inputs.release_tag }}" -ne "") {
-            gh release download "${{ inputs.release_tag }}" -p "win_patches.zip" -D .
-            Expand-Archive -Path win_patches.zip -DestinationPath build/win_patches -Force
-          } elseif ("${{ inputs.patches_url }}" -ne "") {
+          if ("${{ inputs.patches_url }}" -ne "") {
             Invoke-WebRequest -Uri "${{ inputs.patches_url }}" -OutFile win_patches.zip
+            Expand-Archive -Path win_patches.zip -DestinationPath build/win_patches -Force
+          } elseif ("${{ inputs.patches_release_tag }}" -ne "") {
+            gh release download "${{ inputs.patches_release_tag }}" -p "win_patches.zip" -D .
             Expand-Archive -Path win_patches.zip -DestinationPath build/win_patches -Force
           } elseif (Test-Path "tools/win_builder/patches/manifest.json") {
             Copy-Item -Path "tools/win_builder/patches" -Destination "build/win_patches" -Recurse -Force
           } else {
-            Write-Error "No patches found. Provide release_tag or patches_url."
+            Write-Error "No patches found. Provide patches_release_tag or patches_url."
             exit 1
           }
 
@@ -66,13 +70,21 @@ jobs:
           Get-Content dist/SHA256SUMS
           Get-Content dist/MD5SUMS
 
-      - name: Upload .exe to GitHub Release (if release_tag set)
-        if: ${{ inputs.release_tag != '' }}
+      - name: Upload .exe to dedicated CFW Builder Release (never steals Latest)
+        if: ${{ inputs.builder_release_tag != '' }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ inputs.release_tag }}" "dist/${{ inputs.release_name }}.exe" dist/SHA256SUMS dist/MD5SUMS --clobber
+          $tag = "${{ inputs.builder_release_tag }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag `
+              --title "Windows CFW Builder (Auto-Updating)" `
+              --notes "Standalone Windows GUI builder for Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra CFW. Automatically syncs the latest CFW releases, patches, and newly added printers/firmware definitions from GitHub on startup (with bundled ${{ inputs.patches_release_tag }} offline fallback)." `
+              --latest=false
+          }
+          gh release upload $tag "dist/${{ inputs.release_name }}.exe" dist/SHA256SUMS dist/MD5SUMS --clobber
 
       - name: Upload Windows .exe workflow artifact
         uses: actions/upload-artifact@v4

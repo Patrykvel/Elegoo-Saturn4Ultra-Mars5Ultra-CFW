@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
@@ -117,6 +118,8 @@ def main() -> None:
                     help="Non-secret note displayed to users in the Windows builder after flashing")
     ap.add_argument("--preset", type=int, default=6, help="LZMA compression preset for .sgpatch (0-9, default 6)")
     ap.add_argument("--targets", nargs="*", help="Optional subset of target IDs to build (default: all unpacked in work/)")
+    ap.add_argument("--bundle-release", action="store_true",
+                    help="Also package win_patches.zip + 6x cfw_update_<target>.tar.gz + MD5SUMS into out/release_<tag>/ ready for gh release create")
     args = ap.parse_args()
     if not args.release_tag:
         args.release_tag = default_release_tag()
@@ -280,6 +283,37 @@ def main() -> None:
     print(f"\n=== ALL {len(manifest_targets)} TARGETS VERIFIED PASS ===")
     print(f"Manifest: {manifest_path}")
     print(f"Total delta patches size: {total_patch_kb:.1f} KB ({total_patch_kb/1024:.2f} MB)")
+
+    if args.bundle_release:
+        rel_dir = os.path.join(REPO_ROOT, "out", f"release_{safe_tag}")
+        if os.path.isdir(rel_dir):
+            shutil.rmtree(rel_dir)
+        os.makedirs(rel_dir, exist_ok=True)
+
+        zip_path = os.path.join(rel_dir, "win_patches.zip")
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for name in sorted(os.listdir(out_dir)):
+                p = os.path.join(out_dir, name)
+                if os.path.isfile(p):
+                    zf.write(p, arcname=name)
+
+        md5_lines = []
+        for e in manifest_targets:
+            wf = e.get("webgui_update_file")
+            if wf:
+                src_wf = os.path.join(out_dir, wf)
+                if os.path.isfile(src_wf):
+                    dst_wf = os.path.join(rel_dir, wf)
+                    shutil.copy2(src_wf, dst_wf)
+                    md5_lines.append(f"{md5_file(dst_wf)}  {wf}")
+        md5_lines.append(f"{md5_file(zip_path)}  win_patches.zip")
+        md5_lines.sort(key=lambda l: l.split("  ", 1)[1])
+        with open(os.path.join(rel_dir, "MD5SUMS"), "w", encoding="utf-8") as mf:
+            mf.write("\n".join(md5_lines) + "\n")
+
+        print(f"Release upload directory ready: {rel_dir}")
+        print(f"  win_patches.zip: {os.path.getsize(zip_path):,} bytes")
+        print(f"  Upload with: gh release create {args.release_tag} {rel_dir}/* --title '...'")
 
 
 if __name__ == "__main__":

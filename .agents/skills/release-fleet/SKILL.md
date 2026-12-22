@@ -1,6 +1,6 @@
 ---
 name: release-fleet
-description: Build, verify, and package 6-target CFW release bundles (cfw_update_<target>.tar.gz + MD5SUMS). Use only on explicit release or version-bump requests.
+description: Build, verify, and package 6-target CFW release bundles (cfw_update_<target>.tar.gz + win_patches.zip + MD5SUMS). Use only on explicit release or version-bump requests.
 ---
 
 # 6-Target Fleet Build & Release
@@ -9,10 +9,10 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 
 ## Release Policy Constraints
 
-- **WebGUI bundles only:** build and upload `cfw_update_<target>.tar.gz` for all 6 targets + checksums. No `win_patches.zip` / `.sgpatch` unless explicitly requested.
+- **Standard public release assets:** `6× cfw_update_<target>.tar.gz` + `win_patches.zip` (consumed automatically by the standalone Windows CFW Builder on GitHub) + `MD5SUMS`. Never upload full `ChituUpgrade.bin` images, and never rebuild the Windows `.exe` or touch the dedicated `cfw-builder` release unless `tools/win_builder/` changed.
 - **No secrets or Elegoo files in git:** never stage `mods/customer/mod/shadow`, `mods/release/shadow*`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin`.
 - **Customer-volume-only:** keep all `tools/pack.py` protections and UBIFS `fmt_version` 4 checks intact.
-- **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally; run `BUNDLE_ONLY=1 tools/build_mod.sh` (**sequentially**, shared `build/`; skips `fakeroot`, UBIFS, and 30 MB `ChituUpgrade.bin`). Only omit `BUNDLE_ONLY=1` if a full USB `ChituUpgrade.bin` is explicitly requested (outside sandbox). `git commit`/`tag`/`push` and `gh release create` run outside the sandbox.
+- **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally; run `build_release_patches.py` (which invokes `build_mod.sh` sequentially for all 6 targets + 16K gauge variants and verifies pure-Python round-trip output), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox.
 
 ## Step 1 — Pre-Release Verification
 
@@ -25,27 +25,29 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
    ```
 4. Verify `mods/customer/mod/VERSION` matches the target release string (e.g. `saturn4-fw RELEASE V1.4.0 ...`).
 
-## Step 2 — Build All 6 Targets (sequentially, outside sandbox)
+## Step 2 — Build & Package All 6 Targets + `win_patches.zip` (One Command)
 
-Use `RELEASE=1` for public distribution (`mods/release/shadow`, plus `mods/release/shadow_m5u` for M5U); omit `RELEASE=1` for personal shadow. Replace `<tag>` with the release slug (e.g. `v140`):
+Use `RELEASE=1` for public distribution (`mods/release/shadow`, plus `mods/release/shadow_m5u` for M5U). Replace `<tag>` with the semver release tag (e.g. `v1.4.8`):
 
 ```bash
-WORK=work/s4u16k_v159  VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_16k_revA_normal
-WORK=work/s4u16k_v157B VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_16k_revB_normal
-WORK=work/s4u12k_v153  VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_12k_revA_normal
-WORK=work/s4u12k_v154B VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_12k_revB_normal
-WORK=work/m5u_v143     VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_m5u_revA_normal
-WORK=work/m5u_v151B    VARIANT=normal RELEASE=1 BUNDLE_ONLY=1 tools/build_mod.sh <tag>_m5u_revB_normal
+rm -rf build/win_patches && python3 tools/build_release_patches.py --release-tag <tag> --release 1 --bundle-release
 ```
 
-Each run writes `/customer/mod/TARGET`, builds `libsgtap.so` (`AA=1`) and `sgcam` against glibc 2.28, minifies `index.html`, and emits `out/<name>/{cfw_update_<target>.tar.gz,MD5SUMS}` (add `ChituUpgrade.bin` only by omitting `BUNDLE_ONLY=1`).
+This single command builds all 6 targets (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`) + 16K gauge variants, runs strict byte-for-byte round-trip verification via `tools/win_builder/core.py`, and outputs `out/release_<tag>/` containing:
+- `cfw_update_<target>.tar.gz` (all 6 targets)
+- `win_patches.zip` (automatically fetched by the existing Windows CFW Builder `.exe` on startup!)
+- `MD5SUMS`
 
-## Step 3 — Collect Release Assets & Checksums
+*(If the user explicitly asks for `.tar.gz`-only without `win_patches.zip`, run `BUNDLE_ONLY=1 tools/build_mod.sh` sequentially for each target instead.)*
 
-Gather the 6 `cfw_update_<target>.tar.gz` bundles (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`) into `out/release_<tag>/` with combined `MD5SUMS`. Verify each archive contains `MANIFEST` (`TARGET=`, `BUILD=`, `STOCK_VERSION=`) and `files/mod/VERSION` (archive paths are `files/mod/...`, not `files/customer/mod/...`).
-
-## Step 4 — Handoff & Verification
+## Step 3 — Publish Release & Verify Auto-Sync
 
 - Update `STATUS.md` (max 80 lines, last 3–5 milestones) and verify `git status` is clean of secrets/binaries.
-- Only run `git commit`, `git tag`, `git push`, or `gh release create` with explicit user approval.
-- Publishing a `v*` GitHub Release triggers `.github/workflows/publish-updates.yml` to update GitHub Pages (`updates/latest.json` + 6 bundles). Verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.
+- Only run `git commit`, `git tag`, `git push`, or `gh release create` with explicit user approval:
+  ```bash
+  gh release create <tag> out/release_<tag>/* --title "Saturn 4 Ultra 12K / 16K & Mars 5 Ultra CFW — Release V<ver>" --notes "..."
+  ```
+- Publishing the `v*` GitHub Release automatically:
+  1. Triggers `.github/workflows/publish-updates.yml` → updates GitHub Pages (`updates/latest.json` + 6 OTA bundles for 1-click WebGUI OTA).
+  2. Makes `win_patches.zip` immediately available to the standalone Windows CFW Builder (`cfw-builder` release) — **no `.exe` rebuild needed**.
+- Verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.

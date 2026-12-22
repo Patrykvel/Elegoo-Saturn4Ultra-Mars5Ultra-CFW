@@ -87,7 +87,9 @@ static float z_pre_mm(void);   /* sgmach.c */
 
 static int z_opt;              /* the old plate option: always 0 now (kept for the settings snapshot) */
 static int z_quiet;            /* set by the settings restore: changing the option must not move the plate */
-static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop, 6 manual plate move (zmove) */
+static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop, 6 manual plate move (zmove), 7 homing Z (& tilt) */
+static int home_tilt;          /* 1 = zhome also queued tilt axis homing */
+static int home_idle_n;        /* consecutive ticks with homed axes idle during z_st == 7 */
 static volatile int wt_busy;      /* 1 = a Wait Times Testing run owns the plate and the tilt (sgwtest.c) */
 static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: the guard is ignored */
 static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF */
@@ -388,10 +390,14 @@ static void sgheat_zstop_cmd(char *res, size_t len)
         snprintf(res, len, "error: a print job is running");
         return;
     }
+    if (z_st == 7 && home_tilt)
+        ((void (*)(int))(uintptr_t)Z_STOP)(1);
     guard_restore();
     mix_ph = 0;
     z_st = 0;
     z_late = 0;
+    home_tilt = 0;
+    home_idle_n = 0;
     ((void (*)(int))(uintptr_t)Z_STOP)(0);
     snprintf(z_msg, sizeof z_msg, "stopped");
     snprintf(res, len, "ok: Z stopped");
@@ -448,6 +454,10 @@ static void sgheat_zhome_cmd(char *res, size_t len)
         move(1, 0xd, 280.0f, 36.0f);
         move(1, 0x0, 0.0f, 36.0f);
     }
+    z_st = 7;
+    home_tilt = tilt_ok;
+    home_idle_n = 0;
+    z_dead = now_us() + 180000000ull;
     snprintf(z_msg, sizeof z_msg, "homing Z%s...", tilt_ok ? " & tilt" : "");
     snprintf(res, len, "ok: homing Z%s", tilt_ok ? " & tilt" : "");
 }
@@ -461,6 +471,36 @@ static void sgheat_tick(void)
         guard_restore();
     if (!z_st)
         return;
+    if (z_st == 7) {
+        if (HW(H_PSTATE) == 10 || s_active) {
+            z_st = 0;
+            home_tilt = 0;
+            home_idle_n = 0;
+            snprintf(z_msg, sizeof z_msg, "stopped: a print job started");
+        } else if (now_us() > z_dead) {
+            z_st = 0;
+            home_tilt = 0;
+            home_idle_n = 0;
+            snprintf(z_msg, sizeof z_msg, "stopped: homing did not finish in time");
+        } else {
+            double d, td;
+            uint32_t zp = z_axis(&d);
+            uint32_t tp = home_tilt ? xm_axis(&td) : 0;
+            int z_done = zp && HB(zp + 0x49) == 3 && HB(zp + 0x4a);
+            int t_done = !home_tilt || (tp && HB(tp + 0x49) == 3 && HB(tp + 0x4a));
+            if (z_done && t_done) {
+                if (++home_idle_n >= 3) {      /* ~1.5 s both idle & homed: clears transient gaps between queued Z/tilt moves */
+                    snprintf(z_msg, sizeof z_msg, "homed Z%s", home_tilt ? " & tilt" : "");
+                    z_st = 0;
+                    home_tilt = 0;
+                    home_idle_n = 0;
+                }
+            } else {
+                home_idle_n = 0;
+            }
+        }
+        return;
+    }
     if (lg_z_trig != z_trig0) {
         mix_ph = 0;
         z_st = 0;

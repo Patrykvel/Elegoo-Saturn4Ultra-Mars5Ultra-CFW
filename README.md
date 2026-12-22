@@ -6,6 +6,14 @@
 
 ---
 
+## ☕ Support the Project
+
+This firmware is free and open-source. If it improved your prints or saved you time, you can support ongoing development, reverse engineering, and test prints here:
+
+<a href="https://www.buymeacoffee.com/patrykvel" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" /></a>
+
+---
+
 ## ⬇️ Download — Windows CFW Builder & Latest Firmware
 
 <p>
@@ -22,14 +30,6 @@
 
 * **First-time install (USB):** Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release and follow the [**step-by-step installation guide below**](#quick-start--windows-app-saturn-4-ultra-12k16k--mars-5-ultra). The builder automatically syncs the latest CFW releases, patches, and supported printer/firmware definitions from GitHub on startup *(with `V1.4.7` built in as an offline fallback — no need to re-download the `.exe` when new CFW updates come out)*.
 * **Already running CFW (Wi-Fi):** Update in 1 click directly from your printer's WebGUI, or download `cfw_update_<target>.tar.gz` from the [**Latest CFW Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest) *(see [**Wi-Fi update instructions**](#updating-cfw-over-wi-fi-already-on-cfw))*.
-
----
-
-## ☕ Support the Project
-
-This firmware is free and open-source. If it improved your prints or saved you time, you can support ongoing development, reverse engineering, and test prints here:
-
-<a href="https://www.buymeacoffee.com/patrykvel" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" /></a>
 
 ---
 

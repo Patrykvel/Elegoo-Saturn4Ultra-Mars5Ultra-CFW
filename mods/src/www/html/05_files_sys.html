@@ -3,8 +3,8 @@
     <div class="files-head">
       <div><div class="label">Files</div><div class="sub" id="finfo">Loading…</div></div>
       <div class="fbtns">
-        <button class="btn" id="hopen" aria-expanded="false" title="Print job history: the logs of the printed jobs">Job history</button>
-        <button class="btn" id="frefresh" title="Refresh">↻</button>
+        <button class="btn" id="hopen" aria-expanded="false" data-tip-t="Job History" data-tip-d="Logs of the printed jobs">Job history</button>
+        <button class="btn" id="frefresh" data-tip-t="Refresh">↻</button>
         <label class="btn primary" for="fup" id="fuplabel">Upload</label>
         <input type="file" id="fup" accept=".ctb,.goo" hidden>
       </div>
@@ -19,50 +19,18 @@
   <section class="card" id="histcard" hidden>
     <div class="cal-head">
       <div><div class="label">Print job history</div><div class="sub" id="hinfo">Loading…</div></div>
-      <div class="fbtns"><button class="btn" id="hrefresh" title="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
+      <div class="fbtns"><button class="btn" id="hrefresh" data-tip-t="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
     </div>
     <div class="hbar">
       <label><input type="checkbox" id="hall" aria-label="Select all logs"><span id="hsel">0 selected</span></label>
       <span class="sp"></span>
       <button class="btn primary" id="hdl" disabled>Download</button>
-      <button class="btn danger" id="htldel" disabled title="Delete only the time-lapses of the selected jobs; the logs stay">Delete timelapse</button>
+      <button class="btn danger" id="htldel" disabled data-tip-t="Delete Timelapse" data-tip-d="Delete only the time-lapses of the selected jobs; the logs stay">Delete timelapse</button>
       <button class="btn danger" id="hdel" disabled>Delete</button>
     </div>
     <ul class="flist hlist" id="hlist"></ul>
     <button class="btn hmore" id="hmore" hidden>Show more</button>
     <div class="desc">One row per print the logger recorded, with the print file's thumbnail while that file is still on the printer. Download starts one download per ticked log (the browser may ask once to allow several). The running job cannot be ticked, its log can be downloaded so far. Jobs without a date were recorded while the printer clock was not set.</div>
-  </section>
-
-  <section class="card" id="slowcard" hidden>
-    <div class="cal-head">
-      <div class="minw0">
-        <div class="label">Slow layer list</div>
-        <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="slname"></div>
-        <div class="sub">These layers tilt with the slow set (Slow layers card), all others with the normal profile</div>
-      </div>
-      <button class="x" id="slclose" aria-label="Close">×</button>
-    </div>
-    <div class="mt-md" id="slbrow" hidden>
-      <label class="hsw"><span>Beep before slow layers <span class="sub fw4">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
-      <div class="wnote">
-        <span>The buzzer beeps twice <b>2 layers before</b> the first layer of each slow range (once per range, not for consecutive layers), at the start of that layer's wait. It uses the printer's beep frequency and volume and works even with the printer's own beep switch off.</span>
-        <span><button class="btn" id="slbtest">Test beep</button></span>
-      </div>
-    </div>
-    <div class="fbtns" style="flex-wrap: wrap; margin-top: 12px">
-      <label class="btn" for="slup">Upload .txt</label>
-      <input type="file" id="slup" accept=".txt,text/plain" hidden>
-      <button class="btn" id="sldl">Download</button>
-      <button class="btn danger" id="sldel">Delete</button>
-    </div>
-    <label class="sub" style="display: block; margin-top: 12px" for="sltext">Layers, 1-based as in Chitubox (one per line or comma separated, # comments)</label>
-    <textarea class="sltext" id="sltext" rows="5" spellcheck="false" placeholder="# overhang under the arch&#10;20-35&#10;120&#10;200-210"></textarea>
-    <div class="slchips" id="slchips"></div>
-    <div class="sub mt-sm" id="slchk" role="status"></div>
-    <div class="fbtns sep-actions">
-      <button class="btn" id="slcancel">Cancel</button>
-      <button class="btn primary" id="slsave">Save</button>
-    </div>
   </section>
 
   <section class="card" id="calstudio">
@@ -84,7 +52,7 @@
             <select id="calpfile" class="calin" style="flex:1;min-width:170px" aria-label="Pick .goo or .ctb from printer memory">
               <option value="">— or pick .goo / .ctb from printer —</option>
             </select>
-            <button type="button" class="btn" id="calpref" title="Refresh printer .goo list">↻</button>
+            <button type="button" class="btn" id="calpref" data-tip-t="Refresh" data-tip-d="Refresh printer .goo list">↻</button>
           </div>
           <div class="sub" id="calfitwarn" style="color:var(--cyellow);margin-top:6px" hidden></div>
         </div>
@@ -284,7 +252,7 @@
       <span class="hbtns">
         <span class="dlpill lo" id="telvbadge" hidden>VIEW</span>
         <span class="dlpill" id="telbadge" hidden>–</span>
-        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
+        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" data-tip-t="Telemetry Guide">?</button>
       </span>
     </div>
     <div class="tel-srcbar">
@@ -299,6 +267,8 @@
       <div class="tel-bar-grp">
         <button type="button" class="btn sm" id="telrel">Refresh</button>
         <label class="btn sm tel-dropbtn" id="telopenlbl">Open CSV<input type="file" id="telfile" accept=".csv" multiple hidden></label>
+        <button type="button" class="btn sm" id="teldlcsv" disabled>Download CSV</button>
+        <button type="button" class="btn sm" id="teldlall" disabled>Export All</button>
         <button type="button" class="btn sm danger" id="teldel" disabled>Delete</button>
       </div>
     </div>
@@ -331,13 +301,13 @@
     </div>
 
     <div class="stats tel-kpis" id="telkpis">
-      <div class="stat"><span class="label">Layers</span><b id="tk-layers">–</b></div>
-      <div class="stat"><span class="label">Duration</span><b id="tk-dur">–</b></div>
-      <div class="stat"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
-      <div class="stat"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
+      <div class="stat" id="tk-layers-card"><span class="label">Layers</span><b id="tk-layers">–</b></div>
+      <div class="stat" id="tk-dur-card"><span class="label">Duration</span><b id="tk-dur">–</b></div>
+      <div class="stat" id="tk-cyc-card"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
+      <div class="stat" id="tk-peak-card"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
       <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
       <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
-      <div class="stat"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
+      <div class="stat" id="tk-dl-card"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
       <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
     </div>
 
@@ -457,7 +427,7 @@
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
-      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
+      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" data-tip-t="Flex Plate Setup" data-tip-d="Flex plate thickness compensation: Z positions and resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
@@ -540,26 +510,8 @@
 
   <section class="card" id="devcard">
     <div class="cal-head">
-      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Background services &amp; hardware modes</div></div>
       <span class="hbtns"></span>
-    </div>
-    <div class="devgrid">
-      <div class="devtile">
-        <div class="devtile-t"><b>Tilt Move</b><span class="sub" id="xmdevinfo">Manual tilt test (idle only)</span></div>
-        <span id="fxm" hidden><button class="btn sm" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Z Monitor</b><span class="sub" id="zmdevinfo">Height after each retract</span></div>
-        <span id="fzm" hidden><button class="btn sm" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Wait Test</b><span class="sub">Resin settling test</span></div>
-        <span id="fwt" hidden><button class="btn sm" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Camera</b><span class="sub">Live stream view</span></div>
-        <span id="fcam" hidden><button class="btn sm" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Open…</button></span>
-      </div>
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
@@ -590,7 +542,7 @@
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · auto-redacted: no passwords, Wi-Fi, IPs, MACs or IDs)</div></div>
-      <button class="btn sm" id="diagdl" title="Download a privacy-redacted .tar.gz archive of diagnostic logs for bug reports (masks passwords, Wi-Fi SSID/PSK, IPs, MACs, printer IDs, serial numbers and tokens)">Download logs…</button>
+      <button class="btn sm" id="diagdl" data-tip-t="Download Diagnostic Logs" data-tip-d="Download a privacy-redacted .tar.gz archive of diagnostic logs for bug reports (masks passwords, Wi-Fi SSID/PSK, IPs, MACs, printer IDs, serial numbers and tokens)">Download logs…</button>
     </div>
   </section>
   <div class="toast" id="toast"></div>

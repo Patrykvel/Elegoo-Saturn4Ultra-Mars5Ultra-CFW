@@ -56,7 +56,7 @@
     <div class="cal-head">
       <div class="minw0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
       <span class="dlpill" id="rppill">OFF</span>
-      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
     </div>
     <div class="xmnow"><b id="rpnow">–</b><span class="sub" id="rpsub"></span></div>
     <div class="exban" id="rpban" hidden></div>
@@ -194,11 +194,11 @@
         </div>
         <div class="mxban" id="efccalrp"></div>
         <div class="fbtns">
-          <button class="btn primary" type="button" id="efcgencal">Generate &amp; Upload 10mm Cubes</button>
+          <button class="btn primary" type="button" id="efcgencal">Generate &amp; Print 10mm Cubes</button>
           <button class="btn" type="button" id="efcdlcal">Download .goo</button>
         </div>
         <div class="sub" id="efccalprog"></div>
-        <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones (using your active Resin Profile exposure), arms 6-zone calibration, and uploads <code>_cfw_efc_cal_10mm.goo</code> to the printer. Measure with calipers and enter the winning Inset above. Auto-disables after the job.</div>
+        <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones (using your active Resin Profile exposure), arms 6-zone calibration, uploads <code>_cfw_efc_cal_10mm.goo</code> to the printer, and immediately starts printing. Measure with calipers and enter the winning Inset above. Auto-disables after the job.</div>
       </div>
       <div class="sub" id="efcstat"></div>
       <div class="err-line" id="efcerr" hidden></div>
@@ -207,32 +207,6 @@
       <button class="btn primary" type="button" id="efcapply">Apply</button>
       <button class="btn" type="button" id="efcsaverp" hidden>Save to Resin Profile</button>
     </div>
-  </section>
-
-  <section class="card" id="mxcard" hidden>
-    <div class="cal-head">
-      <div class="minw0"><div class="label">Multi Exposure</div><div class="status" id="mxstate">Off</div><div class="sub">Own UV time per screen quadrant · normal layers · until the job ends</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="mxcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="mxclose" aria-label="Close Multi Exposure">×</button></span>
-    </div>
-    <div class="mxban warn" id="mxexcl" hidden>Manual Exposure is on. Switch it off first: both change the layer exposure time.</div>
-    <div class="mxban" id="mxnow" hidden></div>
-    <label class="cxhide hsw mt-md"><span>Use the quadrant times below <span class="sub fw4">· normal layers, until the job ends</span></span><input type="checkbox" id="mxsw" role="switch"></label>
-    <div class="msrow mt-md" id="mxfromrow" hidden>
-      <div class="minw0"><label class="fw5" for="mxfrom">Start at layer</label><div class="sub">Earlier layers keep the time of the file · 1 = from the first normal layer</div></div>
-      <div class="step"><button class="sb" id="mxfromm" aria-label="Lower start layer">−</button><span class="sv g"><input id="mxfrom" type="number" min="1" max="99999" step="1" inputmode="numeric"></span><button class="sb" id="mxfromp" aria-label="Higher start layer">+</button></div>
-    </div>
-    <div class="label" style="margin-top: 14px">Exposure time per quadrant (s) <span class="sub fw4">· Parts order as seen on the Slicer</span></div>
-    <div class="qmap" id="qmap"></div>
-    <div class="qaxis"><span>◀ printer right</span><span>rear ▲ · front ▼ (like the build plate in the slicer)</span><span>printer left ▶</span></div>
-    <button class="cxbar" type="button" id="mxmorebar" aria-expanded="true" aria-controls="mxmore"><span>Stages and last layers</span><i>▴</i></button>
-    <div id="mxmore">
-    <div class="label mt-lg">Per layer: stages</div>
-    <table class="stg" id="mxstg" aria-label="Stages of one layer"></table>
-    <div class="label mt-lg">Last layers: UV-on time seen by each quadrant (s)</div>
-    <table class="stg" id="mxlast" aria-label="Measured times of the last layers"></table>
-    </div>
-    <div class="tnote qnote" hidden>The quadrants are numbered as the screen image reaches the display board and drawn like the build plate in your slicer (rear row on top, left and right swapped against the view from the front of the printer): 1 front right, 2 front left, 3 rear right, 4 rear left (measured in a dry run). Place the bodies in your slicer at those positions.</div>
-    <div class="tnote qnote" hidden>Normal layers from the start layer on get the four times; bottom and transition layers, and normal layers before the start layer, keep the time of the file. Equal times share a stage; a quadrant with nothing on a layer is skipped. Between two stages the UV is off for about 0.6 s while the screen image is swapped (no dose). The bodies of a test must lie completely inside their quadrant: the split is at the screen centre. Stop or pause of the print switches everything back to the file's time. Needs the AA firmware build.</div>
   </section>
 
   <section class="card" id="fxcard" hidden>
@@ -261,7 +235,7 @@
         <div class="status" id="hstate">–</div>
         <div class="phase" id="hsub"></div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
     </div>
     <div class="prog hbar honly"><div id="hbar"></div></div>
     <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
@@ -341,7 +315,7 @@
         <div class="status" id="fanstate">Off</div>
         <div class="phase" id="fansub">Stock 100% fan control</div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
     </div>
     <div class="tnote qnote" hidden>Manual PWM speed for the cooling fan (OFF by default). When enabled, the fan runs at the selected speed (20–100%) using 25 kHz ultrasonic PWM while printing, and stops when idle. Turning manual mode off immediately restores the original stock fan mode.</div>
     <label class="hsw"><span>Manual fan speed</span><input type="checkbox" id="fanen" role="switch"></label>

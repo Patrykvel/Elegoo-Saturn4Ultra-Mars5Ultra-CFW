@@ -37,7 +37,7 @@
     </div>
     <label class="hsw mt-1" id="camrow" hidden><span>Camera <span class="sub fw4">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
     <div class="sys" id="sys" hidden>
-      <button id="syscpu" aria-expanded="false" aria-controls="sysui" title="UI loop sleep">
+      <button id="syscpu" aria-expanded="false" aria-controls="sysui" data-tip-t="UI Loop Sleep" data-tip-d="Click to adjust touchscreen loop sleep interval">
         <span class="mhead"><span class="label">CPU</span><b id="scpu">–</b></span>
         <span class="meter d-blk" role="meter" aria-label="CPU use" aria-valuemin="0" aria-valuemax="100" id="mcpu"><span class="d-blk"></span></span>
         <span class="msub d-blk" id="scpus"></span>
@@ -47,7 +47,7 @@
         <div class="meter" role="meter" aria-label="RAM use" aria-valuemin="0" aria-valuemax="100" id="mram"><div></div></div>
         <div class="msub" id="srams"></div>
       </div>
-      <button id="sysdisk" aria-expanded="false" aria-controls="sysfs" title="All storage on the printer">
+      <button id="sysdisk" aria-expanded="false" aria-controls="sysfs" data-tip-t="Printer Storage" data-tip-d="Click to inspect all storage partitions on the printer">
         <span class="mhead"><span class="label">Storage</span><b id="sdisk">–</b></span>
         <span class="meter d-blk" role="meter" aria-label="Storage use, print files" aria-valuemin="0" aria-valuemax="100" id="mdisk"><span class="d-blk"></span></span>
         <span class="msub d-blk" id="sdisks"></span>
@@ -79,9 +79,9 @@
     <div class="pv-stage">
       <div class="jthumbwrap" id="jthumbwrap" hidden>
         <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
-        <canvas class="jlayer" id="jlayer" width="640" height="360" hidden title="Click to enlarge live layer preview"></canvas>
-        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
-        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
+        <canvas class="jlayer" id="jlayer" width="640" height="360" hidden data-tip-t="Live Layer Preview" data-tip-d="Click to enlarge live layer preview"></canvas>
+        <button type="button" class="jltog" id="jltog" hidden data-tip-t="Toggle Preview" data-tip-d="Switch between Live Layer and 3D Preview">3D</button>
+        <div class="jlbar" id="jlbar" hidden data-tip-t="Live Layer Preview" data-tip-d="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
       </div>
       <div class="pv-empty" id="pvempty">No active print · 3D &amp; live layer preview appears here</div>
     </div>
@@ -90,7 +90,7 @@
   <section class="card" id="camcard" hidden>
     <div class="cal-head">
       <div class="minw0"><div class="label">Camera</div><div class="status" id="camstate">Off</div><div class="sub" id="camsub">Live view, also while printing</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
     </div>
     <div style="margin-top: 12px; background: var(--media-bg); border-radius: var(--r-ctl); overflow: hidden; aspect-ratio: 16 / 9; position: relative">
       <video id="camvid" muted playsinline style="width: 100%; height: 100%; display: block; object-fit: contain"></video>
@@ -105,7 +105,7 @@
   <section class="card" id="platecard">
     <div class="cal-head">
       <div class="minw0"><div class="label">Plate Control</div><div class="pc-zval" id="pcz">Z: –</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></span>
     </div>
     <div class="pc-body">
       <div class="pc-moves">

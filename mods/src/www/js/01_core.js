@@ -178,7 +178,7 @@ function heatTarget() {
   const n = (b.match(/^(\d+)_/) || [])[1], ver = (v.match(/mod ([0-9][0-9a-z.]*)/) || [])[1];
   const rel = (v.match(/RELEASE (V[0-9][0-9.]*)/) || [])[1];            // a release mark in VERSION ("RELEASE V1.0") shows first
   $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
-  $("build").title = b.trim().replace(/\n/, " · built ");
+  $("build").dataset.tipT = "Firmware Build"; $("build").dataset.tipD = b.trim().replace(/\n/, " · built ");
   const tid = (t.match(/^TARGET_ID=(.+)$/m) || [])[1] || "";
   const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
   const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
@@ -236,12 +236,12 @@ function tickClock() {
   el.hidden = false;
   if (t < 1577836800) {
     el.textContent = "clock not set"; el.className = "pclock unset";
-    el.title = "The printer has no time yet. It takes it from the router, else from this browser."; return;
+    el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "The printer has no time yet. It takes it from the router, else from this browser."; return;
   }
   const d = new Date(t * 1000);
   el.textContent = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} ` +
     `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
-  el.className = "pclock"; el.title = "Printer clock";
+  el.className = "pclock"; el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "";
 }
 setInterval(tickClock, 1000);
 
@@ -301,7 +301,7 @@ function render() {
     $("elapsed").textContent = pi && pi.TotalTicks ? fmtT(pi.CurrentTicks) : "–";
     const rm = active && pi ? remainingMs(pi) : null;
     $("remain").textContent = rm ? (rm.est ? "~" : "") + fmtT(rm.ms) : "–";
-    $("remain").title = rm ? "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : "") : "";
+    if (rm) { $("remain").dataset.tipT = "Estimated Remaining"; $("remain").dataset.tipD = "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : ""); } else { delete $("remain").dataset.tipT; delete $("remain").dataset.tipD; }
     $("tuv").textContent = st.TempOfUVLED != null ? st.TempOfUVLED.toFixed(1) + " °C" : "–";
     const H = heat(), hasH = hasHeater(H), tgt = heatTarget();
     const noVat = !!H && !hasH;
@@ -310,7 +310,7 @@ function render() {
     const tv = hasH && H.t != null ? H.t.toFixed(1) : !noVat && st.TempOfTank != null ? st.TempOfTank : null;
     const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
     $("ttank").innerHTML = (tv != null ? `${tv} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
-      (hon ? '<i class="hdot" title="Heater on" aria-label="Heater on"></i>' : "");
+      (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
     else if (active && Wt && Wt.heating) { $("phase").textContent = `Heating in the wait · layer ${Wt.layer}`; $("phase").className = "phase warm"; }
@@ -318,7 +318,7 @@ function render() {
     { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
       const ok = Z && Z.now != null && Z.zero != null;
       $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
-      $("zpos").title = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
+      $("zpos").dataset.tipT = "Z Position"; $("zpos").dataset.tipD = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
     $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
     if ($("filmbar")) {
@@ -427,7 +427,6 @@ function render() {
     }
   }
   featRender();
-  gsRender();
   heatRender();
   plateRender();
   waitRender();
@@ -439,7 +438,7 @@ function render() {
   zmRender();
   wtRender();
   exRender(); rpRender();
-  mxRender(); efcRender();
+  efcRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   if (typeof msQuickRender === "function") msQuickRender();

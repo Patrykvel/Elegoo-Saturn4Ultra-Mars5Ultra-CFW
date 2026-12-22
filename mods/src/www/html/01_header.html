@@ -5,7 +5,7 @@
       <div class="chips">
         <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
         <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
-        <span class="chip" title="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
+        <span class="chip" data-tip-t="Controls Helper" data-tip-d="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
       </div>
     </div>
     <nav class="navtabs" id="navtabs" aria-label="Dashboard sections">
@@ -19,17 +19,17 @@
     <div class="hdrbtns">
       <button type="button" class="hmpill updpill" id="updbadge" hidden><span class="dot ok"></span><span id="updbadgelbl">Update</span></button>
       <div class="hdrmeters" id="hdrmeters" hidden>
-        <button type="button" class="hmpill" id="hcpubtn" title="CPU load — click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
-        <span class="hmpill" title="Printer RAM usage">RAM <b id="hram">–</b></span>
-        <button type="button" class="hmpill" id="hdiskbtn" title="Storage usage — click for partition details">DISK <b id="hdisk">–</b></button>
+        <button type="button" class="hmpill" id="hcpubtn" data-tip-t="CPU Load" data-tip-d="Click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
+        <span class="hmpill" data-tip-t="Printer RAM Usage" data-tip-d="Live memory utilization on the printer">RAM <b id="hram">–</b></span>
+        <button type="button" class="hmpill" id="hdiskbtn" data-tip-t="Storage Usage" data-tip-d="Click for partition details">DISK <b id="hdisk">–</b></button>
       </div>
       <time class="pclock" id="pclock" hidden></time>
-      <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" title="Log in"></button>
+      <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" data-tip-t="Log in"></button>
       <button class="themebtn" id="themebtn" type="button" aria-label="Color theme"></button>
     </div>
   </header>
   <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>
-    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button>
+    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button>
     <div class="tnote qnote" hidden>Reading stays open. Controls that write to the printer (settings, tare, tilt, profiles) need the printer password. Print control, file delete and upload use the printer's own interface and are not covered by this login.</div></div>
 
   <div class="layout">

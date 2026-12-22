@@ -282,7 +282,7 @@
     for (const b of btns) {
       const n = +b.dataset.n;
       b.disabled = !fits[n];
-      b.title = fits[n] ? `${n}X tiles (fits with ≥2 mm margin)` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
+      b.dataset.tipT = `${n}X Tiles`; b.dataset.tipD = fits[n] ? `Fits with ≥2 mm margin` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
     }
     if (!maxFit) {
       warn.textContent = `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) exceeds the build plate with 2 mm margin.`;
@@ -1837,7 +1837,7 @@
       if ((await listDir(LOCAL.dir)).some(f => f.name === EFC_CAL_FILE && f.size === file.size)) break;
       await new Promise(r => setTimeout(r, 300));
     }
-    if (onProg) onProg(1, `Uploaded ${EFC_CAL_FILE} — ready to print from Files!`);
+    if (onProg) onProg(1, `Uploaded ${EFC_CAL_FILE} — starting print…`);
     return EFC_CAL_FILE;
   };
 

@@ -26,6 +26,8 @@ VAR_USE_RE = re.compile(r"var\(\s*(--[a-zA-Z0-9_-]+)\s*([,)])")
 VAR_DEF_RE = re.compile(r"(--[a-zA-Z0-9_-]+)\s*:")
 STYLE_HTML_RE = re.compile(r'style="([^"]*)"')
 STYLE_JS_RE = re.compile(r'style=\\?["\']')
+TITLE_HTML_RE = re.compile(r'\btitle="[^"]*"')
+TITLE_JS_RE = re.compile(r'(?<!document)\.title\s*=|\btitle="|\btitle=\'')
 ALLOWED_BR = {"0", "0px", "50%"}
 
 
@@ -112,6 +114,16 @@ def main() -> int:
         if n:
             print(f"  {p.name:20s}: {n:3d}")
     print(f"  TOTAL: HTML={html_total} | JS={js_total}")
+
+    print("\n=== Native title= Tooltips (must be 0 — use #sgtip data-tip-t / data-tip-d) ===")
+    t_html = sum(len(TITLE_HTML_RE.findall(p.read_text(encoding="utf-8"))) for p in sorted(HTML_DIR.glob("*.html")))
+    t_js = 0
+    for p in sorted(JS_DIR.glob("*.js")):
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if "document.title" in line or "adoptNativeTitle" in line:
+                continue
+            t_js += len(TITLE_JS_RE.findall(line))
+    print(f"  HTML={t_html} | JS={t_js}")
     return 1 if missing else 0
 
 

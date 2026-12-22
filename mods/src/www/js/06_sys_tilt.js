@@ -159,7 +159,7 @@ function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
   if (!ret) {
     if (two) {
       const sw = auto
-        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" title="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
+        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
         : tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
       ctls = `<div class="vctls c3">` +
         tCtrl("Stage 1 (peel)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
@@ -236,13 +236,11 @@ function tiltRender() {
   }
   tFit();
   const two = [5, 6, 11, 12].some(i => D[i] > 0);
-  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy || SW.busy);
+  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy);
   $("tcon").disabled = TL.busy;
-  $("slsetopen").disabled = false;
   $("tapply").disabled = TL.busy || (!TL.dirty && !TL.nDirty) || TL.sent || (two && !fix);
   $("tstock").disabled = TL.busy;
   $("treload").disabled = TL.busy || (!TL.dirty && !TL.nDirty);
-  slowRender(fix);
   $("tres").textContent = two && !fix ? "A stage angle needs the two-stage fix (not installed yet)" :
     T.pend ? "Waiting for the next wait after retract…" :
     (TL.dirty || TL.nDirty) ? "Changed, not applied" : !T.eff && T.cv ? "Custom speeds are off: values stored, stock speeds active" :
@@ -251,20 +249,14 @@ function tiltRender() {
 }
 // All six dials use the live card's compact 246 x 136 px coordinate system.
 function tFit() {
-  for (const k of [...Object.keys(TDIAL), "sr", "st"]) {
+  for (const k of Object.keys(TDIAL)) {
     const b = $("dial-" + k), w = b.parentElement.clientWidth - 12;
     const z = w > 0 ? Math.min(1, w / 246) : 1;
     if (b.style.zoom !== String(z)) b.style.zoom = z;
   }
 }
 addEventListener("resize", tFit);
-$("slsetcard").addEventListener("click", e => {
-  const s = e.target.closest("button[data-s]");
-  if (s && !s.disabled && SW.d) sStep(+s.dataset.s, +s.dataset.d);
-});
 $("tiltcard").addEventListener("click", e => {
-  const s = e.target.closest("button[data-s]");
-  if (s && !s.disabled && SW.d) return sStep(+s.dataset.s, +s.dataset.d);
   const b = e.target.closest("button[data-f]");
   if (!b || b.disabled || !TL.d) return;
   tStep(+b.dataset.f, +b.dataset.d);
@@ -381,7 +373,7 @@ function zmChart(h) {
 }
 function zmRender() {
   const Z = L && L.zm;
-  $("fzm").hidden = !Z;
+  if ($("fzm")) $("fzm").hidden = !Z;
   if (!ZM.open) return;
   if (!Z) { zmOpen(false); return; }
   const h = Z.h || [], e = h[h.length - 1], run = !!(L.job && L.job.active);
@@ -397,10 +389,10 @@ function zmRender() {
 }
 function zmOpen(open) {
   if (open && !(L && L.zm)) return toast("Z monitor is not available (an older library)", true);
-  ZM.open = open; $("zmcard").hidden = !open; $("zmopen").setAttribute("aria-expanded", open);
+  ZM.open = open; $("zmcard").hidden = !open; if ($("zmopen")) $("zmopen").setAttribute("aria-expanded", open);
   if (open) { ZM.html = ZM.th = ""; zmRender(); }
 }
-$("zmopen").addEventListener("click", () => zmOpen(!ZM.open));
+if ($("zmopen")) $("zmopen").addEventListener("click", () => zmOpen(!ZM.open));
 $("zmclose").addEventListener("click", () => zmOpen(false));
 
 // ---------- Camera (sgcam on the printer, port 8091): fragmented MP4 over HTTP -> MediaSource; live view only while the printer is idle ----------
@@ -417,7 +409,7 @@ function camUi(state, msg) {
 async function camProbe() {                                   // is sgcam there? (shows the Camera button in the Developer card)
   CAM.probed = Date.now();
   try { const r = await fetch(camBase() + "/status", {cache: "no-store"}); CAM.avail = r.ok; } catch (e) { CAM.avail = false; }
-  $("fcam").hidden = !CAM.avail;
+  if ($("fcam")) $("fcam").hidden = !CAM.avail;
 }
 async function camStart() {
   if (CAM.on) return;
@@ -454,10 +446,10 @@ async function camStart() {
 }
 function camStop() { if (CAM.ac) CAM.ac.abort(); }
 function camOpen(open) {
-  CAM.open = open; $("camcard").hidden = !open; $("camopen").setAttribute("aria-expanded", open);
+  CAM.open = open; $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
   if (open) { camUi("Off", ""); camStart(); } else camStop();
 }
-$("camopen").addEventListener("click", () => camOpen(!CAM.open));
+if ($("camopen")) $("camopen").addEventListener("click", () => camOpen(!CAM.open));
 $("camclose").addEventListener("click", () => camOpen(false));
 $("camsw").addEventListener("change", () => camOpen($("camsw").checked));       // the Status card switch = opens the card and starts the stream / stops it and closes the card
 { const st = $("camstate"); st.dataset.tg = "1"; st.setAttribute("role", "switch"); st.tabIndex = 0;
@@ -499,7 +491,7 @@ const XM = {open: false, sel: "c", val: null, busy: false};
 const xmClamp = v => Math.max(0, Math.min(140, v));
 function xmOpen(open) {
   if (open && !(L && L.xm)) return toast("Tilt Move is not available (an older library)", true);
-  XM.open = open; $("xmcard").hidden = !open; $("xmopen").setAttribute("aria-expanded", open);
+  XM.open = open; $("xmcard").hidden = !open; if ($("xmopen")) $("xmopen").setAttribute("aria-expanded", open);
   if (open) { XM.val = null; xmRender(); }
 }
 function xmTrack(pos) {
@@ -539,7 +531,7 @@ $("xmminus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === nu
 $("xmplus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) + 2); });
 $("xmgo").addEventListener("click", () => { XM.sel = "c"; const v = parseFloat($("xmval").value); if (isNaN(v)) return toast("Tilt Move: type an angle from 0 to 140", true); xmGo(v); });
 $("xmval").addEventListener("keydown", e => { if (e.key === "Enter") $("xmgo").click(); });
-$("xmopen").addEventListener("click", () => xmOpen(!XM.open));
+if ($("xmopen")) $("xmopen").addEventListener("click", () => xmOpen(!XM.open));
 $("xmclose").addEventListener("click", () => xmOpen(false));
 $("xmqsw").addEventListener("change", async () => {
   const on = $("xmqsw").checked ? 1 : 0;
@@ -616,7 +608,7 @@ const wtH = () => Math.round(Math.max(0.01, +$("wth").value || 0.05) * 1000) / 1
 const wtN = () => Math.max(1, Math.min(999, Math.floor(+$("wtn").value) || 20));
 function wtOpen(open) {
   if (open && !(L && L.wt)) return toast("Wait Times Testing is not available (an older library)", true);
-  WT.open = open; $("wtcard").hidden = !open; $("wtopen").setAttribute("aria-expanded", open);
+  WT.open = open; $("wtcard").hidden = !open; if ($("wtopen")) $("wtopen").setAttribute("aria-expanded", open);
   if (open) { WT.init = false; wtLoadLogs(); wtRender(); }
 }
 async function wtLoadLogs() {
@@ -635,7 +627,7 @@ function wtRenderLogs() {
     const h = f.name.match(/^waittest_(\d\.\d{3})mm_/)[1], isRun = f.name === run, sel = WT.sel.has(f.name);
     return `<li><input type="checkbox" data-n="${esc(f.name)}" ${sel ? "checked" : ""} ${isRun ? "disabled" : ""} aria-label="Select ${esc(f.name)}">
       <div><div class="fn">${esc(f.name)}${isRun ? ' <span class="pill">running</span>' : ""}</div><div class="sub">layer height ${h} mm · ${hDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
-      <a class="ib" href="${WT.dir + encodeURIComponent(f.name)}" download="${esc(f.name)}" title="Download this log" aria-label="Download ${esc(f.name)}">⬇</a></li>`;
+      <a class="ib" href="${WT.dir + encodeURIComponent(f.name)}" download="${esc(f.name)}" data-tip-t="Download Log" aria-label="Download ${esc(f.name)}">⬇</a></li>`;
   }).join("") : '<li class="empty">No test logs on the printer yet.</li>';
   const n = WT.sel.size;
   $("wtdl").textContent = n ? `Download ${n}` : "Download"; $("wtdl").disabled = !n;
@@ -655,7 +647,7 @@ function wtChart(T) {
 }
 function wtRender() {
   const T = L && L.wt;
-  $("fwt").hidden = !T;
+  if ($("fwt")) $("fwt").hidden = !T;
   if (!T) { if (WT.open) wtOpen(false); return; }
   if (T.st !== WT.st) { if (WT.st === 1) wtLoadLogs(); WT.st = T.st; }
   if (!WT.open) return;
@@ -694,7 +686,7 @@ function wtRender() {
   ch.addEventListener("mouseleave", () => { tip.style.display = "none"; });
 })();
 function wtSave() { try { localStorage.sgwth = $("wth").value; localStorage.sgwtn = $("wtn").value; } catch (e) {} }
-$("wtopen").addEventListener("click", () => wtOpen(!WT.open));
+if ($("wtopen")) $("wtopen").addEventListener("click", () => wtOpen(!WT.open));
 $("wtclose").addEventListener("click", () => wtOpen(false));
 $("wthm").addEventListener("click", () => { $("wth").value = (Math.max(0.01, wtH() - (wtH() > 0.2 ? 0.1 : 0.005))).toFixed(3); wtSave(); wtRender(); });
 $("wthp").addEventListener("click", () => { $("wth").value = (wtH() + (wtH() >= 0.2 ? 0.1 : 0.005)).toFixed(3); wtSave(); wtRender(); });

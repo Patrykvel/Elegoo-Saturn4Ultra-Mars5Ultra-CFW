@@ -178,8 +178,11 @@
     const lines = text.split(/\r?\n/);
     if (lines.length < 2) return map;
     const hdr = splitCsvLine(lines[0]).map(s => s.trim());
-    const idx = name => hdr.indexOf(name);
-    const iL = idx("layer");
+    const idx = name => {
+      const i = hdr.indexOf(name);
+      return i >= 0 ? i : hdr.indexOf("peel_" + name);
+    };
+    const iL = hdr.indexOf("layer");
     if (iL < 0) return map;
     const iAct = idx("active"), iSh = idx("shortened"), iK = idx("kind"),
           iPg = idx("peak_g"), iPd = idx("peak_deg"), iReb = idx("reb_end"),
@@ -187,19 +190,27 @@
           iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
           iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
           iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms");
+    if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
+    const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i].trim();
       if (!ln) continue;
       const c = splitCsvLine(ln);
       const layer = parseInt(c[iL], 10);
       if (!Number.isFinite(layer) || layer <= 0) continue;
+      if (isMerged && map.has(layer)) continue;
+      const pg = iPg >= 0 ? num(c[iPg]) : NaN;
+      const pd = iPd >= 0 ? num(c[iPd]) : NaN;
+      const st = iStop >= 0 ? num(c[iStop]) : NaN;
+      const cm2 = iCm2 >= 0 ? num(c[iCm2]) : NaN;
+      if (isMerged && !Number.isFinite(pg) && !Number.isFinite(pd) && !Number.isFinite(st) && !Number.isFinite(cm2)) continue;
       map.set(layer, {
         layer, active: iAct >= 0 ? +c[iAct] : 0, shortened: iSh >= 0 ? +c[iSh] : 0,
-        kind: iK >= 0 ? c[iK] : "", peakG: iPg >= 0 ? num(c[iPg]) : NaN,
-        peakDeg: iPd >= 0 ? num(c[iPd]) : NaN, rebEnd: iReb >= 0 ? num(c[iReb]) : NaN,
+        kind: iK >= 0 ? c[iK] : "", peakG: pg,
+        peakDeg: pd, rebEnd: iReb >= 0 ? num(c[iReb]) : NaN,
         sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, geomDeg: iGeo >= 0 ? num(c[iGeo]) : NaN,
-        gateDeg: iGate >= 0 ? num(c[iGate]) : NaN, stopDeg: iStop >= 0 ? num(c[iStop]) : NaN,
-        savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2: iCm2 >= 0 ? num(c[iCm2]) : NaN,
+        gateDeg: iGate >= 0 ? num(c[iGate]) : NaN, stopDeg: st,
+        savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2,
         ymax: iYm >= 0 ? num(c[iYm]) : NaN, zones: iZn >= 0 ? num(c[iZn]) : NaN,
         chord: iCh >= 0 ? num(c[iCh]) : NaN, mono: iMo >= 0 ? num(c[iMo]) : NaN,
         startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN,
@@ -598,12 +609,18 @@
     return {print: Math.max(0, t1 - t0), total};
   }
 
+  function setKpiTip(cardId, title, baseDesc, detail) {
+    if (typeof window.sgSetTip !== "function") return;
+    window.sgSetTip(cardId, title, detail ? `${baseDesc}<br><br><span style="color:var(--ink)">${esc(detail).replace(/\n/g, "<br>")}</span>` : baseDesc);
+  }
+
   function updateDurKpi(rs, ls) {
     const d = printDurationInfo(rs, ls);
     $("tk-dur").textContent = Number.isFinite(d.print) ? fmtS(d.print) : "–";
-    $("tk-dur").title = Number.isFinite(d.print)
+    const det = Number.isFinite(d.print)
       ? `Print time from layer 0 (excludes pre-print calibration/leveling and post-print park)\nTotal session: ${fmtS(d.total)}`
       : (d.total > 0 ? `Waiting for layer 0 (pre-print session: ${fmtS(d.total)})` : "");
+    setKpiTip("tk-dur-card", "Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in.", det);
   }
 
   function renderKpiSubset(ls, rs, isZoomed) {
@@ -654,33 +671,41 @@
     }
 
     $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
+    setKpiTip("tk-layers-card", "Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range).",
+      ls.length ? `${isZoomed ? "Zoomed" : "Shown"}: L${ls[0].layer}–L${ls[ls.length - 1].layer} (${ls.length} layers)` : "");
     if (isZoomed) {
       const spanS = TEL.xmode === "time"
         ? Math.max(0, TEL.view[1] - TEL.view[0])
         : (ls.length ? Math.max(0, ls[ls.length - 1].t1 - ls[0].t0) : 0);
       $("tk-dur").textContent = spanS > 0 ? fmtS(spanS) : "–";
-      $("tk-dur").title = ls.length ? `Zoomed window: ${ls.length} layers (L${ls[0].layer}–L${ls[ls.length - 1].layer})` : "";
+      setKpiTip("tk-dur-card", "Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in.",
+        ls.length ? `Zoomed window: ${ls.length} layers (L${ls[0].layer}–L${ls[ls.length - 1].layer})` : "");
     } else {
       updateDurKpi(rs, ls);
     }
     $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
+    setKpiTip("tk-cyc-card", "Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return).",
+      Number.isFinite(avgCyc) ? `Averaged across ${cycN} layer${cycN === 1 ? "" : "s"}` : "");
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
+    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers.",
+      maxL ? `Peak: ${maxL.peakG.toFixed(1)} g on L${maxL.layer}` : "");
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
-    $("tk-dw").title = dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "";
+    setKpiTip("tk-dw-card", "Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling.",
+      dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "");
     $("tk-sp").textContent = spCount
       ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})`)
       : "–";
-    $("tk-sp").title = spCount
-      ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "")
-      : "";
+    setKpiTip("tk-sp-card", "Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print.",
+      spCount ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "") : "");
     $("tk-dl").textContent = !ls.length ? "–"
       : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
       : dlHold ? `${dlHold} holding`
       : "Full speed";
+    setKpiTip("tk-dl-card", "Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed.",
+      ls.length ? `${dlCut} slowing · ${dlHold} holding · ${dlRamp} ramping` : "");
     $("tk-stress").textContent = stressN ? `${Math.round(maxStress)} g/cm² (L${maxStressL})` : "–";
-    $("tk-stress").title = stressN
-      ? `Max peel stress: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers (area ≥ 0.2 cm²)`
-      : "Requires paired .peel.csv cross-section area data";
+    setKpiTip("tk-stress-card", "Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
+      stressN ? `Max: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers` : "Requires paired .peel.csv cross-section area data");
 
     const tsBox = $("teltsplit");
     const totSplit = cureSum + waitSplitSum + tiltSum;
@@ -772,13 +797,15 @@
           `<span><b>Possible Plate Detachment (confirmed L${det.first.layer}${orig}):</b> ${summary}</span>` +
           `<span class="tel-det-btns">` +
             `<button type="button" class="btn sm${TEL.detHlOn ? " danger" : ""}" data-det="hl" data-tip-t="Highlight Problem Layers" data-tip-d="Highlights all ${TEL.detLayers.length} flagged detachment layers in red across both charts and the minimap. While active, ← / → keys step through flagged layers.">Highlight (${TEL.detLayers.length})</button>` +
-            `<button type="button" class="btn sm" data-det="prev" title="Previous flagged layer (← while highlighted)">◀</button>` +
+            `<button type="button" class="btn sm" data-det="prev" data-tip-t="Previous Flagged Layer" data-tip-d="Step to previous flagged layer (← while highlighted)">◀</button>` +
             `<span class="tel-det-pos" id="teldetpos">${posTxt}</span>` +
-            `<button type="button" class="btn sm" data-det="next" title="Next flagged layer (→ while highlighted)">▶</button>` +
+            `<button type="button" class="btn sm" data-det="next" data-tip-t="Next Flagged Layer" data-tip-d="Step to next flagged layer (→ while highlighted)">▶</button>` +
           `</span>` +
           `<div class="tel-det-why" id="teldetwhy"${whyList.length ? "" : " hidden"}>${whyList.length ? `<b>L${curL}:</b> ${esc(whyList.join(" · "))}` : ""}</div>`;
+        detBox.classList.toggle("on", TEL.detHlOn);
         detBox.hidden = false;
       } else {
+        detBox.classList.remove("on");
         detBox.hidden = true;
         detBox.innerHTML = "";
       }
@@ -804,7 +831,7 @@
     if (!anoms.length) { abox.hidden = true; return; }
     abox.hidden = false;
     abox.innerHTML = `<span class="label">Jump to event:</span>` + anoms.map((a, i) =>
-      `<button type="button" class="tel-apill ${a.kind}" data-ai="${i}" title="${esc(a.tip)}">${esc(a.label)}</button>`
+      `<button type="button" class="tel-apill ${a.kind}" data-ai="${i}" data-tip-t="${esc(a.label)}" data-tip-d="${esc(a.tip)}">${esc(a.label)}</button>`
     ).join("");
   }
 
@@ -2357,10 +2384,11 @@
 
   function syncDelBtn() {
     const b = $("teldel");
-    if (!b) return;
     const name = TEL.job || ($("teljob") ? $("teljob").value : "");
     const row = HIST.rows.find(r => r.name === name);
-    b.disabled = TEL.mode === "live" || TEL.local || !name || !row || hRun(row);
+    if (b) b.disabled = TEL.mode === "live" || TEL.local || !name || !row || hRun(row);
+    if ($("teldlcsv")) $("teldlcsv").disabled = !TEL.rawCsvText;
+    if ($("teldlall")) $("teldlall").disabled = !HIST.rows.length || !!TEL.exportingAll;
   }
 
   function clearTelemetryView() {
@@ -2390,7 +2418,7 @@
     TEL.scatOn = false;
     TEL.scatHover = null;
     for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress"]) {
-      if ($(id)) { $(id).textContent = "–"; $(id).title = ""; }
+      if ($(id)) $(id).textContent = "–";
     }
     $("telanoms").hidden = true;
     $("telanoms").innerHTML = "";
@@ -2399,7 +2427,7 @@
     TEL.detLayerSet = new Set();
     TEL.detReasonMap = new Map();
     TEL.detIdx = -1;
-    if ($("teldetach")) { $("teldetach").hidden = true; $("teldetach").innerHTML = ""; }
+    if ($("teldetach")) { $("teldetach").classList.remove("on"); $("teldetach").hidden = true; $("teldetach").innerHTML = ""; }
     $("telrst").disabled = true;
     $("telpng").disabled = true;
     renderLayerTable();
@@ -2416,8 +2444,12 @@
     for (const f of files) {
       const txt = await f.text();
       const first = (txt.split(/\r?\n/, 1)[0] || "");
-      if (first.includes("peak_deg") && first.includes("stop_deg")) peelTxt = txt;
-      else if (first.includes("t_s") && first.includes("g_min")) { sessTxt = txt; sessName = f.name; }
+      if (first.includes("t_s") && first.includes("g_min")) {
+        sessTxt = txt; sessName = f.name;
+        if (!peelTxt && first.includes("peel_peak_deg") && first.includes("peel_stop_deg")) peelTxt = txt;
+      } else if (first.includes("peak_deg") && first.includes("stop_deg")) {
+        peelTxt = txt;
+      }
     }
     if (!sessTxt && peelTxt) { toast("Drop the main session .csv together with .peel.csv", true); return; }
     if (!sessTxt) { toast("Unrecognized CSV format", true); return; }
@@ -2425,6 +2457,149 @@
     TEL.local = true;
     syncModeUi();
     applyDataset(sessTxt, peelTxt, "Local · " + sessName);
+  }
+
+  function mergeJobCsv(sessTxt, peelTxt) {
+    if (!sessTxt) return "";
+    if (!peelTxt) return sessTxt;
+    const sLines = sessTxt.split(/\r?\n/);
+    const pLines = peelTxt.split(/\r?\n/);
+    if (sLines.length < 2 || pLines.length < 2) return sessTxt;
+    const sHdr = splitCsvLine(sLines[0]).map(s => s.trim());
+    if (sHdr.includes("peel_peak_deg") && sHdr.includes("peel_stop_deg")) return sessTxt; // already merged
+    const iSL = sHdr.indexOf("layer"), iST = sHdr.indexOf("t_s");
+    const pHdr = splitCsvLine(pLines[0]).map(s => s.trim());
+    const iPL = pHdr.indexOf("layer");
+    if (iSL < 0 || iPL < 0) return sessTxt;
+    const pCols = [];
+    for (let j = 0; j < pHdr.length; j++) if (j !== iPL && pHdr[j]) pCols.push({j, name: "peel_" + pHdr[j]});
+    if (!pCols.length) return sessTxt;
+    const pMap = new Map();
+    for (let i = 1; i < pLines.length; i++) {
+      const ln = pLines[i].trim();
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const l = parseInt(c[iPL], 10);
+      if (Number.isFinite(l) && l > 0) pMap.set(l, pCols.map(pc => c[pc.j] != null ? c[pc.j] : "").join(","));
+    }
+    if (!pMap.size) return sessTxt;
+    const emptyTail = ",".repeat(pCols.length);
+    const out = [sLines[0] + "," + pCols.map(pc => pc.name).join(",")];
+    for (let i = 1; i < sLines.length; i++) {
+      const ln = sLines[i];
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const t = iST >= 0 ? num(c[iST]) : NaN;
+      if (!Number.isFinite(t)) { out.push(ln + emptyTail); continue; } // description row
+      const l = parseInt(c[iSL], 10);
+      const pRow = Number.isFinite(l) && pMap.has(l) ? "," + pMap.get(l) : emptyTail;
+      out.push(ln + pRow);
+    }
+    return out.join("\n") + "\n";
+  }
+
+  function crc32Bytes(u8) {
+    if (!crc32Bytes.tbl) {
+      const t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        t[i] = c >>> 0;
+      }
+      crc32Bytes.tbl = t;
+    }
+    const tbl = crc32Bytes.tbl;
+    let c = 0xffffffff;
+    for (let i = 0; i < u8.length; i++) c = tbl[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipBlob(entries) {
+    const enc = new TextEncoder(), parts = [], cds = [];
+    let off = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    for (const e of entries) {
+      const nameB = enc.encode(e.name);
+      const dataB = typeof e.data === "string" ? enc.encode(e.data) : e.data;
+      const crc = crc32Bytes(dataB);
+      const lh = new Uint8Array(30 + nameB.length), lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+      lv.setUint16(10, dosTime, true); lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, dataB.length, true); lv.setUint32(22, dataB.length, true);
+      lv.setUint16(26, nameB.length, true); lh.set(nameB, 30);
+      parts.push(lh, dataB);
+      const ch = new Uint8Array(46 + nameB.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, dataB.length, true); cv.setUint32(24, dataB.length, true);
+      cv.setUint16(28, nameB.length, true); cv.setUint32(42, off, true); ch.set(nameB, 46);
+      cds.push(ch);
+      off += lh.length + dataB.length;
+    }
+    const cdSize = cds.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
+    return new Blob([...parts, ...cds, eocd], {type: "application/zip"});
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function exportCurrentCsv() {
+    if (!TEL.rawCsvText) return;
+    const merged = mergeJobCsv(TEL.rawCsvText, TEL.rawPeelText);
+    const base = (TEL.job || "telemetry_log").replace(/\.csv$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_");
+    downloadBlob(new Blob([merged], {type: "text/csv;charset=utf-8"}), base + ".csv");
+    toast(TEL.rawPeelText ? `Downloaded merged CSV (${base}.csv)` : `Downloaded ${base}.csv`);
+  }
+
+  async function exportAllLogsZip() {
+    if (TEL.exportingAll || !HIST.rows.length) return;
+    const btn = $("teldlall");
+    TEL.exportingAll = true;
+    syncDelBtn();
+    const orig = btn ? btn.textContent : "Export All";
+    const entries = [];
+    let failed = 0;
+    try {
+      for (let i = 0; i < HIST.rows.length; i++) {
+        const r = HIST.rows[i];
+        if (btn) btn.textContent = `Exporting ${i + 1}/${HIST.rows.length}…`;
+        try {
+          const resp = await fetch(SGLOG + encodeURIComponent(r.name), {cache: "no-store"});
+          if (!resp.ok) { failed++; continue; }
+          const sessTxt = await resp.text();
+          let peelTxt = "";
+          if (r.peel) {
+            try {
+              const pr = await fetch(SGLOG + encodeURIComponent(r.name.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
+              if (pr.ok) peelTxt = await pr.text();
+            } catch (e) {}
+          }
+          entries.push({name: r.name, data: mergeJobCsv(sessTxt, peelTxt)});
+        } catch (e) { failed++; }
+      }
+      if (!entries.length) { toast("No logs could be exported", true); return; }
+      const d = new Date(), p2 = n => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+      const zipName = `telemetry_logs_${stamp}.zip`;
+      downloadBlob(buildZipBlob(entries), zipName);
+      toast(`Exported ${entries.length} merged log${entries.length === 1 ? "" : "s"} to ${zipName}` + (failed ? ` (${failed} skipped)` : ""));
+    } finally {
+      TEL.exportingAll = false;
+      if (btn) btn.textContent = orig;
+      syncDelBtn();
+    }
   }
 
   function exportPng() {
@@ -2768,6 +2943,8 @@
   }
   window._telRedraw = drawAll;
   $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
+  if ($("teldlcsv")) $("teldlcsv").addEventListener("click", exportCurrentCsv);
+  if ($("teldlall")) $("teldlall").addEventListener("click", exportAllLogsZip);
   $("telpng").addEventListener("click", exportPng);
 
   if ($("telscatbtn")) {
@@ -2889,7 +3066,9 @@
     if (!TEL.detLayers.length) return;
     if (!TEL.detHlOn) {
       TEL.detHlOn = true;
-      const hlb = $("teldetach") && $("teldetach").querySelector('button[data-det="hl"]');
+      const box = $("teldetach");
+      if (box) box.classList.add("on");
+      const hlb = box && box.querySelector('button[data-det="hl"]');
       if (hlb) hlb.classList.add("danger");
     }
     if (TEL.detIdx < 0) TEL.detIdx = dir < 0 ? TEL.detLayers.length - 1 : 0;
@@ -2907,16 +3086,19 @@
 
   if ($("teldetach")) {
     $("teldetach").addEventListener("click", e => {
+      if (!TEL.detLayers.length) return;
       const b = e.target.closest("button[data-det]");
-      if (!b || !TEL.detLayers.length) return;
-      const act = b.dataset.det;
-      if (act === "hl") {
+      const act = b ? b.dataset.det : "hl";
+      if (act === "prev" || act === "next") {
+        stepDetachLayer(act === "next" ? 1 : -1);
+      } else {
         TEL.detHlOn = !TEL.detHlOn;
-        b.classList.toggle("danger", TEL.detHlOn);
+        const box = $("teldetach");
+        box.classList.toggle("on", TEL.detHlOn);
+        const hlb = box.querySelector('button[data-det="hl"]');
+        if (hlb) hlb.classList.toggle("danger", TEL.detHlOn);
         if (!TEL.detHlOn && $("teldetwhy")) $("teldetwhy").hidden = true;
         drawAll();
-      } else if (act === "prev" || act === "next") {
-        stepDetachLayer(act === "next" ? 1 : -1);
       }
     });
   }

@@ -205,7 +205,7 @@ const ICON_LOCK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" s
 const ICON_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 function authUi() {
   const b = $("loginbtn"), t = AUTH.in ? "Login options" : "Log in";
-  b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.title = t; b.setAttribute("aria-label", t);
+  b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.dataset.tipT = t; b.dataset.tipD = ""; b.setAttribute("aria-label", t);
   b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : "Log in"}</span>`;
   $("vonly").hidden = AUTH.in;
   document.body.classList.toggle("out", !AUTH.in);
@@ -225,14 +225,14 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
-  "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
-const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #mxcard, #fxcard, #heatcard, #fancard, #dwcard, #gscard, #dlcard, #spcard, #tiltcard, #slsetcard, #slowcard, #setcard, #machcard";
+const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #fxcard, #heatcard, #fancard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard";
 const GFX = 'canvas, svg[role="img"]', GREY = "opacity: .45; filter: grayscale(.8);";
 document.head.insertAdjacentHTML("beforeend", `<style>
   body.out :is(${WRITE_SEL}):not(:is(${WRITE_CARDS}) *) { opacity: .45; cursor: default; }
@@ -254,7 +254,7 @@ async function loginAsk() {                                // true = logged in
     let msg = "";
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
-          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></div>
+          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
             <div class="sub qnote" hidden>The printer password is the same as the telnet root password. Five wrong tries lock the login for 5 minutes. "Stay logged in" keeps the login after closing the browser (it ends at the session length); unchecked, it ends when this tab is closed.</div>` +
             pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
             `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,

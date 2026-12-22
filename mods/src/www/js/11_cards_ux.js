@@ -102,7 +102,7 @@
     const handle = document.createElement("span");
     handle.className = "dragh";
     handle.textContent = "⋮⋮";
-    handle.title = "Drag to reorder card";
+    handle.dataset.tipT = "Drag to Reorder Card";
     handle.setAttribute("aria-hidden", "true");
     const firstChild = head.firstElementChild;
     if (firstChild) {
@@ -132,10 +132,10 @@
 
   // Clear closed flag if user explicitly clicks a feature row to open its card
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen, #slsetopen");
+    const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen");
     if (!b) return;
     const key = b.dataset.open || b.id;
-    const cid = (typeof FEAT_CARD === "object" && FEAT_CARD[key]) || (b.id === "slsetopen" ? "slsetcard" : null);
+    const cid = typeof FEAT_CARD === "object" && FEAT_CARD[key];
     if (cid && closed[cid]) {
       delete closed[cid];
       saveObj(K_CLOSED, closed);
@@ -306,7 +306,7 @@
     rbtn.type = "button";
     rbtn.className = "btn";
     rbtn.textContent = "Reset card layout";
-    rbtn.title = "Restore default card order and unhide all collapsed cards";
+    rbtn.dataset.tipT = "Reset Layout"; rbtn.dataset.tipD = "Restore default card order and unhide all collapsed cards";
     rbtn.addEventListener("click", () => {
       try { localStorage.removeItem(K_FOLD); localStorage.removeItem(K_CLOSED); localStorage.removeItem(K_ORDER); localStorage.removeItem(K_COL); } catch (e) {}
       for (const k of Object.keys(folded)) delete folded[k];
@@ -344,7 +344,6 @@
     tstock:  ["Stock Values", "Fills the speed dials with the factory stock values so you can compare or revert. Press Apply speeds to save."],
     treload: ["Reload Speeds", "Discards unsaved dial edits and reloads the currently active tilt speeds from the printer."],
     tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
-    slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
     pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
@@ -378,7 +377,9 @@
     teljob:  ["Print Job Selector", "Choose a recorded print session from sglog/. Entries tagged [+peel] include archived per-layer Smart Peel, Geometry Gate, and cross-section area data."],
     telrel:  ["Refresh Job Logs", "Reloads the list of print logs from the printer and refreshes the currently displayed telemetry session."],
     teldel:  ["Delete Job Log", "Permanently deletes the currently selected print log (session .csv, .txt, .peel.csv, and any linked timelapse). The currently running print log cannot be deleted."],
-    telopenlbl:["Open Local CSV", "Load one or two local CSV files from your computer (session .csv + optional .peel.csv). You can also drag and drop files directly onto the Telemetry card."],
+    telopenlbl:["Open Local CSV", "Load a merged single-file .csv (or a pair of session .csv + .peel.csv) from your computer. You can also drag and drop files directly onto the Telemetry card."],
+    teldlcsv:["Download Merged CSV", "Exports the full log of the currently loaded print as a single self-contained .csv file combining the 0.5 s session telemetry with all paired peel, geometry, and algorithm metrics (re-importable via Open CSV)."],
+    teldlall:["Export All Print Logs (.zip)", "Downloads a single .zip archive containing one merged .csv file (session + peel metrics combined) for every recorded print job stored on the printer."],
     telxtime:["Time X-Axis", "Plot the entire print against elapsed print time (HH:MM:SS) so you can see true settling curves, exposure durations, and real-time peel spikes."],
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
     telpall: ["Overview Preset", "Balanced view showing full strain gauge force, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
@@ -399,29 +400,29 @@
     telcmpsel:["Comparison Job Selector", "Pick a second print log from sglog/ to overlay against the current print on the Layer axis."],
     teltslbl:["Print Time Breakdown", "Shows what share of print time was spent on UV Cure, Dynamic Wait settling, and Tilt & Peel motion (updates live when zoomed). Hover any colored segment for details."],
     telvbadge:["Zoomed Window Active", "KPI tiles and the Time Split bar currently summarize only the zoomed viewport range. Double-click or press Reset Zoom to return to full-print stats."],
-    teldetach:["Plate Detachment Detector", "Flags suspected plate detachment or print failure using 4 independent signals on layers ≥ 1.5 cm²: (1) early bare-plate signature (4× layers with geom−sep ≥ 18° and rebound ≥ 65%), (2) peel-angle + stress collapse (< 22°, < 45% geom_deg, < 240 g/cm² on ≥ 4 of 6 layers), (3) sustained low peel stress (< 75 g/cm² for 5 layers), or (4) 3× consecutive No-Peel layers."],
+    teldetach:["Plate Detachment Detector", "Watches every large layer (≥ 1.5 cm²) with 4 independent checks — click this banner to highlight flagged layers:<br><br><b>1. Bare-Plate Snap (early layers):</b> Separation finishes ≥ 18° earlier than the part's geometry requires with a sharp ≥ 65% force drop (4 layers) — typical of an empty plate lifting off resin instead of peeling a part.<br><b>2. Peel Angle &amp; Stress Collapse:</b> Release happens abnormally early (&lt; 22° and &lt; 45% of expected geometry angle) with weak peel stress (&lt; 240 g/cm²) on at least 4 of 6 layers — part tore off supports or detached.<br><b>3. Sustained Low Peel Stress:</b> Force per unit area stays below 75 g/cm² for 5 consecutive layers, meaning the layer is no longer pulling cleanly against the FEP.<br><b>4. Consecutive No-Peel:</b> 3 layers in a row register zero peel force despite a ≥ 1.5 cm² cross-section — cured resin is stuck on the FEP film."],
     telpng:  ["Export PNG Snapshot", "Combines both synchronized charts and the job header into a single PNG image for sharing or archiving."],
     telprev: ["Previous Layer", "Step the Algorithm Inspector and chart zoom back by one layer (keyboard: ←)."],
     telnext: ["Next Layer", "Step the Algorithm Inspector and chart zoom forward by one layer (keyboard: →)."],
     teljump: ["Jump to Layer", "Type a layer number and press Enter to pin and zoom directly to that layer."],
     telzooml:["Zoom Selected Layer", "Zoom both charts tightly around the currently inspected layer (±1 layer) to examine its raw settling and peel waveform."],
-    "tk-dw-card":    ["Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling. Hover the value for total wait time across the print."],
+    "tk-layers-card":["Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range)."],
+    "tk-dur-card":   ["Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in."],
+    "tk-cyc-card":   ["Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return)."],
+    "tk-peak-card":  ["Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers."],
+    "tk-dw-card":    ["Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling."],
     "tk-sp-card":    ["Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print."],
+    "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
     "tk-stress-card":["Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately."],
     exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
     rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
-    mxstate: ["Multi Exposure (4-Zone Test)", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
-    mxsw:    ["Enable Multi Exposure", "Masks the 4 quadrants with separate exposure times on normal layers. Mutually exclusive with Resin Profiles and Manual Exposure."],
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
     fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],
     hstate:  ["Vat Heater & Resin Mixing", "Pre-heats the resin vat before printing (16K built-in heater) or cycles the build plate through the vat to stir settled pigments (all models)."],
     hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
     hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
     hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
-    gsstate: ["Gauge Sync", "Aligns the start of each tilt release to the strain-gauge polling clock so peel peak readings stay consistent without beat-frequency jitter."],
-    gson:    ["Enable Gauge Sync", "Synchronizes release start timing to the gauge poll clock (most useful on 5 Hz UART 16K printers)."],
-    gsauto:  ["Auto-Find Sync Offset", "Automatically scans 8 phase offsets at the start of a print to lock onto the true peel force peak."],
     auto:    ["Auto-Tare When Idle", "Automatically zeroes the live strain-gauge readout while the printer is idle so drift never skews your readings."],
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
@@ -431,7 +432,6 @@
     jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
-    slbeep:  ["Beep Before Slow Layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (developer/debug aid)."],
     callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
@@ -466,7 +466,7 @@
     calcnt8: ["8-Zone Calibration Layout (Saturn only)", "Tiles 8 independent exposure zones in a 4×2 grid on 10-inch Saturn build plates (hidden on Mars printers whose build plate is too small for 8 tiles)."],
     efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
     efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],
-    efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
+    efcgencal:["Generate & Print 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, uploads it to the printer, and immediately starts printing."],
     efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."],
     efcsaverp:["Save EFC to Active Resin Profile", "Links and saves the current EFC Mode, Inset width, and Edge time / Brightness / Taper directly into the active Resin Profile so they auto-apply whenever this resin is selected."],
     rpefcsw: ["Save EFC in Resin Profile", "When on, this Resin Profile stores its own Elephant Foot Compensation settings (mode, inset, edge time/brightness/taper) — edit them directly in the Elephant Foot Compensation card below. When off, uses the printer's global EFC settings."],
@@ -484,17 +484,20 @@
 
   let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
 
+  function tipHtml(t, d) {
+    return d ? `<div class="sgt-t">${t}</div><div class="sgt-d">${d}</div>` : `<div class="sgt-t" style="margin:0">${t}</div>`;
+  }
   window.sgSetTip = function (id, title, desc) {
     FEATURE_TIPS[id] = [title, desc];
     if (tipTarget && tipTarget.dataset.sgtip === id && !tipEl.hidden) {
-      tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+      tipEl.innerHTML = tipHtml(title, desc);
     }
   };
   window.sgShowTip = function (title, desc, x, y) {
     clearTimeout(tipTimer); tipTimer = 0;
     clearTimeout(tipHideTimer); tipHideTimer = 0;
     tipTarget = null;
-    tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+    tipEl.innerHTML = tipHtml(title, desc);
     tipPlace(x, y);
   };
   window.sgHideTip = tipHideNow;
@@ -526,7 +529,7 @@
   }
   function tipShow(info, x, y) {
     clearTimeout(tipHideTimer); tipHideTimer = 0;
-    tipEl.innerHTML = `<div class="sgt-t">${info[0]}</div><div class="sgt-d">${info[1]}</div>`;
+    tipEl.innerHTML = tipHtml(info[0], info[1] || "");
     tipPlace(x, y);
   }
 
@@ -566,6 +569,20 @@
     if (lbl && lbl !== host) bindTip(lbl, id, info, null);
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
+
+  // Universal guard: never allow native browser title-attribute tooltips anywhere in the WebGUI
+  const adoptNativeTitle = el => {
+    if (!el || !el.hasAttribute || !el.hasAttribute("title")) return;
+    const raw = (el.getAttribute("title") || "").trim();
+    el.removeAttribute("title");
+    if (!raw || el.dataset.sgtip || el.dataset.tipT || el.closest("[data-sgtip]")) return;
+    el.dataset.tipT = raw;
+  };
+  document.querySelectorAll("[title]").forEach(adoptNativeTitle);
+  document.addEventListener("mouseover", e => {
+    const nt = e.target && e.target.closest ? e.target.closest("[title]") : null;
+    if (nt) adoptNativeTitle(nt);
+  }, true);
 
   // Delegated #sgtip support for dynamically rendered elements with data-tip-t / data-tip-d (e.g. Telemetry legend buttons)
   document.addEventListener("mouseover", e => {

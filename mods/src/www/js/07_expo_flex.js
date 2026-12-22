@@ -218,7 +218,7 @@ function rpOpen(open) {
   if (open) { RP.isnew = false; loadResins(); }
 }
 function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
-  return `<div class="sg-cap"${tip ? ` title="${tip}"` : ""}><span class="sg-cap-name">${label}</span>` +
+  return `<div class="sg-cap"${tip ? ` data-tip-t="${esc(label)}" data-tip-d="${esc(tip)}"` : ""}><span class="sg-cap-name">${label}</span>` +
     `<div class="sg-step">` +
     `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease ${label}">−</button>` +
     `<span class="sg-step-val"><input data-k="${k}" data-step="${step}" data-min="${min}" data-max="${max}"${def !== "" ? ` data-def="${def}"` : ""} inputmode="decimal"${ph ? ` placeholder="${ph}"` : ""} value="${esc(val)}" aria-label="${label}">${unit ? `<em>${unit}</em>` : ""}</span>` +
@@ -372,108 +372,6 @@ if ($("rpefcsw")) {
     RP.dirty = true; rpSyncEfcUi(); rpRender();
   });
 }
-
-// ---------- Multi Exposure (sgmx.c): "mx on|off", "mx set T1 T2 T3 T4 MIRX MIRY" (boxes TL TR BL BR as the card shows them) ----------
-// live.json "mx": {on, t[4], mirx, miry, st 0 idle|1 planned|2 running, k, n, cap, over, err, layers: [[layer, stages, skipped, g1..g4, total], newest first]}; absent in the normal build
-const MX = {open: false, T: [5, 10, 15, 20], dirty: false, mirx: 0, miry: 0, mdirty: false, tmr: null, built: false};
-// the boxes are numbered as the image reaches the display board and drawn like the build plate in the slicer (the rear row on top, left and right swapped against the view from the front of the printer) (measured in the dry run: 1 front right, 2 front left, 3 rear right, 4 rear left)
-const MXN = ["front right", "front left", "rear right", "rear left"];
-const mxf = x => (Math.round(x * 100) / 100).toString();
-const mxMan = () => { const E = L && L.expo; return !!(E && (E.bon || E.non)); };
-function mxOpen(open) {
-  if (open && !(L && L.mx)) return toast("Multi Exposure is not available (it needs the AA firmware build)", true);
-  MX.open = open; $("mxcard").hidden = !open;
-  if (open) { MX.dirty = MX.mdirty = false; mxRender(); }
-}
-function mxBuild() {
-  const m = $("qmap"); m.innerHTML = "";
-  for (const i of [2, 3, 0, 1]) {                                       // as in the slicer: top row = rear (rear right, rear left), bottom row = front (front right, front left): left and right swapped against the view from the front
-    const d = document.createElement("div"); d.className = "qbox"; d.id = "mxq" + i;
-    d.innerHTML = `<div class="qfill"></div><div class="qn"><span>${i + 1}</span><small>${MXN[i]}</small></div>` +
-      `<div class="exctl"><button class="sb" data-i="${i}" data-d="-1" aria-label="0.1 s shorter, quadrant ${i + 1}">−</button><label><input type="number" min="0.1" step="0.1" inputmode="decimal" data-i="${i}" aria-label="Quadrant ${i + 1} exposure in seconds"><span>s</span></label><button class="sb" data-i="${i}" data-d="1" aria-label="0.1 s longer, quadrant ${i + 1}">+</button></div>`;
-    m.appendChild(d);
-  }
-  MX.built = true;
-}
-function mxStages(T) {
-  const o = [0, 1, 2, 3].sort((a, b) => T[a] - T[b]), s = []; let prev = 0;
-  o.forEach((q, k) => { if (T[q] > prev + 1e-9) { s.push({dt: T[q] - prev, q: o.slice(k).sort()}); prev = T[q]; } });
-  return s;
-}
-function mxSendSoon() {                                      // the times go to the printer 0.7 s after the last edit; they apply from the next layer
-  clearTimeout(MX.tmr); MX.tmr = setTimeout(mxSend, 700);
-}
-async function mxSend() {
-  const T = MX.T.map(v => Math.max(0.1, v).toFixed(3));
-  try { await cmd(`mx set ${T.join(" ")} ${MX.mirx} ${MX.miry}`); MX.dirty = MX.mdirty = false; }
-  catch (e) { toast("Multi Exposure: " + e.message, true); MX.dirty = MX.mdirty = false; }
-  mxRender();
-}
-let mxFromTmr = null, mxFromDirty = false;
-const mxFromVal = () => Math.max(1, Math.min(99999, Math.round(+$("mxfrom").value || 1)));
-function mxFromSoon() {                                                // the start layer goes to the printer 0.7 s after the last edit
-  mxFromDirty = true; clearTimeout(mxFromTmr);
-  mxFromTmr = setTimeout(async () => {
-    try { await cmd(`mx from ${mxFromVal()}`); } catch (e) { toast("Multi Exposure: " + e.message, true); }
-    mxFromDirty = false; mxRender();
-  }, 700);
-}
-$("mxfrom").addEventListener("input", mxFromSoon);
-$("mxfrom").addEventListener("change", () => { $("mxfrom").value = mxFromVal(); mxFromSoon(); });
-$("mxfromm").addEventListener("click", () => { $("mxfrom").value = Math.max(1, mxFromVal() - 1); mxFromSoon(); });
-$("mxfromp").addEventListener("click", () => { $("mxfrom").value = mxFromVal() + 1; mxFromSoon(); });
-function mxRender() {
-  const M = L && L.mx;
-  if (!MX.open) return;
-  if (!MX.built) mxBuild();
-  $("mxfromrow").hidden = !(M && M.from !== undefined);                // an older library has no start layer
-  if (M && M.from !== undefined && !mxFromDirty && document.activeElement !== $("mxfrom")) $("mxfrom").value = M.from;
-  if (!M) { $("mxstate").textContent = "N/A"; return; }
-  const man = mxMan(), on = !!M.on && !man;
-  if (!MX.dirty) MX.T = M.t.slice();
-  if (!MX.mdirty) { MX.mirx = M.mirx; MX.miry = M.miry; }
-  const T = MX.T, mx = Math.max(...T), mn = Math.min(...T), s = mxStages(T);
-  $("mxexcl").hidden = !man;
-  for (let i = 0; i < 4; i++) {
-    const q = $("mxq" + i), inp = q.querySelector("input");
-    if (document.activeElement !== inp) inp.value = +T[i].toFixed(2);
-    q.querySelector(".qfill").style.opacity = (.1 + .5 * (T[i] - mn) / Math.max(mx - mn, 1e-9)).toFixed(2);
-    q.style.opacity = man ? .5 : 1;
-    q.classList.toggle("run", M.st === 2 && M.k >= 1 && !!s[M.k - 1] && s[M.k - 1].q.includes(i));
-    inp.disabled = man; q.querySelectorAll("button").forEach(b => { b.disabled = man; });
-  }
-  let h = "<tr><th>Stage</th><th>Lit quadrants</th><th>UV on (s)</th></tr>";
-  s.forEach((x, k) => { h += `<tr class="${M.st === 2 && M.k === k + 1 ? "cur" : ""}"><td>${k + 1}</td><td>${x.q.map(i => i + 1).join(" · ")}</td><td>${mxf(x.dt)}</td></tr>`; });
-  $("mxstg").innerHTML = h;
-  let l = "<tr><th>Layer</th><th>1</th><th>2</th><th>3</th><th>4</th><th>Stages</th><th>Layer total</th></tr>";
-  if (M.layers.length) M.layers.forEach((r, n) => {
-    const done = r[1] > 0, cells = [3, 4, 5, 6].map(j => r[j] === -1 ? '<td class="skip">empty</td>' : r[j] < 0 ? '<td class="skip">–</td>' : `<td class="ok">${mxf(r[j])}</td>`).join("");
-    l += `<tr class="${n === 0 ? "cur" : ""}"><td>${r[0] + 1}</td>${cells}<td>${done ? r[1] : "–"}${r[2] > 0 ? ` <span class="dim">(${r[2]} skipped)</span>` : ""}</td><td>${mxf(r[7])} s</td></tr>`;
-  });
-  else l += '<tr><td colspan="7" class="dim">No layer yet</td></tr>';
-  $("mxlast").innerHTML = l;
-  const st = $("mxstate");
-  if (man) { st.textContent = "Off"; }
-  else if (M.on && M.st === 2) { st.textContent = "On"; }
-  else if (M.on) { st.textContent = "On"; }
-  else { st.textContent = "Off"; }
-  const now = $("mxnow"), r0 = M.layers[0];
-  now.hidden = !(M.on && M.err);                                   // only a problem is shown; the per-layer info line is gone
-  now.classList.toggle("warn", !!M.err);
-  now.textContent = M.err ? "Last layer note: " + M.err : "";
-}
-$("qmap").addEventListener("click", e => {
-  const b = e.target.closest("button.sb"); if (!b || b.disabled) return;
-  const i = +b.dataset.i; MX.T[i] = Math.max(0.1, Math.round((MX.T[i] + 0.1 * b.dataset.d) * 10) / 10); MX.dirty = true; mxRender(); mxSendSoon();
-});
-$("qmap").addEventListener("input", e => { const v = parseDec(e.target.value); if (v > 0 && e.target.dataset.i !== undefined) { MX.T[+e.target.dataset.i] = v; MX.dirty = true; mxRender(); mxSendSoon(); } });
-$("mxclose").addEventListener("click", () => mxOpen(false));
-$("mxmorebar").addEventListener("click", () => {             // hide / show everything below the quadrants (not remembered)
-  const open = $("mxmore").hidden; $("mxmore").hidden = !open;
-  $("mxmorebar").setAttribute("aria-expanded", String(open)); $("mxmorebar").lastChild.textContent = open ? "▴" : "▾";
-});
-// the switch = its row in the Features list (cxTick keeps it in step)
-$("mxsw").addEventListener("click", e => { e.preventDefault(); const r = featRows().flatMap(x => x.rows).find(x => x.key === "mxe"); if (r && !r.dis) r.go(); });
 
 // ---------- Flex Plate (sgmach.c "flex on|off"): factory Z values (OFF) or factory + 3.0 mm (ON) ----------
 // live.json "flex": {st: 0 factory | 1 +3.0 | 2 custom, v: [zero, lev_a, lev_b, det_a, det_b, line_max, line_min, heat_e, heat_z, reserved], axz, axs}
@@ -789,7 +687,7 @@ function fxRender() {
   $("fxpill2").textContent = FXPILL[F.st][0]; $("fxpill2").className = "dlpill" + FXPILL[F.st][1]; $("fxpill2").hidden = F.st !== 2;   // only CUSTOM is shown next to ON / OFF
   const ok = fxIdle() && !FX.busy;
   $("fxsw").checked = F.st === 1; $("fxsw").disabled = !ok;
-  $("fxsw").title = ok ? "" : "Only while the printer is idle";
+  if (typeof window.sgSetTip === "function") window.sgSetTip("fxsw", "Flex Plate Compensation", ok ? "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)." : "Only while the printer is idle.");
   $("fxbusy").hidden = fxIdle();
   $("fxcustom").hidden = F.st !== 2; $("fxoff").disabled = !ok; $("fxon").disabled = !ok;
   const stale = F.axz >= 0 && Math.abs(F.axz - F.v[0]) > 0.01;
@@ -1118,7 +1016,25 @@ if ($("efccard")) {
         EFC.dirty = false;
       }
       const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; }, opts);
-      toast(doUpload ? `Uploaded ${fname} & armed 6-zone EFC` : `Downloaded ${fname}`);
+      if (doUpload) {
+        let started = false, lastErr = null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await new Promise(r => setTimeout(r, attempt === 0 ? 2000 : 1500));
+          if (prog) prog.textContent = attempt === 0 ? `Starting ${fname}…` : `Waiting for printer ready (${attempt + 1}/6)…`;
+          try {
+            await sdcpAck(128, {Filename: "/local/" + fname, StartLayer: 0});
+            started = true;
+            break;
+          } catch (e1) {
+            lastErr = e1;
+          }
+        }
+        if (!started) throw lastErr || new Error("the printer refused to start");
+        if (prog) prog.textContent = `Print started: ${fname}`;
+        toast(`EFC calibration print started: ${fname}`);
+      } else {
+        toast(`Downloaded ${fname}`);
+      }
     } catch (e) {
       if (prog) prog.textContent = e.message;
       toast("EFC Calibration: " + e.message, true);

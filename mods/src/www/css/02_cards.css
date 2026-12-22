@@ -185,7 +185,7 @@
   .wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
   .wgrid .hbox { min-width: 0; padding: 8px 10px; display: flex; flex-direction: column; }
   .wgrid .hbox .step { margin-top: auto; }
-  #dwcard, #gscard { container-type: inline-size; }
+  #dwcard { container-type: inline-size; }
   /* Dynamic wait is on but not applied to the bottom layers: the card turns yellow with a note */
   #dwcard.nobot, #dwbox.nobot { background: var(--warnfill); color: var(--on-warn); }
   #dwcard.nobot .label, #dwcard.nobot .sub, #dwcard.nobot .status, #dwcard.nobot .phase, #dwcard.nobot .wrow, #dwcard.nobot .wlegend,
@@ -222,7 +222,7 @@
   .wtile .label { display: block; }
   .wtile b { display: block; font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wtile .sub { margin-top: 2px; }
-  #dwopen[aria-expanded="true"], #gsopen[aria-expanded="true"], #dlopen[aria-expanded="true"], #calopen[aria-expanded="true"], #slsetopen[aria-expanded="true"], #xmopen[aria-expanded="true"], #zmopen[aria-expanded="true"], #wtopen[aria-expanded="true"], #camopen[aria-expanded="true"] { outline: 2px solid var(--gfill); outline-offset: 1px; }
+  #dwopen[aria-expanded="true"], #dlopen[aria-expanded="true"], #calopen[aria-expanded="true"], #xmopen[aria-expanded="true"], #zmopen[aria-expanded="true"], #wtopen[aria-expanded="true"], #camopen[aria-expanded="true"] { outline: 2px solid var(--gfill); outline-offset: 1px; }
   /* Wait Times Testing card */
   .wtchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 4px; }
   .wtchips span { border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-label); background: var(--btnbg); color: var(--ink2); }
@@ -418,17 +418,6 @@
     font-size: var(--fs-label); font-weight: 500; cursor: pointer; background: none; color: var(--ink2); }
   .slb.has { border-color: var(--pu); background: var(--pubg); color: var(--pu); }
   .slb:focus-visible { outline: 2px solid var(--pu); outline-offset: 2px; }
-  #slowcard { border-color: var(--pu); }
-  .sltext { width: 100%; box-sizing: border-box; margin-top: 4px; background: var(--input2); color: var(--ink);
-    border: 1px solid var(--bd2); border-radius: var(--r-ctl); padding: 8px 10px; font: 13px/1.5 "Roboto Mono", ui-monospace, monospace; resize: vertical; }
-  .sltext:focus { outline: none; border-color: var(--pu); }
-  .slchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .slchips span { background: var(--pubg); color: var(--pu); border-radius: var(--r-pill); padding: 3px 10px; font-size: var(--fs-sm);
-    font-weight: 500; font-variant-numeric: tabular-nums; }
-  .slstrip { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
-    background: var(--pubg); border: 1px solid var(--pu); border-radius: var(--r-ctl); padding: 8px 10px; font-size: var(--fs-sm); }
-  .slstrip b { color: var(--pu); font-weight: 500; }
-  .slstrip.err { background: var(--errbg); border-color: var(--bad); }
   .col { display: flex; flex-direction: column; }            /* cards opened from the Force card stack below it, last clicked on top (order set by script) */
   #tiltcard { order: 10000000; }
   .tbar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; margin: 10px 0; }
@@ -446,7 +435,6 @@
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .ttab-pane[hidden] { display: none !important; }
   .ttab-pane .cal-head { margin-top: 2px; }
-  #slsetcard { order: 10000001; }
   .dl2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
   .wgrid.dwbar { display: flex; align-items: center; gap: 10px; background: var(--card2); border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; }
   .dwbar .hbox { flex: 1; background: transparent; border: 0; padding: 0; min-width: 0; }

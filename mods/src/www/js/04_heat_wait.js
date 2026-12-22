@@ -64,7 +64,7 @@ function heatRender() {
   $("hbar").style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
   $("hscalet").textContent = tgt != null ? `${tgt} °C` : "no target";
   $("hpre").disabled = H.printing && !H.pre;
-  $("hpre").parentElement.title = $("hpre").disabled ? "Pre-heat is not possible while printing" : "";
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Vat", $("hpre").disabled ? "Pre-heat is not possible while printing." : "Warms the resin vat to your target temperature before starting a print job (16K heater models).");
   $("hwarn").hidden = !(+$("htpre").value > PRE_WARN);
   for (const p of document.querySelectorAll("#heatcard .presets")) {
     const v = +$(p.dataset.t).value;
@@ -74,7 +74,7 @@ function heatRender() {
   const W = wait(), why = !W ? "Not available (logger not running, or unknown app version)" :
     !$("hhp").checked ? "Needs Heating during print on" : !W.heat_ok ? "Heating control is not available" : "";
   $("hwait").disabled = !!why;
-  $("hwait").parentElement.title = why;
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hwait", "Wait & Heat", why || "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins.");
   if (!W || !W.heat_ok) $("hwait").checked = false;
   $("hwneed").hidden = !why; $("hwneed").textContent = why;
   $("hwbox").hidden = !(W && W.wh);

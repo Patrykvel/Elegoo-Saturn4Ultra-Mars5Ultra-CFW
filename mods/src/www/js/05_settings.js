@@ -14,13 +14,9 @@ function setRows(x) {
     ["Wait & heat", onoff(x.wh)], ["Tare (in the wait)", onoff(x.wt)], ["Auto-tare when idle", onoff(x.auto)],
     ["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]]
     .concat(x.tilt ? [["Tilt", fmtTilt(x.tilt)]] : [])
-    .concat(x.slow ? [["Slow set", fmtSlow(x.slow)]] : [])
     .concat(x.ui ? [["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]] : [])
-    .concat(x.gs ? [["Gauge sync", `${onoff(x.gs[0])} · auto search ${onoff(x.gs[1])} · offset ${x.gs[2]} ms`]] : [])
-    .concat(x.beep !== undefined && x.beep !== null ? [["Slow-layer beep", onoff(x.beep)]] : [])
     .concat(x.zo !== undefined && x.zo !== null ? [["Plate move", onoff(x.zo)]] : [])
     .concat(x.tcs !== undefined && x.tcs !== null ? [["Custom tilt speeds", onoff(x.tcs)]] : [])
-    .concat(x.sen !== undefined && x.sen !== null ? [["Slow layers", onoff(x.sen)]] : [])
     .concat(x.jl !== undefined && x.jl !== null ? [["Job logging", onoff(x.jl)]] : [])
     .concat(x.dl ? [["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g`]] : [])
     .concat(x.fan ? [["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]] : [])
@@ -88,7 +84,7 @@ $("pwchange").addEventListener("click", async () => {
   if ($("accdlg").open) $("accdlg").close();
   if (!AUTH.in && !await loginAsk()) return;
   if (!await ask({title: "Change printer password", ok: "Change password",
-      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="pwq" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></div>
+      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="pwq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
         <div class="sub qnote" hidden>The printer password is the telnet root password. It is asked before critical actions and kept on the printer as a hash. A change ends all logins. A firmware flash sets it back to the one of the flashed image.</div></div>` +
         pwBox("pwold", "Current password", "current-password") + pwBox("pwnew", "New password", "new-password") + pwBox("pwnew2", "New password again", "new-password") +
         `<div class="sub" style="margin-top: 6px">1 to 64 characters.</div><div class="derr" data-err></div>`,
@@ -840,8 +836,8 @@ function profRender() {
     const meta = [st, lnk].filter(Boolean).join(" · ");
     return `<li class="${sel ? "sel" : ""}" data-p="${esc(p.name)}"><input type="radio" name="prof" ${sel ? "checked" : ""} aria-label="Select profile ${esc(p.name)}">
       <div style="min-width: 0"><div class="fn">${esc(p.name)}</div><div class="sub">Saved ${fmtSaved(p.snap.t)}${meta ? " · " + meta : ""}</div></div>
-      <div class="fa"><button class="ib" data-pa="over" title="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
-      (p.name === STD ? "" : `<button class="ib del" data-pa="del" title="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
+      <div class="fa"><button class="ib" data-pa="over" data-tip-t="Overwrite Profile" data-tip-d="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
+      (p.name === STD ? "" : `<button class="ib del" data-pa="del" data-tip-t="Delete Profile" data-tip-d="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
   }).join("");
   if ($("plist").innerHTML !== html) $("plist").innerHTML = html;
   const sp = all.find(p => p.name === PF.sel);

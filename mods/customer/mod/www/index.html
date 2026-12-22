@@ -775,7 +775,7 @@
   .wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--sp-sm); margin-top: 6px; }
   .wgrid .hbox { min-width: 0; padding: 8px 10px; display: flex; flex-direction: column; }
   .wgrid .hbox .step { margin-top: auto; }
-  #dwcard, #gscard { container-type: inline-size; }
+  #dwcard { container-type: inline-size; }
   /* Dynamic wait is on but not applied to the bottom layers: the card turns yellow with a note */
   #dwcard.nobot, #dwbox.nobot { background: var(--warnfill); color: var(--on-warn); }
   #dwcard.nobot .label, #dwcard.nobot .sub, #dwcard.nobot .status, #dwcard.nobot .phase, #dwcard.nobot .wrow, #dwcard.nobot .wlegend,
@@ -812,7 +812,7 @@
   .wtile .label { display: block; }
   .wtile b { display: block; font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wtile .sub { margin-top: 2px; }
-  #dwopen[aria-expanded="true"], #gsopen[aria-expanded="true"], #dlopen[aria-expanded="true"], #calopen[aria-expanded="true"], #slsetopen[aria-expanded="true"], #xmopen[aria-expanded="true"], #zmopen[aria-expanded="true"], #wtopen[aria-expanded="true"], #camopen[aria-expanded="true"] { outline: 2px solid var(--gfill); outline-offset: 1px; }
+  #dwopen[aria-expanded="true"], #dlopen[aria-expanded="true"], #calopen[aria-expanded="true"], #xmopen[aria-expanded="true"], #zmopen[aria-expanded="true"], #wtopen[aria-expanded="true"], #camopen[aria-expanded="true"] { outline: 2px solid var(--gfill); outline-offset: 1px; }
   /* Wait Times Testing card */
   .wtchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 4px; }
   .wtchips span { border-radius: var(--r-pill); padding: 4px 10px; font-size: var(--fs-label); background: var(--btnbg); color: var(--ink2); }
@@ -1008,17 +1008,6 @@
     font-size: var(--fs-label); font-weight: 500; cursor: pointer; background: none; color: var(--ink2); }
   .slb.has { border-color: var(--pu); background: var(--pubg); color: var(--pu); }
   .slb:focus-visible { outline: 2px solid var(--pu); outline-offset: 2px; }
-  #slowcard { border-color: var(--pu); }
-  .sltext { width: 100%; box-sizing: border-box; margin-top: 4px; background: var(--input2); color: var(--ink);
-    border: 1px solid var(--bd2); border-radius: var(--r-ctl); padding: 8px 10px; font: 13px/1.5 "Roboto Mono", ui-monospace, monospace; resize: vertical; }
-  .sltext:focus { outline: none; border-color: var(--pu); }
-  .slchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .slchips span { background: var(--pubg); color: var(--pu); border-radius: var(--r-pill); padding: 3px 10px; font-size: var(--fs-sm);
-    font-weight: 500; font-variant-numeric: tabular-nums; }
-  .slstrip { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
-    background: var(--pubg); border: 1px solid var(--pu); border-radius: var(--r-ctl); padding: 8px 10px; font-size: var(--fs-sm); }
-  .slstrip b { color: var(--pu); font-weight: 500; }
-  .slstrip.err { background: var(--errbg); border-color: var(--bad); }
   .col { display: flex; flex-direction: column; }            /* cards opened from the Force card stack below it, last clicked on top (order set by script) */
   #tiltcard { order: 10000000; }
   .tbar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; margin: 10px 0; }
@@ -1036,7 +1025,6 @@
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
   .ttab-pane[hidden] { display: none !important; }
   .ttab-pane .cal-head { margin-top: 2px; }
-  #slsetcard { order: 10000001; }
   .dl2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
   .wgrid.dwbar { display: flex; align-items: center; gap: 10px; background: var(--card2); border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; }
   .dwbar .hbox { flex: 1; background: transparent; border: 0; padding: 0; min-width: 0; }
@@ -1169,7 +1157,6 @@
     body.wide-on[data-tab="tuning"] #tiltcard { grid-column: 1; grid-row: 1 / span 12 !important; margin-bottom: 0; }
     body.wide-on[data-tab="tuning"] #dwcard,
     body.wide-on[data-tab="tuning"] #fancard,
-    body.wide-on[data-tab="tuning"] #slsetcard,
     body.wide-on[data-tab="tuning"] #fxcard { grid-column: 2; }
 
     body.wide-on[data-tab="system"] #wwork { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--sp-md) var(--sp-lg); align-items: start; }
@@ -1181,8 +1168,7 @@
     body.wide-on[data-tab="system"] #xmcard,
     body.wide-on[data-tab="system"] #zmcard,
     body.wide-on[data-tab="system"] #wtcard,
-    body.wide-on[data-tab="system"] #calcard,
-    body.wide-on[data-tab="system"] #gscard { grid-column: 2; }
+    body.wide-on[data-tab="system"] #calcard { grid-column: 2; }
 
     body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
@@ -1231,7 +1217,8 @@
   .tel-cmpbar .good { color: var(--gtxt); }
   .tel-cmpbar .bad { color: var(--errtxt); }
   .tel-anoms { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); align-items: center; }
-  .tel-detach { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-sm) var(--sp-md); margin-top: var(--sp-sm); padding: var(--sp-sm) var(--sp-3); background: var(--dangerbg); border: 1px solid var(--bad-bd); border-radius: var(--r-tile); color: var(--errtxt); font-size: var(--fs-sm); }
+  .tel-detach { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-sm) var(--sp-md); margin-top: var(--sp-sm); padding: var(--sp-sm) var(--sp-3); background: var(--dangerbg); border: 1px solid var(--bad-bd); border-radius: var(--r-tile); color: var(--errtxt); font-size: var(--fs-sm); cursor: pointer; transition: border-color .15s; }
+  .tel-detach:hover, .tel-detach.on { border-color: var(--bad); }
   .tel-detach b { color: var(--ink); font-weight: 600; }
   .tel-det-btns { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
   .tel-det-pos { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink); padding: 0 var(--sp-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1338,12 +1325,10 @@
   }
   body.wide-on[data-tab="tuning"] #tiltcard { order: 10; }
   body.wide-on[data-tab="tuning"] #dwcard { order: 20; }
-  body.wide-on[data-tab="tuning"] #slsetcard { order: 30; }
   body.wide-on[data-tab="tuning"] #fancard { order: 40; }
   body.wide-on[data-tab="tuning"] #fxcard { order: 50; }
   body.wide-on[data-tab="files"] #rpcard { order: 10; }
   body.wide-on[data-tab="files"] #excard { order: 20; }
-  body.wide-on[data-tab="files"] #mxcard { order: 30; }
   @media (min-width: 1120px) {
     body.wide-on #statuscard #sys { display: none; }
   }
@@ -1587,7 +1572,7 @@
       <div class="chips">
         <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
         <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
-        <span class="chip" title="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
+        <span class="chip" data-tip-t="Controls Helper" data-tip-d="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
       </div>
     </div>
     <nav class="navtabs" id="navtabs" aria-label="Dashboard sections">
@@ -1601,17 +1586,17 @@
     <div class="hdrbtns">
       <button type="button" class="hmpill updpill" id="updbadge" hidden><span class="dot ok"></span><span id="updbadgelbl">Update</span></button>
       <div class="hdrmeters" id="hdrmeters" hidden>
-        <button type="button" class="hmpill" id="hcpubtn" title="CPU load — click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
-        <span class="hmpill" title="Printer RAM usage">RAM <b id="hram">–</b></span>
-        <button type="button" class="hmpill" id="hdiskbtn" title="Storage usage — click for partition details">DISK <b id="hdisk">–</b></button>
+        <button type="button" class="hmpill" id="hcpubtn" data-tip-t="CPU Load" data-tip-d="Click to adjust UI loop sleep">CPU <b id="hcpu">–</b></button>
+        <span class="hmpill" data-tip-t="Printer RAM Usage" data-tip-d="Live memory utilization on the printer">RAM <b id="hram">–</b></span>
+        <button type="button" class="hmpill" id="hdiskbtn" data-tip-t="Storage Usage" data-tip-d="Click for partition details">DISK <b id="hdisk">–</b></button>
       </div>
       <time class="pclock" id="pclock" hidden></time>
-      <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" title="Log in"></button>
+      <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" data-tip-t="Log in"></button>
       <button class="themebtn" id="themebtn" type="button" aria-label="Color theme"></button>
     </div>
   </header>
   <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>
-    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button>
+    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button>
     <div class="tnote qnote" hidden>Reading stays open. Controls that write to the printer (settings, tare, tilt, profiles) need the printer password. Print control, file delete and upload use the printer's own interface and are not covered by this login.</div></div>
 
   <div class="layout">
@@ -1655,7 +1640,7 @@
     </div>
     <label class="hsw mt-1" id="camrow" hidden><span>Camera <span class="sub fw4">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
     <div class="sys" id="sys" hidden>
-      <button id="syscpu" aria-expanded="false" aria-controls="sysui" title="UI loop sleep">
+      <button id="syscpu" aria-expanded="false" aria-controls="sysui" data-tip-t="UI Loop Sleep" data-tip-d="Click to adjust touchscreen loop sleep interval">
         <span class="mhead"><span class="label">CPU</span><b id="scpu">–</b></span>
         <span class="meter d-blk" role="meter" aria-label="CPU use" aria-valuemin="0" aria-valuemax="100" id="mcpu"><span class="d-blk"></span></span>
         <span class="msub d-blk" id="scpus"></span>
@@ -1665,7 +1650,7 @@
         <div class="meter" role="meter" aria-label="RAM use" aria-valuemin="0" aria-valuemax="100" id="mram"><div></div></div>
         <div class="msub" id="srams"></div>
       </div>
-      <button id="sysdisk" aria-expanded="false" aria-controls="sysfs" title="All storage on the printer">
+      <button id="sysdisk" aria-expanded="false" aria-controls="sysfs" data-tip-t="Printer Storage" data-tip-d="Click to inspect all storage partitions on the printer">
         <span class="mhead"><span class="label">Storage</span><b id="sdisk">–</b></span>
         <span class="meter d-blk" role="meter" aria-label="Storage use, print files" aria-valuemin="0" aria-valuemax="100" id="mdisk"><span class="d-blk"></span></span>
         <span class="msub d-blk" id="sdisks"></span>
@@ -1697,9 +1682,9 @@
     <div class="pv-stage">
       <div class="jthumbwrap" id="jthumbwrap" hidden>
         <img class="jthumb" id="jthumb" alt="Preview of the print file" hidden onerror="this.dataset.err = '1'; this.hidden = true; lpRender();">
-        <canvas class="jlayer" id="jlayer" width="640" height="360" hidden title="Click to enlarge live layer preview"></canvas>
-        <button type="button" class="jltog" id="jltog" hidden title="Switch between Live Layer and 3D Preview">3D</button>
-        <div class="jlbar" id="jlbar" hidden title="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
+        <canvas class="jlayer" id="jlayer" width="640" height="360" hidden data-tip-t="Live Layer Preview" data-tip-d="Click to enlarge live layer preview"></canvas>
+        <button type="button" class="jltog" id="jltog" hidden data-tip-t="Toggle Preview" data-tip-d="Switch between Live Layer and 3D Preview">3D</button>
+        <div class="jlbar" id="jlbar" hidden data-tip-t="Live Layer Preview" data-tip-d="Click to enlarge live layer preview"><span id="jlarea"></span><span>⤢</span></div>
       </div>
       <div class="pv-empty" id="pvempty">No active print · 3D &amp; live layer preview appears here</div>
     </div>
@@ -1708,7 +1693,7 @@
   <section class="card" id="camcard" hidden>
     <div class="cal-head">
       <div class="minw0"><div class="label">Camera</div><div class="status" id="camstate">Off</div><div class="sub" id="camsub">Live view, also while printing</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
     </div>
     <div style="margin-top: 12px; background: var(--media-bg); border-radius: var(--r-ctl); overflow: hidden; aspect-ratio: 16 / 9; position: relative">
       <video id="camvid" muted playsinline style="width: 100%; height: 100%; display: block; object-fit: contain"></video>
@@ -1723,7 +1708,7 @@
   <section class="card" id="platecard">
     <div class="cal-head">
       <div class="minw0"><div class="label">Plate Control</div><div class="pc-zval" id="pcz">Z: –</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></span>
     </div>
     <div class="pc-body">
       <div class="pc-moves">
@@ -1819,7 +1804,7 @@
     <div class="cal-head">
       <div class="minw0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
       <span class="dlpill" id="rppill">OFF</span>
-      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
     </div>
     <div class="xmnow"><b id="rpnow">–</b><span class="sub" id="rpsub"></span></div>
     <div class="exban" id="rpban" hidden></div>
@@ -1957,11 +1942,11 @@
         </div>
         <div class="mxban" id="efccalrp"></div>
         <div class="fbtns">
-          <button class="btn primary" type="button" id="efcgencal">Generate &amp; Upload 10mm Cubes</button>
+          <button class="btn primary" type="button" id="efcgencal">Generate &amp; Print 10mm Cubes</button>
           <button class="btn" type="button" id="efcdlcal">Download .goo</button>
         </div>
         <div class="sub" id="efccalprog"></div>
-        <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones (using your active Resin Profile exposure), arms 6-zone calibration, and uploads <code>_cfw_efc_cal_10mm.goo</code> to the printer. Measure with calipers and enter the winning Inset above. Auto-disables after the job.</div>
+        <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones (using your active Resin Profile exposure), arms 6-zone calibration, uploads <code>_cfw_efc_cal_10mm.goo</code> to the printer, and immediately starts printing. Measure with calipers and enter the winning Inset above. Auto-disables after the job.</div>
       </div>
       <div class="sub" id="efcstat"></div>
       <div class="err-line" id="efcerr" hidden></div>
@@ -1970,32 +1955,6 @@
       <button class="btn primary" type="button" id="efcapply">Apply</button>
       <button class="btn" type="button" id="efcsaverp" hidden>Save to Resin Profile</button>
     </div>
-  </section>
-
-  <section class="card" id="mxcard" hidden>
-    <div class="cal-head">
-      <div class="minw0"><div class="label">Multi Exposure</div><div class="status" id="mxstate">Off</div><div class="sub">Own UV time per screen quadrant · normal layers · until the job ends</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="mxcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="mxclose" aria-label="Close Multi Exposure">×</button></span>
-    </div>
-    <div class="mxban warn" id="mxexcl" hidden>Manual Exposure is on. Switch it off first: both change the layer exposure time.</div>
-    <div class="mxban" id="mxnow" hidden></div>
-    <label class="cxhide hsw mt-md"><span>Use the quadrant times below <span class="sub fw4">· normal layers, until the job ends</span></span><input type="checkbox" id="mxsw" role="switch"></label>
-    <div class="msrow mt-md" id="mxfromrow" hidden>
-      <div class="minw0"><label class="fw5" for="mxfrom">Start at layer</label><div class="sub">Earlier layers keep the time of the file · 1 = from the first normal layer</div></div>
-      <div class="step"><button class="sb" id="mxfromm" aria-label="Lower start layer">−</button><span class="sv g"><input id="mxfrom" type="number" min="1" max="99999" step="1" inputmode="numeric"></span><button class="sb" id="mxfromp" aria-label="Higher start layer">+</button></div>
-    </div>
-    <div class="label" style="margin-top: 14px">Exposure time per quadrant (s) <span class="sub fw4">· Parts order as seen on the Slicer</span></div>
-    <div class="qmap" id="qmap"></div>
-    <div class="qaxis"><span>◀ printer right</span><span>rear ▲ · front ▼ (like the build plate in the slicer)</span><span>printer left ▶</span></div>
-    <button class="cxbar" type="button" id="mxmorebar" aria-expanded="true" aria-controls="mxmore"><span>Stages and last layers</span><i>▴</i></button>
-    <div id="mxmore">
-    <div class="label mt-lg">Per layer: stages</div>
-    <table class="stg" id="mxstg" aria-label="Stages of one layer"></table>
-    <div class="label mt-lg">Last layers: UV-on time seen by each quadrant (s)</div>
-    <table class="stg" id="mxlast" aria-label="Measured times of the last layers"></table>
-    </div>
-    <div class="tnote qnote" hidden>The quadrants are numbered as the screen image reaches the display board and drawn like the build plate in your slicer (rear row on top, left and right swapped against the view from the front of the printer): 1 front right, 2 front left, 3 rear right, 4 rear left (measured in a dry run). Place the bodies in your slicer at those positions.</div>
-    <div class="tnote qnote" hidden>Normal layers from the start layer on get the four times; bottom and transition layers, and normal layers before the start layer, keep the time of the file. Equal times share a stage; a quadrant with nothing on a layer is skipped. Between two stages the UV is off for about 0.6 s while the screen image is swapped (no dose). The bodies of a test must lie completely inside their quadrant: the split is at the screen centre. Stop or pause of the print switches everything back to the file's time. Needs the AA firmware build.</div>
   </section>
 
   <section class="card" id="fxcard" hidden>
@@ -2024,7 +1983,7 @@
         <div class="status" id="hstate">–</div>
         <div class="phase" id="hsub"></div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
     </div>
     <div class="prog hbar honly"><div id="hbar"></div></div>
     <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
@@ -2104,7 +2063,7 @@
         <div class="status" id="fanstate">Off</div>
         <div class="phase" id="fansub">Stock 100% fan control</div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
     </div>
     <div class="tnote qnote" hidden>Manual PWM speed for the cooling fan (OFF by default). When enabled, the fan runs at the selected speed (20–100%) using 25 kHz ultrasonic PWM while printing, and stops when idle. Turning manual mode off immediately restores the original stock fan mode.</div>
     <label class="hsw"><span>Manual fan speed</span><input type="checkbox" id="fanen" role="switch"></label>
@@ -2148,8 +2107,8 @@
         </span>
       </div>
       <div class="chart-ctl">
-        <button type="button" class="btn sm" id="czoom" title="Zoom Y-axis to ±150 g to inspect resin settling during Wait">Wait Zoom</button>
-        <button type="button" class="btn sm" id="cpause" title="Freeze chart to inspect peel peaks">⏸ Pause</button>
+        <button type="button" class="btn sm" id="czoom" data-tip-t="Wait Zoom" data-tip-d="Zoom Y-axis to ±150 g to inspect resin settling during Wait">Wait Zoom</button>
+        <button type="button" class="btn sm" id="cpause" data-tip-t="Pause Chart" data-tip-d="Freeze chart to inspect peel peaks">⏸ Pause</button>
         <span class="seg" id="win">
           <button type="button" data-s="15">15 s</button><button type="button" data-s="30">30 s</button><button type="button" data-s="120" class="on">2 min</button><button type="button" data-s="600">10 min</button>
         </span>
@@ -2162,8 +2121,8 @@
     <div class="chart-head">
       <span class="legend">
         <span id="lg-f"><i class="lg-f"></i>Force, g</span>
-        <span id="lg-mm" title="Highest and lowest reading of each layer"><i class="lg-mm">▲▼</i>Layer max / min</span>
-        <span id="lg-set" title="Exact moment Dynamic Wait settled"><i class="lg-set"></i>DW settled</span>
+        <span id="lg-mm" data-tip-t="Layer Max / Min" data-tip-d="Highest and lowest reading of each layer"><i class="lg-mm">▲▼</i>Layer max / min</span>
+        <span id="lg-set" data-tip-t="DW Settled" data-tip-d="Exact moment Dynamic Wait settled"><i class="lg-set"></i>DW settled</span>
         <span id="lg-area" hidden><i class="lg-area"></i>Layer area, cm² (right)</span>
         <span id="lg-lim" hidden><i class="lg-lim"></i>Peel Limit</span>
         <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
@@ -2178,9 +2137,9 @@
     <div class="stgbar">
       <div class="stglg" id="stglg" hidden></div>
       <div class="stgtogs">
-        <label class="hsw stgsw" id="stgwrap" title="Shade the stage of each layer behind the force line"><span>Show stages</span><input type="checkbox" id="stg" role="switch"></label>
-        <label class="hsw stgsw" title="Shade a dual-color gradient fill under the force line"><span>Force Fill</span><input type="checkbox" id="cfill" role="switch"></label>
-        <label class="hsw stgsw" title="Show Dynamic Lift max peel force limit and 75-100% deadband"><span>Peel Limit</span><input type="checkbox" id="cdl" role="switch"></label>
+        <label class="hsw stgsw" id="stgwrap"><span>Show stages</span><input type="checkbox" id="stg" role="switch"></label>
+        <label class="hsw stgsw"><span>Force Fill</span><input type="checkbox" id="cfill" role="switch"></label>
+        <label class="hsw stgsw"><span>Peel Limit</span><input type="checkbox" id="cdl" role="switch"></label>
       </div>
     </div>
     <div class="force-strip">
@@ -2194,7 +2153,7 @@
         <div class="stat"><span class="label">Phase</span><b id="ph">–</b></div>
         <div class="stat"><span class="label" id="lmxl">Layer max</span><b id="lmx">–</b></div>
         <div class="stat"><span class="label" id="lmnl">Layer min</span><b id="lmn">–</b></div>
-        <div class="stat" title="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
+        <div class="stat" data-tip-t="Layer Cycle" data-tip-d="Full layer period: exposure start to next exposure start"><span class="label" id="lcycl">Layer cycle</span><b id="lcyc">–</b></div>
       </div>
     </div>
     <div class="clpills" id="clpills" hidden></div>
@@ -2211,11 +2170,10 @@
         <div class="ref" id="ref"></div>
       </div>
       <div class="fbtns bottom">
-        <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" title="Start the exposure when the resin has settled">Dynamic wait</button>
-        <button class="btn" id="gsopen" aria-expanded="false" aria-controls="gscard" title="Start each release at a fixed phase of the gauge readings (removes the beat in the peel peaks)" hidden>Gauge sync</button>
-        <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" title="Speed up the release after the separation" hidden>Dynamic lift</button>
-        <button class="btn" id="tare" aria-pressed="false" title="Tare in the wait: in each wait after retract the zero moves to the settled level (the Dynamic wait card's settings)">Tare</button>
-        <button class="btn" id="calopen" title="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
+        <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" data-tip-t="Dynamic Wait" data-tip-d="Start the exposure when the resin has settled">Dynamic wait</button>
+        <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" data-tip-t="Dynamic Lift" data-tip-d="Speed up the release after the separation" hidden>Dynamic lift</button>
+        <button class="btn" id="tare" aria-pressed="false" data-tip-t="Tare in the Wait" data-tip-d="In each wait after retract the zero moves to the settled level (Dynamic wait settings)">Tare</button>
+        <button class="btn" id="calopen" data-tip-t="Calibrate" data-tip-d="Calibrate strain gauge and build plate weight (5 steps)">Calibrate</button>
       </div>
     </div>
   </section>
@@ -2226,7 +2184,7 @@
         <div class="status" id="dwstate">–</div>
         <div class="phase" id="dwsub"></div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
     </div>
     <label class="hsw" style="margin-top: 10px"><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <div class="dwbox" id="dwlivebox" hidden style="margin-top: 8px">
@@ -2341,7 +2299,7 @@
         <div class="label">Calibration</div>
         <div class="status" style="font-size:18px">Force sensor &amp; build plate · 5 steps</div>
       </div>
-      <button class="x" id="calclose" title="Close">×</button>
+      <button class="x" id="calclose" aria-label="Close" data-tip-t="Close">×</button>
     </div>
     <div class="sub" id="calcur"></div>
     <div class="instr" id="calfirst" hidden style="margin-top:10px;border-left:3px solid var(--gfill)"><b>First-time setup:</b> measure the empty Z arm, your build plate, and 3 known weights so live force readings and the Dynamic Lift / Tilt peel buoyancy floor match your printer. You can skip for now and open <b>Calibrate</b> anytime from the Force Sensor card.</div>
@@ -2383,47 +2341,11 @@
     </div>
   </section>
 
-  <section class="card" id="gscard" hidden>
-    <div class="cal-head">
-      <div>
-        <div class="label">Gauge sync</div>
-        <div class="status" id="gsstate">–</div>
-        <div class="phase" id="gssub"></div>
-      </div>
-      <button class="x" id="gsclose" aria-label="Close gauge sync">×</button>
-    </div>
-    <div id="gschart" hidden style="margin: 12px 0 4px">
-      <div class="label">Logged peel peak per tried offset, % of the best (offset in ms)</div>
-      <svg id="gsbars" role="img" aria-label="Logged peel peak for each tried offset" style="display:block;width:100%;height:80px;margin-top:6px"></svg>
-    </div>
-    <label class="cxhide hsw"><span>Sync the release to the gauge reading <span class="sub fw4">· removes the beat in the peel peaks</span></span><input type="checkbox" id="gson" role="switch"></label>
-    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <label class="cx hsw"><span>Find the best offset automatically</span><input type="checkbox" id="gsauto" role="switch"></label>
-    <div class="cx wgrid">
-      <div class="hbox">
-        <label class="label" for="gsoff">Phase offset</label>
-        <div class="step">
-          <button class="sb" data-gs="-5" aria-label="Offset 5 ms less">−</button>
-          <span class="sv g"><input id="gsoff" type="number" min="0" max="999" step="1" inputmode="numeric"><small>ms</small></span>
-          <button class="sb" data-gs="5" aria-label="Offset 5 ms more">+</button>
-        </div>
-      </div>
-      <div class="hbox"><span class="label">Gauge poll</span><b id="gspoll" style="display:block;font-size:18px;font-weight:500">–</b><div class="sub">measured</div></div>
-      <div class="hbox"><span class="label">Cost</span><b id="gscost" style="display:block;font-size:18px;font-weight:500">–</b><div class="sub">per layer on average</div></div>
-    </div>
-    <div class="cx wnote"><span id="gsnote"></span><span id="gslive"></span></div>
-    <div class="cx hfoot">
-      <span class="sub" id="gsres"></span>
-      <button class="btn" id="gssearch">Search again</button>
-      <button class="btn primary" id="gsapply">Apply</button>
-    </div>
-  </section>
-
   <section class="card" id="zmcard" hidden>
     <div class="cal-head">
       <div class="minw0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
       <span class="dlpill" id="zmpill">–</span>
-      <span class="hbtns"><button class="qbtn" data-q="zmcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="zmcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
     </div>
     <div class="dlstat" id="zmstat"></div>
     <div class="zmt" id="zmtiles"></div>
@@ -2434,7 +2356,7 @@
     <div class="cal-head">
       <div class="minw0"><div class="label">Wait Times Testing <span class="sub no-caps">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
       <span class="dlpill" id="wtpill">–</span>
-      <span class="hbtns"><button class="qbtn" data-q="wtcard" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="wtcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
     </div>
     <div class="hrow" id="wtin">
       <div class="hbox">
@@ -2475,7 +2397,7 @@
         <div class="label">Tilt Control</div>
         <div class="sub" id="tpillsum">Tilt Speed · Dynamic Lift · Dynamic Tilt</div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button></span>
+      <span class="hbtns"><button class="qbtn" data-q="tiltcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button></span>
     </div>
 
     <div class="tbar">
@@ -2532,11 +2454,7 @@
         </div>
       </div>
       <label class="hsw mt-1" hidden><span>Custom tilt speeds <span class="sub fw4" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
-      <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials &amp; slow layers</span><i>▾</i></button>
-      <div class="cx slstrip" id="slstrip" hidden>
-        <div><div id="slst1"></div><div class="sub" id="slst2"></div></div>
-        <button class="btn" id="slstbtn">Layers</button>
-      </div>
+      <button class="cxbar" type="button" aria-expanded="false"><span>Speed dials</span><i>▾</i></button>
       <div class="cx tgrid">
         <article class="tm-panel lo"><div class="tm-head"><div><b>Release · down</b><div class="tm-route">Vat tilts down via cam (0° → 140° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-r0"></div></article>
         <article class="tm-panel lo"><div class="tm-head"><div><b>Return · up</b><div class="tm-route">Vat returns to level (140° → 0° motor)</div></div><span class="dtag" data-n="lo">Layers 1–30</span></div><div class="dbox" id="dial-t0"></div></article>
@@ -2557,10 +2475,6 @@
           <button class="btn" id="treload">Reload</button>
           <button class="btn primary" id="tapply">Apply speeds</button>
         </div>
-      </div>
-      <div class="cx msrow mt-md">
-        <div class="minw0"><div class="fw5">Slow layers</div><div class="sub">The slow tilt set used on the layers of a slow-layer list</div></div>
-        <button class="btn" id="slsetopen" aria-expanded="false" aria-controls="slsetcard">Slow layers…</button>
       </div>
     </div>
 
@@ -2655,24 +2569,6 @@
       <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
-  <section class="card" id="slsetcard" hidden>
-    <div class="cal-head">
-      <div class="minw0"><div class="label">Slow layers</div><div class="sub">One tilt set for every slow layer, any file</div></div>
-      <button class="x" id="slsetclose" aria-label="Close Slow layers">×</button>
-    </div>
-    <div class="tgrid">
-      <figure class="dial sl"><div class="dbox" id="dial-sr"></div><figcaption id="slcap-r">Release</figcaption></figure>
-      <figure class="dial sl"><div class="dbox" id="dial-st"></div><figcaption id="slcap-t">Return</figcaption></figure>
-    </div>
-    <div class="tnote">Used on the layers listed for the print file (Files card, "Slow layers"), in both blocks (N &lt; and ≥ N). Angle "off" = one speed; "+" on the angle makes it two stages. Live only on slow layers: the stored machine profile is never changed.</div>
-    <div class="tfoot">
-      <div class="sub" id="slres"></div>
-      <div class="fbtns">
-        <button class="btn" id="slreload">Reload</button>
-        <button class="btn primary" id="slapply">Apply slow set</button>
-      </div>
-    </div>
-  </section>
   </div>
 
   <div class="col">
@@ -2680,8 +2576,8 @@
     <div class="files-head">
       <div><div class="label">Files</div><div class="sub" id="finfo">Loading…</div></div>
       <div class="fbtns">
-        <button class="btn" id="hopen" aria-expanded="false" title="Print job history: the logs of the printed jobs">Job history</button>
-        <button class="btn" id="frefresh" title="Refresh">↻</button>
+        <button class="btn" id="hopen" aria-expanded="false" data-tip-t="Job History" data-tip-d="Logs of the printed jobs">Job history</button>
+        <button class="btn" id="frefresh" data-tip-t="Refresh">↻</button>
         <label class="btn primary" for="fup" id="fuplabel">Upload</label>
         <input type="file" id="fup" accept=".ctb,.goo" hidden>
       </div>
@@ -2696,50 +2592,18 @@
   <section class="card" id="histcard" hidden>
     <div class="cal-head">
       <div><div class="label">Print job history</div><div class="sub" id="hinfo">Loading…</div></div>
-      <div class="fbtns"><button class="btn" id="hrefresh" title="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
+      <div class="fbtns"><button class="btn" id="hrefresh" data-tip-t="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
     </div>
     <div class="hbar">
       <label><input type="checkbox" id="hall" aria-label="Select all logs"><span id="hsel">0 selected</span></label>
       <span class="sp"></span>
       <button class="btn primary" id="hdl" disabled>Download</button>
-      <button class="btn danger" id="htldel" disabled title="Delete only the time-lapses of the selected jobs; the logs stay">Delete timelapse</button>
+      <button class="btn danger" id="htldel" disabled data-tip-t="Delete Timelapse" data-tip-d="Delete only the time-lapses of the selected jobs; the logs stay">Delete timelapse</button>
       <button class="btn danger" id="hdel" disabled>Delete</button>
     </div>
     <ul class="flist hlist" id="hlist"></ul>
     <button class="btn hmore" id="hmore" hidden>Show more</button>
     <div class="desc">One row per print the logger recorded, with the print file's thumbnail while that file is still on the printer. Download starts one download per ticked log (the browser may ask once to allow several). The running job cannot be ticked, its log can be downloaded so far. Jobs without a date were recorded while the printer clock was not set.</div>
-  </section>
-
-  <section class="card" id="slowcard" hidden>
-    <div class="cal-head">
-      <div class="minw0">
-        <div class="label">Slow layer list</div>
-        <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="slname"></div>
-        <div class="sub">These layers tilt with the slow set (Slow layers card), all others with the normal profile</div>
-      </div>
-      <button class="x" id="slclose" aria-label="Close">×</button>
-    </div>
-    <div class="mt-md" id="slbrow" hidden>
-      <label class="hsw"><span>Beep before slow layers <span class="sub fw4">· dev option</span></span><input type="checkbox" id="slbeep" role="switch"></label>
-      <div class="wnote">
-        <span>The buzzer beeps twice <b>2 layers before</b> the first layer of each slow range (once per range, not for consecutive layers), at the start of that layer's wait. It uses the printer's beep frequency and volume and works even with the printer's own beep switch off.</span>
-        <span><button class="btn" id="slbtest">Test beep</button></span>
-      </div>
-    </div>
-    <div class="fbtns" style="flex-wrap: wrap; margin-top: 12px">
-      <label class="btn" for="slup">Upload .txt</label>
-      <input type="file" id="slup" accept=".txt,text/plain" hidden>
-      <button class="btn" id="sldl">Download</button>
-      <button class="btn danger" id="sldel">Delete</button>
-    </div>
-    <label class="sub" style="display: block; margin-top: 12px" for="sltext">Layers, 1-based as in Chitubox (one per line or comma separated, # comments)</label>
-    <textarea class="sltext" id="sltext" rows="5" spellcheck="false" placeholder="# overhang under the arch&#10;20-35&#10;120&#10;200-210"></textarea>
-    <div class="slchips" id="slchips"></div>
-    <div class="sub mt-sm" id="slchk" role="status"></div>
-    <div class="fbtns sep-actions">
-      <button class="btn" id="slcancel">Cancel</button>
-      <button class="btn primary" id="slsave">Save</button>
-    </div>
   </section>
 
   <section class="card" id="calstudio">
@@ -2761,7 +2625,7 @@
             <select id="calpfile" class="calin" style="flex:1;min-width:170px" aria-label="Pick .goo or .ctb from printer memory">
               <option value="">— or pick .goo / .ctb from printer —</option>
             </select>
-            <button type="button" class="btn" id="calpref" title="Refresh printer .goo list">↻</button>
+            <button type="button" class="btn" id="calpref" data-tip-t="Refresh" data-tip-d="Refresh printer .goo list">↻</button>
           </div>
           <div class="sub" id="calfitwarn" style="color:var(--cyellow);margin-top:6px" hidden></div>
         </div>
@@ -2961,7 +2825,7 @@
       <span class="hbtns">
         <span class="dlpill lo" id="telvbadge" hidden>VIEW</span>
         <span class="dlpill" id="telbadge" hidden>–</span>
-        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
+        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" data-tip-t="Telemetry Guide">?</button>
       </span>
     </div>
     <div class="tel-srcbar">
@@ -2976,6 +2840,8 @@
       <div class="tel-bar-grp">
         <button type="button" class="btn sm" id="telrel">Refresh</button>
         <label class="btn sm tel-dropbtn" id="telopenlbl">Open CSV<input type="file" id="telfile" accept=".csv" multiple hidden></label>
+        <button type="button" class="btn sm" id="teldlcsv" disabled>Download CSV</button>
+        <button type="button" class="btn sm" id="teldlall" disabled>Export All</button>
         <button type="button" class="btn sm danger" id="teldel" disabled>Delete</button>
       </div>
     </div>
@@ -3008,13 +2874,13 @@
     </div>
 
     <div class="stats tel-kpis" id="telkpis">
-      <div class="stat"><span class="label">Layers</span><b id="tk-layers">–</b></div>
-      <div class="stat"><span class="label">Duration</span><b id="tk-dur">–</b></div>
-      <div class="stat"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
-      <div class="stat"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
+      <div class="stat" id="tk-layers-card"><span class="label">Layers</span><b id="tk-layers">–</b></div>
+      <div class="stat" id="tk-dur-card"><span class="label">Duration</span><b id="tk-dur">–</b></div>
+      <div class="stat" id="tk-cyc-card"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
+      <div class="stat" id="tk-peak-card"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
       <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
       <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
-      <div class="stat"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
+      <div class="stat" id="tk-dl-card"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
       <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
     </div>
 
@@ -3134,7 +3000,7 @@
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
-      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" title="Flex plate thickness compensation: the Z positions and the resin volume compensation of the machine settings">Setup…</button></span>
+      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" data-tip-t="Flex Plate Setup" data-tip-d="Flex plate thickness compensation: Z positions and resin volume compensation of the machine settings">Setup…</button></span>
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
@@ -3217,26 +3083,8 @@
 
   <section class="card" id="devcard">
     <div class="cal-head">
-      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Interactive test tools &amp; background services</div></div>
+      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Background services &amp; hardware modes</div></div>
       <span class="hbtns"></span>
-    </div>
-    <div class="devgrid">
-      <div class="devtile">
-        <div class="devtile-t"><b>Tilt Move</b><span class="sub" id="xmdevinfo">Manual tilt test (idle only)</span></div>
-        <span id="fxm" hidden><button class="btn sm" id="xmopen" aria-expanded="false" aria-controls="xmcard" title="Move the tilt by hand (test tool, printer idle only)">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Z Monitor</b><span class="sub" id="zmdevinfo">Height after each retract</span></div>
-        <span id="fzm" hidden><button class="btn sm" id="zmopen" aria-expanded="false" aria-controls="zmcard" title="Print height of the build plate after each retract, per layer">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Wait Test</b><span class="sub">Resin settling test</span></div>
-        <span id="fwt" hidden><button class="btn sm" id="wtopen" aria-expanded="false" aria-controls="wtcard" title="Dry-run test of the settling times, no maximum wait">Open…</button></span>
-      </div>
-      <div class="devtile">
-        <div class="devtile-t"><b>Camera</b><span class="sub">Live stream view</span></div>
-        <span id="fcam" hidden><button class="btn sm" id="camopen" aria-expanded="false" aria-controls="camcard" title="Live view of the printer's camera">Open…</button></span>
-      </div>
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
@@ -3267,7 +3115,7 @@
     </div>
     <div class="msrow">
       <div class="minw0"><div class="fw5">Diagnostic logs bundle</div><div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz · auto-redacted: no passwords, Wi-Fi, IPs, MACs or IDs)</div></div>
-      <button class="btn sm" id="diagdl" title="Download a privacy-redacted .tar.gz archive of diagnostic logs for bug reports (masks passwords, Wi-Fi SSID/PSK, IPs, MACs, printer IDs, serial numbers and tokens)">Download logs…</button>
+      <button class="btn sm" id="diagdl" data-tip-t="Download Diagnostic Logs" data-tip-d="Download a privacy-redacted .tar.gz archive of diagnostic logs for bug reports (masks passwords, Wi-Fi SSID/PSK, IPs, MACs, printer IDs, serial numbers and tokens)">Download logs…</button>
     </div>
   </section>
   <div class="toast" id="toast"></div>
@@ -3277,7 +3125,7 @@
   <form method="dialog">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
       <div><h3>Login</h3><div class="phase" id="loginfo">Logged out (view only)</div></div>
-      <button class="qbtn" type="button" data-q="accdlg" aria-expanded="false" aria-label="Show or hide the explanations" title="Explanations">?</button>
+      <button class="qbtn" type="button" data-q="accdlg" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button>
     </div>
     <div class="dbody">
       <div class="fbtns lgrow">
@@ -3535,7 +3383,7 @@ function heatTarget() {
   const n = (b.match(/^(\d+)_/) || [])[1], ver = (v.match(/mod ([0-9][0-9a-z.]*)/) || [])[1];
   const rel = (v.match(/RELEASE (V[0-9][0-9.]*)/) || [])[1];            // a release mark in VERSION ("RELEASE V1.0") shows first
   $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
-  $("build").title = b.trim().replace(/\n/, " · built ");
+  $("build").dataset.tipT = "Firmware Build"; $("build").dataset.tipD = b.trim().replace(/\n/, " · built ");
   const tid = (t.match(/^TARGET_ID=(.+)$/m) || [])[1] || "";
   const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
   const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
@@ -3593,12 +3441,12 @@ function tickClock() {
   el.hidden = false;
   if (t < 1577836800) {
     el.textContent = "clock not set"; el.className = "pclock unset";
-    el.title = "The printer has no time yet. It takes it from the router, else from this browser."; return;
+    el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "The printer has no time yet. It takes it from the router, else from this browser."; return;
   }
   const d = new Date(t * 1000);
   el.textContent = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} ` +
     `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
-  el.className = "pclock"; el.title = "Printer clock";
+  el.className = "pclock"; el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "";
 }
 setInterval(tickClock, 1000);
 
@@ -3658,7 +3506,7 @@ function render() {
     $("elapsed").textContent = pi && pi.TotalTicks ? fmtT(pi.CurrentTicks) : "–";
     const rm = active && pi ? remainingMs(pi) : null;
     $("remain").textContent = rm ? (rm.est ? "~" : "") + fmtT(rm.ms) : "–";
-    $("remain").title = rm ? "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : "") : "";
+    if (rm) { $("remain").dataset.tipT = "Estimated Remaining"; $("remain").dataset.tipD = "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : ""); } else { delete $("remain").dataset.tipT; delete $("remain").dataset.tipD; }
     $("tuv").textContent = st.TempOfUVLED != null ? st.TempOfUVLED.toFixed(1) + " °C" : "–";
     const H = heat(), hasH = hasHeater(H), tgt = heatTarget();
     const noVat = !!H && !hasH;
@@ -3667,7 +3515,7 @@ function render() {
     const tv = hasH && H.t != null ? H.t.toFixed(1) : !noVat && st.TempOfTank != null ? st.TempOfTank : null;
     const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
     $("ttank").innerHTML = (tv != null ? `${tv} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
-      (hon ? '<i class="hdot" title="Heater on" aria-label="Heater on"></i>' : "");
+      (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
     else if (active && Wt && Wt.heating) { $("phase").textContent = `Heating in the wait · layer ${Wt.layer}`; $("phase").className = "phase warm"; }
@@ -3675,7 +3523,7 @@ function render() {
     { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
       const ok = Z && Z.now != null && Z.zero != null;
       $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
-      $("zpos").title = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
+      $("zpos").dataset.tipT = "Z Position"; $("zpos").dataset.tipD = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
     $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
     if ($("filmbar")) {
@@ -3784,7 +3632,6 @@ function render() {
     }
   }
   featRender();
-  gsRender();
   heatRender();
   plateRender();
   waitRender();
@@ -3796,7 +3643,7 @@ function render() {
   zmRender();
   wtRender();
   exRender(); rpRender();
-  mxRender(); efcRender();
+  efcRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   if (typeof msQuickRender === "function") msQuickRender();
@@ -4645,7 +4492,7 @@ const ICON_LOCK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" s
 const ICON_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 function authUi() {
   const b = $("loginbtn"), t = AUTH.in ? "Login options" : "Log in";
-  b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.title = t; b.setAttribute("aria-label", t);
+  b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.dataset.tipT = t; b.dataset.tipD = ""; b.setAttribute("aria-label", t);
   b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : "Log in"}</span>`;
   $("vonly").hidden = AUTH.in;
   document.body.classList.toggle("out", !AUTH.in);
@@ -4665,14 +4512,14 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#mxsw", "label:has(#mxsw)", "#mxfrom", "#mxfromm", "#mxfromp", "#jlsw", "label:has(#jlsw)", "#mxstate", "#qmap input", "#qmap button", "#dwstate", "#hstate", "#gsstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
-  "#fxsw", "#fxoff", "#fxon", "#slapply", "#tapply", "#tcon", "label:has(#tcon)", "#gsapply", "#gssearch", "#slbeep", "label:has(#slbeep)", "#slbtest",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
-const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #mxcard, #fxcard, #heatcard, #fancard, #dwcard, #gscard, #dlcard, #spcard, #tiltcard, #slsetcard, #slowcard, #setcard, #machcard";
+const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #fxcard, #heatcard, #fancard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard";
 const GFX = 'canvas, svg[role="img"]', GREY = "opacity: .45; filter: grayscale(.8);";
 document.head.insertAdjacentHTML("beforeend", `<style>
   body.out :is(${WRITE_SEL}):not(:is(${WRITE_CARDS}) *) { opacity: .45; cursor: default; }
@@ -4694,7 +4541,7 @@ async function loginAsk() {                                // true = logged in
     let msg = "";
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
-          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></div>
+          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
             <div class="sub qnote" hidden>The printer password is the same as the telnet root password. Five wrong tries lock the login for 5 minutes. "Stay logged in" keeps the login after closing the browser (it ends at the session length); unchecked, it ends when this tab is closed.</div>` +
             pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
             `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
@@ -4812,7 +4659,7 @@ function heatRender() {
   $("hbar").style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
   $("hscalet").textContent = tgt != null ? `${tgt} °C` : "no target";
   $("hpre").disabled = H.printing && !H.pre;
-  $("hpre").parentElement.title = $("hpre").disabled ? "Pre-heat is not possible while printing" : "";
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Vat", $("hpre").disabled ? "Pre-heat is not possible while printing." : "Warms the resin vat to your target temperature before starting a print job (16K heater models).");
   $("hwarn").hidden = !(+$("htpre").value > PRE_WARN);
   for (const p of document.querySelectorAll("#heatcard .presets")) {
     const v = +$(p.dataset.t).value;
@@ -4822,7 +4669,7 @@ function heatRender() {
   const W = wait(), why = !W ? "Not available (logger not running, or unknown app version)" :
     !$("hhp").checked ? "Needs Heating during print on" : !W.heat_ok ? "Heating control is not available" : "";
   $("hwait").disabled = !!why;
-  $("hwait").parentElement.title = why;
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hwait", "Wait & Heat", why || "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins.");
   if (!W || !W.heat_ok) $("hwait").checked = false;
   $("hwneed").hidden = !why; $("hwneed").textContent = why;
   $("hwbox").hidden = !(W && W.wh);
@@ -5245,13 +5092,9 @@ function setRows(x) {
     ["Wait & heat", onoff(x.wh)], ["Tare (in the wait)", onoff(x.wt)], ["Auto-tare when idle", onoff(x.auto)],
     ["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]]
     .concat(x.tilt ? [["Tilt", fmtTilt(x.tilt)]] : [])
-    .concat(x.slow ? [["Slow set", fmtSlow(x.slow)]] : [])
     .concat(x.ui ? [["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]] : [])
-    .concat(x.gs ? [["Gauge sync", `${onoff(x.gs[0])} · auto search ${onoff(x.gs[1])} · offset ${x.gs[2]} ms`]] : [])
-    .concat(x.beep !== undefined && x.beep !== null ? [["Slow-layer beep", onoff(x.beep)]] : [])
     .concat(x.zo !== undefined && x.zo !== null ? [["Plate move", onoff(x.zo)]] : [])
     .concat(x.tcs !== undefined && x.tcs !== null ? [["Custom tilt speeds", onoff(x.tcs)]] : [])
-    .concat(x.sen !== undefined && x.sen !== null ? [["Slow layers", onoff(x.sen)]] : [])
     .concat(x.jl !== undefined && x.jl !== null ? [["Job logging", onoff(x.jl)]] : [])
     .concat(x.dl ? [["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g`]] : [])
     .concat(x.fan ? [["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]] : [])
@@ -5319,7 +5162,7 @@ $("pwchange").addEventListener("click", async () => {
   if ($("accdlg").open) $("accdlg").close();
   if (!AUTH.in && !await loginAsk()) return;
   if (!await ask({title: "Change printer password", ok: "Change password",
-      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="pwq" aria-expanded="false" aria-label="Show or hide the explanation" title="Explanation">?</button></div>
+      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="pwq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
         <div class="sub qnote" hidden>The printer password is the telnet root password. It is asked before critical actions and kept on the printer as a hash. A change ends all logins. A firmware flash sets it back to the one of the flashed image.</div></div>` +
         pwBox("pwold", "Current password", "current-password") + pwBox("pwnew", "New password", "new-password") + pwBox("pwnew2", "New password again", "new-password") +
         `<div class="sub" style="margin-top: 6px">1 to 64 characters.</div><div class="derr" data-err></div>`,
@@ -6071,8 +5914,8 @@ function profRender() {
     const meta = [st, lnk].filter(Boolean).join(" · ");
     return `<li class="${sel ? "sel" : ""}" data-p="${esc(p.name)}"><input type="radio" name="prof" ${sel ? "checked" : ""} aria-label="Select profile ${esc(p.name)}">
       <div style="min-width: 0"><div class="fn">${esc(p.name)}</div><div class="sub">Saved ${fmtSaved(p.snap.t)}${meta ? " · " + meta : ""}</div></div>
-      <div class="fa"><button class="ib" data-pa="over" title="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
-      (p.name === STD ? "" : `<button class="ib del" data-pa="del" title="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
+      <div class="fa"><button class="ib" data-pa="over" data-tip-t="Overwrite Profile" data-tip-d="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
+      (p.name === STD ? "" : `<button class="ib del" data-pa="del" data-tip-t="Delete Profile" data-tip-d="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
   }).join("");
   if ($("plist").innerHTML !== html) $("plist").innerHTML = html;
   const sp = all.find(p => p.name === PF.sel);
@@ -6393,7 +6236,7 @@ function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
   if (!ret) {
     if (two) {
       const sw = auto
-        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" title="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
+        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
         : tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
       ctls = `<div class="vctls c3">` +
         tCtrl("Stage 1 (peel)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
@@ -6470,13 +6313,11 @@ function tiltRender() {
   }
   tFit();
   const two = [5, 6, 11, 12].some(i => D[i] > 0);
-  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy || SW.busy);
+  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy);
   $("tcon").disabled = TL.busy;
-  $("slsetopen").disabled = false;
   $("tapply").disabled = TL.busy || (!TL.dirty && !TL.nDirty) || TL.sent || (two && !fix);
   $("tstock").disabled = TL.busy;
   $("treload").disabled = TL.busy || (!TL.dirty && !TL.nDirty);
-  slowRender(fix);
   $("tres").textContent = two && !fix ? "A stage angle needs the two-stage fix (not installed yet)" :
     T.pend ? "Waiting for the next wait after retract…" :
     (TL.dirty || TL.nDirty) ? "Changed, not applied" : !T.eff && T.cv ? "Custom speeds are off: values stored, stock speeds active" :
@@ -6485,20 +6326,14 @@ function tiltRender() {
 }
 // All six dials use the live card's compact 246 x 136 px coordinate system.
 function tFit() {
-  for (const k of [...Object.keys(TDIAL), "sr", "st"]) {
+  for (const k of Object.keys(TDIAL)) {
     const b = $("dial-" + k), w = b.parentElement.clientWidth - 12;
     const z = w > 0 ? Math.min(1, w / 246) : 1;
     if (b.style.zoom !== String(z)) b.style.zoom = z;
   }
 }
 addEventListener("resize", tFit);
-$("slsetcard").addEventListener("click", e => {
-  const s = e.target.closest("button[data-s]");
-  if (s && !s.disabled && SW.d) sStep(+s.dataset.s, +s.dataset.d);
-});
 $("tiltcard").addEventListener("click", e => {
-  const s = e.target.closest("button[data-s]");
-  if (s && !s.disabled && SW.d) return sStep(+s.dataset.s, +s.dataset.d);
   const b = e.target.closest("button[data-f]");
   if (!b || b.disabled || !TL.d) return;
   tStep(+b.dataset.f, +b.dataset.d);
@@ -6615,7 +6450,7 @@ function zmChart(h) {
 }
 function zmRender() {
   const Z = L && L.zm;
-  $("fzm").hidden = !Z;
+  if ($("fzm")) $("fzm").hidden = !Z;
   if (!ZM.open) return;
   if (!Z) { zmOpen(false); return; }
   const h = Z.h || [], e = h[h.length - 1], run = !!(L.job && L.job.active);
@@ -6631,10 +6466,10 @@ function zmRender() {
 }
 function zmOpen(open) {
   if (open && !(L && L.zm)) return toast("Z monitor is not available (an older library)", true);
-  ZM.open = open; $("zmcard").hidden = !open; $("zmopen").setAttribute("aria-expanded", open);
+  ZM.open = open; $("zmcard").hidden = !open; if ($("zmopen")) $("zmopen").setAttribute("aria-expanded", open);
   if (open) { ZM.html = ZM.th = ""; zmRender(); }
 }
-$("zmopen").addEventListener("click", () => zmOpen(!ZM.open));
+if ($("zmopen")) $("zmopen").addEventListener("click", () => zmOpen(!ZM.open));
 $("zmclose").addEventListener("click", () => zmOpen(false));
 
 // ---------- Camera (sgcam on the printer, port 8091): fragmented MP4 over HTTP -> MediaSource; live view only while the printer is idle ----------
@@ -6651,7 +6486,7 @@ function camUi(state, msg) {
 async function camProbe() {                                   // is sgcam there? (shows the Camera button in the Developer card)
   CAM.probed = Date.now();
   try { const r = await fetch(camBase() + "/status", {cache: "no-store"}); CAM.avail = r.ok; } catch (e) { CAM.avail = false; }
-  $("fcam").hidden = !CAM.avail;
+  if ($("fcam")) $("fcam").hidden = !CAM.avail;
 }
 async function camStart() {
   if (CAM.on) return;
@@ -6688,10 +6523,10 @@ async function camStart() {
 }
 function camStop() { if (CAM.ac) CAM.ac.abort(); }
 function camOpen(open) {
-  CAM.open = open; $("camcard").hidden = !open; $("camopen").setAttribute("aria-expanded", open);
+  CAM.open = open; $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
   if (open) { camUi("Off", ""); camStart(); } else camStop();
 }
-$("camopen").addEventListener("click", () => camOpen(!CAM.open));
+if ($("camopen")) $("camopen").addEventListener("click", () => camOpen(!CAM.open));
 $("camclose").addEventListener("click", () => camOpen(false));
 $("camsw").addEventListener("change", () => camOpen($("camsw").checked));       // the Status card switch = opens the card and starts the stream / stops it and closes the card
 { const st = $("camstate"); st.dataset.tg = "1"; st.setAttribute("role", "switch"); st.tabIndex = 0;
@@ -6733,7 +6568,7 @@ const XM = {open: false, sel: "c", val: null, busy: false};
 const xmClamp = v => Math.max(0, Math.min(140, v));
 function xmOpen(open) {
   if (open && !(L && L.xm)) return toast("Tilt Move is not available (an older library)", true);
-  XM.open = open; $("xmcard").hidden = !open; $("xmopen").setAttribute("aria-expanded", open);
+  XM.open = open; $("xmcard").hidden = !open; if ($("xmopen")) $("xmopen").setAttribute("aria-expanded", open);
   if (open) { XM.val = null; xmRender(); }
 }
 function xmTrack(pos) {
@@ -6773,7 +6608,7 @@ $("xmminus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === nu
 $("xmplus").addEventListener("click", () => { XM.sel = "c"; xmGo((XM.val === null ? 0 : XM.val) + 2); });
 $("xmgo").addEventListener("click", () => { XM.sel = "c"; const v = parseFloat($("xmval").value); if (isNaN(v)) return toast("Tilt Move: type an angle from 0 to 140", true); xmGo(v); });
 $("xmval").addEventListener("keydown", e => { if (e.key === "Enter") $("xmgo").click(); });
-$("xmopen").addEventListener("click", () => xmOpen(!XM.open));
+if ($("xmopen")) $("xmopen").addEventListener("click", () => xmOpen(!XM.open));
 $("xmclose").addEventListener("click", () => xmOpen(false));
 $("xmqsw").addEventListener("change", async () => {
   const on = $("xmqsw").checked ? 1 : 0;
@@ -6850,7 +6685,7 @@ const wtH = () => Math.round(Math.max(0.01, +$("wth").value || 0.05) * 1000) / 1
 const wtN = () => Math.max(1, Math.min(999, Math.floor(+$("wtn").value) || 20));
 function wtOpen(open) {
   if (open && !(L && L.wt)) return toast("Wait Times Testing is not available (an older library)", true);
-  WT.open = open; $("wtcard").hidden = !open; $("wtopen").setAttribute("aria-expanded", open);
+  WT.open = open; $("wtcard").hidden = !open; if ($("wtopen")) $("wtopen").setAttribute("aria-expanded", open);
   if (open) { WT.init = false; wtLoadLogs(); wtRender(); }
 }
 async function wtLoadLogs() {
@@ -6869,7 +6704,7 @@ function wtRenderLogs() {
     const h = f.name.match(/^waittest_(\d\.\d{3})mm_/)[1], isRun = f.name === run, sel = WT.sel.has(f.name);
     return `<li><input type="checkbox" data-n="${esc(f.name)}" ${sel ? "checked" : ""} ${isRun ? "disabled" : ""} aria-label="Select ${esc(f.name)}">
       <div><div class="fn">${esc(f.name)}${isRun ? ' <span class="pill">running</span>' : ""}</div><div class="sub">layer height ${h} mm · ${hDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
-      <a class="ib" href="${WT.dir + encodeURIComponent(f.name)}" download="${esc(f.name)}" title="Download this log" aria-label="Download ${esc(f.name)}">⬇</a></li>`;
+      <a class="ib" href="${WT.dir + encodeURIComponent(f.name)}" download="${esc(f.name)}" data-tip-t="Download Log" aria-label="Download ${esc(f.name)}">⬇</a></li>`;
   }).join("") : '<li class="empty">No test logs on the printer yet.</li>';
   const n = WT.sel.size;
   $("wtdl").textContent = n ? `Download ${n}` : "Download"; $("wtdl").disabled = !n;
@@ -6889,7 +6724,7 @@ function wtChart(T) {
 }
 function wtRender() {
   const T = L && L.wt;
-  $("fwt").hidden = !T;
+  if ($("fwt")) $("fwt").hidden = !T;
   if (!T) { if (WT.open) wtOpen(false); return; }
   if (T.st !== WT.st) { if (WT.st === 1) wtLoadLogs(); WT.st = T.st; }
   if (!WT.open) return;
@@ -6928,7 +6763,7 @@ function wtRender() {
   ch.addEventListener("mouseleave", () => { tip.style.display = "none"; });
 })();
 function wtSave() { try { localStorage.sgwth = $("wth").value; localStorage.sgwtn = $("wtn").value; } catch (e) {} }
-$("wtopen").addEventListener("click", () => wtOpen(!WT.open));
+if ($("wtopen")) $("wtopen").addEventListener("click", () => wtOpen(!WT.open));
 $("wtclose").addEventListener("click", () => wtOpen(false));
 $("wthm").addEventListener("click", () => { $("wth").value = (Math.max(0.01, wtH() - (wtH() > 0.2 ? 0.1 : 0.005))).toFixed(3); wtSave(); wtRender(); });
 $("wthp").addEventListener("click", () => { $("wth").value = (wtH() + (wtH() >= 0.2 ? 0.1 : 0.005)).toFixed(3); wtSave(); wtRender(); });
@@ -7192,7 +7027,7 @@ function rpOpen(open) {
   if (open) { RP.isnew = false; loadResins(); }
 }
 function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
-  return `<div class="sg-cap"${tip ? ` title="${tip}"` : ""}><span class="sg-cap-name">${label}</span>` +
+  return `<div class="sg-cap"${tip ? ` data-tip-t="${esc(label)}" data-tip-d="${esc(tip)}"` : ""}><span class="sg-cap-name">${label}</span>` +
     `<div class="sg-step">` +
     `<button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease ${label}">−</button>` +
     `<span class="sg-step-val"><input data-k="${k}" data-step="${step}" data-min="${min}" data-max="${max}"${def !== "" ? ` data-def="${def}"` : ""} inputmode="decimal"${ph ? ` placeholder="${ph}"` : ""} value="${esc(val)}" aria-label="${label}">${unit ? `<em>${unit}</em>` : ""}</span>` +
@@ -7346,108 +7181,6 @@ if ($("rpefcsw")) {
     RP.dirty = true; rpSyncEfcUi(); rpRender();
   });
 }
-
-// ---------- Multi Exposure (sgmx.c): "mx on|off", "mx set T1 T2 T3 T4 MIRX MIRY" (boxes TL TR BL BR as the card shows them) ----------
-// live.json "mx": {on, t[4], mirx, miry, st 0 idle|1 planned|2 running, k, n, cap, over, err, layers: [[layer, stages, skipped, g1..g4, total], newest first]}; absent in the normal build
-const MX = {open: false, T: [5, 10, 15, 20], dirty: false, mirx: 0, miry: 0, mdirty: false, tmr: null, built: false};
-// the boxes are numbered as the image reaches the display board and drawn like the build plate in the slicer (the rear row on top, left and right swapped against the view from the front of the printer) (measured in the dry run: 1 front right, 2 front left, 3 rear right, 4 rear left)
-const MXN = ["front right", "front left", "rear right", "rear left"];
-const mxf = x => (Math.round(x * 100) / 100).toString();
-const mxMan = () => { const E = L && L.expo; return !!(E && (E.bon || E.non)); };
-function mxOpen(open) {
-  if (open && !(L && L.mx)) return toast("Multi Exposure is not available (it needs the AA firmware build)", true);
-  MX.open = open; $("mxcard").hidden = !open;
-  if (open) { MX.dirty = MX.mdirty = false; mxRender(); }
-}
-function mxBuild() {
-  const m = $("qmap"); m.innerHTML = "";
-  for (const i of [2, 3, 0, 1]) {                                       // as in the slicer: top row = rear (rear right, rear left), bottom row = front (front right, front left): left and right swapped against the view from the front
-    const d = document.createElement("div"); d.className = "qbox"; d.id = "mxq" + i;
-    d.innerHTML = `<div class="qfill"></div><div class="qn"><span>${i + 1}</span><small>${MXN[i]}</small></div>` +
-      `<div class="exctl"><button class="sb" data-i="${i}" data-d="-1" aria-label="0.1 s shorter, quadrant ${i + 1}">−</button><label><input type="number" min="0.1" step="0.1" inputmode="decimal" data-i="${i}" aria-label="Quadrant ${i + 1} exposure in seconds"><span>s</span></label><button class="sb" data-i="${i}" data-d="1" aria-label="0.1 s longer, quadrant ${i + 1}">+</button></div>`;
-    m.appendChild(d);
-  }
-  MX.built = true;
-}
-function mxStages(T) {
-  const o = [0, 1, 2, 3].sort((a, b) => T[a] - T[b]), s = []; let prev = 0;
-  o.forEach((q, k) => { if (T[q] > prev + 1e-9) { s.push({dt: T[q] - prev, q: o.slice(k).sort()}); prev = T[q]; } });
-  return s;
-}
-function mxSendSoon() {                                      // the times go to the printer 0.7 s after the last edit; they apply from the next layer
-  clearTimeout(MX.tmr); MX.tmr = setTimeout(mxSend, 700);
-}
-async function mxSend() {
-  const T = MX.T.map(v => Math.max(0.1, v).toFixed(3));
-  try { await cmd(`mx set ${T.join(" ")} ${MX.mirx} ${MX.miry}`); MX.dirty = MX.mdirty = false; }
-  catch (e) { toast("Multi Exposure: " + e.message, true); MX.dirty = MX.mdirty = false; }
-  mxRender();
-}
-let mxFromTmr = null, mxFromDirty = false;
-const mxFromVal = () => Math.max(1, Math.min(99999, Math.round(+$("mxfrom").value || 1)));
-function mxFromSoon() {                                                // the start layer goes to the printer 0.7 s after the last edit
-  mxFromDirty = true; clearTimeout(mxFromTmr);
-  mxFromTmr = setTimeout(async () => {
-    try { await cmd(`mx from ${mxFromVal()}`); } catch (e) { toast("Multi Exposure: " + e.message, true); }
-    mxFromDirty = false; mxRender();
-  }, 700);
-}
-$("mxfrom").addEventListener("input", mxFromSoon);
-$("mxfrom").addEventListener("change", () => { $("mxfrom").value = mxFromVal(); mxFromSoon(); });
-$("mxfromm").addEventListener("click", () => { $("mxfrom").value = Math.max(1, mxFromVal() - 1); mxFromSoon(); });
-$("mxfromp").addEventListener("click", () => { $("mxfrom").value = mxFromVal() + 1; mxFromSoon(); });
-function mxRender() {
-  const M = L && L.mx;
-  if (!MX.open) return;
-  if (!MX.built) mxBuild();
-  $("mxfromrow").hidden = !(M && M.from !== undefined);                // an older library has no start layer
-  if (M && M.from !== undefined && !mxFromDirty && document.activeElement !== $("mxfrom")) $("mxfrom").value = M.from;
-  if (!M) { $("mxstate").textContent = "N/A"; return; }
-  const man = mxMan(), on = !!M.on && !man;
-  if (!MX.dirty) MX.T = M.t.slice();
-  if (!MX.mdirty) { MX.mirx = M.mirx; MX.miry = M.miry; }
-  const T = MX.T, mx = Math.max(...T), mn = Math.min(...T), s = mxStages(T);
-  $("mxexcl").hidden = !man;
-  for (let i = 0; i < 4; i++) {
-    const q = $("mxq" + i), inp = q.querySelector("input");
-    if (document.activeElement !== inp) inp.value = +T[i].toFixed(2);
-    q.querySelector(".qfill").style.opacity = (.1 + .5 * (T[i] - mn) / Math.max(mx - mn, 1e-9)).toFixed(2);
-    q.style.opacity = man ? .5 : 1;
-    q.classList.toggle("run", M.st === 2 && M.k >= 1 && !!s[M.k - 1] && s[M.k - 1].q.includes(i));
-    inp.disabled = man; q.querySelectorAll("button").forEach(b => { b.disabled = man; });
-  }
-  let h = "<tr><th>Stage</th><th>Lit quadrants</th><th>UV on (s)</th></tr>";
-  s.forEach((x, k) => { h += `<tr class="${M.st === 2 && M.k === k + 1 ? "cur" : ""}"><td>${k + 1}</td><td>${x.q.map(i => i + 1).join(" · ")}</td><td>${mxf(x.dt)}</td></tr>`; });
-  $("mxstg").innerHTML = h;
-  let l = "<tr><th>Layer</th><th>1</th><th>2</th><th>3</th><th>4</th><th>Stages</th><th>Layer total</th></tr>";
-  if (M.layers.length) M.layers.forEach((r, n) => {
-    const done = r[1] > 0, cells = [3, 4, 5, 6].map(j => r[j] === -1 ? '<td class="skip">empty</td>' : r[j] < 0 ? '<td class="skip">–</td>' : `<td class="ok">${mxf(r[j])}</td>`).join("");
-    l += `<tr class="${n === 0 ? "cur" : ""}"><td>${r[0] + 1}</td>${cells}<td>${done ? r[1] : "–"}${r[2] > 0 ? ` <span class="dim">(${r[2]} skipped)</span>` : ""}</td><td>${mxf(r[7])} s</td></tr>`;
-  });
-  else l += '<tr><td colspan="7" class="dim">No layer yet</td></tr>';
-  $("mxlast").innerHTML = l;
-  const st = $("mxstate");
-  if (man) { st.textContent = "Off"; }
-  else if (M.on && M.st === 2) { st.textContent = "On"; }
-  else if (M.on) { st.textContent = "On"; }
-  else { st.textContent = "Off"; }
-  const now = $("mxnow"), r0 = M.layers[0];
-  now.hidden = !(M.on && M.err);                                   // only a problem is shown; the per-layer info line is gone
-  now.classList.toggle("warn", !!M.err);
-  now.textContent = M.err ? "Last layer note: " + M.err : "";
-}
-$("qmap").addEventListener("click", e => {
-  const b = e.target.closest("button.sb"); if (!b || b.disabled) return;
-  const i = +b.dataset.i; MX.T[i] = Math.max(0.1, Math.round((MX.T[i] + 0.1 * b.dataset.d) * 10) / 10); MX.dirty = true; mxRender(); mxSendSoon();
-});
-$("qmap").addEventListener("input", e => { const v = parseDec(e.target.value); if (v > 0 && e.target.dataset.i !== undefined) { MX.T[+e.target.dataset.i] = v; MX.dirty = true; mxRender(); mxSendSoon(); } });
-$("mxclose").addEventListener("click", () => mxOpen(false));
-$("mxmorebar").addEventListener("click", () => {             // hide / show everything below the quadrants (not remembered)
-  const open = $("mxmore").hidden; $("mxmore").hidden = !open;
-  $("mxmorebar").setAttribute("aria-expanded", String(open)); $("mxmorebar").lastChild.textContent = open ? "▴" : "▾";
-});
-// the switch = its row in the Features list (cxTick keeps it in step)
-$("mxsw").addEventListener("click", e => { e.preventDefault(); const r = featRows().flatMap(x => x.rows).find(x => x.key === "mxe"); if (r && !r.dis) r.go(); });
 
 // ---------- Flex Plate (sgmach.c "flex on|off"): factory Z values (OFF) or factory + 3.0 mm (ON) ----------
 // live.json "flex": {st: 0 factory | 1 +3.0 | 2 custom, v: [zero, lev_a, lev_b, det_a, det_b, line_max, line_min, heat_e, heat_z, reserved], axz, axs}
@@ -7763,7 +7496,7 @@ function fxRender() {
   $("fxpill2").textContent = FXPILL[F.st][0]; $("fxpill2").className = "dlpill" + FXPILL[F.st][1]; $("fxpill2").hidden = F.st !== 2;   // only CUSTOM is shown next to ON / OFF
   const ok = fxIdle() && !FX.busy;
   $("fxsw").checked = F.st === 1; $("fxsw").disabled = !ok;
-  $("fxsw").title = ok ? "" : "Only while the printer is idle";
+  if (typeof window.sgSetTip === "function") window.sgSetTip("fxsw", "Flex Plate Compensation", ok ? "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)." : "Only while the printer is idle.");
   $("fxbusy").hidden = fxIdle();
   $("fxcustom").hidden = F.st !== 2; $("fxoff").disabled = !ok; $("fxon").disabled = !ok;
   const stale = F.axz >= 0 && Math.abs(F.axz - F.v[0]) > 0.01;
@@ -8092,7 +7825,25 @@ if ($("efccard")) {
         EFC.dirty = false;
       }
       const fname = await window.efcGenCalibrationGOO(cz, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; }, opts);
-      toast(doUpload ? `Uploaded ${fname} & armed 6-zone EFC` : `Downloaded ${fname}`);
+      if (doUpload) {
+        let started = false, lastErr = null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await new Promise(r => setTimeout(r, attempt === 0 ? 2000 : 1500));
+          if (prog) prog.textContent = attempt === 0 ? `Starting ${fname}…` : `Waiting for printer ready (${attempt + 1}/6)…`;
+          try {
+            await sdcpAck(128, {Filename: "/local/" + fname, StartLayer: 0});
+            started = true;
+            break;
+          } catch (e1) {
+            lastErr = e1;
+          }
+        }
+        if (!started) throw lastErr || new Error("the printer refused to start");
+        if (prog) prog.textContent = `Print started: ${fname}`;
+        toast(`EFC calibration print started: ${fname}`);
+      } else {
+        toast(`Downloaded ${fname}`);
+      }
     } catch (e) {
       if (prog) prog.textContent = e.message;
       toast("EFC Calibration: " + e.message, true);
@@ -8119,12 +7870,12 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "gscard", "calcard", "excard", "rpcard", "efccard", "mxcard", "slsetcard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history, Slow layers list
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "calcard", "excard", "rpcard", "efccard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
     if (!el.hidden && WIDE.active && el.parentNode === WIDE.work) WIDE.work.insertBefore(el, $("tiltcard").nextSibling); } });   // after Dynamic wait + Tilt & Peel, which stay first
-  for (const id of ZW) if (id !== "tiltcard" && id !== "slsetcard") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+  for (const id of ZW) if (id !== "tiltcard") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
   // masonry: the row span of every card follows its height (4 px rows, 12 px gap under a card)
   const masSpan = el => {
     if (!WIDE.active || el.hidden) { el.style.gridRowEnd = ""; return; }
@@ -8185,21 +7936,21 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard", "gscard"],
+  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard"],
   telemetry:   ["telstudio"],
-  tuning:      ["tiltcard", "dwcard", "slsetcard", "fancard", "fxcard"],
-  files:       ["filescard", "histcard", "slowcard", "excard", "rpcard", "efccard"],
+  tuning:      ["tiltcard", "dwcard", "fancard", "fxcard"],
+  files:       ["filescard", "histcard", "excard", "rpcard", "efccard"],
   calibration: ["calstudio"],
-  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard", "gscard"]
+  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard"]
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
-  tiltcard: "tuning", dwcard: "tuning", slsetcard: "tuning", fancard: "tuning", fxcard: "tuning",
-  filescard: "files", histcard: "files", slowcard: "files", excard: "files", rpcard: "files", efccard: "files", mxcard: "files",
+  tiltcard: "tuning", dwcard: "tuning", fancard: "tuning", fxcard: "tuning",
+  filescard: "files", histcard: "files", excard: "files", rpcard: "files", efccard: "files",
   calstudio: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
-  zmcard: "system", wtcard: "system", calcard: "overview", gscard: "overview"
+  zmcard: "system", wtcard: "system", calcard: "overview"
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = (() => {
@@ -8213,14 +7964,12 @@ function tabAutoOpen(tab) {
   if (!L) return;
   const closed = typeof cardClosedMap === "function" ? cardClosedMap() : {};
   if (tab === "tuning") {
-    if (L.tilt && $("slsetcard").hidden && !closed.slsetcard) slsetOpen(true);
     if (L.fan && !FANU.open && !closed.fancard) fanOpen(true);
     if (L.flex && !FX.open && !closed.fxcard) fxOpen(true);
   } else if (tab === "files") {
     if (L.expo && !EX.open && !closed.excard) exOpen(true);
     if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
     if (L.efc && !EFC.open && !closed.efccard) efcOpen(true);
-    if (L.mx && !MX.open && !closed.mxcard) mxOpen(true);
   } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
     telOnTabOpen();
   }
@@ -8306,64 +8055,11 @@ for (const id of ALL_TAB_CARDS) {
 WIDE.mq.addEventListener("change", () => tabSet(curTab, false));
 tabSet(curTab, false);
 
-// Slow layers card (the slow tilt set), opened from the Tilt speed card
-function slsetOpen(open) {
-  $("slsetcard").hidden = !open; $("slsetopen").setAttribute("aria-expanded", open);
-  if (open) tiltRender();
-}
-$("slsetopen").addEventListener("click", () => slsetOpen($("slsetcard").hidden));
-$("slsetclose").addEventListener("click", () => slsetOpen(false));
 // the cards opened from the Force card stack below it, the one opened last on top (CSS order: smaller = higher)
 let STK = 0;
 const stackObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target; if (!el.hidden) el.style.order = String(5000000 - ++STK); } });
-for (const id of ["gscard", "calcard"]) stackObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+for (const id of ["calcard"]) stackObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
 
-// ---------- slow layers (8.20): slow set on the Tilt card, "slowset A B C D E F" ----------
-// S = [A, B, C, D, E, F]: return stage 1/2 speed, release stage 1/2 speed, return / release
-// stage angle (I200 meaning). libsgtap writes it into both blocks on the listed layers.
-const SLDEF = [18, 18, 18, 18, 0, 0];
-const SW = {d: null, dirty: false, busy: false, html: {}};
-const SDIAL = {sr: [5, 2, 3, false], st: [4, 0, 1, true]};
-function sStep(i, dir) {
-  const D = SW.d; let v = D[i];
-  if (i >= 4) v = dir < 0 && v <= 10 ? 0 : dir > 0 && v < 10 ? 10 : Math.max(10, Math.min(120, 2 * Math.round(v / 2) + 2 * dir));
-  else v = Math.max(10, Math.min(144, 2 * Math.round(v / 2) + 2 * dir));
-  D[i] = v; SW.dirty = true; tiltRender();
-}
-const fmtSlow = S => `release ${S[5] > 0 ? `${S[5]}° ${S[2]}/${S[3]}` : S[3]} · return ${S[4] > 0 ? `${S[4]}° ${S[0]}/${S[1]}` : S[0]} °/s`;
-function slowRender(fix) {
-  const SLo = L && L.slow;
-  if (!SLo) { $("slstrip").hidden = true; $("slres").textContent = "Not available"; $("slapply").disabled = $("slreload").disabled = true; return; }
-  if (!SW.dirty || !SW.d) SW.d = SLo.set.slice();
-  for (const k of Object.keys(SDIAL)) {
-    const [ia, i1, i2, ret] = SDIAL[k], html = dialSvg(SW.d, ia, i1, i2, ret, "slow set", "s");
-    if (SW.html[k] !== html) { $("dial-" + k).innerHTML = html; SW.html[k] = html; }
-  }
-  $("slcap-r").textContent = SW.d[5] > 0 ? "Release · two stages" : "Release · one speed";
-  $("slcap-t").textContent = SW.d[4] > 0 ? "Return · two stages" : "Return · one speed";
-  const two = SW.d[4] > 0 || SW.d[5] > 0;
-  $("slapply").disabled = SW.busy || !SW.dirty || (two && !fix);
-  $("slreload").disabled = SW.busy || !SW.dirty;
-  $("slres").textContent = two && !fix ? "A stage angle needs the two-stage fix (sglog/TILT2)" :
-    SW.dirty ? "Changed, not applied" : `Slow set: ${fmtSlow(SLo.set)}`;
-  // strip: only while a job with a layer list runs
-  const job = L.job && L.job.active, pi = status && status.PrintInfo, tot = pi && pi.TotalLayer;
-  const show = !!SLo.file && (job || SLo.on);
-  $("slstrip").hidden = !show; $("slstrip").classList.toggle("err", !!SLo.err);
-  if (!show) return;
-  $("slst1").innerHTML = SLo.err ? `<b style="color: var(--bad)">Layer list error</b> · no slow layers in this print` :
-    SLo.on ? `<b>Slow layer</b> · layer ${SLo.layer}${tot ? " of " + tot : ""}` : `<b>Slow layers loaded</b> · layer ${SLo.layer || "–"}${tot ? " of " + tot : ""}`;
-  $("slst2").textContent = SLo.err ? `${SLo.file}: ${SLo.err}` :
-    `${SLo.file} · ${SLo.nl} slow layer${SLo.nl === 1 ? "" : "s"} · next slow: ${SLo.next || "none"}`;
-}
-$("slapply").addEventListener("click", async () => {
-  SW.busy = true; tiltRender();
-  try { await cmd("slowset " + SW.d.join(" ")); SW.dirty = false; toast("Slow set saved on the printer: used from the next slow layer"); }
-  catch (e) { toast("Slow set: " + e.message, true); }
-  SW.busy = false; tiltRender();
-});
-$("slreload").addEventListener("click", () => { SW.dirty = false; tiltRender(); });
-$("slstbtn").addEventListener("click", () => { const f = L && L.slow && L.slow.file; if (f) slowOpen(f); });
 async function tSend(line, done) {
   TL.busy = true; tiltRender();
   try { await cmd(line); TL.sent = true; TL.dirty = true; toast(done); }
@@ -8460,11 +8156,6 @@ function featRows() {
       go: () => featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)],
                          "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"))});
   }
-  if (S) tilt.push({key: "slow", name: "Slow layers", on: !!S.en, idle: !S.file, open: () => slowOpen(S.file || null),
-    val: S.err ? "layer list error" : !S.file ? "no print file yet" : S.nl ? `${S.file}: ${S.nl} layer${S.nl === 1 ? "" : "s"}` + (S.next ? ` · next ${S.next}` : "") : "no list for this file",
-    note: S.beep !== undefined ? {label: "Beep before slow layers", on: !!S.beep, dis: S.en ? "" : "Switch slow layers on to change this",
-      go: () => featSend("Beep", ["slowbeep " + (S.beep ? 0 : 1)], "Beep before slow layers " + (S.beep ? "off" : "on"))} : null,
-    go: () => featSend("Slow layers", ["slowlayers " + (S.en ? 0 : 1)], "Slow layers " + (S.en ? "off" : "on"))});
   if (tilt.length) g.push({t: "Tilt", rows: tilt});
   const E = L && L.expo, M = L && L.mx, exrows = [];
   if (E) {
@@ -8490,14 +8181,6 @@ function featRows() {
       val: R.name ? `${R.name} · ${R.n} thickness${R.n === 1 ? "" : "es"}` : "exposure times per layer thickness",
       dis: M && M.on ? "Multi Exposure is on: switch it off first" : !R.name && !pick ? "Create a profile in the Resin profiles card first" : "",
       go: () => featSend("Resin profile", [R.name ? "resin off" : "resin " + pick], R.name ? "Resin profile off: the times of the file" : "Resin profile on: " + pick)});
-  }
-  if (M) {
-    const man = mxMan();
-    exrows.push({key: "mxe", name: "Multi Exposure", on: !!M.on && !man, open: () => mxOpen(true),
-      val: M.on ? M.t.map(mxf).join(" · ") + " s" : "own UV time per screen quadrant",
-      dis: man ? "Manual Exposure is on: switch it off first" : "",
-      go: async () => { if (MX.dirty) { clearTimeout(MX.tmr); await mxSend(); }       // typed times first, then the switch
-        featSend("Multi Exposure", [M.on ? "mx off" : "mx on"], M.on ? "Multi Exposure off: back to the file" : "Multi Exposure on: from the next print layer"); }});
   }
   const EF = L && L.efc;
   if (EF) {
@@ -8539,9 +8222,8 @@ function featRender(force) {
   if (!rows.length) return;
   const on = rows.filter(r => r.on === true).length, off = rows.filter(r => r.on === false).length, cu = rows.filter(r => r.tag === "custom").length;
   $("fcount").innerHTML = `<b>${on} active</b>` + (cu ? ` · ${cu} custom` : "");
-  if (!$("slowcard").hidden) slbeepSync();                  // the card switch shows the same setting
   $("featlist").hidden = false;
-  $("fxm").hidden = !(L && L.xm);
+  if ($("fxm")) $("fxm").hidden = !(L && L.xm);
   const FEAT_TIPS = {
     pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
     hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
@@ -8550,18 +8232,15 @@ function featRender(force) {
     dw:   ["Dynamic wait", "Uses the strain gauge to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
     dl:   ["Dynamic lift", "Starts each release gently (down to 10 °/s) and jumps to fast stage-2 speed as soon as separation is confirmed, staying under your peel force limit."],
     sp:   ["Dynamic Tilt", "Stops the tilt release early once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."],
-    slow: ["Slow layers", "Applies the dedicated slow tilt speed set to specific layer ranges configured for the active print file."],
     mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
-    mxe:  ["Multi Exposure", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
     fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."],
     det:  ["Plate Detachment Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates detachment from the build plate."]
   };
   const NOTE_TIPS = {
     pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
-    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
-    slow: ["Beep before slow layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (debug aid)."]
+    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."]
   };
   const rowHtml = r => {
     const tip = FEAT_TIPS[r.key] || [r.name, ""];
@@ -8589,7 +8268,7 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", slow: "slowcard", mex: "excard", rpr: "rpcard", efc: "efccard", mxe: "mxcard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard", fxopen: "fxcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {
@@ -8622,67 +8301,6 @@ $("featlist").addEventListener("change", e => {
   if (n && !n.disabled) { const r = (FEAT.rows || []).find(x => x.key === n.dataset.note); if (r && r.note && !r.note.dis) r.note.go(); }
 });
 
-// ---------- gauge sync (sgtilt.c "gsync ON AUTO OFFSET_MS" / "gsync search") ----------
-// The release starts a fixed time after a gauge request: removes the beat in the peel peaks. The card edits a draft.
-const GS = {open: false, busy: false, dirty: false, d: null};
-const gsync = () => L && L.gsync ? L.gsync : null;
-function gsOpen(open) {
-  const G = gsync();
-  if (open && !G) return toast("Gauge sync is not available (logger not running, or an older library)", true);
-  GS.open = open; $("gscard").hidden = !open; $("gsopen").setAttribute("aria-expanded", open);
-  if (open) { GS.d = {on: !!G.on, auto: !!G.auto, off: G.off}; GS.dirty = false; gsRender(); }
-}
-function gsRender() {
-  const G = gsync();
-  $("gsopen").hidden = !G;
-  if (!G) { if (GS.open) gsOpen(false); return; }
-  if (!GS.open) return;
-  if (!GS.dirty) GS.d = {on: !!G.on, auto: !!G.auto, off: G.off};
-  GS.d.on = !!G.on;                                              // the On / Off status line is the switch (no draft any more)
-  const d = GS.d, st = ["", "SEARCHING", "FOUND", "MANUAL"][G.state] || "";
-  $("gsstate").textContent = !G.on ? "Off" : G.paused ? `Search paused (Dynamic lift on) · offset ${G.off} ms` : G.state === 1 ? `Searching ${Math.min(8, Math.ceil(G.pos / 2))} / 8` :
-    G.state === 2 ? `Offset found: ${G.off} ms` : G.state === 3 ? `Manual offset: ${G.off} ms` : "On · waiting for a job";
-  $("gsstate").className = "status" + (G.on ? " printing" : "");
-  $("gssub").textContent = G.fix ? "Sync the release to the gauge reading · removes the beat in the peel peaks" : "Needs the two-stage fix (sglog/TILT2)";
-  $("gson").checked = d.on; $("gsauto").checked = d.auto; $("gsoff").value = d.off;
-  $("gson").disabled = !G.fix && !G.on;
-  $("gsoff").disabled = d.auto; for (const b of document.querySelectorAll("#gscard [data-gs]")) b.disabled = d.auto;
-  $("gspoll").textContent = G.poll ? G.poll.toFixed(1) + " ms" : "–";
-  $("gscost").textContent = G.n ? `+${(G.avg / 1000).toFixed(2)} s` : "+0.1 s";
-  $("gsnote").textContent = G.paused ? "The automatic search is paused while Dynamic lift is on: Dynamic lift changes the start speed from layer to layer, and the search compares neighbouring layers. The offset stays in use (the releases are still held for the poll clock); the search runs again, once per job, when Dynamic lift is off." : G.state === 1 ? "Trying one offset per layer between reference layers (about 17 layers); the offset with the highest logged peel peak relative to its neighbours is kept." :
-    "The release starts a fixed time after a gauge request, so every layer is read at the same instants after the start of the release. The logged peak stays lower than the true one, by the same amount on every layer.";
-  $("gslive").innerHTML = G.on && G.n ? `Gauge poll <b>${G.poll.toFixed(1)} ms</b> · last release delayed <b>${G.delay} ms</b> (average ${G.avg} ms) · ${G.n} releases this job` : "";
-  const r = G.ratio || [], mx = Math.max(0, ...r), show = G.state === 2 && mx > 0;
-  $("gschart").hidden = !show;
-  if (show) {
-    const w = $("gsbars").clientWidth || 520, bw = (w - 20) / r.length, base = 60;
-    $("gsbars").setAttribute("viewBox", `0 0 ${w} 80`);
-    $("gsbars").innerHTML = `<line x1="0" y1="${base + .5}" x2="${w - 20}" y2="${base + .5}" stroke="var(--axis)"/>` + r.map((v, i) => {
-      const h = v / mx * (base - 6), best = v === mx;
-      return `<rect x="${(i * bw + 3).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(bw - 6).toFixed(1)}" height="${h.toFixed(1)}" fill="${best ? "var(--cgreen)" : "var(--swoff)"}"></rect>` +
-        `<text x="${(i * bw + bw / 2).toFixed(1)}" y="76" fill="var(--muted2)" font-size="11" text-anchor="middle">${Math.round(i * G.poll / 8)}</text>`;
-    }).join("");
-  }
-  $("gssearch").disabled = GS.busy || !G.on || !G.auto || !G.fix || G.paused;
-  $("gsapply").disabled = GS.busy || !GS.dirty;
-}
-$("gsopen").addEventListener("click", () => gsOpen(!GS.open));
-$("gsclose").addEventListener("click", () => gsOpen(false));
-for (const id of ["gson", "gsauto"]) $(id).addEventListener("change", () => { GS.d[id === "gson" ? "on" : "auto"] = $(id).checked; GS.dirty = true; gsRender(); });
-$("gsoff").addEventListener("input", () => { GS.d.off = Math.max(0, Math.min(999, Math.round(+$("gsoff").value || 0))); GS.dirty = true; gsRender(); });
-for (const b of document.querySelectorAll("#gscard [data-gs]")) b.addEventListener("click", () => {
-  GS.d.off = Math.max(0, Math.min(999, GS.d.off + +b.dataset.gs)); GS.dirty = true; gsRender(); });
-$("gsapply").addEventListener("click", async () => {
-  GS.busy = true; gsRender();
-  try { await cmd(`gsync ${GS.d.on ? 1 : 0} ${GS.d.auto ? 1 : 0} ${GS.d.off}`); GS.dirty = false; toast("Gauge sync saved on the printer"); }
-  catch (e) { toast("Gauge sync: " + e.message, true); }
-  GS.busy = false; gsRender();
-});
-$("gssearch").addEventListener("click", async () => {
-  GS.busy = true; gsRender();
-  try { await cmd("gsync search"); toast("Search starts with the next layers"); } catch (e) { toast("Gauge sync: " + e.message, true); }
-  GS.busy = false; gsRender();
-});
 const W = i => parseDec($("w" + i).value);
 const robustStats = a => {
   const s = a.slice().sort((x, y) => x - y);
@@ -8999,7 +8617,7 @@ async function loadFiles() {
     // unknown, but the server lists a store in directory order (oldest first), so those files go first,
     // latest added on top, then the dated ones by time.
     files = all.sort((a, b) => (dated(a) !== dated(b)) ? (dated(a) ? 1 : -1) : dated(a) ? b.mtime - a.mtime : b.ord - a.ord);
-    await loadSlow(); await loadProfiles(); loadResins(); renderFiles(); renderHistory();
+    await loadProfiles(); loadResins(); renderFiles(); renderHistory();
   } catch (e) { $("finfo").textContent = "Could not read the file list: " + e.message; }
 }
 
@@ -9009,20 +8627,20 @@ function renderFiles() {
   let info = `${files.length} file${files.length === 1 ? "" : "s"} · ${fmtSize(total)}` + (usb ? " · incl. USB stick" : "");
   if (attrs && attrs.RemainingMemory) info += ` · ${(attrs.RemainingMemory / 1073741824).toFixed(1)} GB free`;
   $("finfo").textContent = info;
-  const sig = JSON.stringify([files, now, idle, SLF, PF.links, PF.list.map(p => p.name), pfOn()]);
+  const sig = JSON.stringify([files, now, idle, PF.links, PF.list.map(p => p.name), pfOn()]);
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
   $("flist").innerHTML = files.length ? files.map((f, i) => {
     const isNow = now && now === f.name;
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
-      <div><div class="fn" title="${esc(f.name)}">${esc(f.name)}${isNow ? '<span class="pill">printing</span>' : ""}</div>
+      <div><div class="fn" data-tip-t="${esc(f.name)}">${esc(f.name)}${isNow ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
-        ${f.src === "local" ? (sl => `<button class="slb${sl ? " has" : ""}" data-act="slow" data-i="${i}">Slow layers${sl ? " · " + sl.nl : ""}</button>`)(SLF[stemOf(f.name)]) : ""}${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
+        ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">
-        <button class="ib" data-act="print" data-i="${i}" title="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
-        <a class="ib" href="${fileUrl(f)}" title="Download" download="${esc(f.name)}">${ICON.dl}</a>
-        <button class="ib del" data-act="del" data-i="${i}" title="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
+        <button class="ib" data-act="print" data-i="${i}" data-tip-t="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
+        <a class="ib" href="${fileUrl(f)}" data-tip-t="Download" download="${esc(f.name)}">${ICON.dl}</a>
+        <button class="ib del" data-act="del" data-i="${i}" data-tip-t="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
       </div></li>`;
   }).join("") : `<li class="empty">No print files on the printer.</li>`;
 }
@@ -9031,7 +8649,6 @@ const prefix = f => stores.find(s => s.src === f.src).pre;
 $("flist").addEventListener("click", async e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const f = files[+b.dataset.i];
-  if (b.dataset.act === "slow") return slowOpen(stemOf(f.name));
   if (b.dataset.act === "del") {
     if (!await ask({title: "Delete file?", body: `<b>${esc(f.name)}</b> (${fmtSize(f.size)}) will be deleted from the printer. This cannot be undone.`,
                     ok: "Delete", danger: true})) return;
@@ -9090,105 +8707,7 @@ $("flist").addEventListener("click", async e => {
 });
 $("frefresh").addEventListener("click", loadFiles);
 
-// ---------- slow layer lists (8.20): sglog/layertilt/<stem>.txt, written by sgwebd ----------
-// Read through :3030 (directory index + files); saved with POST /api/slow "<stem>\n<text>".
-// Same rules as sgwebd.tcl / sgtilt.c: layers 1-based, "20-35" / "120", commas, spaces or
-// lines, "#" comments; ranges merged.
-const SLDIR = SGLOG + "layertilt/";
-let SLF = {};                                     // stem -> {text, nl, ranges}
-const SLP = {stem: null, dirty: false};
 const stemOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(0, i) : n; };
-function slowParse(text) {
-  const rs = []; let ln = 0;
-  for (let line of text.split("\n")) {
-    ln++; const h = line.indexOf("#"); if (h >= 0) line = line.slice(0, h);
-    for (const tok of line.split(/[\s,]+/)) {
-      if (!tok) continue;
-      const m = /^([1-9]\d{0,5})(?:-([1-9]\d{0,5}))?$/.exec(tok), a = m && +m[1], b = m && (m[2] ? +m[2] : a);
-      if (!m || a > 100000 || b > 100000 || b < a) return {err: `line ${ln}: '${tok}' is not a layer or range` + (m && b < a ? " (reversed)" : "")};
-      rs.push([a, b]);
-    }
-  }
-  if (rs.length > 512) return {err: "more than 512 ranges"};
-  const out = [];
-  for (const r of rs.sort((x, y) => x[0] - y[0]))
-    if (out.length && r[0] <= out[out.length - 1][1] + 1) out[out.length - 1][1] = Math.max(out[out.length - 1][1], r[1]);
-    else out.push(r.slice());
-  return {ranges: out, nl: out.reduce((n, r) => n + r[1] - r[0] + 1, 0)};
-}
-async function loadSlow() {
-  const next = {};
-  try {
-    for (const f of await listDir(SLDIR)) {
-      if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-      const r = await fetch(SLDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"});
-      if (!r.ok) continue;
-      const text = await r.text(), p = slowParse(text);
-      next[f.name.slice(0, -4)] = {text, nl: p.err ? 0 : p.nl, ranges: p.ranges || []};
-    }
-  } catch (e) {}                                  // no folder yet: no lists
-  SLF = next;
-}
-function slowCheck() {
-  const p = slowParse($("sltext").value);
-  $("slchips").innerHTML = p.err ? "" : p.ranges.map(r => `<span>${r[0] === r[1] ? r[0] : r[0] + "–" + r[1]}</span>`).join("");
-  $("slchk").innerHTML = p.err ? `<span style="color: var(--bad)">${esc(p.err)} (nothing saved)</span>` :
-    p.nl ? `<span class="ok-txt">✓ ${p.nl} slow layer${p.nl === 1 ? "" : "s"} in ${p.ranges.length} range${p.ranges.length === 1 ? "" : "s"}</span>` :
-    "No layers listed: saving keeps an empty list (no slow layers)";
-  $("slsave").disabled = !!p.err || !SLP.dirty;
-  $("sldel").disabled = !SLF[SLP.stem];
-  $("sldl").disabled = !$("sltext").value.trim();
-}
-function slowOpen(stem) {            // stem null = no print file yet: the card opens read-only (opened from the Features list)
-  SLP.stem = stem; SLP.dirty = false;
-  $("slname").textContent = stem || "no print file yet";
-  $("sltext").value = stem && SLF[stem] ? SLF[stem].text : "";
-  $("sltext").disabled = !stem; $("slup").disabled = !stem;
-  document.querySelector('label[for="slup"]').style.opacity = stem ? "" : ".45";
-  $("slowcard").hidden = false; slowCheck(); slbeepSync();
-  if (!stem) $("slchk").textContent = "Pick a print file first: in the Files card use its Slow layers button to edit the list of that file.";
-  $("slowcard").scrollIntoView({behavior: "smooth", block: "nearest"});
-}
-const slowClose = () => { $("slowcard").hidden = true; SLP.stem = null; };
-// beep option (sgtilt.c "slowbeep 0|1|test"): shown only when the library has it (live.json slow.beep)
-function slbeepSync() {
-  const so = L && L.slow;
-  $("slbrow").hidden = !(so && so.beep !== undefined);
-  if (so && so.beep !== undefined) $("slbeep").checked = !!so.beep;
-}
-$("slbeep").addEventListener("change", async () => {
-  const on = $("slbeep").checked;
-  try { await cmd("slowbeep " + (on ? 1 : 0)); toast(on ? "Beep before slow ranges on" : "Beep before slow ranges off"); }
-  catch (e) { $("slbeep").checked = !on; toast("Beep: " + e.message, true); }
-});
-$("slbtest").addEventListener("click", async () => {
-  try { await cmd("slowbeep test"); } catch (e) { toast("Beep: " + e.message, true); }
-});
-$("sltext").addEventListener("input", () => { SLP.dirty = true; slowCheck(); });
-$("slclose").addEventListener("click", slowClose);
-$("slcancel").addEventListener("click", slowClose);
-$("slup").addEventListener("change", async () => {
-  const f = $("slup").files[0]; $("slup").value = ""; if (!f) return;
-  if (f.size > 8000) return toast("Slow layers: the file is too big (max 8 KB)", true);
-  $("sltext").value = (await f.text()).replace(/\r\n?/g, "\n"); SLP.dirty = true; slowCheck();
-});
-$("sldl").addEventListener("click", () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([$("sltext").value], {type: "text/plain"}));
-  a.download = SLP.stem + ".txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-$("slsave").addEventListener("click", async () => {
-  try {
-    const j = await helper("/api/slow", SLP.stem + "\n" + $("sltext").value);
-    toast(`Slow layers saved for ${SLP.stem}: ${j.nl} layer${j.nl === 1 ? "" : "s"} (used from the next layer if printing)`);
-    await loadSlow(); renderFiles(); slowClose();
-  } catch (e) { toast("Slow layers: " + e.message, true); }
-});
-$("sldel").addEventListener("click", async () => {
-  if (!await ask({title: "Delete the slow layers?", body: `The layer list of <b>${esc(SLP.stem)}</b> is deleted: that file prints with the normal tilt profile only.`, ok: "Delete", danger: true})) return;
-  try { await helper("/api/slowdel", SLP.stem); toast(`Slow layers deleted for ${SLP.stem}`); await loadSlow(); renderFiles(); slowClose(); }
-  catch (e) { toast("Slow layers: " + e.message, true); }
-});
 
 // upload straight to the printer, like the slicer: md5 of the whole file first, then 1 MB
 // chunks; the printer checks the md5 and renames its temp file to the real name
@@ -9400,9 +8919,9 @@ function renderHistory() {
     return `<li class="${sel ? "sel" : ""}${run ? " run" : ""}">
       <input type="checkbox" data-n="${esc(r.name)}" ${sel ? "checked" : ""} ${run ? "disabled" : ""} aria-label="Select log of ${esc(nm)}">
       ${pf ? `<img class="th" loading="lazy" alt="" src="${thumbUrl(pf)}" onerror="this.className='th blank';this.removeAttribute('src')">` : `<div class="th blank"></div>`}
-      <div style="min-width: 0"><div class="fn" title="${esc(r.name)}">${esc(nm)}${run ? '<span class="pill">printing</span>' : ""}</div>
+      <div style="min-width: 0"><div class="fn" data-tip-t="${esc(r.name)}">${esc(nm)}${run ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${bits.join(" · ")}</div></div>
-      <div class="fa"><button type="button" class="ib" data-insp="${esc(r.name)}" title="Inspect full print telemetry &amp; algorithms in the Telemetry tab" aria-label="Inspect ${esc(nm)}">${ICON_TEL}</button>${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" title="Download the timelapse (${fmtSize(r.tl)}, H.264: make the video on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4)" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" title="${run ? "Download what is recorded so far" : "Download this log (CSV)"}">${ICON.dl}</a></div></li>`;
+      <div class="fa"><button type="button" class="ib" data-insp="${esc(r.name)}" data-tip-t="Inspect Telemetry" data-tip-d="Inspect full print telemetry &amp; algorithms in the Telemetry tab" aria-label="Inspect ${esc(nm)}">${ICON_TEL}</button>${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" data-tip-t="Download Timelapse (${fmtSize(r.tl)})" data-tip-d="H.264 stream: convert on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" data-tip-t="${run ? "Download Log (Live)" : "Download Log (CSV)"}" data-tip-d="${run ? "Download what is recorded so far" : "Download this print log (CSV)"}">${ICON.dl}</a></div></li>`;
   }).join("") : `<li class="empty">No job logs on the printer yet.</li>`;
   $("hmore").hidden = rows.length <= HIST.shown;
   $("hmore").textContent = `Show ${Math.min(8, rows.length - HIST.shown)} more`;
@@ -9752,7 +9271,7 @@ async function loadMachBaks() {
     const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_(.*)\.bin$/);
     return `<div class="mbak"><div style="min-width: 0"><div style="font-weight: 500">${hDate(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000)}</div>
       <div class="sub">${esc(m[7].replace(/_/g, " ") || "backup")}</div></div>
-      <span style="display: flex; gap: 6px; flex: none"><button class="btn" data-restore="${esc(f.name)}">Restore</button><button class="btn danger" data-delbak="${esc(f.name)}" title="Delete this backup">Delete</button></span></div>`;
+      <span style="display: flex; gap: 6px; flex: none"><button class="btn" data-restore="${esc(f.name)}">Restore</button><button class="btn danger" data-delbak="${esc(f.name)}" data-tip-t="Delete Backup">Delete</button></span></div>`;
   }).join("") : `<div class="sub">No backups yet. One is made before every change.</div>`;
 }
 $("mbaks").addEventListener("click", async e => {
@@ -9898,12 +9417,6 @@ $("alertdlg").addEventListener("close", () => {
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
              tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
-  gscard:   {fn: [() => { const G = gsync(); return !!(G && G.on); }], graph: "#gschart", status: "gsstate", own: true,
-             tog: async () => { const G = gsync(); if (!G) return; GS.busy = true; gsRender();
-               try { await cmd(`gsync ${G.on ? 0 : 1} ${G.auto ? 1 : 0} ${G.off}`); toast("Gauge sync " + (G.on ? "off" : "on")); } catch (e) { toast("Gauge sync: " + e.message, true); }
-               GS.busy = false; gsRender(); },
-             dis: () => { const G = gsync(); return !G || GS.busy || (!G.fix && !G.on); }},
-  mxcard:   {fn: [() => !!(L && L.mx && L.mx.on)], status: "mxstate", own: true, tog: () => $("mxsw").click(), dis: () => $("mxsw").disabled},
   dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
              dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
@@ -9927,13 +9440,13 @@ for (const [id, c] of Object.entries(CXD)) {
   c.bar = c.bar ? card.querySelector(c.bar) : card.querySelector(".cxbar");
   c.st = c.status ? $(c.status) : null;
   if (c.st && c.tog) {                                                       // the On / Off status line is the card's switch
-    c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; c.st.title = "Click to switch on / off";
+    c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; if (!c.st.dataset.sgtip) { c.st.dataset.tipT = "Toggle Feature"; c.st.dataset.tipD = "Click to switch on / off"; }
     const go = () => { if (!c.st.dataset.dis) c.tog(); };
     c.st.addEventListener("click", go);
     c.st.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
   }
   const toggle = () => { const any = c.groups.some(g => g.open); c.groups.forEach(g => { g.open = !any; }); cxApply(c); };
-  if (c.bar) c.bar.addEventListener("click", toggle);          // Multi Exposure has no Settings bar (the mirror switches were removed)
+  if (c.bar) c.bar.addEventListener("click", toggle);
   if (c.graph) { const g = card.querySelector(c.graph); g.classList.add("cxg"); g.addEventListener("click", toggle); }
 }
 function cxApply(c) {
@@ -9954,13 +9467,8 @@ function cxTick() {
   const sw = $("exsw");
   try {                                                                                  // the Manual Exposure switch = its row in the Features list
     const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex");
-    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; sw.title = r.dis || ""; } else sw.disabled = true;
+    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; if (typeof window.sgSetTip === "function") window.sgSetTip("exsw", "Enable Manual Exposure", r.dis || "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."); } else sw.disabled = true;
   } catch (e) { sw.disabled = true; }
-  const ms = $("mxsw");
-  try {                                                                                  // the Multi Exposure switch = its row in the Features list
-    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mxe");
-    if (r) { ms.checked = !!r.on; ms.disabled = !!r.dis; ms.title = r.dis || ""; } else ms.disabled = true;
-  } catch (e) { ms.disabled = true; }
 }
 // Job logging switch (Developer card): live.json job.log; the printer's answer sets it back on the next refresh
 setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);
@@ -10103,7 +9611,7 @@ themeSet(curTheme(), false);
     const handle = document.createElement("span");
     handle.className = "dragh";
     handle.textContent = "⋮⋮";
-    handle.title = "Drag to reorder card";
+    handle.dataset.tipT = "Drag to Reorder Card";
     handle.setAttribute("aria-hidden", "true");
     const firstChild = head.firstElementChild;
     if (firstChild) {
@@ -10133,10 +9641,10 @@ themeSet(curTheme(), false);
 
   // Clear closed flag if user explicitly clicks a feature row to open its card
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen, #slsetopen");
+    const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen");
     if (!b) return;
     const key = b.dataset.open || b.id;
-    const cid = (typeof FEAT_CARD === "object" && FEAT_CARD[key]) || (b.id === "slsetopen" ? "slsetcard" : null);
+    const cid = typeof FEAT_CARD === "object" && FEAT_CARD[key];
     if (cid && closed[cid]) {
       delete closed[cid];
       saveObj(K_CLOSED, closed);
@@ -10307,7 +9815,7 @@ themeSet(curTheme(), false);
     rbtn.type = "button";
     rbtn.className = "btn";
     rbtn.textContent = "Reset card layout";
-    rbtn.title = "Restore default card order and unhide all collapsed cards";
+    rbtn.dataset.tipT = "Reset Layout"; rbtn.dataset.tipD = "Restore default card order and unhide all collapsed cards";
     rbtn.addEventListener("click", () => {
       try { localStorage.removeItem(K_FOLD); localStorage.removeItem(K_CLOSED); localStorage.removeItem(K_ORDER); localStorage.removeItem(K_COL); } catch (e) {}
       for (const k of Object.keys(folded)) delete folded[k];
@@ -10345,7 +9853,6 @@ themeSet(curTheme(), false);
     tstock:  ["Stock Values", "Fills the speed dials with the factory stock values so you can compare or revert. Press Apply speeds to save."],
     treload: ["Reload Speeds", "Discards unsaved dial edits and reloads the currently active tilt speeds from the printer."],
     tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
-    slsetopen:["Slow Layers Tilt Set", "Opens the dedicated slow release/return speed profile used only on layers listed in a file's slow-layer list."],
     xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
     pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
@@ -10379,7 +9886,9 @@ themeSet(curTheme(), false);
     teljob:  ["Print Job Selector", "Choose a recorded print session from sglog/. Entries tagged [+peel] include archived per-layer Smart Peel, Geometry Gate, and cross-section area data."],
     telrel:  ["Refresh Job Logs", "Reloads the list of print logs from the printer and refreshes the currently displayed telemetry session."],
     teldel:  ["Delete Job Log", "Permanently deletes the currently selected print log (session .csv, .txt, .peel.csv, and any linked timelapse). The currently running print log cannot be deleted."],
-    telopenlbl:["Open Local CSV", "Load one or two local CSV files from your computer (session .csv + optional .peel.csv). You can also drag and drop files directly onto the Telemetry card."],
+    telopenlbl:["Open Local CSV", "Load a merged single-file .csv (or a pair of session .csv + .peel.csv) from your computer. You can also drag and drop files directly onto the Telemetry card."],
+    teldlcsv:["Download Merged CSV", "Exports the full log of the currently loaded print as a single self-contained .csv file combining the 0.5 s session telemetry with all paired peel, geometry, and algorithm metrics (re-importable via Open CSV)."],
+    teldlall:["Export All Print Logs (.zip)", "Downloads a single .zip archive containing one merged .csv file (session + peel metrics combined) for every recorded print job stored on the printer."],
     telxtime:["Time X-Axis", "Plot the entire print against elapsed print time (HH:MM:SS) so you can see true settling curves, exposure durations, and real-time peel spikes."],
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
     telpall: ["Overview Preset", "Balanced view showing full strain gauge force, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
@@ -10400,29 +9909,29 @@ themeSet(curTheme(), false);
     telcmpsel:["Comparison Job Selector", "Pick a second print log from sglog/ to overlay against the current print on the Layer axis."],
     teltslbl:["Print Time Breakdown", "Shows what share of print time was spent on UV Cure, Dynamic Wait settling, and Tilt & Peel motion (updates live when zoomed). Hover any colored segment for details."],
     telvbadge:["Zoomed Window Active", "KPI tiles and the Time Split bar currently summarize only the zoomed viewport range. Double-click or press Reset Zoom to return to full-print stats."],
-    teldetach:["Plate Detachment Detector", "Flags suspected plate detachment or print failure using 4 independent signals on layers ≥ 1.5 cm²: (1) early bare-plate signature (4× layers with geom−sep ≥ 18° and rebound ≥ 65%), (2) peel-angle + stress collapse (< 22°, < 45% geom_deg, < 240 g/cm² on ≥ 4 of 6 layers), (3) sustained low peel stress (< 75 g/cm² for 5 layers), or (4) 3× consecutive No-Peel layers."],
+    teldetach:["Plate Detachment Detector", "Watches every large layer (≥ 1.5 cm²) with 4 independent checks — click this banner to highlight flagged layers:<br><br><b>1. Bare-Plate Snap (early layers):</b> Separation finishes ≥ 18° earlier than the part's geometry requires with a sharp ≥ 65% force drop (4 layers) — typical of an empty plate lifting off resin instead of peeling a part.<br><b>2. Peel Angle &amp; Stress Collapse:</b> Release happens abnormally early (&lt; 22° and &lt; 45% of expected geometry angle) with weak peel stress (&lt; 240 g/cm²) on at least 4 of 6 layers — part tore off supports or detached.<br><b>3. Sustained Low Peel Stress:</b> Force per unit area stays below 75 g/cm² for 5 consecutive layers, meaning the layer is no longer pulling cleanly against the FEP.<br><b>4. Consecutive No-Peel:</b> 3 layers in a row register zero peel force despite a ≥ 1.5 cm² cross-section — cured resin is stuck on the FEP film."],
     telpng:  ["Export PNG Snapshot", "Combines both synchronized charts and the job header into a single PNG image for sharing or archiving."],
     telprev: ["Previous Layer", "Step the Algorithm Inspector and chart zoom back by one layer (keyboard: ←)."],
     telnext: ["Next Layer", "Step the Algorithm Inspector and chart zoom forward by one layer (keyboard: →)."],
     teljump: ["Jump to Layer", "Type a layer number and press Enter to pin and zoom directly to that layer."],
     telzooml:["Zoom Selected Layer", "Zoom both charts tightly around the currently inspected layer (±1 layer) to examine its raw settling and peel waveform."],
-    "tk-dw-card":    ["Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling. Hover the value for total wait time across the print."],
+    "tk-layers-card":["Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range)."],
+    "tk-dur-card":   ["Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in."],
+    "tk-cyc-card":   ["Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return)."],
+    "tk-peak-card":  ["Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers."],
+    "tk-dw-card":    ["Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling."],
     "tk-sp-card":    ["Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print."],
+    "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
     "tk-stress-card":["Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately."],
     exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
     rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
-    mxstate: ["Multi Exposure (4-Zone Test)", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
-    mxsw:    ["Enable Multi Exposure", "Masks the 4 quadrants with separate exposure times on normal layers. Mutually exclusive with Resin Profiles and Manual Exposure."],
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
     fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],
     hstate:  ["Vat Heater & Resin Mixing", "Pre-heats the resin vat before printing (16K built-in heater) or cycles the build plate through the vat to stir settled pigments (all models)."],
     hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
     hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
     hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
-    gsstate: ["Gauge Sync", "Aligns the start of each tilt release to the strain-gauge polling clock so peel peak readings stay consistent without beat-frequency jitter."],
-    gson:    ["Enable Gauge Sync", "Synchronizes release start timing to the gauge poll clock (most useful on 5 Hz UART 16K printers)."],
-    gsauto:  ["Auto-Find Sync Offset", "Automatically scans 8 phase offsets at the start of a print to lock onto the true peel force peak."],
     auto:    ["Auto-Tare When Idle", "Automatically zeroes the live strain-gauge readout while the printer is idle so drift never skews your readings."],
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
@@ -10432,7 +9941,6 @@ themeSet(curTheme(), false);
     jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
-    slbeep:  ["Beep Before Slow Layers", "Sounds a short buzzer beep right before a configured slow-layer range starts (developer/debug aid)."],
     callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
@@ -10467,7 +9975,7 @@ themeSet(curTheme(), false);
     calcnt8: ["8-Zone Calibration Layout (Saturn only)", "Tiles 8 independent exposure zones in a 4×2 grid on 10-inch Saturn build plates (hidden on Mars printers whose build plate is too small for 8 tiles)."],
     efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
     efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],
-    efcgencal:["Generate & Upload 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, and uploads it straight to the printer."],
+    efcgencal:["Generate & Print 10mm Cubes", "Auto-generates _cfw_efc_cal_10mm.goo with six labeled 10×10×5 mm cubes centered in the 3×2 zones (using your active Resin Profile), arms 6-zone EFC calibration, uploads it to the printer, and immediately starts printing."],
     efcdlcal:["Download Calibration .goo", "Generates and downloads _cfw_efc_cal_10mm.goo locally so you can inspect it or copy it to a USB drive."],
     efcsaverp:["Save EFC to Active Resin Profile", "Links and saves the current EFC Mode, Inset width, and Edge time / Brightness / Taper directly into the active Resin Profile so they auto-apply whenever this resin is selected."],
     rpefcsw: ["Save EFC in Resin Profile", "When on, this Resin Profile stores its own Elephant Foot Compensation settings (mode, inset, edge time/brightness/taper) — edit them directly in the Elephant Foot Compensation card below. When off, uses the printer's global EFC settings."],
@@ -10485,17 +9993,20 @@ themeSet(curTheme(), false);
 
   let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
 
+  function tipHtml(t, d) {
+    return d ? `<div class="sgt-t">${t}</div><div class="sgt-d">${d}</div>` : `<div class="sgt-t" style="margin:0">${t}</div>`;
+  }
   window.sgSetTip = function (id, title, desc) {
     FEATURE_TIPS[id] = [title, desc];
     if (tipTarget && tipTarget.dataset.sgtip === id && !tipEl.hidden) {
-      tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+      tipEl.innerHTML = tipHtml(title, desc);
     }
   };
   window.sgShowTip = function (title, desc, x, y) {
     clearTimeout(tipTimer); tipTimer = 0;
     clearTimeout(tipHideTimer); tipHideTimer = 0;
     tipTarget = null;
-    tipEl.innerHTML = `<div class="sgt-t">${title}</div><div class="sgt-d">${desc}</div>`;
+    tipEl.innerHTML = tipHtml(title, desc);
     tipPlace(x, y);
   };
   window.sgHideTip = tipHideNow;
@@ -10527,7 +10038,7 @@ themeSet(curTheme(), false);
   }
   function tipShow(info, x, y) {
     clearTimeout(tipHideTimer); tipHideTimer = 0;
-    tipEl.innerHTML = `<div class="sgt-t">${info[0]}</div><div class="sgt-d">${info[1]}</div>`;
+    tipEl.innerHTML = tipHtml(info[0], info[1] || "");
     tipPlace(x, y);
   }
 
@@ -10567,6 +10078,20 @@ themeSet(curTheme(), false);
     if (lbl && lbl !== host) bindTip(lbl, id, info, null);
   }
   window.addEventListener("scroll", tipHideNow, {passive: true, capture: true});
+
+  // Universal guard: never allow native browser title-attribute tooltips anywhere in the WebGUI
+  const adoptNativeTitle = el => {
+    if (!el || !el.hasAttribute || !el.hasAttribute("title")) return;
+    const raw = (el.getAttribute("title") || "").trim();
+    el.removeAttribute("title");
+    if (!raw || el.dataset.sgtip || el.dataset.tipT || el.closest("[data-sgtip]")) return;
+    el.dataset.tipT = raw;
+  };
+  document.querySelectorAll("[title]").forEach(adoptNativeTitle);
+  document.addEventListener("mouseover", e => {
+    const nt = e.target && e.target.closest ? e.target.closest("[title]") : null;
+    if (nt) adoptNativeTitle(nt);
+  }, true);
 
   // Delegated #sgtip support for dynamically rendered elements with data-tip-t / data-tip-d (e.g. Telemetry legend buttons)
   document.addEventListener("mouseover", e => {
@@ -10891,7 +10416,7 @@ themeSet(curTheme(), false);
     for (const b of btns) {
       const n = +b.dataset.n;
       b.disabled = !fits[n];
-      b.title = fits[n] ? `${n}X tiles (fits with ≥2 mm margin)` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
+      b.dataset.tipT = `${n}X Tiles`; b.dataset.tipD = fits[n] ? `Fits with ≥2 mm margin` : `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) is too large for ${n} zones with 2 mm margin`;
     }
     if (!maxFit) {
       warn.textContent = `Model + tab (${d0.twMm.toFixed(1)}×${d0.tdMm.toFixed(1)} mm) exceeds the build plate with 2 mm margin.`;
@@ -12446,7 +11971,7 @@ themeSet(curTheme(), false);
       if ((await listDir(LOCAL.dir)).some(f => f.name === EFC_CAL_FILE && f.size === file.size)) break;
       await new Promise(r => setTimeout(r, 300));
     }
-    if (onProg) onProg(1, `Uploaded ${EFC_CAL_FILE} — ready to print from Files!`);
+    if (onProg) onProg(1, `Uploaded ${EFC_CAL_FILE} — starting print…`);
     return EFC_CAL_FILE;
   };
 
@@ -12635,8 +12160,11 @@ themeSet(curTheme(), false);
     const lines = text.split(/\r?\n/);
     if (lines.length < 2) return map;
     const hdr = splitCsvLine(lines[0]).map(s => s.trim());
-    const idx = name => hdr.indexOf(name);
-    const iL = idx("layer");
+    const idx = name => {
+      const i = hdr.indexOf(name);
+      return i >= 0 ? i : hdr.indexOf("peel_" + name);
+    };
+    const iL = hdr.indexOf("layer");
     if (iL < 0) return map;
     const iAct = idx("active"), iSh = idx("shortened"), iK = idx("kind"),
           iPg = idx("peak_g"), iPd = idx("peak_deg"), iReb = idx("reb_end"),
@@ -12644,19 +12172,27 @@ themeSet(curTheme(), false);
           iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
           iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
           iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms");
+    if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
+    const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i].trim();
       if (!ln) continue;
       const c = splitCsvLine(ln);
       const layer = parseInt(c[iL], 10);
       if (!Number.isFinite(layer) || layer <= 0) continue;
+      if (isMerged && map.has(layer)) continue;
+      const pg = iPg >= 0 ? num(c[iPg]) : NaN;
+      const pd = iPd >= 0 ? num(c[iPd]) : NaN;
+      const st = iStop >= 0 ? num(c[iStop]) : NaN;
+      const cm2 = iCm2 >= 0 ? num(c[iCm2]) : NaN;
+      if (isMerged && !Number.isFinite(pg) && !Number.isFinite(pd) && !Number.isFinite(st) && !Number.isFinite(cm2)) continue;
       map.set(layer, {
         layer, active: iAct >= 0 ? +c[iAct] : 0, shortened: iSh >= 0 ? +c[iSh] : 0,
-        kind: iK >= 0 ? c[iK] : "", peakG: iPg >= 0 ? num(c[iPg]) : NaN,
-        peakDeg: iPd >= 0 ? num(c[iPd]) : NaN, rebEnd: iReb >= 0 ? num(c[iReb]) : NaN,
+        kind: iK >= 0 ? c[iK] : "", peakG: pg,
+        peakDeg: pd, rebEnd: iReb >= 0 ? num(c[iReb]) : NaN,
         sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, geomDeg: iGeo >= 0 ? num(c[iGeo]) : NaN,
-        gateDeg: iGate >= 0 ? num(c[iGate]) : NaN, stopDeg: iStop >= 0 ? num(c[iStop]) : NaN,
-        savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2: iCm2 >= 0 ? num(c[iCm2]) : NaN,
+        gateDeg: iGate >= 0 ? num(c[iGate]) : NaN, stopDeg: st,
+        savedDeg: iSav >= 0 ? num(c[iSav]) : NaN, cm2,
         ymax: iYm >= 0 ? num(c[iYm]) : NaN, zones: iZn >= 0 ? num(c[iZn]) : NaN,
         chord: iCh >= 0 ? num(c[iCh]) : NaN, mono: iMo >= 0 ? num(c[iMo]) : NaN,
         startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN,
@@ -13055,12 +12591,18 @@ themeSet(curTheme(), false);
     return {print: Math.max(0, t1 - t0), total};
   }
 
+  function setKpiTip(cardId, title, baseDesc, detail) {
+    if (typeof window.sgSetTip !== "function") return;
+    window.sgSetTip(cardId, title, detail ? `${baseDesc}<br><br><span style="color:var(--ink)">${esc(detail).replace(/\n/g, "<br>")}</span>` : baseDesc);
+  }
+
   function updateDurKpi(rs, ls) {
     const d = printDurationInfo(rs, ls);
     $("tk-dur").textContent = Number.isFinite(d.print) ? fmtS(d.print) : "–";
-    $("tk-dur").title = Number.isFinite(d.print)
+    const det = Number.isFinite(d.print)
       ? `Print time from layer 0 (excludes pre-print calibration/leveling and post-print park)\nTotal session: ${fmtS(d.total)}`
       : (d.total > 0 ? `Waiting for layer 0 (pre-print session: ${fmtS(d.total)})` : "");
+    setKpiTip("tk-dur-card", "Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in.", det);
   }
 
   function renderKpiSubset(ls, rs, isZoomed) {
@@ -13111,33 +12653,41 @@ themeSet(curTheme(), false);
     }
 
     $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
+    setKpiTip("tk-layers-card", "Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range).",
+      ls.length ? `${isZoomed ? "Zoomed" : "Shown"}: L${ls[0].layer}–L${ls[ls.length - 1].layer} (${ls.length} layers)` : "");
     if (isZoomed) {
       const spanS = TEL.xmode === "time"
         ? Math.max(0, TEL.view[1] - TEL.view[0])
         : (ls.length ? Math.max(0, ls[ls.length - 1].t1 - ls[0].t0) : 0);
       $("tk-dur").textContent = spanS > 0 ? fmtS(spanS) : "–";
-      $("tk-dur").title = ls.length ? `Zoomed window: ${ls.length} layers (L${ls[0].layer}–L${ls[ls.length - 1].layer})` : "";
+      setKpiTip("tk-dur-card", "Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in.",
+        ls.length ? `Zoomed window: ${ls.length} layers (L${ls[0].layer}–L${ls[ls.length - 1].layer})` : "");
     } else {
       updateDurKpi(rs, ls);
     }
     $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
+    setKpiTip("tk-cyc-card", "Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return).",
+      Number.isFinite(avgCyc) ? `Averaged across ${cycN} layer${cycN === 1 ? "" : "s"}` : "");
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
+    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers.",
+      maxL ? `Peak: ${maxL.peakG.toFixed(1)} g on L${maxL.layer}` : "");
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
-    $("tk-dw").title = dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "";
+    setKpiTip("tk-dw-card", "Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling.",
+      dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "");
     $("tk-sp").textContent = spCount
       ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})`)
       : "–";
-    $("tk-sp").title = spCount
-      ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "")
-      : "";
+    setKpiTip("tk-sp-card", "Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print.",
+      spCount ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "") : "");
     $("tk-dl").textContent = !ls.length ? "–"
       : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
       : dlHold ? `${dlHold} holding`
       : "Full speed";
+    setKpiTip("tk-dl-card", "Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed.",
+      ls.length ? `${dlCut} slowing · ${dlHold} holding · ${dlRamp} ramping` : "");
     $("tk-stress").textContent = stressN ? `${Math.round(maxStress)} g/cm² (L${maxStressL})` : "–";
-    $("tk-stress").title = stressN
-      ? `Max peel stress: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers (area ≥ 0.2 cm²)`
-      : "Requires paired .peel.csv cross-section area data";
+    setKpiTip("tk-stress-card", "Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
+      stressN ? `Max: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers` : "Requires paired .peel.csv cross-section area data");
 
     const tsBox = $("teltsplit");
     const totSplit = cureSum + waitSplitSum + tiltSum;
@@ -13229,13 +12779,15 @@ themeSet(curTheme(), false);
           `<span><b>Possible Plate Detachment (confirmed L${det.first.layer}${orig}):</b> ${summary}</span>` +
           `<span class="tel-det-btns">` +
             `<button type="button" class="btn sm${TEL.detHlOn ? " danger" : ""}" data-det="hl" data-tip-t="Highlight Problem Layers" data-tip-d="Highlights all ${TEL.detLayers.length} flagged detachment layers in red across both charts and the minimap. While active, ← / → keys step through flagged layers.">Highlight (${TEL.detLayers.length})</button>` +
-            `<button type="button" class="btn sm" data-det="prev" title="Previous flagged layer (← while highlighted)">◀</button>` +
+            `<button type="button" class="btn sm" data-det="prev" data-tip-t="Previous Flagged Layer" data-tip-d="Step to previous flagged layer (← while highlighted)">◀</button>` +
             `<span class="tel-det-pos" id="teldetpos">${posTxt}</span>` +
-            `<button type="button" class="btn sm" data-det="next" title="Next flagged layer (→ while highlighted)">▶</button>` +
+            `<button type="button" class="btn sm" data-det="next" data-tip-t="Next Flagged Layer" data-tip-d="Step to next flagged layer (→ while highlighted)">▶</button>` +
           `</span>` +
           `<div class="tel-det-why" id="teldetwhy"${whyList.length ? "" : " hidden"}>${whyList.length ? `<b>L${curL}:</b> ${esc(whyList.join(" · "))}` : ""}</div>`;
+        detBox.classList.toggle("on", TEL.detHlOn);
         detBox.hidden = false;
       } else {
+        detBox.classList.remove("on");
         detBox.hidden = true;
         detBox.innerHTML = "";
       }
@@ -13261,7 +12813,7 @@ themeSet(curTheme(), false);
     if (!anoms.length) { abox.hidden = true; return; }
     abox.hidden = false;
     abox.innerHTML = `<span class="label">Jump to event:</span>` + anoms.map((a, i) =>
-      `<button type="button" class="tel-apill ${a.kind}" data-ai="${i}" title="${esc(a.tip)}">${esc(a.label)}</button>`
+      `<button type="button" class="tel-apill ${a.kind}" data-ai="${i}" data-tip-t="${esc(a.label)}" data-tip-d="${esc(a.tip)}">${esc(a.label)}</button>`
     ).join("");
   }
 
@@ -14814,10 +14366,11 @@ themeSet(curTheme(), false);
 
   function syncDelBtn() {
     const b = $("teldel");
-    if (!b) return;
     const name = TEL.job || ($("teljob") ? $("teljob").value : "");
     const row = HIST.rows.find(r => r.name === name);
-    b.disabled = TEL.mode === "live" || TEL.local || !name || !row || hRun(row);
+    if (b) b.disabled = TEL.mode === "live" || TEL.local || !name || !row || hRun(row);
+    if ($("teldlcsv")) $("teldlcsv").disabled = !TEL.rawCsvText;
+    if ($("teldlall")) $("teldlall").disabled = !HIST.rows.length || !!TEL.exportingAll;
   }
 
   function clearTelemetryView() {
@@ -14847,7 +14400,7 @@ themeSet(curTheme(), false);
     TEL.scatOn = false;
     TEL.scatHover = null;
     for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress"]) {
-      if ($(id)) { $(id).textContent = "–"; $(id).title = ""; }
+      if ($(id)) $(id).textContent = "–";
     }
     $("telanoms").hidden = true;
     $("telanoms").innerHTML = "";
@@ -14856,7 +14409,7 @@ themeSet(curTheme(), false);
     TEL.detLayerSet = new Set();
     TEL.detReasonMap = new Map();
     TEL.detIdx = -1;
-    if ($("teldetach")) { $("teldetach").hidden = true; $("teldetach").innerHTML = ""; }
+    if ($("teldetach")) { $("teldetach").classList.remove("on"); $("teldetach").hidden = true; $("teldetach").innerHTML = ""; }
     $("telrst").disabled = true;
     $("telpng").disabled = true;
     renderLayerTable();
@@ -14873,8 +14426,12 @@ themeSet(curTheme(), false);
     for (const f of files) {
       const txt = await f.text();
       const first = (txt.split(/\r?\n/, 1)[0] || "");
-      if (first.includes("peak_deg") && first.includes("stop_deg")) peelTxt = txt;
-      else if (first.includes("t_s") && first.includes("g_min")) { sessTxt = txt; sessName = f.name; }
+      if (first.includes("t_s") && first.includes("g_min")) {
+        sessTxt = txt; sessName = f.name;
+        if (!peelTxt && first.includes("peel_peak_deg") && first.includes("peel_stop_deg")) peelTxt = txt;
+      } else if (first.includes("peak_deg") && first.includes("stop_deg")) {
+        peelTxt = txt;
+      }
     }
     if (!sessTxt && peelTxt) { toast("Drop the main session .csv together with .peel.csv", true); return; }
     if (!sessTxt) { toast("Unrecognized CSV format", true); return; }
@@ -14882,6 +14439,149 @@ themeSet(curTheme(), false);
     TEL.local = true;
     syncModeUi();
     applyDataset(sessTxt, peelTxt, "Local · " + sessName);
+  }
+
+  function mergeJobCsv(sessTxt, peelTxt) {
+    if (!sessTxt) return "";
+    if (!peelTxt) return sessTxt;
+    const sLines = sessTxt.split(/\r?\n/);
+    const pLines = peelTxt.split(/\r?\n/);
+    if (sLines.length < 2 || pLines.length < 2) return sessTxt;
+    const sHdr = splitCsvLine(sLines[0]).map(s => s.trim());
+    if (sHdr.includes("peel_peak_deg") && sHdr.includes("peel_stop_deg")) return sessTxt; // already merged
+    const iSL = sHdr.indexOf("layer"), iST = sHdr.indexOf("t_s");
+    const pHdr = splitCsvLine(pLines[0]).map(s => s.trim());
+    const iPL = pHdr.indexOf("layer");
+    if (iSL < 0 || iPL < 0) return sessTxt;
+    const pCols = [];
+    for (let j = 0; j < pHdr.length; j++) if (j !== iPL && pHdr[j]) pCols.push({j, name: "peel_" + pHdr[j]});
+    if (!pCols.length) return sessTxt;
+    const pMap = new Map();
+    for (let i = 1; i < pLines.length; i++) {
+      const ln = pLines[i].trim();
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const l = parseInt(c[iPL], 10);
+      if (Number.isFinite(l) && l > 0) pMap.set(l, pCols.map(pc => c[pc.j] != null ? c[pc.j] : "").join(","));
+    }
+    if (!pMap.size) return sessTxt;
+    const emptyTail = ",".repeat(pCols.length);
+    const out = [sLines[0] + "," + pCols.map(pc => pc.name).join(",")];
+    for (let i = 1; i < sLines.length; i++) {
+      const ln = sLines[i];
+      if (!ln) continue;
+      const c = splitCsvLine(ln);
+      const t = iST >= 0 ? num(c[iST]) : NaN;
+      if (!Number.isFinite(t)) { out.push(ln + emptyTail); continue; } // description row
+      const l = parseInt(c[iSL], 10);
+      const pRow = Number.isFinite(l) && pMap.has(l) ? "," + pMap.get(l) : emptyTail;
+      out.push(ln + pRow);
+    }
+    return out.join("\n") + "\n";
+  }
+
+  function crc32Bytes(u8) {
+    if (!crc32Bytes.tbl) {
+      const t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        t[i] = c >>> 0;
+      }
+      crc32Bytes.tbl = t;
+    }
+    const tbl = crc32Bytes.tbl;
+    let c = 0xffffffff;
+    for (let i = 0; i < u8.length; i++) c = tbl[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipBlob(entries) {
+    const enc = new TextEncoder(), parts = [], cds = [];
+    let off = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    for (const e of entries) {
+      const nameB = enc.encode(e.name);
+      const dataB = typeof e.data === "string" ? enc.encode(e.data) : e.data;
+      const crc = crc32Bytes(dataB);
+      const lh = new Uint8Array(30 + nameB.length), lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+      lv.setUint16(10, dosTime, true); lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, dataB.length, true); lv.setUint32(22, dataB.length, true);
+      lv.setUint16(26, nameB.length, true); lh.set(nameB, 30);
+      parts.push(lh, dataB);
+      const ch = new Uint8Array(46 + nameB.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, dataB.length, true); cv.setUint32(24, dataB.length, true);
+      cv.setUint16(28, nameB.length, true); cv.setUint32(42, off, true); ch.set(nameB, 46);
+      cds.push(ch);
+      off += lh.length + dataB.length;
+    }
+    const cdSize = cds.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
+    return new Blob([...parts, ...cds, eocd], {type: "application/zip"});
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function exportCurrentCsv() {
+    if (!TEL.rawCsvText) return;
+    const merged = mergeJobCsv(TEL.rawCsvText, TEL.rawPeelText);
+    const base = (TEL.job || "telemetry_log").replace(/\.csv$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_");
+    downloadBlob(new Blob([merged], {type: "text/csv;charset=utf-8"}), base + ".csv");
+    toast(TEL.rawPeelText ? `Downloaded merged CSV (${base}.csv)` : `Downloaded ${base}.csv`);
+  }
+
+  async function exportAllLogsZip() {
+    if (TEL.exportingAll || !HIST.rows.length) return;
+    const btn = $("teldlall");
+    TEL.exportingAll = true;
+    syncDelBtn();
+    const orig = btn ? btn.textContent : "Export All";
+    const entries = [];
+    let failed = 0;
+    try {
+      for (let i = 0; i < HIST.rows.length; i++) {
+        const r = HIST.rows[i];
+        if (btn) btn.textContent = `Exporting ${i + 1}/${HIST.rows.length}…`;
+        try {
+          const resp = await fetch(SGLOG + encodeURIComponent(r.name), {cache: "no-store"});
+          if (!resp.ok) { failed++; continue; }
+          const sessTxt = await resp.text();
+          let peelTxt = "";
+          if (r.peel) {
+            try {
+              const pr = await fetch(SGLOG + encodeURIComponent(r.name.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
+              if (pr.ok) peelTxt = await pr.text();
+            } catch (e) {}
+          }
+          entries.push({name: r.name, data: mergeJobCsv(sessTxt, peelTxt)});
+        } catch (e) { failed++; }
+      }
+      if (!entries.length) { toast("No logs could be exported", true); return; }
+      const d = new Date(), p2 = n => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+      const zipName = `telemetry_logs_${stamp}.zip`;
+      downloadBlob(buildZipBlob(entries), zipName);
+      toast(`Exported ${entries.length} merged log${entries.length === 1 ? "" : "s"} to ${zipName}` + (failed ? ` (${failed} skipped)` : ""));
+    } finally {
+      TEL.exportingAll = false;
+      if (btn) btn.textContent = orig;
+      syncDelBtn();
+    }
   }
 
   function exportPng() {
@@ -15225,6 +14925,8 @@ themeSet(curTheme(), false);
   }
   window._telRedraw = drawAll;
   $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
+  if ($("teldlcsv")) $("teldlcsv").addEventListener("click", exportCurrentCsv);
+  if ($("teldlall")) $("teldlall").addEventListener("click", exportAllLogsZip);
   $("telpng").addEventListener("click", exportPng);
 
   if ($("telscatbtn")) {
@@ -15346,7 +15048,9 @@ themeSet(curTheme(), false);
     if (!TEL.detLayers.length) return;
     if (!TEL.detHlOn) {
       TEL.detHlOn = true;
-      const hlb = $("teldetach") && $("teldetach").querySelector('button[data-det="hl"]');
+      const box = $("teldetach");
+      if (box) box.classList.add("on");
+      const hlb = box && box.querySelector('button[data-det="hl"]');
       if (hlb) hlb.classList.add("danger");
     }
     if (TEL.detIdx < 0) TEL.detIdx = dir < 0 ? TEL.detLayers.length - 1 : 0;
@@ -15364,16 +15068,19 @@ themeSet(curTheme(), false);
 
   if ($("teldetach")) {
     $("teldetach").addEventListener("click", e => {
+      if (!TEL.detLayers.length) return;
       const b = e.target.closest("button[data-det]");
-      if (!b || !TEL.detLayers.length) return;
-      const act = b.dataset.det;
-      if (act === "hl") {
+      const act = b ? b.dataset.det : "hl";
+      if (act === "prev" || act === "next") {
+        stepDetachLayer(act === "next" ? 1 : -1);
+      } else {
         TEL.detHlOn = !TEL.detHlOn;
-        b.classList.toggle("danger", TEL.detHlOn);
+        const box = $("teldetach");
+        box.classList.toggle("on", TEL.detHlOn);
+        const hlb = box.querySelector('button[data-det="hl"]');
+        if (hlb) hlb.classList.toggle("danger", TEL.detHlOn);
         if (!TEL.detHlOn && $("teldetwhy")) $("teldetwhy").hidden = true;
         drawAll();
-      } else if (act === "prev" || act === "next") {
-        stepDetachLayer(act === "next" ? 1 : -1);
       }
     });
   }

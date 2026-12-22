@@ -279,7 +279,7 @@ async function loadMachBaks() {
     const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_(.*)\.bin$/);
     return `<div class="mbak"><div style="min-width: 0"><div style="font-weight: 500">${hDate(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000)}</div>
       <div class="sub">${esc(m[7].replace(/_/g, " ") || "backup")}</div></div>
-      <span style="display: flex; gap: 6px; flex: none"><button class="btn" data-restore="${esc(f.name)}">Restore</button><button class="btn danger" data-delbak="${esc(f.name)}" title="Delete this backup">Delete</button></span></div>`;
+      <span style="display: flex; gap: 6px; flex: none"><button class="btn" data-restore="${esc(f.name)}">Restore</button><button class="btn danger" data-delbak="${esc(f.name)}" data-tip-t="Delete Backup">Delete</button></span></div>`;
   }).join("") : `<div class="sub">No backups yet. One is made before every change.</div>`;
 }
 $("mbaks").addEventListener("click", async e => {
@@ -425,12 +425,6 @@ $("alertdlg").addEventListener("close", () => {
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
              tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
-  gscard:   {fn: [() => { const G = gsync(); return !!(G && G.on); }], graph: "#gschart", status: "gsstate", own: true,
-             tog: async () => { const G = gsync(); if (!G) return; GS.busy = true; gsRender();
-               try { await cmd(`gsync ${G.on ? 0 : 1} ${G.auto ? 1 : 0} ${G.off}`); toast("Gauge sync " + (G.on ? "off" : "on")); } catch (e) { toast("Gauge sync: " + e.message, true); }
-               GS.busy = false; gsRender(); },
-             dis: () => { const G = gsync(); return !G || GS.busy || (!G.fix && !G.on); }},
-  mxcard:   {fn: [() => !!(L && L.mx && L.mx.on)], status: "mxstate", own: true, tog: () => $("mxsw").click(), dis: () => $("mxsw").disabled},
   dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
              dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
@@ -454,13 +448,13 @@ for (const [id, c] of Object.entries(CXD)) {
   c.bar = c.bar ? card.querySelector(c.bar) : card.querySelector(".cxbar");
   c.st = c.status ? $(c.status) : null;
   if (c.st && c.tog) {                                                       // the On / Off status line is the card's switch
-    c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; c.st.title = "Click to switch on / off";
+    c.st.dataset.tg = "1"; c.st.setAttribute("role", "switch"); c.st.tabIndex = 0; if (!c.st.dataset.sgtip) { c.st.dataset.tipT = "Toggle Feature"; c.st.dataset.tipD = "Click to switch on / off"; }
     const go = () => { if (!c.st.dataset.dis) c.tog(); };
     c.st.addEventListener("click", go);
     c.st.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
   }
   const toggle = () => { const any = c.groups.some(g => g.open); c.groups.forEach(g => { g.open = !any; }); cxApply(c); };
-  if (c.bar) c.bar.addEventListener("click", toggle);          // Multi Exposure has no Settings bar (the mirror switches were removed)
+  if (c.bar) c.bar.addEventListener("click", toggle);
   if (c.graph) { const g = card.querySelector(c.graph); g.classList.add("cxg"); g.addEventListener("click", toggle); }
 }
 function cxApply(c) {
@@ -481,13 +475,8 @@ function cxTick() {
   const sw = $("exsw");
   try {                                                                                  // the Manual Exposure switch = its row in the Features list
     const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex");
-    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; sw.title = r.dis || ""; } else sw.disabled = true;
+    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; if (typeof window.sgSetTip === "function") window.sgSetTip("exsw", "Enable Manual Exposure", r.dis || "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."); } else sw.disabled = true;
   } catch (e) { sw.disabled = true; }
-  const ms = $("mxsw");
-  try {                                                                                  // the Multi Exposure switch = its row in the Features list
-    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mxe");
-    if (r) { ms.checked = !!r.on; ms.disabled = !!r.dis; ms.title = r.dis || ""; } else ms.disabled = true;
-  } catch (e) { ms.disabled = true; }
 }
 // Job logging switch (Developer card): live.json job.log; the printer's answer sets it back on the next refresh
 setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);

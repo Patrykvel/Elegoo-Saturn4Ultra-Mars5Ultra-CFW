@@ -42,7 +42,7 @@ async function loadFiles() {
     // unknown, but the server lists a store in directory order (oldest first), so those files go first,
     // latest added on top, then the dated ones by time.
     files = all.sort((a, b) => (dated(a) !== dated(b)) ? (dated(a) ? 1 : -1) : dated(a) ? b.mtime - a.mtime : b.ord - a.ord);
-    await loadSlow(); await loadProfiles(); loadResins(); renderFiles(); renderHistory();
+    await loadProfiles(); loadResins(); renderFiles(); renderHistory();
   } catch (e) { $("finfo").textContent = "Could not read the file list: " + e.message; }
 }
 
@@ -52,20 +52,20 @@ function renderFiles() {
   let info = `${files.length} file${files.length === 1 ? "" : "s"} · ${fmtSize(total)}` + (usb ? " · incl. USB stick" : "");
   if (attrs && attrs.RemainingMemory) info += ` · ${(attrs.RemainingMemory / 1073741824).toFixed(1)} GB free`;
   $("finfo").textContent = info;
-  const sig = JSON.stringify([files, now, idle, SLF, PF.links, PF.list.map(p => p.name), pfOn()]);
+  const sig = JSON.stringify([files, now, idle, PF.links, PF.list.map(p => p.name), pfOn()]);
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
   $("flist").innerHTML = files.length ? files.map((f, i) => {
     const isNow = now && now === f.name;
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
-      <div><div class="fn" title="${esc(f.name)}">${esc(f.name)}${isNow ? '<span class="pill">printing</span>' : ""}</div>
+      <div><div class="fn" data-tip-t="${esc(f.name)}">${esc(f.name)}${isNow ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
-        ${f.src === "local" ? (sl => `<button class="slb${sl ? " has" : ""}" data-act="slow" data-i="${i}">Slow layers${sl ? " · " + sl.nl : ""}</button>`)(SLF[stemOf(f.name)]) : ""}${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
+        ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">
-        <button class="ib" data-act="print" data-i="${i}" title="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
-        <a class="ib" href="${fileUrl(f)}" title="Download" download="${esc(f.name)}">${ICON.dl}</a>
-        <button class="ib del" data-act="del" data-i="${i}" title="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
+        <button class="ib" data-act="print" data-i="${i}" data-tip-t="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
+        <a class="ib" href="${fileUrl(f)}" data-tip-t="Download" download="${esc(f.name)}">${ICON.dl}</a>
+        <button class="ib del" data-act="del" data-i="${i}" data-tip-t="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
       </div></li>`;
   }).join("") : `<li class="empty">No print files on the printer.</li>`;
 }
@@ -74,7 +74,6 @@ const prefix = f => stores.find(s => s.src === f.src).pre;
 $("flist").addEventListener("click", async e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const f = files[+b.dataset.i];
-  if (b.dataset.act === "slow") return slowOpen(stemOf(f.name));
   if (b.dataset.act === "del") {
     if (!await ask({title: "Delete file?", body: `<b>${esc(f.name)}</b> (${fmtSize(f.size)}) will be deleted from the printer. This cannot be undone.`,
                     ok: "Delete", danger: true})) return;
@@ -133,105 +132,7 @@ $("flist").addEventListener("click", async e => {
 });
 $("frefresh").addEventListener("click", loadFiles);
 
-// ---------- slow layer lists (8.20): sglog/layertilt/<stem>.txt, written by sgwebd ----------
-// Read through :3030 (directory index + files); saved with POST /api/slow "<stem>\n<text>".
-// Same rules as sgwebd.tcl / sgtilt.c: layers 1-based, "20-35" / "120", commas, spaces or
-// lines, "#" comments; ranges merged.
-const SLDIR = SGLOG + "layertilt/";
-let SLF = {};                                     // stem -> {text, nl, ranges}
-const SLP = {stem: null, dirty: false};
 const stemOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(0, i) : n; };
-function slowParse(text) {
-  const rs = []; let ln = 0;
-  for (let line of text.split("\n")) {
-    ln++; const h = line.indexOf("#"); if (h >= 0) line = line.slice(0, h);
-    for (const tok of line.split(/[\s,]+/)) {
-      if (!tok) continue;
-      const m = /^([1-9]\d{0,5})(?:-([1-9]\d{0,5}))?$/.exec(tok), a = m && +m[1], b = m && (m[2] ? +m[2] : a);
-      if (!m || a > 100000 || b > 100000 || b < a) return {err: `line ${ln}: '${tok}' is not a layer or range` + (m && b < a ? " (reversed)" : "")};
-      rs.push([a, b]);
-    }
-  }
-  if (rs.length > 512) return {err: "more than 512 ranges"};
-  const out = [];
-  for (const r of rs.sort((x, y) => x[0] - y[0]))
-    if (out.length && r[0] <= out[out.length - 1][1] + 1) out[out.length - 1][1] = Math.max(out[out.length - 1][1], r[1]);
-    else out.push(r.slice());
-  return {ranges: out, nl: out.reduce((n, r) => n + r[1] - r[0] + 1, 0)};
-}
-async function loadSlow() {
-  const next = {};
-  try {
-    for (const f of await listDir(SLDIR)) {
-      if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-      const r = await fetch(SLDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"});
-      if (!r.ok) continue;
-      const text = await r.text(), p = slowParse(text);
-      next[f.name.slice(0, -4)] = {text, nl: p.err ? 0 : p.nl, ranges: p.ranges || []};
-    }
-  } catch (e) {}                                  // no folder yet: no lists
-  SLF = next;
-}
-function slowCheck() {
-  const p = slowParse($("sltext").value);
-  $("slchips").innerHTML = p.err ? "" : p.ranges.map(r => `<span>${r[0] === r[1] ? r[0] : r[0] + "–" + r[1]}</span>`).join("");
-  $("slchk").innerHTML = p.err ? `<span style="color: var(--bad)">${esc(p.err)} (nothing saved)</span>` :
-    p.nl ? `<span class="ok-txt">✓ ${p.nl} slow layer${p.nl === 1 ? "" : "s"} in ${p.ranges.length} range${p.ranges.length === 1 ? "" : "s"}</span>` :
-    "No layers listed: saving keeps an empty list (no slow layers)";
-  $("slsave").disabled = !!p.err || !SLP.dirty;
-  $("sldel").disabled = !SLF[SLP.stem];
-  $("sldl").disabled = !$("sltext").value.trim();
-}
-function slowOpen(stem) {            // stem null = no print file yet: the card opens read-only (opened from the Features list)
-  SLP.stem = stem; SLP.dirty = false;
-  $("slname").textContent = stem || "no print file yet";
-  $("sltext").value = stem && SLF[stem] ? SLF[stem].text : "";
-  $("sltext").disabled = !stem; $("slup").disabled = !stem;
-  document.querySelector('label[for="slup"]').style.opacity = stem ? "" : ".45";
-  $("slowcard").hidden = false; slowCheck(); slbeepSync();
-  if (!stem) $("slchk").textContent = "Pick a print file first: in the Files card use its Slow layers button to edit the list of that file.";
-  $("slowcard").scrollIntoView({behavior: "smooth", block: "nearest"});
-}
-const slowClose = () => { $("slowcard").hidden = true; SLP.stem = null; };
-// beep option (sgtilt.c "slowbeep 0|1|test"): shown only when the library has it (live.json slow.beep)
-function slbeepSync() {
-  const so = L && L.slow;
-  $("slbrow").hidden = !(so && so.beep !== undefined);
-  if (so && so.beep !== undefined) $("slbeep").checked = !!so.beep;
-}
-$("slbeep").addEventListener("change", async () => {
-  const on = $("slbeep").checked;
-  try { await cmd("slowbeep " + (on ? 1 : 0)); toast(on ? "Beep before slow ranges on" : "Beep before slow ranges off"); }
-  catch (e) { $("slbeep").checked = !on; toast("Beep: " + e.message, true); }
-});
-$("slbtest").addEventListener("click", async () => {
-  try { await cmd("slowbeep test"); } catch (e) { toast("Beep: " + e.message, true); }
-});
-$("sltext").addEventListener("input", () => { SLP.dirty = true; slowCheck(); });
-$("slclose").addEventListener("click", slowClose);
-$("slcancel").addEventListener("click", slowClose);
-$("slup").addEventListener("change", async () => {
-  const f = $("slup").files[0]; $("slup").value = ""; if (!f) return;
-  if (f.size > 8000) return toast("Slow layers: the file is too big (max 8 KB)", true);
-  $("sltext").value = (await f.text()).replace(/\r\n?/g, "\n"); SLP.dirty = true; slowCheck();
-});
-$("sldl").addEventListener("click", () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([$("sltext").value], {type: "text/plain"}));
-  a.download = SLP.stem + ".txt"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-$("slsave").addEventListener("click", async () => {
-  try {
-    const j = await helper("/api/slow", SLP.stem + "\n" + $("sltext").value);
-    toast(`Slow layers saved for ${SLP.stem}: ${j.nl} layer${j.nl === 1 ? "" : "s"} (used from the next layer if printing)`);
-    await loadSlow(); renderFiles(); slowClose();
-  } catch (e) { toast("Slow layers: " + e.message, true); }
-});
-$("sldel").addEventListener("click", async () => {
-  if (!await ask({title: "Delete the slow layers?", body: `The layer list of <b>${esc(SLP.stem)}</b> is deleted: that file prints with the normal tilt profile only.`, ok: "Delete", danger: true})) return;
-  try { await helper("/api/slowdel", SLP.stem); toast(`Slow layers deleted for ${SLP.stem}`); await loadSlow(); renderFiles(); slowClose(); }
-  catch (e) { toast("Slow layers: " + e.message, true); }
-});
 
 // upload straight to the printer, like the slicer: md5 of the whole file first, then 1 MB
 // chunks; the printer checks the md5 and renames its temp file to the real name
@@ -443,9 +344,9 @@ function renderHistory() {
     return `<li class="${sel ? "sel" : ""}${run ? " run" : ""}">
       <input type="checkbox" data-n="${esc(r.name)}" ${sel ? "checked" : ""} ${run ? "disabled" : ""} aria-label="Select log of ${esc(nm)}">
       ${pf ? `<img class="th" loading="lazy" alt="" src="${thumbUrl(pf)}" onerror="this.className='th blank';this.removeAttribute('src')">` : `<div class="th blank"></div>`}
-      <div style="min-width: 0"><div class="fn" title="${esc(r.name)}">${esc(nm)}${run ? '<span class="pill">printing</span>' : ""}</div>
+      <div style="min-width: 0"><div class="fn" data-tip-t="${esc(r.name)}">${esc(nm)}${run ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${bits.join(" · ")}</div></div>
-      <div class="fa"><button type="button" class="ib" data-insp="${esc(r.name)}" title="Inspect full print telemetry &amp; algorithms in the Telemetry tab" aria-label="Inspect ${esc(nm)}">${ICON_TEL}</button>${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" title="Download the timelapse (${fmtSize(r.tl)}, H.264: make the video on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4)" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" title="${run ? "Download what is recorded so far" : "Download this log (CSV)"}">${ICON.dl}</a></div></li>`;
+      <div class="fa"><button type="button" class="ib" data-insp="${esc(r.name)}" data-tip-t="Inspect Telemetry" data-tip-d="Inspect full print telemetry &amp; algorithms in the Telemetry tab" aria-label="Inspect ${esc(nm)}">${ICON_TEL}</button>${r.tl ? `<a class="ib" href="${(r.tlhid ? TLDIR : SGLOG) + encodeURIComponent(r.name.replace(/\.csv$/, ".h264"))}" download="${esc(r.name.replace(/\.csv$/, ".h264"))}" data-tip-t="Download Timelapse (${fmtSize(r.tl)})" data-tip-d="H.264 stream: convert on your PC with ffmpeg -framerate 30 -i FILE.h264 -c copy FILE.mp4" aria-label="Download the timelapse of ${esc(nm)}">${ICON_FILM}</a>` : ""}<a class="ib" href="${SGLOG + encodeURIComponent(r.name)}" download="${esc(r.name)}" data-tip-t="${run ? "Download Log (Live)" : "Download Log (CSV)"}" data-tip-d="${run ? "Download what is recorded so far" : "Download this print log (CSV)"}">${ICON.dl}</a></div></li>`;
   }).join("") : `<li class="empty">No job logs on the printer yet.</li>`;
   $("hmore").hidden = rows.length <= HIST.shown;
   $("hmore").textContent = `Show ${Math.min(8, rows.length - HIST.shown)} more`;

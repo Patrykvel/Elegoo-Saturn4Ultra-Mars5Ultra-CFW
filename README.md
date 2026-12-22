@@ -20,8 +20,8 @@
   </a>
 </p>
 
-* **First-time install (USB):** Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release. It automatically syncs the latest CFW releases, patches, and supported printer definitions directly from GitHub on startup *(with `V1.4.7` built in as an offline fallback)*.
-* **Already running CFW (Wi-Fi):** Update in 1 click directly from your printer's WebGUI, or download `cfw_update_<target>.tar.gz` from the [**Latest CFW Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest).
+* **First-time install (USB):** Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [`cfw-builder`](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) release and follow the [**step-by-step installation guide below**](#quick-start--windows-app-saturn-4-ultra-12k16k--mars-5-ultra). The builder automatically syncs the latest CFW releases, patches, and supported printer/firmware definitions from GitHub on startup *(with `V1.4.7` built in as an offline fallback — no need to re-download the `.exe` when new CFW updates come out)*.
+* **Already running CFW (Wi-Fi):** Update in 1 click directly from your printer's WebGUI, or download `cfw_update_<target>.tar.gz` from the [**Latest CFW Release**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest) *(see [**Wi-Fi update instructions**](#updating-cfw-over-wi-fi-already-on-cfw))*.
 
 ---
 
@@ -124,13 +124,15 @@ Full end-user manual: [`docs/user_manual.html`](docs/user_manual.html).
 
 ## Quick Start — Windows App (Saturn 4 Ultra 12K/16K & Mars 5 Ultra)
 
-Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [**Windows CFW Builder Release (`cfw-builder`)**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder) *(auto-syncs the latest CFW releases & printer definitions directly from GitHub, with `V1.4.7` built in for offline use)*:
+Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [**Windows CFW Builder Release (`cfw-builder`)**](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/tag/cfw-builder):
 
 ![Saturn 4 Ultra & Mars 5 Ultra CFW Builder (Windows)](docs/screenshots/windows_builder.png)
 
-1. Run **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** and enter your printer's IP address (or click **Auto-Discover LAN**).
-2. Click **Connect & Check** — detects your exact printer model, mainboard revision (`Rev A` vs `Rev B`), and stock firmware version. *(On Saturn 4 Ultra 16K, an optional experimental **40 Hz Strain Gauge** mode and 5 Hz recovery selector are also available; stock 5 Hz is the default.)*
-3. Click **Download Stock & Build CFW** — pulls and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a verified `ChituUpgrade.bin` in seconds. *(Offline mode is also available via **Local Stock .bin…**.)*
+* **Always up to date (no `.exe` re-downloads):** On startup, the builder automatically checks GitHub for newer CFW releases, binary delta patches (`win_patches.zip`), and newly added printer models or stock firmware revisions (you can also trigger this anytime with **Sync GitHub**). Verified patches are cached locally, and `V1.4.7` is built into the `.exe` as a rock-solid offline fallback (so even without internet you get a working CFW with 1-click WebGUI OTA built in).
+
+1. Run **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** — verify the **GitHub** status pill in the header (`GitHub ✓` = synced with latest release, or offline fallback), then enter your printer's IP address (or click **Auto-Discover LAN**).
+2. Click **Connect & Check** — detects your exact printer model, mainboard revision (`Rev A` vs `Rev B`), stock firmware version, and whether CFW is already installed (with a direct **Open WebGUI** shortcut). *(If your printer runs a newer stock firmware not yet in the manifest, the app clearly flags it and lets you click **Sync GitHub** or **Dump Stock Firmware & Report** for porting. On Saturn 4 Ultra 16K, an optional experimental **40 Hz Strain Gauge** mode and 5 Hz recovery selector are also available; stock 5 Hz is the default.)*
+3. Click **Download Stock & Build CFW** — pulls and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a SHA-256/MD5-verified `ChituUpgrade.bin` in seconds using the latest synced CFW version. *(Offline mode is also available via **Local Stock .bin…**, and if a newer OTA-only `.tar.gz` exists on GitHub it is automatically saved alongside `ChituUpgrade.bin`.)*
 4. Insert a **FAT32** USB stick, select it in the app, and click **Copy to USB & Verify MD5** — writes `ChituUpgrade.bin` and reads it back from the USB stick to guarantee an exact checksum match.
 5. Safely eject the USB stick, plug it into the printer to install the update, unplug the stick, and perform a **full physical power cycle** (rear power switch OFF, wait a few seconds, then ON).
 6. Open `http://<printer-ip>/` in your browser. **Initial password:** `saturn4` (Saturn 4 Ultra) or `mars5` (Mars 5 Ultra) — change it right away under **System → Account → Change password**.

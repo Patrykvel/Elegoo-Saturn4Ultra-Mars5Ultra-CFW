@@ -477,7 +477,7 @@ class CFWBuilderApp(ctk.CTk):
         # Optional 16K Strain Gauge Board Mode selector (hidden for 12K / Mars 5 Ultra)
         self._gauge_labels = {
             "Stock 5 Hz": "stock",
-            "40 Hz (Exp)": "40hz",
+            "40 Hz (Recommended)": "40hz",
             "Recover 5 Hz": "recover5hz",
         }
         self.gauge_row = ctk.CTkFrame(c2, fg_color=CARD2, corner_radius=8)
@@ -705,19 +705,21 @@ class CFWBuilderApp(ctk.CTk):
         gm = self._gauge_mode()
         if gm == "40hz":
             self.lbl_gauge_note.configure(
-                text="EXPERIMENTAL (v1.1.6): flashes the 16K STM32 gauge board to ~40 Hz at boot. "
-                     "Stock Elegoo firmware will NOT downgrade it back — use 'Recover 5 Hz' (v1.1.7) to return to stock.",
-                text_color=AMBER,
+                text="40 Hz (Recommended, v1.1.6): upgrades the 16K STM32 gauge board from ~5 Hz to ~40 Hz for "
+                     "much smoother dynamic modes (Dynamic Wait, Lift, Tilt) and force filtering. "
+                     "You can also switch 5 Hz <-> 40 Hz anytime directly in WebGUI without coming back here.",
+                text_color=ON_TXT,
             )
         elif gm == "recover5hz":
             self.lbl_gauge_note.configure(
                 text="RECOVERY (v1.1.7): keeps stock 5 Hz STM32 code with a higher header version so the "
-                     "bootloader accepts reverting a 40 Hz board back to factory 5 Hz.",
+                     "bootloader accepts reverting a 40 Hz board back to factory 5 Hz (also switchable in WebGUI).",
                 text_color=AMBER,
             )
         else:
             self.lbl_gauge_note.configure(
-                text="Stock 5 Hz keeps the STM32 gauge board untouched (default, 100% reversible).",
+                text="Stock 5 Hz keeps the STM32 gauge board untouched. 40 Hz is recommended for dynamic modes "
+                     "& force filters — you can also switch 5 Hz <-> 40 Hz anytime later directly in WebGUI.",
                 text_color=MUTED,
             )
 
@@ -1569,13 +1571,15 @@ class CFWBuilderApp(ctk.CTk):
         if gauge_mode == "40hz":
             ok_g40 = messagebox.askyesno(
                 APP_TITLE,
-                f"EXPERIMENTAL 40 Hz STRAIN GAUGE BOARD ({target['label']})\n\n"
-                "This build includes a patched STM32 strain-gauge firmware (header v1.1.6) that upgrades "
-                "your Saturn 4 Ultra 16K gauge board from ~5 Hz to ~40 Hz automatically at boot.\n\n"
-                "• Flashing Elegoo's stock firmware later will NOT downgrade the STM32 board back to 5 Hz.\n"
-                "• To return to factory 5 Hz, build and flash the 'Recover 5 Hz' (v1.1.7) option here.\n\n"
+                f"40 Hz STRAIN GAUGE BOARD — RECOMMENDED ({target['label']})\n\n"
+                "This build includes the patched STM32 strain-gauge firmware (v1.1.6) that upgrades "
+                "your Saturn 4 Ultra 16K gauge board from ~5 Hz to ~40 Hz automatically at boot, "
+                "improving Dynamic Wait, Dynamic Lift, Smart Peel, and force filtering.\n\n"
+                "• You can switch back to 5 Hz (or toggle 5 Hz <-> 40 Hz) anytime directly in WebGUI, "
+                "or via the 'Recover 5 Hz' (v1.1.7) option here.\n"
+                "• Note: flashing Elegoo's stock firmware alone will not downgrade the STM32 board back to 5 Hz.\n\n"
                 "Continue building with 40 Hz gauge board firmware?",
-                icon="warning",
+                icon="info",
                 parent=self,
             )
             if not ok_g40:

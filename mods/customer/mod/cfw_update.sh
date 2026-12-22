@@ -196,7 +196,7 @@ verify_pkg_dir() {
             if [ -z "$changed_list" ]; then changed_list=$rel; else changed_list="$changed_list,$rel"; fi
             case "$rel" in
                 mod/libsgtap.so|app0.sh|mod/hook.sh|mod/sgcam) need_power_cycle=1 ;;
-                mod/sgwebd.tcl|mod/machlib.tcl) need_sgwebd_restart=1 ;;
+                mod/sgwebd.tcl|mod/machlib.tcl|mod/www/app.gz.bin) need_sgwebd_restart=1 ;;
             esac
         fi
     done < "$pkg/FILES.md5"

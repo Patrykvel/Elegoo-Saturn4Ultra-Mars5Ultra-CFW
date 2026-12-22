@@ -410,6 +410,15 @@ function featRows() {
       go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
                          "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
   }
+  const detOn = typeof telDetachAlertOn === "function" ? telDetachAlertOn() : true;
+  g.push({t: "Safety", rows: [{key: "det", name: "Detach Alert", on: detOn,
+    val: detOn ? "live popup + Pause Print" : "Telemetry banner only",
+    open: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
+    go: () => {
+      if (typeof telSetDetachAlert === "function") telSetDetachAlert(!detOn);
+      toast("Detach Alert popup " + (!detOn ? "on" : "off"));
+      featRender(true);
+    }}]});
   return g;
 }
 function featRender(force) {
@@ -437,7 +446,8 @@ function featRender(force) {
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     mxe:  ["Multi Exposure", "Splits the LCD into 4 independent exposure quadrants in a single print so you can calibrate resin exposure times in one run."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
-    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."]
+    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."],
+    det:  ["Plate Detachment Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates detachment from the build plate."]
   };
   const NOTE_TIPS = {
     pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
@@ -470,7 +480,7 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", slow: "slowcard", mex: "excard", rpr: "rpcard", efc: "efccard", mxe: "mxcard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", slow: "slowcard", mex: "excard", rpr: "rpcard", efc: "efccard", mxe: "mxcard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard", fxopen: "fxcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {

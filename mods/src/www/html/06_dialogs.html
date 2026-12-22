@@ -27,6 +27,18 @@
   </form>
 </dialog>
 
+<dialog id="detachdlg">
+  <form method="dialog">
+    <h3 style="color: var(--bad)">⚠ Possible Plate Detachment</h3>
+    <div class="dbody" id="detachbody"></div>
+    <div class="actions">
+      <button class="btn" type="button" id="detachignore">Ignore for this print</button>
+      <button class="btn primary" type="button" id="detachinsp">Inspect Telemetry</button>
+      <button class="btn danger" type="button" id="detachpause">Pause Print</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="lpmodal" class="lpmodal">
   <form method="dialog">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">

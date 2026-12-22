@@ -282,6 +282,7 @@
         <div class="sub" id="telmsub">Select Live or a completed print job, or drop a .csv (+ optional .peel.csv) file here.</div>
       </div>
       <span class="hbtns">
+        <span class="dlpill lo" id="telvbadge" hidden>VIEW</span>
         <span class="dlpill" id="telbadge" hidden>–</span>
         <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" title="Telemetry guide">?</button>
       </span>
@@ -292,6 +293,8 @@
           <button type="button" data-m="live" id="telmlive">Live</button><button type="button" data-m="replay" id="telmrep" class="on">Job Replay</button>
         </span>
         <select id="teljob" class="tel-sel" aria-label="Select print job log"></select>
+        <button type="button" class="btn sm" id="telcmpbtn">Compare</button>
+        <select id="telcmpsel" class="tel-sel" aria-label="Select comparison print job" hidden></select>
       </div>
       <div class="tel-bar-grp">
         <button type="button" class="btn sm" id="telrel">Refresh</button>
@@ -299,6 +302,7 @@
         <button type="button" class="btn sm danger" id="teldel" disabled>Delete</button>
       </div>
     </div>
+    <div class="tel-cmpbar" id="telcmpbar" hidden></div>
     <div class="tnote qnote" hidden>
       <b>Full-print synchronized telemetry:</b> Drag across either chart to zoom both charts to the exact same moment. Double-click or press <b>Reset Zoom</b> to view the whole print. Hold <b>Shift + drag</b> (or drag the minimap) to pan, scroll wheel to zoom at cursor, and click any point to pin that layer in the Algorithm Inspector below. Toggle any metric in the legend bars to show/hide its curve and Y-axis.
     </div>
@@ -320,6 +324,7 @@
         <label class="hsw stgsw" id="telenvwrap"><span>40Hz Min/Max</span><input type="checkbox" id="telenv" role="switch" checked></label>
         <label class="hsw stgsw" id="telanomsw"><span>Anomalies</span><input type="checkbox" id="telanomon" role="switch" checked></label>
         <label class="hsw stgsw" id="telfollowwrap" hidden><span>Auto-Follow</span><input type="checkbox" id="telfollow" role="switch" checked></label>
+        <button type="button" class="btn sm" id="telscatbtn" disabled>Scatter</button>
         <button type="button" class="btn sm" id="telrst" disabled>Reset Zoom</button>
         <button type="button" class="btn sm" id="telpng" disabled>Export PNG</button>
       </div>
@@ -330,13 +335,20 @@
       <div class="stat"><span class="label">Duration</span><b id="tk-dur">–</b></div>
       <div class="stat"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
       <div class="stat"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
-      <div class="stat"><span class="label">DW Time Saved</span><b id="tk-dw">–</b></div>
-      <div class="stat"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
+      <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
+      <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
       <div class="stat"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
-      <div class="stat"><span class="label">Samples / Peel Log</span><b id="tk-samp">–</b></div>
+      <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
+    </div>
+
+    <div class="tel-tsplit" id="teltsplit" hidden>
+      <span class="label" id="teltslbl">Time Split</span>
+      <div class="tel-tsbar" id="teltsbar"></div>
+      <div class="tel-tsleg" id="teltsleg"></div>
     </div>
 
     <div class="tel-anoms" id="telanoms" hidden></div>
+    <div class="tel-detach" id="teldetach" hidden></div>
 
     <div class="tel-pane" id="telp1">
       <div class="tel-pane-head">
@@ -364,6 +376,16 @@
       <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
     </div>
 
+    <div class="tel-pane" id="telscatpane" hidden>
+      <div class="tel-pane-head">
+        <span class="label">Correlation — Peel Peak vs Solid Area</span>
+        <span class="sub" id="telscatsub">Hover any dot to inspect · Click to pin &amp; zoom that layer</span>
+      </div>
+      <div class="tel-cwrap tel-cwrap-sm" id="telscatwrap">
+        <canvas id="telscat" role="img" aria-label="Peel force vs solid area scatter plot"></canvas>
+      </div>
+    </div>
+
     <div class="tel-insp" id="telinsp">
       <div class="tel-insp-head">
         <div>
@@ -371,6 +393,7 @@
           <b id="telinsp-title">Hover or click a layer on the chart</b>
         </div>
         <div class="tel-insp-btns">
+          <input type="number" id="teljump" class="tel-jump" min="0" step="1" placeholder="L#" aria-label="Jump to layer number" disabled>
           <button type="button" class="btn sm" id="telprev" disabled>◀ Prev Layer</button>
           <button type="button" class="btn sm" id="telnext" disabled>Next Layer ▶</button>
           <button type="button" class="btn sm" id="telzooml" disabled>Zoom Layer</button>

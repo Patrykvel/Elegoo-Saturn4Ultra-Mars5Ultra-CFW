@@ -107,21 +107,30 @@ const SGChartFx = {
     }
     c.stroke();
   },
-  drawLayerBounds(c, r, bounds, axis2Col, mutedCol, font) {
+  drawLayerBounds(c, r, bounds, axis2Col, mutedCol, font, bgCol) {
     if (!bounds.length) return;
-    let lastLx = -999;
+    let lastEnd = -999;
     c.save();
     c.font = "600 10px " + (font || "Roboto, system-ui, sans-serif");
     c.textAlign = "left"; c.textBaseline = "bottom";
     for (let i = 0; i < bounds.length; i++) {
       const lx = bounds[i][0], ln = bounds[i][1];
-      if (lx < r.x + 2 || lx > r.x + r.w - 26 || lx - lastLx < 44) continue;
-      lastLx = lx;
+      const lbl = "L" + ln;
+      const tw = c.measureText(lbl).width;
+      if (lx < r.x + 2 || lx + tw + 8 > r.x + r.w || lx < lastEnd + 16) continue;
+      lastEnd = lx + 4 + tw;
       c.strokeStyle = axis2Col + "55"; c.lineWidth = 1; c.setLineDash([2, 3]);
       c.beginPath(); c.moveTo(Math.round(lx) + 0.5, r.y); c.lineTo(Math.round(lx) + 0.5, r.y + r.h); c.stroke();
       c.setLineDash([]);
+      if (bgCol) {
+        c.save();
+        c.globalAlpha = 0.78;
+        c.fillStyle = bgCol;
+        c.fillRect(lx + 2, r.y + r.h - 14, tw + 4, 12);
+        c.restore();
+      }
       c.fillStyle = mutedCol;
-      c.fillText("L" + ln, lx + 4, r.y + r.h - 3);
+      c.fillText(lbl, lx + 4, r.y + r.h - 3);
     }
     c.restore();
   },
@@ -408,7 +417,7 @@ function drawChart() {
       prevL = ln;
       if (i > 0) bounds.push([X(pts[i][0]), ln]);
     }
-    SGChartFx.drawLayerBounds(c, plotR, bounds, TH.axis2, TH.muted);
+    SGChartFx.drawLayerBounds(c, plotR, bounds, TH.axis2, TH.muted, null, TH.card);
   }
 
   // Dynamic Wait "Settled" markers: green dot where phase transitions from wait -> exposure

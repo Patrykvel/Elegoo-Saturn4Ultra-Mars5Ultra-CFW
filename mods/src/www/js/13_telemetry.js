@@ -12,10 +12,13 @@
     peelMap: new Map(),  // layer# -> peel_log row
     hasPeel: false,
     hasHeat: false,
+    hasHeatW: false,
     hasZ: false,
     view: [0, 1],        // visible [xMin, xMax] in current xmode units
     full: [0, 1],        // full [xMin, xMax]
     hoverX: null,        // current crosshair X in xmode units
+    hoverY: null,        // current cursor Y in hovered chart
+    hoverPane: 0,        // hovered pane (1|2)
     hoverRow: -1,        // nearest row index
     lastReadRow: -1,     // last hovered row kept when pointer leaves chart onto legend
     hoverSeries: null,   // legend-hovered series id (highlight + glow)
@@ -35,7 +38,23 @@
     loadedOnce: false,
     rawCsvText: "",
     rawPeelText: "",
-    kpis: null
+    kpis: null,
+    scatOn: false,
+    scatHover: null,
+    scatPts: [],
+    cmpOn: false,
+    cmpJob: "",
+    cmp: null,
+    detachAlertOn: (() => { try { return localStorage.getItem("sgDetachAlert") !== "0"; } catch (e) { return true; } })(),
+    detachDismissedJob: "",
+    detachCheckedLayer: -1,
+    detachBusy: false,
+    detachLastLayer: null,
+    detHlOn: false,
+    detLayers: [],
+    detLayerSet: new Set(),
+    detReasonMap: new Map(),
+    detIdx: -1
   };
 
   // Series definitions: id, pane (1|2), label, unit, colorVar, axisGroup, kind, tip, get(row, layerRec)
@@ -47,6 +66,9 @@
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
      tip: "Peak peel force recorded during release for each layer (from peel_log or Dynamic Lift).",
      get: (r, l) => l ? l.peakG : r.dlPeak},
+    {id: "stress", p: 1, name: "Peel Stress",  u: "g/cm²", c: "--bad",    ag: "stress", kind: "step", on: false,
+     tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
+     get: (r, l) => l ? l.stress : NaN},
     {id: "lht",    p: 1, name: "Layer Height", u: "mm",  c: "--warn",     ag: "mm",   kind: "line",  on: true,
      tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
      get: (r, l) => l ? l.zMm : NaN},
@@ -88,7 +110,13 @@
     {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
      tip: "Minimum safe release angle (°) enforced by Geometry Gate to protect rear-hinge and multi-part prints.",
      get: (r, l) => l ? l.gateDeg : NaN},
-    {id: "dlf",    p: 2, name: "DL Factor",    u: "",    c: "--green",    ag: "fac",  kind: "step",  on: false,
+    {id: "fepstr", p: 2, name: "FEP Stretch",  u: "°",   c: "--cgreen",   ag: "deg",  kind: "step",  on: false,
+     tip: "Tilt degrees between peel force peak and confirmed FEP separation (sep_deg − peak_deg). Tracks FEP compliance and tension aging over time.",
+     get: (r, l) => l ? l.fepStretch : NaN},
+    {id: "spmarg", p: 2, name: "Peel Margin",  u: "°",   c: "--blue",     ag: "deg",  kind: "step",  on: false,
+     tip: "Safety margin between confirmed FEP separation and Smart Peel stop angle (stop_deg − sep_deg). Tiny values mean aggressive shortening; large values mean Geometry Gate or margin floor is holding travel open.",
+     get: (r, l) => l ? l.peelMargin : NaN},
+    {id: "dlf",    p: 2, name: "Dynamic Lift Factor", u: "", c: "--green", ag: "fac", kind: "step", on: false,
      tip: "Dynamic Lift adaptive speed factor (dl_f). Values below 1.0 indicate the algorithm is actively slowing release to stay under the peel force ceiling.",
      get: (r, l) => l ? l.dlF : r.dlF},
     {id: "asds",   p: 2, name: "Start Speed (AS)", u: "°/s", c: "--st1",  ag: "spd",  kind: "step",  on: false,
@@ -97,6 +125,9 @@
     {id: "tank",   p: 2, name: "Vat Temp",     u: "°C",  c: "--bad",      ag: "temp", kind: "line",  on: false,
      tip: "Vat resin temperature (°C) on printers with a built-in vat heater (Saturn 4 Ultra 16K).",
      get: r => r.tankC},
+    {id: "heatw",  p: 2, name: "Heater Power", u: "W",   c: "--warn",     ag: "pwr",  kind: "line",  on: false,
+     tip: "Vat heater output power in watts on printers with a built-in vat heater (Saturn 4 Ultra 16K). Pair with Vat Temp to inspect thermal stabilization.",
+     get: r => r.heatW},
     {id: "cpu",    p: 2, name: "CPU Load",     u: "%",   c: "--axis2",    ag: "pct",  kind: "line",  on: false,
      tip: "Printer SoC (SSD202D) CPU utilization (%).",
      get: r => r.cpu}
@@ -104,10 +135,10 @@
 
   const PRESETS = {
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
-    peel:  ["force", "ppeak", "area", "zones", "spstop", "spsep", "spgate", "relv1", "dlf"],
-    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "cpu"],
+    peel:  ["force", "ppeak", "stress", "area", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
+    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "heatw", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
-    geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "asds"]
+    geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
 
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -124,7 +155,7 @@
   };
   const fmtVal = (s, v) => {
     if (!Number.isFinite(v)) return "–";
-    const d = s.u === "g" ? 1 : s.u === "#" ? 0 : s.u === "" ? 2 : s.u === "cm²" ? 1 : 1;
+    const d = (s.u === "#" || s.u === "g/cm²" || s.u === "W") ? 0 : s.u === "" ? 2 : 1;
     return v.toFixed(d) + (s.u ? s.u : "");
   };
 
@@ -193,7 +224,7 @@
           iZr = idx("z_ret_mm"), iZs = idx("z_step_um"), iHo = idx("heat_on");
     if (iT < 0 || iG < 0) return {rows, layers: [], layerMap: new Map()};
 
-    let hasHeat = false, hasZ = false;
+    let hasHeat = false, hasHeatW = false, hasZ = false;
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i];
       if (!ln) continue;
@@ -203,15 +234,17 @@
       const g = num(c[iG]), gmin = iGmn >= 0 ? num(c[iGmn]) : g, gmax = iGmx >= 0 ? num(c[iGmx]) : g;
       const layer = iL >= 0 && c[iL] !== "" ? parseInt(c[iL], 10) : -1;
       const tankC = iTc >= 0 ? num(c[iTc]) : NaN;
+      const heatW = iHw >= 0 ? num(c[iHw]) : NaN;
       const zRet = iZr >= 0 ? num(c[iZr]) : NaN;
       if (Number.isFinite(tankC)) hasHeat = true;
+      if (Number.isFinite(heatW) && heatW > 0) hasHeatW = true;
       if (Number.isFinite(zRet)) hasZ = true;
       rows.push({
         utc: iUtc >= 0 ? c[iUtc] : "", t, layer: Number.isFinite(layer) ? layer : -1,
         ph: iPh >= 0 ? c[iPh] : "",
         g, gmin: Number.isFinite(gmin) ? gmin : g, gmax: Number.isFinite(gmax) ? gmax : g,
         tankC, waitS: iWs >= 0 ? num(c[iWs]) : NaN, waitEnd: iWe >= 0 ? c[iWe] : "",
-        heatW: iHw >= 0 ? num(c[iHw]) : NaN, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
+        heatW, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
         relV1: iRv1 >= 0 ? num(c[iRv1]) : NaN, relV2: iRv2 >= 0 ? num(c[iRv2]) : NaN,
         sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, sepKind: iSk >= 0 ? c[iSk] : "",
         retV1: iTv1 >= 0 ? num(c[iTv1]) : NaN, retV2: iTv2 >= 0 ? num(c[iTv2]) : NaN,
@@ -251,6 +284,7 @@
         l = {
           layer: r.layer, t0: r.t, t1: r.t, i0: i, i1: i,
           gMin: Infinity, gMax: -Infinity, peakG: NaN, peakDeg: NaN, rebEnd: NaN,
+          stress: NaN, fepStretch: NaN, peelMargin: NaN,
           waitS: NaN, waitEnd: "", heatW: NaN,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
@@ -304,6 +338,9 @@
         if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
       if (!Number.isFinite(l.peakG)) l.peakG = Number.isFinite(l.dlPeak) ? l.dlPeak : l.gMax;
+      l.stress = (Number.isFinite(l.peakG) && Number.isFinite(l.cm2) && l.cm2 >= 0.2) ? l.peakG / l.cm2 : NaN;
+      l.fepStretch = (Number.isFinite(l.sepDeg) && Number.isFinite(l.peakDeg) && l.sepDeg >= l.peakDeg) ? (l.sepDeg - l.peakDeg) : NaN;
+      l.peelMargin = (Number.isFinite(l.stopDeg) && Number.isFinite(l.sepDeg)) ? (l.stopDeg - l.sepDeg) : NaN;
     }
     // Prefer 1 ms hardware tilt-start timestamps from .peel.csv (t_ms); fall back to 0.5 s session CSV deltas
     for (let i = 0; i < layers.length; i++) {
@@ -348,7 +385,140 @@
       if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
-    return {rows, layers, layerMap, hasHeat, hasZ, p90};
+    return {rows, layers, layerMap, hasHeat, hasHeatW, hasZ, p90};
+  }
+
+  function detectDetachment(ls) {
+    let earlyReb = null, early = null, lowStress = null, nopeel3 = null;
+    const win = [0, 0, 0, 0, 0, 0];
+    let wi = 0, rebRun = 0, loRun = 0, npRun = 0;
+    const badSet = new Set();
+    const reasonMap = new Map();
+    const addReason = (layer, msg) => {
+      badSet.add(layer);
+      let arr = reasonMap.get(layer);
+      if (!arr) { arr = []; reasonMap.set(layer, arr); }
+      arr.push(msg);
+    };
+    for (const l of ls) {
+      let earlyHit = 0;
+      if (Number.isFinite(l.cm2) && l.cm2 >= 1.5) {
+        const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
+        if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+            Number.isFinite(l.sepDeg) && (l.geomDeg - l.sepDeg) >= 18 &&
+            Number.isFinite(l.rebEnd) && l.rebEnd >= 65) {
+          rebRun++;
+          if (rebRun >= 4) addReason(l.layer, `Early bare-plate (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%)`);
+        } else {
+          rebRun = 0;
+        }
+        if (rebRun === 4 && !earlyReb) {
+          earlyReb = {kind: "earlyReb", layer: l.layer, detail: `Early bare-plate signature at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%)`};
+        }
+        if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+            Number.isFinite(l.sepDeg) && l.sepDeg < 22 && l.sepDeg < l.geomDeg * 0.45 &&
+            Number.isFinite(st) && st < 240) {
+          earlyHit = 1;
+        }
+        if (l.layer > 20 && Number.isFinite(st) && st < 75) {
+          loRun++;
+          if (loRun >= 5) addReason(l.layer, `Low peel stress (${Math.round(st)} g/cm² < 75 g/cm², ${Math.round(l.peakG)} g / ${l.cm2.toFixed(2)} cm²)`);
+        } else {
+          loRun = 0;
+        }
+        if (loRun === 5 && !lowStress) lowStress = {kind: "lowStress", layer: l.layer, detail: `Low peel stress (<75 g/cm²) from L${l.layer} (${Math.round(l.peakG)} g / ${l.cm2.toFixed(2)} cm²)`};
+        if (l.sepKind === "nopeel") {
+          npRun++;
+          if (npRun >= 3) addReason(l.layer, `No-Peel (${Math.round(l.peakG)} g on ${l.cm2.toFixed(2)} cm², run #${npRun})`);
+        } else {
+          npRun = 0;
+        }
+        if (npRun === 3 && !nopeel3) nopeel3 = {kind: "nopeel3", layer: l.layer, detail: `3× consecutive No-Peel from L${l.layer} (${l.cm2.toFixed(2)} cm²)`};
+      } else {
+        rebRun = 0;
+        loRun = 0;
+        npRun = 0;
+      }
+      win[wi % 6] = earlyHit; wi++;
+      let sum = 0; for (let k = 0; k < 6; k++) sum += win[k];
+      if (sum >= 4) {
+        if (earlyHit) {
+          const st = Number.isFinite(l.stress) ? Math.round(l.stress) : Math.round(l.peakG / l.cm2);
+          addReason(l.layer, `Early angle + stress collapse (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, ${st} g/cm²)`);
+        }
+        if (!early) {
+          const st = Number.isFinite(l.stress) ? Math.round(l.stress) : Math.round(l.peakG / l.cm2);
+          early = {kind: "early", layer: l.layer, detail: `Early peel angle collapse at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, ${st} g/cm²)`};
+        }
+      }
+    }
+    const hits = [earlyReb, early, lowStress, nopeel3].filter(Boolean).sort((a, b) => a.layer - b.layer);
+    if (!hits.length) return {detected: false, first: null, originLayer: null, hits: [], layers: [], reasonMap};
+    const layers = Array.from(badSet).sort((a, b) => a - b);
+    // Trace backwards from first confirmation to estimate where peel angle / adhesion first started slipping
+    let originLayer = hits[0].layer;
+    const idxFirst = ls.findIndex(x => x.layer === hits[0].layer);
+    if (idxFirst > 0) {
+      for (let i = idxFirst - 1; i >= 0; i--) {
+        const pl = ls[i];
+        const abnormal = pl.sepKind === "none" || pl.sepKind === "nopeel" ||
+          (Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14);
+        if (abnormal) originLayer = pl.layer;
+        else break;
+      }
+    }
+    return {detected: true, first: hits[0], originLayer, hits, layers, reasonMap};
+  }
+
+  function showDetachPopup(det, jobCsv) {
+    const dlg = $("detachdlg");
+    if (!dlg || dlg.open || !det || !det.detected) return;
+    if (TEL.detachDismissedJob === jobCsv) return;
+    TEL.detachLastLayer = det.first.layer;
+    const orig = (det.originLayer !== null && det.originLayer < det.first.layer)
+      ? ` (decline started ~L${det.originLayer})` : "";
+    const details = det.hits.map(h => `<li>${esc(h.detail)}</li>`).join("");
+    $("detachbody").innerHTML =
+      `<p><b>Confirmed at layer L${det.first.layer}${orig}.</b></p>` +
+      `<ul style="margin:6px 0 8px 18px;padding:0">${details}</ul>` +
+      `<p class="sub">Pause the print to inspect the build plate and FEP before wasting resin or risking FEP damage.</p>`;
+    const pb = $("detachpause");
+    if (pb) { pb.disabled = false; pb.textContent = "Pause Print"; }
+    dlg.showModal();
+  }
+
+  async function checkLiveDetach() {
+    if (!TEL.detachAlertOn || document.hidden || TEL.detachBusy) return;
+    const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
+    if (!activeCsv) { TEL.detachCheckedLayer = -1; return; }
+    if (TEL.detachDismissedJob === activeCsv) return;
+    const curL = typeof L.job.layer === "number" ? L.job.layer : -1;
+    if (curL < 5 || curL === TEL.detachCheckedLayer) return;
+    const dlg = $("detachdlg");
+    if (dlg && dlg.open) return;
+    TEL.detachCheckedLayer = curL;
+    TEL.detachBusy = true;
+    try {
+      const pr = await fetch(SGLOG + "peel_log.csv", {cache: "no-store"});
+      if (!pr.ok) return;
+      const pMap = parsePeelCsv(await pr.text());
+      if (!pMap.size) return;
+      const pLayers = Array.from(pMap.values())
+        .sort((a, b) => a.layer - b.layer)
+        .map(p => ({
+          layer: p.layer - 1,
+          sepKind: p.kind,
+          peakG: p.peakG,
+          rebEnd: p.rebEnd,
+          sepDeg: p.sepDeg,
+          geomDeg: p.geomDeg,
+          cm2: p.cm2,
+          stress: (Number.isFinite(p.peakG) && Number.isFinite(p.cm2) && p.cm2 >= 0.2) ? p.peakG / p.cm2 : NaN
+        }));
+      const det = detectDetachment(pLayers);
+      if (det.detected) showDetachPopup(det, activeCsv);
+    } catch (e) { /* ignore transient fetch error */ }
+    finally { TEL.detachBusy = false; }
   }
 
   // ---------- Dataset Activation & KPIs ----------
@@ -362,6 +532,7 @@
     TEL.layers = parsed.layers;
     TEL.layerMap = parsed.layerMap;
     TEL.hasHeat = parsed.hasHeat;
+    TEL.hasHeatW = parsed.hasHeatW;
     TEL.hasZ = parsed.hasZ;
     TEL.p90 = parsed.p90;
     TEL.lastReadRow = -1;
@@ -393,7 +564,11 @@
 
   function computeBounds() {
     if (TEL.xmode === "layer" && TEL.layers.length) {
-      const l0 = TEL.layers[0].layer, l1 = Math.max(l0 + 1, TEL.layers[TEL.layers.length - 1].layer);
+      let l0 = TEL.layers[0].layer, l1 = Math.max(l0 + 1, TEL.layers[TEL.layers.length - 1].layer);
+      if (TEL.cmp && TEL.cmp.layers.length) {
+        l0 = Math.min(l0, TEL.cmp.layers[0].layer);
+        l1 = Math.max(l1, TEL.cmp.layers[TEL.cmp.layers.length - 1].layer);
+      }
       TEL.full = [l0, TEL.mode === "live" && l1 - l0 >= 10 ? Math.ceil((l1 + 1) / 5) * 5 : l1];
     } else if (TEL.rows.length) {
       const t0 = TEL.rows[0].t, t1 = Math.max(t0 + 1, TEL.rows[TEL.rows.length - 1].t);
@@ -431,25 +606,129 @@
       : (d.total > 0 ? `Waiting for layer 0 (pre-print session: ${fmtS(d.total)})` : "");
   }
 
-  function computeKpisAndAnoms(label) {
-    const ls = TEL.layers, rs = TEL.rows;
-    let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spShort = 0, nopeel = 0;
+  function renderKpiSubset(ls, rs, isZoomed) {
+    let maxL = null, dwCount = 0, dwMax = 0, dwSum = 0, spCount = 0, spSavedSum = 0, spSavedS = 0, spShort = 0;
     let dlCut = 0, dlHold = 0, dlRamp = 0;
     let cycSum = 0, cycN = 0;
+    let maxStress = -Infinity, maxStressL = -1, stressSum = 0, stressN = 0;
+    let cureSum = 0, waitSplitSum = 0, tiltSum = 0;
     for (const l of ls) {
       if (Number.isFinite(l.peakG) && (!maxL || l.peakG > maxL.peakG)) maxL = l;
+      if (Number.isFinite(l.peakG) && Number.isFinite(l.cm2) && l.cm2 >= 0.2) {
+        const st = l.peakG / l.cm2;
+        stressSum += st; stressN++;
+        if (st > maxStress) { maxStress = st; maxStressL = l.layer; }
+      }
       if (Number.isFinite(l.waitS)) { dwCount++; dwSum += l.waitS; if (l.waitEnd === "max") dwMax++; }
-      if (Number.isFinite(l.savedDeg)) { spCount++; spSavedSum += l.savedDeg; if (l.shortened) spShort++; }
-      if (l.sepKind === "nopeel") nopeel++;
+      if (Number.isFinite(l.savedDeg)) {
+        spCount++; spSavedSum += l.savedDeg;
+        if (l.shortened) spShort++;
+        if (l.savedDeg > 0) {
+          const vRel = (Number.isFinite(l.relV2) && l.relV2 > 1) ? l.relV2 : (Number.isFinite(l.relV1) && l.relV1 > 1 ? l.relV1 : 60);
+          const vRet = (Number.isFinite(l.retV1) && l.retV1 > 1) ? l.retV1 : (Number.isFinite(l.retV2) && l.retV2 > 1 ? l.retV2 : vRel);
+          spSavedS += l.savedDeg / vRel + l.savedDeg / vRet;
+        }
+      }
       if (l.dlState === "slowing") dlCut++;
       else if (l.dlState === "holding") dlHold++;
       else if (l.dlState === "ramping") dlRamp++;
-      if (l.cycS > 0 && l.cycS < 600) { cycSum += l.cycS; cycN++; }
+      if (l.cycS > 0 && l.cycS < 600) {
+        cycSum += l.cycS; cycN++;
+        const c = (Number.isFinite(l.expoUsed) && l.expoUsed >= 0) ? Math.min(l.expoUsed, l.cycS) : 0;
+        const w = (Number.isFinite(l.waitS) && l.waitS >= 0) ? Math.min(l.waitS, Math.max(0, l.cycS - c)) : 0;
+        cureSum += c;
+        waitSplitSum += w;
+        tiltSum += Math.max(0, l.cycS - c - w);
+      }
     }
     const avgCyc = cycN ? cycSum / cycN : NaN;
     const avgWait = dwCount ? dwSum / dwCount : NaN;
     const avgSaved = spCount ? spSavedSum / spCount : NaN;
+    const avgStress = stressN ? stressSum / stressN : NaN;
 
+    const vb = $("telvbadge");
+    if (vb) {
+      vb.hidden = !isZoomed;
+      if (isZoomed && ls.length) vb.textContent = `VIEW · L${ls[0].layer}–L${ls[ls.length - 1].layer}`;
+      else vb.textContent = "VIEW";
+    }
+
+    $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
+    if (isZoomed) {
+      const spanS = TEL.xmode === "time"
+        ? Math.max(0, TEL.view[1] - TEL.view[0])
+        : (ls.length ? Math.max(0, ls[ls.length - 1].t1 - ls[0].t0) : 0);
+      $("tk-dur").textContent = spanS > 0 ? fmtS(spanS) : "–";
+      $("tk-dur").title = ls.length ? `Zoomed window: ${ls.length} layers (L${ls[0].layer}–L${ls[ls.length - 1].layer})` : "";
+    } else {
+      updateDurKpi(rs, ls);
+    }
+    $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
+    $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
+    $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
+    $("tk-dw").title = dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "";
+    $("tk-sp").textContent = spCount
+      ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})`)
+      : "–";
+    $("tk-sp").title = spCount
+      ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "")
+      : "";
+    $("tk-dl").textContent = !ls.length ? "–"
+      : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
+      : dlHold ? `${dlHold} holding`
+      : "Full speed";
+    $("tk-stress").textContent = stressN ? `${Math.round(maxStress)} g/cm² (L${maxStressL})` : "–";
+    $("tk-stress").title = stressN
+      ? `Max peel stress: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers (area ≥ 0.2 cm²)`
+      : "Requires paired .peel.csv cross-section area data";
+
+    const tsBox = $("teltsplit");
+    const totSplit = cureSum + waitSplitSum + tiltSum;
+    if (tsBox) {
+      if (totSplit > 0.5) {
+        const pC = (cureSum / totSplit) * 100, pW = (waitSplitSum / totSplit) * 100, pT = Math.max(0, 100 - pC - pW);
+        const segs = [
+          {cls: "ts-cure", pct: pC, s: cureSum, name: "Cure",
+           tipT: `UV Cure — ${Math.round(pC)}% (${fmtS(cureSum)})`,
+           tipD: "Total UV LED exposure time across these layers (bottom burn-in + normal layers, including any Manual Exposure or Resin Profile override)."},
+          {cls: "ts-wait", pct: pW, s: waitSplitSum, name: "Dynamic Wait",
+           tipT: `Dynamic Wait — ${Math.round(pW)}% (${fmtS(waitSplitSum)})`,
+           tipD: "Time spent waiting after retract for resin squeeze-out and strain-gauge settling before UV exposure starts."},
+          {cls: "ts-tilt", pct: pT, s: tiltSum, name: "Tilt & Peel",
+           tipT: `Tilt & Peel Motion — ${Math.round(pT)}% (${fmtS(tiltSum)})`,
+           tipD: "Mechanical vat release, FEP peel, Z-axis lift, and return travel time. Shortened by Smart Peel and slowed when Dynamic Lift or Auto-Slow brakes."}
+        ];
+        tsBox.hidden = false;
+        $("teltsbar").innerHTML = segs
+          .filter(g => g.pct > 0)
+          .map(g => `<span class="${g.cls}" style="width:${g.pct.toFixed(1)}%" data-tip-t="${esc(g.tipT)}" data-tip-d="${esc(g.tipD)}"></span>`)
+          .join("");
+        $("teltsleg").innerHTML = segs
+          .map(g => `<span data-tip-t="${esc(g.tipT)}" data-tip-d="${esc(g.tipD)}"><i class="tel-tsdot ${g.cls}"></i>${g.name} <b>${Math.round(g.pct)}%</b> (${fmtS(g.s)})</span>`)
+          .join("");
+      } else {
+        tsBox.hidden = true;
+      }
+    }
+    return {avgCyc, maxPeak: maxL ? maxL.peakG : NaN, avgStress, durS: printDurationInfo(rs, ls).dur};
+  }
+
+  function updateViewportKpis() {
+    if (!TEL.layers.length) return;
+    const isZoomed = TEL.view[0] > TEL.full[0] + 0.01 || TEL.view[1] < TEL.full[1] - 0.01;
+    if (!isZoomed) {
+      renderKpiSubset(TEL.layers, TEL.rows, false);
+      return;
+    }
+    const [vx0, vx1] = TEL.view;
+    const sub = TEL.layers.filter(l => TEL.xmode === "layer"
+      ? (l.layer + 1 >= vx0 && l.layer <= vx1)
+      : (l.t1 >= vx0 && l.t0 <= vx1));
+    renderKpiSubset(sub, TEL.rows, true);
+  }
+
+  function computeKpisAndAnoms(label) {
+    const ls = TEL.layers, rs = TEL.rows;
     const peelMatched = ls.filter(l => TEL.peelMap.has(l.layer + 1)).length;
     $("telst").textContent = label || (TEL.mode === "live" ? "Live Print Telemetry" : TEL.job);
     $("telmsub").textContent = `${ls.length} layers · ${rs.length.toLocaleString()} samples` +
@@ -459,20 +738,58 @@
     badge.textContent = TEL.mode === "live" ? "LIVE" : TEL.hasPeel ? "FULL + PEEL" : "SESSION CSV";
     badge.className = "dlpill " + (TEL.mode === "live" ? "on" : "");
 
-    $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
-    updateDurKpi(rs, ls);
-    $("tk-cyc").textContent = Number.isFinite(avgCyc) ? avgCyc.toFixed(2) + " s" : "–";
-    $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
-    $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
-    $("tk-sp").textContent = spCount ? `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})` : "–";
-    $("tk-dl").textContent = !ls.length ? "–"
-      : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
-      : dlHold ? `${dlHold} holding`
-      : "Full speed";
-    $("tk-samp").textContent = `${rs.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
+    TEL.kpis = renderKpiSubset(ls, rs, false);
+    const scatBtn = $("telscatbtn");
+    if (scatBtn) {
+      const hasScat = ls.some(l => Number.isFinite(l.cm2) && Number.isFinite(l.peakG));
+      scatBtn.disabled = !hasScat;
+      if (!hasScat && TEL.scatOn) {
+        TEL.scatOn = false;
+        scatBtn.classList.remove("primary");
+        $("telscatpane").hidden = true;
+      }
+    }
+    if (TEL.cmp) renderCompareBar();
+
+    const det = detectDetachment(ls);
+    TEL.detLayers = det.layers || [];
+    TEL.detLayerSet = new Set(TEL.detLayers);
+    TEL.detReasonMap = det.reasonMap || new Map();
+    if (!det.detected) { TEL.detHlOn = false; TEL.detIdx = -1; }
+    else if (TEL.detIdx >= TEL.detLayers.length) TEL.detIdx = 0;
+    const detBox = $("teldetach");
+    if (detBox) {
+      if (det.detected) {
+        const orig = (det.originLayer !== null && det.originLayer < det.first.layer)
+          ? `, decline from ~L${det.originLayer}` : "";
+        const summary = det.hits.map(h => esc(h.detail)).join(" · ");
+        const curL = TEL.detIdx >= 0 ? TEL.detLayers[TEL.detIdx] : undefined;
+        const posTxt = curL !== undefined
+          ? `L${curL} (${TEL.detIdx + 1}/${TEL.detLayers.length})`
+          : `${TEL.detLayers.length} layers`;
+        const whyList = curL !== undefined ? (TEL.detReasonMap.get(curL) || []) : [];
+        detBox.innerHTML =
+          `<span><b>Possible Plate Detachment (confirmed L${det.first.layer}${orig}):</b> ${summary}</span>` +
+          `<span class="tel-det-btns">` +
+            `<button type="button" class="btn sm${TEL.detHlOn ? " danger" : ""}" data-det="hl" data-tip-t="Highlight Problem Layers" data-tip-d="Highlights all ${TEL.detLayers.length} flagged detachment layers in red across both charts and the minimap. While active, ← / → keys step through flagged layers.">Highlight (${TEL.detLayers.length})</button>` +
+            `<button type="button" class="btn sm" data-det="prev" title="Previous flagged layer (← while highlighted)">◀</button>` +
+            `<span class="tel-det-pos" id="teldetpos">${posTxt}</span>` +
+            `<button type="button" class="btn sm" data-det="next" title="Next flagged layer (→ while highlighted)">▶</button>` +
+          `</span>` +
+          `<div class="tel-det-why" id="teldetwhy"${whyList.length ? "" : " hidden"}>${whyList.length ? `<b>L${curL}:</b> ${esc(whyList.join(" · "))}` : ""}</div>`;
+        detBox.hidden = false;
+      } else {
+        detBox.hidden = true;
+        detBox.innerHTML = "";
+      }
+    }
 
     // Build clickable anomaly pills
     const anoms = [];
+    if (det.detected) {
+      const fl = TEL.layerMap.get(det.first.layer);
+      anoms.push({kind: "bad", label: `Detach Alert (L${det.first.layer})`, layer: det.first.layer, t: fl ? fl.t0 : 0, tip: det.first.detail});
+    }
     const topPeaks = ls.filter(l => Number.isFinite(l.peakG)).sort((a, b) => b.peakG - a.peakG).slice(0, 3);
     for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});
     const maxWs = ls.filter(l => l.waitEnd === "max");
@@ -494,12 +811,14 @@
   // ---------- Series Availability & Legends ----------
   function seriesHasData(s) {
     if (s.id === "tank") return TEL.hasHeat;
-    if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "spstop" || s.id === "spgate" || s.id === "asds") return TEL.hasPeel;
+    if (s.id === "heatw") return TEL.hasHeatW;
+    if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
+        s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
   }
 
   function buildLegends() {
-    const LV_W = {g: "9ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
+    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", pwr: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
     for (const p of [1, 2]) {
       const host = $(p === 1 ? "telleg1" : "telleg2");
       let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
@@ -531,7 +850,7 @@
     for (const s of SERIES) {
       const el = $("telv-" + s.id);
       if (!el) continue;
-      let v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, cpu: l.cpu}, l) : NaN);
+      let v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, heatW: l.heatW, cpu: l.cpu}, l) : NaN);
       // Carry forward last known value for per-layer step metrics so in-progress/brief layers never blank to "–"
       if (!Number.isFinite(v) && s.kind === "step" && TEL.layers.length) {
         const refL = l ? l.layer : (r && r.layer >= 0 ? r.layer : TEL.layers[TEL.layers.length - 1].layer);
@@ -720,6 +1039,13 @@
             const v = s.get(rs[l.i0] || {}, l);
             if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
           }
+          if (TEL.cmp && TEL.xmode === "layer") {
+            for (const l of TEL.cmp.layers) {
+              if (l.layer + 1 < vx0 || l.layer > vx1) continue;
+              const v = s.get(TEL.cmp.rows[l.i0] || {}, l);
+              if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+            }
+          }
         } else {
           for (let i = i0; i <= i1; i++) {
             const r = rs[i], l = r.layer >= 0 ? TEL.layerMap.get(r.layer) : null;
@@ -864,6 +1190,27 @@
           ctx.lineTo(xB, y);
         }
         ctx.stroke();
+        if (TEL.cmp && TEL.xmode === "layer" && TEL.cmp.layers.length) {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = dim ? 0.12 : 0.55;
+          ctx.lineWidth = isHl ? 2.2 : 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          let cStarted = false, cHold = NaN;
+          for (let li = 0; li < TEL.cmp.layers.length; li++) {
+            const cl = TEL.cmp.layers[li];
+            const rawV = s.get(TEL.cmp.rows[cl.i0] || {}, cl);
+            if (Number.isFinite(rawV)) cHold = rawV;
+            if (!Number.isFinite(cHold)) continue;
+            if (cl.layer + 1 < vx0 || cl.layer > vx1) continue;
+            const xA = x2px(cl.layer), xB = x2px(cl.layer + 1), y = y2px(g, cHold);
+            if (!cStarted) { ctx.moveTo(xA, y); cStarted = true; } else ctx.lineTo(xA, y);
+            ctx.lineTo(xB, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
       } else {
         ctx.strokeStyle = col;
         ctx.lineWidth = isHl ? 2.8 : 1.5;
@@ -889,7 +1236,7 @@
         const l = TEL.layers[li];
         if (l.t0 >= vx0 && l.t0 <= vx1) bounds.push([x2px(l.t0), l.layer]);
       }
-      SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, sansFont);
+      SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, sansFont, cardC);
     }
 
     // 4c. Optional Telemetry-only curve markers: DW settled (●) + per-layer Max (▼) / Min (▲) triangles (off by default)
@@ -968,6 +1315,25 @@
       }
     }
 
+    // 5b. Red highlight bands for flagged detachment layers (when Highlight toggle is active)
+    if (TEL.detHlOn && TEL.detLayerSet.size) {
+      const badCol = cssVar("--bad");
+      ctx.save();
+      for (const l of TEL.layers) {
+        if (!TEL.detLayerSet.has(l.layer)) continue;
+        const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
+        const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
+        if (lx1 < vx0 || lx0 > vx1) continue;
+        const px0 = x2px(lx0), px1 = Math.max(px0 + 1.5, x2px(lx1));
+        ctx.fillStyle = badCol;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(px0, padT, px1 - px0, ph);
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(px0, padT, px1 - px0, 3);
+      }
+      ctx.restore();
+    }
+
     // 6. Pinned layer highlight
     if (TEL.pinLayer !== null) {
       const pl = TEL.layerMap.get(TEL.pinLayer);
@@ -1017,6 +1383,43 @@
           ctx.fillStyle = tagCol;
           ctx.textAlign = "left";
           ctx.fillText(lbl, tx + 6, ty + 13);
+        }
+      }
+      // Floating mouse-adjacent popup for flagged detachment layers (shows exact detected signal(s))
+      if (paneNum === TEL.hoverPane && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
+        const hlLayer = rs[TEL.hoverRow].layer;
+        const detReasons = TEL.detReasonMap.get(hlLayer);
+        if (detReasons && detReasons.length) {
+          const hdr = `⚠ L${hlLayer} · Detachment signal`;
+          const lines = detReasons;
+          ctx.font = "600 11px " + cssVar("--font-sans");
+          let maxW = ctx.measureText(hdr).width;
+          ctx.font = "400 11px " + cssVar("--font-sans");
+          for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
+          const boxW = Math.min(pw - 12, Math.ceil(maxW) + 18);
+          const lineH = 16, boxH = 24 + lines.length * lineH;
+          let bx = cx + 14;
+          if (bx + boxW > padL + pw - 4) bx = Math.max(padL + 4, cx - boxW - 14);
+          const rawY = Number.isFinite(TEL.hoverY) ? TEL.hoverY - boxH / 2 : padT + 32;
+          const by = Math.max(padT + 30, Math.min(padT + ph - boxH - 4, rawY));
+          ctx.save();
+          ctx.fillStyle = bg;
+          ctx.globalAlpha = 0.95;
+          ctx.fillRect(bx, by, boxW, boxH);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = cssVar("--bad");
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+          ctx.fillStyle = cssVar("--errtxt");
+          ctx.font = "600 11px " + cssVar("--font-sans");
+          ctx.textAlign = "left";
+          ctx.fillText(hdr, bx + 9, by + 15);
+          ctx.fillStyle = cssVar("--ink");
+          ctx.font = "400 11px " + cssVar("--font-sans");
+          for (let k = 0; k < lines.length; k++) {
+            ctx.fillText(lines[k], bx + 9, by + 32 + k * lineH);
+          }
+          ctx.restore();
         }
       }
     }
@@ -1108,19 +1511,164 @@
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Viewport window box
+    // Flagged detachment layers red overlay on minimap
+    if (TEL.detHlOn && TEL.detLayerSet.size) {
+      ctx.save();
+      ctx.fillStyle = cssVar("--bad");
+      ctx.globalAlpha = 0.28;
+      for (const l of TEL.layers) {
+        if (!TEL.detLayerSet.has(l.layer)) continue;
+        const x0 = (((TEL.xmode === "layer" ? l.layer : l.t0) - fx0) / fSpan) * w;
+        const x1 = (((TEL.xmode === "layer" ? l.layer + 1 : l.t1) - fx0) / fSpan) * w;
+        ctx.fillRect(x0, 0, Math.max(1.5, x1 - x0), h);
+      }
+      ctx.restore();
+    }
+
+    // Pinned layer vertical marker on minimap
+    if (TEL.pinLayer !== null) {
+      const pl = TEL.layerMap.get(TEL.pinLayer);
+      if (pl) {
+        const px = Math.round((((TEL.xmode === "layer" ? pl.layer : pl.t0) - fx0) / fSpan) * w) + 0.5;
+        ctx.strokeStyle = cssVar("--warn");
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+      }
+    }
+
+    // Viewport window box + left/right resize grips
     const vx0 = ((TEL.view[0] - fx0) / fSpan) * w, vx1 = ((TEL.view[1] - fx0) / fSpan) * w;
+    const vw = Math.max(8, vx1 - vx0);
     ctx.fillStyle = cssVar("--area-tint");
-    ctx.fillRect(vx0, 0, Math.max(6, vx1 - vx0), h);
+    ctx.fillRect(vx0, 0, vw, h);
     ctx.strokeStyle = cssVar("--cblue");
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(vx0 + 0.5, 0.5, Math.max(6, vx1 - vx0) - 1, h - 1);
+    ctx.strokeRect(vx0 + 0.5, 0.5, vw - 1, h - 1);
+    ctx.fillStyle = cssVar("--cblue");
+    ctx.fillRect(vx0, Math.round(h * 0.25), 3, Math.round(h * 0.5));
+    ctx.fillRect(vx0 + vw - 3, Math.round(h * 0.25), 3, Math.round(h * 0.5));
+    cv._box = {vx0, vx1: vx0 + vw, w};
+  }
+
+  function drawScatter() {
+    const pane = $("telscatpane"), cv = $("telscat");
+    if (!pane || !cv || !TEL.scatOn || pane.hidden) return;
+    const {ctx, w, h} = setupCanvas(cv);
+    const bg = cssVar("--canvas-bg"), gridC = cssVar("--grid"), mutedC = cssVar("--muted"),
+          inkC = cssVar("--ink"), cBlue = cssVar("--cblue"), cBad = cssVar("--bad"),
+          cPu = cssVar("--pu"), cWarn = cssVar("--warn"), cGtxt = cssVar("--gtxt"),
+          fontMono = cssVar("--font-mono"), fontSans = cssVar("--font-sans");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const pts = [];
+    let maxA = 0, maxG = 0, sumA = 0, sumG = 0;
+    for (const l of TEL.layers) {
+      if (!Number.isFinite(l.cm2) || !Number.isFinite(l.peakG) || l.cm2 < 0 || l.peakG < 0) continue;
+      pts.push(l);
+      if (l.cm2 > maxA) maxA = l.cm2;
+      if (l.peakG > maxG) maxG = l.peakG;
+      if (l.cm2 >= 0.2) { sumA += l.cm2; sumG += l.peakG; }
+    }
+    TEL.scatPts = [];
+    if (!pts.length || maxA <= 0 || maxG <= 0) {
+      ctx.fillStyle = mutedC; ctx.font = "13px " + fontSans; ctx.textAlign = "center";
+      ctx.fillText("No paired peel_log area & force data for scatter plot", w / 2, h / 2);
+      return;
+    }
+
+    const padL = 58, padR = 20, padT = 20, padB = 30;
+    const pw = Math.max(80, w - padL - padR), ph = Math.max(60, h - padT - padB);
+    const xMax = maxA * 1.08, yMax = maxG * 1.1;
+    const x2p = a => padL + (a / xMax) * pw;
+    const y2p = g => padT + ph - (g / yMax) * ph;
+
+    // Grid & axes
+    ctx.strokeStyle = gridC; ctx.lineWidth = 1;
+    ctx.font = "11px " + fontMono; ctx.fillStyle = mutedC;
+    for (let k = 0; k <= 4; k++) {
+      const y = Math.round(padT + (ph * k) / 4) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+      const gv = yMax * (1 - k / 4);
+      ctx.textAlign = "right";
+      ctx.fillText(Math.round(gv) + "g", padL - 6, y + 3);
+    }
+    for (let k = 0; k <= 5; k++) {
+      const x = Math.round(padL + (pw * k) / 5) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+      const av = (xMax * k) / 5;
+      ctx.textAlign = "center";
+      ctx.fillText(av.toFixed(1) + "cm²", x, h - 8);
+    }
+
+    // Average stress trendline + 1.5x suction outlier line
+    const avgStress = sumA > 0 ? sumG / sumA : 0;
+    if (avgStress > 0) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+      const drawTrend = (slope, col, dash, lbl) => {
+        const aEnd = Math.min(xMax, yMax / slope);
+        const x1 = x2p(aEnd), y1 = y2p(aEnd * slope);
+        ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.setLineDash(dash);
+        ctx.beginPath(); ctx.moveTo(x2p(0), y2p(0)); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = col; ctx.font = "600 10px " + fontMono; ctx.textAlign = "right";
+        ctx.fillText(lbl, Math.max(padL + 60, x1 - 4), Math.max(padT + 12, y1 + 12));
+      };
+      drawTrend(avgStress, cGtxt, [4, 4], `avg ${Math.round(avgStress)} g/cm²`);
+      drawTrend(avgStress * 1.5, cBad, [2, 3], `1.5× (${Math.round(avgStress * 1.5)} g/cm²)`);
+      ctx.restore();
+    }
+
+    // Dots
+    let outN = 0;
+    for (const l of pts) {
+      const px = x2p(l.cm2), py = y2p(l.peakG);
+      const isNoPeel = l.flags.includes("nopeel");
+      const isHigh = !isNoPeel && avgStress > 0 && Number.isFinite(l.stress) && l.stress > avgStress * 1.5;
+      if (isHigh) outN++;
+      const col = isNoPeel ? cPu : isHigh ? cBad : cBlue;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = (TEL.pinLayer === l.layer || (TEL.scatHover && TEL.scatHover.layer === l.layer)) ? 1 : 0.78;
+      ctx.beginPath(); ctx.arc(px, py, isHigh || isNoPeel ? 4.2 : 3.4, 0, Math.PI * 2); ctx.fill();
+      if (TEL.pinLayer === l.layer) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = cWarn; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.stroke();
+      }
+      TEL.scatPts.push({x: px, y: py, l});
+    }
+    ctx.globalAlpha = 1;
+
+    if ($("telscatsub")) {
+      $("telscatsub").textContent = `${pts.length} layers · avg ${Math.round(avgStress)} g/cm² · ${outN} high-stress outliers (>1.5×) · Click dot to pin & zoom`;
+    }
+
+    // Hover tooltip
+    if (TEL.scatHover) {
+      const hl = TEL.scatHover;
+      const hx = x2p(hl.cm2), hy = y2p(hl.peakG);
+      ctx.strokeStyle = inkC; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(hx, hy, 6.5, 0, Math.PI * 2); ctx.stroke();
+      const stTxt = Number.isFinite(hl.stress) ? ` · ${Math.round(hl.stress)} g/cm²` : "";
+      const txt = `L${hl.layer} · ${hl.cm2.toFixed(2)} cm² · ${Math.round(hl.peakG)} g${stTxt}`;
+      ctx.font = "600 11px " + fontMono;
+      const tw = ctx.measureText(txt).width + 12;
+      const tx = Math.min(padL + pw - tw - 4, Math.max(padL + 4, hx + 10));
+      const ty = Math.max(padT + 4, hy - 24);
+      ctx.fillStyle = bg; ctx.globalAlpha = 0.94; ctx.fillRect(tx, ty, tw, 20); ctx.globalAlpha = 1;
+      ctx.strokeStyle = cBlue; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 19);
+      ctx.fillStyle = inkC; ctx.textAlign = "left";
+      ctx.fillText(txt, tx + 6, ty + 14);
+    }
   }
 
   function drawAll() {
     drawPane(1);
     drawPane(2);
     drawMini();
+    if (TEL.scatOn) drawScatter();
+    updateViewportKpis();
     const isZoomed = TEL.view[0] > TEL.full[0] + 0.01 || TEL.view[1] < TEL.full[1] - 0.01;
     $("telwinlbl").textContent = isZoomed
       ? (TEL.xmode === "layer"
@@ -1144,6 +1692,16 @@
     $("telprev").disabled = !l || !TEL.layers.length;
     $("telnext").disabled = !l || !TEL.layers.length;
     $("telzooml").disabled = !l;
+    if ($("teljump")) {
+      $("teljump").disabled = !TEL.layers.length;
+      if (TEL.layers.length) {
+        $("teljump").min = String(TEL.layers[0].layer);
+        $("teljump").max = String(TEL.layers[TEL.layers.length - 1].layer);
+        if (document.activeElement !== $("teljump")) $("teljump").value = l ? String(l.layer) : "";
+      } else {
+        $("teljump").value = "";
+      }
+    }
 
     if (!l) {
       $("telinsp-title").textContent = "Hover or click a layer on the chart";
@@ -1174,34 +1732,69 @@
             ? `<span class="dlpill on" data-tip-t="Full Speed" data-tip-d="Vat is running at full configured release speed (no speed reduction active).">FULL SPEED</span>`
             : "";
 
+    const prevL = TEL.layerMap.get(l.layer - 1);
+    const fmtDeltaG = (cur, prev) => {
+      if (!Number.isFinite(cur) || !Number.isFinite(prev)) return "";
+      const d = cur - prev;
+      if (Math.abs(d) < 5) return "";
+      const cls = d > 0 ? "up" : "dn";
+      return `<span class="tel-d ${cls}">(${d > 0 ? "+" : ""}${d.toFixed(0)} g)</span>`;
+    };
+    const fmtDeltaPct = (cur, prev) => {
+      if (!Number.isFinite(cur) || !Number.isFinite(prev) || prev < 0.05) return "";
+      const pct = ((cur - prev) / prev) * 100;
+      if (Math.abs(pct) < 5) return "";
+      const cls = pct > 0 ? "up" : "dn";
+      return `<span class="tel-d ${cls}">(${pct > 0 ? "+" : ""}${pct.toFixed(0)}%)</span>`;
+    };
+    const retTxt = Number.isFinite(l.retV2) ? `${f1(l.retV1)} → ${f1(l.retV2, " °/s")}` : f1(l.retV1, " °/s");
+    const cS = Number.isFinite(l.expoUsed) ? Math.min(l.expoUsed, l.cycS || l.expoUsed) : NaN;
+    const wS = Number.isFinite(l.waitS) ? Math.min(l.waitS, Math.max(0, (l.cycS || 0) - (Number.isFinite(cS) ? cS : 0))) : NaN;
+    const tS = Number.isFinite(l.cycS) ? Math.max(0, l.cycS - (Number.isFinite(cS) ? cS : 0) - (Number.isFinite(wS) ? wS : 0)) : NaN;
+    const splitTxt = Number.isFinite(l.cycS) && l.cycS > 0
+      ? `${f1(cS, "s")} · ${f1(wS, "s")} · ${f1(tS, "s")}`
+      : "–";
+    const ymaxTxt = Number.isFinite(l.ymax) ? `${Math.round(l.ymax * 100)}%` : "–";
+    const sysRow = TEL.hasHeat
+      ? `<div class="tel-irow"><span>Vat temp / CPU</span><b>${f1(l.tankC, " °C")} / ${f1(l.cpu, " %")}</b></div>`
+      : `<div class="tel-irow"><span>CPU load</span><b>${f1(l.cpu, " %")}</b></div>`;
+
+    const detReasons = TEL.detReasonMap.get(l.layer) || [];
+    const detRow = detReasons.length
+      ? `<div class="tel-irow" style="color:var(--errtxt)"><span>Detachment signal</span><b style="color:var(--errtxt)">${esc(detReasons.join(" · "))}</b></div>`
+      : "";
+
     $("telinsp-grid").innerHTML = `
       <div class="tel-icard">
         <div class="tel-icard-h"><span class="label">Force &amp; Peel</span>${spBadge}</div>
         <div class="tel-irows">
-          <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}</b></div>
+          ${detRow}
+          <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}${fmtDeltaG(l.peakG, prevL && prevL.peakG)}</b></div>
+          <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : "–"}</b></div>
           <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
-          <div class="tel-irow"><span>Peak / Rebound angle</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "°")}</b></div>
+          <div class="tel-irow" data-tip-t="Peak Angle &amp; Rebound %" data-tip-d="Tilt angle where peak peel force occurred, and percentage force drop (rebound) measured at the end of release (≥ 30% confirms clean FEP snap)."><span>Peak angle / Rebound</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "%")}</b></div>
           <div class="tel-irow"><span>Peel / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
+          <div class="tel-irow" data-tip-t="FEP Stretch &amp; Peel Margin" data-tip-d="FEP Stretch = sep_deg − peak_deg (degrees the FEP stretched before releasing). Margin = stop_deg − sep_deg (extra safety travel after confirmed separation)."><span>FEP stretch / Margin</span><b>${f1(l.fepStretch, "°")} / ${f1(l.peelMargin, "°")}</b></div>
           <div class="tel-irow"><span>Saved tilt travel</span><b>${f1(l.savedDeg, "°")}</b></div>
         </div>
       </div>
       <div class="tel-icard">
         <div class="tel-icard-h"><span class="label">Geometry &amp; Gate</span></div>
         <div class="tel-irows">
-          <div class="tel-irow"><span>Exposed area</span><b>${f2(l.cm2, " cm²")}</b></div>
+          <div class="tel-irow"><span>Exposed area</span><b>${f2(l.cm2, " cm²")}${fmtDeltaPct(l.cm2, prevL && prevL.cm2)}</b></div>
           <div class="tel-irow"><span>Islands / zones</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
-          <div class="tel-irow"><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${f2(l.ymax)}</b></div>
-          <div class="tel-irow"><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
-          <div class="tel-irow"><span>Geom / Active Gate</span><b>${f1(l.geomDeg, "°")} / ${f1(l.gateDeg, "°")}</b></div>
+          <div class="tel-irow" data-tip-t="Peel Chord &amp; Rear Reach (Ymax)" data-tip-d="Effective peel chord along the tilt axis (mm) and Ymax position across the LCD (0% = front lip, 100% = rear hinge)."><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${ymaxTxt}</b></div>
+          <div class="tel-irow" data-tip-t="Area Monotonicity" data-tip-d="Measures how smoothly the layer cross-section grows along the peel direction (0.00 = complex/disjoint islands, 1.00 = single smooth shape). Used by Auto-Slow and Geometry Gate."><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
+          <div class="tel-irow" data-tip-t="Geometry Angle vs Active Gate" data-tip-d="Geom = theoretical minimum release angle for this layer's Ymax. Active Gate = enforced minimum stop angle protecting rear-hinge and multi-part prints."><span>Geom / Active Gate</span><b>${f1(l.geomDeg, "°")} / ${f1(l.gateDeg, "°")}</b></div>
         </div>
       </div>
       <div class="tel-icard">
         <div class="tel-icard-h"><span class="label">Tilt, DL &amp; Auto-Slow</span>${dlBadge}</div>
         <div class="tel-irows">
           <div class="tel-irow"><span>Release V1 → V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
-          <div class="tel-irow"><span>Return V1 → V2</span><b>${f1(l.retV1)} → ${f1(l.retV2, " °/s")}</b></div>
-          <div class="tel-irow"><span>Auto-Slow start_ds</span><b>${f1(l.startDs, " °/s")}</b></div>
-          <div class="tel-irow"><span>DL peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
+          <div class="tel-irow"><span>Return speed</span><b>${retTxt}</b></div>
+          <div class="tel-irow" data-tip-t="Start Speed (Auto-Slow)" data-tip-d="Initial stage-1 release speed chosen at the start of the layer by Dynamic Lift and Auto-Slow area-jump protection."><span>Start speed (Auto-Slow)</span><b>${f1(l.startDs, " °/s")}</b></div>
+          <div class="tel-irow" data-tip-t="Dynamic Lift Peak &amp; Factor" data-tip-d="Peak peel force seen by Dynamic Lift and its adaptive speed multiplier (1.00 = full speed; &lt; 1.00 = actively slowing release to stay under force limit)."><span>Dynamic Lift peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
         </div>
       </div>
       <div class="tel-icard">
@@ -1209,8 +1802,9 @@
         <div class="tel-irows">
           <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
           <div class="tel-irow"><span>Exposure used / file</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
-          <div class="tel-irow"><span>Z retract / step</span><b>${f2(l.zRet, " mm")} / ${f1(l.zStep, " µm")}</b></div>
-          <div class="tel-irow"><span>Vat temp / CPU</span><b>${f1(l.tankC, " °C")} / ${f1(l.cpu, " %")}</b></div>
+          <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle split (C · W · T)</span><b>${splitTxt}</b></div>
+          <div class="tel-irow"><span>Layer thickness</span><b>${f1(l.zStep, " µm")}</b></div>
+          ${sysRow}
         </div>
       </div>`;
   }
@@ -1332,6 +1926,8 @@
         clearAxisTip();
       }
       TEL.hoverX = pxToX(e.clientX);
+      TEL.hoverY = ly;
+      TEL.hoverPane = paneNum;
       TEL.hoverRow = nearestRow(TEL.hoverX);
       if (TEL.drag && TEL.drag.pane === paneNum) {
         const p = cv._plot;
@@ -1374,7 +1970,7 @@
     });
     cv.addEventListener("pointerleave", () => {
       clearAxisTip();
-      if (!TEL.drag) { TEL.hoverX = null; TEL.hoverRow = -1; drawAll(); }
+      if (!TEL.drag) { TEL.hoverX = null; TEL.hoverY = null; TEL.hoverPane = 0; TEL.hoverRow = -1; drawAll(); }
     });
     cv.addEventListener("dblclick", () => {
       if (!TEL.rows.length) return;
@@ -1396,22 +1992,48 @@
     }, {passive: false});
   }
 
-  // Minimap drag to pan
+  // Minimap drag to pan or resize zoom edges
   (function bindMini() {
     const cv = $("telmini");
-    const moveTo = clientX => {
+    const edgeMode = clientX => {
+      const b = cv._box;
+      if (!b) return "pan";
+      const r = cv.getBoundingClientRect();
+      const mx = clientX - r.left;
+      if (Math.abs(mx - b.vx0) <= 8) return "left";
+      if (Math.abs(mx - b.vx1) <= 8) return "right";
+      return "pan";
+    };
+    const applyDrag = clientX => {
       const r = cv.getBoundingClientRect();
       const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-      const span = TEL.view[1] - TEL.view[0];
-      const mid = TEL.full[0] + frac * (TEL.full[1] - TEL.full[0]);
-      let n0 = mid - span / 2, n1 = mid + span / 2;
-      if (n0 < TEL.full[0]) { n0 = TEL.full[0]; n1 = n0 + span; }
-      if (n1 > TEL.full[1]) { n1 = TEL.full[1]; n0 = Math.max(TEL.full[0], n1 - span); }
-      TEL.view = [n0, n1];
+      const fSpan = Math.max(1e-6, TEL.full[1] - TEL.full[0]);
+      const val = TEL.full[0] + frac * fSpan;
+      const minSpan = Math.max(TEL.xmode === "layer" ? 2 : 5, fSpan * 0.01);
+      if (TEL.miniDrag === "left") {
+        TEL.view = [Math.max(TEL.full[0], Math.min(TEL.view[1] - minSpan, val)), TEL.view[1]];
+      } else if (TEL.miniDrag === "right") {
+        TEL.view = [TEL.view[0], Math.min(TEL.full[1], Math.max(TEL.view[0] + minSpan, val))];
+      } else {
+        const span = TEL.view[1] - TEL.view[0];
+        let n0 = val - span / 2, n1 = val + span / 2;
+        if (n0 < TEL.full[0]) { n0 = TEL.full[0]; n1 = n0 + span; }
+        if (n1 > TEL.full[1]) { n1 = TEL.full[1]; n0 = Math.max(TEL.full[0], n1 - span); }
+        TEL.view = [n0, n1];
+      }
       drawAll();
     };
-    cv.addEventListener("pointerdown", e => { if (!TEL.rows.length) return; cv.setPointerCapture(e.pointerId); TEL.miniDrag = true; moveTo(e.clientX); });
-    cv.addEventListener("pointermove", e => { if (TEL.miniDrag) moveTo(e.clientX); });
+    cv.addEventListener("pointerdown", e => {
+      if (!TEL.rows.length) return;
+      cv.setPointerCapture(e.pointerId);
+      TEL.miniDrag = edgeMode(e.clientX);
+      applyDrag(e.clientX);
+    });
+    cv.addEventListener("pointermove", e => {
+      if (TEL.miniDrag) { applyDrag(e.clientX); return; }
+      const m = edgeMode(e.clientX);
+      cv.style.cursor = m === "pan" ? "grab" : "ew-resize";
+    });
     cv.addEventListener("pointerup", () => { TEL.miniDrag = false; });
   })();
 
@@ -1528,6 +2150,7 @@
 
   // 4 Hz (250 ms) live stream piggybacking on Overview's /tmp/sgweb/live.json (0 extra printer requests)
   function onLiveTick() {
+    checkLiveDetach();
     if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden || TEL.loading) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) return;
@@ -1618,8 +2241,102 @@
     }
     updateDurKpi(TEL.rows, TEL.layers);
     $("tk-layers").textContent = TEL.layers.length ? String(TEL.layers.length) : "–";
-    $("tk-samp").textContent = `${TEL.rows.length.toLocaleString()} / ${TEL.hasPeel ? "peel ✓" : "no peel"}`;
     drawAll();
+  }
+
+  function refreshCmpDropdown() {
+    const sel = $("telcmpsel");
+    if (!sel) return;
+    const prev = TEL.cmpJob || sel.value;
+    sel.innerHTML = `<option value="">Select comparison job…</option>` + HIST.rows.map(r => {
+      const d = r.date ? hDate(r.date) + " · " : "";
+      const tag = r.peel ? " [+peel]" : "";
+      return `<option value="${esc(r.name)}">${esc(d + r.stem + " (" + fmtSize(r.size) + ")" + tag)}</option>`;
+    }).join("");
+    if (prev && HIST.rows.some(r => r.name === prev)) sel.value = prev;
+  }
+
+  function renderCompareBar() {
+    const bar = $("telcmpbar");
+    if (!bar) return;
+    if (!TEL.cmp || !TEL.kpis) { bar.hidden = true; return; }
+    const a = TEL.kpis, b = TEL.cmp.kpis;
+    const fmtDelta = (va, vb, unit, lowerGood = true, fmtFn = null) => {
+      if (!Number.isFinite(va) || !Number.isFinite(vb) || vb === 0) return "";
+      const d = va - vb, pct = (d / Math.abs(vb)) * 100;
+      const cls = Math.abs(pct) < 1 ? "" : ((d < 0) === lowerGood ? "good" : "bad");
+      const sign = d > 0 ? "+" : d < 0 ? "−" : "";
+      const valTxt = fmtFn ? fmtFn(Math.abs(d)) : `${Math.abs(d).toFixed(unit === "s" ? 1 : 0)}${unit}`;
+      return `<b class="${cls}">${sign}${valTxt} (${d > 0 ? "+" : ""}${pct.toFixed(0)}%)</b>`;
+    };
+    const parts = [
+      `<span>Compare vs <b>${esc(TEL.cmp.label)}</b> (dashed on Layer axis):</span>`
+    ];
+    const dDur = fmtDelta(a.durS, b.durS, "", true, fmtS);
+    if (dDur) parts.push(`<span>Duration ${dDur}</span>`);
+    const dCyc = fmtDelta(a.avgCyc, b.avgCyc, "s", true);
+    if (dCyc) parts.push(`<span>Avg Layer ${dCyc}</span>`);
+    const dPk = fmtDelta(a.maxPeak, b.maxPeak, " g", true);
+    if (dPk) parts.push(`<span>Max Peak ${dPk}</span>`);
+    const dSt = fmtDelta(a.avgStress, b.avgStress, " g/cm²", true);
+    if (dSt) parts.push(`<span>Avg Stress ${dSt}</span>`);
+    bar.innerHTML = parts.join(" · ");
+    bar.hidden = false;
+  }
+
+  function clearCompare() {
+    TEL.cmpOn = false;
+    TEL.cmpJob = "";
+    TEL.cmp = null;
+    if ($("telcmpbtn")) $("telcmpbtn").classList.remove("primary");
+    if ($("telcmpsel")) { $("telcmpsel").hidden = true; $("telcmpsel").value = ""; }
+    if ($("telcmpbar")) $("telcmpbar").hidden = true;
+    computeBounds();
+    TEL.view = [TEL.full[0], TEL.full[1]];
+    drawAll();
+  }
+
+  async function loadCompareJob(name) {
+    if (!name) { TEL.cmpJob = ""; TEL.cmp = null; if ($("telcmpbar")) $("telcmpbar").hidden = true; computeBounds(); drawAll(); return; }
+    TEL.cmpJob = name;
+    try {
+      const resp = await fetch(SGLOG + encodeURIComponent(name), {cache: "no-store"});
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const csvText = await resp.text();
+      let peelText = "";
+      try {
+        const pr = await fetch(SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
+        if (pr.ok) peelText = await pr.text();
+      } catch (e) { /* optional */ }
+      const pMap = parsePeelCsv(peelText);
+      const parsed = parseSessionCsv(csvText, pMap, true);
+      let maxPeak = -Infinity, cycSum = 0, cycN = 0, stressSum = 0, stressN = 0;
+      for (const l of parsed.layers) {
+        if (Number.isFinite(l.peakG) && l.peakG > maxPeak) maxPeak = l.peakG;
+        if (l.cycS > 0 && l.cycS < 600) { cycSum += l.cycS; cycN++; }
+        if (Number.isFinite(l.stress)) { stressSum += l.stress; stressN++; }
+      }
+      TEL.cmp = {
+        name, label: name.replace(/\.csv$/, ""),
+        rows: parsed.rows, layers: parsed.layers, layerMap: parsed.layerMap,
+        kpis: {
+          durS: printDurationInfo(parsed.rows, parsed.layers).dur,
+          avgCyc: cycN ? cycSum / cycN : NaN,
+          maxPeak: Number.isFinite(maxPeak) ? maxPeak : NaN,
+          avgStress: stressN ? stressSum / stressN : NaN
+        }
+      };
+      if (TEL.xmode !== "layer") {
+        TEL.xmode = "layer";
+        for (const x of $("telxmode").querySelectorAll("button")) x.classList.toggle("on", x.dataset.x === "layer");
+      }
+      computeBounds();
+      TEL.view = [TEL.full[0], TEL.full[1]];
+      renderCompareBar();
+      drawAll();
+    } catch (e) {
+      toast("Compare load failed: " + e.message, true);
+    }
   }
 
   function refreshJobDropdown() {
@@ -1634,6 +2351,7 @@
         }).join("")
       : `<option value="">No job logs found</option>`;
     if (prev && HIST.rows.some(r => r.name === prev)) sel.value = prev;
+    refreshCmpDropdown();
     syncDelBtn();
   }
 
@@ -1655,6 +2373,9 @@
     TEL.layerMap = new Map();
     TEL.peelMap = new Map();
     TEL.hasPeel = false;
+    TEL.hasHeat = false;
+    TEL.hasHeatW = false;
+    TEL.hasZ = false;
     TEL.pinLayer = null;
     TEL.anoms = [];
     TEL.full = [0, 1];
@@ -1662,11 +2383,23 @@
     $("telst").textContent = "No log loaded";
     $("telmsub").textContent = "Select Live or a completed print job, or drop a .csv (+ optional .peel.csv) file here.";
     $("telbadge").hidden = true;
-    for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-samp"]) {
-      if ($(id)) $(id).textContent = "–";
+    if ($("telvbadge")) $("telvbadge").hidden = true;
+    if ($("teltsplit")) $("teltsplit").hidden = true;
+    if ($("telscatbtn")) { $("telscatbtn").disabled = true; $("telscatbtn").classList.remove("primary"); }
+    if ($("telscatpane")) $("telscatpane").hidden = true;
+    TEL.scatOn = false;
+    TEL.scatHover = null;
+    for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress"]) {
+      if ($(id)) { $(id).textContent = "–"; $(id).title = ""; }
     }
     $("telanoms").hidden = true;
     $("telanoms").innerHTML = "";
+    TEL.detHlOn = false;
+    TEL.detLayers = [];
+    TEL.detLayerSet = new Set();
+    TEL.detReasonMap = new Map();
+    TEL.detIdx = -1;
+    if ($("teldetach")) { $("teldetach").hidden = true; $("teldetach").innerHTML = ""; }
     $("telrst").disabled = true;
     $("telpng").disabled = true;
     renderLayerTable();
@@ -1777,7 +2510,8 @@
       `Avg Layer: ${$("tk-cyc").textContent}`,
       `DW: ${$("tk-dw").textContent}`,
       `Smart Peel: ${$("tk-sp").textContent}`,
-      `DL: ${$("tk-dl").textContent}`
+      `DL: ${$("tk-dl").textContent}`,
+      `Stress: ${$("tk-stress").textContent}`
     ].filter(s => s && !s.endsWith(": –")).join("   ·   ");
     ctx.fillStyle = muted;
     ctx.font = "400 12.5px " + fontSans;
@@ -2036,6 +2770,85 @@
   $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
   $("telpng").addEventListener("click", exportPng);
 
+  if ($("telscatbtn")) {
+    $("telscatbtn").addEventListener("click", () => {
+      TEL.scatOn = !TEL.scatOn;
+      $("telscatbtn").classList.toggle("primary", TEL.scatOn);
+      $("telscatpane").hidden = !TEL.scatOn;
+      if (TEL.scatOn) drawScatter();
+    });
+  }
+  if ($("telscat")) {
+    const scv = $("telscat");
+    const findHit = e => {
+      const r = scv.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      let best = null, bestD = 144; // 12px radius
+      for (const p of TEL.scatPts) {
+        const d = (p.x - mx) * (p.x - mx) + (p.y - my) * (p.y - my);
+        if (d < bestD) { bestD = d; best = p.l; }
+      }
+      return best;
+    };
+    scv.addEventListener("pointermove", e => {
+      const hit = findHit(e);
+      if (hit !== TEL.scatHover) { TEL.scatHover = hit; drawScatter(); }
+    });
+    scv.addEventListener("pointerleave", () => {
+      if (TEL.scatHover) { TEL.scatHover = null; drawScatter(); }
+    });
+    scv.addEventListener("click", e => {
+      const hit = findHit(e);
+      if (hit) zoomToLayer(hit.layer, 4);
+    });
+  }
+
+  if ($("telcmpbtn")) {
+    $("telcmpbtn").addEventListener("click", () => {
+      if (TEL.cmpOn) { clearCompare(); return; }
+      TEL.cmpOn = true;
+      $("telcmpbtn").classList.add("primary");
+      refreshCmpDropdown();
+      $("telcmpsel").hidden = false;
+    });
+  }
+  if ($("telcmpsel")) {
+    $("telcmpsel").addEventListener("change", () => loadCompareJob($("telcmpsel").value));
+  }
+
+  window.addEventListener("keydown", e => {
+    if (curTab !== "telemetry" || !TEL.layers.length) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || document.querySelector("dialog[open]")) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (TEL.detHlOn && TEL.detLayers.length) stepDetachLayer(-1);
+      else $("telprev").click();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      if (TEL.detHlOn && TEL.detLayers.length) stepDetachLayer(1);
+      else $("telnext").click();
+    } else if (e.key === "Escape" || e.key === "0") {
+      const isZoomed = TEL.view[0] > TEL.full[0] + 0.01 || TEL.view[1] < TEL.full[1] - 0.01;
+      if (isZoomed) { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); }
+      else if (TEL.pinLayer !== null) { TEL.pinLayer = null; updateInspector(); renderLayerTable(); drawAll(); }
+    } else if ((e.key === "t" || e.key === "T") && TEL.xmode !== "time") {
+      $("telxtime").click();
+    } else if ((e.key === "l" || e.key === "L") && TEL.xmode !== "layer") {
+      $("telxlayer").click();
+    } else if (e.key === "+" || e.key === "=" || e.key === "-") {
+      const f = e.key === "-" ? 1.4 : 0.7;
+      const [v0, v1] = TEL.view, [f0, f1] = TEL.full;
+      const mid = (v0 + v1) / 2;
+      const span = Math.max(TEL.xmode === "layer" ? 2 : 5, Math.min(f1 - f0, (v1 - v0) * f));
+      let n0 = mid - span / 2, n1 = mid + span / 2;
+      if (n0 < f0) { n0 = f0; n1 = Math.min(f1, n0 + span); }
+      if (n1 > f1) { n1 = f1; n0 = Math.max(f0, n1 - span); }
+      TEL.view = [n0, n1];
+      drawAll();
+    }
+  });
+
   for (const lid of ["telleg1", "telleg2"]) {
     const legEl = $(lid);
     legEl.addEventListener("click", e => {
@@ -2071,6 +2884,53 @@
     }
     zoomToLayer(targetL, 5);
   });
+
+  function stepDetachLayer(dir) {
+    if (!TEL.detLayers.length) return;
+    if (!TEL.detHlOn) {
+      TEL.detHlOn = true;
+      const hlb = $("teldetach") && $("teldetach").querySelector('button[data-det="hl"]');
+      if (hlb) hlb.classList.add("danger");
+    }
+    if (TEL.detIdx < 0) TEL.detIdx = dir < 0 ? TEL.detLayers.length - 1 : 0;
+    else TEL.detIdx = (TEL.detIdx + (dir > 0 ? 1 : -1) + TEL.detLayers.length) % TEL.detLayers.length;
+    const targetL = TEL.detLayers[TEL.detIdx];
+    if ($("teldetpos")) $("teldetpos").textContent = `L${targetL} (${TEL.detIdx + 1}/${TEL.detLayers.length})`;
+    const why = $("teldetwhy");
+    if (why) {
+      const reasons = TEL.detReasonMap.get(targetL) || [];
+      why.innerHTML = reasons.length ? `<b>L${targetL} detected:</b> ${esc(reasons.join(" · "))}` : "";
+      why.hidden = !reasons.length;
+    }
+    zoomToLayer(targetL, 5);
+  }
+
+  if ($("teldetach")) {
+    $("teldetach").addEventListener("click", e => {
+      const b = e.target.closest("button[data-det]");
+      if (!b || !TEL.detLayers.length) return;
+      const act = b.dataset.det;
+      if (act === "hl") {
+        TEL.detHlOn = !TEL.detHlOn;
+        b.classList.toggle("danger", TEL.detHlOn);
+        if (!TEL.detHlOn && $("teldetwhy")) $("teldetwhy").hidden = true;
+        drawAll();
+      } else if (act === "prev" || act === "next") {
+        stepDetachLayer(act === "next" ? 1 : -1);
+      }
+    });
+  }
+
+  if ($("teljump")) {
+    const doJump = () => {
+      const v = parseInt($("teljump").value, 10);
+      if (!Number.isFinite(v) || !TEL.layers.length) return;
+      const clamped = Math.max(TEL.layers[0].layer, Math.min(TEL.layers[TEL.layers.length - 1].layer, v));
+      zoomToLayer(clamped, 4);
+    };
+    $("teljump").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doJump(); $("teljump").blur(); } });
+    $("teljump").addEventListener("change", doJump);
+  }
 
   $("telprev").addEventListener("click", () => {
     if (!TEL.layers.length) return;
@@ -2110,6 +2970,46 @@
   // Re-render charts immediately when user switches theme
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 
+  if ($("detachignore")) {
+    $("detachignore").addEventListener("click", () => {
+      const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
+      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
+    });
+  }
+  if ($("detachinsp")) {
+    $("detachinsp").addEventListener("click", () => {
+      const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
+      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
+      tabSet("telemetry");
+      TEL.mode = "live";
+      syncModeUi();
+      if (TEL.detachLastLayer !== null) setTimeout(() => zoomToLayer(TEL.detachLastLayer, 6), 300);
+    });
+  }
+  if ($("detachpause")) {
+    $("detachpause").addEventListener("click", async () => {
+      const b = $("detachpause");
+      b.disabled = true; b.textContent = "Pausing…";
+      try {
+        await sdcpAck(129);
+        const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
+        if (activeCsv) TEL.detachDismissedJob = activeCsv;
+        toast("Pausing print to check plate adhesion…");
+        if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
+      } catch (e) {
+        toast("Pause failed: " + e.message, true);
+        b.disabled = false; b.textContent = "Pause Print";
+      }
+    });
+  }
+
+  window.telDetachAlertOn = () => TEL.detachAlertOn;
+  window.telSetDetachAlert = v => {
+    TEL.detachAlertOn = !!v;
+    try { localStorage.setItem("sgDetachAlert", TEL.detachAlertOn ? "1" : "0"); } catch (e) {}
+  };
   window.telRefreshJobs = refreshJobDropdown;
   window.telOnLiveTick = onLiveTick;
   window.telOpenJob = name => {

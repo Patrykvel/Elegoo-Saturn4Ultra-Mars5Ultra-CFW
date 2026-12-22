@@ -14,40 +14,25 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 - **Customer-volume-only:** keep all `tools/pack.py` protections and UBIFS `fmt_version` 4 checks intact.
 - **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally; run `build_release_patches.py` (which invokes `build_mod.sh` sequentially for all 6 targets + 16K gauge variants and verifies pure-Python round-trip output), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox.
 
-## Step 1 — Pre-Release Verification
+## One-Shot Release Command (Preferred — Saves Tokens)
 
-1. WebGUI sync & duplicate ID check: `python3 tools/build_www.py --check`
-2. Verify all 1,360 signature words across all 6 stock `chitu` binaries: `python3 tools/analysis/check_addrs.py`
-3. Run host unit tests (both `gcc`, `node`, and `arm-linux-gnueabihf-gcc` are installed):
-   ```bash
-   gcc -Wall -Wextra -Werror -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest
-   gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest
-   ```
-4. Verify `mods/customer/mod/VERSION` matches the target release string (e.g. `saturn4-fw RELEASE V1.4.0 ...`).
-
-## Step 2 — Build & Package All 6 Targets + `win_patches.zip` (One Command)
-
-Use `RELEASE=1` for public distribution (`mods/release/shadow`, plus `mods/release/shadow_m5u` for M5U). Replace `<tag>` with the semver release tag (e.g. `v1.4.8`):
+Use `tools/release.sh <tag>` (3-part semver like `v1.4.8`):
 
 ```bash
-rm -rf build/win_patches && python3 tools/build_release_patches.py --release-tag <tag> --release 1 --bundle-release
+# Build + verify only (updates VERSION, runs build_www --check, check_addrs, sgdltest, sgpeeltest,
+# builds all 6 targets + 16K gauge variants + win_patches.zip + MD5SUMS into out/release_<tag>/):
+tools/release.sh <tag> --build-only
+
+# Build + verify + commit VERSION + push main + gh release create (only with explicit user approval):
+tools/release.sh <tag> --publish --notes-file /tmp/release_notes.md
 ```
 
-This single command builds all 6 targets (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`) + 16K gauge variants, runs strict byte-for-byte round-trip verification via `tools/win_builder/core.py`, and outputs `out/release_<tag>/` containing:
-- `cfw_update_<target>.tar.gz` (all 6 targets)
-- `win_patches.zip` (automatically fetched by the existing Windows CFW Builder `.exe` on startup!)
-- `MD5SUMS`
+Verbose per-target build output is redirected to `build/release_<tag>.log`; stdout prints only the check summary, round-trip PASS lines, and final asset list.
 
-*(If the user explicitly asks for `.tar.gz`-only without `win_patches.zip`, run `BUNDLE_ONLY=1 tools/build_mod.sh` sequentially for each target instead.)*
+Publishing the `v*` GitHub Release automatically:
+1. Triggers `.github/workflows/publish-updates.yml` → updates GitHub Pages (`updates/latest.json` + 6 OTA bundles for 1-click WebGUI OTA).
+2. Makes `win_patches.zip` immediately available to the standalone Windows CFW Builder (`cfw-builder` release) — **no `.exe` rebuild needed**.
 
-## Step 3 — Publish Release & Verify Auto-Sync
+Update `STATUS.md` (max 80 lines, last 3–5 milestones) before committing/publishing, and verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.
 
-- Update `STATUS.md` (max 80 lines, last 3–5 milestones) and verify `git status` is clean of secrets/binaries.
-- Only run `git commit`, `git tag`, `git push`, or `gh release create` with explicit user approval:
-  ```bash
-  gh release create <tag> out/release_<tag>/* --title "Saturn 4 Ultra 12K / 16K & Mars 5 Ultra CFW — Release V<ver>" --notes "..."
-  ```
-- Publishing the `v*` GitHub Release automatically:
-  1. Triggers `.github/workflows/publish-updates.yml` → updates GitHub Pages (`updates/latest.json` + 6 OTA bundles for 1-click WebGUI OTA).
-  2. Makes `win_patches.zip` immediately available to the standalone Windows CFW Builder (`cfw-builder` release) — **no `.exe` rebuild needed**.
-- Verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.
+*(Only run `BUNDLE_ONLY=1 tools/build_mod.sh` manually if the user explicitly asks for `.tar.gz`-only bundles without `win_patches.zip`.)*

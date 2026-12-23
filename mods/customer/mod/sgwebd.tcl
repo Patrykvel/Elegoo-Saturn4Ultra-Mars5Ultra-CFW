@@ -1026,7 +1026,7 @@ proc handle {c method path query host body origin} {
             if {$sz <= 0 || $sz > 134217728} { return [err $c 413 "file too large"] }
             if {[catch {set fh [open $fp r]}]} { return [err $c 500 "cannot open file"] }
             if {[regexp {(^|&)head=1(&|$)} $query]} {
-                set ch [$fh read 68]
+                set ch [$fh read 188]
                 $fh close
                 $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: [string length $ch]\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }

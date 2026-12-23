@@ -9354,7 +9354,7 @@ $("flist").addEventListener("click", async e => {
     } catch (err) { toast("Delete failed: " + err.message, true); }
     loadFiles();
   } else {
-    const calMeta = await probeCalGoo(f);
+    const gooMeta = await probeCalGoo(f), calMeta = gooMeta && gooMeta.kind ? gooMeta : null;
     const calBox = calMeta && calMeta.kind === "mx"
       ? `<div class="stat ok mt-2"><div class="ok-title">Multi Exposure · ${calMeta.nz} zones</div><b class="mt-1">${esc(calMeta.summary)}</b><div class="sub mt-1">Activates automatically when this print starts. Your Resin Profile is paused for the test and restored afterwards.</div></div>`
       : calMeta && calMeta.kind === "efc"
@@ -9362,6 +9362,8 @@ $("flist").addEventListener("click", async e => {
       : "";
     const pfs = pfOn() ? profAll() : [], stem = stemOf(f.name), cur = PF.links[stem], has = pfs.some(p => p.name === cur);
     const showRp = RP.list.length && !(calMeta && calMeta.kind === "mx");
+    const noRpWarning = !showRp && !calMeta && gooMeta && gooMeta.resin
+      ? `<div class="sub c-warn mt-2">Resin profile in file: ${esc(gooMeta.resin)}. No resin profile is available to select; check the resin in the vat.</div>` : "";
     const pick = !pfs.length ? "" : `<div class="pfpick"><label class="label" for="pfsel">Settings profile</label>
       <select id="pfsel" class="dfield"><option value="">Keep the settings as they are now</option>` +
       pfs.map(p => `<option value="${esc(p.name)}"${has && p.name === cur ? " selected" : ""}>${esc(p.name)}${p.name === cur ? "  (used last time for this file)" : ""}</option>`).join("") +
@@ -9374,16 +9376,22 @@ $("flist").addEventListener("click", async e => {
       $("dok").textContent = p ? "Apply profile & start print" : "Start print";
     };
     if (!await ask({title: "Start print?",
-        body: `<img class="dthumb" src="${thumbUrl(f)}" alt="" onerror="this.remove()"><b>${esc(f.name)}</b>${calBox}<br>The printer starts right away. Reminder:`,
+        body: `<img class="dthumb" src="${thumbUrl(f)}" alt="" onerror="this.remove()"><b>${esc(f.name)}</b>${calBox}${noRpWarning}<br>The printer starts right away. Reminder:`,
         notes: ["Resin in the vat, enough for this print", "Build plate clean and mounted tight",
                 "Vat clean, release film intact, lid closed"], ok: "Start print",
         init: pfs.length || showRp ? () => {
           if (pfs.length) { $("dchecks").insertAdjacentHTML("beforeend", pick); $("pfsel").addEventListener("change", pfUpd); pfUpd(); }
-          if (showRp) {                                           // resin profile of this print (remembered per file in this browser)
-            const lastR = localStorage.getItem("sgresinf_" + stem), act = rpAct(), sel = lastR !== null ? lastR : act;
-            $("dchecks").insertAdjacentHTML("beforeend", `<div class="pfpick"><label class="label" for="rpdsel">Resin profile</label>
+          if (showRp) {
+            const sel = rpAct();
+            $("dchecks").insertAdjacentHTML("beforeend", `<div class="pfpick"><label class="label" for="rpdsel" data-tip-t="Resin profile" data-tip-d="Defaults to the active profile. If the file names a different resin profile, check your selection and the resin in the vat.">Resin profile</label>
               <select id="rpdsel" class="dfield"><option value="">None: the exposure times of the file</option>` +
-              RP.list.map(p => `<option value="${esc(p.name)}"${p.name === sel ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</select></div>`);
+              RP.list.map(p => `<option value="${esc(p.name)}"${p.name === sel ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</select><div id="rpfilewarn" class="sub c-warn mt-2" role="status"></div></div>`);
+            const updateResinWarning = () => {
+              const name = gooMeta && gooMeta.resin;
+              $("rpfilewarn").textContent = name && name.toLocaleLowerCase() !== $("rpdsel").value.trim().toLocaleLowerCase()
+                ? `Resin profile in file: ${name}. Check the resin in the vat and your selection.` : "";
+            };
+            $("rpdsel").addEventListener("change", updateResinWarning); updateResinWarning();
           }
         } : null})) return;
     const prof = pfs.length ? $("pfsel").value : "", rem = pfs.length && !$("pfremrow").hidden && $("pfrem").checked;
@@ -9394,7 +9402,7 @@ $("flist").addEventListener("click", async e => {
         try { await cmd(profCmd("restore", prof)); } catch (err) { throw new Error(`profile ${prof}: ${err.message}`); }
       }
       if (rsel !== null) {                                  // the resin profile first; if it cannot be applied the print does not start
-        try { await cmd(rsel ? "resin " + rsel : "resin off"); localStorage.setItem("sgresinf_" + stem, rsel); } catch (err) { throw new Error(`resin profile ${rsel}: ${err.message}`); }
+        try { await cmd(rsel ? "resin " + rsel : "resin off"); } catch (err) { throw new Error(`resin profile ${rsel}: ${err.message}`); }
       }
       if (rem) { try { await helper("/api/fprof", stem + "\n" + prof); } catch (err) { toast("Profile link not saved: " + err.message, true); } }
       await sdcpAck(128, {Filename: prefix(f) + f.name, StartLayer: 0}); toast(`Print started: ${f.name}` + (prof ? ` · profile ${prof}` : ""));
@@ -9421,7 +9429,9 @@ async function probeCalGoo(f) {
     const u8 = new Uint8Array(await r.arrayBuffer());
     if (u8.length < 0x44) return null;
     const strAt = (off, max) => { let s = ""; for (let i = 0; i < max && u8[off + i]; i++) s += String.fromCharCode(u8[off + i]); return s; };
-    if (strAt(0, 4) !== "V3.0" || strAt(8, 3) !== "DLP") return null;
+    if (strAt(0, 4) !== "V3.0" || strAt(4, 8) !== "\x07") return null;
+    const magic = [7, 0, 0, 0, 68, 76, 80, 0];
+    if (!magic.every((v, i) => u8[4 + i] === v)) return null;
     const s1 = strAt(0x0c, 32), s2 = strAt(0x2c, 24);
     const m = s1.match(/^CFWMX([468]) (.+)$/);
     if (m) {
@@ -9442,6 +9452,13 @@ async function probeCalGoo(f) {
       const cz = s1.slice(7).trim().split(/\s+/).concat(s2.trim().split(/\s+/)).map(Number);
       if (cz.length !== 6 || cz.some(v => !Number.isInteger(v) || v < 0 || v > 1000)) return null;
       return {kind: "efc", summary: cz.map(v => `${(v / 1000).toFixed(2)} mm`).join(" · ")};
+    }
+    if (u8.length >= 188) {
+      const bytes = u8.slice(156, 188), end = bytes.indexOf(0);
+      const raw = end < 0 ? bytes : bytes.slice(0, end);
+      let resin = "";
+      try { resin = new TextDecoder("utf-8", {fatal: true}).decode(raw).trim(); } catch (_) {}
+      if (resin && !/[\x00-\x1f\x7f]/.test(resin)) return {resin};
     }
   } catch (_) {} finally { if (tm) clearTimeout(tm); }
   return null;

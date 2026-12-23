@@ -8,6 +8,7 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,372/1,372 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **GOO resin warning** — print dialog defaults to the active resin profile and shows a differing profile name from local GOO files; header fixtures and WebGUI checks passed, printer test pending.
 - **Dashboard URL & 12K Rev B update** — stable bookmarks, single retry timer and no false update confirmation. Node checks and all 20 bundle checksums passed (out/s4u12k_revB_weburl_20261223). Hardware test pending.
 - **Diagnostic export privacy** — masks Wi-Fi append commands, cloud user IDs and Agora records in exported logs, and warns before public sharing in the WebGUI and contributor docs. Synthetic GNU/BusyBox tests, BusyBox archive check and WebGUI audit passed. Printer test pending.
 - **16K telemetry** — shared live vat temperature with Overview, preserved cursor and pinned readings, replaced incorrect watts with heater ON/OFF from heat.on and heat_on (Node fixtures, WebGUI build and audit passed, hardware untested).

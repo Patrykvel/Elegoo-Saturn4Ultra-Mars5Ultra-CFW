@@ -35,8 +35,7 @@
     body.wide-on[data-tab="system"] #machcard,
     body.wide-on[data-tab="system"] #xmcard,
     body.wide-on[data-tab="system"] #zmcard,
-    body.wide-on[data-tab="system"] #wtcard,
-    body.wide-on[data-tab="system"] #calcard { grid-column: 2; }
+    body.wide-on[data-tab="system"] #wtcard { grid-column: 2; }
 
     body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
@@ -402,6 +401,62 @@
   dialog .notes div { position: relative; padding-left: 16px; }
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
+
+  /* guided calibration wizard popup */
+  dialog.caldlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--sp-lg); }
+  dialog.caldlg h3 { margin: var(--sp-1) 0 0; font-size: var(--fs-title); line-height: 1.25; }
+  .cal-wiz-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+  .cal-wiz-rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-md) 0 var(--sp-sm); }
+  .cal-wiz-node { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1);
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+    padding: 6px 4px; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: default;
+    transition: border-color .15s, background .15s, color .15s; }
+  .cal-wiz-node .cal-wiz-n { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--grey);
+    display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; flex: none; }
+  .cal-wiz-node .cal-wiz-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cal-wiz-node.done { color: var(--ink2); border-color: var(--gbd); background: var(--onbg); cursor: pointer; }
+  .cal-wiz-node.done:hover { border-color: var(--gfill); color: var(--ink); }
+  .cal-wiz-node.done .cal-wiz-n { background: var(--green); border-color: var(--green); color: var(--on-accent); }
+  .cal-wiz-node.cur { color: var(--ambertxt); border-color: var(--amberbd); background: var(--amberbg); }
+  .cal-wiz-node.cur .cal-wiz-n { border-color: var(--amberbd); color: var(--ambertxt); }
+  .cal-wiz-first { margin: var(--sp-sm) 0 0; border-left: 3px solid var(--gfill); }
+  .cal-wiz-saved { margin: var(--sp-sm) 0 0; padding: 7px 10px; border-radius: var(--r-ctl);
+    background: var(--onbg); border: 1px solid var(--gbd); color: var(--gtxt2); font-size: var(--fs-label); }
+  .cal-wiz-body { margin-top: var(--sp-sm); }
+  .cal-wiz-lead { margin: 0; color: var(--ink); font-size: var(--fs-sm); line-height: 1.45; }
+  .cal-wiz-weights { margin: var(--sp-md) 0 var(--sp-3); --cap-min: 140px; }
+  .cal-wiz-hint { margin: 0; border: 1px solid var(--line); }
+  .cal-wiz-hint.ok { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt2); }
+  .cal-wiz-hint.warn { background: var(--warnbg); border-color: var(--warn-bd); color: var(--warn); }
+  .cal-wiz-art { display: grid; place-items: center; background: var(--card2); border: 1px solid var(--line);
+    border-radius: var(--r-md); padding: var(--sp-3) var(--sp-md); margin-bottom: var(--sp-3); }
+  .cal-wiz-art svg { width: 100%; max-width: 340px; height: auto; display: block; }
+  .cal-wiz-list { list-style: none; counter-reset: calstep; margin: 0 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-2); }
+  .cal-wiz-list li { counter-increment: calstep; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--sp-sm);
+    align-items: start; font-size: var(--fs-sm); color: var(--ink); line-height: 1.4; }
+  .cal-wiz-list li::before { content: counter(calstep); width: 20px; height: 20px; border-radius: 50%;
+    background: var(--fill1); border: 1px solid var(--bd2); color: var(--ink2);
+    display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; margin-top: 1px; }
+  .cal-wiz-live { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm);
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+    padding: 8px 12px; margin-bottom: var(--sp-sm); }
+  .cal-wiz-livev { font-size: var(--fs-sm); color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .cal-wiz-verdict { padding: 10px 12px; border-radius: var(--r-ctl); margin-bottom: var(--sp-3); font-size: var(--fs-sm); }
+  .cal-wiz-verdict.ok { background: var(--onbg); border: 1px solid var(--gbd); color: var(--gtxt2); }
+  .cal-wiz-verdict.warn { background: var(--warnbg); border: 1px solid var(--warn-bd); color: var(--warn); }
+  .cal-wiz-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-sm); margin-bottom: var(--sp-3); }
+  .cal-wiz-kpis .stat { min-width: 0; }
+  .cal-wiz-kpis .stat b { font-size: var(--fs-val); color: var(--ink); }
+  .cal-wiz-foot { justify-content: space-between; align-items: center; gap: var(--sp-sm);
+    margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+  .cal-wiz-footl, .cal-wiz-footr { display: flex; flex-wrap: wrap; gap: var(--sp-sm); align-items: center; }
+  @media (max-width: 480px) {
+    .cal-wiz-rail { gap: var(--sp-1); }
+    .cal-wiz-node .cal-wiz-lbl { display: none; }
+    .cal-wiz-foot { flex-direction: column-reverse; align-items: stretch; }
+    .cal-wiz-footl, .cal-wiz-footr { justify-content: space-between; }
+    .cal-wiz-footr .btn { flex: 1 1 auto; }
+  }
 
   /* Geometry & Peel switch rows under Dynamic Lift / Dynamic Tilt headers */
   .tgeombar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }

@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "calcard", "excard", "rpcard", "efccard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "excard", "rpcard", "efccard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -76,12 +76,12 @@ wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard", "calcard"],
+  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
   tuning:      ["tiltcard", "dwcard", "fancard", "fxcard"],
   files:       ["filescard", "histcard", "excard", "rpcard", "efccard"],
   calibration: ["calstudio"],
-  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard", "calcard"]
+  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"]
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
@@ -90,7 +90,7 @@ const CARD_PRIMARY_TAB = {
   filescard: "files", histcard: "files", excard: "files", rpcard: "files", efccard: "files",
   calstudio: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
-  zmcard: "system", wtcard: "system", calcard: "overview"
+  zmcard: "system", wtcard: "system"
 };
 const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = (() => {
@@ -195,10 +195,9 @@ for (const id of ALL_TAB_CARDS) {
 WIDE.mq.addEventListener("change", () => tabSet(curTab, false));
 tabSet(curTab, false);
 
-// the cards opened from the Force card stack below it, the one opened last on top (CSS order: smaller = higher)
+// card stacking helper (kept for future non-modal cards opened from Force)
 let STK = 0;
 const stackObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target; if (!el.hidden) el.style.order = String(5000000 - ++STK); } });
-for (const id of ["calcard"]) stackObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
 
 async function tSend(line, done) {
   TL.busy = true; tiltRender();
@@ -224,7 +223,7 @@ $("tcon").addEventListener("change", async () => {
 
 // ---------- calibration wizard (5 steps: 1. no plate, 2. empty plate, 3-5. 3 weights; fits k + build-plate weight) ----------
 const STEADY_N = 15, AVG_N = 25, SD_G = 1.5, SD_RAW_MIN = 80, SD_RAW_MAX = 400, NOLOAD_RAW = 1000, PLATE_MIN_RAW = 4000, PLATE_BUOY_K = 0.27, TIMEOUT_S = 60;
-const C = {open: false, firstRun: false, autoChecked: false, autoPaused: false, step: 0, noplate: null, plate: null, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: ""};
+const C = {open: false, screen: "intro", firstRun: false, autoChecked: false, autoPaused: false, step: 0, noplate: null, plate: null, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: "", savedMsg: ""};
 const STEPS = [{kind: "noplate"}, {kind: "plate"}, {kind: "load", i: 0}, {kind: "load", i: 1}, {kind: "load", i: 2}];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -587,51 +586,246 @@ const robustStats = a => {
 const sdRawLim = k => Math.min(SD_RAW_MAX, Math.max(SD_RAW_MIN, Math.round(SD_G * k)));
 
 [0, 1, 2].forEach(i => { $("w" + i).value = lsGet("sgweb.w" + i) || "";
-  $("w" + i).addEventListener("input", () => { lsSet("sgweb.w" + i, $("w" + i).value); calRender(); }); });
+  $("w" + i).addEventListener("input", () => {
+    lsSet("sgweb.w" + i, $("w" + i).value);
+    const nv = W(i);
+    if (C.pts[i].w != null && C.pts[i].w !== nv) { C.pts[i] = {}; C.result = null; if (C.step > i + 2) C.step = i + 2; }
+    calRender();
+  }); });
+
+const CAL_SHORT = ["No plate", "Plate", "Weight 1", "Weight 2", "Weight 3"];
+function calArt(st) {
+  // Consistent Saturn 4 Ultra / Mars 5 Ultra side elevation across all 5 steps (Z column back-left, cantilever arm, plate directly below).
+  const chassis =
+    `<line x1="22" y1="140" x2="298" y2="140" stroke="var(--line)" stroke-width="1.2"/>` +
+    `<rect x="28" y="140" width="264" height="5" rx="2" fill="var(--fill1)" opacity="0.6"/>` +
+    `<rect x="40" y="24" width="24" height="116" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.5"/>` +
+    `<rect x="38" y="21" width="28" height="4" rx="1.5" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1"/>` +
+    `<line x1="52" y1="31" x2="52" y2="133" stroke="var(--bd2)" stroke-width="2" stroke-linecap="round"/>` +
+    `<rect x="61" y="44" width="16" height="28" rx="3" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.5"/>` +
+    `<path d="M77 52 H194 V65 H162 V62 H77 Z" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.5" stroke-linejoin="round"/>` +
+    `<rect x="160" y="65" width="36" height="8" rx="2" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<circle cx="193" cy="69" r="1.8" fill="var(--ink2)"/>`;
+
+  const plateShape = (dy, stroke, fill, extra) =>
+    `<g transform="translate(0 ${dy})"${extra || ""}>` +
+      `<rect x="166" y="73" width="24" height="17" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>` +
+      `<line x1="173" y1="76" x2="173" y2="87" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>` +
+      `<line x1="183" y1="76" x2="183" y2="87" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>` +
+      `<path d="M106 102 L112 90 H244 L250 102 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>` +
+      `<line x1="109" y1="99" x2="247" y2="99" stroke="${stroke}" stroke-width="1" opacity="0.65"/>` +
+    `</g>`;
+
+  if (st.kind === "noplate") {
+    const leverOpen =
+      `<line x1="193" y1="69" x2="211" y2="49" stroke="var(--ambertxt)" stroke-width="2.6" stroke-linecap="round"/>` +
+      `<circle cx="212" cy="48" r="2.6" fill="var(--ambertxt)"/>`;
+    return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverOpen}` +
+      `<rect x="165" y="75" width="26" height="4" rx="1.5" stroke="var(--amberbd)" stroke-width="1.2" stroke-dasharray="3 2"/>` +
+      `<line x1="178" y1="81" x2="178" y2="95" stroke="var(--ambertxt)" stroke-width="2" stroke-linecap="round"/>` +
+      `<path d="M172 90 L178 97 L184 90" stroke="var(--ambertxt)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
+      plateShape(26, "var(--amberbd)", "var(--amberbg)", ` stroke-dasharray="4 3"`) +
+      `<text x="160" y="160" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Unlock lever &amp; slide plate off from under the Z arm</text>` +
+      `</svg>`;
+  }
+
+  const leverLocked =
+    `<line x1="193" y1="69" x2="218" y2="69" stroke="var(--gtxt)" stroke-width="2.8" stroke-linecap="round"/>` +
+    `<circle cx="219" cy="69" r="2.6" fill="var(--gtxt)"/>`;
+
+  if (st.kind === "plate") {
+    return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverLocked}` +
+      plateShape(0, "var(--gfill)", "var(--onbg)") +
+      `<circle cx="274" cy="86" r="11" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      `<path d="M269 86 L273 90 L280 82" stroke="var(--gtxt)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<text x="160" y="160" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Dry, empty plate mounted under the Z arm &amp; locked</text>` +
+      `</svg>`;
+  }
+
+  const wVal = W(st.i), lbl = wVal > 0 ? `${wVal} g` : `W${st.i + 1}`;
+  const note = st.i > 0
+    ? `Remove Weight ${st.i} first — place only ${lbl} centered`
+    : `Place ${lbl} centered directly on top of the arm end`;
+  const noteCol = st.i > 0 ? "var(--ambertxt)" : "var(--ink2)";
+  const weight =
+    `<line x1="178" y1="3" x2="178" y2="14" stroke="var(--ambertxt)" stroke-width="1.9" stroke-linecap="round"/>` +
+    `<path d="M173 10 L178 16 L183 10" stroke="var(--ambertxt)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<rect x="169" y="18" width="18" height="6" rx="2.5" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.5"/>` +
+    `<path d="M162 24 H194 L199 52 H157 Z" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<text x="178" y="42" text-anchor="middle" fill="var(--ambertxt)" font-size="10.5" font-weight="600" font-family="var(--font-sans)">${esc(lbl)}</text>`;
+  return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverLocked}` +
+    plateShape(0, "var(--bd3)", "var(--card)") +
+    weight +
+    `<text x="160" y="160" text-anchor="middle" fill="${noteCol}" font-size="11" font-family="var(--font-sans)">${esc(note)}</text>` +
+    `</svg>`;
+}
+
+function calStepCopy(st) {
+  if (st.kind === "noplate") return {
+    title: "Remove the build plate",
+    items: [
+      "Loosen the locking handle and take the build plate completely off the Z arm.",
+      "Make sure nothing is resting on or leaning against the arm.",
+      "Take your hands off, wait a second, and press Measure."
+    ],
+    btn: "Measure empty arm"
+  };
+  if (st.kind === "plate") return {
+    title: "Mount the empty build plate",
+    items: [
+      "Wipe the plate clean and <b>dry</b> (no resin or objects on it).",
+      "Slide it onto the Z arm and <b>lock the handle</b> firmly.",
+      "Take your hands off, check the live delta below, and press Measure."
+    ],
+    btn: "Measure empty plate"
+  };
+  const w = W(st.i), wTxt = `<b>${w} g</b>`;
+  if (st.i === 0) return {
+    title: `Place Weight 1 (${w} g)`,
+    items: [
+      `Set <b>only Weight 1</b> (${wTxt}) centered directly on top of the arm end holding the plate.`,
+      "Avoid bumping the printer or leaning on the desk while it measures.",
+      "Let go completely, wait a second, and press Measure."
+    ],
+    btn: `Measure Weight 1 (${w} g)`
+  };
+  return {
+    title: `Swap to Weight ${st.i + 1} (${w} g)`,
+    items: [
+      `<b>Remove Weight ${st.i} first</b> so only ${wTxt} is resting on the arm.`,
+      `Place Weight ${st.i + 1} (${wTxt}) centered directly on top of the arm end.`,
+      "Let go completely, check the live delta below, and press Measure."
+    ],
+    btn: `Measure Weight ${st.i + 1} (${w} g)`
+  };
+}
+
+function calWeightState() {
+  const allW = [0, 1, 2].every(i => W(i) > 0);
+  const sameW = allW && (W(0) === W(1) || W(1) === W(2) || W(0) === W(2));
+  return {allW, sameW, ok: allW && !sameW};
+}
+
+function calLiveUpdate() {
+  if (!C.open || C.screen !== "step" || !L) return;
+  const st = STEPS[C.step];
+  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
+  const raw = readings.length ? readings[readings.length - 1][2] : NaN;
+  const last = readings.slice(-STEADY_N).map(r => r[2]);
+  const steady = last.length >= 6 && robustStats(last)[1] <= sdLim;
+  const lbl = $("callivelbl"), val = $("calliveval"), pill = $("callivest");
+  if (!Number.isFinite(raw)) {
+    lbl.textContent = "Live sensor";
+    val.textContent = ST.sensor.ok ? "Waiting for readings…" : "Sensor offline";
+    pill.textContent = ST.sensor.ok ? "Waiting" : "Offline";
+    pill.className = ST.sensor.ok ? "dlpill" : "dlpill bad";
+    return;
+  }
+  const rawTxt = `${Math.round(raw).toLocaleString("en-US")} raw`;
+  if (st.kind === "noplate") {
+    lbl.textContent = "Live Z-arm reading";
+    val.textContent = rawTxt;
+  } else if (st.kind === "plate" && C.noplate != null) {
+    const dg = (C.noplate - raw) / k;
+    lbl.textContent = "Change from empty arm (expected plate)";
+    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+  } else if (st.kind === "load" && C.plate != null) {
+    const dg = (C.plate - raw) / k, exp = W(st.i);
+    lbl.textContent = `Added on plate (expected ${exp} g)`;
+    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+  } else {
+    lbl.textContent = "Live reading";
+    val.textContent = rawTxt;
+  }
+  pill.textContent = C.cap ? "Measuring" : steady ? "Steady" : "Moving";
+  pill.className = "dlpill " + (C.cap ? "lo" : steady ? "on" : "red");
+}
 
 function calRender() {
   if (!C.open) return;
+  if (C.result) C.screen = "done";
   const cal = L && L.cal;
   const plInfo = cal && cal.plate >= 50
-    ? ` · build plate ${cal.plate.toFixed(0)} g (peel floor ${cal.pmin.toFixed(0)} g)`
-    : cal && cal.pmin > 0 ? ` · peel floor ${cal.pmin.toFixed(0)} g (default)` : "";
+    ? ` · plate ${cal.plate.toFixed(0)} g (floor ${cal.pmin.toFixed(0)} g)`
+    : cal && cal.pmin > 0 ? ` · floor ${cal.pmin.toFixed(0)} g (default)` : "";
   $("calcur").textContent = L ? `${cal && cal.done ? "Current" : "Default (not calibrated yet)"}: ${L.k} raw/g${plInfo}` +
-    (C.last ? ` · last calibration ${C.last} UTC` : "") : "";
+    (C.last ? ` · last ${C.last} UTC` : "") : "";
   const uncal = !!(cal && !cal.done && !cal.skip);
-  $("calfirst").hidden = !(C.firstRun || uncal);
-  $("calskip").hidden = !(C.firstRun || uncal);
+  $("calfirst").hidden = !(C.screen === "intro" && (C.firstRun || uncal));
+  $("calsaved").hidden = !C.savedMsg || C.screen !== "step";
+  if (C.savedMsg && C.screen === "step") $("calsaved").textContent = C.savedMsg;
   const busy = (L && L.job && L.job.active) || (status && curStatus() !== 0);
-  const allW = [0, 1, 2].every(i => W(i) > 0);
-  const sameW = allW && (W(0) === W(1) || W(1) === W(2) || W(0) === W(2));
-  $("steps").innerHTML = STEPS.map((s, n) => {
-    const v = s.kind === "noplate" ? C.noplate : s.kind === "plate" ? C.plate : C.pts[s.i].load;
-    const w = s.kind === "load" ? W(s.i) : 0;
-    const lbl = s.kind === "noplate" ? "Printer without build plate" :
-                s.kind === "plate" ? "Mounted empty build plate" :
-                `Weight ${s.i + 1}` + (w ? ` · ${w} g` : "");
-    const cls = n < C.step ? "done" : n === C.step && !C.result ? "cur" : "";
-    return `<li class="${cls}"><span class="n">${n < C.step ? "✓" : n + 1}</span>` +
-      `<span>${lbl}</span>` +
-      `<span class="v">${v != null ? Math.round(v).toLocaleString("en-US") : ""}</span></li>`;
+  const ws = calWeightState();
+  const isDone = n => (STEPS[n].kind === "noplate" && C.noplate != null) ||
+    (STEPS[n].kind === "plate" && C.plate != null) ||
+    (STEPS[n].kind === "load" && C.pts[STEPS[n].i].load != null);
+
+  $("calrail").innerHTML = STEPS.map((s, n) => {
+    const done = isDone(n) && !(C.screen === "step" && n === C.step);
+    const cur = C.screen === "step" && n === C.step;
+    const cls = "cal-wiz-node" + (done ? " done" : cur ? " cur" : "");
+    const dis = done && !C.cap ? "" : " disabled";
+    return `<button type="button" class="${cls}" data-cstep="${n}"${dis}><span class="cal-wiz-n">${done ? "✓" : n + 1}</span><span class="cal-wiz-lbl">${CAL_SHORT[n]}</span></button>`;
   }).join("");
-  const st = STEPS[C.step];
-  const needW = st && st.kind === "load" && (!allW || sameW);
-  let ins;
-  if (C.result) ins = "Done. Check the sensor calibration and build-plate weight below, then apply or close.";
-  else if (busy) ins = "The printer is busy. Calibrate while it is idle.";
-  else if (st.kind === "noplate") ins = "Step 1/5 — Remove the build plate completely from the Z arm. Hands off, then press Capture.";
-  else if (st.kind === "plate") ins = "Step 2/5 — Mount the <b>dry, empty</b> build plate (no resin or weights on it) and lock the handle. Hands off, then press Capture.";
-  else if (!allW) ins = "Enter the three reference weights in grams above (as different as possible, e.g. 200, 500, 1000).";
-  else if (sameW) ins = "The three weights must all be different (no duplicate values).";
-  else if (st.i === 0) ins = `Step 3/5 — Place <b>${W(0)} g</b> in the middle of the mounted build plate. Let go, then press Capture.`;
-  else ins = `Step ${st.i + 3}/5 — Replace Weight ${st.i} with <b>${W(st.i)} g</b> in the middle of the build plate (only ${W(st.i)} g on the plate). Let go, then press Capture.`;
-  $("instr").innerHTML = ins;
-  $("calgo").disabled = !!C.cap || !!C.result || busy || needW || !ST.sensor.ok;
-  $("calgo").textContent = C.cap ? "Measuring…" : !st ? "Capture" :
-    st.kind === "noplate" ? "Capture without plate" :
-    st.kind === "plate" ? "Capture build plate" : `Capture weight ${st.i + 1}`;
-  $("calback").disabled = !!C.cap || (C.step === 0 && !C.result);
-  $("calbtns").hidden = !!C.result;
+
+  $("calintro").hidden = C.screen !== "intro";
+  $("calstepbox").hidden = C.screen !== "step";
+  $("calres").hidden = C.screen !== "done";
+  $("calbtns").hidden = C.screen === "done";
+  $("calstart").hidden = C.screen !== "intro";
+  $("calgo").hidden = C.screen !== "step";
+  $("calwedit").hidden = C.screen !== "step" || STEPS[C.step].kind !== "load";
+  $("calskip").hidden = C.screen !== "intro" || !(C.firstRun || uncal);
+  $("calback").hidden = C.screen === "intro";
+
+  if (C.screen === "intro") {
+    $("calwpill").textContent = "Setup";
+    $("calwpill").className = "dlpill lo";
+    $("caltitle").textContent = "Before you start";
+    const h = $("calwhint");
+    if (busy) {
+      h.textContent = "Printer is busy — wait until it is idle before starting calibration.";
+      h.className = "instr cal-wiz-hint warn";
+    } else if (!ST.sensor.ok) {
+      h.textContent = "Strain gauge sensor is not reporting right now. Check the connection and try again.";
+      h.className = "instr cal-wiz-hint warn";
+    } else if (!ws.allW) {
+      h.textContent = "Enter all 3 reference weights in grams above to continue (e.g. 200, 500, 1000).";
+      h.className = "instr cal-wiz-hint";
+    } else if (ws.sameW) {
+      h.textContent = "All 3 weights must be different — replace the duplicate value above.";
+      h.className = "instr cal-wiz-hint warn";
+    } else if (!AUTH.in) {
+      h.textContent = "Ready! You can start now — you will be asked to log in when measuring.";
+      h.className = "instr cal-wiz-hint";
+    } else {
+      h.textContent = `Ready to calibrate with ${W(0)} g, ${W(1)} g, and ${W(2)} g.`;
+      h.className = "instr cal-wiz-hint ok";
+    }
+    $("calstart").disabled = busy || !ST.sensor.ok || !ws.ok;
+    $("calstart").textContent = C.noplate != null ? "Resume steps" : "Start 5 steps";
+    return;
+  }
+
+  if (C.screen === "step") {
+    const st = STEPS[C.step], copy = calStepCopy(st);
+    $("calwpill").textContent = `Step ${C.step + 1} of ${STEPS.length}`;
+    $("calwpill").className = "dlpill red";
+    $("caltitle").textContent = copy.title;
+    $("calart").innerHTML = calArt(st);
+    $("calchecks").innerHTML = copy.items.map(t => `<li><span>${t}</span></li>`).join("");
+    const needW = st.kind === "load" && !ws.ok;
+    $("calgo").disabled = !!C.cap || busy || needW || !ST.sensor.ok;
+    $("calgo").textContent = C.cap ? "Measuring…" : copy.btn;
+    $("calback").disabled = !!C.cap;
+    $("calwedit").disabled = !!C.cap;
+    calLiveUpdate();
+    return;
+  }
+
+  $("calwpill").textContent = "Summary";
+  $("calwpill").className = "dlpill on";
+  $("caltitle").textContent = "Review & apply";
 }
 
 function calCapture() {
@@ -639,14 +833,24 @@ function calCapture() {
     C.autoPaused = true;
     cmd("auto 0").catch(e => toast("Could not pause auto-tare: " + e.message, true));
   }
+  C.savedMsg = "";
   C.cap = {from: lastSeq, phase: "steady", t0: Date.now(), vals: []};
   $("progtxt").textContent = "Waiting for a steady reading…";
   $("bar").style.width = "0";
   calRender();
 }
 
-// called on every poll: advances a running capture with the new readings
+function calBtnSync() {
+  const b = $("calopen");
+  if (!b) return;
+  const need = !!(L && L.cal && L.cal.ready && !L.cal.done);
+  b.classList.toggle("sg-btn-attn-blue", need);
+}
+
+// called on every poll: advances a running capture & refreshes live sensor readout
 function calTick() {
+  calBtnSync();
+  if (C.open && C.screen === "step") calLiveUpdate();
   const c = C.cap;
   if (!c || !L) return;
   const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
@@ -673,23 +877,27 @@ function calTick() {
   C.cap = null;
   if (st.kind === "noplate") {
     C.noplate = m;
-    $("progtxt").textContent = `Captured without plate: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)`;
+    C.savedMsg = `✓ Step 1 saved: empty arm ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)`;
   } else if (st.kind === "plate") {
     if (Math.abs(m - C.noplate) < PLATE_MIN_RAW) {
       $("progtxt").innerHTML = `<span class="warn-txt">Build plate not detected (only ${Math.abs((C.noplate - m) / k).toFixed(1)} g change). Mount the empty build plate and try again.</span>`;
+      $("bar").style.width = "0";
       return calRender();
     }
     C.plate = m;
-    $("progtxt").textContent = `Captured build plate: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g) · plate Δ ${Math.round(C.noplate - m).toLocaleString("en-US")} raw (~${Math.abs((C.noplate - m) / k).toFixed(0)} g)`;
+    C.savedMsg = `✓ Step 2 saved: plate ~${Math.abs((C.noplate - m) / k).toFixed(0)} g (±${(sd / k).toFixed(2)} g)`;
   } else {
     if (Math.abs(m - C.plate) < NOLOAD_RAW) {
       $("progtxt").innerHTML = `<span class="warn-txt">No load seen on plate (only ${((C.plate - m) / k).toFixed(1)} g). Is Weight ${st.i + 1} on the plate?</span>`;
+      $("bar").style.width = "0";
       return calRender();
     }
     const p = C.pts[st.i];
     p.zero = C.plate; p.load = m; p.w = W(st.i);
-    $("progtxt").textContent = `Captured weight ${st.i + 1}: ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g) · change ${Math.round(C.plate - m).toLocaleString("en-US")} raw`;
+    C.savedMsg = `✓ Step ${st.i + 3} saved: Weight ${st.i + 1} (${p.w} g) · Δ ${Math.round(C.plate - m).toLocaleString("en-US")} raw`;
   }
+  $("progtxt").textContent = "";
+  $("bar").style.width = "0";
   C.step++;
   if (C.step === STEPS.length) calResult();
   calRender();
@@ -711,26 +919,36 @@ function calResult() {
   const maxErr = Math.max(...rows.map(r => Math.abs(r.err))), maxRel = Math.max(...rows.map(r => Math.abs(r.err) / r.w));
   const good = maxRel < 0.01 && Math.abs(off / k) < 2 && plateOk && kValid;
   C.result = {k, plate_g, dPlate, peak_min, plateOk, kValid, offset_g: off / k, max_err_g: maxErr, rows};
+  C.screen = "done";
+  const kDisp = Math.abs(k) < 1000 ? k.toFixed(2) : Math.round(k);
+  const deltaTxt = L ? ` (${((k / L.k - 1) * 100 >= 0 ? "+" : "") + ((k / L.k - 1) * 100).toFixed(1)}% vs ${L.k})` : "";
+  const verdict = good
+    ? `<b>Calibration looks great.</b> Linear fit error is ${maxErr.toFixed(1)} g (offset ${(off / k).toFixed(1)} g). Click <b>Apply on the printer</b> to save it.`
+    : !plateOk
+      ? `<b>Check build plate weight (${plate_g.toFixed(1)} g).</b> It should be between 50–5000 g. Verify Step 1 was empty arm and Step 2 was empty plate.`
+      : `<b>Check accuracy before saving.</b> Max error is ${maxErr.toFixed(1)} g (${(maxRel * 100).toFixed(1)}%), offset ${(off / k).toFixed(1)} g. Make sure weights were centered and didn't move.`;
   $("calres").innerHTML =
-    `<div class="label" style="margin-top:6px">Result</div>` +
-    `<div class="kbig">${Math.abs(k) < 1000 ? k.toFixed(2) : Math.round(k)} <span class="sub">raw counts per gram</span></div>` +
-    (plateOk
-      ? `<div style="font-size:14px;margin:4px 0 8px">Build plate weight: <b>${plate_g.toFixed(1)} g</b> (${Math.round(dPlate).toLocaleString("en-US")} raw) → peel buoyancy floor: <b>${peak_min.toFixed(0)} g</b> <span class="sub">(${Math.round(PLATE_BUOY_K * 100)}% of plate)</span></div>`
-      : `<p class="warn-txt" style="font-size:13px;margin:4px 0 8px">Measured build plate weight (${plate_g.toFixed(1)} g) is outside 50–5000 g. Make sure Step 1 was without the plate and Step 2 with the empty plate mounted.</p>`) +
+    `<div class="cal-wiz-verdict ${good ? "ok" : "warn"}">${verdict}</div>` +
+    `<div class="cal-wiz-kpis">` +
+      `<div class="stat"><div class="label">Scale factor</div><b>${kDisp}</b><div class="sub">raw/g${deltaTxt}</div></div>` +
+      `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${Math.round(dPlate).toLocaleString("en-US")} raw</div></div>` +
+      `<div class="stat"><div class="label">Peel floor</div><b>${plateOk ? peak_min.toFixed(0) + " g" : "–"}</b><div class="sub">${Math.round(PLATE_BUOY_K * 100)}% of plate</div></div>` +
+    `</div>` +
     `<table class="res"><tr><th>Weight</th><th>Change, raw</th><th>Counts/g</th><th>Reads</th><th>Error</th></tr>` +
     rows.map(r => `<tr><td>${r.w} g</td><td>${Math.round(r.d).toLocaleString("en-US")}</td><td>${r.ki.toFixed(2)}</td>` +
       `<td>${r.reads.toFixed(1)} g</td><td>${(r.err >= 0 ? "+" : "") + r.err.toFixed(1)} g</td></tr>`).join("") + `</table>` +
-    `<p class="${good ? "ok-txt" : "warn-txt"}" style="font-size:13px;margin:0 0 10px">` +
-    (good ? `Linear: max error ${maxErr.toFixed(1)} g, zero offset ${(off / k).toFixed(1)} g.`
-          : `Check: max error ${maxErr.toFixed(1)} g (${(maxRel * 100).toFixed(1)}%), zero offset ${(off / k).toFixed(1)} g. ` +
-            `A weight may have moved or been off-centre; consider repeating.`) +
-    (L ? ` Current value ${L.k} → ${k.toFixed(2)} (${((k / L.k - 1) * 100).toFixed(1)}%).` : "") + `</p>` +
-    `<div class="actions">` +
-    `<button class="btn primary" id="calapply"${!plateOk || !kValid ? " disabled" : ""}>Apply on the printer</button>` +
-    `<button class="btn" id="calbackres">Back one step</button>` +
-    `<button class="btn" id="calredo">Start over</button></div>`;
+    `<div class="sub">Tip: you can remove the last weight from the build plate now.</div>` +
+    `<div class="actions cal-wiz-foot">` +
+      `<div class="cal-wiz-footl">` +
+        `<button class="btn" type="button" id="calbackres">Re-measure Step 5</button>` +
+        `<button class="btn" type="button" id="calredo">Start over</button>` +
+      `</div>` +
+      `<div class="cal-wiz-footr">` +
+        `<button class="btn primary" type="button" id="calapply"${!plateOk || !kValid ? " disabled" : ""}>Apply on the printer</button>` +
+      `</div>` +
+    `</div>`;
   $("calapply").onclick = calApply;
-  $("calbackres").onclick = () => { C.result = null; $("calres").innerHTML = ""; C.step = STEPS.length - 1; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); };
+  $("calbackres").onclick = () => { C.result = null; C.screen = "step"; C.savedMsg = ""; $("calres").innerHTML = ""; C.step = STEPS.length - 1; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); };
   $("calredo").onclick = calReset;
 }
 
@@ -764,7 +982,7 @@ async function calSkip() {
     if (j && j.id) await waitCmd(j.id).catch(() => {});
   } catch (e) {}
   calClose();
-  toast("Calibration skipped · open Calibrate in the Force Sensor card anytime");
+  toast("Calibration skipped · open Calibrate Gauge Sensor in the Force Sensor card anytime");
 }
 
 function calAutoCheck() {
@@ -778,19 +996,23 @@ function calAutoCheck() {
   }
 }
 
-function calReset() { C.step = 0; C.noplate = null; C.plate = null; C.pts = [{}, {}, {}]; C.cap = null; C.result = null;
-  $("calres").innerHTML = ""; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); }
+function calReset() {
+  C.screen = "intro"; C.step = 0; C.noplate = null; C.plate = null; C.pts = [{}, {}, {}]; C.cap = null; C.result = null; C.savedMsg = "";
+  $("calres").innerHTML = ""; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
+}
 
 async function calOpen() {
-  C.open = true; calReset(); $("calcard").hidden = false;
+  const dlg = $("caldlg");
+  C.open = true; calReset();
+  if (dlg && !dlg.open) dlg.showModal();
   $("calopen").setAttribute("aria-expanded", "true");
+  calBtnSync();
   C.autoWas = !L || !!L.auto.on;
   C.autoPaused = false;
   if (C.autoWas && AUTH.in) {
     C.autoPaused = true;
     cmd("auto 0").catch(e => toast("Could not pause auto-tare: " + e.message, true));   // no auto-tare while weights are on
   }
-  $("calcard").scrollIntoView({behavior: "smooth", block: "start"});
   try {                                            // date of the last calibration (sgwebd's log)
     const t = await (await fetch(SGLOG + "calibration.log", {cache: "no-store"})).text();
     const m = t.trim().split("\n").pop().match(/^(\S+ \S+) k=/);
@@ -798,8 +1020,12 @@ async function calOpen() {
   } catch (e) {}
 }
 function calClose() {
-  C.open = false; C.firstRun = false; C.cap = null; $("calcard").hidden = true;
+  const dlg = $("caldlg");
+  if (!C.open && !(dlg && dlg.open)) return;
+  C.open = false; C.firstRun = false; C.cap = null;
+  if (dlg && dlg.open) dlg.close();
   $("calopen").setAttribute("aria-expanded", "false");
+  calBtnSync();
   if (C.autoPaused) {
     C.autoPaused = false;
     cmd("auto 1").catch(e => toast("Could not restart auto-tare: " + e.message, true));
@@ -807,11 +1033,36 @@ function calClose() {
 }
 $("calopen").addEventListener("click", () => C.open ? calClose() : calOpen());
 $("calclose").addEventListener("click", calClose);
+$("caldlg").addEventListener("close", () => { if (C.open) calClose(); });
 $("calskip").addEventListener("click", calSkip);
+$("calstart").addEventListener("click", () => {
+  if (!calWeightState().ok) return;
+  C.screen = "step";
+  C.savedMsg = "";
+  if (C.step >= STEPS.length) C.step = 0;
+  $("progtxt").textContent = ""; $("bar").style.width = "0";
+  calRender();
+});
+$("calwedit").addEventListener("click", () => {
+  if (C.cap) return;
+  C.screen = "intro"; C.savedMsg = ""; calRender();
+});
+$("calrail").addEventListener("click", e => {
+  const b = e.target.closest("[data-cstep]");
+  if (!b || b.disabled || C.cap) return;
+  C.result = null; $("calres").innerHTML = "";
+  C.step = Number(b.dataset.cstep); C.screen = "step"; C.savedMsg = "";
+  $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
+});
 $("calgo").addEventListener("click", calCapture);
 $("calback").addEventListener("click", () => {
-  if (C.result) { C.result = null; $("calres").innerHTML = ""; }
-  C.step = Math.max(0, C.step - 1); $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); });
+  if (C.cap) return;
+  C.savedMsg = "";
+  if (C.result) { C.result = null; $("calres").innerHTML = ""; C.screen = "step"; C.step = STEPS.length - 1; }
+  else if (C.step === 0) { C.screen = "intro"; }
+  else { C.step = Math.max(0, C.step - 1); }
+  $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
+});
 
 // "?" in a card header shows / hides the card's explanations (.qnote, hidden by default)
 document.addEventListener("click", e => {

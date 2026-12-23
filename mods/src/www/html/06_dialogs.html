@@ -87,6 +87,90 @@
   </form>
 </dialog>
 
+<dialog id="caldlg" class="caldlg" aria-labelledby="caltitle">
+  <div class="cal-head">
+    <div class="minw0">
+      <div class="cal-wiz-kicker">
+        <span class="label">Force Sensor Calibration</span>
+        <span class="dlpill" id="calwpill">Setup</span>
+      </div>
+      <h3 id="caltitle">Before you start</h3>
+    </div>
+    <button class="x" type="button" id="calclose" aria-label="Close" data-tip-t="Close">×</button>
+  </div>
+
+  <div class="cal-wiz-rail" id="calrail" role="tablist" aria-label="Calibration steps"></div>
+  <div class="sub" id="calcur"></div>
+  <div class="instr cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the strain gauge and weighs your build plate so live force readings and the Dynamic Lift / Tilt peel floor match your printer.</div>
+  <div class="cal-wiz-saved" id="calsaved" hidden></div>
+
+  <div class="dbody cal-wiz-body">
+    <section id="calintro">
+      <p class="cal-wiz-lead">We will take <b>5 short measurements</b>: the empty Z arm, your empty build plate, and 3 different known weights. It takes about <b>2 minutes</b>.</p>
+      <div class="notes">
+        <div>Printer must be <b>idle</b> (not printing, homing, or moving).</div>
+        <div>Clean and <b>dry the build plate</b> so no resin drips onto the screen or skews the weight.</div>
+        <div>Grab <b>3 different items</b> with known weights (calibration weights, water bottles, or sealed cans weighed on a kitchen scale) — wider spread gives better accuracy.</div>
+      </div>
+      <div class="sg-cap-grid cal-wiz-weights">
+        <div class="sg-cap">
+          <label class="sg-cap-name" for="w0">Weight 1</label>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 1">−</button>
+            <span class="sg-step-val"><input id="w0" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="200"><em>g</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 1">+</button>
+          </div>
+        </div>
+        <div class="sg-cap">
+          <label class="sg-cap-name" for="w1">Weight 2</label>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 2">−</button>
+            <span class="sg-step-val"><input id="w1" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="500"><em>g</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 2">+</button>
+          </div>
+        </div>
+        <div class="sg-cap">
+          <label class="sg-cap-name" for="w2">Weight 3</label>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 3">−</button>
+            <span class="sg-step-val"><input id="w2" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="1000"><em>g</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 3">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="instr cal-wiz-hint" id="calwhint"></div>
+    </section>
+
+    <section id="calstepbox" hidden>
+      <div class="cal-wiz-art" id="calart" aria-hidden="true"></div>
+      <ol class="cal-wiz-list" id="calchecks"></ol>
+      <div class="cal-wiz-live" id="callive">
+        <div class="minw0">
+          <div class="label" id="callivelbl">Live sensor</div>
+          <div class="cal-wiz-livev" id="calliveval">–</div>
+        </div>
+        <span class="dlpill" id="callivest">Waiting</span>
+      </div>
+      <div class="prog"><div id="bar"></div></div>
+      <div class="sub" id="progtxt"></div>
+    </section>
+
+    <section id="calres" hidden></section>
+  </div>
+
+  <div class="actions cal-wiz-foot" id="calbtns">
+    <div class="cal-wiz-footl">
+      <button class="btn" type="button" id="calback">Back</button>
+      <button class="btn" type="button" id="calwedit" hidden>Edit weights</button>
+      <button class="btn" type="button" id="calskip" hidden>Skip for now</button>
+    </div>
+    <div class="cal-wiz-footr">
+      <button class="btn primary" type="button" id="calstart">Start 5 steps</button>
+      <button class="btn primary" type="button" id="calgo" hidden>Measure</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dlg">
   <form method="dialog">
     <h3 id="dtitle"></h3>

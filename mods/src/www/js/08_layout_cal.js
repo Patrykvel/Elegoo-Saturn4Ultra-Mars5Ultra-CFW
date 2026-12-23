@@ -298,6 +298,12 @@ function featRows() {
   }
   if (tilt.length) g.push({t: "Tilt", rows: tilt});
   const E = L && L.expo, M = L && L.mx, exrows = [];
+  if (M && M.on) {
+    exrows.push({key: "mx", name: "Multi Exposure", on: true,
+      val: mxSummary(M).short,
+      open: () => { if (typeof tabSet === "function") tabSet("calibration"); },
+      go: () => featSend("Multi Exposure", ["mx off"], "Multi Exposure off")});
+  }
   if (E) {
     if (EX.wasJob && !E.job) EX.last = null;                     // an override ends with the job (times set before a job end with that job)
     EX.wasJob = !!E.job;
@@ -436,10 +442,48 @@ if ($("vatstop")) $("vatstop").addEventListener("click", async () => {
   try { await cmd("vatcheck stop"); toast("Vat check stopped"); vatRender(); }
   catch (e) { toast(e.message, true); }
 });
+function mxSummary(M) {
+  const nz = M.nz === 8 ? 8 : (M.nz === 6 ? 6 : 4);
+  const raw = nz === 8 ? M.t8 : (nz === 6 ? M.t6 : M.t);
+  const arr = Array.isArray(raw) && raw.length ? raw.slice(0, nz) : [];
+  const lo = arr.length ? Math.min(...arr) : 0, hi = arr.length ? Math.max(...arr) : 0;
+  const rng = arr.length ? (Math.abs(hi - lo) < 0.005 ? `${lo.toFixed(2)} s` : `${lo.toFixed(2)}–${hi.toFixed(2)} s`) : "";
+  const stg = M.st === 2 && M.n > 0 ? ` · stage ${M.k}/${M.n}` : "";
+  return {
+    nz,
+    short: `${nz} zones` + (rng ? ` · ${rng}` : "") + stg,
+    tip: (arr.length ? "Zones: " + arr.map((v, i) => `Z${i + 1} ${v.toFixed(2)}s`).join(" · ") + ". " : "") +
+         "Per-zone exposure active for normal layers; turns off automatically when the print ends."
+  };
+}
+function mxBadgeRender() {
+  const M = L && L.mx, on = !!(M && M.on);
+  const wrap = $("mxbadgewrap"), badge = $("mxbadge");
+  if (wrap && badge) {
+    wrap.hidden = !on;
+    if (on) {
+      const info = mxSummary(M);
+      badge.textContent = `Multi Exposure · ${info.short}`;
+      badge.setAttribute("data-tip-t", "Multi Exposure Active");
+      badge.setAttribute("data-tip-d", info.tip);
+    }
+  }
+  const cp = $("calpill");
+  if (cp && !($("calprog") && !$("calprog").hidden && cp.textContent === "Working…")) {
+    if (on) {
+      cp.textContent = `Active · ${mxSummary(M).nz} zones`;
+      cp.className = "dlpill on";
+    } else if (cp.classList.contains("on")) {
+      cp.textContent = "Ready";
+      cp.className = "dlpill";
+    }
+  }
+}
 function featRender(force) {
   exStudioSyncDots();
   featSelCheck();
   vatRender();
+  mxBadgeRender();
   const g = featRows(), rows = g.flatMap(x => x.rows);
   if ($("featcard")) $("featcard").hidden = !rows.length;
   $("feat").hidden = !rows.length;
@@ -449,6 +493,7 @@ function featRender(force) {
   $("featlist").hidden = false;
   if ($("fxm")) $("fxm").hidden = !(L && L.xm);
   const FEAT_TIPS = {
+    mx:   ["Multi Exposure", "Per-zone calibration exposure is active for normal layers (auto-disables when the print ends). Toggle off to abort multi-zone masking, or click to open Calibration Studio."],
     pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
     hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
     mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],

@@ -638,6 +638,47 @@ static void sgmx_init(void)
     mx_avail = 1;                    /* the thread and the settings come with sgmx_tick, once per process (the app daemonizes: a thread made here would not survive the fork) */
 }
 
+/* Auto-arm Multi Exposure when reprinting a CFW Calibration Studio .goo file (from touchscreen or WebGUI Files). */
+static void sgmx_on_print_file(const char *path)
+{
+    uint8_t hdr[0x44];
+    double t[8];
+    int nz = 0, fd;
+    ssize_t r;
+    if (!mx_avail || mx_on || !path || !path[0] || !has_suffix(path, ".goo"))
+        return;
+    if (spi_fd < 0 || dsp_sqrun || dsp_on)
+        return;
+    fd = real_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    r = real_read(fd, hdr, sizeof hdr);
+    real_close(fd);
+    if (r < (ssize_t)sizeof hdr || !mxm_parse_goo_mx(hdr, (size_t)r, &nz, t))
+        return;
+    pthread_mutex_lock(&mx_lock);
+    for (int i = 0; i < nz; i++)
+        mx_t[i] = t[i];
+    mx_nz = nz;
+    mx_mirx = SG_STREAM_MIRX;
+    mx_miry = SG_STREAM_MIRY;
+    mx_from = 1;
+    mx_loaded = 1;
+    mx_from_loaded = 1;
+    mx_err[0] = 0;
+    pthread_mutex_unlock(&mx_lock);
+    pthread_mutex_lock(&elock);
+    eset.bon = eset.non = 0;
+    if (rp.name[0]) {
+        snprintf(mx_prev_rp, sizeof mx_prev_rp, "%s", rp.name);
+        rp.name[0] = 0;
+        rp.n = 0;
+        rp.rowi = -1;
+    }
+    pthread_mutex_unlock(&elock);
+    mx_on = 1;
+}
+
 static void sgmx_cmd(const char *c, char *res, size_t len)
 {
     if (!mx_avail) {

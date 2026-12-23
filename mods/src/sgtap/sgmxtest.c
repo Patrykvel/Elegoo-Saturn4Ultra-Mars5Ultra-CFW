@@ -84,11 +84,73 @@ static void zone8_tests(void)
     printf("zone8 tests: %s\n", fails ? "FAILED" : "ok");
 }
 
+static void goo_hdr_tests(void)
+{
+    uint8_t hdr[0x44];
+    int nz = 0, cz[6];
+    double t[8];
+    /* Non-CFW .goo header must be rejected */
+    memset(hdr, 0, sizeof hdr);
+    memcpy(hdr, "V3.0", 4);
+    memcpy(hdr + 8, "DLP", 3);
+    memcpy(hdr + 0x0c, "CHITUBOX", 8);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject stock goo mx");
+    CHECK(mxm_parse_goo_efc(hdr, sizeof hdr, cz) == 0, "reject stock goo efc");
+
+    /* 4-zone MX */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWMX4 1.50 2.00 2.50 3.00", 26);
+    memcpy(hdr + 0x2c, "1.49", 4);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 1 && nz == 4 &&
+          t[0] == 1.5 && t[1] == 2.0 && t[2] == 2.5 && t[3] == 3.0, "parse mx4");
+
+    /* 6-zone MX */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWMX6 1.25 1.50 1.75 2.00", 26);
+    memcpy(hdr + 0x2c, "2.25 2.50", 9);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 1 && nz == 6 &&
+          t[0] == 1.25 && t[3] == 2.0 && t[4] == 2.25 && t[5] == 2.5, "parse mx6");
+
+    /* 8-zone MX with max 5-char numbers (99.95) */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWMX8 10.25 12.50 15.75 20.00", 30);
+    memcpy(hdr + 0x2c, "25.50 30.00 45.25 99.95", 23);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 1 && nz == 8 &&
+          t[0] == 10.25 && t[4] == 25.5 && t[7] > 99.94 && t[7] < 99.96, "parse mx8");
+
+    /* Invalid MX: out of range (< 0.1) or truncated second field */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWMX6 0.05 1.50 1.75 2.00", 26);
+    memcpy(hdr + 0x2c, "2.25 2.50", 9);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject mx < 0.1");
+    memcpy(hdr + 0x0c, "CFWMX8 1.50 1.60 1.70 1.80", 26);
+    memcpy(hdr + 0x2c, "1.90 2.00", 9);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject mx8 missing 2 times");
+
+    /* 6-zone EFC */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWEFC 0 100 200 300", 20);
+    memcpy(hdr + 0x2c, "400 500", 7);
+    CHECK(mxm_parse_goo_efc(hdr, sizeof hdr, cz) == 1 &&
+          cz[0] == 0 && cz[1] == 100 && cz[2] == 200 && cz[3] == 300 && cz[4] == 400 && cz[5] == 500,
+          "parse efc6");
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "efc header is not mx");
+
+    /* Invalid EFC: out of range or fractional */
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWEFC 0 100 200 1001", 21);
+    memcpy(hdr + 0x2c, "400 500", 7);
+    CHECK(mxm_parse_goo_efc(hdr, sizeof hdr, cz) == 0, "reject efc > 1000");
+
+    printf("goo_hdr tests: %s\n", fails ? "FAILED" : "ok");
+}
+
 int main(int argc, char **argv)
 {
     plan_tests();
     zone6_tests();
     zone8_tests();
+    goo_hdr_tests();
     if (fails)
         return 1;
     if (argc < 3)

@@ -84,7 +84,14 @@ $("flist").addEventListener("click", async e => {
     } catch (err) { toast("Delete failed: " + err.message, true); }
     loadFiles();
   } else {
+    const calMeta = await probeCalGoo(f);
+    const calBox = calMeta && calMeta.kind === "mx"
+      ? `<div class="stat ok mt-2"><div class="ok-title">Multi Exposure · ${calMeta.nz} zones</div><b class="mt-1">${esc(calMeta.summary)}</b><div class="sub mt-1">Activates automatically when this print starts. Your Resin Profile is paused for the test and restored afterwards.</div></div>`
+      : calMeta && calMeta.kind === "efc"
+      ? `<div class="stat ok mt-2"><div class="ok-title">EFC Calibration · 6 zones</div><b class="mt-1">${esc(calMeta.summary)}</b><div class="sub mt-1">Activates automatically when this print starts and restores your previous EFC setting afterwards.</div></div>`
+      : "";
     const pfs = pfOn() ? profAll() : [], stem = stemOf(f.name), cur = PF.links[stem], has = pfs.some(p => p.name === cur);
+    const showRp = RP.list.length && !(calMeta && calMeta.kind === "mx");
     const pick = !pfs.length ? "" : `<div class="pfpick"><label class="label" for="pfsel">Settings profile</label>
       <select id="pfsel" class="dfield"><option value="">Keep the settings as they are now</option>` +
       pfs.map(p => `<option value="${esc(p.name)}"${has && p.name === cur ? " selected" : ""}>${esc(p.name)}${p.name === cur ? "  (used last time for this file)" : ""}</option>`).join("") +
@@ -97,12 +104,12 @@ $("flist").addEventListener("click", async e => {
       $("dok").textContent = p ? "Apply profile & start print" : "Start print";
     };
     if (!await ask({title: "Start print?",
-        body: `<img class="dthumb" src="${thumbUrl(f)}" alt="" onerror="this.remove()"><b>${esc(f.name)}</b><br>The printer starts right away. Reminder:`,
+        body: `<img class="dthumb" src="${thumbUrl(f)}" alt="" onerror="this.remove()"><b>${esc(f.name)}</b>${calBox}<br>The printer starts right away. Reminder:`,
         notes: ["Resin in the vat, enough for this print", "Build plate clean and mounted tight",
                 "Vat clean, release film intact, lid closed"], ok: "Start print",
-        init: pfs.length || RP.list.length ? () => {
+        init: pfs.length || showRp ? () => {
           if (pfs.length) { $("dchecks").insertAdjacentHTML("beforeend", pick); $("pfsel").addEventListener("change", pfUpd); pfUpd(); }
-          if (RP.list.length) {                                   // resin profile of this print (remembered per file in this browser)
+          if (showRp) {                                           // resin profile of this print (remembered per file in this browser)
             const lastR = localStorage.getItem("sgresinf_" + stem), act = rpAct(), sel = lastR !== null ? lastR : act;
             $("dchecks").insertAdjacentHTML("beforeend", `<div class="pfpick"><label class="label" for="rpdsel">Resin profile</label>
               <select id="rpdsel" class="dfield"><option value="">None: the exposure times of the file</option>` +
@@ -110,7 +117,7 @@ $("flist").addEventListener("click", async e => {
           }
         } : null})) return;
     const prof = pfs.length ? $("pfsel").value : "", rem = pfs.length && !$("pfremrow").hidden && $("pfrem").checked;
-    const rsel = RP.list.length && $("rpdsel") ? $("rpdsel").value : null;
+    const rsel = showRp && $("rpdsel") ? $("rpdsel").value : null;
     try {
       if (curStatus() !== 0) throw new Error("the printer is not idle");
       if (prof) {                                          // the profile first; if it cannot be applied the print does not start
@@ -133,6 +140,42 @@ $("flist").addEventListener("click", async e => {
 $("frefresh").addEventListener("click", loadFiles);
 
 const stemOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(0, i) : n; };
+
+async function probeCalGoo(f) {
+  if (!f || !/\.goo$/i.test(f.name) || prefix(f) !== "/local/") return null;
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  const tm = ac ? setTimeout(() => ac.abort(), 1500) : null;
+  try {
+    const r = await fetch(`${HELPER}/api/pfile?name=${encodeURIComponent(f.name)}&head=1`, {cache: "no-store", signal: ac ? ac.signal : undefined});
+    if (!r.ok) return null;
+    const u8 = new Uint8Array(await r.arrayBuffer());
+    if (u8.length < 0x44) return null;
+    const strAt = (off, max) => { let s = ""; for (let i = 0; i < max && u8[off + i]; i++) s += String.fromCharCode(u8[off + i]); return s; };
+    if (strAt(0, 4) !== "V3.0" || strAt(8, 3) !== "DLP") return null;
+    const s1 = strAt(0x0c, 32), s2 = strAt(0x2c, 24);
+    const m = s1.match(/^CFWMX([468]) (.+)$/);
+    if (m) {
+      const nz = +m[1];
+      const p1 = m[2].trim().split(/\s+/).map(Number), p2 = nz > 4 ? s2.trim().split(/\s+/).map(Number) : [];
+      const t = p1.concat(p2);
+      if (t.length !== nz || t.some(v => !(v >= 0.1 && v <= 999.9))) return null;
+      let disp = t;
+      if (nz === 4 && t[0] === t[2] && t[1] === t[3]) disp = [t[0], t[1]];
+      else if (nz === 6 && t[0] === t[3] && t[1] === t[4] && t[2] === t[5]) disp = [t[0], t[1], t[2]];
+      const lo = Math.min(...disp), hi = Math.max(...disp);
+      const summary = disp.length <= 4
+        ? disp.map(v => `${v.toFixed(2)} s`).join(" · ")
+        : `${lo.toFixed(2)}–${hi.toFixed(2)} s`;
+      return {kind: "mx", nz: disp.length, summary};
+    }
+    if (s1.startsWith("CFWEFC ")) {
+      const cz = s1.slice(7).trim().split(/\s+/).concat(s2.trim().split(/\s+/)).map(Number);
+      if (cz.length !== 6 || cz.some(v => !Number.isInteger(v) || v < 0 || v > 1000)) return null;
+      return {kind: "efc", summary: cz.map(v => `${(v / 1000).toFixed(2)} mm`).join(" · ")};
+    }
+  } catch (_) {} finally { if (tm) clearTimeout(tm); }
+  return null;
+}
 
 // upload straight to the printer, like the slicer: md5 of the whole file first, then 1 MB
 // chunks; the printer checks the md5 and renames its temp file to the real name

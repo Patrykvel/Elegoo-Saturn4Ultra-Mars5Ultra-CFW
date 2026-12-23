@@ -1216,8 +1216,18 @@
     const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
     writeStr(hdr, 0, 5, "V3.0");
     hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
-    writeStr(hdr, 0x0c, 32, "CFW Calibration Studio");
-    writeStr(hdr, 0x2c, 24, "1.36");
+    if (CAL.n > 1) {
+      const fmtT = v => { const c = Math.max(0.1, Math.min(999.9, +v || 0.1)); return c >= 100 ? c.toFixed(1) : c.toFixed(2); };
+      const nz = (CAL.n === 2 || CAL.n === 4) ? 4 : (CAL.n === 3 || CAL.n === 6) ? 6 : 8;
+      const ts = CAL.n === 2 ? [CAL.times[0], CAL.times[1], CAL.times[0], CAL.times[1]]
+        : CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]]
+        : CAL.times.slice(0, nz);
+      writeStr(hdr, 0x0c, 32, `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`);
+      writeStr(hdr, 0x2c, 24, nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49");
+    } else {
+      writeStr(hdr, 0x0c, 32, "CFW Calibration Studio");
+      writeStr(hdr, 0x2c, 24, "1.49");
+    }
     writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
     const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
     writeStr(hdr, 0x5c, 32, gooMachine);
@@ -1387,13 +1397,14 @@
 
   async function calRun(andPrint) {
     if (!CAL.mod || CAL.busy) return;
-    if (!AUTH.tok) { loginAsk(); return toast("Log in first to configure Multi Exposure", true); }
+    if (andPrint && !AUTH.tok) { loginAsk(); return toast("Log in first to start Multi Exposure print", true); }
     if (andPrint && curStatus() !== 0) return toast("Printer is not idle", true);
     CAL.busy = true;
     $("calprint").disabled = $("calup").disabled = true;
     $("calprog").hidden = false;
     $("calpill").textContent = "Working…";
     const setP = (f, txt) => { $("calprogtxt").textContent = txt; $("calprogbar").style.width = Math.round(f * 100) + "%"; };
+    let armedHere = false;
     try {
       let existing = new Set();
       try { existing = new Set((await listDir(LOCAL.dir)).map(f => f.name.toLowerCase())); } catch (_) {}
@@ -1401,28 +1412,31 @@
       calComputeL0();
       const blob = await buildCalibrationGOO(setP);
       await calUploadBlob(blob, fileName, setP);
-      setP(0.95, "Arming Multi Exposure zones on printer…");
-      const tgt = calTarget();
-      await cmd("expo off");
-      if (CAL.n === 1) {
-        await cmd("mx off");
-      } else if (CAL.n === 2 || CAL.n === 4) {
-        const t = CAL.n === 2 ? [CAL.times[0], CAL.times[1], CAL.times[0], CAL.times[1]] : CAL.times.slice(0, 4);
-        await cmd(`mx set ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
-        await cmd("mx from 1");
-        await cmd("mx on");
-      } else if (CAL.n === 3 || CAL.n === 6) {
-        const t = CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]] : CAL.times.slice(0, 6);
-        await cmd(`mx set6 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
-        await cmd("mx from 1");
-        await cmd("mx on");
-      } else {
-        const t = CAL.times.slice(0, 8);
-        await cmd(`mx set8 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
-        await cmd("mx from 1");
-        await cmd("mx on");
-      }
       if (andPrint) {
+        setP(0.95, "Arming Multi Exposure zones on printer…");
+        const tgt = calTarget();
+        await cmd("expo off");
+        if (CAL.n === 1) {
+          await cmd("mx off");
+        } else if (CAL.n === 2 || CAL.n === 4) {
+          const t = CAL.n === 2 ? [CAL.times[0], CAL.times[1], CAL.times[0], CAL.times[1]] : CAL.times.slice(0, 4);
+          await cmd(`mx set ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
+          await cmd("mx from 1");
+          await cmd("mx on");
+          armedHere = true;
+        } else if (CAL.n === 3 || CAL.n === 6) {
+          const t = CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]] : CAL.times.slice(0, 6);
+          await cmd(`mx set6 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
+          await cmd("mx from 1");
+          await cmd("mx on");
+          armedHere = true;
+        } else {
+          const t = CAL.times.slice(0, 8);
+          await cmd(`mx set8 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
+          await cmd("mx from 1");
+          await cmd("mx on");
+          armedHere = true;
+        }
         setP(0.97, "Waiting for printer to finish transfer…");
         let started = false, lastErr = null;
         for (let attempt = 0; attempt < 6; attempt++) {
@@ -1439,11 +1453,12 @@
         if (!started) throw lastErr || new Error("the printer refused to start");
         toast(`Calibration print started: ${fileName}`);
       } else {
-        toast(`Uploaded ${fileName} & armed ${CAL.n}X Multi Exposure`);
+        toast(`Uploaded ${fileName}` + (CAL.n > 1 ? ` (${CAL.n}X zones embedded — auto-arms on print)` : ""));
       }
-      setP(1, andPrint ? `Print started: ${fileName}` : `Ready: ${fileName} uploaded & ${CAL.n}X zones armed.`);
-      $("calpill").textContent = andPrint ? "Printing" : "Armed";
+      setP(1, andPrint ? `Print started: ${fileName}` : `Saved: ${fileName}` + (CAL.n > 1 ? ` (${CAL.n}X zones auto-arm when printed).` : " uploaded."));
+      $("calpill").textContent = andPrint ? "Printing" : "Ready";
     } catch (e) {
+      if (armedHere) { try { await cmd("mx off"); } catch (_) {} }
       $("calprogtxt").textContent = "Error: " + e.message;
       $("calpill").textContent = "Error";
       toast("Calibration: " + e.message, true);
@@ -1707,8 +1722,9 @@
     const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
     writeStr(hdr, 0, 5, "V3.0");
     hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
-    writeStr(hdr, 0x0c, 32, "CFW EFC Calibration");
-    writeStr(hdr, 0x2c, 24, "1.40");
+    const czClamped = [0, 1, 2, 3, 4, 5].map(i => Math.max(0, Math.min(1000, Math.round(+czUm[i] || 0))));
+    writeStr(hdr, 0x0c, 32, `CFWEFC ${czClamped.slice(0, 4).join(" ")}`);
+    writeStr(hdr, 0x2c, 24, `${czClamped[4]} ${czClamped[5]}`);
     writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
     const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
     writeStr(hdr, 0x5c, 32, gooMachine);

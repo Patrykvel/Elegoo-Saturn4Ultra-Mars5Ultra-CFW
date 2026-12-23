@@ -79,6 +79,11 @@ static void sgmx_init(void)
 {
 }
 
+static void sgmx_on_print_file(const char *path)
+{
+    (void)path;
+}
+
 static void sgmx_cmd(const char *c, char *res, size_t len)
 {
     (void)c;
@@ -112,6 +117,11 @@ static int sgefc_busy_wait(void)
 
 static void sgefc_init(void)
 {
+}
+
+static void sgefc_on_print_file(const char *path)
+{
+    (void)path;
 }
 
 static void sgefc_cmd(const char *c, char *res, size_t len)

@@ -364,4 +364,104 @@ static inline int mxm_plan8(const double tq[8], unsigned content, double dt[8], 
     }
     return n;
 }
+
+/* ---- Embedded calibration metadata in .goo V3.0 header (0x0c..0x43) ----
+ * Software Info (0x0c, 32 B) + Software Version (0x2c, 24 B) carry human-readable NUL-terminated tags:
+ *   Exposure calibration:  0x0c: "CFWMX4 t0 t1 t2 t3" (or CFWMX6 / CFWMX8), 0x2c: "t4 .. t{nz-1}"
+ *   EFC 6-zone calibration: 0x0c: "CFWEFC c0 c1 c2 c3",                      0x2c: "c4 c5"
+ * Pure ASCII parser (no strtod/sscanf/atoi — glibc 2.28 safe and host-testable). */
+static inline int mxm_parse_ascii_nums(const char *s, double *out, int max)
+{
+    int n = 0;
+    const char *p = s;
+    while (*p) {
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p)
+            break;
+        if (n >= max)
+            return -1;
+        if (*p < '0' || *p > '9')
+            return -1;
+        double v = 0.0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10.0 + (double)(*p - '0');
+            p++;
+        }
+        if (*p == '.') {
+            double frac = 0.1;
+            p++;
+            if (*p < '0' || *p > '9')
+                return -1;
+            while (*p >= '0' && *p <= '9') {
+                v += (double)(*p - '0') * frac;
+                frac *= 0.1;
+                p++;
+            }
+        }
+        if (*p && *p != ' ' && *p != '\t')
+            return -1;
+        out[n++] = v;
+    }
+    return n;
+}
+
+static inline int mxm_is_goo_v3(const uint8_t *hdr, size_t len)
+{
+    return len >= 0x44u &&
+           hdr[0] == 'V' && hdr[1] == '3' && hdr[2] == '.' && hdr[3] == '0' &&
+           hdr[8] == 'D' && hdr[9] == 'L' && hdr[10] == 'P';
+}
+
+static inline int mxm_parse_goo_mx(const uint8_t *hdr, size_t len, int *nz_out, double t_out[8])
+{
+    char s1[33], s2[25];
+    double v[8];
+    int nz;
+    if (!mxm_is_goo_v3(hdr, len))
+        return 0;
+    memcpy(s1, hdr + 0x0c, 32);
+    s1[32] = 0;
+    memcpy(s2, hdr + 0x2c, 24);
+    s2[24] = 0;
+    if (memcmp(s1, "CFWMX", 5) != 0 || (s1[5] != '4' && s1[5] != '6' && s1[5] != '8') || s1[6] != ' ')
+        return 0;
+    nz = s1[5] - '0';
+    if (mxm_parse_ascii_nums(s1 + 7, v, 4) != 4)
+        return 0;
+    if (nz > 4 && mxm_parse_ascii_nums(s2, v + 4, nz - 4) != nz - 4)
+        return 0;
+    for (int i = 0; i < nz; i++)
+        if (!(v[i] >= 0.1 && v[i] <= 999.9))
+            return 0;
+    for (int i = 0; i < nz; i++)
+        t_out[i] = v[i];
+    if (nz_out)
+        *nz_out = nz;
+    return 1;
+}
+
+static inline int mxm_parse_goo_efc(const uint8_t *hdr, size_t len, int cz_out[6])
+{
+    char s1[33], s2[25];
+    double v[6];
+    if (!mxm_is_goo_v3(hdr, len))
+        return 0;
+    memcpy(s1, hdr + 0x0c, 32);
+    s1[32] = 0;
+    memcpy(s2, hdr + 0x2c, 24);
+    s2[24] = 0;
+    if (memcmp(s1, "CFWEFC ", 7) != 0)
+        return 0;
+    if (mxm_parse_ascii_nums(s1 + 7, v, 4) != 4)
+        return 0;
+    if (mxm_parse_ascii_nums(s2, v + 4, 2) != 2)
+        return 0;
+    for (int i = 0; i < 6; i++)
+        if (!(v[i] >= 0.0 && v[i] <= 1000.0) || v[i] != (double)(int)v[i])
+            return 0;
+    for (int i = 0; i < 6; i++)
+        cz_out[i] = (int)v[i];
+    return 1;
+}
 #endif

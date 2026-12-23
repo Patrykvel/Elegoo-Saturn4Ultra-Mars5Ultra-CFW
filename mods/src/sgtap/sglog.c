@@ -58,6 +58,8 @@ static void sgexpo_csv(char *buf, size_t len);
 static void sgexpo_plan_csv(char *buf, size_t len);
 static const char *sgphase_app(const char *cur);    /* sgexpo.c: exact exposure/rest phase from chitu's own flag */
 static void sgzmon_csv(char *buf, size_t len);
+static void sgmx_on_print_file(const char *path);   /* sgmx.c / sgnoaa.c: auto-arm CFWMX .goo on reprint */
+static void sgefc_on_print_file(const char *path);  /* sgefc.c / sgnoaa.c: auto-arm CFWEFC .goo on reprint */
 static int sgsys_cpu(double *cpu);
 static int sgheat_out(void);
 
@@ -862,6 +864,10 @@ static void csv_open(void)
         pthread_mutex_lock(&glock);
         snprintf(file, sizeof file, "%s", print_file);
         pthread_mutex_unlock(&glock);
+    }
+    if (*file) {
+        sgmx_on_print_file(file);
+        sgefc_on_print_file(file);
     }
     b = strrchr(file, '/');
     snprintf(base, sizeof base, "%s", b ? b + 1 : (*file ? file : "unknown"));

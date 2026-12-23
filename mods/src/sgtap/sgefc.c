@@ -43,6 +43,7 @@ static int efc_dim_pct = 40;           /* 10..90 % brightness (edge dim) */
 static int efc_taper;                  /* 0=auto (follow exposure), 1=linear, 2=flat */
 static int efc_layers;                 /* 0=auto (bot+trans), 1..30=custom */
 static int efc_cal_on;                 /* 0|1 (6-zone calibration; auto-clears on job end) */
+static int efc_auto_on;                /* 1 = efc_on was auto-enabled for a CFWEFC .goo reprint */
 static const int efc_cz_def[6] = { 0, 100, 200, 300, 400, 500 };
 static int efc_cz[6] = { 0, 100, 200, 300, 400, 500 };
 
@@ -561,6 +562,10 @@ static void *efc_thread(void *arg)
                 if (efc_cal_on) {
                     efc_cal_on = 0;
                     memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
+                    if (efc_auto_on) {
+                        efc_on = 0;
+                        efc_auto_on = 0;
+                    }
                     efc_save();
                 }
                 efc_st = 0;
@@ -837,6 +842,33 @@ static void sgefc_init(void)
     efc_avail = 1;
 }
 
+/* Auto-arm 6-zone EFC Calibration when reprinting a CFW EFC Calibration .goo file (from touchscreen or WebGUI Files). */
+static void sgefc_on_print_file(const char *path)
+{
+    uint8_t hdr[0x44];
+    int cz[6], fd;
+    ssize_t r;
+    if (!efc_avail || SG_READONLY || !path || !path[0] || !has_suffix(path, ".goo"))
+        return;
+    fd = real_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    r = real_read(fd, hdr, sizeof hdr);
+    real_close(fd);
+    if (r < (ssize_t)sizeof hdr || !mxm_parse_goo_efc(hdr, (size_t)r, cz))
+        return;
+    pthread_mutex_lock(&efc_lock);
+    if (!efc_cal_on) {
+        efc_auto_on = !efc_on;
+        efc_on = 1;
+        efc_cal_on = 1;
+        memcpy(efc_cz, cz, sizeof efc_cz);
+        efc_loaded = 1;
+        efc_err[0] = 0;
+    }
+    pthread_mutex_unlock(&efc_lock);
+}
+
 static void sgefc_cmd(const char *c, char *res, size_t len)
 {
     double v[8];
@@ -848,6 +880,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
     if (strncmp(c, "on", 2) == 0 && (c[2] == 0 || c[2] == '\n' || c[2] == '\r' || c[2] == ' ')) {
         pthread_mutex_lock(&efc_lock);
         efc_on = 1;
+        efc_auto_on = 0;
         efc_loaded = 1;
         efc_err[0] = 0;
         efc_save();
@@ -857,6 +890,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         pthread_mutex_lock(&efc_lock);
         efc_on = 0;
         efc_cal_on = 0;
+        efc_auto_on = 0;
         memcpy(efc_cz, efc_cz_def, sizeof efc_cz);
         efc_loaded = 1;
         efc_err[0] = 0;
@@ -900,6 +934,7 @@ static void sgefc_cmd(const char *c, char *res, size_t len)
         }
         pthread_mutex_lock(&efc_lock);
         efc_cal_on = on;
+        efc_auto_on = 0;
         if (on) {
             for (int i = 0; i < 6; i++) {
                 int z = (int)v[1 + i];

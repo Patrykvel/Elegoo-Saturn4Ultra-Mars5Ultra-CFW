@@ -1002,6 +1002,7 @@ if ($("efccard")) {
     EFC.busy = true;
     $("efcgencal").disabled = true;
     $("efcdlcal").disabled = true;
+    let armedCal = false;
     try {
       if (doUpload) {
         const insetUm = Math.max(0, Math.min(1000, Math.round((parseDec($("efcinset").value) || 0) * 1000)));
@@ -1011,6 +1012,7 @@ if ($("efccard")) {
         if (prog) prog.textContent = "Arming 6-zone EFC calibration…";
         await cmd(`efc set ${EFC.mode} ${insetUm} ${edgePct} ${dimPct} ${EFC.taper} ${layers}`);
         await cmd(`efc cal 1 ${cz[0] || 0} ${cz[1] || 0} ${cz[2] || 0} ${cz[3] || 0} ${cz[4] || 0} ${cz[5] || 0}`);
+        armedCal = true;
         $("efccalsw").checked = true;
         $("efcsw").checked = true;
         EFC.dirty = false;
@@ -1036,6 +1038,7 @@ if ($("efccard")) {
         toast(`Downloaded ${fname}`);
       }
     } catch (e) {
+      if (armedCal) { try { await cmd("efc cal 0"); } catch (_) {} }
       if (prog) prog.textContent = e.message;
       toast("EFC Calibration: " + e.message, true);
     }

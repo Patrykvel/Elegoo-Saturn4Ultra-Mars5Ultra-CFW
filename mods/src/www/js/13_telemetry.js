@@ -12,7 +12,7 @@
     peelMap: new Map(),  // layer# -> peel_log row
     hasPeel: false,
     hasHeat: false,
-    hasHeatW: false,
+    hasHeatOn: false,
     hasZ: false,
     view: [0, 1],        // visible [xMin, xMax] in current xmode units
     full: [0, 1],        // full [xMin, xMax]
@@ -123,11 +123,11 @@
      tip: "Initial release speed chosen by Auto-Slow / Dynamic Lift at the start of the layer (start_ds from .peel.csv).",
      get: (r, l) => l ? l.startDs : NaN},
     {id: "tank",   p: 2, name: "Vat Temp",     u: "°C",  c: "--bad",      ag: "temp", kind: "line",  on: false,
-     tip: "Vat resin temperature (°C) on printers with a built-in vat heater (Saturn 4 Ultra 16K).",
+     tip: "Measured vat temperature at the selected sample. In Live mode, move off the chart and unpin the layer to see the current reading. Click to toggle the trace.",
      get: r => r.tankC},
-    {id: "heatw",  p: 2, name: "Heater Power", u: "W",   c: "--warn",     ag: "pwr",  kind: "line",  on: false,
-     tip: "Vat heater output power in watts on printers with a built-in vat heater (Saturn 4 Ultra 16K). Pair with Vat Temp to inspect thermal stabilization.",
-     get: r => r.heatW},
+    {id: "heater",  p: 2, name: "Vat Heater", u: "",   c: "--warn",     ag: "heater",  kind: "line",  on: false,
+     tip: "ON when the vat heater is actively heating, OFF between heating cycles. The heater can be enabled while its output is OFF.",
+     get: r => r.heatOn},
     {id: "cpu",    p: 2, name: "CPU Load",     u: "%",   c: "--axis2",    ag: "pct",  kind: "line",  on: false,
      tip: "Printer SoC (SSD202D) CPU utilization (%).",
      get: r => r.cpu}
@@ -136,7 +136,7 @@
   const PRESETS = {
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
     peel:  ["force", "ppeak", "stress", "area", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
-    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "heatw", "cpu"],
+    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
     geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
@@ -155,7 +155,8 @@
   };
   const fmtVal = (s, v) => {
     if (!Number.isFinite(v)) return "–";
-    const d = (s.u === "#" || s.u === "g/cm²" || s.u === "W") ? 0 : s.u === "" ? 2 : 1;
+    if (s.id === "heater") return v ? "ON" : "OFF";
+    const d = (s.u === "#" || s.u === "g/cm²") ? 0 : s.u === "" ? 2 : 1;
     return v.toFixed(d) + (s.u ? s.u : "");
   };
 
@@ -228,14 +229,14 @@
     const idx = name => hdr.indexOf(name);
     const iUtc = idx("time_utc"), iT = idx("t_s"), iL = idx("layer"), iPh = idx("phase"),
           iG = idx("g"), iGmn = idx("g_min"), iGmx = idx("g_max"), iTc = idx("tank_c"),
-          iWs = idx("wait_s"), iWe = idx("wait_end"), iHw = idx("heat_w"), iCpu = idx("cpu"),
+          iWs = idx("wait_s"), iWe = idx("wait_end"), iCpu = idx("cpu"),
           iRv1 = idx("rel_v1"), iRv2 = idx("rel_v2"), iSep = idx("sep_deg"), iSk = idx("sep_kind"),
           iTv1 = idx("ret_v1"), iTv2 = idx("ret_v2"), iDlp = idx("dl_peak_g"), iDlf = idx("dl_f"),
           iEf = idx("expo_file"), iEs = idx("expo_set"), iEu = idx("expo_used"),
           iZr = idx("z_ret_mm"), iZs = idx("z_step_um"), iHo = idx("heat_on");
     if (iT < 0 || iG < 0) return {rows, layers: [], layerMap: new Map()};
 
-    let hasHeat = false, hasHeatW = false, hasZ = false;
+    let hasHeat = false, hasHeatOn = false, hasZ = false;
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i];
       if (!ln) continue;
@@ -245,24 +246,25 @@
       const g = num(c[iG]), gmin = iGmn >= 0 ? num(c[iGmn]) : g, gmax = iGmx >= 0 ? num(c[iGmx]) : g;
       const layer = iL >= 0 && c[iL] !== "" ? parseInt(c[iL], 10) : -1;
       const tankC = iTc >= 0 ? num(c[iTc]) : NaN;
-      const heatW = iHw >= 0 ? num(c[iHw]) : NaN;
+      // heat_w only flags heating during a completed wait. Heaterless models log heat_on=0.
+      const output = num(c[iHo]);
+      const heatOn = output === 1 || (output === 0 && Number.isFinite(tankC)) ? output : NaN;
       const zRet = iZr >= 0 ? num(c[iZr]) : NaN;
       if (Number.isFinite(tankC)) hasHeat = true;
-      if (Number.isFinite(heatW) && heatW > 0) hasHeatW = true;
+      if (Number.isFinite(heatOn)) hasHeatOn = true;
       if (Number.isFinite(zRet)) hasZ = true;
       rows.push({
         utc: iUtc >= 0 ? c[iUtc] : "", t, layer: Number.isFinite(layer) ? layer : -1,
         ph: iPh >= 0 ? c[iPh] : "",
         g, gmin: Number.isFinite(gmin) ? gmin : g, gmax: Number.isFinite(gmax) ? gmax : g,
         tankC, waitS: iWs >= 0 ? num(c[iWs]) : NaN, waitEnd: iWe >= 0 ? c[iWe] : "",
-        heatW, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
+        heatOn, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
         relV1: iRv1 >= 0 ? num(c[iRv1]) : NaN, relV2: iRv2 >= 0 ? num(c[iRv2]) : NaN,
         sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, sepKind: iSk >= 0 ? c[iSk] : "",
         retV1: iTv1 >= 0 ? num(c[iTv1]) : NaN, retV2: iTv2 >= 0 ? num(c[iTv2]) : NaN,
         dlPeak: iDlp >= 0 ? num(c[iDlp]) : NaN, dlF: iDlf >= 0 ? num(c[iDlf]) : NaN,
         expoFile: iEf >= 0 ? num(c[iEf]) : NaN, expoSet: iEs >= 0 ? num(c[iEs]) : NaN,
-        expoUsed: iEu >= 0 ? num(c[iEu]) : NaN, zRet, zStep: iZs >= 0 ? num(c[iZs]) : NaN,
-        heatOn: iHo >= 0 ? +c[iHo] : 0
+        expoUsed: iEu >= 0 ? num(c[iEu]) : NaN, zRet, zStep: iZs >= 0 ? num(c[iZs]) : NaN
       });
     }
 
@@ -296,7 +298,7 @@
           layer: r.layer, t0: r.t, t1: r.t, i0: i, i1: i,
           gMin: Infinity, gMax: -Infinity, peakG: NaN, peakDeg: NaN, rebEnd: NaN,
           stress: NaN, fepStretch: NaN, peelMargin: NaN,
-          waitS: NaN, waitEnd: "", heatW: NaN,
+          waitS: NaN, waitEnd: "", heatOn: NaN,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
@@ -309,7 +311,7 @@
       if (Number.isFinite(r.gmin) && r.gmin < l.gMin) l.gMin = r.gmin;
       if (Number.isFinite(r.gmax) && r.gmax > l.gMax) l.gMax = r.gmax;
       if (Number.isFinite(r.waitS)) { l.waitS = r.waitS; if (r.waitEnd) l.waitEnd = r.waitEnd; }
-      if (Number.isFinite(r.heatW)) l.heatW = r.heatW;
+      if (Number.isFinite(r.heatOn)) l.heatOn = r.heatOn;
       if (Number.isFinite(r.relV1)) l.relV1 = r.relV1;
       if (Number.isFinite(r.relV2)) l.relV2 = r.relV2;
       if (Number.isFinite(r.retV1)) l.retV1 = r.retV1;
@@ -396,7 +398,7 @@
       if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
-    return {rows, layers, layerMap, hasHeat, hasHeatW, hasZ, p90};
+    return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ, p90};
   }
 
   function detectDetachment(ls) {
@@ -542,8 +544,9 @@
     TEL.rows = parsed.rows;
     TEL.layers = parsed.layers;
     TEL.layerMap = parsed.layerMap;
-    TEL.hasHeat = parsed.hasHeat;
-    TEL.hasHeatW = parsed.hasHeatW;
+    const current = isCurrentJob();
+    TEL.hasHeat = parsed.hasHeat || (current && Number.isFinite(vatTemperature()));
+    TEL.hasHeatOn = parsed.hasHeatOn || (current && hasHeater(L.heat) && L.heat.on != null);
     TEL.hasZ = parsed.hasZ;
     TEL.p90 = parsed.p90;
     TEL.lastReadRow = -1;
@@ -838,14 +841,14 @@
   // ---------- Series Availability & Legends ----------
   function seriesHasData(s) {
     if (s.id === "tank") return TEL.hasHeat;
-    if (s.id === "heatw") return TEL.hasHeatW;
+    if (s.id === "heater") return TEL.hasHeatOn;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
         s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
   }
 
   function buildLegends() {
-    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", pwr: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
+    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", heater: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
     for (const p of [1, 2]) {
       const host = $(p === 1 ? "telleg1" : "telleg2");
       let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
@@ -860,6 +863,10 @@
     }
   }
 
+  function isCurrentJob() {
+    return !!(TEL.mode === "live" && L && L.job && L.job.active && L.job.csv === TEL.job);
+  }
+
   function updateLegendReadout() {
     const hovered = TEL.hoverRow >= 0 && TEL.hoverRow < TEL.rows.length ? TEL.rows[TEL.hoverRow] : null;
     if (hovered) TEL.lastReadRow = TEL.hoverRow;
@@ -870,6 +877,9 @@
           : TEL.rows[Math.min(TEL.rows.length - 1, TEL.lastReadRow >= 0 ? TEL.lastReadRow : TEL.rows.length - 1)])
       : null;
     const r = hovered || fallback;
+    // A layer refresh can replace the live tail with an older CSV sample.
+    const current = !hovered && !pinnedL && isCurrentJob();
+    const liveTemp = current ? vatTemperature() : NaN;
     const l = r && r.layer >= 0 ? TEL.layerMap.get(r.layer) : (pinnedL || (TEL.layers.length ? TEL.layers[TEL.layers.length - 1] : null));
     const tStr = r ? `Time: ${fmtClk(r.t)} · L${r.layer >= 0 ? r.layer : "–"}` : (l ? `Layer ${l.layer} · ${fmtClk(l.t0)}` : "Time: –");
     if ($("tellegt1")) $("tellegt1").textContent = tStr;
@@ -877,7 +887,9 @@
     for (const s of SERIES) {
       const el = $("telv-" + s.id);
       if (!el) continue;
-      let v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, heatW: l.heatW, cpu: l.cpu}, l) : NaN);
+      let v = r ? s.get(r, l) : (l ? s.get({t: l.t0, g: l.peakG, dlPeak: l.dlPeak, waitS: l.waitS, expoUsed: l.expoUsed, zRet: l.zRet, relV1: l.relV1, relV2: l.relV2, retV1: l.retV1, sepDeg: l.sepDeg, dlF: l.dlF, tankC: l.tankC, heatOn: l.heatOn, cpu: l.cpu}, l) : NaN);
+      if (s.id === "tank" && Number.isFinite(liveTemp)) v = liveTemp;
+      if (current && s.id === "heater" && hasHeater(L.heat) && L.heat.on != null) v = num(L.heat.on);
       // Carry forward last known value for per-layer step metrics so in-progress/brief layers never blank to "–"
       if (!Number.isFinite(v) && s.kind === "step" && TEL.layers.length) {
         const refL = l ? l.layer : (r && r.layer >= 0 ? r.layer : TEL.layers[TEL.layers.length - 1].layer);
@@ -1084,6 +1096,7 @@
       if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.empty = true; g.mn = 0; g.mx = 1; }
       else {
         g.empty = false;
+        if (g.ag === "heater") { g.mn = -0.1; g.mx = 1.1; continue; }
         if (g.ag === "g" && dlLim > 0 && (-g.mn >= dlLim * 0.25 || g.mx >= dlLim * 0.4)) {
           showDlLine = true;
           if (g.mn > -dlLim * 1.08) g.mn = -dlLim * 1.08;
@@ -1242,14 +1255,21 @@
         ctx.strokeStyle = col;
         ctx.lineWidth = isHl ? 2.8 : 1.5;
         ctx.beginPath();
-        const step = Math.max(1, Math.floor((i1 - i0) / pw));
-        let started = false;
+        const binary = s.id === "heater";
+        const step = binary ? 1 : Math.max(1, Math.floor((i1 - i0) / pw));
+        let started = false, prevY;
         for (let i = i0; i <= i1; i += step) {
           const r = rs[i], l = r.layer >= 0 ? TEL.layerMap.get(r.layer) : null;
           const v = s.get(r, l);
-          if (!Number.isFinite(v)) continue;
+          if (!Number.isFinite(v)) { if (binary) started = false; continue; }
           const x = x2px(rowX(r)), y = y2px(g, v);
-          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else {
+            if (binary && prevY === y && i < i1 && rs[i + 1].heatOn === v) continue;
+            if (binary) ctx.lineTo(x, prevY);
+            ctx.lineTo(x, y);
+          }
+          prevY = y;
         }
         ctx.stroke();
       }
@@ -1468,7 +1488,9 @@
       if (axDim) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
       ctx.fillText(g.u || g.ag, isRight ? axX + 4 : axX - 4, padT - 10);
-      for (let k = 0; k <= 4; k++) {
+      if (g.ag === "heater") {
+        for (const v of [0, 1]) ctx.fillText(v ? "ON" : "OFF", isRight ? axX + 4 : axX - 4, y2px(g, v) + 3);
+      } else for (let k = 0; k <= 4; k++) {
         const val = g.mx - ((g.mx - g.mn) * k) / 4;
         const y = padT + (ph * k) / 4 + 3;
         const txt = Math.abs(val) >= 100 ? val.toFixed(0) : Math.abs(val) >= 10 ? val.toFixed(1) : val.toFixed(2);
@@ -2212,9 +2234,14 @@
 
     const prevT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : -0.25;
     const t = Math.max(prevT + 0.05, Number.isFinite(tsLast) && TEL.liveT0 ? tsLast - TEL.liveT0 : prevT + 0.25);
-    const tankC = L.heat && L.heat.t != null ? L.heat.t : NaN;
+    const tankC = vatTemperature();
+    const heatOn = hasHeater(L.heat) ? num(L.heat.on) : NaN;
     const cpu = L.sys && L.sys.cpu != null ? L.sys.cpu : NaN;
-    if (Number.isFinite(tankC)) TEL.hasHeat = true;
+    if ((!TEL.hasHeat && Number.isFinite(tankC)) || (!TEL.hasHeatOn && Number.isFinite(heatOn))) {
+      TEL.hasHeat ||= Number.isFinite(tankC);
+      TEL.hasHeatOn ||= Number.isFinite(heatOn);
+      buildLegends();
+    }
 
     const wasFull = !TEL.rows.length || (TEL.view[0] <= TEL.full[0] + 1e-3 && TEL.view[1] >= TEL.full[1] - 1e-3);
     const prevSpan = Math.max(1, TEL.view[1] - TEL.view[0]);
@@ -2222,10 +2249,10 @@
     const row = {
       utc: "", t, layer: lyLast, ph: phLast,
       g: gLast, gmin: gMin, gmax: gMax,
-      tankC, waitS: NaN, waitEnd: "", heatW: NaN, cpu,
+      tankC, waitS: NaN, waitEnd: "", heatOn, cpu,
       relV1: NaN, relV2: NaN, sepDeg: NaN, sepKind: "",
       retV1: NaN, retV2: NaN, dlPeak: NaN, dlF: NaN,
-      expoFile: NaN, expoSet: NaN, expoUsed: NaN, zRet: NaN, zStep: NaN, heatOn: 0
+      expoFile: NaN, expoSet: NaN, expoUsed: NaN, zRet: NaN, zStep: NaN
     };
     const rowIdx = TEL.rows.length;
     TEL.rows.push(row);
@@ -2239,7 +2266,7 @@
         l = {
           layer: lyLast, t0: t, t1: t, i0: rowIdx, i1: rowIdx,
           gMin, gMax, peakG: gMax, peakDeg: NaN, rebEnd: NaN,
-          waitS: NaN, waitEnd: "", heatW: NaN,
+          waitS: NaN, waitEnd: "", heatOn,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: L.limg && L.limg.seq > 0 && L.limg.cm2 > 0 ? L.limg.cm2 : NaN,
@@ -2257,6 +2284,7 @@
         if (!Number.isFinite(l.peakG) || gMax > l.peakG) l.peakG = gMax;
         l.cycS = Math.max(0, t - l.t0);
         if (Number.isFinite(tankC)) l.tankC = tankC;
+        l.heatOn = heatOn;
         if (Number.isFinite(cpu)) l.cpu = cpu;
       }
     }
@@ -2402,7 +2430,7 @@
     TEL.peelMap = new Map();
     TEL.hasPeel = false;
     TEL.hasHeat = false;
-    TEL.hasHeatW = false;
+    TEL.hasHeatOn = false;
     TEL.hasZ = false;
     TEL.pinLayer = null;
     TEL.anoms = [];

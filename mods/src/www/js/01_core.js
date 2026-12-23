@@ -161,6 +161,13 @@ const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false, tim
 const curStatus = () => status ? (status.CurrentStatus || [0])[0] : null;
 const heat = () => L && L.heat ? L.heat : null;
 const hasHeater = H => !!(H && H.has_heater !== 0);
+function vatTemperature() {
+  const H = heat();
+  if (H && !hasHeater(H)) return NaN;
+  if (H && Number.isFinite(H.t)) return H.t;
+  const t = status && status.TempOfTank;
+  return t != null && String(t).trim() && Number.isFinite(+t) ? +t : NaN;
+}
 const wait = () => L && L.wait ? L.wait : null;
 // the target the heater works to now: printing -> print target (if heating during print is on),
 // idle -> pre-heat target (if pre-heating); without sgheat: what the printer reports
@@ -307,9 +314,9 @@ function render() {
     const noVat = !!H && !hasH;
     $("ttankbox").hidden = noVat;
     $("tempsrow").classList.toggle("noheat", noVat);
-    const tv = hasH && H.t != null ? H.t.toFixed(1) : !noVat && st.TempOfTank != null ? st.TempOfTank : null;
+    const tv = vatTemperature();
     const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
-    $("ttank").innerHTML = (tv != null ? `${tv} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
+    $("ttank").innerHTML = (Number.isFinite(tv) ? `${tv.toFixed(1)} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
       (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }

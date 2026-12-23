@@ -393,7 +393,7 @@
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
     telpall: ["Overview Preset", "Balanced view showing full strain gauge force, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
     telppeel:["Peel & Force Preset", "Focuses on separation mechanics: force waveform, per-layer peel peaks, peel stress (g/cm²), cross-section area, zones, Smart Peel stop/sep/gate angles, FEP stretch, release V1, and Dynamic Lift factor."],
-    telpwait:["Wait & Settle Preset", "Focuses on resin settling and cycle time: force waveform, Dynamic Wait duration, layer cycle time, cure time, release V1, vat temperature & heater power (16K), and CPU load."],
+    telpwait:["Wait & Settle Preset", "Focuses on resin settling and cycle time: force waveform, Dynamic Wait duration, layer cycle time, cure time, release V1, vat temperature & heater ON/OFF state (16K), and CPU load."],
     telpspeed:["Speeds & Tilt Preset", "Focuses on motion control: force waveform, peel peaks, Release V1/V2, Return V1, Dynamic Lift factor, and Auto-Slow start speed."],
     telpgeom:["Geometry Preset", "Focuses on layer geometry & hinge protection: force waveform, exposed area (cm²), island zones, peel chord (mm), layer height, Smart Peel stop/gate/sep/margin, and Auto-Slow start speed."],
     telstg:  ["Stage Shading", "Shades print phases (exposure, release, retract, wait) behind the curves when zoomed in so you can align every force spike with its exact mechanical stage."],

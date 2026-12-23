@@ -139,11 +139,13 @@ def write_gz_stub(src: str, dst_dir: str) -> int:
         f'<div id="m">Loading dashboard…<br><small><a href="{rt_url}">Open dashboard</a></small></div>'
         '<script>(function(){'
         f'var u="{rt_url}",m=document.getElementById("m");'
-        'function chk(){var x=new XMLHttpRequest();x.open("HEAD",u,true);'
-        'x.onreadystatechange=function(){if(x.readyState!==4)return;'
-        'if(x.status===200){location.replace(u)}'
-        'else{m.innerHTML="<b>CFW update installed</b><br>Please <b>power cycle</b> the printer (turn OFF and ON), then refresh this page.<br><small>Waiting for dashboard… <a href=\\""+u+"\\">Retry</a></small>";setTimeout(chk,3000)}};'
-        'x.onerror=function(){setTimeout(chk,3000)};x.send()}chk()})()</script>\n'
+        'var entry=new URL(location.href),target=new URL(u,entry);'
+        'entry.searchParams.forEach(function(v,k){if(k!=="v")target.searchParams.append(k,v)});'
+        'target.hash=entry.hash;m.querySelector("a").href=target.href;'
+        'function chk(){var x=new XMLHttpRequest();x.open("HEAD",target.href,true);x.timeout=5000;'
+        'x.onloadend=function(){if(x.status===200){location.replace(target.href);return}'
+        'm.firstChild.nodeValue="Waiting for dashboard… Retrying in 3 seconds.";'
+        'setTimeout(chk,3000)};x.send()}chk()})()</script>\n'
     )
     with open(os.path.join(dst_dir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(stub)

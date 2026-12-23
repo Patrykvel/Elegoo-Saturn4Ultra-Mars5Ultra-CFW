@@ -3383,7 +3383,16 @@
  *   - dynamic wait after retract + Wait & heat: live.json "wait" (sgwait.c), null if not available
  *   - tilt profile + two-stage fix: live.json "tilt" (sgtilt.c); CPU/RAM/storage: "sys" (sgsys.c)
  * Writes (tare, auto-tare, calibration k, heating, dynamic wait) go to sgwebd.tcl on port 8080. */
-if (location.port !== "3030") location.replace(`http://${location.hostname}:3030/customer/mod/www/index.html`);
+// Keep bookmarks and reloads on the permanent entry point. The stock :3030
+// server lists the filesystem at / and resolves /customer/mod/www/ to index.html.
+if (location.port !== "3030") {
+  location.replace(`http://${location.hostname}:3030/customer/mod/www/${location.hash}`);
+} else if (location.pathname === "/tmp/sgweb/index.html" || location.pathname === "/customer/mod/www/index.html") {
+  const url = new URL(location.href);
+  url.pathname = "/customer/mod/www/";
+  url.searchParams.delete("v");
+  history.replaceState(history.state, "", url);
+}
 const $ = id => document.getElementById(id);
 const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); return /^\d*(?:\.\d+)?$/.test(t) && t !== "" && t !== "." ? Number(t) : NaN; };
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";

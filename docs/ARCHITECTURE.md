@@ -77,7 +77,9 @@ the other files into one translation unit (static, no headers).
 * Printer state word `0x30280c` (10 = printing; stays 10 until the print is acknowledged on the screen).
 
 ## Dashboard and helper
-* `mods/customer/mod/www/index.html` is served by the app's web server. It polls `/tmp/sgweb/live.json`, talks
+* Open the printer IP on port 80. The dashboard uses `:3030/customer/mod/www/` for bookmarks and reloads
+  because `:3030/` lists the filesystem. Packaged builds unpack `app.gz.bin` to `/tmp/sgweb/index.html`.
+  The dashboard replaces this versioned URL in browser history after loading. It polls `/tmp/sgweb/live.json`, talks
   SDCP v3 over the websocket on :3030 (status, print control, upload) and posts commands to `sgwebd` on :8080.
 * `sgwebd.tcl` (Jim Tcl) validates commands against a whitelist, keeps login sessions in memory (token header
   `X-SG-Token`, password = the root password), writes settings files and hands the commands to the library.

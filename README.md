@@ -94,6 +94,7 @@ Every print-altering mode can be toggled on or off independently (and tuned safe
 * **Automatic Settings & Wi-Fi Corruption Guard** — Protects your printer against the infamous stock firmware bug where calibration, Z-zero, UI preferences, or saved Wi-Fi credentials randomly reset to factory defaults: validates settings checksums on every boot and automatically keeps rolling backups with self-healing restore.
 * **100% Local by Default + Live Elegoo Cloud Toggle** — Blocks background Elegoo Cloud telemetry and accidental firmware OTA popups out of the box. Need the **Elegoo Matrix mobile app**? Flip the **Elegoo Cloud** switch in *System → Diagnostics & Services* to enable or block cloud access **live, without rebooting**.
 * **1-Click WebGUI OTA Auto-Update & Diagnostics** — Automatically detects new GitHub releases from your browser (printer stays 100% offline), shows an **`Update vX.Y.Z`** pill in the header, and installs the verified `.tar.gz` bundle for your exact target in one click (keeping all profiles and passwords). Also includes a **1-click diagnostic logs bundle** and clean return-to-stock.
+  **Before posting diagnostic bundles publicly**, review their contents and remove any remaining personal data. Older exports may contain Wi-Fi names and passwords, cloud user IDs, and Agora tokens or licenses.
 
 ---
 

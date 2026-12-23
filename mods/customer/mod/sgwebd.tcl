@@ -886,7 +886,12 @@ proc handle {c method path query host body origin} {
                         "$f" 2>/dev/null
                 done | sort -u > "$ids"
                 redact_sed() {
+                    # Credential records can contain unquoted spaces, escaped JSON or repeated values.
+                    # Mask the whole record when it matches one of these log formats.
                     sed -E \
+                        -e 's/.*(^|[^[:alnum:]_])append[[:space:]]+(ssid|psk)([^[:alnum:]_]|$).*/<REDACTED: Wi-Fi configuration>/I' \
+                        -e 's/.*agora.*/<REDACTED: Agora record>/I' \
+                        -e 's/.*(^|[^[:alnum:]_])((cloud[ _-]?)?(user[ _-]?id([ _-]?num)?|uid)|(rtm|rtc|cloud)[ _-]?token|license)(\\*["'\''])?([[:space:]]*[:=]|[[:space:]]+).*/<REDACTED: cloud credentials or user ID>/I' \
                         -e 's/([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/XX:XX:XX:XX:XX:XX/g' \
                         -e 's/([0-9a-fA-F]{2}-){5}[0-9a-fA-F]{2}/XX-XX-XX-XX-XX-XX/g' \
                         -e 's/127\.0\.0\.1/__SG_LOOPBACK__/g' \

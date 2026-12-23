@@ -460,7 +460,7 @@
     gmodepill:["Active Strain Gauge Firmware Mode", "Shows the currently staged STM32G0 gauge firmware mode and header version on disk, or warns if a physical power cycle is still required for the board to flash the staged mode."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
-    diagdl:  ["Diagnostic Logs Bundle", "Downloads a privacy-redacted .tar.gz archive of app logs (log1/log2), dmesg, machguard, peel logs, and recent telemetry for bug reports. Automatically masks Wi-Fi SSID/PSK, passwords, IP/MAC addresses, MainboardID/serial numbers, emails, and tokens; root shadow is never included."],
+    diagdl:  ["Diagnostic Logs Bundle", "Downloads app logs, system logs, and print telemetry for bug reports. The export masks recognized Wi-Fi credentials, cloud user IDs, Agora records, and other identifiers. Review the archive for remaining personal data before posting it publicly."],
     themebtn:["Color theme", "Cycles between Dark, Carbon & Amber, and Warm Sand (Light)."],
     efcsw:   ["Enable Elephant Foot Compensation", "Compensates bottom and transition layers automatically on every print (works with any slicer: Chitubox, Lychee, USB, or Wi-Fi). Disable slicer bottom-tolerance compensation when using this."],
     efcmode: ["Compensation Mode", "Choose between 2-Stage Core+Edge (recommended: linear UV dose, keeps thin supports), Erosion (1-stage physical shrink), or Edge Dim (1-stage grayscale border)."],

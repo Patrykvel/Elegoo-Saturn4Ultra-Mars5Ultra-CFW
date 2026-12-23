@@ -321,15 +321,8 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
         }
     }
 
-    if (cal_on) {
-        /* Always use hardware stream mirror flags so stale MULTIEXPO state cannot flip 6-zone calibration */
-        for (int i = 0; i < 6; i++) {
-            unsigned col = (unsigned)i % 3u, row = (unsigned)i / 3u;
-            unsigned qx = SG_STREAM_MIRX ? (2u - col) : col;
-            unsigned qy = row ^ (unsigned)SG_STREAM_MIRY;
-            z_mm[qy * 3u + qx] = ((double)cz_um[i] / 1000.0) * scale;
-        }
-    }
+    if (cal_on)
+        efc_calibration_insets(cz_um, scale, z_mm);
     size_t olen = efc_transform(efc_buf[src_idx], src_len, efc_off,
                                 cal_on ? 0.0 : (inset_mm * scale),
                                 cal_on ? z_mm : NULL,

@@ -30,6 +30,14 @@
 #define EFC_NWORDS    ((SG_LCD_W + 63u) / 64u)
 #define EFC_LAST_MASK ((SG_LCD_W & 63u) ? ((1ULL << (SG_LCD_W & 63u)) - 1ULL) : ~0ULL)
 
+/* GOO tiles and compressed half-rows share raster order on all supported targets.
+ * The physical panel orientation applies equally to the label and its mask. */
+static inline void efc_calibration_insets(const int cz_um[6], double scale, double z_mm[6])
+{
+    for (int i = 0; i < 6; i++)
+        z_mm[i] = ((double)cz_um[i] / 1000.0) * scale;
+}
+
 struct efc_ws {
     uint64_t ring[EFC_WIN][EFC_NWORDS];
     uint8_t  has_lit[EFC_WIN];

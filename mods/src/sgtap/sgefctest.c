@@ -157,7 +157,10 @@ static void test_6zone_calibration(uint8_t *in, uint8_t *out, uint32_t *off, uin
         {  7000, 4000,  7100, 4100, 0xff }, /* z4: 0.21 mm -> rx=15 */
         { 12000, 4000, 12100, 4100, 0xff }, /* z5: 0.35 mm -> rx=25 */
     };
-    double zmm[6] = { 0.0, 0.14, 0.28, 0.07, 0.21, 0.35 };
+    /* Label order #1..#6, with a half-strength taper. */
+    const int cz_um[6] = { 0, 280, 560, 140, 420, 700 };
+    double zmm[6];
+    efc_calibration_insets(cz_um, 0.5, zmm);
     size_t n = make_stream(rs, 6, in, 4u << 20);
     assert(mxm_parse(in, n, off) == 0);
 

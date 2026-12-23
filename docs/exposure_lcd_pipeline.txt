@@ -223,3 +223,38 @@ FORK UPDATE: 12K LCD, REV B FPGA UV PWM, LIVE LAYER PREVIEW & SMART UV FAN
 - Live Layer Preview & Geometry Tap (sglayer.c): see docs/layer_preview.txt.
 - Smart / Manual UV Cooling Fan PWM (sgfan.c, 25 kHz ultrasonic): see docs/smart_uv_fan.txt.
 - Full 4-target hardware matrix: docs/port_12k.txt and docs/board_compat.txt.
+
+16K EFC ZONE ORDER (2026-12-24, pre-fix offline ARM emulation)
+  Stock exposure_test_image0.bin decoded in stream order shows the ELEGOO logo upside down
+  (both revisions). A readable logo from the front implies a 180 degree stream-to-panel rotation.
+  Distinguish this from the GOO raster-to-stream mapping. In Unicorn, the stock GOO reader
+  and image_fpga_compress (V1.5.9 0x71150 -> 0x729a8, V1.5.7B 0x71280 -> 0x72ad8)
+  preserved six markers of 100,200,...,600 white pixels in row-major order on both revisions.
+  Used the WebGUI EFC generator with marker masks replacing glyphs, stubbed file I/O, allocation,
+  logging and timing, and forwarded reader callbacks directly to compression. No physical print,
+  optional filter or full job startup was emulated. Rev A direct print chain at 0x7cf48.
+  Each unmodified body square was 714 x 526 px. Applying sgefc.c zone mapping and efc_transform
+  in erosion mode at scale 1 gave X insets 35,28,21,14,7,0 px per side for #1..6.
+  The panel rotates both labels and masks together. Applying another rotation to the six GOO
+  compensation values swaps #1/#6, #2/#5 and #3/#4. Front-view controls are a separate case.
+
+12K / M5U AND MULTI EXPOSURE FOLLOW-UP (2026-12-24, pre-fix offline)
+  The same GOO marker and body tests preserved raster order with these stock reader -> compressor pairs:
+  12K V1.5.3 0x6bf88 -> 0x6d7e0, V1.5.4B 0x6c070 -> 0x6d8c8,
+  M5U V1.4.3 0x6bf88 -> 0x6d7e0, V1.5.1B 0x6bff0 -> 0x6d848.
+  Host erosion X insets (px) by GOO label #1..6: 12K 26/21/15/10/5/0, Mars 27/22/16/11/5/0.
+  Calibration Studio places calTabInfo(i) at raster tile i and sends times in that same order.
+  With mirx=miry=1 (WebGUI launch and CFWMX auto-arm), mx_stream_zone reverses the assignment.
+  On synthetic rectangles, summing mxm_plan* durations over pixels retained by mxm_build* gave
+  2.5/2.3/2.1/1.9/1.7/1.5 s for 1.5..2.5 s input. All six targets reversed 2/3/4/6/8 layouts.
+  A host-only direct-order control restored ascending EFC and MX results. No live timing measured.
+  lcdtest6 uses dsp_t6_gen and a separate mask loop, bypassing mx_stream_zone. On 12K/M5U it
+  reverses digits and masks together (stream masks 3f/1f/0f/07/03/01), on 16K neither is
+  reversed (3f/3e/3c/38/30/20). Both sequences stayed identical in the control. Physical
+  readability of the LCD test alone does not verify time assignment to printed labels.
+
+CALIBRATION FIX (2026-12-24)
+  EFC uses the labeled GOO tile index directly. Calibration Studio sends MIRX=MIRY=0 and
+  CFWMX auto-arm clears both flags on reprint. Explicit manual mx set* flags remain supported.
+  Host checks on all six profiles confirmed ascending insets and matching 2/3/4/6/8 exposure
+  masks. The lcdtest6 generator and fade sequence are unchanged. Physical print pending.

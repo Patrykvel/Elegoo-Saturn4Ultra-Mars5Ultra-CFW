@@ -632,6 +632,13 @@
   // ---------- Side Nameplate Tab Engine (raised text printed on normal layers above bottom/transition) ----------
   const LBL_FONT_STACK = '"SF Pro Rounded", "Arial Rounded MT Bold", "Nunito", "Varela Round", ui-rounded, system-ui, -apple-system, sans-serif';
 
+  // CFWMX headers and live commands use the same raster order as the raised labels.
+  // Single-row layouts span both halves of the two-row LCD mask.
+  function calMxTimes(n, times) {
+    const row = times.slice(0, n);
+    return n === 2 || n === 3 ? row.concat(row) : row;
+  }
+
   function calTabInfo(idx) {
     const lhUm = Math.round(parseDec($("callh").value) || 50);
     const uvPct = Math.max(30, Math.min(100, Math.round(parseDec($("caluv").value) || 100)));
@@ -1218,10 +1225,8 @@
     hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
     if (CAL.n > 1) {
       const fmtT = v => { const c = Math.max(0.1, Math.min(999.9, +v || 0.1)); return c >= 100 ? c.toFixed(1) : c.toFixed(2); };
-      const nz = (CAL.n === 2 || CAL.n === 4) ? 4 : (CAL.n === 3 || CAL.n === 6) ? 6 : 8;
-      const ts = CAL.n === 2 ? [CAL.times[0], CAL.times[1], CAL.times[0], CAL.times[1]]
-        : CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]]
-        : CAL.times.slice(0, nz);
+      const ts = calMxTimes(CAL.n, CAL.times);
+      const nz = ts.length;
       writeStr(hdr, 0x0c, 32, `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`);
       writeStr(hdr, 0x2c, 24, nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49");
     } else {
@@ -1414,25 +1419,13 @@
       await calUploadBlob(blob, fileName, setP);
       if (andPrint) {
         setP(0.95, "Arming Multi Exposure zones on printer…");
-        const tgt = calTarget();
         await cmd("expo off");
         if (CAL.n === 1) {
           await cmd("mx off");
-        } else if (CAL.n === 2 || CAL.n === 4) {
-          const t = CAL.n === 2 ? [CAL.times[0], CAL.times[1], CAL.times[0], CAL.times[1]] : CAL.times.slice(0, 4);
-          await cmd(`mx set ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
-          await cmd("mx from 1");
-          await cmd("mx on");
-          armedHere = true;
-        } else if (CAL.n === 3 || CAL.n === 6) {
-          const t = CAL.n === 3 ? [CAL.times[0], CAL.times[1], CAL.times[2], CAL.times[0], CAL.times[1], CAL.times[2]] : CAL.times.slice(0, 6);
-          await cmd(`mx set6 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
-          await cmd("mx from 1");
-          await cmd("mx on");
-          armedHere = true;
         } else {
-          const t = CAL.times.slice(0, 8);
-          await cmd(`mx set8 ${t.map(v => v.toFixed(3)).join(" ")} ${tgt.mirx} ${tgt.miry}`);
+          const t = calMxTimes(CAL.n, CAL.times);
+          const op = t.length === 4 ? "set" : `set${t.length}`;
+          await cmd(`mx ${op} ${t.map(v => v.toFixed(3)).join(" ")} 0 0`);
           await cmd("mx from 1");
           await cmd("mx on");
           armedHere = true;

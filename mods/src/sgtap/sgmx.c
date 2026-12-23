@@ -53,7 +53,7 @@ static unsigned mx_ready_seq, mx_overs;
 static double mx_t[8] = {5, 10, 15, 20, 20, 20, 20, 20};
 static int mx_nz = 4;                 /* 4 (2x2 quadrants), 6 (3x2), or 8 (4x2 calibration zones) */
 static volatile int mx_from = 1;      /* first layer (1-based, as in the slicer) that gets the quadrant times; earlier normal layers keep the file time. File MXFROM, "mx from N" */
-static int mx_mirx = SG_STREAM_MIRX, mx_miry = SG_STREAM_MIRY;
+static int mx_mirx, mx_miry;  /* optional manual overrides, default to GOO raster order */
 static int mx_loaded, mx_from_loaded;
 static volatile int mx_uv_on;        /* we switched the UV on and have not switched it off */
 static volatile int mx_st;           /* 0 idle, 1 planned (waiting for the exposure), 2 running */
@@ -660,8 +660,8 @@ static void sgmx_on_print_file(const char *path)
     for (int i = 0; i < nz; i++)
         mx_t[i] = t[i];
     mx_nz = nz;
-    mx_mirx = SG_STREAM_MIRX;
-    mx_miry = SG_STREAM_MIRY;
+    /* CFWMX times follow the printed labels even if MULTIEXPO saved a manual flip. */
+    mx_mirx = mx_miry = 0;
     mx_from = 1;
     mx_loaded = 1;
     mx_from_loaded = 1;

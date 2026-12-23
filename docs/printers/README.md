@@ -38,7 +38,7 @@ This directory is the **single source of truth** for printer-specific hardware d
 | **SoC / OS / `glibc`** | SSD202D, Linux 4.9.84, glibc 2.28 | SSD202D, Linux 4.9.84, glibc 2.28 | SSD202D, Linux 4.9.84, glibc 2.28 |
 | **Mainboard (`Rev A` / `Rev B`)** | `3dbs009` / `3dbs009s` | `3ds006` / `3ds006s` | `3ds006` / `3ds006s` |
 | **`SG_HAS_HEATER`** | `1` (built-in vat heater + `tank_*` struct fields) | `0` (no vat heater; Z-axis Resin Mixing works) | `0` (no vat heater; Z-axis Resin Mixing works) |
-| **`SG_GAUGE_CS1237`** | `0` (`/dev/ttyS1` external MCU UART, ~5 Hz, `NRISE=2`) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) |
+| **`SG_GAUGE_CS1237`** | `0` (`/dev/ttyS1` external MCU UART, ~5 Hz stock or optional 40 Hz) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) |
 | **`SG_UV_PWM_FPGA`** | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) |
 | **Cooling Fan PWM** | `SG_PWM_FAN_CH=3` (FPGA SPI ch 1, fixed period) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) |
 | **`SG_SPI_RAW_STREAM`** | `0` (`0x28/2a/2c/29` 4B cmds, `0x3c` pkt, `0x4c` tail) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) |

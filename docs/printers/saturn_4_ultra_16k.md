@@ -34,8 +34,9 @@ Hardware, stock firmware, and binary reference for the **Elegoo Saturn 4 Ultra 1
   * Supports pre-print vat heating, print temperature maintenance, *Wait & Heat* (`sgwait.c`), and Z-axis Resin Mixing (`sgheat.c`).
   * `SG_MACH` includes `tank_*` heater fields, shifting fields above `+0x198` by `+0x2c` compared to heater-less printers (`12K` / `Mars 5 Ultra`).
 * **External UART Strain Gauge (`SG_GAUGE_CS1237 = 0`):**
-  * External strain-gauge MCU board connected over **`/dev/ttyS1`** (`115200 8N1`, ~5 Hz, 9-byte frames with CRC-16/KERMIT; ~100 counts/g scale).
-  * Because sample rate is ~5 Hz, peel rebound detectors use `NRISE = 2` consecutive rising samples (~400 ms) and `SG_PEEL_PEAKMIN = 100.0 g`.
+  * External strain-gauge MCU board connected over **`/dev/ttyS1`** (`115200 8N1`, 9-byte frames with CRC-16/KERMIT; ~100 counts/g scale). The stock mode runs at ~5 Hz. The optional [40 Hz mode](../plan_16k_40hz.md) uses the same UART path.
+  * The peel rebound detector adapts its rising-sample count to the live gauge rate. At ~5 Hz it uses two consecutive rising samples (~400 ms). The default `SG_PEEL_PEAKMIN` is 100.0 g.
+  * The 4 Hz WebGUI feed retains up to 80 recent gauge frames and at least the latest 20 when available. At 40 Hz this gives the browser roughly two seconds to catch up after a delayed poll.
 * **Cooling Fan & UV PWM:**
   * UV lamp is logical PWM channel `0` (`SG_PWM_UV_CH = 0`): routed to SoC `pwm0` (`hw_id = 0`) on Rev A and FPGA PWM 0 (`hw_id = 4`, read via `SG_DSP_PWM_GET`) on Rev B.
   * Cooling fan is logical PWM channel `3` (`SG_PWM_FAN_CH = 3`), driven via 7-byte `0xfe 0x04 0x01 ...` frames on SPI channel 1 (`SG_DSP_PWM_FREQ = 0`, fixed FPGA PWM period).

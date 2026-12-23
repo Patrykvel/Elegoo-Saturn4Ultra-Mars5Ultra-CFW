@@ -32,6 +32,9 @@
     liveTimer: 0,
     livePeelLayer: -1,
     liveTickLayer: -1,
+    liveTickReleased: false,
+    liveActiveJob: "",
+    livePolling: false,
     liveSeq: 0,          // last readings[] seq appended at 4 Hz from live.json
     liveT0: 0,           // Unix epoch (s) corresponding to CSV t_s = 0
     loading: false,
@@ -64,7 +67,7 @@
      tip: "Full strain gauge reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
      get: r => r.g},
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
-     tip: "Peak peel force recorded during release for each layer (from peel_log or Dynamic Lift).",
+     tip: "Per-layer peel force magnitude from the release detector, Dynamic Lift, or the recorded lift-window minimum.",
      get: (r, l) => l ? l.peakG : r.dlPeak},
     {id: "stress", p: 1, name: "Peel Stress",  u: "g/cm²", c: "--bad",    ag: "stress", kind: "step", on: false,
      tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
@@ -183,7 +186,10 @@
       const i = hdr.indexOf(name);
       return i >= 0 ? i : hdr.indexOf("peel_" + name);
     };
-    const iL = hdr.indexOf("layer");
+    // New merged exports keep the detector's 1-based layer in its own column.
+    // Older merged exports stored detector layer N on session row N.
+    const peelLayer = hdr.indexOf("peel_layer");
+    const iL = peelLayer >= 0 ? peelLayer : hdr.indexOf("layer");
     if (iL < 0) return map;
     const iAct = idx("active"), iSh = idx("shortened"), iK = idx("kind"),
           iPg = idx("peak_g"), iPd = idx("peak_deg"), iReb = idx("reb_end"),
@@ -237,6 +243,7 @@
     if (iT < 0 || iG < 0) return {rows, layers: [], layerMap: new Map()};
 
     let hasHeat = false, hasHeatOn = false, hasZ = false;
+    const dlPeaks = new Map();
     for (let i = 1; i < lines.length; i++) {
       const ln = lines[i];
       if (!ln) continue;
@@ -245,6 +252,13 @@
       if (!Number.isFinite(t)) continue; // skips line 2 description row automatically
       const g = num(c[iG]), gmin = iGmn >= 0 ? num(c[iGmn]) : g, gmax = iGmx >= 0 ? num(c[iGmx]) : g;
       const layer = iL >= 0 && c[iL] !== "" ? parseInt(c[iL], 10) : -1;
+      const ph = iPh >= 0 ? c[iPh] : "";
+      const dlPeak = num(c[iDlp]);
+      if (layer >= 0 && Number.isFinite(dlPeak)) {
+        // The release result can reach the logger after the next layer's wait starts.
+        const fromPrevious = ph === "wait" || ph === "layer" || ph === "exposure" || ph === "rest";
+        dlPeaks.set(fromPrevious ? layer - 1 : layer, dlPeak);
+      }
       const tankC = iTc >= 0 ? num(c[iTc]) : NaN;
       // heat_w only flags heating during a completed wait. Heaterless models log heat_on=0.
       const output = num(c[iHo]);
@@ -255,14 +269,15 @@
       if (Number.isFinite(zRet)) hasZ = true;
       rows.push({
         utc: iUtc >= 0 ? c[iUtc] : "", t, layer: Number.isFinite(layer) ? layer : -1,
-        ph: iPh >= 0 ? c[iPh] : "",
+        ph,
         g, gmin: Number.isFinite(gmin) ? gmin : g, gmax: Number.isFinite(gmax) ? gmax : g,
+        liftMin: ph === "lift" && iGmn >= 0 ? gmin : NaN,
         tankC, waitS: iWs >= 0 ? num(c[iWs]) : NaN, waitEnd: iWe >= 0 ? c[iWe] : "",
         heatOn, cpu: iCpu >= 0 ? num(c[iCpu]) : NaN,
         relV1: iRv1 >= 0 ? num(c[iRv1]) : NaN, relV2: iRv2 >= 0 ? num(c[iRv2]) : NaN,
         sepDeg: iSep >= 0 ? num(c[iSep]) : NaN, sepKind: iSk >= 0 ? c[iSk] : "",
         retV1: iTv1 >= 0 ? num(c[iTv1]) : NaN, retV2: iTv2 >= 0 ? num(c[iTv2]) : NaN,
-        dlPeak: iDlp >= 0 ? num(c[iDlp]) : NaN, dlF: iDlf >= 0 ? num(c[iDlf]) : NaN,
+        dlPeak, dlF: iDlf >= 0 ? num(c[iDlf]) : NaN,
         expoFile: iEf >= 0 ? num(c[iEf]) : NaN, expoSet: iEs >= 0 ? num(c[iEs]) : NaN,
         expoUsed: iEu >= 0 ? num(c[iEu]) : NaN, zRet, zStep: iZs >= 0 ? num(c[iZs]) : NaN
       });
@@ -296,20 +311,23 @@
       if (!l) {
         l = {
           layer: r.layer, t0: r.t, t1: r.t, i0: i, i1: i,
-          gMin: Infinity, gMax: -Infinity, peakG: NaN, peakDeg: NaN, rebEnd: NaN,
+          gMin: Infinity, gMax: -Infinity, gMaxT: NaN, liftMin: Infinity, liftMinT: NaN,
+          liftDone: false, peakG: NaN, peakT: NaN, peakDeg: NaN, rebEnd: NaN,
           stress: NaN, fepStretch: NaN, peelMargin: NaN,
           waitS: NaN, waitEnd: "", heatOn: NaN,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
-          dlPeak: NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
+          dlPeak: dlPeaks.get(r.layer) ?? NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
         layerMap.set(r.layer, l);
       }
       l.t1 = r.t; l.i1 = i;
       if (Number.isFinite(r.gmin) && r.gmin < l.gMin) l.gMin = r.gmin;
-      if (Number.isFinite(r.gmax) && r.gmax > l.gMax) l.gMax = r.gmax;
+      if (Number.isFinite(r.gmax) && r.gmax > l.gMax) { l.gMax = r.gmax; l.gMaxT = r.t; }
+      if (r.liftMin < l.liftMin) { l.liftMin = r.liftMin; l.liftMinT = r.t; }
+      if (r.ph === "drop" || r.ph === "settle") l.liftDone = true;
       if (Number.isFinite(r.waitS)) { l.waitS = r.waitS; if (r.waitEnd) l.waitEnd = r.waitEnd; }
       if (Number.isFinite(r.heatOn)) l.heatOn = r.heatOn;
       if (Number.isFinite(r.relV1)) l.relV1 = r.relV1;
@@ -318,7 +336,6 @@
       if (Number.isFinite(r.retV2)) l.retV2 = r.retV2;
       if (Number.isFinite(r.sepDeg)) l.sepDeg = r.sepDeg;
       if (r.sepKind) l.sepKind = r.sepKind;
-      if (Number.isFinite(r.dlPeak)) l.dlPeak = r.dlPeak;
       if (Number.isFinite(r.dlF)) l.dlF = r.dlF;
       if (Number.isFinite(r.expoFile)) l.expoFile = r.expoFile;
       if (Number.isFinite(r.expoSet)) l.expoSet = r.expoSet;
@@ -350,7 +367,12 @@
         l.startDs = p.startDs; l.shortened = p.shortened;
         if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
-      if (!Number.isFinite(l.peakG)) l.peakG = Number.isFinite(l.dlPeak) ? l.dlPeak : l.gMax;
+      if (!Number.isFinite(l.peakG) && Number.isFinite(l.dlPeak)) l.peakG = l.dlPeak;
+      if (!Number.isFinite(l.peakG) && (l.liftDone || i + 1 < layers.length) && l.liftMin < 0) {
+        l.peakG = -l.liftMin;
+      }
+      // The session CSV can locate the lift window, but not the exact instant of the detector peak.
+      if (Number.isFinite(l.peakG)) l.peakT = Number.isFinite(l.liftMinT) ? l.liftMinT : l.t1;
       l.stress = (Number.isFinite(l.peakG) && Number.isFinite(l.cm2) && l.cm2 >= 0.2) ? l.peakG / l.cm2 : NaN;
       l.fepStretch = (Number.isFinite(l.sepDeg) && Number.isFinite(l.peakDeg) && l.sepDeg >= l.peakDeg) ? (l.sepDeg - l.peakDeg) : NaN;
       l.peelMargin = (Number.isFinite(l.stopDeg) && Number.isFinite(l.sepDeg)) ? (l.stopDeg - l.sepDeg) : NaN;
@@ -1050,6 +1072,14 @@
 
     // 3. Compute Y min/max per axis group inside visible window
     const envOn = $("telenv").checked;
+    const showMarkers = paneNum === 1 && $("telmm").checked && active.some(s => s.kind === "force");
+    const peelMarkers = [];
+    if (showMarkers) {
+      for (const l of TEL.layers) {
+        const x = TEL.xmode === "layer" ? l.layer : l.peakT;
+        if (Number.isFinite(l.peakG) && x >= vx0 && x <= vx1) peelMarkers.push({x, g: -l.peakG});
+      }
+    }
     const dlLim = paneNum === 1 && TEL.mode === "live" && (typeof CDL_ON === "undefined" || CDL_ON) &&
                   L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
     let showDlLine = false;
@@ -1091,6 +1121,12 @@
             const v = s.get(r, l);
             if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
           }
+        }
+      }
+      if (g.ag === "g") {
+        for (const peak of peelMarkers) {
+          g.mn = Math.min(g.mn, peak.g);
+          g.mx = Math.max(g.mx, peak.g);
         }
       }
       if (!Number.isFinite(g.mn) || !Number.isFinite(g.mx)) { g.empty = true; g.mn = 0; g.mx = 1; }
@@ -1220,6 +1256,7 @@
           const l = TEL.layers[li];
           const rawV = s.get(rs[l.i0] || {}, l);
           if (Number.isFinite(rawV)) holdVal = rawV;
+          else if (s.id === "ppeak") { started = false; continue; }
           if (!Number.isFinite(holdVal)) continue;
           const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
           const nextL = li + 1 < TEL.layers.length ? TEL.layers[li + 1] : null;
@@ -1242,6 +1279,7 @@
             const cl = TEL.cmp.layers[li];
             const rawV = s.get(TEL.cmp.rows[cl.i0] || {}, cl);
             if (Number.isFinite(rawV)) cHold = rawV;
+            else if (s.id === "ppeak") { cStarted = false; continue; }
             if (!Number.isFinite(cHold)) continue;
             if (cl.layer + 1 < vx0 || cl.layer > vx1) continue;
             const xA = x2px(cl.layer), xB = x2px(cl.layer + 1), y = y2px(g, cHold);
@@ -1286,9 +1324,23 @@
       SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, sansFont, cardC);
     }
 
-    // 4c. Optional Telemetry-only curve markers: DW settled (●) + per-layer Max (▼) / Min (▲) triangles (off by default)
-    const forceOn = paneNum === 1 && gGrp && !gGrp.empty && active.some(s => s.kind === "force");
-    if (forceOn && TEL.xmode === "time" && (i1 - i0) < 3200 && $("telmm") && $("telmm").checked) {
+    // 4c. Per-layer peel peaks are independent of the displayed force samples.
+    if (showMarkers && !gGrp.empty) {
+      const items = peelMarkers.map(p => ({xMn: x2px(p.x), yMn: y2px(gGrp, p.g)}));
+      if (TEL.xmode === "time") {
+        const visibleLayers = TEL.layers.filter(l => l.t1 >= vx0 && l.t0 <= vx1);
+        if (visibleLayers.length <= 40) {
+          for (const l of visibleLayers) {
+            if (Number.isFinite(l.gMax) && l.gMaxT >= vx0 && l.gMaxT <= vx1 &&
+                l.gMax >= gGrp.mn && l.gMax <= gGrp.mx && l.gMax - l.gMin >= 2) {
+              items.push({xMx: x2px(l.gMaxT), yMx: y2px(gGrp, l.gMax)});
+            }
+          }
+        }
+      }
+      SGChartFx.drawExtrema(ctx, plotR, items, cOrange, cBlue, cardC);
+    }
+    if (showMarkers && !gGrp.empty && TEL.xmode === "time" && (i1 - i0) < 3200) {
       const dots = [];
       let prevPh = "";
       const checkSettle = (t, gv, ph, layer) => {
@@ -1311,38 +1363,6 @@
       }
       SGChartFx.drawSettleDots(ctx, plotR, dots, cGreen, cardC, vSpan <= 45, sansFont);
 
-      let visLayers = 0;
-      for (let li = 0; li < TEL.layers.length; li++) {
-        const l = TEL.layers[li];
-        if (l.t1 >= vx0 && l.t0 <= vx1) visLayers++;
-      }
-      if (visLayers > 0 && visLayers <= 40) {
-        const ext = new Map(); // layer -> {mxT, mxG, mnT, mnG}
-        const updExt = (layer, t, gLo, gHi) => {
-          if (layer < 0 || !Number.isFinite(gLo) || !Number.isFinite(gHi)) return;
-          let e = ext.get(layer);
-          if (!e) { e = {mxT: t, mxG: gHi, mnT: t, mnG: gLo}; ext.set(layer, e); return; }
-          if (gHi > e.mxG) { e.mxG = gHi; e.mxT = t; }
-          if (gLo < e.mnG) { e.mnG = gLo; e.mnT = t; }
-        };
-        for (let i = i0; i <= i1; i++) {
-          const r = rs[i];
-          if (hrSamples && r.t >= hrStartT) break;
-          updExt(r.layer, r.t, envOn ? r.gmin : r.g, envOn ? r.gmax : r.g);
-        }
-        if (hrSamples) {
-          for (let i = 0; i < hrSamples.length; i++) {
-            const p = hrSamples[i];
-            updExt(p.layer, p.t, p.g, p.g);
-          }
-        }
-        const items = [];
-        for (const e of ext.values()) {
-          if (e.mxG - e.mnG < 2) continue;
-          items.push({xMx: x2px(e.mxT), yMx: y2px(gGrp, e.mxG), xMn: x2px(e.mnT), yMn: y2px(gGrp, e.mnG)});
-        }
-        SGChartFx.drawExtrema(ctx, plotR, items, cOrange, cBlue, cardC);
-      }
     }
 
     // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowing ↓)
@@ -2098,13 +2118,14 @@
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       const csvText = await resp.text();
       TEL.liveOff = new TextEncoder().encode(csvText).length;
-      let peelText = "";
-      const peelUrl = isLive ? (SGLOG + "peel_log.csv") : (SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv")));
+      let peelText = TEL.liveActiveJob === name ? TEL.rawPeelText : "";
+      const peelUrl = SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv"));
       try {
         const pr = await fetch(peelUrl, {cache: "no-store"});
-        if (pr.ok) peelText = await pr.text();
+        if (pr.ok) peelText = (await pr.text()) || peelText;
       } catch (e) { /* optional */ }
       applyDataset(csvText, peelText, (isLive ? "LIVE · " : "") + name.replace(/\.csv$/, ""));
+      TEL.liveActiveJob = isLive ? name : "";
       if (isLive) {
         const nowS = readings.length ? readings[readings.length - 1][1] : (L && typeof L.now === "number" ? L.now : Date.now() / 1000);
         const lastT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : 0;
@@ -2112,6 +2133,7 @@
         TEL.liveSeq = typeof lastSeq === "number" ? lastSeq : 0;
         TEL.livePeelLayer = L && L.job ? L.job.layer : -1;
         TEL.liveTickLayer = TEL.livePeelLayer;
+        TEL.liveTickReleased = false;
       }
     } catch (e) {
       $("telst").textContent = "Failed to load log";
@@ -2123,10 +2145,12 @@
   }
 
   async function pollLive(forcePeel = false) {
-    if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden) return;
+    if (TEL.mode !== "live" || curTab !== "telemetry" || document.hidden || TEL.loading || TEL.livePolling) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) {
-      if (!TEL.rows.length) {
+      if (TEL.liveActiveJob && TEL.job === TEL.liveActiveJob) {
+        await loadJobByName(TEL.liveActiveJob);
+      } else if (!TEL.rows.length) {
         if (HIST.rows.length) loadJobByName(HIST.rows[0].name, false);
         else {
           $("telst").textContent = "Waiting for active print…";
@@ -2143,6 +2167,7 @@
       await loadJobByName(activeCsv, true);
       return;
     }
+    TEL.livePolling = true;
     try {
       let csvChanged = false, peelChanged = false;
       const resp = await fetch(SGLOG + encodeURIComponent(activeCsv), {
@@ -2150,24 +2175,26 @@
       });
       if (resp.status === 206) {
         const chunk = await resp.text();
+        if (TEL.mode !== "live" || TEL.job !== activeCsv) return;
         if (chunk.length) {
           TEL.liveOff += new TextEncoder().encode(chunk).length;
           TEL.rawCsvText += chunk;
           csvChanged = true;
         }
       }
-      const curL = L.job.layer;
+      const curL = L?.job?.layer;
       let peelText = TEL.rawPeelText;
       if (forcePeel || curL !== TEL.livePeelLayer || TEL.peelMap.size < TEL.layers.length) {
         TEL.livePeelLayer = curL;
         try {
-          const pr = await fetch(SGLOG + "peel_log.csv", {cache: "no-store"});
+          const pr = await fetch(SGLOG + encodeURIComponent(activeCsv.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
           if (pr.ok) {
             const pt = await pr.text();
             if (pt && pt !== TEL.rawPeelText) { peelText = pt; peelChanged = true; }
           }
         } catch (e) {}
       }
+      if (TEL.mode !== "live" || TEL.job !== activeCsv) return;
       if (csvChanged || peelChanged) {
         const wasFull = TEL.view[0] <= TEL.full[0] + 1e-3 && TEL.view[1] >= TEL.full[1] - 1e-3;
         const prevSpan = TEL.view[1] - TEL.view[0];
@@ -2195,6 +2222,7 @@
         TEL.liveSeq = typeof lastSeq === "number" ? lastSeq : 0;
       }
     } catch (e) { /* transient */ }
+    finally { TEL.livePolling = false; }
   }
 
   // 4 Hz (250 ms) live stream piggybacking on Overview's /tmp/sgweb/live.json (0 extra printer requests)
@@ -2206,9 +2234,11 @@
     if (TEL.job !== activeCsv) { loadJobByName(activeCsv, true); return; }
     if (!L || !L.ref || typeof L.ref.raw !== "number") return;
 
-    // Trigger full CSV + peel_log reconciliation when layer advances
-    if (L.job.layer !== TEL.liveTickLayer) {
+    // Refresh on layer advance and at the end of release, when the detector publishes its peak.
+    const released = L.job.phase === "drop" || L.job.phase === "settle";
+    if (!TEL.livePolling && (L.job.layer !== TEL.liveTickLayer || (released && !TEL.liveTickReleased))) {
       TEL.liveTickLayer = L.job.layer;
+      TEL.liveTickReleased = released;
       pollLive(true);
     }
 
@@ -2265,7 +2295,7 @@
         const stepDef = prevL && Number.isFinite(prevL.zStep) && prevL.zStep > 0 ? prevL.zStep : 50;
         l = {
           layer: lyLast, t0: t, t1: t, i0: rowIdx, i1: rowIdx,
-          gMin, gMax, peakG: gMax, peakDeg: NaN, rebEnd: NaN,
+          gMin, gMax, gMaxT: t, peakG: NaN, peakT: NaN, peakDeg: NaN, rebEnd: NaN,
           waitS: NaN, waitEnd: "", heatOn,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
@@ -2280,8 +2310,7 @@
       } else {
         l.t1 = t; l.i1 = rowIdx;
         if (gMin < l.gMin) l.gMin = gMin;
-        if (gMax > l.gMax) l.gMax = gMax;
-        if (!Number.isFinite(l.peakG) || gMax > l.peakG) l.peakG = gMax;
+        if (gMax > l.gMax) { l.gMax = gMax; l.gMaxT = t; }
         l.cycS = Math.max(0, t - l.t0);
         if (Number.isFinite(tankC)) l.tankC = tankC;
         l.heatOn = heatOn;
@@ -2500,7 +2529,7 @@
     const iPL = pHdr.indexOf("layer");
     if (iSL < 0 || iPL < 0) return sessTxt;
     const pCols = [];
-    for (let j = 0; j < pHdr.length; j++) if (j !== iPL && pHdr[j]) pCols.push({j, name: "peel_" + pHdr[j]});
+    for (let j = 0; j < pHdr.length; j++) if (pHdr[j]) pCols.push({j, name: "peel_" + pHdr[j]});
     if (!pCols.length) return sessTxt;
     const pMap = new Map();
     for (let i = 1; i < pLines.length; i++) {
@@ -2519,8 +2548,8 @@
       const c = splitCsvLine(ln);
       const t = iST >= 0 ? num(c[iST]) : NaN;
       if (!Number.isFinite(t)) { out.push(ln + emptyTail); continue; } // description row
-      const l = parseInt(c[iSL], 10);
-      const pRow = Number.isFinite(l) && pMap.has(l) ? "," + pMap.get(l) : emptyTail;
+      const l = parseInt(c[iSL], 10) + 1;
+      const pRow = pMap.has(l) ? "," + pMap.get(l) : emptyTail;
       out.push(ln + pRow);
     }
     return out.join("\n") + "\n";
@@ -2948,7 +2977,7 @@
     ["telenv",    "sgTelEnv",     true,  true],
     ["telanomon", "sgTelAnom",    true,  true],
     ["telfollow", "sgTelFollow",  true,  false],
-    ["telmm",     "sgTelMarkers", false, true]
+    ["telmm",     "sgTelMarkers", true,  true]
   ]) {
     const el = $(id);
     if (!el) continue;

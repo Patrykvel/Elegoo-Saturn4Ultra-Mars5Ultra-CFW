@@ -26,7 +26,8 @@
 #define AUTO_IDLE_US  10000000u
 #define AUTO_SD_G     1.0
 #define AUTO_MAX_G    25.0
-#define LIVE_N        (SG_GAUGE_CS1237 ? 80 : 20) /* readings per live.json: ~2 s at 40 Hz (CS1237), ~4 s at 5 Hz (UART) */
+#define LIVE_N        80              /* retain about 2 seconds at 40 Hz, including fast UART */
+#define LIVE_MIN_N    20              /* retain at least the last 20 samples in slower modes */
 
 /* sgwait.c, #included after this file */
 static void sgwait_init(void);
@@ -761,7 +762,7 @@ static int sgalerts_json(char *buf, size_t len)
 
 static void write_live(void)
 {
-    static char buf[16384];
+    static char buf[20 * 1024];
     char path[160], tmp[168], csv[128], file[160];
     struct { unsigned seq; uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } r[LIVE_N];
     unsigned seq, frames, bad;
@@ -777,6 +778,8 @@ static void write_live(void)
     have = g_have;
     for (unsigned i = 0; i < LIVE_N && i < hpos && i < HIST; i++) {
         unsigned k = hpos - 1 - i;
+        if (i >= LIVE_MIN_N && r[0].ts - hist[k % HIST].ts >= 2000000u)
+            break;
         r[n].seq = k + 1;
         r[n].ts = hist[k % HIST].ts;
         r[n].raw = hist[k % HIST].raw;

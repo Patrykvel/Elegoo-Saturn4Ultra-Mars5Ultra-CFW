@@ -20,12 +20,12 @@ CFW `V1.35` posiada już zamkniętą pętlę sterowania ruchem: **Dynamic Wait**
 ## Faza 1 — Wykrywanie awarii i ochrona ekranu *(Priorytet: P0)*
 *Inspiracja: Concepts 3D Athena II (detekcja odklejenia z tensometru) oraz HeyGears Reflex (monitoring siły i wykrywanie resztek)*
 
-- [ ] **1.1 Wykrywanie odklejenia wydruku (*Print Detachment / Zero-Peel Alert*) (`sgpeel.c`, `sgweb.c`, WebGUI)**
+- [x] **1.1 Wykrywanie odklejenia wydruku (*Print Detachment / Zero-Peel Alert*) (`sgvat.c`, `sgweb.c`, `13_telemetry.js`, WebGUI)** *(Wdrożone — detektor 4 reguł, popup `#detachdlg`, podświetlanie w Telemetry, ręczna pauza i trwały przełącznik `VATGUARD`; auto-pauza i webhooki do zrobienia)*
   - **Zasada działania:** Dla warstw o istotnym polu (np. `cm² >= 2.0–3.0 cm²`), jeśli przez `N` kolejnych warstw (np. `4–6`) siła `peak_g` spada do poziomu samej wyporności (brak wyraźnego piku odrywania / brak `Sep°`), zgłoś **Alert Odklejenia**.
   - **Akcje:** Baner ostrzegawczy w WebGUI, opcjonalne powiadomienie webhookiem (patrz 2.2) oraz opcjonalna **auto-pauza** chroniąca żywicę i LCD.
-- [ ] **1.2 Ochrona przed przyssawką i rozwarstwieniem (*Suction / Delamination Anomaly*) (`sgpeel.c`, `sglayer.c`)**
+- [ ] **1.2 Ochrona przed przyssawką i rozwarstwieniem (*Suction / Delamination Anomaly*) (`sgpeel.c`, `sglayer.c`)** *(Częściowo — zakładka Telemetry rysuje wykres `g/cm²` Peel Stress i punkty `1.5×`; automatyczne zwalnianie tiltu po stronie C do zrobienia)*
   - **Zasada działania:** Śledzenie gęstości siły **`peak_g / cm²`**. Nagły skok (np. `> 2×` mediany kroczącej dla zbliżonego pola) oznacza tworzącą się komorę ssącą (*suction cup*) — zapis ostrzeżenia i automatyczne wymuszenie 1–2 wolniejszych, bezpiecznych warstw.
-- [ ] **1.3 Test resztek w kuwecie przed drukiem (*Vat Debris Check*) (`sgheat.c` / `sgzmon.c`, `sgwebd.tcl`, WebGUI)**
+- [x] **1.3 Test resztek w kuwecie przed drukiem (*Vat Debris Check*) (`sgvat.c`, `sgweb.c`, `sgwebd.tcl`, WebGUI)** *(Wdrożone — 3-poziomowy Vat Debris Guard przy starcie druku z medianą z 5 ostatnich wpisów `LEVELS.csv` jako `Z_base` + ręczny test 20 Hz `Run Test` i popup `#vatdlg`)*
   - **Zasada działania:** Przycisk *"Check Vat for Debris"* (oraz opcjonalny krok przed drukiem): powolny zjazd w pobliże `Z = 0` z wysoką czułością tensometru i porównanie profilu oporu z zapisaną bazą pustej kuwety, aby wykryć utwardzone kawałki żywicy zanim uszkodzą ekran.
 
 ---
@@ -38,7 +38,7 @@ CFW `V1.35` posiada już zamkniętą pętlę sterowania ruchem: **Dynamic Wait**
 - [ ] **2.2 Lokalne powiadomienia i webhooki (`sgwebd.tcl`, WebGUI zakładka System)**
   - **Zasada działania:** Opcjonalny klient HTTP webhook wspierający **ntfy**, **Telegram**, **Discord** oraz ogólny JSON POST (np. lokalny **Home Assistant**) — w 100% konfigurowany przez użytkownika, zero chmury producenta.
   - **Zdarzenia:** Start druku, koniec druku, pauza, Alert Odklejenia, alert anomalii/niskiej żywicy, opcjonalny kamień milowy (np. 50%) + snapshot z kamery `sgcam`.
-- [ ] **2.3 Historia wydruków i raporty po druku (*Print History & Post-Mortem*) (`sglog.c`, `sgwebd.tcl`, WebGUI)**
+- [ ] **2.3 Historia wydruków i raporty po druku (*Print History & Post-Mortem*) (`sglog.c`, `sgwebd.tcl`, WebGUI)** *(Częściowo — karta Print job history pokazuje listę logów CSV/timelapse i otwiera Telemetry Inspector; brak `history.jsonl`, estymacji zużycia żywicy `ml` i kart z zaoszczędzonym czasem)*
   - **Zasada działania:** Zapis lekkiego podsumowania JSON po każdym wydruku w `/media/mmcblk0p2/sglog/history.jsonl` (nazwa pliku, czas rzeczywisty, zaoszczędzony czas, szacowane zużycie żywicy `∑ cm² × h` w `ml`, max `peak_g`, średni `Sep°`, status `OK / Aborted / Alert`, link do `peel_log.csv`).
   - **UI:** Tabela/modal historii w WebGUI do porównywania wydruków i przeglądania trendów `Per Layer`.
 - [ ] **2.4 Wsparcie PWA (*Progressive Web App*) (`mods/src/www/`)**
@@ -75,11 +75,11 @@ CFW `V1.35` posiada już zamkniętą pętlę sterowania ruchem: **Dynamic Wait**
 ## Faza 5 — Wbudowane studio kalibracji i „Quality of Life” *(Priorytet: P2)*
 *Inspiracja: Concepts 3D Athena II (kalibracja 1-click) oraz Formlabs Form Studio 1*
 
-- [ ] **5.1 Generator kalibracji ekspozycji bez slicera (`mods/src/www/`, `sgmx.c`)**
+- [x] **5.1 Generator kalibracji ekspozycji bez slicera (`12_calibration.js`, `sgmx.c`, `sgefc.c`)** *(Wdrożone — przeglądarkowy slicer STL i generator `.goo` 1/2/3/4/6/8 stref + kostek kalibracyjnych EFC 6 stref, samouzbrajające się nagłówki `CFWMX`/`CFWEFC` przy ponownym druku oraz przycisk 1-click Generate, Upload & Print)*
   - **Zasada działania:** W WebGUI wybierasz żywicę, wysokość warstwy i zakres czasów (np. `1.4–2.9 s`); przeglądarka generuje gotowy, lekki plik `.goo` z tablicą testową (4 lub 6 numerowanych kafelków), wysyła go na drukarkę i automatycznie ustawia strefy `sgmx` jednym kliknięciem.
-- [ ] **5.2 Smart Vat Clean z poziomu WebGUI (`sgdisp.c`, `sgheat.c`, `sgwebd.tcl`, WebGUI)**
+- [ ] **5.2 Smart Vat Clean z poziomu WebGUI (`sgdisp.c`, `sgheat.c`, `sgwebd.tcl`, WebGUI)** *(Częściowo — wdrożono Spot Vat Clean `lcdclean` z wyborem stref i czasem 5–30 s @ 100% UV; brak automatycznego zjazdu Z „zatop stary support”)*
   - **Zasada działania:** Regulowany czas naświetlania (`10–30 s`) oraz opcjonalny tryb **„zatop stary support”** (zjazd stołu na bezpieczną wysokość przed naświetleniem, aby stary support wtopił się w błonę jako uchwyt do łatwego zerwania bez skrobania FEP-a).
-- [ ] **5.3 Auto-Timelapse zsynchronizowany z warstwą (`sgcam.c`, `sglog.c`, `sgwebd.tcl`, WebGUI)**
+- [x] **5.3 Auto-Timelapse zsynchronizowany z warstwą (`sgcam.c`, `sgwait.c`, `09_files_hist.js`, WebGUI)** *(Wdrożone — przełącznik `tlsw`, zapis 1 klatki H.264 na warstwę powyżej `Z = 40 mm` z limitem 2 GB i pobieraniem z Print job history; podgląd w przeglądarce do zrobienia)*
   - **Zasada działania:** Zapis 1 klatki JPEG na warstwę (lub co `K` warstw) zaraz po zakończeniu tiltu, gdy stół jest odsłonięty, z twardym limitem miejsca na eMMC oraz podglądem/pobieraniem z WebGUI.
 - [ ] **5.4 Sekwencja ociekania po druku (*Post-Print Warm Drain / Drip Routine*) (`sgheat.c`, `sgwebd.tcl`, WebGUI)**
   - **Zasada działania:** Opcjonalne zatrzymanie stołu tuż nad kuwetą po zakończeniu druku (a na 16K podtrzymanie ciepłej kuwety przez `10–15 min`), aby rzadsza żywica dokładnie spłynęła z modelu przed myciem.
@@ -90,6 +90,6 @@ CFW `V1.35` posiada już zamkniętą pętlę sterowania ruchem: **Dynamic Wait**
 
 ## Rekomendowana kolejność realizacji (Top 3 na start)
 
-1. **Etap A — Bezpieczeństwo i powiadomienia:** `1.1` Wykrywanie odklejenia (*Zero-Peel Alert*) + `2.2` Lokalne webhooki (ntfy / Telegram / Discord / Home Assistant).
+1. **Etap A — Bezpieczeństwo i powiadomienia:** ~~`1.1` Wykrywanie odklejenia (*Zero-Peel Alert*)~~ *(gotowe)* + `2.2` Lokalne webhooki (ntfy / Telegram / Discord / Home Assistant).
 2. **Etap B — Telemetria i widoczny zysk z CFW:** `2.1` Smart ETA + licznik zaoszczędzonego czasu + `2.3` Historia wydruków + `2.4` PWA.
-3. **Etap C — Fizyka druku klasy „Pro”:** `4.1` Auto-Slow na skoku `Δcm²` + `3.1` Wskaźnik lepkości (*Squish Index*) + `3.2` Smart FEP Health z trendu `Sep°`.
+3. **Etap C — Fizyka druku klasy „Pro”:** ~~`4.1` Auto-Slow na skoku `Δcm²`~~ *(gotowe)* + `3.1` Wskaźnik lepkości (*Squish Index*) + `3.2` Smart FEP Health z trendu `Sep°`.

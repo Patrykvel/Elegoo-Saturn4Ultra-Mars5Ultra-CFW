@@ -20,12 +20,12 @@ CFW `V1.35` already provides closed-loop **Dynamic Wait**, **Dynamic Lift** (pee
 ## Phase 1 — Failure Detection & Screen Protection *(Priority: P0)*
 *Inspired by: Concepts 3D Athena II (load-cell detachment & anomaly detection) & HeyGears Reflex (force monitoring & residue check)*
 
-- [ ] **1.1 Print Detachment / Zero-Peel Alert (`sgpeel.c`, `sgweb.c`, WebGUI)**
+- [x] **1.1 Print Detachment / Zero-Peel Alert (`sgvat.c`, `sgweb.c`, `13_telemetry.js`, WebGUI)** *(Implemented — 4-rule detector, `#detachdlg` popup, telemetry highlight, manual Pause & persisted `VATGUARD` toggle; auto-pause & webhooks pending)*
   - **Logic:** Track layers where lit area `cm² >= threshold` (e.g. `2.0–3.0 cm²`). If for `N` consecutive layers (e.g. `4–6`) `peak_g` drops to buoyancy-only baseline (no clear peel peak / `Sep°` missing), flag a **Detachment Alert**.
-  - **Actions:** Banner/alert in WebGUI, optional webhook notification (see 5.2), and opt-in **Auto-Pause** to save resin and protect the LCD.
-- [ ] **1.2 Suction Cup & Delamination Anomaly Guard (`sgpeel.c`, `sglayer.c`)**
+  - **Actions:** Banner/alert in WebGUI, optional webhook notification (see 2.2), and opt-in **Auto-Pause** to save resin and protect the LCD.
+- [ ] **1.2 Suction Cup & Delamination Anomaly Guard (`sgpeel.c`, `sglayer.c`)** *(Partial — Telemetry Inspector plots `g/cm²` Peel Stress & `1.5×` outliers; automatic C-side slow-tilt guard pending)*
   - **Logic:** Track rolling `peak_g / cm²` (force density). If a layer spikes abnormally (e.g. `> 2×` rolling median on comparable area), log a suction/delamination warning and optionally force 1–2 conservative slow tilt cycles on the following layers.
-- [ ] **1.3 Pre-Print Vat Debris / Residue Check (`sgheat.c` / `sgzmon.c`, `sgwebd.tcl`, WebGUI)**
+- [x] **1.3 Pre-Print Vat Debris / Residue Check (`sgvat.c`, `sgweb.c`, `sgwebd.tcl`, WebGUI)** *(Implemented — 3-tier print-start Vat Debris Guard with rolling last-5 `LEVELS.csv` median `Z_base` + manual 20 Hz `Run Test` probe & `#vatdlg` popup)*
   - **Logic:** Add a manual *"Check Vat for Debris"* action (and optional pre-print hook): slow Z descent near `Z = 0` with high-sensitivity strain-gauge sampling, comparing the resistance profile against a stored empty-vat baseline to catch cured bits before crushing the LCD.
 
 ---
@@ -38,7 +38,7 @@ CFW `V1.35` already provides closed-loop **Dynamic Wait**, **Dynamic Lift** (pee
 - [ ] **2.2 Local Notifications & Webhooks (`sgwebd.tcl`, WebGUI System tab)**
   - **Logic:** Opt-in HTTP webhook / push sender supporting **ntfy**, **Telegram**, **Discord**, and generic JSON POST (or local **Home Assistant** webhook) — 100% user-configured, zero vendor cloud.
   - **Events:** Print started, print finished, paused, Detachment Alert, low-resin/anomaly alert, and optional milestone layer + camera snapshot from `sgcam`.
-- [ ] **2.3 Print History & Post-Mortem Cards (`sglog.c`, `sgwebd.tcl`, WebGUI)**
+- [ ] **2.3 Print History & Post-Mortem Cards (`sglog.c`, `sgwebd.tcl`, WebGUI)** *(Partial — Print job history lists CSV/timelapse logs with Telemetry Inspector; `history.jsonl` summaries, `ml` resin estimate & saved-time cards pending)*
   - **Logic:** Write a compact JSON summary at the end of every print to `/media/mmcblk0p2/sglog/history.jsonl` (filename, duration, saved time, estimated resin volume `∑ cm² × layer_h` in `ml`, max `peak_g`, average `Sep°`, status `OK / Aborted / Alert`, link to `peel_log.csv`).
   - **UI:** History table/modal in WebGUI to compare runs across resins and inspect past `Per Layer` trends.
 - [ ] **2.4 Progressive Web App (PWA) Support (`mods/src/www/`)**
@@ -75,11 +75,11 @@ CFW `V1.35` already provides closed-loop **Dynamic Wait**, **Dynamic Lift** (pee
 ## Phase 5 — Built-in Calibration Studio & Quality-of-Life *(Priority: P2)*
 *Inspired by: Concepts 3D Athena II (1-click 6-tile exposure calibration) & Formlabs Form Studio 1*
 
-- [ ] **5.1 Slicer-Free Multi-Exposure Calibration Generator (`mods/src/www/`, `sgmx.c`)**
+- [x] **5.1 Slicer-Free Multi-Exposure Calibration Generator (`12_calibration.js`, `sgmx.c`, `sgefc.c`)** *(Implemented — browser STL slicer & `.goo` tiler for 1/2/3/4/6/8 zones + 6-zone EFC cubes, self-arming `CFWMX`/`CFWEFC` headers on reprint & 1-click Generate, Upload & Print)*
   - **Logic:** Allow the user to pick resin, layer height, and exposure range (e.g. `1.4–2.9 s`) directly in WebGUI; generate a lightweight `.goo` calibration test file (4 or 6 numbered tiles) client-side in JS, upload it to the printer, and auto-configure `sgmx` zones in one click.
-- [ ] **5.2 Smart Vat Clean from WebGUI (`sgdisp.c`, `sgheat.c`, `sgwebd.tcl`, WebGUI)**
+- [ ] **5.2 Smart Vat Clean from WebGUI (`sgdisp.c`, `sgheat.c`, `sgwebd.tcl`, WebGUI)** *(Partial — Spot Vat Clean `lcdclean` with selectable zones & 5–30 s @ 100% UV is implemented; automatic Z-lowering "Embed Support Tab" assist pending)*
   - **Logic:** Configurable exposure duration (`10–30 s`) plus an optional *"Embed Support Tab"* assist routine (lower Z to a safe height before curing so a scrap support freezes into the cured sheet for effortless peeling).
-- [ ] **5.3 Layer-Synced Auto-Timelapse (`sgcam.c`, `sglog.c`, `sgwebd.tcl`, WebGUI)**
+- [x] **5.3 Layer-Synced Auto-Timelapse (`sgcam.c`, `sgwait.c`, `09_files_hist.js`, WebGUI)** *(Implemented — `tlsw` per-layer H.264 capture above `Z = 40 mm` with 2 GB quota & download from Print job history; in-browser playback pending)*
   - **Logic:** Trigger a single JPEG capture per layer (or every `K` layers) right after tilt completion when the plate is clear, stored with a strict eMMC quota cap and downloadable/playable from WebGUI.
 - [ ] **5.4 Post-Print Warm Drain / Drip Routine (`sgheat.c`, `sgwebd.tcl`, WebGUI)**
   - **Logic:** Optional post-print hold with the build plate positioned just above the vat (and vat heater kept warm for `10–15 min` on 16K) so low-viscosity resin drains back cleanly before wash & cure.
@@ -90,6 +90,6 @@ CFW `V1.35` already provides closed-loop **Dynamic Wait**, **Dynamic Lift** (pee
 
 ## Recommended Starting Order (Top 3 High-Impact Milestones)
 
-1. **Milestone A — Safety & Alerts:** `1.1` Print Detachment / Zero-Peel Alert + `2.2` Local Webhooks (ntfy / Telegram / Discord / Home Assistant).
+1. **Milestone A — Safety & Alerts:** ~~`1.1` Print Detachment / Zero-Peel Alert~~ *(done)* + `2.2` Local Webhooks (ntfy / Telegram / Discord / Home Assistant).
 2. **Milestone B — Telemetry & Value Visibility:** `2.1` Smart ETA & Saved-Time Counter + `2.3` Print History & Post-Mortem Cards + `2.4` PWA manifest.
-3. **Milestone C — Pro Physics:** `4.1` Auto-Slow on `Δcm²` jumps + `3.1` Resin Viscosity / Squish Index + `3.2` Smart FEP Health from `Sep°` trend.
+3. **Milestone C — Pro Physics:** ~~`4.1` Auto-Slow on `Δcm²` jumps~~ *(done)* + `3.1` Resin Viscosity / Squish Index + `3.2` Smart FEP Health from `Sep°` trend.

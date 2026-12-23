@@ -208,31 +208,27 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     info.textContent = `Installing ${st.build}…`;
     const res = await helper("/api/cfw/apply", withAuth("APPLY CFW " + st.build, pw));
     staged = false;
-    if (res.need_power_cycle) {
-      cfwSetReboot(res.build || "");
-      info.textContent = `Updated to ${res.build} (${res.applied} files; backup ${res.backup}). Switch the printer OFF and back ON now.`;
-      toast("CFW updated — perform a full physical power cycle now!");
-      await ask({title: "CFW update successful", ok: "OK", cancel: false,
-        body: `<b>Installed build:</b> <code>${esc(res.build)}</code><br>` +
-          `<b>Files updated:</b> ${res.applied} · <b>Backup:</b> <code>${esc(res.backup || "saved")}</code>` +
-          `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch so the updated native components load cleanly.</p>`});
-    } else if (res.need_sgwebd_restart) {
-      info.textContent = `Updated to ${res.build} (${res.applied} files). Helper restarting (~10 s)…`;
-      toast("CFW updated — helper restarting (~10 s)");
-      await ask({title: "CFW update successful", ok: "Reload dashboard", cancel: false,
-        body: `<b>Installed build:</b> <code>${esc(res.build)}</code><br>` +
-          `<b>Files updated:</b> ${res.applied} · <b>Backup:</b> <code>${esc(res.backup || "saved")}</code>` +
-          `<p class="sub">The helper service (<code>sgwebd</code>) is restarting (~10 s). Wait a few seconds, then click <b>Reload dashboard</b>.</p>`});
-      location.reload();
-    } else {
-      info.textContent = `Updated to ${res.build} (${res.applied} files; backup ${res.backup}).`;
-      toast("CFW updated successfully");
-      await ask({title: "CFW update successful", ok: "Reload dashboard", cancel: false,
-        body: `<b>Installed build:</b> <code>${esc(res.build)}</code><br>` +
-          `<b>Files updated:</b> ${res.applied} · <b>Backup:</b> <code>${esc(res.backup || "saved")}</code>` +
-          `<p class="sub">No printer restart is needed. Click <b>Reload dashboard</b> to load the updated interface.</p>`});
-      location.reload();
+    if (res.need_power_cycle) cfwSetReboot(res.build);
+    const notice = res.need_power_cycle ? " Switch the printer OFF and back ON using the physical switch." : "";
+    info.textContent = `Updated to ${res.build} (${res.applied} files; backup ${res.backup}).` + notice;
+    toast("CFW updated." + notice);
+    if (res.need_sgwebd_restart) {
+      // The old helper exits after 400 ms. Its replacement unpacks the dashboard before listening.
+      const deadline = Date.now() + 30000;
+      let ready = false;
+      while (!ready && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        try {
+          const j = await cfwFetchJson(HELPER + "/api/cfw/info", 2500);
+          ready = j.ok && j.target === st.target && j.build === res.build;
+        } catch (e) { /* watchdog restarts sgwebd after 10 s */ }
+      }
+      if (!ready) {
+        info.textContent += " Dashboard service unavailable. Refresh when it reconnects.";
+        return;
+      }
     }
+    location.reload();
   } catch (e) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "CFW update failed: " + e.message;
@@ -290,7 +286,7 @@ function cfwGetReboot() {
 }
 function cfwSetReboot(build) {
   const curSeq = (L && L.seq) || lastSeq || 0;
-  const curBoot = L ? (L.boot || "") : null;
+  const curBoot = (L && L.boot) || null;
   try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify({build: build || "new CFW", seq: curSeq, boot: curBoot})); } catch (e) {}
   cfwShowBadge(cfwLatestRel);
 }
@@ -417,7 +413,7 @@ function cfwOpenUpdateDialog(rel) {
 }
 async function cfwCheckUpdates(force = false) {
   const autoOn = localStorage.getItem(K_UPD_AUTO) !== "0";
-  if (!force && !autoOn) { if ($("updbadge")) $("updbadge").hidden = true; return; }
+  if (!force && !autoOn) { cfwShowBadge(null); return; }
   const cur = window.SG_VERSION || "";
   if (!cur) return;
   const chkBtn = $("cfwchk");
@@ -457,7 +453,7 @@ if ($("cfwautosw")) {
   $("cfwautosw").addEventListener("change", e => {
     localStorage.setItem(K_UPD_AUTO, e.target.checked ? "1" : "0");
     if (e.target.checked) cfwCheckUpdates(false);
-    else if ($("updbadge")) $("updbadge").hidden = true;
+    else cfwShowBadge(null);
   });
 }
 if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
@@ -478,7 +474,7 @@ if ($("upddlg")) {
 if ($("updskip")) {
   $("updskip").addEventListener("click", () => {
     if (cfwLatestRel && cfwLatestRel.tag) localStorage.setItem(K_UPD_SKIP, cfwLatestRel.tag);
-    if ($("updbadge")) $("updbadge").hidden = true;
+    cfwShowBadge(null);
     $("upddlg").close();
     toast("Update notification hidden until a newer version is released");
   });

@@ -1520,6 +1520,7 @@ proc handle {c method path query host body origin} {
             set rows {}
             set seen {}
             set efcline ""
+            set xyline ""
             foreach ln [split [string range $body $i+1 end] \n] {
                 set ln [string trim $ln]
                 if {$ln eq ""} continue
@@ -1527,6 +1528,12 @@ proc handle {c method path query host body origin} {
                     foreach v {em ei ee ed et} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
                     if {$ei > 1000 || $ee < 50 || $ee > 150 || $ed < 10 || $ed > 90} { return [err $c 400 "efc out of range: $ln"] }
                     set efcline "#efc $em $ei $ee $ed $et"
+                    continue
+                }
+                if {[regexp {^#xy ([0-9]{4,5}) ([0-9]{4,5}) ([0-1])$} $ln -> xyx xyy xya]} {
+                    foreach v {xyx xyy xya} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
+                    if {$xyx < 9500 || $xyx > 10500 || $xyy < 9500 || $xyy > 10500} { return [err $c 400 "xy out of range: $ln"] }
+                    set xyline "#xy $xyx $xyy $xya"
                     continue
                 }
                 if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})$} $ln -> um b n wb wn uv botn trn]} {
@@ -1556,6 +1563,7 @@ proc handle {c method path query host body origin} {
             }
             if {[llength $rows] < 1 || [llength $rows] > 16} { return [err $c 400 "1 to 16 rows"] }
             if {$efcline ne ""} { lappend rows $efcline }
+            if {$xyline ne ""} { lappend rows $xyline }
             file mkdir $csvdir/resins
             set f [open $csvdir/resins/.tmp w]
             puts $f [join $rows \n]

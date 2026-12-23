@@ -22,13 +22,15 @@
  * live.json key: "efc":{...} (null when disabled / AA=0).
  */
 #include "sgefcalg.h"
+#include "sgxyalg.h"
 
 #define EFC_BUF       (4u << 20)
-#define EFC_OUT_BUF   (5u << 20)       /* extra headroom for Edge Dimming RLE transitions */
+#define EFC_OUT_BUF   (5u << 20)       /* extra headroom for Edge Dimming / XY RLE transitions */
 #define EFC_FILE      "EFC"
 
 static pthread_mutex_t efc_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int efc_avail;         /* 1 = code verified, not disabled */
+static volatile int xy_avail;          /* 1 = XY shrinkage enabled (not /customer/mod/sgxy_disable) */
 static volatile int efc_cap;           /* 1 = capture armed & buffers allocated */
 static volatile pid_t efc_tid;         /* engine thread tid (own SPI writes skipped) */
 static volatile int efc_swapping;      /* 1 = busy transforming/swapping during Wait Before Print */
@@ -52,6 +54,7 @@ static uint8_t *efc_buf[2];
 static uint8_t *efc_out;
 static uint32_t *efc_off;
 static struct efc_ws *efc_ws;
+static struct xy_ws *xy_ws;
 static int efc_inburst, efc_idx, efc_over;
 static uint32_t efc_rl;
 static uint64_t efc_last_us;
@@ -72,6 +75,11 @@ static float efc_last_t1, efc_last_t2; /* 2-stage measured Stage 1 (core) / Stag
 static char efc_err[96];
 static unsigned efc_cnt_pre, efc_cnt_ok; /* per-job counters: pre-swaps OK, 2-stage/1-stage runs OK */
 static unsigned efc_sk_mode, efc_sk_uv, efc_sk_calc, efc_sk_stale, efc_sk_img, efc_sk_fail;
+
+/* Live XY shrinkage compensation status (under efc_lock) */
+static int xy_cur_layer, xy_last_ms;
+static unsigned xy_cnt_ok, xy_cnt_clip, xy_sk_fail;
+static char xy_err[96];
 
 static void efc_clear_pre(void)
 {
@@ -241,15 +249,17 @@ static double efc_taper_scale(int layer, int bot, int trans, int nlay,
     return (double)(nlay - layer) / (double)(rem_span + 1);
 }
 
-/* Prepare latest captured burst into efc_out via efc_transform. Returns output length, or 0 on fail.
- * When keep_buf != 0 and transform succeeds, efc_busy stays pinned to the raw buffer slot (returned in
- * *out_idx / *out_len) so 2-stage Stage 2 can restore the unmodified full image without re-parsing. */
+/* Prepare latest captured burst into efc_out via optional xy_transform then efc_transform.
+ * Returns output length, or 0 on fail. When keep_buf != 0 and transform succeeds, efc_busy stays
+ * pinned to the full-image buffer slot (raw or XY-scaled, returned in *out_idx / *out_len) so
+ * 2-stage Stage 2 can restore the full image without re-parsing. */
 static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int cz_um[6],
                                 double scale, int dim_pct, int *out_ms,
-                                int keep_buf, int *out_idx, uint32_t *out_len)
+                                int keep_buf, int *out_idx, uint32_t *out_len,
+                                int xy_x, int xy_y, int xy_aa, int layer)
 {
-    int idx;
-    uint32_t len;
+    int idx, src_idx;
+    uint32_t len, src_len;
     unsigned seq;
     uint64_t t0, t1;
     double z_mm[6];
@@ -283,6 +293,34 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
         return 0;
     }
 
+    src_idx = idx;
+    src_len = len;
+    if ((xy_x != 10000 || xy_y != 10000) && xy_ws && efc_buf[1 - idx]) {
+        int clipped = 0;
+        uint64_t xt0 = mx_raw_us();
+        size_t xylen = xy_transform(efc_buf[idx], len, efc_off, xy_x, xy_y, xy_aa,
+                                    xy_ws, efc_buf[1 - idx], EFC_BUF, &clipped);
+        uint64_t xt1 = mx_raw_us();
+        if (xylen > 0 && mxm_parse(efc_buf[1 - idx], xylen, efc_off) == 0) {
+            src_idx = 1 - idx;
+            src_len = (uint32_t)xylen;
+            pthread_mutex_lock(&efc_lock);
+            efc_busy = src_idx;
+            xy_cnt_ok++;
+            if (clipped) xy_cnt_clip++;
+            xy_cur_layer = layer + 1;
+            xy_last_ms = (int)((xt1 - xt0) / 1000u);
+            pthread_mutex_unlock(&efc_lock);
+        } else {
+            pthread_mutex_lock(&efc_lock);
+            xy_sk_fail++;
+            snprintf(xy_err, sizeof xy_err, "L%d: XY+EFC overflow (unscaled)", layer + 1);
+            pthread_mutex_unlock(&efc_lock);
+            /* Re-parse original raw buffer for EFC fallback */
+            mxm_parse(efc_buf[idx], len, efc_off);
+        }
+    }
+
     if (cal_on) {
         /* Always use hardware stream mirror flags so stale MULTIEXPO state cannot flip 6-zone calibration */
         for (int i = 0; i < 6; i++) {
@@ -292,7 +330,7 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
             z_mm[qy * 3u + qx] = ((double)cz_um[i] / 1000.0) * scale;
         }
     }
-    size_t olen = efc_transform(efc_buf[idx], len, efc_off,
+    size_t olen = efc_transform(efc_buf[src_idx], src_len, efc_off,
                                 cal_on ? 0.0 : (inset_mm * scale),
                                 cal_on ? z_mm : NULL,
                                 mode == 2 ? dim_pct : 0,
@@ -312,9 +350,62 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
         return 0;
     }
     if (keep_buf) {
-        if (out_idx) *out_idx = idx;
-        if (out_len) *out_len = len;
+        if (out_idx) *out_idx = src_idx;
+        if (out_len) *out_len = src_len;
     }
+    return olen;
+}
+
+/* Prepare latest captured burst into efc_out via xy_transform only (no EFC on this layer). */
+static size_t xy_prepare_frame(int xy_x, int xy_y, int xy_aa, int layer, int *out_ms, int *out_clipped)
+{
+    int idx;
+    uint32_t len;
+    unsigned seq;
+    uint64_t t0, t1;
+    int clipped = 0;
+
+    pthread_mutex_lock(&efc_lock);
+    if (efc_inburst && now_us() - efc_last_us >= 100000u)
+        efc_finish_burst();
+    idx = efc_ready;
+    len = efc_ready_len;
+    seq = efc_ready_seq;
+    if (idx < 0 || seq == efc_used_seq || !efc_buf[idx] || !efc_out || !efc_off || !xy_ws) {
+        pthread_mutex_unlock(&efc_lock);
+        return 0;
+    }
+    efc_busy = idx;
+    pthread_mutex_unlock(&efc_lock);
+
+    t0 = mx_raw_us();
+    if (len > 0 && efc_buf[idx][0] == 0x00u)
+        efc_buf[idx][0] = 0x80u;
+    if (mxm_parse(efc_buf[idx], len, efc_off) != 0) {
+        pthread_mutex_lock(&efc_lock);
+        efc_busy = -1;
+        efc_used_seq = seq;
+        xy_sk_fail++;
+        snprintf(xy_err, sizeof xy_err, "L%d: invalid layer RLE stream", layer + 1);
+        pthread_mutex_unlock(&efc_lock);
+        return 0;
+    }
+
+    size_t olen = xy_transform(efc_buf[idx], len, efc_off, xy_x, xy_y, xy_aa,
+                               xy_ws, efc_out, EFC_OUT_BUF, &clipped);
+    t1 = mx_raw_us();
+
+    pthread_mutex_lock(&efc_lock);
+    efc_busy = -1;
+    efc_used_seq = seq;
+    if (olen == 0) {
+        xy_sk_fail++;
+        snprintf(xy_err, sizeof xy_err, "L%d: XY RLE overflow (kept original)", layer + 1);
+    }
+    pthread_mutex_unlock(&efc_lock);
+
+    if (out_ms) *out_ms = (int)((t1 - t0) / 1000u);
+    if (out_clipped) *out_clipped = clipped;
     return olen;
 }
 
@@ -353,7 +444,8 @@ static void efc_sleep_until(uint64_t dead_us, uintptr_t P)
 }
 
 static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
-                           int edge_pct, int cal_on, const int cz_um[6])
+                           int edge_pct, int cal_on, const int cz_um[6],
+                           int xy_x, int xy_y, int xy_aa)
 {
     float orig = HF(P + E_EXPO);
     double t_edge_ms, t_core_ms, t_s1_ms, t_s2_ms;
@@ -445,7 +537,8 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
             s2_len = efc_fb_len;
             ms = efc_fb_ms;
         } else {
-            s2_len = efc_prepare_frame(0, inset_mm, cal_on, cz_um, 1.0, 0, &ms, 0, NULL, NULL);
+            s2_len = efc_prepare_frame(0, inset_mm, cal_on, cz_um, 1.0, 0, &ms, 0, NULL, NULL,
+                                       xy_x, xy_y, xy_aa, layer);
         }
         s2_buf = efc_out;
         if (s2_len == 0) {
@@ -545,7 +638,9 @@ static void *efc_thread(void *arg)
     for (;;) {
         struct timespec ts = { 0, 10000000 };   /* 10 ms poll */
         nanosleep(&ts, NULL);
-        if (!efc_avail || !efc_on || SG_READONLY) {
+        int xy_x = 10000, xy_y = 10000, xy_aa = 1;
+        int xy_on = (xy_avail && sgexpo_rp_xy(&xy_x, &xy_y, &xy_aa));
+        if (!efc_avail || (!efc_on && !xy_on) || SG_READONLY) {
             efc_swapping = 0;
             efc_clear_pre();
             continue;
@@ -582,15 +677,19 @@ static void *efc_thread(void *arg)
             efc_last_ms = 0;
             efc_last_t1 = efc_last_t2 = 0.0f;
             efc_err[0] = 0;
+            xy_cur_layer = 0;
+            xy_last_ms = 0;
+            xy_cnt_ok = xy_cnt_clip = xy_sk_fail = 0;
+            xy_err[0] = 0;
             pthread_mutex_unlock(&efc_lock);
         }
 
         int layer = HI(P + W_LAYER);
         int nlay = efc_target_layers(P);
-        if (layer < 0 || layer >= nlay || layer == last_done_layer)
+        if (layer < 0 || layer == last_done_layer)
             continue;
 
-        /* Snapshot config under lock */
+        /* Snapshot EFC config under lock */
         int mode, inset_um, edge_pct, dim_pct, taper, cal_on, cz[6];
         pthread_mutex_lock(&efc_lock);
         mode = efc_mode;
@@ -613,8 +712,58 @@ static void *efc_thread(void *arg)
             }
         }
 
-        if (!cal_on && inset_um <= 0)
+        int do_efc = (efc_on && layer < nlay && (cal_on || inset_um > 0));
+        if (!do_efc && !xy_on)
             continue;
+
+        if (!do_efc) {
+            /* XY shrinkage compensation only (normal layers or EFC off): scale & pre-swap during Wait Before Print */
+            if (HB(P + E_FLAG) == 0 && HB(P + W_STATE) == 2) {
+                int have = 0;
+                pthread_mutex_lock(&efc_lock);
+                if (efc_inburst && now_us() - efc_last_us >= 100000u)
+                    efc_finish_burst();
+                have = (efc_ready >= 0 && efc_ready_seq != efc_used_seq);
+                pthread_mutex_unlock(&efc_lock);
+                if (!have)
+                    continue;
+
+                int ms = 0, clipped = 0, ok_xy = 0;
+                efc_swapping = 1;
+                float sw = HF(P + W_WAIT), raised = 0.0f;
+                if (sw >= 0.0f && sw < 3.6e6f) {
+                    raised = sw + 5000.0f;
+                    HF(P + W_WAIT) = raised;
+                    __sync_synchronize();
+                }
+                size_t olen = xy_prepare_frame(xy_x, xy_y, xy_aa, layer, &ms, &clipped);
+                if (olen > 0 && HB(P + E_FLAG) == 0) {
+                    if (mx_swap(efc_out, olen) == 0) {
+                        ok_xy = 1;
+                    } else {
+                        pthread_mutex_lock(&efc_lock);
+                        xy_sk_fail++;
+                        snprintf(xy_err, sizeof xy_err, "L%d: XY swap failed (kept original)", layer + 1);
+                        pthread_mutex_unlock(&efc_lock);
+                    }
+                }
+                if (raised > 0.0f && HF(P + W_WAIT) == raised) {
+                    HF(P + W_WAIT) = sw;
+                    __sync_synchronize();
+                }
+                pthread_mutex_lock(&efc_lock);
+                if (ok_xy) {
+                    xy_cnt_ok++;
+                    if (clipped) xy_cnt_clip++;
+                    xy_cur_layer = layer + 1;
+                    xy_last_ms = ms;
+                }
+                pthread_mutex_unlock(&efc_lock);
+                efc_swapping = 0;
+                last_done_layer = layer;
+            }
+            continue;
+        }
 
         if (mode == 0) {
             /* 2-Stage (inside-out): pre-swap eroded core during Wait Before Print so Stage 1 cures core first */
@@ -645,7 +794,8 @@ static void *efc_thread(void *arg)
                             __sync_synchronize();
                         }
                         size_t olen = efc_prepare_frame(0, (double)inset_um / 1000.0, cal_on, cz, 1.0, 0,
-                                                        &ms, 1, &orig_idx, &orig_len);
+                                                        &ms, 1, &orig_idx, &orig_len,
+                                                        xy_x, xy_y, xy_aa, layer);
                         if (olen > 0 && HB(P + E_FLAG) == 0) {
                             int rc = (HB(P + E_FLAG) == 0) ? mx_swap(efc_out, olen) : -1;
                             if (rc == 0) {
@@ -685,7 +835,8 @@ static void *efc_thread(void *arg)
                     }
                 }
             } else if (HB(P + E_FLAG) == 1) {
-                efc_run_2stage(P, layer, nlay, (double)inset_um / 1000.0, edge_pct, cal_on, cz);
+                efc_run_2stage(P, layer, nlay, (double)inset_um / 1000.0, edge_pct, cal_on, cz,
+                               xy_x, xy_y, xy_aa);
                 last_done_layer = layer;
             }
         } else {
@@ -716,7 +867,8 @@ static void *efc_thread(void *arg)
                 pthread_mutex_unlock(&efc_lock);
 
                 size_t olen = efc_prepare_frame(mode, (double)inset_um / 1000.0, cal_on, cz, scale, dim_pct,
-                                                &ms, 0, NULL, NULL);
+                                                &ms, 0, NULL, NULL,
+                                                xy_x, xy_y, xy_aa, layer);
                 int ok1 = 0;
                 if (olen > 0 && HB(P + E_FLAG) == 0) {
                     if (mx_swap(efc_out, olen) != 0) {
@@ -776,7 +928,7 @@ static void sgefc_tick(void)
         pthread_attr_destroy(&at);
     }
 
-    /* Arm capture & allocate buffers only when EFC is ON and (idle or within layers 1..N). */
+    /* Arm capture & allocate shared buffers when EFC is ON (idle or layers 1..N) or Resin Profile XY scaling is active. */
     uintptr_t P = HW(W_PPTR);
     int job = (P && !(P & 3) && s_active);
     int need = 0;
@@ -790,6 +942,8 @@ static void sgefc_tick(void)
                 need = 1;
         }
     }
+    if (xy_avail && !SG_READONLY && sgexpo_rp_xy(NULL, NULL, NULL))
+        need = 1;
 
     if (need && !efc_cap) {
         uint8_t *b0 = malloc(EFC_BUF);
@@ -797,21 +951,23 @@ static void sgefc_tick(void)
         uint8_t *bo = malloc(EFC_OUT_BUF);
         uint32_t *of = malloc((MXM_HALFROWS + 1u) * sizeof(uint32_t));
         struct efc_ws *ws = calloc(1, sizeof *ws);
-        if (b0 && b1 && bo && of && ws) {
+        struct xy_ws *xws = calloc(1, sizeof *xws);
+        if (b0 && b1 && bo && of && ws && xws) {
             pthread_mutex_lock(&efc_lock);
             efc_buf[0] = b0;
             efc_buf[1] = b1;
             efc_out = bo;
             efc_off = of;
             efc_ws = ws;
+            xy_ws = xws;
             efc_inburst = 0;
             efc_ready = -1;
             efc_busy = -1;
             efc_cap = 1;
             pthread_mutex_unlock(&efc_lock);
         } else {
-            free(b0); free(b1); free(bo); free(of); free(ws);
-            efc_seterr("out of memory for EFC buffers");
+            free(b0); free(b1); free(bo); free(of); free(ws); free(xws);
+            efc_seterr("out of memory for EFC/XY buffers");
         }
     } else if (!need && efc_cap && efc_st == 0 && !efc_swapping) {
         pthread_mutex_lock(&efc_lock);
@@ -822,6 +978,7 @@ static void sgefc_tick(void)
             free(efc_out);    efc_out = NULL;
             free(efc_off);    efc_off = NULL;
             free(efc_ws);     efc_ws = NULL;
+            free(xy_ws);      xy_ws = NULL;
             efc_inburst = 0;
             efc_ready = -1;
         }
@@ -840,6 +997,7 @@ static void sgefc_init(void)
         efc_loaded = 1;
     }
     efc_avail = 1;
+    xy_avail = (access("/customer/mod/sgxy_disable", F_OK) != 0);
 }
 
 /* Auto-arm 6-zone EFC Calibration when reprinting a CFW EFC Calibration .goo file (from touchscreen or WebGUI Files). */
@@ -960,11 +1118,13 @@ static int sgefc_json(char *buf, size_t len)
 {
     int on, mode, inset, ep, dp, tap, lay, cal, cz[6], st, cl, nl, ms;
     int rp_ovr = 0, rm = 0, ri = 0, re = 100, rd = 40, rt = 0;
+    int xy_on = 0, xy_sx = 10000, xy_sy = 10000, xy_aa = 1, xcl, xms;
     unsigned c_pre, c_ok, sk_m, sk_u, sk_c, sk_s, sk_i, sk_f;
+    unsigned xok, xclip, xsk;
     float t1, t2;
-    char err[96];
+    char err[96], xerr[96];
     if (!efc_avail)
-        return snprintf(buf, len, ",\"efc\":null");
+        return snprintf(buf, len, ",\"efc\":null,\"xy\":null");
     pthread_mutex_lock(&efc_lock);
     on = efc_on; mode = efc_mode; inset = efc_inset_um; ep = efc_edge_pct;
     dp = efc_dim_pct; tap = efc_taper; lay = efc_layers; cal = efc_cal_on;
@@ -975,16 +1135,24 @@ static int sgefc_json(char *buf, size_t len)
     sk_m = efc_sk_mode; sk_u = efc_sk_uv; sk_c = efc_sk_calc;
     sk_s = efc_sk_stale; sk_i = efc_sk_img; sk_f = efc_sk_fail;
     snprintf(err, sizeof err, "%s", efc_err);
+    xcl = xy_cur_layer; xms = xy_last_ms;
+    xok = xy_cnt_ok; xclip = xy_cnt_clip; xsk = xy_sk_fail;
+    snprintf(xerr, sizeof xerr, "%s", xy_err);
     pthread_mutex_unlock(&efc_lock);
     rp_ovr = sgexpo_rp_efc(&rm, &ri, &re, &rd, &rt);
+    xy_on = xy_avail && sgexpo_rp_xy(&xy_sx, &xy_sy, &xy_aa);
     return snprintf(buf, len,
         ",\"efc\":{\"on\":%d,\"mode\":%d,\"inset\":%d,\"edge_pct\":%d,\"dim_pct\":%d,"
         "\"taper\":%d,\"layers\":%d,\"cal\":%d,\"cz\":[%d,%d,%d,%d,%d,%d],"
         "\"st\":%d,\"layer\":%d,\"nlay\":%d,\"ms\":%d,\"t1\":%.2f,\"t2\":%.2f,\"err\":\"%s\","
         "\"pre\":%u,\"ok\":%u,\"sk_m\":%u,\"sk_u\":%u,\"sk_c\":%u,\"sk_s\":%u,\"sk_i\":%u,\"sk_f\":%u,"
-        "\"rp_ovr\":%d,\"rp_mode\":%d,\"rp_inset\":%d,\"rp_edge\":%d,\"rp_dim\":%d,\"rp_taper\":%d}",
+        "\"rp_ovr\":%d,\"rp_mode\":%d,\"rp_inset\":%d,\"rp_edge\":%d,\"rp_dim\":%d,\"rp_taper\":%d}"
+        ",\"xy\":{\"avail\":%d,\"on\":%d,\"sx\":%d,\"sy\":%d,\"aa\":%d,"
+        "\"ok\":%u,\"clip\":%u,\"sk\":%u,\"ms\":%d,\"layer\":%d,\"err\":\"%s\"}",
         on, mode, inset, ep, dp, tap, lay, cal, cz[0], cz[1], cz[2], cz[3], cz[4], cz[5],
         st, cl, nl, ms, (double)t1, (double)t2, err,
         c_pre, c_ok, sk_m, sk_u, sk_c, sk_s, sk_i, sk_f,
-        rp_ovr, rm, ri, re, rd, rt);
+        rp_ovr, rm, ri, re, rd, rt,
+        xy_avail ? 1 : 0, xy_on ? 1 : 0, xy_sx, xy_sy, xy_aa,
+        xok, xclip, xsk, xms, xcl, xerr);
 }

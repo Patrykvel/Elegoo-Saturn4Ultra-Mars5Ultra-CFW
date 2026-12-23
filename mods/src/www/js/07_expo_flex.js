@@ -152,22 +152,30 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc mode inset_um edge_pct dim_pct taper"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
   const rows = [];
-  let efc = null;
+  let efc = null, xy = null;
   for (const raw of t.split("\n")) {
     const ln = raw.trim();
     if (!ln) continue;
     if (ln.startsWith("#efc ")) {
       const ep = ln.slice(5).trim().split(/\s+/).map(Number);
-      if (ep.length === 5 && ep.every(isFinite) && ep[0] >= 0 && ep[0] <= 2 && ep[1] >= 0 && ep[1] <= 500 &&
+      if (ep.length === 5 && ep.every(isFinite) && ep[0] >= 0 && ep[0] <= 2 && ep[1] >= 0 && ep[1] <= 1000 &&
           ep[2] >= 50 && ep[2] <= 150 && ep[3] >= 10 && ep[3] <= 90 && ep[4] >= 0 && ep[4] <= 2) {
         efc = {mode: Math.round(ep[0]), inset: Math.round(ep[1]), edge: Math.round(ep[2]), dim: Math.round(ep[3]), taper: Math.round(ep[4])};
+      }
+      continue;
+    }
+    if (ln.startsWith("#xy ")) {
+      const xp = ln.slice(4).trim().split(/\s+/).map(Number);
+      if (xp.length === 3 && xp.every(isFinite) && xp[0] >= 9500 && xp[0] <= 10500 &&
+          xp[1] >= 9500 && xp[1] <= 10500 && (xp[2] === 0 || xp[2] === 1)) {
+        xy = {sx: Math.round(xp[0]), sy: Math.round(xp[1]), aa: Math.round(xp[2])};
       }
       continue;
     }
@@ -178,7 +186,7 @@ function rpParse(t) {
     const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
     rows.push({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
   }
-  return {rows, efc};
+  return {rows, efc, xy};
 }
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
@@ -186,7 +194,7 @@ async function loadResins() {
   try { items = await listDir(RDIR); } catch (e) { items = []; }              // the folder does not exist before the first save
   for (const f of items) {
     if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc}); } } catch (e) {}
+    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy}); } } catch (e) {}
   }
   RP.list = list.sort((a, b) => a.name.localeCompare(b.name));
   if (!RP.isnew && !RP.list.some(p => p.name === RP.name)) rpPick(rpAct() && RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : "");
@@ -207,10 +215,24 @@ function rpSyncEfcUi() {
   const extra = e.mode === 0 ? `Edge ${e.edge}%` : e.mode === 2 ? `Dim ${e.dim}% · Taper ${tnames[e.taper || 0]}` : `Taper ${tnames[e.taper || 0]}`;
   sum.textContent = `Saved EFC: ${snames[e.mode] || "2-Stage"} · ${(e.inset / 1000).toFixed(2)} mm · ${extra} — edit values in the Elephant Foot Compensation card.`;
 }
+function rpSyncXyUi() {
+  const sw = $("rpxysw"), box = $("rpxybox");
+  if (!sw || !box) return;
+  const on = !!RP.xy;
+  sw.checked = on;
+  box.hidden = !on;
+  if (!on) return;
+  const sx = ((RP.xy.sx || 10000) / 100).toFixed(2);
+  const sy = ((RP.xy.sy || 10000) / 100).toFixed(2);
+  if (document.activeElement !== $("rpxyx")) $("rpxyx").value = sx;
+  if (document.activeElement !== $("rpxyy")) $("rpxyy").value = sy;
+  const aa = RP.xy.aa ? 1 : 0;
+  document.querySelectorAll("#rpxyaa button[data-aa]").forEach(b => b.classList.toggle("on", +b.dataset.aa === aa));
+}
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.dirty = false; RP.isnew = !p;
-  rpSyncEfcUi();
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.dirty = false; RP.isnew = !p;
+  rpSyncEfcUi(); rpSyncXyUi();
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -270,6 +292,11 @@ function rpCheck() {                                   // -> {err, lines}
     const et = Math.max(0, Math.min(2, Math.round(RP.efc.taper || 0)));
     lines.push(`#efc ${em} ${ei} ${ee} ${ed} ${et}`);
   }
+  if (RP.xy) {
+    const sx = Math.round(RP.xy.sx || 10000), sy = Math.round(RP.xy.sy || 10000), aa = RP.xy.aa ? 1 : 0;
+    if (!(sx >= 9500 && sx <= 10500 && sy >= 9500 && sy <= 10500)) return {err: "XY scale must be 95.00% to 105.00%"};
+    lines.push(`#xy ${sx} ${sy} ${aa}`);
+  }
   return {err: "", lines, name};
 }
 function rpRender() {
@@ -279,9 +306,24 @@ function rpRender() {
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
   $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
+  const xyR = R.xy && (R.xy[0] !== 10000 || R.xy[1] !== 10000) ? ` · XY ${(R.xy[0] / 100).toFixed(2)}/${(R.xy[1] / 100).toFixed(2)}%` : "";
   const hasNow = !!(act && job && th);
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}` : " → no row, file time") : "";
+  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no row, file time") : "";
+  const xst = $("rpxyst"), XY = L && L.xy;
+  if (xst) {
+    if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
+      xst.hidden = false;
+      const parts = [`Live XY: ${(XY.sx / 100).toFixed(2)}% × ${(XY.sy / 100).toFixed(2)}% (${XY.aa ? "Area AA" : "Nearest"})`];
+      if (XY.ok > 0) parts.push(`${XY.ok} layers scaled (last ${XY.ms} ms)`);
+      if (XY.clip > 0) parts.push(`⚠ ${XY.clip} clipped at LCD border`);
+      if (XY.sk > 0) parts.push(`${XY.sk} skipped`);
+      if (XY.err) parts.push(XY.err);
+      xst.textContent = parts.join(" · ");
+    } else {
+      xst.hidden = true;
+    }
+  }
   $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");
@@ -326,7 +368,7 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
@@ -370,6 +412,32 @@ if ($("rpefcsw")) {
       RP.efc = null;
     }
     RP.dirty = true; rpSyncEfcUi(); rpRender();
+  });
+}
+if ($("rpxysw")) {
+  $("rpxysw").addEventListener("change", () => {
+    if ($("rpxysw").checked) {
+      RP.xy = RP.xy || {sx: 10000, sy: 10000, aa: 1};
+    } else {
+      RP.xy = null;
+    }
+    RP.dirty = true; rpSyncXyUi(); rpRender();
+  });
+  const onXyInput = () => {
+    if (!RP.xy) RP.xy = {sx: 10000, sy: 10000, aa: 1};
+    const sx = parseDec($("rpxyx").value), sy = parseDec($("rpxyy").value);
+    RP.xy.sx = isFinite(sx) ? Math.round(sx * 100) : 0;
+    RP.xy.sy = isFinite(sy) ? Math.round(sy * 100) : 0;
+    RP.dirty = true; rpRender();
+  };
+  $("rpxyx").addEventListener("input", onXyInput);
+  $("rpxyy").addEventListener("input", onXyInput);
+  $("rpxyaa").addEventListener("click", e => {
+    const b = e.target.closest("button[data-aa]");
+    if (!b) return;
+    if (!RP.xy) RP.xy = {sx: 10000, sy: 10000, aa: 1};
+    RP.xy.aa = +b.dataset.aa ? 1 : 0;
+    RP.dirty = true; rpSyncXyUi(); rpRender();
   });
 }
 
@@ -872,6 +940,7 @@ async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
     return bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`;
   });
   lines.push(`#efc ${mode} ${insetUm} ${edgePct} ${dimPct} ${taper}`);
+  if (prof.xy) lines.push(`#xy ${prof.xy.sx} ${prof.xy.sy} ${prof.xy.aa ? 1 : 0}`);
   await helper("/api/resin", act + "\n" + lines.join("\n"));
   await cmd("resin " + act);
   await loadResins();

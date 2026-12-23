@@ -75,6 +75,7 @@ static struct {
     int nmiss;
     int th, rowi, uv;                                 /* the current layer: thickness (um), row (-1 none), active UV % (0/100 = stock) */
     int efc_set, efc_mode, efc_inset, efc_edge, efc_dim, efc_taper; /* optional #efc override in profile */
+    int xy_set, xy_x, xy_y, xy_aa;                    /* optional #xy sx_x100 sy_x100 aa (9500..10500) */
     int counted;                                      /* last layer counted */
     int cur_layer, prev_layer;                        /* thickness tracking: layer numbers latched */
     double cur_zt, prev_zt;
@@ -105,6 +106,10 @@ static void rp_load(void)                             /* elock held or at init *
     rp.efc_edge = 100;
     rp.efc_dim = 40;
     rp.efc_taper = 0;
+    rp.xy_set = 0;
+    rp.xy_x = 10000;
+    rp.xy_y = 10000;
+    rp.xy_aa = 1;
     if (!rp.name[0])
         return;
     snprintf(path, sizeof path, "%s/resins/%s.txt", sg_csvdir, rp.name);
@@ -165,6 +170,46 @@ static void rp_load(void)                             /* elock held or at init *
                 rp.efc_edge = (int)ev[2];
                 rp.efc_dim = (int)ev[3];
                 rp.efc_taper = (int)ev[4];
+            }
+            continue;
+        }
+        if (strncmp(q, "#xy", 3) == 0 && (q[3] == ' ' || q[3] == '\t')) {
+            long xv[3] = {10000, 10000, 1};
+            int xk = 0, xbad = 0;
+            q += 3;
+            while (*q && *q != '\n') {
+                while (*q == ' ' || *q == '\t' || *q == '\r')
+                    q++;
+                if (!*q || *q == '\n')
+                    break;
+                if (*q >= '0' && *q <= '9') {
+                    long x = 0;
+                    while (*q >= '0' && *q <= '9' && x < 1000000)
+                        x = x * 10 + (*q++ - '0');
+                    if (*q && *q != ' ' && *q != '\t' && *q != '\r' && *q != '\n') {
+                        xbad = 1;
+                        while (*q && *q != '\n')
+                            q++;
+                        break;
+                    }
+                    if (xk < 3)
+                        xv[xk] = x;
+                    xk++;
+                } else {
+                    xbad = 1;
+                    while (*q && *q != '\n')
+                        q++;
+                    break;
+                }
+            }
+            if (*q == '\n')
+                q++;
+            if (!xbad && xk == 3 && xv[0] >= 9500 && xv[0] <= 10500 &&
+                xv[1] >= 9500 && xv[1] <= 10500 && xv[2] >= 0 && xv[2] <= 1) {
+                rp.xy_set = 1;
+                rp.xy_x = (int)xv[0];
+                rp.xy_y = (int)xv[1];
+                rp.xy_aa = (int)xv[2];
             }
             continue;
         }
@@ -408,6 +453,23 @@ static int sgexpo_rp_efc(int *mode, int *inset, int *edge_pct, int *dim_pct, int
         if (edge_pct) *edge_pct = rp.efc_edge;
         if (dim_pct) *dim_pct = rp.efc_dim;
         if (taper) *taper = rp.efc_taper;
+        ok = 1;
+    }
+    pthread_mutex_unlock(&elock);
+    return ok;
+}
+
+/* Optional per-profile XY shrinkage compensation (#xy sx_x100 sy_x100 aa). 1 = active (not 100.00%/100.00%). */
+static int sgexpo_rp_xy(int *sx_x100, int *sy_x100, int *aa)
+{
+    int ok = 0;
+    if (!e_ok || sgmx_active())
+        return 0;
+    pthread_mutex_lock(&elock);
+    if (rp.name[0] && rp.xy_set && (rp.xy_x != 10000 || rp.xy_y != 10000)) {
+        if (sx_x100) *sx_x100 = rp.xy_x;
+        if (sy_x100) *sy_x100 = rp.xy_y;
+        if (aa) *aa = rp.xy_aa;
         ok = 1;
     }
     pthread_mutex_unlock(&elock);
@@ -944,9 +1006,13 @@ static int sgexpo_json(char *buf, size_t len)
         n += snprintf(buf + n, len - (size_t)n, "],\"miss\":[");
     for (int i = 0; i < rp.nmiss && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d]", i ? "," : "", rp.miss[i].um, rp.miss[i].cnt);
+    if (n < (int)len) {
+        if (rp.name[0] && rp.xy_set)
+            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":[%d,%d,%d]}}", rp.xy_x, rp.xy_y, rp.xy_aa);
+        else
+            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":null}}");
+    }
     pthread_mutex_unlock(&elock);
-    if (n < (int)len)
-        n += snprintf(buf + n, len - (size_t)n, "]}}");
     return n;
 }
 

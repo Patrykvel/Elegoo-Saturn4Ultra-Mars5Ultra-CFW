@@ -251,6 +251,7 @@
     --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 4px 16px rgba(0, 0, 0, 0.38);
   }
   :root[data-theme="carbon"] .btn.primary { color: var(--ambertxt); }
+  :root[data-theme="carbon"] .btn.primary:hover:not(:disabled) { border-color: var(--ambertxt); }
 
   /* 1b. Automatic High-Resolution / 4K Scaling (no CSS zoom — keeps canvas & coordinates exact) */
   @media (min-width: 2200px) {

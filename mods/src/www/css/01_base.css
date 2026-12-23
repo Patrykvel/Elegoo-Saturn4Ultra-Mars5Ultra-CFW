@@ -92,6 +92,7 @@
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; }
   .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
+  :root[data-theme="carbon"] .hmpill.updpill:hover { background: var(--onbg2); border-color: var(--gfill); color: var(--ink); }
   .hmpill.updpill.reboot { background: var(--dangerbg); border-color: var(--bad); color: var(--errtxt); font-weight: 700; }
   .hmpill.updpill.reboot:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
 

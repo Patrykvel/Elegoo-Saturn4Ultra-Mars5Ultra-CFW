@@ -93,9 +93,13 @@
   .tel-apill { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 4px 10px; border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); font-weight: 500; border: 1px solid var(--bd2); background: var(--card2); color: var(--ink2); cursor: pointer; font-variant-numeric: tabular-nums; transition: border-color .15s, background .15s, color .15s; }
   .tel-apill:hover { border-color: var(--bd3); color: var(--ink); background: var(--btnhov); }
   .tel-apill.warn { background: var(--warnbg); border-color: var(--amberbd); color: var(--ambertxt); }
+  .tel-apill.warn:hover { background: var(--amberbg); border-color: var(--ambertxt); color: var(--ink); }
   .tel-apill.bad { background: var(--dangerbg); border-color: var(--bad-bd); color: var(--errtxt); }
+  .tel-apill.bad:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
   .tel-apill.lo { background: var(--lobg); border-color: var(--dlo); color: var(--lotagtxt); }
+  .tel-apill.lo:hover { background: var(--bluebg); border-color: var(--blue); color: var(--ink); }
   .tel-apill.pu { background: var(--pubg); border-color: var(--dpu); color: var(--pu); }
+  .tel-apill.pu:hover { background: var(--pubg); border-color: var(--pu); color: var(--ink); }
   .tel-pane { margin-top: var(--sp-md); padding: var(--sp-3); background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); }
   .tel-pane-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
   .tel-cwrap { position: relative; height: 340px; width: 100%; background: var(--canvas-bg); border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; user-select: none; touch-action: none; }

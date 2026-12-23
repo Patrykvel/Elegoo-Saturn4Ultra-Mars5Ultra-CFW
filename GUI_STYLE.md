@@ -188,6 +188,7 @@ All numeric parameters (times, temperatures, speeds, thresholds, percentages, la
 - **Segmented control:** `.seg > button` + `.on` (mode / range / step picker)
 - **KPI tile:** `.stat > .label + b`
 - **Status pill / badge:** `.dlpill` (`.on` green, `.lo` blue, `.red` amber/warning, `.bad` red/danger) or `.ftag` (`.custom` / `.stock`)
+- **Colored pill/button hover rule:** hovering any tinted pill or action button must keep its own hue and only intensify its border/surface/text contrast (e.g., amber → stronger amber, green → stronger green, red → stronger red) — never switch hue on hover (watch out for `--onbg3`, which is amber in Carbon).
 - **Progress / usage bars:** `.meter > div` or `.prog > div`
 - **Data tables:** `.fxt` / `.res` (`11–12px` uppercase `--muted` headers, `tabular-nums` cells, `1px solid var(--line)` dividers)
 - **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`

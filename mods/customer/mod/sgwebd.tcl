@@ -69,10 +69,19 @@ set page_rt  [file join $livedir index.html]
 set page_ver ""
 proc ensure_www {{force 0}} {
     global page page_src page_gz page_rt page_ver livedir
-    if {![file isfile $page_gz]} { return }
-    if {[file isfile $page_src] && [file size $page_src] > 4096} {
+    if {![file isfile $page_gz] || ([file isfile $page_src] && [file size $page_src] > 4096)} {
         set page $page_src
         set page_ver ""
+        if {[file isfile $page_src] && ($force || ![file isfile $page_rt] || [file size $page_rt] > 256)} {
+            catch {file mkdir $livedir}
+            catch {
+                set f [open "$page_rt.tmp" w]
+                puts -nonewline $f "<!doctype html><script>location.replace(\"$page_src\")</script>\n"
+                close $f
+                exec chmod 644 "$page_rt.tmp"
+                file rename -force "$page_rt.tmp" $page_rt
+            }
+        }
         return
     }
     if {!$force && [file isfile $page_rt] && [file size $page_rt] > 1000} {

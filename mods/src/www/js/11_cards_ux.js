@@ -377,7 +377,7 @@
     calgo:   ["Capture Step", "Waits until the strain gauge settles, averages 25 readings, rejects spikes, and advances automatically to the next step."],
     calback: ["Previous Step", "Moves back one step so you can re-measure without restarting the entire calibration."],
     calwedit:["Edit Weights", "Return to the setup screen to fix a reference weight. Measurements taken before that weight are kept."],
-    calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Gauge Sensor on the Force Sensor card."],
+    calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Force Sensor on the Force Sensor card."],
     calapply:["Apply on Printer", "Saves the measured scale factor k, build plate weight, and peel buoyancy floor on the printer."],
     calredo: ["Start Over", "Clears all 5 measurements and returns to Step 1."],
     exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],

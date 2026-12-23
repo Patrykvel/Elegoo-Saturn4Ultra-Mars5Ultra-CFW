@@ -2245,7 +2245,7 @@
         <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" data-tip-t="Dynamic Wait" data-tip-d="Start the exposure when the resin has settled">Dynamic wait</button>
         <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" data-tip-t="Dynamic Lift" data-tip-d="Speed up the release after the separation" hidden>Dynamic lift</button>
         <button class="btn" id="tare" aria-pressed="false" data-tip-t="Tare in the Wait" data-tip-d="In each wait after retract the zero moves to the settled level (Dynamic wait settings)">Tare</button>
-        <button class="btn" id="calopen" data-tip-t="Calibrate Gauge Sensor" data-tip-d="Calibrate strain gauge and build plate weight (5 steps)">Calibrate Gauge Sensor</button>
+        <button class="btn" id="calopen" data-tip-t="Calibrate Force Sensor" data-tip-d="Calibrate strain gauge and build plate weight (5 steps)">Calibrate Force Sensor</button>
       </div>
     </div>
   </section>
@@ -9030,7 +9030,7 @@ async function calSkip() {
     if (j && j.id) await waitCmd(j.id).catch(() => {});
   } catch (e) {}
   calClose();
-  toast("Calibration skipped · open Calibrate Gauge Sensor in the Force Sensor card anytime");
+  toast("Calibration skipped · open Calibrate Force Sensor in the Force Sensor card anytime");
 }
 
 function calAutoCheck() {
@@ -10500,7 +10500,7 @@ themeSet(curTheme(), false);
     calgo:   ["Capture Step", "Waits until the strain gauge settles, averages 25 readings, rejects spikes, and advances automatically to the next step."],
     calback: ["Previous Step", "Moves back one step so you can re-measure without restarting the entire calibration."],
     calwedit:["Edit Weights", "Return to the setup screen to fix a reference weight. Measurements taken before that weight are kept."],
-    calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Gauge Sensor on the Force Sensor card."],
+    calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Force Sensor on the Force Sensor card."],
     calapply:["Apply on Printer", "Saves the measured scale factor k, build plate weight, and peel buoyancy floor on the printer."],
     calredo: ["Start Over", "Clears all 5 measurements and returns to Step 1."],
     exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],

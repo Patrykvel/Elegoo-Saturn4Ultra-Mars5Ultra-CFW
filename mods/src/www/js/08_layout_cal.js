@@ -982,7 +982,7 @@ async function calSkip() {
     if (j && j.id) await waitCmd(j.id).catch(() => {});
   } catch (e) {}
   calClose();
-  toast("Calibration skipped · open Calibrate Gauge Sensor in the Force Sensor card anytime");
+  toast("Calibration skipped · open Calibrate Force Sensor in the Force Sensor card anytime");
 }
 
 function calAutoCheck() {

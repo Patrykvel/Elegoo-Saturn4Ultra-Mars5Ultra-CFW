@@ -267,7 +267,20 @@ function cfwGetReboot() {
   try {
     const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
     if (!rb || !rb.build) return null;
+    const curBoot = (L && L.boot) || "";
     const curSeq = (L && L.seq) || lastSeq || 0;
+    if (curBoot) {
+      if (rb.boot === null) {
+        rb.boot = curBoot;
+        try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify(rb)); } catch (e) {}
+        return rb;
+      }
+      if (curBoot !== rb.boot) {
+        localStorage.removeItem(K_UPD_REBOOT);
+        return null;
+      }
+      return rb;
+    }
     if (rb.seq && curSeq && curSeq < rb.seq) {
       localStorage.removeItem(K_UPD_REBOOT);
       return null;
@@ -277,7 +290,8 @@ function cfwGetReboot() {
 }
 function cfwSetReboot(build) {
   const curSeq = (L && L.seq) || lastSeq || 0;
-  try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify({build: build || "new CFW", seq: curSeq})); } catch (e) {}
+  const curBoot = L ? (L.boot || "") : null;
+  try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify({build: build || "new CFW", seq: curSeq, boot: curBoot})); } catch (e) {}
   cfwShowBadge(cfwLatestRel);
 }
 

@@ -140,7 +140,7 @@ static struct { int have, is_auto, layer; double raw; time_t t; } tare;  /* is_a
 static struct { int have; double raw; } jref;   /* calibrate mean of the last job */
 static uint64_t idle_since, auto_last;
 static time_t s_start_wall;
-static char auto_note[96] = "", cmd_id[48] = "", cmd_res[96] = "";
+static char auto_note[96] = "", cmd_id[48] = "", cmd_res[96] = "", w_boot[16] = "";
 
 static double wall_now(void)
 {
@@ -250,6 +250,23 @@ static void sgweb_init(void)
     if ((s = getenv("SGTAP_LIVEDIR")) && *s)
         snprintf(sg_livedir, sizeof sg_livedir, "%s", s);
     mkdir(sg_livedir, 0755);
+    {
+        char bid[40];
+        if (read_small("/proc/sys/kernel/random/boot_id", bid, sizeof bid) >= 8) {
+            int ok = 1;
+            for (int i = 0; i < 8; i++) {
+                char c = bid[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+                    ok = 0;
+                    break;
+                }
+            }
+            if (ok) {
+                memcpy(w_boot, bid, 8);
+                w_boot[8] = 0;
+            }
+        }
+    }
     sgheat_init();
     sgwait_init();
     sgtilt_init();
@@ -774,9 +791,9 @@ static void write_live(void)
         if (has_suffix(csv, ".txt"))
             memcpy(csv + strlen(csv) - 4, ".csv", 4);
     }
-    len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"have\":%d,\"frames\":%u,"
+    len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"boot\":\"%s\",\"have\":%d,\"frames\":%u,"
                    "\"crc_bad\":%u,\"k\":%.3f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
-                   wall, seq, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
+                   wall, seq, w_boot, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
     for (int i = n - 1; i >= 0; i--) {            /* oldest first: [seq, wall_s, raw, phase_code, layer] */
         double dt = now >= r[i].ts ? (double)(now - r[i].ts) / 1e6 : 0.0;
         len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d,%u,%d]%s", r[i].seq,

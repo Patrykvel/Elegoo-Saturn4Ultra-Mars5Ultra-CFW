@@ -80,7 +80,7 @@ async function pollLive() {
       if (j.now < 1577836800 || (tzMin !== 0 && Math.abs(j.now - Date.now() / 1000) < 120)) clockFromBrowser();
     }
     liveSame = L && j.now === L.now ? liveSame + 1 : 0;
-    if (j.seq < lastSeq) { readings = []; temps = []; lastSeq = 0; }   // the app restarted
+    if (j.seq < lastSeq || (L && L.boot && j.boot && j.boot !== L.boot)) { readings = []; temps = []; lastSeq = 0; }   // the app restarted or printer rebooted
     // If the printer's wall clock stepped backward (e.g. router/NTP sync overriding browser fallback clock), reset history so the chart never stalls
     if (readings.length && typeof j.now === "number" && j.now < readings[readings.length - 1][1] - 5) {
       readings = []; temps = [];

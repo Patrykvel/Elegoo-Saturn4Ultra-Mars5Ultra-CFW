@@ -92,7 +92,7 @@ the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by
 
 ## Kill switches
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
-`sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgmx_disable`, `sgefc_disable`,
+`sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`,
 `sgtilt_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 

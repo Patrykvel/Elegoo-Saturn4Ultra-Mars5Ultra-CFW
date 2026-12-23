@@ -52,6 +52,9 @@ static int sgzmon_json(char *buf, size_t len);
 static int sgvat_json(char *buf, size_t len);
 static void sgvat_cmd(const char *c, char *res, size_t len);
 static void sgvat_guard_cmd(const char *c, char *res, size_t len);
+static void sgzchk_tick(void);
+static void sgzchk_cmd(char *res, size_t len);
+static int sgzchk_json(char *buf, size_t len);
 static void sgexpo_cmd(const char *c, char *res, size_t len);
 static void sgexpo_resin_cmd(const char *c, char *res, size_t len);
 static void sgtilt_cmd(const char *c, char *res, size_t len);
@@ -647,6 +650,8 @@ static void run_cmd(const char *id, char *c)
         sgvat_cmd(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "vatguard ", 9) == 0) {
         sgvat_guard_cmd(c + 9, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "sgzero", 6) == 0) {
+        sgzchk_cmd(cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "quiettilt ", 10) == 0) {
         sgtilt_quiet_cmd(c + 10, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tiltmode ", 9) == 0) {
@@ -845,6 +850,8 @@ static void write_live(void)
     if (len < (int)sizeof buf)
         len += sgvat_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
+        len += sgzchk_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
         len += sgwtest_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgsys_json(buf + len, sizeof buf - (size_t)len);
@@ -909,6 +916,7 @@ static void sgweb_tick(void)
     }
     poll_cmds();
     auto_tare();
+    sgzchk_tick();
     write_live();
 }
 

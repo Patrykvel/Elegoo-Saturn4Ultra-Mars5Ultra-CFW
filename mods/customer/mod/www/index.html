@@ -1638,6 +1638,13 @@
       <div id="popmsg"></div>
       <div class="actions"><button class="btn primary sm" type="button" id="popdismiss">Confirm &amp; dismiss on printer</button></div>
     </div>
+    <div class="fxwarn" id="zchkbar" hidden role="alert">
+      <div id="zchkmsg"></div>
+      <div class="actions">
+        <button class="btn primary sm" type="button" id="zchkfix" hidden>Reset Sensor Zero</button>
+        <button class="btn sm" type="button" id="zchkdis" hidden>OK</button>
+      </div>
+    </div>
     <div class="temps" id="tempsrow">
       <div><span class="label">UV LED</span><b id="tuv">–</b> <span id="tuvfan" class="sub fw4"></span></div>
       <div id="ttankbox"><span class="label">Resin tank</span><b id="ttank">–</b></div>
@@ -3677,9 +3684,51 @@ function render() {
   zlRender();
   tiltTabsSync();
   lpRender();
+  zchkRender();
   alertsCheck();
   drawChart();
 }
+
+let zchkBusy = false;
+function zchkRender() {
+  const bar = $("zchkbar"), msg = $("zchkmsg"), fix = $("zchkfix"), dis = $("zchkdis");
+  if (!bar) return;
+  const Z = L && L.zchk;
+  if (!Z || !Z.ok || !Z.st) { bar.hidden = true; return; }
+  const fmtOff = g => {
+    const a = Math.abs(g), s = g >= 0 ? "+" : "−";
+    return a >= 1000 ? `${s}${(a / 1000).toFixed(1)} kg` : `${s}${Math.round(a)} g`;
+  };
+  if (Z.st === 1) {
+    bar.hidden = false;
+    msg.textContent = `⚠ Force sensor startup zero is off by ${fmtOff(Z.diff_g)} (may cause a false foreign-matter error when starting a print). Make sure the build plate is free and nothing is touching it, then click Reset Sensor Zero.`;
+    fix.hidden = false; fix.disabled = zchkBusy; fix.textContent = zchkBusy ? "Resetting…" : "Reset Sensor Zero";
+    dis.hidden = true;
+  } else if (Z.st === 2) {
+    const seen = +(lsGet("sgZchkSeen") || 0);
+    if (Z.t && Z.t <= seen) { bar.hidden = true; return; }
+    bar.hidden = false;
+    msg.textContent = `✓ Force sensor startup zero was off by ${fmtOff(Z.fix_g)} and has been fixed automatically — no action needed, you can print normally.`;
+    fix.hidden = true;
+    dis.hidden = false;
+  } else {
+    bar.hidden = true;
+  }
+}
+if ($("zchkfix")) $("zchkfix").addEventListener("click", async () => {
+  if (zchkBusy) return;
+  zchkBusy = true; zchkRender();
+  try {
+    const r = await sendCmd("sgzero");
+    if (r && r.res) toast(r.res, r.res.startsWith("error"));
+  } catch (err) { toast(err.message, true); }
+  finally { zchkBusy = false; zchkRender(); }
+});
+if ($("zchkdis")) $("zchkdis").addEventListener("click", () => {
+  const Z = L && L.zchk;
+  if (Z && Z.t) lsSet("sgZchkSeen", String(Z.t));
+  zchkRender();
+});
 
 function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
   return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw); }
@@ -4540,7 +4589,7 @@ const WRITE_SEL = ["#tare", "#auto", "label:has(#auto)", "#heatapply", "#dwon", 
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
-  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss",
+  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
@@ -10192,6 +10241,8 @@ themeSet(curTheme(), false);
     calbotn: ["Bottom Layers", "Number of bottom layers baked into the generated calibration .goo file (1–20). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 4 for .stl)."],
     caltrn:  ["Transition Layers", "Number of linear transition layers baked into the generated calibration .goo file (0–30). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 6 for .stl)."],
     mxbadge: ["Multi Exposure Active", "Per-zone calibration exposure is currently active for normal layers and will turn off automatically when the print ends."],
+    zchkfix: ["Reset Sensor Zero", "Saves the current free build-plate reading as the new zero point so a bad startup reading won't falsely abort your next print. Make sure nothing is pressing on the build plate first."],
+    zchkdis: ["Hide Notice", "Hides this confirmation message. No further action is required."],
     calcnt8: ["8-Zone Calibration Layout (Saturn only)", "Tiles 8 independent exposure zones in a 4×2 grid on 10-inch Saturn build plates (hidden on Mars printers whose build plate is too small for 8 tiles)."],
     efccalbot:["Calibration Bottom Layers", "Number of bottom layers baked into _cfw_efc_cal_10mm.goo (1–20). Auto-filled from the active Resin Profile (or 4 if blank)."],
     efccaltrans:["Calibration Transition Layers", "Number of linear transition layers baked into _cfw_efc_cal_10mm.goo (0–30). Auto-filled from the active Resin Profile (or 6 if blank)."],

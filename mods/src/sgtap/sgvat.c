@@ -45,6 +45,299 @@
 #define VAT_TEST_WARN_DZ 0.55     /* mm above z_base -> elevated */
 #define VAT_TEST_BAD_DZ  0.75     /* mm above z_base -> debris detected */
 
+/* Boot / pre-print strain-gauge zero guard (SG_Z_ARMED + 4 = chitu's calibrated zero in raw/100) */
+#define ZCHK_ZERO        (SG_Z_ARMED + 4u)
+#define ZCHK_WARN_TICKS  4        /* 2.0 s steady at 2 Hz -> show warning */
+#define ZCHK_FIX_TICKS   10       /* 5.0 s steady at 2 Hz -> auto-rezero */
+#define ZCHK_COOLDOWN_MS 30000ull /* min ms between auto-rezeros */
+
+static pthread_mutex_t zchk_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    int st;                /* 0 ok, 1 bad zero warning, 2 auto-recalibrated */
+    int armed;
+    int bad_ticks;
+    int fixed_n;
+    int32_t chitu_zero;
+    int32_t cur_scaled;
+    int32_t diff_u;
+    int32_t flim;
+    double diff_g;
+    int32_t old_zero;
+    int32_t new_zero;
+    double fix_diff_g;
+    long fix_t;
+    uint64_t last_fix_ms;
+} zchk;
+
+static int32_t zchk_round_div100(double raw)
+{
+    return (int32_t)(raw >= 0.0 ? (raw + 50.0) / 100.0 : (raw - 50.0) / 100.0);
+}
+
+static int32_t zchk_foreign_lim(void)
+{
+    int32_t flim = (int32_t)HI(Z_LIMIT);
+    if (flim < 500 || flim > 100000)
+        flim = SG_GAUGE_CS1237 ? 30000 : 3000;
+    return flim;
+}
+
+static void zchk_thresholds(int32_t flim, double k_abs, int32_t *pos_out, int32_t *neg_out)
+{
+    int32_t pos = (flim * 65) / 100;
+    int32_t crit = (flim * 80) / 100;
+    if (pos < 2000)
+        pos = 2000;
+    if (w_plate_g > 0.0) {
+        int32_t pl_u = (int32_t)((w_plate_g + 500.0) * k_abs / 100.0);
+        if (pl_u > pos && pl_u < crit)
+            pos = pl_u;
+    }
+    if (pos > crit && crit >= 1000)
+        pos = crit;
+    *pos_out = pos;
+    *neg_out = flim > 4000 ? flim : 4000;
+}
+
+static int zchk_z_safe(int top_only)
+{
+    double d;
+    uint32_t p = z_axis(&d);
+    if (!p || HB(p + 0x49) != 3 || !HB(p + 0x4a))
+        return 1; /* Z not homed yet (e.g. right after boot) */
+    double pos = HI(p + 0x50) * d;
+    if (pos < -5.0 || pos > SG_Z_MAX_MM + 5.0)
+        return 1;
+    return top_only ? (pos >= SG_Z_MAX_MM - 50.0) : (pos >= 25.0);
+}
+
+/* Called at 2 Hz from sgweb_tick() */
+static void sgzchk_tick(void)
+{
+    if (!in_chitu || !h_ok)
+        return;
+    double mean = 0.0, sd = 0.0;
+    int min_n = SG_GAUGE_CS1237 ? 40 : 8;
+    int n = recent(3000000ull, &mean, &sd);
+    int armed = HW(Z_ARMED) ? 1 : 0;
+    int32_t cz = (int32_t)HI(ZCHK_ZERO);
+    int32_t flim = zchk_foreign_lim();
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
+    if (k_abs < 1.0)
+        k_abs = 100.33;
+
+    if (n < min_n) {
+        pthread_mutex_lock(&zchk_lock);
+        zchk.armed = armed;
+        zchk.chitu_zero = cz;
+        zchk.flim = flim;
+        pthread_mutex_unlock(&zchk_lock);
+        return;
+    }
+
+    int32_t cur = zchk_round_div100(mean);
+    int32_t diff_u = cur - cz;
+    double diff_g = (mean - (double)cz * 100.0) / k_abs;
+    double sd_g = sd / k_abs;
+    int32_t pos_thr = 2000, neg_thr = 4000;
+    zchk_thresholds(flim, k_abs, &pos_thr, &neg_thr);
+
+    int idle = (HW(H_PSTATE) != 10 && !s_active && !vat_busy && !wt_busy && !mix_ph && !z_st);
+    int steady = (sd_g < 15.0);
+    int bad = (armed && idle && steady && zchk_z_safe(0) && (diff_u >= pos_thr || diff_u <= -neg_thr));
+    int do_alert = 0;
+    char amsg[96], araw[104];
+
+    pthread_mutex_lock(&zchk_lock);
+    zchk.armed = armed;
+    zchk.chitu_zero = cz;
+    zchk.cur_scaled = cur;
+    zchk.diff_u = diff_u;
+    zchk.flim = flim;
+    zchk.diff_g = diff_g;
+    if (bad) {
+        zchk.bad_ticks++;
+        if (zchk.bad_ticks >= ZCHK_WARN_TICKS && zchk.st != 2)
+            zchk.st = 1;
+        uint64_t now_ms = mono_raw_ms();
+        if (zchk.bad_ticks >= ZCHK_FIX_TICKS && !SG_READONLY &&
+            access("/customer/mod/zguard_disable", F_OK) != 0 &&
+            (zchk.last_fix_ms == 0 || now_ms - zchk.last_fix_ms >= ZCHK_COOLDOWN_MS)) {
+            HI(ZCHK_ZERO) = (uint32_t)cur;
+            zchk.st = 2;
+            zchk.fixed_n++;
+            zchk.old_zero = cz;
+            zchk.new_zero = cur;
+            zchk.chitu_zero = cur;
+            zchk.diff_u = 0;
+            zchk.diff_g = 0.0;
+            zchk.fix_diff_g = diff_g;
+            zchk.fix_t = (long)time(NULL);
+            zchk.last_fix_ms = now_ms;
+            zchk.bad_ticks = 0;
+            snprintf(amsg, sizeof amsg,
+                     "Force sensor startup zero was off (%+.1f kg) and was fixed automatically — safe to print",
+                     diff_g / 1000.0);
+            snprintf(araw, sizeof araw, "boot_zero %d -> %d (diff %+d, lim %d, sd %.1fg)",
+                     (int)cz, (int)cur, (int)diff_u, (int)flim, sd_g);
+            do_alert = 1;
+        }
+    } else {
+        zchk.bad_ticks = 0;
+        if (zchk.st == 1)
+            zchk.st = 0;
+    }
+    pthread_mutex_unlock(&zchk_lock);
+    if (do_alert)
+        alert_add(5, "calibrate", amsg, araw);
+}
+
+/* Called at 20 Hz from sgvat_step() during pre-calibrate homing (s_phase_code == 10) */
+static void sgzchk_preprint(void)
+{
+    if (!in_chitu || !h_ok || SG_READONLY || s_phase_code != 10)
+        return;
+    if (access("/customer/mod/zguard_disable", F_OK) == 0)
+        return;
+    if (!HW(Z_ARMED) || !zchk_z_safe(1))
+        return;
+    double mean = 0.0, sd = 0.0;
+    int min_n = SG_GAUGE_CS1237 ? 15 : 3;
+    if (recent(1000000ull, &mean, &sd) < min_n)
+        return;
+    int32_t cz = (int32_t)HI(ZCHK_ZERO);
+    int32_t cur = zchk_round_div100(mean);
+    int32_t diff_u = cur - cz;
+    int32_t flim = zchk_foreign_lim();
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
+    if (k_abs < 1.0)
+        k_abs = 100.33;
+    double diff_g = (mean - (double)cz * 100.0) / k_abs;
+    double sd_g = sd / k_abs;
+    int32_t crit = (flim * 80) / 100;
+    int32_t neg_thr = flim > 4000 ? flim : 4000;
+    if (diff_u < crit && diff_u > -neg_thr)
+        return;
+
+    uint64_t now_ms = mono_raw_ms();
+    int do_alert = 0;
+    char amsg[96], araw[104];
+    pthread_mutex_lock(&zchk_lock);
+    if (zchk.last_fix_ms == 0 || now_ms - zchk.last_fix_ms >= ZCHK_COOLDOWN_MS) {
+        if (sd_g < 25.0) {
+            HI(ZCHK_ZERO) = (uint32_t)cur;
+            zchk.new_zero = cur;
+            zchk.chitu_zero = cur;
+            snprintf(amsg, sizeof amsg,
+                     "Force sensor startup zero was off (%+.1f kg) — fixed automatically before print start",
+                     diff_g / 1000.0);
+            snprintf(araw, sizeof araw, "preprint_zero %d -> %d (diff %+d, lim %d)",
+                     (int)cz, (int)cur, (int)diff_u, (int)flim);
+        } else {
+            HW(Z_ARMED) = 0;
+            zchk.new_zero = cz;
+            snprintf(amsg, sizeof amsg,
+                     "Force sensor startup zero was off (%+.1f kg) — reset so printer re-zeros before print",
+                     diff_g / 1000.0);
+            snprintf(araw, sizeof araw, "preprint_disarm zero=%d cur=%d (diff %+d, lim %d)",
+                     (int)cz, (int)cur, (int)diff_u, (int)flim);
+        }
+        zchk.st = 2;
+        zchk.fixed_n++;
+        zchk.old_zero = cz;
+        zchk.diff_u = 0;
+        zchk.diff_g = 0.0;
+        zchk.fix_diff_g = diff_g;
+        zchk.fix_t = (long)time(NULL);
+        zchk.last_fix_ms = now_ms;
+        zchk.bad_ticks = 0;
+        do_alert = 1;
+    }
+    pthread_mutex_unlock(&zchk_lock);
+    if (do_alert)
+        alert_add(5, "calibrate", amsg, araw);
+}
+
+static void sgzchk_cmd(char *res, size_t len)
+{
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
+    if (!in_chitu || !h_ok) {
+        snprintf(res, len, "error: gauge zero control not available");
+        return;
+    }
+    if (HW(H_PSTATE) == 10 || s_active) {
+        snprintf(res, len, "error: a print job is running");
+        return;
+    }
+    if (vat_busy || wt_busy || mix_ph || z_st) {
+        snprintf(res, len, "error: the plate is busy");
+        return;
+    }
+    if (!zchk_z_safe(0)) {
+        snprintf(res, len, "error: lift plate above 25 mm before re-zeroing guard");
+        return;
+    }
+    double mean = 0.0, sd = 0.0;
+    int min_n = SG_GAUGE_CS1237 ? 20 : 5;
+    if (recent(2000000ull, &mean, &sd) < min_n) {
+        snprintf(res, len, "error: no live gauge readings");
+        return;
+    }
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
+    if (k_abs < 1.0)
+        k_abs = 100.33;
+    if (sd / k_abs >= 20.0) {
+        snprintf(res, len, "error: gauge reading is not steady (sd %.1f g)", sd / k_abs);
+        return;
+    }
+    int32_t old_z = (int32_t)HI(ZCHK_ZERO);
+    int32_t cur = zchk_round_div100(mean);
+    HI(ZCHK_ZERO) = (uint32_t)cur;
+    HW(Z_ARMED) = 1;
+    pthread_mutex_lock(&zchk_lock);
+    zchk.armed = 1;
+    zchk.chitu_zero = cur;
+    zchk.cur_scaled = cur;
+    zchk.diff_u = 0;
+    zchk.diff_g = 0.0;
+    zchk.bad_ticks = 0;
+    if (zchk.st == 1)
+        zchk.st = 0;
+    pthread_mutex_unlock(&zchk_lock);
+    snprintf(res, len, "ok: force sensor zero reset (%d -> %d)", (int)old_z, (int)cur);
+}
+
+static int sgzchk_json(char *buf, size_t len)
+{
+    if (!in_chitu || !h_ok)
+        return snprintf(buf, len, ",\"zchk\":null");
+    int st, armed, fn;
+    int32_t cz, cur, du, flim, oz, nz;
+    double dg, fg;
+    long ft;
+    pthread_mutex_lock(&zchk_lock);
+    st = zchk.st;
+    armed = zchk.armed;
+    fn = zchk.fixed_n;
+    cz = zchk.chitu_zero;
+    cur = zchk.cur_scaled;
+    du = zchk.diff_u;
+    flim = zchk.flim;
+    dg = zchk.diff_g;
+    oz = zchk.old_zero;
+    nz = zchk.new_zero;
+    fg = zchk.fix_diff_g;
+    ft = zchk.fix_t;
+    pthread_mutex_unlock(&zchk_lock);
+    return snprintf(buf, len,
+        ",\"zchk\":{\"ok\":1,\"armed\":%d,\"zero\":%d,\"cur\":%d,\"diff_u\":%d,\"diff_g\":%.0f,"
+        "\"flim\":%d,\"st\":%d,\"fixed_n\":%d,\"old_z\":%d,\"new_z\":%d,\"fix_g\":%.0f,\"t\":%ld}",
+        armed, (int)cz, (int)cur, (int)du, dg, (int)flim, st, fn, (int)oz, (int)nz, fg, ft);
+}
+
 enum {
     VAT_IDLE = 0,
     VAT_TARE = 1,
@@ -522,6 +815,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
 {
     (void)P;
     (void)now_ms;
+    sgzchk_preprint();
     if (!vat_ok)
         return;
     if (vat_busy)

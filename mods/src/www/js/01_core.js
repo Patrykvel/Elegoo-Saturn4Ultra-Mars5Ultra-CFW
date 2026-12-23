@@ -447,7 +447,49 @@ function render() {
   zlRender();
   tiltTabsSync();
   lpRender();
+  zchkRender();
   alertsCheck();
   drawChart();
 }
+
+let zchkBusy = false;
+function zchkRender() {
+  const bar = $("zchkbar"), msg = $("zchkmsg"), fix = $("zchkfix"), dis = $("zchkdis");
+  if (!bar) return;
+  const Z = L && L.zchk;
+  if (!Z || !Z.ok || !Z.st) { bar.hidden = true; return; }
+  const fmtOff = g => {
+    const a = Math.abs(g), s = g >= 0 ? "+" : "−";
+    return a >= 1000 ? `${s}${(a / 1000).toFixed(1)} kg` : `${s}${Math.round(a)} g`;
+  };
+  if (Z.st === 1) {
+    bar.hidden = false;
+    msg.textContent = `⚠ Force sensor startup zero is off by ${fmtOff(Z.diff_g)} (may cause a false foreign-matter error when starting a print). Make sure the build plate is free and nothing is touching it, then click Reset Sensor Zero.`;
+    fix.hidden = false; fix.disabled = zchkBusy; fix.textContent = zchkBusy ? "Resetting…" : "Reset Sensor Zero";
+    dis.hidden = true;
+  } else if (Z.st === 2) {
+    const seen = +(lsGet("sgZchkSeen") || 0);
+    if (Z.t && Z.t <= seen) { bar.hidden = true; return; }
+    bar.hidden = false;
+    msg.textContent = `✓ Force sensor startup zero was off by ${fmtOff(Z.fix_g)} and has been fixed automatically — no action needed, you can print normally.`;
+    fix.hidden = true;
+    dis.hidden = false;
+  } else {
+    bar.hidden = true;
+  }
+}
+if ($("zchkfix")) $("zchkfix").addEventListener("click", async () => {
+  if (zchkBusy) return;
+  zchkBusy = true; zchkRender();
+  try {
+    const r = await sendCmd("sgzero");
+    if (r && r.res) toast(r.res, r.res.startsWith("error"));
+  } catch (err) { toast(err.message, true); }
+  finally { zchkBusy = false; zchkRender(); }
+});
+if ($("zchkdis")) $("zchkdis").addEventListener("click", () => {
+  const Z = L && L.zchk;
+  if (Z && Z.t) lsSet("sgZchkSeen", String(Z.t));
+  zchkRender();
+});
 

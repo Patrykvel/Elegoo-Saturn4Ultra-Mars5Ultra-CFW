@@ -422,25 +422,32 @@ function render() {
     if (bl) bl.hidden = !(BL && BL.st === 2);
     if (G && G.hz > 0) {
       if (typeof gaugeModeSyncLive === "function") gaugeModeSyncLive(G.hz);
+      const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+      const isCs1237 = /^(s4u12k_|m5u_)/i.test(tid) || (!tid && !BL);
+      const csFixed = !!G.fix;
+      const steady37 = G.hz >= 36.0 && G.uhz >= 32.0;
       const fast = G.hz >= 25 && G.uhz >= 25;
       const dup = G.hz >= 25 && G.uhz < 15;
-      const cls = "dlpill" + (dup ? " red" : fast ? " on" : "");
+      const cls = isCs1237
+        ? ("dlpill" + (!dup && csFixed && steady37 ? " on" : " red"))
+        : ("dlpill" + (dup ? " red" : fast ? " on" : ""));
       const txt = dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
         fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
         `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
       if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
       if (dp) {
         dp.hidden = false; dp.className = cls;
-        dp.textContent = dup ? "Cache dup" : fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`;
+        dp.textContent = dup ? "Cache dup" :
+          isCs1237 ? (csFixed && steady37 ? "37 Hz · fix" : csFixed ? `${G.hz.toFixed(1)} Hz · drift` : `${G.hz.toFixed(1)} Hz · stock`) :
+          (fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`);
       }
       if (ds) {
-        const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
-        const isCs1237 = /^(s4u12k_|m5u_)/i.test(tid) || (!tid && !BL);
         const tot = L && L.frames > 0 ? L.frames : 0;
         const pct = tot > 0 && bad > 0 ? ` (${(bad * 100 / tot).toFixed(1)}%)` : "";
-        const errTxt = isCs1237 ? `Glitch rej ${bad}${pct}` : `CRC err ${bad}${pct}`;
+        const drvTxt = isCs1237 ? (csFixed ? "CS1237 fix (raw) · " : "CS1237 stock (filtered) · ") : "";
+        const errTxt = isCs1237 ? (csFixed ? `Rail rej ${bad}${pct}` : `Glitch rej ${bad}${pct}`) : `CRC err ${bad}${pct}`;
         const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
-        ds.textContent = `Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · ${errTxt}${blTxt}`;
+        ds.textContent = `${drvTxt}Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · ${errTxt}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;

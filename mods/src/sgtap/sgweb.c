@@ -849,8 +849,8 @@ static void write_live(void)
             gsd = 0.0;
         if (len < (int)sizeof buf)
             len += snprintf(buf + len, sizeof buf - (size_t)len,
-                            ",\"gauge\":{\"hz\":%.1f,\"uhz\":%.1f,\"dt\":%.1f,\"sd\":%.2f}",
-                            ghz, guhz, gdt, gsd);
+                            ",\"gauge\":{\"hz\":%.1f,\"uhz\":%.1f,\"dt\":%.1f,\"sd\":%.2f,\"fix\":%d}",
+                            ghz, guhz, gdt, gsd, cs1237_raw_mode);
     }
     if (len < (int)sizeof buf)
         len += bl_dump_json(buf + len, sizeof buf - (size_t)len);

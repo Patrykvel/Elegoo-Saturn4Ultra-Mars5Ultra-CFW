@@ -71,7 +71,7 @@ static char sg_csvdir[128] = "/media/mmcblk0p2/sglog";
 static pthread_mutex_t glock = PTHREAD_MUTEX_INITIALIZER;
 static int gauge_fd = -1;
 static volatile int cs1237_fd = -1;
-static int cs1237_have_prev, cs1237_rej, cs1237_crun;
+static int cs1237_have_prev, cs1237_rej, cs1237_crun, cs1237_raw_mode;
 static int32_t cs1237_m0, cs1237_m1, cs1237_cand;
 static unsigned char gbuf[64];
 static int glen;
@@ -398,8 +398,10 @@ static void cs1237_reset_locked(void)
 
 static void sglog_on_cs1237_open(int fd)
 {
+    int raw = access("/tmp/cs1237_fixed", F_OK) == 0;
     pthread_mutex_lock(&glock);
     cs1237_fd = fd;
+    cs1237_raw_mode = raw;
     cs1237_reset_locked();
     pthread_mutex_unlock(&glock);
 }
@@ -423,6 +425,11 @@ static void sglog_on_cs1237_read(const void *buf)
     pthread_mutex_lock(&glock);
     if (v == 0x7fffff || v == -0x800000) {
         g_crc_bad++;
+        pthread_mutex_unlock(&glock);
+        return;
+    }
+    if (cs1237_raw_mode) {
+        sglog_push_raw_locked(v);
         pthread_mutex_unlock(&glock);
         return;
     }

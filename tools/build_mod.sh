@@ -94,6 +94,14 @@ if [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; then
     cp "$STOCK_GF" "$EXTRA/mod/gauge_5hz.bin"
     $PY tools/patch_gauge_40hz.py "$STOCK_GF" "$EXTRA/mod/gauge_40hz.bin" --version 1.1.6 --date 2026-11-16
 fi
+case "$TARGET_ID" in
+    s4u12k_*|m5u_*)
+        STOCK_CS="$WORK/fs/miservice/modules/4.9.84/cs1237.ko"
+        if [ -f "$STOCK_CS" ]; then
+            $PY tools/patch_cs1237.py "$STOCK_CS" "$EXTRA/mod/cs1237_fix.ko"
+        fi
+        ;;
+esac
 [ "$BUNDLE_ONLY" = 1 ] || [ "$RELEASE" = 0 ] || { cp "$REL_SHADOW" "$EXTRA/mod/shadow"; echo "public release: generic root password" > "$EXTRA/mod/RELEASE"; }
 if [ -n "${PREBUILT_WWW_DIR:-}" ] && [ -d "$PREBUILT_WWW_DIR" ]; then
     mkdir -p "$EXTRA/mod/www"

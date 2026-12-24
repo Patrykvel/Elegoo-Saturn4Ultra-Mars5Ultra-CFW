@@ -257,4 +257,32 @@ CALIBRATION FIX (2026-12-24)
   EFC uses the labeled GOO tile index directly. Calibration Studio sends MIRX=MIRY=0 and
   CFWMX auto-arm clears both flags on reprint. Explicit manual mx set* flags remain supported.
   Host checks on all six profiles confirmed ascending insets and matching 2/3/4/6/8 exposure
-  masks. The lcdtest6 generator and fade sequence are unchanged. Physical print pending.
+  masks. The lcdtest6 generator and fade sequence are unchanged.
+
+LIVE 12K HARDWARE VERIFICATION & HOW TO CAPTURE WHAT THE SCREEN RECEIVES (2026-12-24)
+  Verified pixel-exact 1:1 on live s4u12k_revB (192.168.1.42, V1.5.4B) via real SPI capture:
+  - Asymmetric 6-zone test GOO (_cfw_xy_probe.goo, 11520x5120, hdr[0x2faf6]=0, hdr[0x2faf7]=1):
+    fpga_img_1769541_121p.bin (495,616 B, 10,240 half-rows) matched all 6 zones pixel-for-pixel
+    in both X and Y ((500,400) 100x100 .. (8680,3160) 600x350) -> stock chitu does NOT mirror X or Y.
+  - Real Layer-0 EFC cube stream (fpga_img_142207_123p.bin, 503,808 B) passed through host-compiled
+    sgefcalg.h (efc_transform + efc_calibration_insets, cz=0..600 um) produced exact ascending
+    erosion: 9.99 -> 9.80 -> 9.61 -> 9.42 -> 9.20 -> 8.82 mm.
+  - Note: pre-9d527be 12K EFC inversion was caused by MULTIEXPO already storing "1 1" (from old
+    Calibration Studio mx set ... 1 1), which sgefc.c previously inherited via mx_stream_zone().
+
+  HOW TO INSPECT WHAT THE SCREEN RECEIVES (2-second Layer-0 SPI capture, no resin / FEP / UV):
+  1. On the printer (telnet):
+       mkdir -p /media/mmcblk0p2/sgcap
+       touch /media/mmcblk0p2/sgcap/FPGATRACE /media/mmcblk0p2/sgcap/FPGADUMP
+     (Optional extra safety belt if vat/plate are installed: touch /media/mmcblk0p2/sglog/DRYRUN
+      to cut UV within ~2 ms of exposure for one job; auto-clears 5 s after job end.)
+  2. Upload a small 1-2 layer .goo (e.g. pwm=0, asymmetric rectangles on Layer 0) to
+     /media/mmcblk0p3/ and start it with vat & build plate removed.
+  3. chitu decodes and streams Layer 0 over /dev/spidev0.0 ~60 ms after print start (before Z
+     reaches bottom, resin probe, or UV). Wait ~2 s, then cancel the print.
+  4. Pull /media/mmcblk0p2/sgcap/fpga_img_*.bin (and /tmp/sgweb/layer.pgm for quick 640x360 check)
+     via tools/tsh.py tar|gzip|base64 (redirect tar stderr 2>/dev/null) and decode the half-row RLE
+     stream (16K: 12460x7560, 12K: 10240x5760, M5U: 8640x4260; value byte >=0x80, run byte 1..MAXRUN).
+  5. Cleanup on the printer:
+       rm -rf /media/mmcblk0p2/sgcap /media/mmcblk0p2/sglog/DRYRUN /media/mmcblk0p3/<test>.goo && sync
+     (sgspi.c coalesces raw-stream chunks on 12K/M5U into one fpga_img_*.bin per layer once idle >300 ms.)

@@ -49,6 +49,8 @@ static unsigned char *spi_dready;      /* finished burst waiting for the tick to
 static uint32_t spi_dreadylen, spi_dreadyn;
 static uint64_t spi_dreadyt0;
 static unsigned spi_dfiles;
+static uint32_t spi_dpk;               /* raw-stream dump: image chunks in the buffer */
+static uint64_t spi_dt0, spi_dlast;    /* raw-stream dump: first / last chunk time */
 
 static void spi_put(const char *s, int n)
 {
@@ -86,6 +88,7 @@ static void spi_flush_burst(void)
                  spi_burst.tid, spi_burst.bytes, spi_burst.n,
                  (unsigned long long)((spi_burst.t1 - spi_burst.t0) / 1000u), hex);
     spi_put(line, n);
+#if !SG_SPI_RAW_STREAM
     if (spi_dump_on && spi_dbuf) {
         if (spi_dover) {
             n = snprintf(line, sizeof line, "# image burst of %u packets not dumped (over %u MB)\n", spi_burst.n, SPI_DUMP_MAX >> 20);
@@ -100,6 +103,7 @@ static void spi_flush_burst(void)
     }
     spi_dlen = 0;
     spi_dover = 0;
+#endif   /* raw stream: the layer arrives in many chunk bursts split by the app's polling frames; the tick closes the dump when the transfer is idle */
     spi_burst.n = 0;
     spi_burst.bytes = 0;
 }
@@ -129,8 +133,14 @@ static void sgspi_log(int is_write, const void *buf, size_t n)
         }
         if (spi_dump_on && spi_dbuf && !spi_dover) {
             if (spi_dlen + (uint32_t)plen <= SPI_DUMP_MAX) {
+                if (!spi_dlen) {
+                    spi_dt0 = t;
+                    spi_dpk = 0;
+                }
                 memcpy(spi_dbuf + spi_dlen, pay, plen);
                 spi_dlen += (uint32_t)plen;
+                spi_dpk += (uint32_t)(plen / 4096u);
+                spi_dlast = t;
             } else {
                 spi_dover = 1;
             }
@@ -245,6 +255,19 @@ static void sgspi_tick(void)
     pthread_mutex_lock(&spi_lock);
     if (spi_burst.n && now_us() - spi_burst.t1 > 100000u)
         spi_flush_burst();               /* the last burst of a transfer */
+#if SG_SPI_RAW_STREAM
+    if (spi_dump_on && spi_dbuf && spi_dlen && !spi_burst.n && now_us() - spi_dlast > 300000u) {   /* the layer transfer is over */
+        if (!spi_dover && !spi_dready && spi_dfiles < SPI_DUMP_FILES) {
+            spi_dready = spi_dbuf;
+            spi_dbuf = NULL;             /* the next tick writes it and allocates the next buffer */
+            spi_dreadylen = spi_dlen;
+            spi_dreadyn = spi_dpk;
+            spi_dreadyt0 = spi_dt0;
+        }
+        spi_dlen = 0;
+        spi_dover = 0;
+    }
+#endif
     if (spi_len && spi_out >= 0) {
         if (spi_written < SPI_FILE_MAX && real_write(spi_out, spi_ring, spi_len) == (ssize_t)spi_len)
             spi_written += spi_len;

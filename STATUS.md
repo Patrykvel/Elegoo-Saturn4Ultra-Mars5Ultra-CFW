@@ -10,7 +10,8 @@
 ## Recently Completed
 - **WebGUI hover colors** — updated Carbon button and update badge styles, telemetry pills and style guide. Generated dashboard matches sources.
 - **12K Rev B + 16K Rev A WebGUI updates** — automatic reload after helper readiness, existing RESTART PRINTER badge preserved. Six Node simulations passed. Identical dashboard and 20/22 file checksums verified respectively (out/{s4u12k_revB,s4u16k_revA}_restart_20261224). Hardware test pending.
-- **EFC / Multi Exposure** — calibration masks now follow GOO labels on all six targets. Host checks passed for EFC, MX 2/3/4/6/8 and unchanged LCD digit masks. WebGUI commands, reprint order, 1,372 signatures and 12K Rev B AA build verified. Physical print pending.
+- **Screen-only dry run & SPI layer capture** — `<sglog>/DRYRUN` cuts UV within ms for one job (`sgmx.c`, `mx.dry`), and `sgspi.c` now coalesces chunked `SG_SPI_RAW_STREAM` `FPGADUMP` bursts on 12K/M5U. Hardware-verified 1:1 X/Y `.goo`→SPI order on live 12K Rev B (`fpga_img_1769541_121p.bin`, all 6 zones pixel-exact) and host-verified `sgefcalg.h` erosion on real 12K SPI dump; printer `sgcap/` cleaned up and procedure documented in `docs/exposure_lcd_pipeline.txt`.
+- **EFC / Multi Exposure** — calibration masks now follow GOO labels on all six targets (`bdb7095`). Host checks passed for EFC, MX 2/3/4/6/8 and unchanged LCD digit masks; live 12K Rev B SPI capture confirmed 1:1 GOO→SPI X/Y order (no mirroring).
 - **Dashboard URL & 12K Rev B update** — stable bookmarks, single retry timer and no false update confirmation. Node checks and all 20 bundle checksums passed (out/s4u12k_revB_weburl_20261223). Hardware test pending.
 - **GOO resin warning** — print dialog defaults to the active resin profile and shows a differing profile name from local GOO files; header fixtures and WebGUI checks passed, printer test pending.
 

@@ -24,6 +24,10 @@
  * <csvdir>/MULTIEXPO. Commands: "mx on", "mx off", "mx set T1 T2 T3 T4 MIRX MIRY" (T in s, box order TL TR BL BR as the dashboard card shows them;
  * MIRX / MIRY 1 = the stream's quadrant numbering is mirrored left-right / top-bottom against the slicer view). Kill switch:
  * /customer/mod/sgmx_disable. live.json "mx":{...}, absent in the normal variant.
+ * SCREEN-ONLY DRY RUN (no UV, e.g. to capture the layer stream with the vat out): while <csvdir>/DRYRUN exists, mx_thread polls every 2 ms during
+ * a job and cuts the UV lamp (the app's own pwm_set(UV, 0)) as soon as it is lit during an exposure (flag P+0x30c = 1). The app still decodes
+ * and sends every layer image. Lamp-on time is about one poll (a few ms) per layer, never the exposure time. The file is deleted when the job
+ * has ended (no print structure for 5 s), so only one print is affected. live.json mx.dry = [file present, cuts].
  */
 #include "sgmxmask.h"
 
@@ -519,15 +523,63 @@ static void mx_auto_off(void)
 
 static volatile unsigned mx_hb, mx_exps, mx_planned;     /* diagnostics: thread loops, exposures seen, layers planned */
 
+/* ---- screen-only dry run: <csvdir>/DRYRUN present = no UV during this job ---- */
+#define DRY_FILE "DRYRUN"
+static volatile int dry_on;
+static volatile unsigned dry_cuts;
+
+static void dry_path(char *path, size_t n)
+{
+    snprintf(path, n, "%s/" DRY_FILE, sg_csvdir);
+}
+
+static void dry_poll(void)
+{
+    char path[160];
+    dry_path(path, sizeof path);
+    dry_on = access(path, F_OK) == 0;
+}
+
+static void dry_clear(void)
+{
+    char path[160];
+    dry_path(path, sizeof path);
+    unlink(path);
+    dry_on = 0;
+}
+
+static void dry_cut(void)                /* UV lit during an exposure: switch it off (the app's own pwm_set(UV, 0)) */
+{
+    if (dsp_uv_duty_now() > 0) {
+        dsp_uvpwm(0);
+        dry_cuts++;
+    }
+}
+
 static void *mx_thread(void *arg)
 {
-    int seen = 0, idle = 0, in = 0, act_seen = 0, done_n = 0;
+    int seen = 0, idle = 0, in = 0, act_seen = 0, done_n = 0, dry_tick = 0, dry_seen = 0, dry_idle = 0;
     (void)arg;
     mx_tid = (pid_t)syscall(SYS_gettid);
     for (;;) {
         uintptr_t P = HW(W_PPTR);
+        int pok = P && !(P & 3);
         struct timespec ts = {0, mx_on ? 10000000 : 100000000};
         mx_hb++;
+        if (!dry_on || ++dry_tick >= 50) {
+            dry_tick = 0;
+            dry_poll();
+        }
+        if (dry_on && pok) {
+            ts.tv_nsec = 2000000;
+            dry_seen = 1;
+            dry_idle = 0;
+            if (HB(P + E_FLAG) == 1)
+                dry_cut();
+        } else if (dry_seen && !pok && ++dry_idle >= 50) {     /* 5 s without a job (100 ms loop): the switch ends with the job */
+            dry_clear();
+            dry_seen = dry_idle = 0;
+        }
         if (!P || (P & 3)) {
             if (mx_uv_on)
                 mx_uv_off();
@@ -863,12 +915,12 @@ static int sgmx_json(char *buf, size_t len)
         return 0;
     pthread_mutex_lock(&mx_lock);
     n = snprintf(buf, len, ",\"mx\":{\"on\":%d,\"nz\":%d,\"t\":[%.3f,%.3f,%.3f,%.3f],\"t6\":[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f],\"t8\":[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f],\"mirx\":%d,\"miry\":%d,\"from\":%d,\"st\":%d,\"k\":%d,\"n\":%d,\"cap\":%u,\"over\":%u,"
-                 "\"err\":\"%s\",\"pl\":[%d,%d,%d,%.0f,%u],\"hb\":[%u,%u,%u],\"layers\":[",
+                 "\"err\":\"%s\",\"pl\":[%d,%d,%d,%.0f,%u],\"hb\":[%u,%u,%u],\"dry\":[%d,%u],\"layers\":[",
                  mx_on ? 1 : 0, mx_nz, mx_t[0], mx_t[1], mx_t[2], mx_t[3],
                  mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5],
                  mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5], mx_t[6], mx_t[7],
                  mx_mirx, mx_miry, mx_from, mx_st, mx_k, mx_n, mx_ready_seq, mx_overs, mx_err,
-                 mxp.valid, mxp.layer, mxp.n, mxp.preset, mxp.content, mx_hb, mx_exps, mx_planned);
+                 mxp.valid, mxp.layer, mxp.n, mxp.preset, mxp.content, mx_hb, mx_exps, mx_planned, dry_on ? 1 : 0, dry_cuts);
     for (int i = mxl.n - 1; i >= 0 && n < (int)len; i--)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f]", i == mxl.n - 1 ? "" : ",", mxl.r[i].layer, mxl.r[i].nst,
                       mxl.r[i].skipped, mxl.r[i].got[0], mxl.r[i].got[1], mxl.r[i].got[2], mxl.r[i].got[3], mxl.r[i].total);

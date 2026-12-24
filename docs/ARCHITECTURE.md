@@ -97,6 +97,7 @@ the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by
 `sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`,
 `sgtilt_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
+Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the vat out): `touch /media/mmcblk0p2/sglog/DRYRUN` before the print; deleted ~5 s after the job ends (`sgmx.c`, `live.json` `mx.dry`).
 
 ## Documentation Index (`docs/`)
 | File | Topic |

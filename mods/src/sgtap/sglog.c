@@ -1049,6 +1049,7 @@ static uint8_t phase_to_code(const char *p)
     if (strcmp(p, "probe") == 0) return 8;
     if (strcmp(p, "level") == 0) return 9;
     if (strcmp(p, "start") == 0) return 10;
+    if (strcmp(p, "heat") == 0) return 11;
     return 0;
 }
 
@@ -1184,11 +1185,15 @@ static void log_line(char *l)
             }
         } else {
             s_idle_tick = 0;
+            if (strstr(m, "printer->HEAT"))
+                set_phase("heat");
         }
     } else if (strstr(m, "start calibrate")) {
         set_phase("calibrate");
     } else if (strstr(m, "start probe")) {
         set_phase("probe");
+    } else if (strstr(m, "start heat") && (s_phase_code == 7 || s_phase_code == 8 || s_phase_code == 10)) {
+        set_phase("heat");
     } else if (strstr(m, "start level")) {
         set_phase("level");
     } else if (strstr(m, "printer start exposure")) {

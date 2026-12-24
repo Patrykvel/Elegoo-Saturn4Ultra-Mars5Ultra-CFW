@@ -881,6 +881,9 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
                 vat.g_hit_ticks = 0;
             }
         }
+    } else if (ph == 11) {
+        /* Phase 11 = pre-print vat heat (plate dips to 8 mm at 5 mm/s into cold resin — viscous drag >600 g is normal) */
+        vat.g_hit_ticks = 0;
     } else if (ph == 9) {
         /* Phase 9 = level (0.05 mm steps): stop early at ~1.5 kg if Z is still too high */
         if (gok && zok && vat.g_job_tare_n >= 5) {

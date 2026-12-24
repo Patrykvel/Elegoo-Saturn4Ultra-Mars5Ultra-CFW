@@ -890,6 +890,10 @@ proc handle {c method path query host body origin} {
                     # Mask the whole record when it matches one of these log formats.
                     sed -E \
                         -e 's/.*(^|[^[:alnum:]_])append[[:space:]]+(ssid|psk)([^[:alnum:]_]|$).*/<REDACTED: Wi-Fi configuration>/I' \
+                        -e 's/(wlan connected[[:space:]]+bssid[[:space:]]+[^[:space:]]+[[:space:]]+ssid[[:space:]]+).*/\1<REDACTED>/I' \
+                        -e 's/(dev_rtm_id[[:space:]]*[:=][[:space:]]*).*/\1<REDACTED>/I' \
+                        -e 's/(rtm_userid_send[[:space:]]+changed[[:space:]]*:[[:space:]]*).*/\1<REDACTED>/I' \
+                        -e 's/(user_id\[)[^]]*(\])/\1<REDACTED>\2/Ig' \
                         -e 's/.*agora.*/<REDACTED: Agora record>/I' \
                         -e 's/.*(^|[^[:alnum:]_])((cloud[ _-]?)?(user[ _-]?id([ _-]?num)?|uid)|(rtm|rtc|cloud)[ _-]?token|license)(\\*["'\''])?([[:space:]]*[:=]|[[:space:]]+).*/<REDACTED: cloud credentials or user ID>/I' \
                         -e 's/([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/XX:XX:XX:XX:XX:XX/g' \

@@ -84,12 +84,17 @@ Algorithm per release move:
   4. No-peel confirmation (nopeel = 1):
      deg >= nopeel_deg AND -layer_min_g < peak_min.
   5. Buoyancy-proof secondary-pull guard:
-       sec_pull = (peak_sep || nopeel) && (layer_min_g < sep_min_g - 150.0) && !rebounded
+       sec_pull = !snap_fired && (peak_sep || nopeel) && (-layer_min_g >= peak_min) && (layer_min_g < sep_min_g - 150.0)
+     (requires full SP_DL_NRISE rebound samples to release; also suppresses optional snap-off burst while active;
+      submerged buoyancy compensation uses air calibrate reference cur_air_ref(), never submerged wait-tare).
   6. Dynamic Lift vfast trigger (bit 1):
-     Fires once when (peak_sep || nopeel), deg >= vfast_gate, and !sec_pull (records sep_deg = deg).
+     Fires once when (peak_sep || nopeel), deg >= vfast_gate, and !sec_pull. Dynamic Lift's start-speed
+     controller uses pre_vfast_min_g (force measured at start_ds before vfast/snap acceleration) so
+     post-separation hydrodynamic drag spikes never cause false slowdowns.
   7. Dynamic Tilt early-stop trigger (bit 0):
      Suppressed on full-stroke base layers (layer <= base_layers). Otherwise fires once after
-     vfast_fired == 1, deg < 136.0 deg, !sec_pull, and deg >= max(gate_deg, sep_deg + follow_deg).
+     vfast_fired == 1, deg < 134.0 deg, !sec_pull, and deg >= max(gate_deg, sep_deg + follow_deg),
+     where sep_deg is the actual separation angle (preventing geom_deg + follow double-padding on zones >= 2).
 
 4. GUI CONTROLS & PERSISTENCE
 -----------------------------

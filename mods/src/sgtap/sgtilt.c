@@ -725,14 +725,16 @@ static int dl_watch_ok(void)
     return t_on && t_installed && tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10;
 }
 
+static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono);
+
 static int dl_observe(uint32_t speed)      /* the base values of a watched release; 0 = not possible */
 {
     double raw, cm2 = 0, chord = 0, mono = 0, ds = speed * T_DEG;
     unsigned pos = sg_hist_pos();
     int layer1 = dl_app_layer() + 1;
-    if (ds <= 0 || !sg_hist_mean(3, &raw))
+    if (ds <= 0 || !sg_hist_mean(sg_gauge_hz() >= 20 ? 6 : 3, &raw))
         return 0;
-    sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono);
+    sp_get_layer_geom(layer1, &cm2, &chord, &mono);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
     if (cm2 > 0.05 && (layer1 <= 0 || layer1 != dl_ctl.prev_layer)) {
@@ -759,9 +761,9 @@ static int dl_decide(int kind, uint32_t *speed, uint32_t *vfast)
     double raw;
     int layer1 = dl_app_layer() + 1;
     base = kind == 1 ? fast_ds : dl_find_base(fast_ds);
-    if (base <= 0 || !sg_hist_mean(3, &raw))
+    if (base <= 0 || !sg_hist_mean(sg_gauge_hz() >= 20 ? 6 : 3, &raw))
         return 0;
-    sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono);
+    sp_get_layer_geom(layer1, &cm2, &chord, &mono);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
     dl_ctl_geom(&dl_ctl, &dl_cfg, base, layer1, sp_cfg.base_layers, cm2, chord, mono);
@@ -912,6 +914,21 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     }
 }
 
+static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono)
+{
+    int have = 0;
+    pthread_mutex_lock(&t_lock);
+    if (sp_cur_geom.valid && (layer1 <= 0 || sp_geom_layer == layer1)) {
+        if (cm2) *cm2 = sp_cur_geom.cm2;
+        if (chord) *chord = sp_cur_geom.chord_mm;
+        if (mono) *mono = sp_cur_geom.mono;
+        have = 1;
+    }
+    pthread_mutex_unlock(&t_lock);
+    if (!have)
+        sglayer_geom_ex(NULL, cm2, NULL, NULL, NULL, chord, mono);
+}
+
 static void sp_latch_geom(int force, int layer1)
 {
     unsigned seq = 0;
@@ -1034,13 +1051,12 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         double k_eff = s_active ? s_k : w_k;
         double pmin = sg_peel_peakmin();
         double ref_raw = 0.0;
-        const char *ref_src = NULL;
         sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, k_eff);
         {
             int hz = sg_gauge_hz();
             sp.det.nrise = hz > 0 ? (hz >= 15 ? 4 : 2) : SP_DL_NRISE;
         }
-        if (k_eff != 0.0 && cur_ref(&ref_raw, &ref_src)) {
+        if (k_eff != 0.0 && cur_air_ref(&ref_raw)) {
             double buoy_g = (dl.base_raw - ref_raw) / k_eff;
             pmin = sp_peakmin_with_buoy(pmin, buoy_g);
         }
@@ -1070,7 +1086,7 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->peak_g = sp.det.layer_min_g < 0.0 ? -sp.det.layer_min_g : 0.0;
     f->peak_deg = sp.det.peak_deg;
     f->reb_end = sp_rebound_pct(&sp.det);
-    f->sep_deg = sp.det.vfast_fired ? sp.det.vfast_deg : 0.0;
+    f->sep_deg = (sp.det.peak_sep || sp.det.nopeel) ? sp.det.sep_deg : 0.0;
     f->start_ds = dl.start_ds;
     f->peak_min = sp.det.peak_min;
     f->cfg = sp.cfg;
@@ -1084,10 +1100,10 @@ static void sp_fill_dl(struct dl_fin *df)
     df->passive = dl.passive;
     df->kind = sp.det.peak_sep ? 0 : sp.det.nopeel ? 1 : 2;
     df->layer = dl.layer;
-    df->peak = sp.det.layer_min_g < 0.0 ? -sp.det.layer_min_g : 0.0;
+    df->peak = sp_det_dl_peak_g(&sp.det);
     df->base = dl.base_ds;
     df->start = dl.start_ds;
-    df->sep = sp.det.vfast_fired ? sp.det.vfast_deg : 0.0;
+    df->sep = (sp.det.peak_sep || sp.det.nopeel) ? sp.det.sep_deg : 0.0;
     dl.armed = 0;
 }
 
@@ -1099,9 +1115,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
          * which creates a >150 g hydrodynamic drag spike that trips sec_pull and overshoots to ~90 deg.
          * When <= 45 deg remain before stop_target: skip vfast if already >= 50 deg/s, else cap at 50 deg/s. */
         if (sp.active && !sp.det.full_stroke) {
-            double stop_target = deg + sp.cfg.win_deg;
-            if (sp.det.gate_deg > stop_target)
-                stop_target = sp.det.gate_deg;
+            double stop_target = sp_det_stop_target(&sp.det, &sp.cfg);
             if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && stop_target - deg <= 45.0) {
                 uint32_t cap = (uint32_t)(50.0 / T_DEG + 0.5);
                 if (dl.start_ds >= 49.5 || stop_target - deg <= 12.0)
@@ -1113,6 +1127,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         if (vf && !dl.switched && !sp.braking && t_read(R_XTARGET) == dl.target) {
             t_write(R_VMAX, (int32_t)vf);
             dl.switched = 1;
+            sp.det.vfast_boosted = 1;
             t_row("DLU", x, dl.target, (long)vf);
         }
     }
@@ -1202,18 +1217,17 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             return 1;
     }
     /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking
-     * (works with Dynamic Lift vfast OR 2-stage release stage-2 speed when Dynamic Lift is off) */
+     * (works with Dynamic Lift vfast OR 2-stage release stage-2 speed when Dynamic Lift is off).
+     * Suppressed while a live secondary pull (sec_pull) is active so snap never cancels braking guard. */
     if (sp.active && !sp.det.full_stroke && cfg.snap && sp.det.vfast_fired && !sp.det.snap_fired &&
-        !sp.braking) {
+        !sp.braking && !sp_det_sec_pull(&sp.det)) {
         uint32_t snap_v = (dl.armed && dl.gen == sp.gen && dl.vfast) ? dl.vfast
                         : (t_sw.pending ? t_sw.v2 : 0);
         if (snap_v) {
-            double stop_target = sp.det.vfast_deg + cfg.win_deg;
-            if (sp.det.gate_deg > stop_target)
-                stop_target = sp.det.gate_deg;
+            double stop_target = sp_det_stop_target(&sp.det, &cfg);
             if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
                 t_read(R_XTARGET) == sp.target) {
-                sp.det.snap_fired = 1;
+                sp_det_mark_snap(&sp.det);
                 t_sw.pending = 0;
                 t_write(R_VMAX, (int32_t)snap_v);
                 dl.switched = 1;

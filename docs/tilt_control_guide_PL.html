@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilt Control — kompletny przewodnik wizualny (PL)</title>
+<style>
+:root {
+  --background: #0f1115;
+  --foreground: #e6e8ec;
+  --muted-foreground: #9aa3b2;
+  --card: #161a22;
+  --secondary: #1e2430;
+  --border: #2a3242;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --info: #38bdf8;
+  --destructive: #ef4444;
+  --chart-1: #3b82f6;
+  --chart-2: #22c55e;
+  --chart-3: #f59e0b;
+  --chart-4: #38bdf8;
+  --code-background: #12161f;
+  --radius: 8px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --background: #f6f3ee;
+    --foreground: #1e232a;
+    --muted-foreground: #5a6475;
+    --card: #ffffff;
+    --secondary: #efeae2;
+    --border: #ddd6cb;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --success: #16a34a;
+    --warning: #d97706;
+    --info: #0284c7;
+    --destructive: #dc2626;
+    --chart-1: #2563eb;
+    --chart-2: #16a34a;
+    --chart-3: #d97706;
+    --chart-4: #0284c7;
+    --code-background: #f3efe8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  font-size: 13.5px;
+}
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 20px 44px;
+}
+h1 {
+  margin: 0 0 6px 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.sub {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  margin: 0 0 18px 0;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.tab {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab.active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.sec { margin-bottom: 22px; }
+.sec:last-child { margin-bottom: 0; }
+.sec.hidden { display: none; }
+.sec-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
+  margin: 0 0 10px 0;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 680px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+.box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.role-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.c1 { background: var(--chart-1); }
+.c2 { background: var(--chart-2); }
+.c3 { background: var(--chart-3); }
+.c4 { background: var(--chart-4); }
+.c5 { background: var(--destructive); }
+.muted { color: var(--muted-foreground); font-size: 12.5px; }
+.pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--code-background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.formula {
+  margin-top: 7px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: var(--code-background);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--foreground);
+  overflow-x: auto;
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 15px;
+}
+.num {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.step-t { font-weight: 700; font-size: 13.5px; margin-bottom: 3px; }
+.tbl-wrap {
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th, td {
+  text-align: left;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+tr:last-child td { border-bottom: none; }
+th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
+  background: var(--secondary);
+  white-space: nowrap;
+}
+.tag-on { color: var(--success); font-weight: 600; }
+.tag-off { color: var(--muted-foreground); }
+.svg-wrap {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 12px 10px;
+  overflow-x: auto;
+}
+svg text { font-family: var(--font-sans); }
+.note {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--secondary);
+  border-left: 3px solid var(--chart-4);
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Tilt Control — kompletny przewodnik wizualny</h1>
+  <p class="sub">Jak współpracują Tilt Speeds, Layer Vision (<span class="pill">sglayer.c</span>), Dynamic Lift (<span class="pill">sgdl.c</span>), Dynamic Tilt (<span class="pill">sgpeel.c</span>) i silnik TMC5130 (<span class="pill">sgtilt.c</span>).</p>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-f="all">Wszystko</button>
+    <button class="tab" data-f="arch">Schemat i kroki</button>
+    <button class="tab" data-f="algo">Bramki, tryby i wzory</button>
+    <button class="tab" data-f="csv">Ściągawka peel_log.csv</button>
+  </div>
+
+  <div class="sec" data-g="arch">
+    <div class="sec-title">1. Trzy role w Tilt Control (jak jazda autem)</div>
+    <div class="grid-3">
+      <div class="box">
+        <div class="role-head"><span class="dot c1"></span>Tilt Speeds — Limity</div>
+        <div class="muted">Ustawia prędkości dla warstw bazowych (<span class="pill">1..N</span>) i normalnych (<span class="pill">&gt; N</span>), poprawia ruch 2-stopniowy, obsługuje <span class="pill">Slow Layers</span> i <span class="pill">Quiet Tilt PWM</span>.</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c2"></span>Dynamic Lift — Gaz</div>
+        <div class="muted">Dobiera bezpieczną prędkość <b>startu</b> (<span class="pill">start_ds</span>) z poprzedniej warstwy + <b>Auto-Slow</b> na skoku pola. Gdy warstwa puści — przyspiesza (<span class="pill">vfast</span>).</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c3"></span>Dynamic Tilt — Hamulec</div>
+        <div class="muted">Zamiast zawsze jechać do <span class="pill">140°</span>, miękko hamuje (<span class="pill">VMAX=0</span>) po separacji + zapas <span class="pill">Follow-through</span>, bramka zawiasu i opcjonalny <span class="pill">Snap-off</span>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" data-g="arch">
+    <div class="sec-title">2. Schemat przepływu — jeden wspólny detektor</div>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 690 240" width="100%" height="240" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground)"/>
+          </marker>
+        </defs>
+
+        <rect x="8" y="12" width="170" height="54" rx="7" fill="var(--secondary)" stroke="var(--border)"/>
+        <text x="93" y="34" text-anchor="middle" fill="var(--foreground)" font-size="11.5" font-weight="700">SPI LCD (sglayer.c)</text>
+        <text x="93" y="51" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">cm², ymax, zones, chord, mono</text>
+
+        <rect x="8" y="90" width="170" height="54" rx="7" fill="var(--secondary)" stroke="var(--border)"/>
+        <text x="93" y="112" text-anchor="middle" fill="var(--foreground)" font-size="11.5" font-weight="700">Tensometr (sglog.c)</text>
+        <text x="93" y="129" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">40 Hz CS1237 / 5 Hz UART · 6 próbek</text>
+
+        <rect x="8" y="168" width="170" height="54" rx="7" fill="var(--secondary)" stroke="var(--border)"/>
+        <text x="93" y="190" text-anchor="middle" fill="var(--foreground)" font-size="11.5" font-weight="700">PLATE + jref (sgweb.c)</text>
+        <text x="93" y="207" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">cur_air_ref() · bez wait tare!</text>
+
+        <rect x="228" y="12" width="200" height="60" rx="7" fill="var(--secondary)" stroke="var(--chart-2)" stroke-width="1.4"/>
+        <text x="328" y="34" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">Dynamic Lift (sgdl.c)</text>
+        <text x="328" y="52" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">start_ds · Auto-Slow · Soft-handoff</text>
+
+        <rect x="228" y="96" width="200" height="126" rx="7" fill="var(--secondary)" stroke="var(--chart-3)" stroke-width="1.4"/>
+        <text x="328" y="118" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">Wspólny Detektor (sgpeel.c)</text>
+        <text x="328" y="137" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">• peak_min = 0.27×PLATE + buoy_g</text>
+        <text x="328" y="154" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">• Geometry Gate (zawias + strefy)</text>
+        <text x="328" y="171" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">• peak_sep (reb%×NRISE) / nopeel</text>
+        <text x="328" y="188" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">• guard sec_pull (&gt;150 g głębiej)</text>
+        <text x="328" y="205" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">• pre_vfast_min_g + freeze reb_end</text>
+
+        <rect x="488" y="42" width="194" height="142" rx="7" fill="var(--secondary)" stroke="var(--chart-1)" stroke-width="1.4"/>
+        <text x="585" y="65" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="700">Silnik TMC5130 (sgtilt.c)</text>
+        <text x="585" y="87" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">1. Start: start_ds (10..base_ds)</text>
+        <text x="585" y="105" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">2. bit 1: vfast (cap 50°/s ≤45°)</text>
+        <text x="585" y="123" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">3. Opcja: Snap-off 12° (gdy !sec_pull)</text>
+        <text x="585" y="141" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">4. bit 0: VMAX=0 (+2.5–3° wybieg)</text>
+        <text x="585" y="159" text-anchor="middle" fill="var(--muted-foreground)" font-size="10">5. Sync cur_steps + guard powrotu</text>
+
+        <path d="M 178 39 L 224 39" stroke="var(--muted-foreground)" stroke-width="1.3" fill="none" marker-end="url(#arr)"/>
+        <path d="M 178 52 C 202 52, 202 122, 224 122" stroke="var(--muted-foreground)" stroke-width="1.3" fill="none" marker-end="url(#arr)"/>
+        <path d="M 178 117 L 224 146" stroke="var(--muted-foreground)" stroke-width="1.3" fill="none" marker-end="url(#arr)"/>
+        <path d="M 178 195 L 224 178" stroke="var(--muted-foreground)" stroke-width="1.3" fill="none" marker-end="url(#arr)"/>
+
+        <path d="M 428 42 C 458 42, 458 84, 484 84" stroke="var(--chart-2)" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+        <path d="M 428 136 L 484 128" stroke="var(--chart-3)" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+
+        <path d="M 328 96 L 328 76" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#arr)"/>
+        <text x="335" y="89" fill="var(--muted-foreground)" font-size="9.5">pre_vfast_min_g (na N+1)</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="sec" data-g="arch">
+    <div class="sec-title">3. Przebieg jednej warstwy — 5 kroków (z parametrami)</div>
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <div>
+          <div class="step-t">Ekspozycja UV — zatrzaśnięcie geometrii warstwy N</div>
+          <div class="muted"><span class="pill">sp_latch_geom()</span> zapisuje obraz bieżącej warstwy N (<span class="pill">cm²</span>, <span class="pill">ymax</span>, <span class="pill">zones</span>, <span class="pill">chord_mm</span>, <span class="pill">mono</span>). Z tego samego zatrzasku korzystają zarówno Dynamic Lift (<span class="pill">dl_decide</span>), jak i Dynamic Tilt (<span class="pill">sp_arm</span>), więc pre-upload warstwy N+1 przez <span class="pill">chitu</span> nic nie przesuwa.</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <div>
+          <div class="step-t">Start ruchu — baza tensometru i kompensacja wyporności</div>
+          <div class="muted"><span class="pill">base_raw</span> to średnia z 6 unikalnych próbek przy 40 Hz (3 przy 5 Hz; pomija duplikaty &lt;20 ms). Na niskim Z płyta jest zanurzona (+150..200 g wyporności), więc próg peelu rośnie automatycznie, a po wynurzeniu wraca do bazy:</div>
+          <div class="formula">base_pmin = clamp(0.27 × PLATE_g, 80, 800) &nbsp;|&nbsp; buoy_g = (base_raw − cur_air_ref) / k &nbsp;|&nbsp; peak_min = base_pmin + clamp(buoy_g, 0, 0.75 × base_pmin)</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <div>
+          <div class="step-t">Pętla 250 Hz (co 4 ms) — detekcja oderwania i guard <span class="pill">sec_pull</span></div>
+          <div class="muted">
+            • <b>Realny peel (<span class="pill">peak_sep</span>):</b> siła przekroczyła <span class="pill">peak_min</span> i odbiła o <span class="pill">&gt;= rebound %</span> przez <span class="pill">NRISE</span> próbek (4 @ 40 Hz ≈ 100 ms; 2 @ 5 Hz ≈ 400 ms). Dla fali wyporności (<span class="pill">1–2× peak_min</span>) działa też <span class="pill">buoy_hold</span> (&gt;= 20° po piku i &gt;= 15% odbicia).<br>
+            • <b>Brak peelu (<span class="pill">nopeel</span>):</b> kąt doszedł do <span class="pill">nopeel_deg</span>, a siła pozostała poniżej <span class="pill">peak_min</span>.<br>
+            • <b>Wtórne odrywanie (<span class="pill">sec_pull</span>):</b> jeśli po separacji siła spadnie o <span class="pill">&gt;150 g</span> głębiej niż <span class="pill">sep_min_g</span> (powyżej <span class="pill">peak_min</span>), <b>blokuje i hamowanie, i Snap-off</b> aż do ponownego odbicia przez <span class="pill">NRISE</span> próbek.
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">4</div>
+        <div>
+          <div class="step-t">Przyspieszenie <span class="pill">vfast</span> i opcjonalny <span class="pill">Snap-off burst</span></div>
+          <div class="muted">
+            • Gdy do <span class="pill">stop_target</span> zostało <span class="pill">&lt;= 45°</span>: przy <span class="pill">start_ds &gt;= 49.5 °/s</span> lub <span class="pill">&lt;= 12°</span> do stopu <span class="pill">vfast</span> jest pomijane; inaczej ograniczane do <span class="pill">50 °/s</span>.<br>
+            • Każde przyspieszenie ustawia <span class="pill">vfast_boosted = 1</span>, zamrażając <span class="pill">pre_vfast_min_g</span> (opór żywicy na wysokich obrotach nie psuje Dynamic Lift).<br>
+            • <b>Snap-off (<span class="pill">cfg.snap = 1</span>):</b> na 12° przed <span class="pill">stop_target</span> (tylko gdy <span class="pill">!sec_pull</span>) podaje pełne <span class="pill">vfast</span> i zamraża <span class="pill">reb_end</span> sprzed zrywu.
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">5</div>
+        <div>
+          <div class="step-t">Hamowanie <span class="pill">VMAX = 0</span>, bezpieczny powrót i nauka na warstwę N+1</div>
+          <div class="muted">Hamowanie startuje w <span class="pill">stop_target</span> (+2.5–3° miękkiego wybiegu; pomijane jeśli <span class="pill">&gt;= 134°</span>). Po zatrzymaniu <span class="pill">axis-&gt;cur_steps</span> jest synchronizowane z <span class="pill">chitu</span>, a <span class="pill">sp_short_pend</span> chroni 2-stopniowy powrót przed ruchem „w dół”. Na koniec <span class="pill">dl_ctl_update()</span> dostaje wyłącznie <span class="pill">pre_vfast_min_g</span>.</div>
+          <div class="formula">stop_target = max(gate_deg, sep_deg + follow_deg) &nbsp;&nbsp;(sep_deg = faktyczny kąt separacji, brak podwójnego geom_deg + follow!)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" data-g="algo">
+    <div class="sec-title">4. Macierz Geometry Gate (<span class="pill">vis_mode</span> — ochrona zawiasu, <span class="pill">lever = 1 − 0.68 × ymax</span>)</div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Przypadek</th><th>vfast_gate</th><th>nopeel_deg</th><th>gate_deg (stop)</th><th>Efekt w praktyce</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Gate OFF (<span class="pill">vis=0</span>)</b></td><td><span class="pill">0°</span></td><td><span class="pill">20°</span></td><td><span class="pill">min_deg</span> (45°)</td><td class="muted">Czysty detektor siły, zero geometrii.</td></tr>
+          <tr><td><b>1 strefa (<span class="pill">zones=1</span>)</b></td><td><span class="pill">0°</span></td><td><span class="pill">20° / lever</span> (≤ geom)</td><td><span class="pill">min_deg</span> (lub <span class="pill">geom</span> przy Auto-Slow)</td><td class="muted">Realny peel nie jest spowalniany; małe podpory pod zawiasem nie utną się na 20°.</td></tr>
+          <tr><td><b>Wiele stref (<span class="pill">zones≥2</span>) — solid</b></td><td><span class="pill">geom_deg</span></td><td><span class="pill">max(20°, geom_deg)</span></td><td><span class="pill">max(min, geom_deg)</span></td><td class="muted">Przedni obiekt nie przyspieszy ani nie zatrzyma tilta przed tylnym.</td></tr>
+          <tr><td><b>Wiele stref — podpory (<span class="pill">mono&lt;0.15</span>)</b></td><td><span class="pill">0.75 × geom</span> (≥ 20°)</td><td><span class="pill">0.75 × geom</span> (≥ 20°)</td><td><span class="pill">max(min, geom_deg)</span></td><td class="muted">Cienkie podpory szybciej wchodzą w <span class="pill">nopeel</span>/<span class="pill">vfast</span>, zachowując pełne <span class="pill">geom_deg</span> na stop.</td></tr>
+          <tr><td><b>Brak obrazu (<span class="pill">valid=0</span>)</b></td><td><span class="pill">128°</span></td><td><span class="pill">128°</span></td><td><span class="pill">128°</span></td><td class="muted">Konserwatywny fallback bezpieczeństwa.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="sec" data-g="algo">
+    <div class="sec-title">5. Dynamic Lift (<span class="pill">sgdl.c</span>) — 4 tryby regulatora prędkości startowej</div>
+    <div class="grid-2">
+      <div class="box">
+        <div class="role-head"><span class="dot c4"></span>mode 0 — Steady Deadband (75–100% limitu)</div>
+        <div class="muted">Siła mieści się w pasmie docelowym → <span class="pill">f</span> stoi idealnie równo, zero oscylacji piłokształtnych między warstwami.</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c5"></span>mode 1 — Krok w dół (&gt; 100% limitu)</div>
+        <div class="muted">Przekroczony limit → 1-warstwowa redukcja proporcjonalna <span class="pill">f *= clamp(0.88×lim/peak, 0.35, 0.90)</span> (lub <span class="pill">sqrt(prev/eff)</span> przy skoku pola bez Auto-Slow).</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c2"></span>mode 2 — Łagodny wzrost (&lt; 75% limitu)</div>
+        <div class="muted">Realny peel: <span class="pill">+6%</span> na warstwę aż do 100% <span class="pill">base_ds</span>. Na <span class="pill">nopeel</span> (same podpory): wzrost zatrzymany na <b>35%</b> <span class="pill">base_ds</span>.</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c3"></span>mode 3 — Auto-Slow &amp; Soft-handoff</div>
+        <div class="muted">Skok monolitu (<span class="pill">Δeff ≥ 5 cm²</span>, <span class="pill">&gt;1.8×</span>, <span class="pill">chord ≥ 5 mm</span>) → obniża tylko <span class="pill">start_ds</span> do ~20°/s na maks. 3 warstwy (70%→85%). Soft-handoff na <span class="pill">N→N+1</span> robi 1 warstwę próbną. <b>Early-exit:</b> gdy <span class="pill">peak &lt; 55% limit</span>, natychmiast wraca do zapisanego <span class="pill">f</span>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" data-g="algo">
+    <div class="sec-title">6. Trzy przykłady z życia i tabela pierwszeństwa</div>
+    <div class="grid-3" style="margin-bottom:10px;">
+      <div class="box">
+        <div class="role-head"><span class="dot c4"></span>Same podpory (niskie Z)</div>
+        <div class="muted">Wyporność podnosi <span class="pill">pmin</span> → szybkie <span class="pill">nopeel</span> → stop <b>~47–48°</b> (zamiast 75–83°). Start max 35%.</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c2"></span>1 figurka na środku</div>
+        <div class="muted"><span class="pill">zones=1</span> nie blokuje <span class="pill">vfast</span>. Peel 20° + 12° = 32°, czeka do <span class="pill">Min 45°</span> → miękki stop <b>~47.5°</b>.</div>
+      </div>
+      <div class="box">
+        <div class="role-head"><span class="dot c3"></span>2 figurki: przód + zawias</div>
+        <div class="muted"><span class="pill">zones=2</span> trzyma bramkę np. <b>58°</b>. Przód puści na 20° → stop dokładnie na 58° (bez +12°). Późny tył na 55° → <span class="pill">sec_pull</span> dociąga do końca.</div>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Priorytet / Warstwa</th><th>Tilt Speeds</th><th>Dynamic Lift</th><th>Dynamic Tilt</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>1. Slow Layers</b> (na liście)</td><td>Zestaw <span class="pill">SLOWTILT</span></td><td class="tag-off">Wyłączone (<span class="pill">sl.active</span>)</td><td class="tag-off">Wyłączone (pełne 140°)</td></tr>
+          <tr><td><b>2. Bazowe (<span class="pill">1..N</span>)</b></td><td>Blok 1 (<span class="pill">L &lt;= N</span>)</td><td class="tag-on">Aktywne (start 10°/s)</td><td class="tag-off">Wyłączone (pełne 140°)</td></tr>
+          <tr><td><b>3. Normalne (<span class="pill">&gt; N</span>)</b></td><td>Blok 2 (<span class="pill">L &gt; N</span>)</td><td class="tag-on">Aktywne + Auto-Slow + handoff</td><td class="tag-on">Aktywne (skraca kąt)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><b>Layer switch N</b> jest zsynchronizowany dwukierunkowo między <span class="pill">TILTCUSTOM</span> a <span class="pill">SMARTPEEL.base_layers</span>.</div>
+  </div>
+
+  <div class="sec" data-g="csv">
+    <div class="sec-title">7. Ściągawka do czytania <span class="pill">peel_log.csv</span></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Kolumna</th><th>Znaczenie</th><th>Na co zwracać uwagę</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="pill">kind</span></td><td><span class="pill">sep</span> / <span class="pill">nopeel</span> / <span class="pill">none</span></td><td class="muted"><span class="pill">none</span> na L2 (docisk bazowy) jest normalne; powyżej <span class="pill">N</span> oznacza za wysoki <span class="pill">rebound %</span> lub brak oderwania.</td></tr>
+          <tr><td><span class="pill">peak_g</span>, <span class="pill">peak_deg</span></td><td>Największy ujemny pik i jego kąt</td><td class="muted">Porównuj z <span class="pill">cfg_pmin</span> i limitem <span class="pill">DYNLIFT</span>.</td></tr>
+          <tr><td><span class="pill">sep_deg</span></td><td>Faktyczny kąt potwierdzenia separacji</td><td class="muted">Zawsze ≤ <span class="pill">stop_deg</span>; dla <span class="pill">zones ≥ 2</span> pokazuje prawdziwy moment separacji (niezależnie od <span class="pill">geom_deg</span>).</td></tr>
+          <tr><td><span class="pill">geom_deg</span>, <span class="pill">gate_deg</span></td><td>Kąt z geometrii i aktywna bramka stopu</td><td class="muted"><span class="pill">zones=1</span>: zwykle <span class="pill">min_deg</span> (45°); <span class="pill">zones≥2</span>: <span class="pill">max(min, geom_deg)</span>.</td></tr>
+          <tr><td><span class="pill">stop_deg</span></td><td>Rzeczywisty kąt zatrzymania tilta</td><td class="muted">Powinien wynosić ok. <span class="pill">max(gate_deg, sep_deg + follow) + 2.5–3°</span> (droga hamowania).</td></tr>
+          <tr><td><span class="pill">reb_end</span></td><td>Odbicie % od piku (zamrożone przed snap)</td><td class="muted">Powinno być dodatnie i zwykle ≥ <span class="pill">cfg_reb</span> dla <span class="pill">sep</span> (lub ≥ 15% dla <span class="pill">buoy_hold</span>).</td></tr>
+          <tr><td><span class="pill">cfg_pmin</span></td><td>Aktywny próg <span class="pill">peak_min</span> z wypornością</td><td class="muted">Wyższy niż <span class="pill">0.27×PLATE</span> przy zanurzonej płycie; spada do <span class="pill">0.27×PLATE</span> po wynurzeniu.</td></tr>
+          <tr><td><span class="pill">start_ds</span></td><td>Prędkość startowa tilta (°/s)</td><td class="muted">Rośnie +6% poniżej 75% limitu, stoi w 75–100%, spada przy &gt;100% lub Auto-Slow.</td></tr>
+          <tr><td><span class="pill">cm2</span>, <span class="pill">ymax</span>, <span class="pill">zones</span>, <span class="pill">chord_mm</span>, <span class="pill">mono</span></td><td>Geometria warstwy z <span class="pill">sglayer.c</span></td><td class="muted"><span class="pill">mono ≈ 0</span> = cienkie podpory, <span class="pill">mono = 1</span> = pełny monolit (<span class="pill">chord ≥ 20 mm</span>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('tabs').addEventListener('click', function(e) {
+  var btn = e.target.closest('.tab');
+  if (!btn) return;
+  var f = btn.getAttribute('data-f');
+  document.querySelectorAll('.tab').forEach(function(b) {
+    b.classList.toggle('active', b === btn);
+  });
+  document.querySelectorAll('.sec').forEach(function(s) {
+    s.classList.toggle('hidden', f !== 'all' && s.getAttribute('data-g') !== f);
+  });
+});
+</script>
+</body>
+</html>

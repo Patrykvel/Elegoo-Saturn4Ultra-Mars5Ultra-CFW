@@ -345,6 +345,24 @@ static int cur_ref(double *raw, const char **src)
     return 1;
 }
 
+/* Air / idle reference for submerged buoyancy compensation (never uses submerged wait-tare) */
+static int cur_air_ref(double *raw)
+{
+    if (jref.have) {
+        *raw = jref.raw;
+        return 1;
+    }
+    if (s_active && !cal_done) {
+        *raw = s_ref;
+        return 1;
+    }
+    if (tare.have && tare.is_auto != 2) {
+        *raw = tare.raw;
+        return 1;
+    }
+    return 0;
+}
+
 static void auto_tare(void)
 {
     uint64_t now = now_us();

@@ -439,16 +439,18 @@
       let earlyHit = 0;
       if (Number.isFinite(l.cm2) && l.cm2 >= 1.5) {
         const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
-        if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+        const isBaseFull = Number.isFinite(l.gateDeg) && l.gateDeg >= 139;
+        if (!isBaseFull && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && (l.geomDeg - l.sepDeg) >= 18 &&
-            Number.isFinite(l.rebEnd) && l.rebEnd >= 65) {
+            Number.isFinite(l.rebEnd) && l.rebEnd >= 65 &&
+            Number.isFinite(st) && st < 240) {
           rebRun++;
-          if (rebRun >= 4) addReason(l.layer, `Early bare-plate (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%)`);
+          if (rebRun >= 4) addReason(l.layer, `Early bare-plate (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%, ${Math.round(st)} g/cm²)`);
         } else {
           rebRun = 0;
         }
         if (rebRun === 4 && !earlyReb) {
-          earlyReb = {kind: "earlyReb", layer: l.layer, detail: `Early bare-plate signature at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%)`};
+          earlyReb = {kind: "earlyReb", layer: l.layer, detail: `Early bare-plate signature at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%, ${Math.round(st)} g/cm²)`};
         }
         if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && l.sepDeg < 22 && l.sepDeg < l.geomDeg * 0.45 &&
@@ -496,8 +498,10 @@
     if (idxFirst > 0) {
       for (let i = idxFirst - 1; i >= 0; i--) {
         const pl = ls[i];
-        const abnormal = pl.sepKind === "none" || pl.sepKind === "nopeel" ||
-          (Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14);
+        const plBase = Number.isFinite(pl.gateDeg) && pl.gateDeg >= 139;
+        const pst = Number.isFinite(pl.stress) ? pl.stress : (Number.isFinite(pl.peakG) && Number.isFinite(pl.cm2) && pl.cm2 > 0 ? pl.peakG / pl.cm2 : NaN);
+        const abnormal = !plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
+          (Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 240)));
         if (abnormal) originLayer = pl.layer;
         else break;
       }

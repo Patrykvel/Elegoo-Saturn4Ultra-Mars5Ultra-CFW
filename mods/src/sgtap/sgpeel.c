@@ -98,9 +98,13 @@ struct sp_det {
     int peak_sep;              /* 1 = peak-recovery seen (-min >= peak_min + reb_hold >= NRISE) */
     int nopeel;                /* 1 = no-peel seen (deg >= nopeel_deg & -min < peak_min) */
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
+    int vfast_boosted;         /* 1 = tilt motor actually sped up (vfast/snap): freeze DL peak */
     int snap_fired;            /* 1 = final 12 deg high-speed snap-off burst fired (suppresses drag sec_pull) */
-    double vfast_deg;          /* angle at which separation / vfast fired (sep_deg) */
+    double pre_vfast_min_g;    /* most negative force at start_ds (before vfast/snap speed-up) */
+    double sep_deg;            /* angle at which peak_sep or nopeel confirmed (stop_target base) */
+    double vfast_deg;          /* angle at which Dynamic Lift vfast fired */
     double sep_min_g;          /* layer_min_g at the moment separation confirmed */
+    double snap_reb;           /* rebound % snapshot taken right before snap_fired */
     int triggered;             /* 1 = Dynamic Tilt early-stop condition met */
     double trig_deg;           /* angle at which stop triggered */
 };
@@ -293,20 +297,55 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     }
 }
 
-/* Rebound % of current reading relative to layer_min_g (0..100+ when peak < 0, else 100) */
+/* Rebound % of current reading relative to layer_min_g (0..100+ when peak < 0, else 100).
+ * Frozen at pre-snap value once snap_fired is set so high-speed snap drag does not corrupt telemetry. */
 static double sp_rebound_pct(const struct sp_det *d)
 {
+    if (d->snap_fired)
+        return d->snap_reb;
     if (d->layer_min_g >= -1.0)
         return 100.0;
     return ((d->last_g - d->layer_min_g) / (-d->layer_min_g)) * 100.0;
 }
 
+/* Peak peel force (positive g) measured at start_ds before vfast/snap acceleration */
+static double sp_det_dl_peak_g(const struct sp_det *d)
+{
+    return d->pre_vfast_min_g < 0.0 ? -d->pre_vfast_min_g : 0.0;
+}
+
+/* 1 = live secondary pull (>150 g deeper than sep_min_g and above peak_min) holding braking & snap */
+static int sp_det_sec_pull(const struct sp_det *d)
+{
+    double pmin = d->peak_min > 0.0 ? d->peak_min : SP_DL_PEAKMIN;
+    return !d->snap_fired && (d->peak_sep || d->nopeel) &&
+           (-d->layer_min_g >= pmin) && (d->layer_min_g < d->sep_min_g - 150.0);
+}
+
+/* Planned Dynamic Tilt stop angle: max(gate_deg, sep_deg + win_deg) */
+static double sp_det_stop_target(const struct sp_det *d, const struct sp_cfg *cfg)
+{
+    double base = (d->peak_sep || d->nopeel) ? d->sep_deg : d->vfast_deg;
+    double stop_target = base + cfg->win_deg;
+    if (d->gate_deg > stop_target)
+        stop_target = d->gate_deg;
+    return stop_target;
+}
+
+/* Mark snap-off burst active: snapshot pre-snap rebound % and freeze DL peak */
+static void sp_det_mark_snap(struct sp_det *d)
+{
+    if (!d->snap_fired) {
+        d->snap_reb = sp_rebound_pct(d);
+        d->snap_fired = 1;
+        d->vfast_boosted = 1;
+    }
+}
+
 static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, double deg)
 {
     int ev = 0;
-    double pmin = d->peak_min > 0.0 ? d->peak_min : SP_DL_PEAKMIN;
-    int sec_pull = !d->snap_fired && (d->peak_sep || d->nopeel) &&
-                   (-d->layer_min_g >= pmin) && (d->layer_min_g < d->sep_min_g - 150.0);
+    int sec_pull = sp_det_sec_pull(d);
 
     /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
     if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {
@@ -317,9 +356,7 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
 
     /* Unified Dynamic Tilt early-stop (bit 0): max(gate_deg, sep_deg + follow_through), skipped on full-stroke base layers */
     if (!d->full_stroke && !d->triggered && d->vfast_fired && deg < SP_MAX_DEG - SP_STOP_MARGIN && !sec_pull) {
-        double stop_target = d->vfast_deg + cfg->win_deg;
-        if (d->gate_deg > stop_target)
-            stop_target = d->gate_deg;
+        double stop_target = sp_det_stop_target(d, cfg);
         if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target) {
             d->triggered = 1;
             d->trig_deg = deg;
@@ -352,6 +389,8 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
         d->reb_hold = 0;
         d->buoy_hold = 0;
     }
+    if (!d->vfast_boosted && !d->snap_fired && (d->n == 0 || g < d->pre_vfast_min_g))
+        d->pre_vfast_min_g = g;
     d->prev_g = g;
     d->last_g = g;
     d->n++;
@@ -378,13 +417,15 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
             (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
             d->peak_sep = 1;
             d->sep_min_g = d->layer_min_g;
+            d->sep_deg = deg;
         } else if (!d->snap_fired && (d->peak_sep || d->nopeel) &&
                    -d->layer_min_g >= pmin && d->layer_min_g < d->sep_min_g - 150.0 &&
                    (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
             /* Secondary peel confirmed with full nrise debounce: advance sep_min_g and
-             * shift follow-through reference (vfast_deg) so braking still waits win_deg. */
+             * shift follow-through reference (sep_deg / vfast_deg) so braking still waits win_deg. */
             d->peak_sep = 1;
             d->sep_min_g = d->layer_min_g;
+            d->sep_deg = deg;
             if (d->vfast_fired && !d->triggered)
                 d->vfast_deg = deg;
         }
@@ -392,6 +433,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     if (!d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
         d->nopeel = 1;
         d->sep_min_g = d->layer_min_g;
+        d->sep_deg = deg;
     }
 
     return sp_det_eval_triggers(d, cfg, deg);
@@ -409,6 +451,7 @@ static int sp_det_angle(struct sp_det *d, const struct sp_cfg *cfg, double deg)
     if (!d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
         d->nopeel = 1;
         d->sep_min_g = d->layer_min_g;
+        d->sep_deg = deg;
     }
     return sp_det_eval_triggers(d, cfg, deg);
 }

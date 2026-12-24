@@ -411,6 +411,128 @@ static void test_sec_pull_debounce_and_followthrough(void)
     printf("PASS test_sec_pull_debounce_and_followthrough: trig=%.1f\n", d.trig_deg);
 }
 
+static void test_vfast_drag_spike_isolated_from_dl_peak(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 15;
+    cfg.grad_g = 30.0;
+    sp_cfg_clamp(&cfg);
+
+    /* Case A: Real peel (-1900 g at 10 deg), rebounds at 18..19 deg -> vfast accelerates (vfast_boosted=1).
+     * Subsequent hydrodynamic drag spike (-3186 g at 30 deg) must NOT inflate sp_det_dl_peak_g(). */
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    d.peak_min = 321.3;
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -1900.0, 10.0);
+    int ev = 0;
+    for (int i = 0; i < 4; i++)
+        ev |= sp_det_feed(&d, &cfg, -1200.0, 17.5 + 0.4 * i);
+    assert((ev & 2) != 0 && d.vfast_fired == 1);
+    d.vfast_boosted = 1;
+    sp_det_feed(&d, &cfg, -3186.0, 30.2);
+    assert(sp_det_dl_peak_g(&d) > 1899.0 && sp_det_dl_peak_g(&d) < 1901.0);
+
+    /* Case B: Without vfast_boosted (already at full speed), deeper secondary peel DOES update DL peak */
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    d.peak_min = 321.3;
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -1200.0, 10.0);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -700.0, 18.0 + 0.4 * i);
+    sp_det_feed(&d, &cfg, -2400.0, 28.0);
+    assert(sp_det_dl_peak_g(&d) > 2399.0 && sp_det_dl_peak_g(&d) < 2401.0);
+    printf("PASS test_vfast_drag_spike_isolated_from_dl_peak\n");
+}
+
+static void test_snap_respects_sec_pull_and_freezes_rebound(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 15;
+    cfg.grad_g = 30.0;
+    cfg.snap = 1;
+    sp_cfg_clamp(&cfg);
+
+    sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
+    d.peak_min = 321.3;
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -1760.0, 9.7);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -1100.0, 17.5 + 0.4 * i);
+    assert(d.vfast_fired == 1 && !sp_det_sec_pull(&d));
+
+    /* Active secondary pull sets sp_det_sec_pull() = 1 (sgtilt.c suppresses snap while true) */
+    sp_det_feed(&d, &cfg, -2200.0, 31.0);
+    assert(sp_det_sec_pull(&d) == 1);
+
+    /* Secondary peel rebounds cleanly -> sec_pull clears, then snap marks & freezes pre-snap rebound */
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -1200.0, 34.0 + 0.4 * i);
+    assert(sp_det_sec_pull(&d) == 0);
+    double pre_reb = sp_rebound_pct(&d);
+    assert(pre_reb > 45.0 && pre_reb < 46.0);
+    sp_det_mark_snap(&d);
+    /* Huge snap viscous drag spike (-3500 g) must NOT turn rebound negative or inflate DL peak */
+    sp_det_feed(&d, &cfg, -3500.0, 40.0);
+    assert(sp_rebound_pct(&d) == pre_reb);
+    assert(sp_det_dl_peak_g(&d) < 2205.0);
+    printf("PASS test_snap_respects_sec_pull_and_freezes_rebound: reb=%.1f%%\n", sp_rebound_pct(&d));
+}
+
+static void test_multipart_no_double_follow_padding(void)
+{
+    struct sp_cfg cfg;
+    /* 2-zone layer matching efc_cal_10mm (geom_deg ~ 57.7 deg) */
+    struct sp_geom gm = {1, 6.0, 0.15, 0.72, 2, 10.0, 0.44, 0};
+    struct sp_det d;
+    int trig = 0;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 15;
+    cfg.win_deg = 12.0;
+    cfg.vis_mode = 1;
+    sp_cfg_clamp(&cfg);
+
+    /* Case A: Early peel at 14 deg, confirmed at ~22 deg -> vfast waits for geom_deg,
+     * and stop fires right at geom_deg (NOT geom_deg + 12 deg!) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 4;
+    assert(d.geom_deg > 50.0 && d.geom_deg < 66.0);
+    sp_det_feed(&d, &cfg, -1800.0, 14.0);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -800.0, 19.0 + i);
+    assert(d.peak_sep == 1 && d.sep_deg <= 23.0 && !d.vfast_fired);
+    assert(sp_det_stop_target(&d, &cfg) == d.gate_deg);
+    int ev = sp_det_angle(&d, &cfg, d.geom_deg + 0.2);
+    assert((ev & 3) == 3 && d.trig_deg <= d.geom_deg + 0.5);
+
+    /* Case B: Late rear peel at 55 deg, confirmed at 62 deg -> still waits full win_deg (74 deg) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -1800.0, 55.0);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -800.0, 59.0 + i);
+    assert(d.peak_sep == 1 && d.sep_deg >= 61.5);
+    assert((sp_det_angle(&d, &cfg, 72.0) & 1) == 0);
+    trig = (sp_det_angle(&d, &cfg, 74.5) & 1) != 0;
+    assert(trig == 1 && d.trig_deg >= 74.0);
+    printf("PASS test_multipart_no_double_follow_padding: geom=%.1f late_trig=%.1f\n",
+           d.geom_deg, d.trig_deg);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -424,6 +546,9 @@ int main(void)
     test_buoyancy_drain_release();
     test_multipart_island_nopeel_relaxed();
     test_sec_pull_debounce_and_followthrough();
+    test_vfast_drag_spike_isolated_from_dl_peak();
+    test_snap_respects_sec_pull_and_freezes_rebound();
+    test_multipart_no_double_follow_padding();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

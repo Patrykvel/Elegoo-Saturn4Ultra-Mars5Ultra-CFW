@@ -42,7 +42,13 @@ function lpDrawCanvas(cv, drawBorder) {
   const sc = Math.min(W / iw, H / ih), dw = Math.round(iw * sc), dh = Math.round(ih * sc);
   const ox = Math.floor((W - dw) / 2), oy = Math.floor((H - dh) / 2);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(off, ox, oy, dw, dh);
+  /* Physical LCD panel is rotated 180 deg vs SPI stream (row 0 = front edge, col 0 = right):
+   * draw rotated 180 deg so PRINT PREVIEW matches looking down at the LCD from the front. */
+  ctx.save();
+  ctx.translate(ox + dw, oy + dh);
+  ctx.scale(-1, -1);
+  ctx.drawImage(off, 0, 0, dw, dh);
+  ctx.restore();
   ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
   for (let i = 1; i < 8; i++) { const x = ox + dw * i / 8; ctx.beginPath(); ctx.moveTo(x, oy); ctx.lineTo(x, oy + dh); ctx.stroke(); }
   for (let i = 1; i < 4; i++) { const y = oy + dh * i / 4; ctx.beginPath(); ctx.moveTo(ox, y); ctx.lineTo(ox + dw, y); ctx.stroke(); }

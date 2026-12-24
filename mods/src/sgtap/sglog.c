@@ -215,14 +215,23 @@ static int sg_hist_since(unsigned *pos, int32_t *raw, int max)
     return n;
 }
 
-static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one reading) */
+static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one unique reading) */
 {
     double s = 0;
     int k = 0;
+    uint64_t next_ts = 0;
     pthread_mutex_lock(&glock);
-    for (unsigned p = hpos; k < n && hpos - p < HIST && p != 0; k++) {
+    for (unsigned p = hpos; k < n && hpos - p < HIST && p != 0; ) {
+        unsigned idx;
+        uint64_t ts;
         p--;
-        s += hist[p % HIST].raw;
+        idx = p % HIST;
+        ts = hist[idx].ts;
+        if (!hist[idx].uniq && next_ts && next_ts >= ts && next_ts - ts < 20000u)
+            continue;
+        s += hist[idx].raw;
+        next_ts = ts;
+        k++;
     }
     pthread_mutex_unlock(&glock);
     if (!k)
@@ -361,10 +370,12 @@ static void sglog_push_raw_locked(int32_t v)
  * from m0, m1, and linear velocity continuation — zero added latency on real squeeze/peel ramps — and re-anchors
  * on genuine sustained step changes. Stage 2 recursive 3-point median (25 ms = 1-sample latency at 40 Hz)
  * strips any remaining sub-threshold single-sample glitches. */
-#define CS1237_STEP_MAX  220000
-#define CS1237_VEL_MAX   350000
-#define CS1237_HOLD_MAX  10
-#define CS1237_REJ_MAX   16
+#define CS1237_STEP_MAX       220000
+#define CS1237_STEP_MAX_MOVE  650000  /* allow fast 70..144 deg/s peel ramps during lift/drop/rest */
+#define CS1237_VEL_MAX        350000
+#define CS1237_VEL_MAX_MOVE   800000
+#define CS1237_HOLD_MAX       10
+#define CS1237_REJ_MAX        16
 
 static int32_t cs1237_median3(int32_t a, int32_t b, int32_t c)
 {
@@ -439,19 +450,22 @@ static void sglog_on_cs1237_read(const void *buf)
         pthread_mutex_unlock(&glock);
         return;
     }
+    int moving = (s_phase_code == 1 || s_phase_code == 2 || s_phase_code == 6); /* lift / drop / rest */
+    int32_t step_max = moving ? CS1237_STEP_MAX_MOVE : CS1237_STEP_MAX;
+    int32_t vel_max = moving ? CS1237_VEL_MAX_MOVE : CS1237_VEL_MAX;
     d0 = v - cs1237_m0;
     d1 = v - cs1237_m1;
     vel = cs1237_m0 - cs1237_m1;
-    if (vel > CS1237_VEL_MAX)
-        vel = CS1237_VEL_MAX;
-    else if (vel < -CS1237_VEL_MAX)
-        vel = -CS1237_VEL_MAX;
+    if (vel > vel_max)
+        vel = vel_max;
+    else if (vel < -vel_max)
+        vel = -vel_max;
     dp = v - (cs1237_m0 + vel);
-    if ((d0 > CS1237_STEP_MAX || d0 < -CS1237_STEP_MAX) &&
-        (d1 > CS1237_STEP_MAX || d1 < -CS1237_STEP_MAX) &&
-        (dp > CS1237_STEP_MAX || dp < -CS1237_STEP_MAX)) {
+    if ((d0 > step_max || d0 < -step_max) &&
+        (d1 > step_max || d1 < -step_max) &&
+        (dp > step_max || dp < -step_max)) {
         int32_t dc = v - cs1237_cand;
-        if (cs1237_crun > 0 && dc >= -CS1237_STEP_MAX && dc <= CS1237_STEP_MAX)
+        if (cs1237_crun > 0 && dc >= -step_max && dc <= step_max)
             cs1237_crun++;
         else
             cs1237_crun = 1;

@@ -245,6 +245,7 @@
     --onbg: #16231a; --onbg2: #19211c; --onbg3: #2e210e;
     --btn-hov-bd: #565660; --btn-pri-bd: #b87c1e; --btn-pri-hov: #3d2b12;
     --accent-bar: #f59e0b;
+    --focus-ring: var(--accent-bar);
     --grid: #222226; --axis: #52525b; --axis2: #71717a;
     --tip-surface: #1c1c1f; --tip-ink: #f4f4f5; --tip-title: #ffffff; --tip-desc: #b4b4bc;
     --tip-bd: rgba(180, 180, 188, 0.28);

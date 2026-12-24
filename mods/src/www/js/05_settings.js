@@ -228,7 +228,27 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
         return;
       }
     }
-    location.reload();
+    let newV = "";
+    try {
+      const pj = await cfwFetchJson(HELPER + "/api/ping", 2000);
+      if (pj && pj.www) newV = String(pj.www);
+    } catch (e) {}
+    try {
+      sessionStorage.setItem("sgWwwUpdated", JSON.stringify({
+        build: res.build || st.build || "",
+        applied: res.applied || 0,
+        reboot: !!res.need_power_cycle
+      }));
+      if (newV) sessionStorage.setItem("sgWwwReload", newV);
+    } catch (e) {}
+    if (newV) {
+      const u = new URL(location.href);
+      u.searchParams.set("v", newV);
+      if (u.toString() !== location.href) location.replace(u.toString());
+      else location.reload();
+    } else {
+      location.reload();
+    }
   } catch (e) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "CFW update failed: " + e.message;
@@ -289,6 +309,15 @@ function cfwSetReboot(build) {
   const curBoot = (L && L.boot) || null;
   try { localStorage.setItem(K_UPD_REBOOT, JSON.stringify({build: build || "new CFW", seq: curSeq, boot: curBoot})); } catch (e) {}
   cfwShowBadge(cfwLatestRel);
+}
+function cfwSyncReboot(build) {
+  if (build) {
+    const cur = cfwGetReboot();
+    if (!cur || cur.build !== build) cfwSetReboot(build);
+  } else if (localStorage.getItem(K_UPD_REBOOT)) {
+    localStorage.removeItem(K_UPD_REBOOT);
+    cfwShowBadge(cfwLatestRel);
+  }
 }
 
 function cfwParseVer(s) {

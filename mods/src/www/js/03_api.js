@@ -191,10 +191,72 @@ function waitCmd(id) {
 }
 const cmd = async line => waitCmd((await helper("/api/cmd", line)).id);
 
+let WWW_VER = null;
+setTimeout(() => {
+  try {
+    const raw = sessionStorage.getItem("sgWwwUpdated");
+    if (!raw) return;
+    sessionStorage.removeItem("sgWwwUpdated");
+    let info = null;
+    if (raw.charAt(0) === "{") { try { info = JSON.parse(raw); } catch (e) {} }
+    let rb = null;
+    try { rb = JSON.parse(localStorage.getItem("sgCfwReboot") || "null"); } catch (e) {}
+    const needReboot = !!(info && info.reboot) || !!(rb && rb.build);
+    const build = (info && info.build) || (rb && rb.build) || "";
+    const applied = info && info.applied ? info.applied : 0;
+    const t = $("wwwupdtitle"), b = $("wwwupdbody"), dlg = $("wwwupddlg");
+    if (t && b) {
+      b.textContent = "";
+      if (needReboot) {
+        t.textContent = "Update Complete — Restart Printer";
+        const p1 = document.createElement("p"), b1 = document.createElement("b");
+        b1.textContent = "The CFW update completed successfully" +
+          (build ? ` (${build}${applied ? `, ${applied} files` : ""})` : "") + ".";
+        p1.appendChild(b1);
+        const p2 = document.createElement("p");
+        p2.innerHTML = "Restart the printer now using the <b>physical power switch</b> (OFF, wait 5 s, then ON) so the new firmware takes effect.";
+        b.append(p1, p2);
+      } else {
+        t.textContent = "Update Complete";
+        const p1 = document.createElement("p");
+        p1.textContent = "The dashboard has been updated and automatically reloaded to the latest version.";
+        b.appendChild(p1);
+      }
+    }
+    if (dlg && !dlg.open) dlg.showModal();
+  } catch (e) {}
+}, 0);
 async function pingHelper() {
   try {
     const r = await fetch(HELPER + "/api/ping", {cache: "no-store"});
     ST.helper = r.ok ? {ok: true} : {ok: false, err: "HTTP " + r.status};
+    if (r.ok) {
+      const d = await r.json().catch(() => null);
+      const rb = d && "reboot" in d ? String(d.reboot || "") : null;
+      if (rb !== null && typeof cfwSyncReboot === "function") cfwSyncReboot(rb);
+      const v = d && d.www ? String(d.www) : "";
+      if (v) {
+        let prev = "";
+        try { prev = sessionStorage.getItem("sgWwwReload") || ""; } catch (e) {}
+        const urlV = new URLSearchParams(location.search).get("v") || "";
+        const staleUrl = WWW_VER === null && urlV && urlV !== v;
+        if (((WWW_VER !== null && v !== WWW_VER) || staleUrl) && prev !== v) {
+          try {
+            sessionStorage.setItem("sgWwwReload", v);
+            sessionStorage.setItem("sgWwwUpdated", JSON.stringify({
+              build: rb || "",
+              applied: 0,
+              reboot: !!rb
+            }));
+          } catch (e) {}
+          const u = new URL(location.href);
+          u.searchParams.set("v", v);
+          location.replace(u.toString());
+          return;
+        }
+        WWW_VER = v;
+      }
+    }
   } catch (e) { ST.helper = {ok: false, err: "not reachable"}; }
   authPoll();
 }

@@ -67,11 +67,15 @@ set page     $page_src
 set page_gz  /customer/mod/www/app.gz.bin
 set page_rt  [file join $livedir index.html]
 set page_ver ""
+set page_gz_mt 0
 proc ensure_www {{force 0}} {
-    global page page_src page_gz page_rt page_ver livedir
+    global page page_src page_gz page_rt page_ver page_gz_mt livedir
     if {![file isfile $page_gz] || ([file isfile $page_src] && [file size $page_src] > 4096)} {
         set page $page_src
         set page_ver ""
+        if {[file isfile $page_src]} {
+            catch { set page_ver "[file mtime $page_src]-[file size $page_src]" }
+        }
         if {[file isfile $page_src] && ($force || ![file isfile $page_rt] || [file size $page_rt] > 256)} {
             catch {file mkdir $livedir}
             catch {
@@ -84,13 +88,16 @@ proc ensure_www {{force 0}} {
         }
         return
     }
-    if {!$force && [file isfile $page_rt] && [file size $page_rt] > 1000} {
+    set mt 0
+    catch { set mt [file mtime $page_gz] }
+    if {!$force && [file isfile $page_rt] && [file size $page_rt] > 1000 && $page_ver ne "" && $mt == $page_gz_mt} {
         set page $page_rt
         return
     }
     catch {file mkdir $livedir}
     if {![catch {exec /bin/sh -c {gzip -dc "$1" > "$2.tmp" && chmod 644 "$2.tmp" && mv -f "$2.tmp" "$2"} _ $page_gz $page_rt} err]} {
         set page $page_rt
+        set page_gz_mt $mt
         if {[catch {set page_ver [string range [lindex [exec md5sum $page_gz] 0] 0 7]}]} {
             set page_ver [file size $page_gz]
         }
@@ -837,7 +844,19 @@ proc handle {c method path query host body origin} {
             if {$page eq $page_rt && $page_ver ne ""} { set loc "http://$host:3030$page?v=$page_ver" }
             reply $c 302 "" text/plain [list Location $loc]
         }
-        "GET /api/ping" { reply $c 200 {{"ok":true}} }
+        "GET /api/ping" {
+            ensure_www 0
+            set rb ""
+            if {[file isfile /tmp/cfw_need_reboot]} {
+                catch {
+                    set rf [open /tmp/cfw_need_reboot r]
+                    set rb [string trim [$rf read]]
+                    $rf close
+                }
+                if {$rb eq ""} { set rb "new CFW" }
+            }
+            reply $c 200 "{\"ok\":true,\"www\":\"[json_esc $page_ver]\",\"reboot\":\"[json_esc $rb]\"}"
+        }
         "GET /api/popup" {
             set open [popup_open]
             reply $c 200 "{\"ok\":true,\"open\":[expr {$open ? "true" : "false"}]}"
@@ -1116,6 +1135,13 @@ proc handle {c method path query host body origin} {
             set d [kv_parse $result]
             set npc [kv_get $d NEED_POWER_CYCLE 0]
             set nsr [kv_get $d NEED_SGWEBD_RESTART 0]
+            if {$npc} {
+                catch {
+                    set rf [open /tmp/cfw_need_reboot w]
+                    $rf puts [kv_get $d BUILD]
+                    $rf close
+                }
+            }
             log "cfw applied: [kv_get $d BUILD] (changed=[kv_get $d APPLIED], power_cycle=$npc, sgwebd_restart=$nsr, backup=[kv_get $d BACKUP])"
             reply $c 200 "{\"ok\":true,\"applied\":[kv_get $d APPLIED 0],\"build\":\"[json_esc [kv_get $d BUILD]]\",\"need_power_cycle\":$npc,\"need_sgwebd_restart\":$nsr,\"backup\":\"[json_esc [kv_get $d BACKUP]]\"}"
             if {$nsr} {

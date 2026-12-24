@@ -79,7 +79,7 @@ static void sgtilt_mode_cmd(const char *c, char *res, size_t len);
 static void sgtilt_xmove_cmd(const char *c, char *res, size_t len);
 static void sgtilt_quiet_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_cmd(const char *c, char *res, size_t len);
-static void sgtilt_peel_get(double v[8]);
+static void sgtilt_peel_get(double v[9]);
 static void sgwtest_cmd(const char *c, char *res, size_t len);
 static int sgwtest_json(char *buf, size_t len);
 /* sgfan.c */
@@ -90,7 +90,7 @@ static void sgfan_get(int v[7]);
 static int sgfan_json(char *buf, size_t len);
 static int sgtilt_tc_get(double v[13], int *on);
 static void sgtilt_tc_set(const double v[13], int on);
-static void sgtilt_dl_get(int v[5]);
+static void sgtilt_dl_get(int v[6]);
 static int dl_valid(const double v[5]);
 static int sgtilt_fix_get(void);
 static int sl_enabled(void);

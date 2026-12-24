@@ -7,10 +7,10 @@
   body.wide-on .screen { max-width: 2100px; width: 100%; margin: 0 auto; padding: 14px 24px 28px; }
   body.wide-on .layout > .col { display: none; }
   body.wide-on #setcard { width: auto; }
-  body.wide-on .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "za zb"; gap: 0 16px; align-items: start; justify-content: center; }
+  body.wide-on .layout { display: grid; grid-template-columns: var(--grid-2col); grid-template-areas: "za zb"; gap: 0 var(--sp-lg); align-items: start; justify-content: center; }
   @media (min-width: 1200px) {
-    body.wide-on .layout { grid-template-columns: minmax(280px, 335px) minmax(0, 1fr); }
-    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 345px); gap: 0 16px; align-items: start; }
+    body.wide-on[data-tab="overview"] .layout { grid-template-columns: minmax(280px, 335px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] #wzb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 345px); gap: 0 var(--sp-lg); align-items: start; }
     body.wide-on[data-tab="overview"] #wzb:has(#wwork[data-n="0"]) { grid-template-columns: minmax(0, 1fr); }
     body.wide-on[data-tab="overview"] #wfc { grid-column: 1; }
     body.wide-on[data-tab="overview"] #wtop { grid-column: 1 / -1; }
@@ -20,14 +20,15 @@
     body.wide-on[data-tab="overview"] #featcard { order: 20; }
   }
   @media (min-width: 1200px) {
-    body.wide-on[data-tab="tuning"] #wwork { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--sp-md) var(--sp-lg); align-items: start; }
+    /* All 2-column desktop tabs share --grid-2col (50/50 split) */
+    body.wide-on[data-tab="tuning"] #wwork,
+    body.wide-on[data-tab="system"] #wwork { display: grid; grid-template-columns: var(--grid-2col); grid-auto-rows: max-content; gap: var(--sp-md) var(--sp-lg); align-items: start; }
     body.wide-on[data-tab="tuning"] #wwork > .card:not(#tiltcard) { grid-row-end: auto !important; margin-bottom: 0; }
     body.wide-on[data-tab="tuning"] #tiltcard { grid-column: 1; grid-row: 1 / span 12 !important; margin-bottom: 0; }
     body.wide-on[data-tab="tuning"] #dwcard,
     body.wide-on[data-tab="tuning"] #fancard,
     body.wide-on[data-tab="tuning"] #fxcard { grid-column: 2; }
 
-    body.wide-on[data-tab="system"] #wwork { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: var(--sp-md) var(--sp-lg); align-items: start; }
     body.wide-on[data-tab="system"] #wwork > .card:not(#setcard) { grid-row-end: auto !important; margin-bottom: 0; }
     body.wide-on[data-tab="system"] #setcard { grid-column: 1; grid-row: 1 / span 12 !important; margin-bottom: 0; }
     body.wide-on[data-tab="system"] #fwcard,
@@ -37,7 +38,6 @@
     body.wide-on[data-tab="system"] #zmcard,
     body.wide-on[data-tab="system"] #wtcard { grid-column: 2; }
 
-    body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.08fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
     body.wide-on[data-tab="files"] #wwork > .card,
     body.wide-on[data-tab="files"] #wza > .card { grid-row-end: auto !important; width: 100%; max-width: none; }
@@ -190,7 +190,6 @@
   .t6z { display: flex; align-items: center; justify-content: center; border-radius: var(--r-xs); font-size: var(--fs-title); font-weight: 700; color: var(--muted2); background: var(--cell-bg); border: 1px solid var(--cell-bd); transition: background .15s, color .15s, border-color .15s, box-shadow .15s; }
   .t6z.lit { background: var(--warn-tint); color: var(--mnotetxt); border-color: var(--warn-bd); box-shadow: 0 0 12px var(--warn-glow); }
   @media (max-width: 1199px) {
-    body.wide-on[data-tab="files"] .layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.2fr); grid-template-areas: "za zb"; }
     body.wide-on[data-tab="files"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
     body.wide-on[data-tab="files"] #wwork > .card { width: 100%; }
   }

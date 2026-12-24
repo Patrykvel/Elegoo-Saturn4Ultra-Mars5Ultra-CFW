@@ -242,7 +242,7 @@ function featRows() {
   const H = heat(), W = wait(), T = L && L.tilt, S = L && L.slow, J = L && L.job;
   const z = H && H.zopt !== undefined ? ` ${H.zopt}` : "";
   const hl = (pre, hp, zz) => `heat ${pre} ${H.tpre} ${hp} ${H.tprint}` + (zz !== undefined ? ` ${zz}` : z);
-  const wl = (dw, wh) => waitLine(dw, wh, W.grad, W.win, W.min, W.db, W.wt);
+  const wl = (dw, wh) => waitLine(dw, wh, W.grad, W.win, W.min, W.db, 0);
   const g = [];
   const heating = [];
   if (H && hasHeater(H)) {

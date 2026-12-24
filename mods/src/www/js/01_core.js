@@ -394,18 +394,15 @@ function render() {
   const job = L && L.job;
   $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + job.layer : "") : "–";
   const r = L && L.ref, k = L ? L.k : "";
-  $("ref").textContent = !L ? "" : !r ? "Zero: none yet (auto-tare after 10 s idle, or Tare)" :
+  $("ref").textContent = !L ? "" : !r ? "Zero: none yet (auto-tare after 10 s idle)" :
     r.src === "calibrate" ? `Zero: calibrate average of the last job · ${k} raw/g` :
     r.src === "job start" ? `Zero: job start, until its calibrate phase is over · ${k} raw/g` :
     r.src === "tare" ? `Zero: manual tare at ${clock(r.t)} · ${k} raw/g` :
     r.src === "wait tare" ? `Zero: settled level of layer ${r.layer} (tare in the wait${L.wait ? `, < ${effGrad(L.wait, r.layer).toFixed(2)} g over ${effWin(L.wait, r.layer).toFixed(1)} s` : ""}) · ${k} raw/g` :
     `Zero: auto-tare at ${clock(r.t)} · ${k} raw/g`;
   const Wt = wait();
-  $("tare").disabled = !Wt;
-  $("tare").className = "btn" + (Wt && Wt.wt ? " primary" : "");
   $("dwopen").classList.toggle("primary", !!(Wt && Wt.dw));               // Dynamic wait / Dynamic lift on = the button is green
   $("dlopen").classList.toggle("primary", !!(L && L.dl && L.dl.on));
-  $("tare").setAttribute("aria-pressed", !!(Wt && Wt.wt));
   if (L) {
     if (document.activeElement !== $("auto") && !C.open) $("auto").checked = !!L.auto.on;
     $("autonote").textContent = L.auto.on && L.auto.note ? "· " + L.auto.note : "";

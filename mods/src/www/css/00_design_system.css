@@ -170,6 +170,7 @@
     --sp-md: 12px;
     --sp-lg: 16px;
     --sp-xl: 24px;
+    --grid-2col: repeat(2, minmax(0, 1fr));
 
     /* Border radius scale */
     --r-xs: 6px;
@@ -270,7 +271,7 @@
       --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px;
     }
     body.wide-on .screen { max-width: 3440px; padding: 22px 40px 40px; }
-    body.wide-on .layout { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); }
+    body.wide-on[data-tab="overview"] .layout { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); }
     body.wide-on[data-tab="overview"] #wzb { grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); }
     .navtabs button { font-size: var(--fs-sm); padding: 8px 16px; }
   }

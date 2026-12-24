@@ -241,22 +241,29 @@
   .wtlogs li > div { flex: 1; min-width: 0; word-break: break-all; }
   .wtlogs .fn { font-weight: 500; }
   .wtlogs li.empty { color: var(--muted); }
-  /* settings block (bottom of the page, one column wide like the other cards) */
+  /* settings profiles card */
   @media (min-width: 900px) { #setcard { width: calc(50% - 8px); box-sizing: border-box; } }
-  .setsum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin-top: 10px;
-    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 14px; font-size: var(--fs-label); color: var(--ink2); font-variant-numeric: tabular-nums; }
-  @media (min-width: 640px) {
-    .setsum { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px 14px; }
-    .setsum > :nth-child(4n+3) { padding-left: 14px; border-left: 1px solid var(--line); }
+  .set-insp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm); flex-wrap: wrap; margin-top: var(--sp-md); }
+  .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-sm); margin-top: var(--sp-sm); font-variant-numeric: tabular-nums; }
+  @media (max-width: 680px) { .set-grid { grid-template-columns: minmax(0, 1fr); } }
+  .set-tile { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-md); min-width: 0; }
+  .set-tile-h { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); padding-bottom: var(--sp-2); margin-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
+  .set-kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-sm); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-xs); font-size: var(--fs-label); color: var(--ink2); min-width: 0; }
+  .set-kv + .set-kv { margin-top: 2px; }
+  .set-kv .k { color: var(--muted); white-space: nowrap; }
+  .set-kv .v { color: var(--ink); font-weight: 500; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .set-kv.diff { background: var(--warnbg); border: 1px solid var(--amberbd); }
+  .set-kv.diff .k, .set-kv.diff .v { color: var(--ambertxt); }
+  .set-kv .cur { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .set-kv.dim .v { color: var(--muted); font-weight: 400; }
+  @media (max-width: 520px) {
+    .set-kv { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .set-kv .k { white-space: normal; }
+    .set-kv .v { text-align: left; }
   }
-  .setsum span { white-space: nowrap; }
-  .setsum b { color: var(--ink); font-weight: 500; text-align: right; min-width: 0; overflow-wrap: anywhere; }
-  .setsum b.off { color: var(--muted); font-weight: 400; }
-  @media (max-width: 520px) {             /* phone: label above its value (long rows overflowed) */
-    .setsum { grid-template-columns: minmax(0, 1fr); gap: 0; }
-    .setsum span { white-space: normal; }
-    .setsum b { text-align: left; margin-bottom: 6px; }
-  }
+  .set-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm); flex-wrap: wrap; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+  .set-foot-grp { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+  .set-foot-lbl { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-right: var(--sp-1); }
   .devgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
   @media (max-width: 520px) { .devgrid { grid-template-columns: minmax(0, 1fr); } }
   .devtile { display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -268,14 +275,20 @@
   .dbody ul { margin: 6px 0 0; padding-left: 18px; }
   .fbtns.bottom { justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
   /* settings profiles */
-  .plist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
-  .plist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center;
-    background: var(--card2); border-radius: var(--r-md); padding: 8px 8px 8px 12px; cursor: pointer; }
-  .plist li.sel { background: var(--onbg); }
+  .plist { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2); }
+  .plist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center;
+    background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-sm) var(--sp-3); cursor: pointer; }
+  .plist li:hover { border-color: var(--bd3); }
+  .plist li.sel { background: var(--onbg); border-color: var(--gbd); }
   .plist li.sel .sub { color: var(--selsub); }
-  .plist input { accent-color: var(--gfill); width: 18px; height: 18px; margin: 0; }
-  .plist .fa .ib { cursor: pointer; }
-  .sumhead { margin-top: 12px; }
+  .plist input { accent-color: var(--gfill); width: 16px; height: 16px; margin: 0; }
+  .plist .pname { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+  .plist .fa { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+  .plist .fa .btn { height: 28px; padding: 0 var(--sp-3); font-size: var(--fs-label); }
+  .pf-pill { display: inline-flex; align-items: center; padding: 1px var(--sp-sm); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; }
+  .pf-pill.ok { background: var(--onbg3); color: var(--gtxt); border: 1px solid var(--gbd); }
+  .pf-pill.warn { background: var(--warnbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
+  .pf-pill.neu { background: var(--fill1); color: var(--ink2); border: 1px solid var(--line); }
   .pfb { display: inline-block; border-radius: var(--r-pill); padding: 1px 8px; margin: 3px 0 0 6px; font-size: var(--fs-label); font-weight: 500;
     background: var(--onbg); color: var(--seltag); vertical-align: top; }
   dialog .dfield { width: 100%; box-sizing: border-box; background: var(--input); border: 1px solid var(--bd3); border-radius: var(--r-ctl);

@@ -296,12 +296,9 @@
   window.cardApplyOrder = applySavedOrder;
   applySavedOrder(document.body.dataset.tab || "overview");
 
-  // Add a subtle "Reset card layout" button inside #setbody so users can reset order & hidden cards anytime
-  const setbody = $("setbody");
-  if (setbody) {
-    const row = document.createElement("div");
-    row.className = "setbtns";
-    row.style.marginTop = "10px";
+  // Add a subtle "Reset card layout" button inside #setfoot_r (or #setbody fallback) so users can reset order & hidden cards anytime
+  const setfootR = $("setfoot_r"), setbody = $("setbody");
+  if (setfootR || setbody) {
     const rbtn = document.createElement("button");
     rbtn.type = "button";
     rbtn.className = "btn";
@@ -332,8 +329,14 @@
       if (WIDE && WIDE.active) { WIDE.syncCols(); requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); }); }
       toast("Card layout reset to defaults");
     });
-    row.appendChild(rbtn);
-    setbody.appendChild(row);
+    if (setfootR) {
+      setfootR.insertBefore(rbtn, $("setdef") || null);
+    } else {
+      const row = document.createElement("div");
+      row.className = "setbtns";
+      row.appendChild(rbtn);
+      setbody.appendChild(row);
+    }
   }
 
   // ---------- Rich hover tooltips for toggleable features ----------

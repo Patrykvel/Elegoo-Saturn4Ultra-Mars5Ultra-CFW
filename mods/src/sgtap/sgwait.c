@@ -114,7 +114,7 @@ static double wait_max_for(int layer0)
 {
     return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], ext4, tcon, ext5, fan[7], ext6, min2n, ng, ext7, en, ext8, vat_on, vat_det;
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det;
                 double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
@@ -237,15 +237,204 @@ static int write_small(const char *path, const char *line, int n)
     return rename(tmp, path) == 0;
 }
 
-/* a snapshot file (one line, 12-71 numbers) into *o; o->have = 0 if it is missing or not valid */
+/* up to max space-separated numbers on one line; extra trailing tokens are ignored (forward-compat), -1 on invalid token */
+static int parse_nums_pfx(const char *p, double *v, int max)
+{
+    int n = 0;
+    while (n < max) {
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p || *p == '\n' || *p == '\r')
+            break;
+        int neg = 0;
+        if (*p == '-') {
+            neg = 1;
+            p++;
+        }
+        if ((*p < '0' || *p > '9') && *p != '.')
+            return -1;
+        double val = parse_k(p);
+        v[n++] = neg ? -val : val;
+        while ((*p >= '0' && *p <= '9') || *p == '.')
+            p++;
+        if (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
+            return -1;
+    }
+    return n;
+}
+
+/* parse a v2 "#sgprof 2" key=value snapshot; unknown keys and extra trailing values are silently ignored */
+static void load_snap_kv(char *buf, wsnap_t *o)
+{
+    int have_t = 0, have_wait = 0, have_auto = 0, have_heat = 0, has_gs = 0, has_ov = 0, has_beep = 0;
+    int has_zo = 0, has_t2 = 0, has_sen = 0, has_jl = 0;
+    char *p = buf;
+    o->hp = 9;
+    o->au = 1;
+    while (*p) {
+        char *eol = p;
+        while (*eol && *eol != '\n' && *eol != '\r')
+            eol++;
+        char saved = *eol;
+        *eol = 0;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p && *p != '#') {
+            char *eq = strchr(p, '=');
+            if (eq) {
+                *eq = 0;
+                const char *k = p, *val = eq + 1;
+                double v[16];
+                int n;
+                if (strcmp(k, "t") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && v[0] > 0) {
+                        o->t = (long)v[0];
+                        have_t = 1;
+                    }
+                } else if (strcmp(k, "wait") == 0) {
+                    n = parse_nums_pfx(val, v, 8);
+                    if (n >= 7 && is01(v[0]) && is01(v[1]) && is01(v[5]) && is01(v[6]) && valid_wait(v[2], v[3], v[4])) {
+                        o->dw = (int)v[0]; o->wh = (int)v[1]; o->grad = v[2]; o->win = v[3];
+                        o->min = v[4]; o->db = (int)v[5]; o->wt = (int)v[6];
+                        have_wait = 1;
+                        if (n >= 8 && valid_maxw(v[7])) {
+                            o->maxw = v[7];
+                            o->has_maxw = 1;
+                        }
+                    }
+                } else if (strcmp(k, "wearly") == 0) {
+                    n = parse_nums_pfx(val, v, 4);
+                    if (n >= 4 && v[0] >= 0 && v[0] <= 999 && v[0] == (double)(int)v[0] &&
+                        v[1] >= 0.05 && v[1] <= 20.0 && v[2] >= 0.5 && v[2] <= 60.0 && valid_maxw(v[3])) {
+                        o->en = (int)v[0]; o->egrad = v[1]; o->emin = v[2]; o->emax = v[3];
+                        o->ext7 = 1;
+                    }
+                } else if (strcmp(k, "auto") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->au = (int)v[0];
+                        have_auto = 1;
+                    }
+                } else if (strcmp(k, "heat") == 0) {
+                    if (parse_nums_pfx(val, v, 3) >= 3) {
+                        o->hp = (int)v[0]; o->tpre = (int)v[1]; o->tprint = (int)v[2];
+                        have_heat = 1;
+                    }
+                } else if (strcmp(k, "tilt") == 0) {
+                    if (parse_nums_pfx(val, v, 13) >= 13 && tp_valid(v)) {
+                        o->tilt = 1;
+                        memcpy(o->tv, v, sizeof o->tv);
+                    }
+                } else if (strcmp(k, "tcs") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->ext4 = 1;
+                        o->tcon = (int)v[0];
+                    }
+                } else if (strcmp(k, "slow") == 0) {
+                    if (parse_nums_pfx(val, v, 6) >= 6 && sl_valid(v)) {
+                        o->slow = 1;
+                        memcpy(o->sv, v, sizeof o->sv);
+                    }
+                } else if (strcmp(k, "sen") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->sen = (int)v[0];
+                        has_sen = 1;
+                    }
+                } else if (strcmp(k, "ui") == 0) {
+                    if (parse_nums_pfx(val, v, 2) >= 2 && u_valid(v[0], v[1])) {
+                        o->ui = 1;
+                        o->ui_i = (int)v[0]; o->ui_p = (int)v[1];
+                    }
+                } else if (strcmp(k, "gs") == 0) {
+                    if (parse_nums_pfx(val, v, 3) >= 3 && is01(v[0]) && is01(v[1]) &&
+                        v[2] >= 0 && v[2] < 1000 && v[2] == (int)v[2]) {
+                        o->gs_on = (int)v[0]; o->gs_au = (int)v[1]; o->gs_off = (int)v[2];
+                        has_gs = 1;
+                    }
+                } else if (strcmp(k, "ov") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->ov = (int)v[0];
+                        has_ov = 1;
+                    }
+                } else if (strcmp(k, "beep") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->beep = (int)v[0];
+                        has_beep = 1;
+                    }
+                } else if (strcmp(k, "zo") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->zo = (int)v[0];
+                        has_zo = 1;
+                    }
+                } else if (strcmp(k, "t2") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->t2 = (int)v[0];
+                        has_t2 = 1;
+                    }
+                } else if (strcmp(k, "jl") == 0) {
+                    if (parse_nums_pfx(val, v, 1) == 1 && is01(v[0])) {
+                        o->jl = (int)v[0];
+                        has_jl = 1;
+                    }
+                } else if (strcmp(k, "dl") == 0) {
+                    n = parse_nums_pfx(val, v, 6);
+                    if (n >= 5 && dl_valid(v)) {
+                        o->ext3 = 1;
+                        for (int i = 0; i < 5; i++)
+                            o->dl[i] = (int)v[i];
+                        if (n >= 6 && is01(v[5]))
+                            o->dl_as = (int)v[5];
+                    }
+                } else if (strcmp(k, "fan") == 0) {
+                    if (parse_nums_pfx(val, v, 7) >= 7 && is01(v[0])) {
+                        o->has_fan = 1;
+                        for (int i = 0; i < 7; i++)
+                            o->fan[i] = (int)v[i];
+                    }
+                } else if (strcmp(k, "peel") == 0) {
+                    n = parse_nums_pfx(val, v, 9);
+                    if (n >= 8 && is01(v[0])) {
+                        o->has_peel = 1;
+                        for (int i = 0; i < 8; i++)
+                            o->peel[i] = v[i];
+                        if (n >= 9 && is01(v[8]))
+                            o->peel_snap = (int)v[8];
+                    }
+                } else if (strcmp(k, "vat") == 0) {
+                    if (parse_nums_pfx(val, v, 2) >= 2 && is01(v[0]) && is01(v[1])) {
+                        o->ext8 = 1;
+                        o->vat_on = (int)v[0]; o->vat_det = (int)v[1];
+                    }
+                }
+            }
+        }
+        if (!saved)
+            break;
+        p = eol + 1;
+        while (*p == '\n' || *p == '\r')
+            p++;
+    }
+    (void)have_auto; (void)have_heat;
+    o->ext = has_gs && has_ov && has_beep;
+    o->ext2 = has_zo && has_t2 && has_sen && has_jl;
+    o->have = have_wait && have_t;
+}
+
+/* a snapshot file (v2 "#sgprof 2" key=value OR legacy one-line 12-71 numbers) into *o; o->have = 0 if missing or invalid */
 static void load_snap(const char *path, wsnap_t *o)
 {
-    char buf[540];
+    char buf[2048];
     double v[71];
     int n;
-    o->have = 0;
-    if (read_small(path, buf, sizeof buf) <= 0 ||
-        ((n = parse_nums(buf, v, 71)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68 && n != 69 && n != 71) ||
+    memset(o, 0, sizeof *o);
+    o->dl_as = -1;
+    o->peel_snap = -1;
+    if (read_small(path, buf, sizeof buf) <= 0)
+        return;
+    if (strncmp(buf, "#sgprof", 7) == 0) {
+        load_snap_kv(buf, o);
+        return;
+    }
+    if (((n = parse_nums(buf, v, 71)) != 12 && n != 25 && n != 33 && n != 38 && n != 42 && n != 47 && n != 48 && n != 63 && n != 68 && n != 69 && n != 71) ||
         !is01(v[0]) || !is01(v[1]) || !is01(v[5]) || !is01(v[6]) || !is01(v[7]) ||
         !valid_wait(v[2], v[3], v[4]))
         return;
@@ -292,14 +481,16 @@ static void load_snap(const char *path, wsnap_t *o)
             o->dl[i] = (int)v[42 + i];
     o->ext4 = o->ext3 && n >= 48 && is01(v[47]);       /* + custom tilt speeds switch (the tilt values are the custom profile) */
     o->tcon = o->ext4 ? (int)v[47] : 0;
-    o->ext5 = o->ext4 && n >= 63 && is01(v[48]) && is01(v[55]);  /* + Smart UV Fan (7) + Dynamic Tilt (8) */
-    if (o->ext5) {
+    int ext5 = o->ext4 && n >= 63 && is01(v[48]) && is01(v[55]);  /* + Smart UV Fan (7) + Dynamic Tilt (8) */
+    if (ext5) {
+        o->has_fan = 1;
+        o->has_peel = 1;
         for (int i = 0; i < 7; i++)
             o->fan[i] = (int)v[48 + i];
         for (int i = 0; i < 8; i++)
             o->peel[i] = v[55 + i];
     }
-    o->ext6 = o->ext5 && n == 68 && v[63] >= 0.5 && v[64] >= 0 && v[64] <= 99999 && v[64] == (double)(int)v[64] &&
+    o->ext6 = ext5 && n == 68 && v[63] >= 0.5 && v[64] >= 0 && v[64] <= 99999 && v[64] == (double)(int)v[64] &&
               v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.5 && v[66] <= 600.0 &&
               v[67] >= 0 && v[67] <= 99999 && v[67] == (double)(int)v[67];
     if (o->ext6) {
@@ -309,10 +500,11 @@ static void load_snap(const char *path, wsnap_t *o)
         o->win2 = v[66];
         o->ng = (int)v[67];
     }
-    o->ext7 = o->ext5 && (n == 69 || n == 71) && valid_maxw(v[63]) && v[64] >= 0 && v[64] <= 999 && v[64] == (double)(int)v[64] &&
+    o->ext7 = ext5 && (n == 69 || n == 71) && valid_maxw(v[63]) && v[64] >= 0 && v[64] <= 999 && v[64] == (double)(int)v[64] &&
               v[65] >= 0.05 && v[65] <= 20.0 && v[66] >= 0.5 && v[66] <= 60.0 && valid_maxw(v[67]) && v[68] == 1.0;
     if (o->ext7) {
         o->maxw = v[63];
+        o->has_maxw = 1;
         o->en = (int)v[64];
         o->egrad = v[65];
         o->emin = v[66];
@@ -388,7 +580,7 @@ static void sgwait_load(void)
         wset.dw = dw;
         wset.wh = wh;
         wset.db = db;
-        wset.wt = wt;
+        wset.wt = 0; (void)wt;        /* tare-in-wait retired; kept 0 for file/snapshot format compatibility */
         wset.grad = g;
         wset.win = w;
         wset.min = m;
@@ -517,7 +709,7 @@ static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double
     wset.dw = dw;                      /* the wait thread reads these at each wait start */
     wset.wh = wh;
     wset.db = db;
-    wset.wt = wt;
+    wset.wt = 0; (void)wt;
     wset.grad = g;
     wset.win = w;
     wset.min = m;
@@ -528,7 +720,7 @@ static int wait_apply(int dw, int wh, int db, int wt, double g, double w, double
     wm2.win2 = w;
     wm2.ng = 0;
     pthread_mutex_unlock(&wlock);
-    n = snprintf(line, sizeof line, "%d %d %.2f %.2f %.2f %d %d %.1f\n", dw, wh, g, w, m, db, wt, mw);
+    n = snprintf(line, sizeof line, "%d %d %.2f %.2f %.2f %d 0 %.1f\n", dw, wh, g, w, m, db, mw);
     snprintf(path, sizeof path, "%s/WAIT", sg_csvdir);
     if (!write_small(path, line, n)) {
         snprintf(res, len, "error: set, but saving %s failed", path);
@@ -576,16 +768,16 @@ static int prof_name(const char *p, char *name, size_t nlen, char *path, size_t 
     return 1;
 }
 
-/* "save [NAME]" | "restore [NAME]" | "defaults": the wait, tare, auto-tare and heating settings; NAME = a profile in <csvdir>/profiles */
+/* "save [NAME]" | "restore [NAME]" | "defaults": key=value v2 snapshots; NAME = a profile in <csvdir>/profiles */
 static void sgset_cmd(const char *c, char *res, size_t len)
 {
-    char line[512], path[200], h[48], pname[40];
+    char line[2048], path[200], h[48], pname[40];
     int named;
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
-    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[5] = {0, 2000, 1500, 20, 5}, tcon = 0, ext4_defaults = 0;
-    int ext5 = 0, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1;
-    double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[8] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1}, min2 = 1.0, grad2 = 3.0;
+    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[6] = {0, 2000, 1500, 20, 5, 0}, dl_as = -1, tcon = 0, ext4_defaults = 0;
+    int has_fan = 0, has_peel = 0, peel_snap = -1, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1;
+    double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
     double egrad = 7.0, emin = 2.0, emax = 25.0;
     if (!w_ok) {
         snprintf(res, len, "error: settings not available (unknown app version or disabled)");
@@ -607,37 +799,59 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         }
     }
     if (strncmp(c, "save", 4) == 0) {
-        n = snprintf(line, sizeof line, "%d %d %.2f %.2f %.2f %d %d %d %d %d %d %ld\n", wset.dw,
-                     wset.wh, wset.grad, wset.win, wset.min, wset.db, wset.wt, w_auto,
+        pthread_mutex_lock(&wlock);
+        maxw = wset.maxw; en = wearly.n; egrad = wearly.grad; emin = wearly.min; emax = wearly.maxw;
+        pthread_mutex_unlock(&wlock);
+        n = snprintf(line, sizeof line,
+                     "#sgprof 2\n"
+                     "t=%ld\n"
+                     "wait=%d %d %.2f %.2f %.2f %d %d %.1f\n"
+                     "wearly=%d %.2f %.1f %.1f\n"
+                     "auto=%d\n"
+                     "heat=%d %d %d\n",
+                     (long)time(NULL),
+                     wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.db, wset.wt, maxw,
+                     en, egrad, emin, emax,
+                     w_auto,
                      h_heat ? HB(H_UI + 0x14) : 9, h_heat ? (int)HI(H_MACH + 0x1a0) : 0,
-                     h_heat ? (int)HI(H_MACH + 0x198) : 0, (long)time(NULL));
-        if (sgtilt_tc_get(tv, &tcon) && tp_valid(tv)) {   /* the custom tilt profile (Tilt speed card), if in the card's ranges */
-            n--;                                /* over the newline */
+                     h_heat ? (int)HI(H_MACH + 0x198) : 0);
+        if (sgtilt_tc_get(tv, &tcon) && tp_valid(tv) && n < (int)sizeof line - 96) {
+            n += snprintf(line + n, sizeof line - (size_t)n, "tilt=");
             for (int i = 0; i < 13 && n < (int)sizeof line - 8; i++)
-                n += snprintf(line + n, sizeof line - (size_t)n, " %d", (int)tv[i]);
-            sgtilt_slow_get(sv);       /* + slow set, UI sleep */
-            for (int i = 0; i < 6 && n < (int)sizeof line - 8; i++)
-                n += snprintf(line + n, sizeof line - (size_t)n, " %d", (int)sv[i]);
-            n += snprintf(line + n, sizeof line - (size_t)n, " %d %d", u_idle, u_print);
-            sgtilt_gsync_get(&gs_on, &gs_au, &gs_off);      /* + gauge sync, wait override, beep */
-            n += snprintf(line + n, sizeof line - (size_t)n, " %d %d %d %d %d", gs_on, gs_au, gs_off, wov.on, sgtilt_beep_get());
-            n += snprintf(line + n, sizeof line - (size_t)n, " %d %d %d %d", h_ok ? z_opt : 0, sgtilt_fix_get(), sl_enabled(), joblog_on());
-            sgtilt_dl_get(dlv);                             /* + Dynamic lift */
-            n += snprintf(line + n, sizeof line - (size_t)n, " %d %d %d %d %d %d", dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], tcon);
-            sgfan_get(fanv);                                /* + Smart UV Fan (7) + Dynamic Tilt (8) */
-            sgtilt_peel_get(peelv);
+                n += snprintf(line + n, sizeof line - (size_t)n, "%s%d", i ? " " : "", (int)tv[i]);
+            n += snprintf(line + n, sizeof line - (size_t)n, "\ntcs=%d\n", tcon);
+        }
+        sgtilt_slow_get(sv);
+        if (n < (int)sizeof line - 64) {
+            n += snprintf(line + n, sizeof line - (size_t)n, "slow=%d %d %d %d %d %d\nsen=%d\nui=%d %d\n",
+                          (int)sv[0], (int)sv[1], (int)sv[2], (int)sv[3], (int)sv[4], (int)sv[5],
+                          sl_enabled(), u_idle, u_print);
+        }
+        sgtilt_gsync_get(&gs_on, &gs_au, &gs_off);
+        if (n < (int)sizeof line - 96) {
             n += snprintf(line + n, sizeof line - (size_t)n,
-                          " %d %d %d %d %d %d %d %d %d %d %d %.1f %.1f %.1f %d",
+                          "gs=%d %d %d\nov=%d\nbeep=%d\nzo=%d\nt2=%d\njl=%d\n",
+                          gs_on, gs_au, gs_off, wov.on, sgtilt_beep_get(),
+                          h_ok ? z_opt : 0, sgtilt_fix_get(), joblog_on());
+        }
+        sgtilt_dl_get(dlv);
+        sgfan_get(fanv);
+        sgtilt_peel_get(peelv);
+        sgvat_get_cfg(&vat_on, &vat_det);
+        if (n < (int)sizeof line - 160) {
+            n += snprintf(line + n, sizeof line - (size_t)n,
+                          "dl=%d %d %d %d %d %d\n"
+                          "fan=%d %d %d %d %d %d %d\n"
+                          "peel=%d %d %d %d %.1f %.1f %.1f %d %d\n"
+                          "vat=%d %d\n",
+                          dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], dlv[5],
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
-                          peelv[4], peelv[5], peelv[6], (int)peelv[7]);
-            pthread_mutex_lock(&wlock);                     /* + Variant B (maxw + WAITEARLY, 6 fields) + Safety (vat_on, vat_det -> 71 total) */
-            maxw = wset.maxw; en = wearly.n; egrad = wearly.grad; emin = wearly.min; emax = wearly.maxw;
-            pthread_mutex_unlock(&wlock);
-            sgvat_get_cfg(&vat_on, &vat_det);
-            n += snprintf(line + n, sizeof line - (size_t)n, " %.1f %d %.2f %.1f %.1f 1 %d %d\n",
-                          maxw, en, egrad, emin, emax, vat_on, vat_det);
+                          peelv[4], peelv[5], peelv[6], (int)peelv[7], (int)peelv[8],
+                          vat_on, vat_det);
         }
+        if (n >= (int)sizeof line)
+            n = (int)sizeof line - 1;
         if (!write_small(path, line, n))
             snprintf(res, len, "error: saving %s failed", path);
         if (!named)
@@ -671,19 +885,26 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ext3 = ws.ext3;
         for (int i = 0; i < 5; i++)
             dlv[i] = ws.dl[i];
+        dl_as = ws.dl_as;
         tcon = ws.tcon;
-        ext5 = ws.ext5;
-        if (ext5) {
+        has_fan = ws.has_fan;
+        if (has_fan)
             memcpy(fanv, ws.fan, sizeof fanv);
-            memcpy(peelv, ws.peel, sizeof peelv);
+        has_peel = ws.has_peel;
+        if (has_peel) {
+            memcpy(peelv, ws.peel, sizeof ws.peel);
+            peel_snap = ws.peel_snap;
         }
         ext6 = ws.ext6;
         if (ext6) {
             min2 = ws.min2; min2n = ws.min2n; grad2 = ws.grad2; ng = ws.ng;
         }
+        has_maxw = ws.has_maxw;
+        if (has_maxw)
+            maxw = ws.maxw;
         ext7 = ws.ext7;
         if (ext7) {
-            maxw = ws.maxw; en = ws.en; egrad = ws.egrad; emin = ws.emin; emax = ws.emax;
+            en = ws.en; egrad = ws.egrad; emin = ws.emin; emax = ws.emax;
         }
         ext8 = ws.ext8;
         if (ext8) {
@@ -708,11 +929,12 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ui = 1; ui_i = 50; ui_p = 200;
         ext = 1; gs_on = 1; gs_au = 1; gs_off = 0; ov = 0; beep = 0;
         ext2 = 1; zo = 0; t2 = 0; sen = 1; jl = 1;
-        ext3 = 1;
+        ext3 = 1; dl_as = 0;
         tcon = 0;
         ext4_defaults = 1;
-        ext5 = 1;
+        has_fan = 1; has_peel = 1; peel_snap = 0;
         ext6 = 0;
+        has_maxw = 1;
         ext7 = 1;
         ext8 = 1; vat_on = 1; vat_det = 1;
     } else {
@@ -721,7 +943,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     }
     if (wh && !h_heat)
         wh = 0;
-    if (!wait_apply(dw, wh, db, wt, g, w, m, (ext7 || strncmp(c, "defaults", 8) == 0) ? maxw : -1.0, res, len))
+    if (!wait_apply(dw, wh, db, wt, g, w, m, (has_maxw || strncmp(c, "defaults", 8) == 0) ? maxw : -1.0, res, len))
         return;
     set_auto(au);
     if (h_heat && (hp == 0 || hp == 1)) {      /* pre-heat now: left as it is */
@@ -761,20 +983,31 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     if (ext2) {                        /* build 34: slow layers, job log, then the fix off (refused while a stage angle is live) */
         sgtilt_slowen_cmd(sen ? "1" : "0", res, len);
         joblog_set(jl);
-        if (ext3) {                    /* Dynamic lift before the fix can go off (it needs it) */
-            char b[48];
-            snprintf(b, sizeof b, "%d %d %d %d %d", dlv[0], dlv[1], dlv[2], dlv[3], dlv[4]);
-            sgtilt_dl_cmd(b, res, len);
-        }
     }
-    if (ext5) {                        /* Smart UV Fan + Dynamic Tilt */
+    if (ext3) {                        /* Dynamic lift (independent of ext2 in v2) */
+        char b[48];
+        if (dl_as >= 0)
+            snprintf(b, sizeof b, "%d %d %d", dlv[0], dlv[1], dl_as);
+        else
+            snprintf(b, sizeof b, "%d %d %d %d %d", dlv[0], dlv[1], dlv[2], dlv[3], dlv[4]);
+        sgtilt_dl_cmd(b, res, len);
+    }
+    if (has_fan) {                     /* Smart UV Fan */
         char b[96], tmpres[96];
         snprintf(b, sizeof b, "set %d %d %d %d %d %d %d",
                  fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6]);
         sgfan_cmd(b, tmpres, sizeof tmpres);
-        snprintf(b, sizeof b, "set %d %d %d %d %.1f %.1f %.1f %d",
-                 (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
-                 peelv[4], peelv[5], peelv[6], (int)peelv[7]);
+    }
+    if (has_peel) {                    /* Dynamic Tilt */
+        char b[96], tmpres[96];
+        if (peel_snap >= 0)
+            snprintf(b, sizeof b, "set %d %d %d %.1f %.1f %d %d",
+                     (int)peelv[0], (int)peelv[1], (int)peelv[3],
+                     peelv[4], peelv[5], (int)peelv[7], peel_snap);
+        else
+            snprintf(b, sizeof b, "set %d %d %d %d %.1f %.1f %.1f %d",
+                     (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
+                     peelv[4], peelv[5], peelv[6], (int)peelv[7]);
         sgtilt_peel_cmd(b, tmpres, sizeof tmpres);
     }
     if (ext7) {                        /* Variant B early layers (WAITEARLY) */
@@ -1672,25 +1905,42 @@ static int sgwait_json(char *buf, size_t len)
         if (n < (int)len && wsaved.ext)
             n += snprintf(buf + n, len - (size_t)n, ",\"gs\":[%d,%d,%d],\"ov\":%d,\"beep\":%d", wsaved.gs_on, wsaved.gs_au,
                           wsaved.gs_off, wsaved.ov, wsaved.beep);
-        if (n < (int)len && wsaved.ext3)
-            n += snprintf(buf + n, len - (size_t)n, ",\"dl\":[%d,%d,%d,%d,%d]", wsaved.dl[0], wsaved.dl[1], wsaved.dl[2], wsaved.dl[3], wsaved.dl[4]);
+        if (n < (int)len && wsaved.ext3) {
+            if (wsaved.dl_as >= 0)
+                n += snprintf(buf + n, len - (size_t)n, ",\"dl\":[%d,%d,%d,%d,%d,%d]",
+                              wsaved.dl[0], wsaved.dl[1], wsaved.dl[2], wsaved.dl[3], wsaved.dl[4], wsaved.dl_as);
+            else
+                n += snprintf(buf + n, len - (size_t)n, ",\"dl\":[%d,%d,%d,%d,%d]",
+                              wsaved.dl[0], wsaved.dl[1], wsaved.dl[2], wsaved.dl[3], wsaved.dl[4]);
+        }
         if (n < (int)len && wsaved.ext2)
             n += snprintf(buf + n, len - (size_t)n, ",\"zo\":%d,\"t2\":%d,\"sen\":%d,\"jl\":%d", wsaved.zo, wsaved.t2, wsaved.sen, wsaved.jl);
         if (n < (int)len && wsaved.ext4)
             n += snprintf(buf + n, len - (size_t)n, ",\"tcs\":%d", wsaved.tcon);
-        if (n < (int)len && wsaved.ext5)
-            n += snprintf(buf + n, len - (size_t)n,
-                          ",\"fan\":[%d,%d,%d,%d,%d,%d,%d],\"peel\":[%d,%d,%d,%d,%.1f,%.1f,%.1f,%d]",
+        if (n < (int)len && wsaved.has_fan)
+            n += snprintf(buf + n, len - (size_t)n, ",\"fan\":[%d,%d,%d,%d,%d,%d,%d]",
                           wsaved.fan[0], wsaved.fan[1], wsaved.fan[2], wsaved.fan[3],
-                          wsaved.fan[4], wsaved.fan[5], wsaved.fan[6],
-                          (int)wsaved.peel[0], (int)wsaved.peel[1], (int)wsaved.peel[2], (int)wsaved.peel[3],
-                          wsaved.peel[4], wsaved.peel[5], wsaved.peel[6], (int)wsaved.peel[7]);
+                          wsaved.fan[4], wsaved.fan[5], wsaved.fan[6]);
+        if (n < (int)len && wsaved.has_peel) {
+            if (wsaved.peel_snap >= 0)
+                n += snprintf(buf + n, len - (size_t)n, ",\"peel\":[%d,%d,%d,%d,%.1f,%.1f,%.1f,%d,%d]",
+                              (int)wsaved.peel[0], (int)wsaved.peel[1], (int)wsaved.peel[2], (int)wsaved.peel[3],
+                              wsaved.peel[4], wsaved.peel[5], wsaved.peel[6], (int)wsaved.peel[7], wsaved.peel_snap);
+            else
+                n += snprintf(buf + n, len - (size_t)n, ",\"peel\":[%d,%d,%d,%d,%.1f,%.1f,%.1f,%d]",
+                              (int)wsaved.peel[0], (int)wsaved.peel[1], (int)wsaved.peel[2], (int)wsaved.peel[3],
+                              wsaved.peel[4], wsaved.peel[5], wsaved.peel[6], (int)wsaved.peel[7]);
+        }
+        if (n < (int)len && wsaved.has_maxw)
+            n += snprintf(buf + n, len - (size_t)n, ",\"maxw\":%.1f", wsaved.maxw);
         if (n < (int)len && wsaved.ext7)
-            n += snprintf(buf + n, len - (size_t)n, ",\"maxw\":%.1f,\"we\":[%d,%.2f,%.1f,%.1f]",
-                          wsaved.maxw, wsaved.en, wsaved.egrad, wsaved.emin, wsaved.emax);
+            n += snprintf(buf + n, len - (size_t)n, ",\"we\":[%d,%.2f,%.1f,%.1f]",
+                          wsaved.en, wsaved.egrad, wsaved.emin, wsaved.emax);
         else if (n < (int)len && wsaved.ext6)
             n += snprintf(buf + n, len - (size_t)n, ",\"w2\":[%.2f,%d,%.2f,%.2f,%d]",
                           wsaved.min2, wsaved.min2n, wsaved.grad2, wsaved.win2, wsaved.ng);
+        if (n < (int)len && wsaved.ext8)
+            n += snprintf(buf + n, len - (size_t)n, ",\"vat\":[%d,%d]", wsaved.vat_on, wsaved.vat_det);
         if (n < (int)len)
             n += snprintf(buf + n, len - (size_t)n, "}");
     } else if (n < (int)len)

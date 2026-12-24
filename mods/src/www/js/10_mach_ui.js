@@ -438,7 +438,7 @@ const CXD = {
                if (!hasHeater(H)) { $("mixgo").click(); return; }
                const any = !!(H.pre || H.hp), z = H.zopt !== undefined ? ` ${H.zopt}` : "";
                featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
-                 .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, W.wt)] : []), any ? "Resin heating off" : "Heating during print on"); }},
+                 .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Heating during print on"); }},
   fxcard:   {fn: [() => !!(L && L.flex && L.flex.st !== 0)], status: "fxstate", tog: () => $("fxsw").click(), dis: () => $("fxsw").disabled, word: on => on ? (L.flex.st === 2 ? "Custom" : "On") : "Off"},
   tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: ["#tspdpanel > .cx"], bar: "#tspdpanel > .cxbar", status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
 };

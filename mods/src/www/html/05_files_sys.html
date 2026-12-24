@@ -397,22 +397,35 @@
   </div>
   </div>
   <section class="card" id="setcard">
-    <div class="files-head">
-      <div><div class="label">Configuration Profiles</div><div class="sub" id="setinfo">–</div></div>
-      <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
+    <div class="cal-head">
+      <div class="minw0"><div class="label">Configuration Profiles</div><div class="sub" id="setinfo">–</div></div>
+      <div class="hbtns">
+        <button class="btn primary" id="setsave" data-tip-t="Save Profile" data-tip-d="Save the printer's current settings as a named profile">+ Save as…</button>
+        <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
+      </div>
     </div>
     <div id="setbody" hidden>
-    <ul class="plist" id="plist" hidden></ul>
-    <div class="label sumhead" id="sumhead" hidden></div>
-    <div class="setsum" id="setsum"></div>
-    <div class="fbtns bottom">
-      <button class="btn primary" id="setsave">Save settings</button>
-      <button class="btn" id="setrestore">Restore saved</button>
-      <button class="btn" id="cfgbackup">Full backup…</button>
-      <button class="btn" id="cfgrestore">Restore backup…</button>
-      <input type="file" id="cfgfile" accept=".tar.gz,.tgz,.gz" hidden>
-      <button class="btn danger" id="setdef">Restore defaults</button>
-    </div>
+      <ul class="plist" id="plist" hidden></ul>
+      <div class="set-insp-head" id="setinsphead" hidden>
+        <div class="label" id="sumhead"></div>
+        <div class="seg" id="setfilt" hidden>
+          <button type="button" class="on" data-sf="all" data-tip-t="Show All Values" data-tip-d="Show all settings saved in this profile">All</button>
+          <button type="button" data-sf="diff" data-tip-t="Show Changes Only" data-tip-d="Show only settings that differ from the printer's current values">Changes</button>
+        </div>
+      </div>
+      <div class="set-grid" id="setsum"></div>
+      <div class="set-foot">
+        <div class="set-foot-grp">
+          <span class="set-foot-lbl">Backup</span>
+          <button class="btn" id="cfgbackup">Full backup…</button>
+          <button class="btn" id="cfgrestore">Restore backup…</button>
+          <input type="file" id="cfgfile" accept=".tar.gz,.tgz,.gz" hidden>
+        </div>
+        <div class="set-foot-grp" id="setfoot_r">
+          <button class="btn" id="setrestore" hidden>Restore saved</button>
+          <button class="btn danger" id="setdef">Restore defaults</button>
+        </div>
+      </div>
     </div>
   </section>
 

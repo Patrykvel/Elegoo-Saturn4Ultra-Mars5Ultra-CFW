@@ -610,13 +610,16 @@ static void sgtilt_dl_cmd(const char *c, char *res, size_t len)
     tc_reconcile();                    /* Dynamic lift works on the custom speeds: they apply while it is on */
 }
 
-static void sgtilt_dl_get(int v[5])      /* for the settings snapshot */
+static void sgtilt_dl_get(int v[6])      /* for the settings snapshot */
 {
+    pthread_mutex_lock(&t_lock);
     v[0] = dl_cfg.on;
     v[1] = dl_cfg.limit;
     v[2] = dl_lower_g(dl_cfg.limit);
     v[3] = 20;
     v[4] = 6;
+    v[5] = dl_cfg.auto_slow ? 1 : 0;
+    pthread_mutex_unlock(&t_lock);
 }
 
 static int sgtilt_dl_json(char *buf, size_t len)
@@ -1338,7 +1341,7 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
     }
 }
 
-static void sgtilt_peel_get(double v[8])
+static void sgtilt_peel_get(double v[9])
 {
     pthread_mutex_lock(&t_lock);
     v[0] = sp_cfg.on;
@@ -1349,6 +1352,7 @@ static void sgtilt_peel_get(double v[8])
     v[5] = sp_cfg.grad_g;
     v[6] = sp_cfg.band_g;
     v[7] = sp_cfg.vis_mode;
+    v[8] = sp_cfg.snap ? 1 : 0;
     pthread_mutex_unlock(&t_lock);
 }
 

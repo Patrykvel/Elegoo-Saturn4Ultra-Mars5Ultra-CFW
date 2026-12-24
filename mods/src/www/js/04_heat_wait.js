@@ -128,7 +128,7 @@ $("heatapply").addEventListener("click", async () => {
   try {
     await cmd(line);
     const W = wait(), wh = $("hwait").checked && $("hhp").checked ? 1 : 0;
-    if (W && W.wh !== wh) await cmd(waitLine(W.dw, wh, W.grad, W.win, W.min, W.db, W.wt));
+    if (W && W.wh !== wh) await cmd(waitLine(W.dw, wh, W.grad, W.win, W.min, W.db, 0));
     heatOpen(false);
     toast(`Heating saved: pre-heat ${$("hpre").checked ? "on" : "off"} (${tpre} °C), ` +
           `during print ${$("hhp").checked ? "on" : "off"} (${tprint} °C)` + (W ? `, Wait & heat ${wh ? "on" : "off"}` : ""));
@@ -444,7 +444,7 @@ $("dwon").addEventListener("change", async () => {
   const want = $("dwon").checked;
   DW.busy = true; waitRender();
   try {
-    await cmd(waitLine(want, W.wh, W.grad, W.win, W.min, W.db, W.wt, W.maxw || 45));
+    await cmd(waitLine(want, W.wh, W.grad, W.win, W.min, W.db, 0, W.maxw || 45));
     toast(want ? `Dynamic wait on (< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s, ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s)` : "Dynamic wait off (slicer default)");
   } catch (e) {
     $("dwon").checked = !want;
@@ -473,7 +473,7 @@ $("dwapply").addEventListener("click", async () => {
   const db = $("dwdb").checked;
   DW.busy = true; waitRender();
   try {
-    await cmd(waitLine(W.dw, W.wh, g, w, m, db, W.wt, mw));
+    await cmd(waitLine(W.dw, W.wh, g, w, m, db, 0, mw));
     await cmd(`waitearly ${en} ${eg.toFixed(2)} ${em.toFixed(1)} ${emx.toFixed(1)}`);
     DW.sent = dwSig(); DW.hold = Date.now() + 6000;
     toast(`Dynamic wait saved: < ${g.toFixed(2)} g / ${w.toFixed(1)} s (${m.toFixed(1)}–${mw.toFixed(0)} s)` + (en > 0 ? ` · early L1–${en}: ${em.toFixed(1)}–${emx.toFixed(0)} s` : ""));

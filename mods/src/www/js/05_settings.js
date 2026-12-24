@@ -1,26 +1,72 @@
 // ---------- settings: save / restore saved / restore defaults (sgwait.c "settings ...") ----------
-const SET_DEF = {dw: 0, wh: 0, grad: 2.5, win: 1, min: 1, maxw: 45, we: [20, 6, 2, 20], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
+const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
-  gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000],
-  fan: [0, 60, 60, 32, 42, 45, 0], peel: [0, 45, 140, 30, 12, 35, 0, 1]};
+  gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
+  fan: [0, 40, 100, 32, 42, 45, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
 const onoff = v => v ? "on" : "off";
-function setRows(x) {
-  const mwTxt = x.maxw !== undefined ? `–${(+x.maxw).toFixed(0)} s` : "";
-  const weTxt = x.we ? (x.we[0] > 0 ? ` · early L1–${x.we[0]} (< ${(+x.we[1]).toFixed(2)} g, ${(+x.we[2]).toFixed(1)}–${(+x.we[3]).toFixed(0)} s)` : " · early off") : "";
-  return [["Dynamic wait", `${onoff(x.dw)} · ${x.db ? "bottom layers too" : "not on bottom layers"} · < ${(+x.grad).toFixed(2)} g over ${(+x.win).toFixed(1)} s · ${(+x.min).toFixed(1)}${mwTxt || " s min"}${weTxt}`],
-    ["Wait & heat", onoff(x.wh)], ["Tare (in the wait)", onoff(x.wt)], ["Auto-tare when idle", onoff(x.auto)],
-    ["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]]
-    .concat(x.tilt ? [["Tilt", fmtTilt(x.tilt)]] : [])
-    .concat(x.ui ? [["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]] : [])
-    .concat(x.zo !== undefined && x.zo !== null ? [["Plate move", onoff(x.zo)]] : [])
-    .concat(x.tcs !== undefined && x.tcs !== null ? [["Custom tilt speeds", onoff(x.tcs)]] : [])
-    .concat(x.jl !== undefined && x.jl !== null ? [["Job logging", onoff(x.jl)]] : [])
-    .concat(x.dl ? [["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g`]] : [])
-    .concat(x.fan ? [["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]] : [])
-    .concat(x.peel ? [["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}`]] : []);
+function setGroups(x, mask) {
+  const H = heat(), hasHeat = !!(H && H.has_heater) || x.hp === 0 || x.hp === 1;
+  const hasMaxw = x.maxw !== undefined && (!mask || mask.maxw !== undefined);
+  const hasWe = !!x.we && (!mask || !!mask.we);
+  const hasDlAs = x.dl && x.dl[5] !== undefined && (!mask || (mask.dl && mask.dl[5] !== undefined));
+  const hasPeelSnap = x.peel && x.peel[8] !== undefined && (!mask || (mask.peel && mask.peel[8] !== undefined));
+  const mwTxt = hasMaxw ? `–${(+x.maxw).toFixed(0)} s` : "";
+  const weTxt = hasWe ? (x.we[0] > 0 ? ` · early L1–${x.we[0]} (< ${(+x.we[1]).toFixed(2)} g, ${(+x.we[2]).toFixed(1)}–${(+x.we[3]).toFixed(0)} s)` : " · early off") : "";
+  const wtRows = [
+    ["Dynamic wait", `${onoff(x.dw)} · ${x.db ? "bottom layers too" : "not on bottom layers"} · < ${(+x.grad).toFixed(2)} g over ${(+x.win).toFixed(1)} s · ${(+x.min).toFixed(1)}${mwTxt || " s min"}${weTxt}`],
+    ["Auto-tare when idle", onoff(x.auto)]
+  ];
+  if (hasHeat) {
+    wtRows.push(["Wait & heat", onoff(x.wh)]);
+    wtRows.push(["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]);
+  }
+  const tiltRows = [];
+  if (x.tilt) tiltRows.push(["Tilt", fmtTilt(x.tilt)]);
+  if (x.tcs !== undefined && x.tcs !== null) tiltRows.push(["Custom tilt speeds", onoff(x.tcs)]);
+  if (x.dl) tiltRows.push(["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g${hasDlAs ? ` · auto-slow ${onoff(x.dl[5])}` : ""}`]);
+  if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
+  const safeRows = [];
+  if (x.vat) {
+    safeRows.push(["Vat Debris Guard", onoff(x.vat[0])]);
+    safeRows.push(["Failed Print Alert", onoff(x.vat[1])]);
+  }
+  if (x.fan) safeRows.push(["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]);
+  const sysRows = [];
+  if (x.ui) sysRows.push(["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]);
+  if (x.jl !== undefined && x.jl !== null) sysRows.push(["Job logging", onoff(x.jl)]);
+  if (hasHeat && x.zo !== undefined && x.zo !== null) sysRows.push(["Plate move", onoff(x.zo)]);
+  return [
+    {title: "Wait & Tare", rows: wtRows},
+    {title: "Tilt & Lift", rows: tiltRows},
+    {title: "Safety & Cooling", rows: safeRows},
+    {title: "System", rows: sysRows, extra: [["Force calibration k", `${L.k} · Full backup only`, true]]}
+  ].filter(g => g.rows.length || (g.extra && g.extra.length));
+}
+function setRows(x, mask) {
+  return setGroups(x, mask).flatMap(g => g.rows);
+}
+function setRenderGrid(x, nowObj, onlyDiff) {
+  const nowMap = nowObj ? new Map(setRows(nowObj, x).map(r => [r[0], r[1]])) : null;
+  const groups = setGroups(x);
+  return groups.map(g => {
+    const items = [];
+    for (const [k, v] of g.rows) {
+      const cur = nowMap && nowMap.has(k) ? nowMap.get(k) : null;
+      const isDiff = cur !== null && cur !== v;
+      if (onlyDiff && !isDiff) continue;
+      const valHtml = isDiff ? `${esc(v)}<span class="cur">now: ${esc(cur)}</span>` : esc(v);
+      items.push(`<div class="set-kv${isDiff ? " diff" : ""}"><span class="k">${esc(k)}</span><span class="v">${valHtml}</span></div>`);
+    }
+    if (!onlyDiff && g.extra) {
+      for (const [k, v] of g.extra)
+        items.push(`<div class="set-kv dim"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`);
+    }
+    if (!items.length) return "";
+    return `<div class="set-tile"><div class="set-tile-h">${esc(g.title)}</div>${items.join("")}</div>`;
+  }).join("");
 }
 function setNow() {
   const W = wait(), H = heat();
@@ -30,22 +76,22 @@ function setNow() {
     slow: L.slow ? L.slow.set : null, ui: U && U.ok ? [U.idle, U.print] : null,
     gs: L.gsync ? [L.gsync.on, L.gsync.auto, L.gsync.off] : null, beep: L.slow && L.slow.beep !== undefined ? L.slow.beep : null,
     zo: H && H.zopt !== undefined ? H.zopt : null, tcs: L.tilt && L.tilt.cust !== undefined ? L.tilt.cust : null, sen: L.slow ? L.slow.en : null, jl: L.job ? L.job.log : null,
-    dl: L.dl ? [L.dl.on, L.dl.lim] : null,
+    dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low || 1500, 20, 6, L.dl.as ? 1 : 0] : null,
     fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, L.fan.speed, 32, 42, 45, 0] : null,
-    peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0] : null};
+    peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0, L.peel.snap ? 1 : 0] : null,
+    vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det] : null};
 }
 const setList = x => "<ul>" + setRows(x).map(r => `<li>${r[0]}: <b>${r[1]}</b></li>`).join("") + "</ul>";
 
 function setRender() {
   const W = wait(), now = setNow();
   if (W && W.pf) return profRender();
-  $("plist").hidden = true; $("sumhead").hidden = true; $("setsave").textContent = "Save settings"; $("setrestore").textContent = "Restore saved";
+  $("plist").hidden = true; $("setinsphead").hidden = true; $("setsave").textContent = "Save settings"; $("setrestore").textContent = "Restore saved"; $("setrestore").hidden = false;
   for (const id of ["setsave", "setrestore", "setdef"]) $(id).disabled = !W;
   if (!W) { $("setinfo").textContent = "Not available (logger not running, or unknown app version)"; $("setsum").innerHTML = ""; return; }
   $("setinfo").innerHTML = W.snap ? `Saved on the printer: <b>${new Date(W.snap.t * 1000).toLocaleString([], {hour12: false, timeZone: "UTC"})}</b>` : "No settings saved on the printer yet";
   $("setrestore").disabled = !W.snap;
-  const html = setRows(now).map(r => `<span>${r[0]}</span><b>${r[1]}</b>`).join("") +
-    `<span>Force calibration k</span><b class="off">${L.k} · not included</b>`;
+  const html = setRenderGrid(now, null, false);
   if ($("setsum").innerHTML !== html) $("setsum").innerHTML = html;
 }
 
@@ -821,11 +867,52 @@ if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
 // parsed here only to show / compare the values; the printer applies them: "settings restore NAME"). A print file remembers its
 // profile in sglog/fileprofile/<stem>.txt (sgwebd /api/fprof). Needs wait.pf = 1 (library with named profiles), else the old buttons.
 const STD = "Standard", PRDIR = SGLOG + "profiles/", FPDIR = SGLOG + "fileprofile/";
-const PF = {list: [], links: {}, sel: STD};
+const PF = {list: [], links: {}, sel: STD, diffOnly: false, lastListHtml: "", lastGridHtml: ""};
 const pfOn = () => { const W = wait(); return !!(W && W.pf); };
-function snapParse(text) {                               // the order of sgwait.c load_snap; null = not a valid snapshot
-  const v = text.trim().split(/\s+/).map(Number), n = v.length;
-  if (![12, 25, 33, 38, 42, 47, 48, 63, 68, 69].includes(n) || v.some(x => !isFinite(x))) return null;
+function snapParse(text) {                               // v2 "#sgprof 2" key=value OR legacy positional (sgwait.c load_snap); null = invalid
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  if (raw.startsWith("#sgprof")) {
+    const x = {auto: 1, hp: 9, tpre: 0, tprint: 0};
+    let haveW = false, haveT = false;
+    for (const line of raw.split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s[0] === "#") continue;
+      const eq = s.indexOf("=");
+      if (eq < 1) continue;
+      const k = s.slice(0, eq).trim(), vals = s.slice(eq + 1).trim();
+      if (!vals) continue;
+      const v = vals.split(/\s+/).map(Number);
+      if (v.some(n => !isFinite(n))) continue;
+      if (k === "t" && v.length >= 1 && v[0] > 0) { x.t = v[0]; haveT = true; }
+      else if (k === "wait" && v.length >= 7) {
+        x.dw = v[0]; x.wh = v[1]; x.grad = v[2]; x.win = v[3]; x.min = v[4]; x.db = v[5]; x.wt = v[6];
+        if (v.length >= 8) x.maxw = v[7];
+        haveW = true;
+      } else if (k === "wearly" && v.length >= 4) x.we = v.slice(0, 4);
+      else if (k === "auto" && v.length >= 1) x.auto = v[0];
+      else if (k === "heat" && v.length >= 3) { x.hp = v[0]; x.tpre = v[1]; x.tprint = v[2]; }
+      else if (k === "tilt" && v.length >= 13) x.tilt = v.slice(0, 13);
+      else if (k === "tcs" && v.length >= 1) x.tcs = v[0];
+      else if (k === "slow" && v.length >= 6) x.slow = v.slice(0, 6);
+      else if (k === "sen" && v.length >= 1) x.sen = v[0];
+      else if (k === "ui" && v.length >= 2) x.ui = [v[0], v[1]];
+      else if (k === "gs" && v.length >= 3) x.gs = v.slice(0, 3);
+      else if (k === "ov" && v.length >= 1) x.ov = v[0];
+      else if (k === "beep" && v.length >= 1) x.beep = v[0];
+      else if (k === "zo" && v.length >= 1) x.zo = v[0];
+      else if (k === "t2" && v.length >= 1) x.t2 = v[0];
+      else if (k === "jl" && v.length >= 1) x.jl = v[0];
+      else if (k === "dl" && v.length >= 5) x.dl = v.length >= 6 ? v.slice(0, 6) : v.slice(0, 5);
+      else if (k === "fan" && v.length >= 7) x.fan = v.slice(0, 7);
+      else if (k === "peel" && v.length >= 8) x.peel = v.length >= 9 ? v.slice(0, 9) : v.slice(0, 8);
+      else if (k === "vat" && v.length >= 2) x.vat = [v[0], v[1]];
+      // unknown keys & extra trailing values are intentionally ignored for forward compatibility
+    }
+    return haveW && haveT ? x : null;
+  }
+  const v = raw.split(/\s+/).map(Number), n = v.length;
+  if ((n < 71 && ![12, 25, 33, 38, 42, 47, 48, 63, 68, 69].includes(n)) || v.some(x => !isFinite(x))) return null;
   const x = {dw: v[0], wh: v[1], grad: v[2], win: v[3], min: v[4], db: v[5], wt: v[6], auto: v[7], hp: v[8], tpre: v[9], tprint: v[10], t: v[11]};
   if (n >= 25) x.tilt = v.slice(12, 25);
   if (n >= 33) { x.slow = v.slice(25, 31); x.ui = [v[31], v[32]]; }
@@ -835,7 +922,8 @@ function snapParse(text) {                               // the order of sgwait.
   if (n >= 48) x.tcs = v[47];
   if (n >= 63) { x.fan = v.slice(48, 55); x.peel = v.slice(55, 63); }
   if (n === 68) x.w2 = v.slice(63, 68);
-  if (n === 69) { if (v[68] !== 1) return null; x.maxw = v[63]; x.we = v.slice(64, 68); }
+  if (n >= 69) { if (v[68] !== 1) return null; x.maxw = v[63]; x.we = v.slice(64, 68); }
+  if (n >= 71) x.vat = [v[69], v[70]];
   return x;
 }
 const profAll = () => { const W = wait(); return (W && W.snap ? [{name: STD, snap: W.snap}] : []).concat(PF.list); };
@@ -861,32 +949,51 @@ async function loadProfiles() {
 }
 const SAVE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg>';
 function profRender() {
-  const W = wait(), all = profAll();
+  const W = wait(), all = profAll(), now = setNow();
   for (const id of ["setsave", "setdef"]) $(id).disabled = !W;
-  $("setsave").textContent = "Save as…"; $("setrestore").textContent = "Restore selected";
+  $("setsave").textContent = "+ Save as…"; $("setrestore").hidden = true;
   if (!all.some(p => p.name === PF.sel)) PF.sel = all.length ? all[0].name : null;
   $("setrestore").disabled = !PF.sel;
-  $("setinfo").textContent = all.length ? `${all.length} profile${all.length === 1 ? "" : "s"} saved on the printer · Restore uses the one you select` : "No settings saved on the printer yet";
+  $("setinfo").textContent = all.length
+    ? `${all.length} profile${all.length === 1 ? "" : "s"} saved on the printer · hardware calibration (k) stays separate`
+    : "No settings saved on the printer yet · click + Save as… to create one";
   $("plist").hidden = !all.length;
   const html = all.map(p => {
-    const u = profUsed(p.name), sel = p.name === PF.sel, diffs = W ? setDiff(p.snap).length : -1;
-    const st = diffs === 0 ? "active now" : diffs > 0 ? `${diffs} change${diffs === 1 ? "" : "s"} from current` : "";
-    const lnk = u ? `linked to ${u} file${u === 1 ? "" : "s"}` : "";
-    const meta = [st, lnk].filter(Boolean).join(" · ");
+    const u = profUsed(p.name), sel = p.name === PF.sel, diffs = now ? setDiff(p.snap).length : -1;
+    const pills = (diffs === 0 ? `<span class="pf-pill ok">Active now</span>` : diffs > 0 ? `<span class="pf-pill warn">${diffs} change${diffs === 1 ? "" : "s"}</span>` : "") +
+      (u ? `<span class="pf-pill neu">${u} file${u === 1 ? "" : "s"}</span>` : "");
     return `<li class="${sel ? "sel" : ""}" data-p="${esc(p.name)}"><input type="radio" name="prof" ${sel ? "checked" : ""} aria-label="Select profile ${esc(p.name)}">
-      <div style="min-width: 0"><div class="fn">${esc(p.name)}</div><div class="sub">Saved ${fmtSaved(p.snap.t)}${meta ? " · " + meta : ""}</div></div>
-      <div class="fa"><button class="ib" data-pa="over" data-tip-t="Overwrite Profile" data-tip-d="Overwrite with the current settings" aria-label="Overwrite ${esc(p.name)} with the current settings">${SAVE_ICON}</button>` +
-      (p.name === STD ? "" : `<button class="ib del" data-pa="del" data-tip-t="Delete Profile" data-tip-d="Delete this profile" aria-label="Delete profile ${esc(p.name)}">${ICON.del}</button>`) + `</div></li>`;
+      <div class="minw0"><div class="pname"><span class="fn">${esc(p.name)}</span>${pills}</div><div class="sub">Saved ${fmtSaved(p.snap.t)}</div></div>
+      <div class="fa"><button class="btn" data-pa="over" data-tip-t="Save Settings" data-tip-d="Overwrite this profile with the printer's current settings">Save settings</button>` +
+      `<button class="btn${sel ? " primary" : ""}" data-pa="rest" data-tip-t="Restore Profile" data-tip-d="Apply this profile's settings to the printer">Restore</button>` +
+      (p.name === STD ? "" : `<button class="btn danger" data-pa="del" data-tip-t="Remove Profile" data-tip-d="Permanently remove this profile from the printer">Remove</button>`) + `</div></li>`;
   }).join("");
-  if ($("plist").innerHTML !== html) $("plist").innerHTML = html;
+  if (PF.lastListHtml !== html) { PF.lastListHtml = html; $("plist").innerHTML = html; }
   const sp = all.find(p => p.name === PF.sel);
-  $("sumhead").hidden = !sp; if (sp) $("sumhead").textContent = sp.name + " · values";
-  const rows = (sp ? setRows(sp.snap) : []).map(r => `<span>${r[0]}</span><b>${r[1]}</b>`).join("") +
-    `<span>Force calibration k</span><b class="off">${L.k} · not included</b>`;
-  if ($("setsum").innerHTML !== rows) $("setsum").innerHTML = rows;
+  $("setinsphead").hidden = !sp;
+  if (sp) {
+    $("sumhead").textContent = sp.name + " · values";
+    const total = setRows(sp.snap).length, dCount = now ? setDiff(sp.snap).length : 0;
+    if (dCount === 0 && PF.diffOnly) PF.diffOnly = false;
+    const sf = $("setfilt");
+    if (sf) {
+      sf.hidden = dCount === 0;
+      const bAll = sf.querySelector('[data-sf="all"]'), bDif = sf.querySelector('[data-sf="diff"]');
+      if (bAll) { bAll.textContent = `All (${total})`; bAll.classList.toggle("on", !PF.diffOnly); }
+      if (bDif) { bDif.textContent = `Changes only (${dCount})`; bDif.classList.toggle("on", PF.diffOnly); }
+    }
+  }
+  const rows = sp ? setRenderGrid(sp.snap, now, PF.diffOnly)
+    : `<div class="set-tile"><div class="set-tile-h">System</div><div class="set-kv dim"><span class="k">Force calibration k</span><span class="v">${L.k} · Full backup only</span></div></div>`;
+  if (PF.lastGridHtml !== rows) { PF.lastGridHtml = rows; $("setsum").innerHTML = rows; }
 }
+if ($("setfilt")) $("setfilt").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sf]"); if (!b) return;
+  PF.diffOnly = b.dataset.sf === "diff";
+  profRender();
+});
 function setDiff(snap) {                                 // [label, now, in the profile] of the rows that differ
-  const now = new Map(setRows(setNow()).map(r => [r[0], r[1]]));
+  const now = new Map(setRows(setNow(), snap).map(r => [r[0], r[1]]));
   return setRows(snap).filter(r => now.has(r[0]) && now.get(r[0]) !== r[1]).map(r => [r[0], now.get(r[0]), r[1]]);
 }
 const diffHtml = snap => { const d = setDiff(snap);
@@ -897,12 +1004,13 @@ $("plist").addEventListener("click", async e => {
   const li = e.target.closest("li[data-p]"); if (!li) return;
   const name = li.dataset.p, b = e.target.closest("button[data-pa]");
   if (!b) { PF.sel = name; return profRender(); }
+  if (b.dataset.pa === "rest") { PF.sel = name; return profRestore(name); }
   if (b.dataset.pa === "over") {
     if (!await ask({title: `Overwrite “${name}”?`, body: "Replaces the profile with the settings now on the printer:" + setList(setNow()), ok: "Overwrite"})) return;
     try { await cmd(profCmd("save", name)); toast(`Profile ${name} saved`); } catch (err) { toast("Profile: " + err.message, true); }
   } else {
-    if (!await ask({title: `Delete “${name}”?`, body: `The profile is removed from the printer. ${profUsed(name) ? "The files that use it fall back to “Keep the settings as they are now”." : ""}`, ok: "Delete", danger: true})) return;
-    try { await helper("/api/profdel", name); toast(`Profile ${name} deleted`); } catch (err) { toast("Profile: " + err.message, true); }
+    if (!await ask({title: `Remove profile “${name}”?`, body: `Are you sure you want to permanently remove <b>${esc(name)}</b> from the printer?${profUsed(name) ? " Files linked to it will fall back to “Keep the settings as they are now”." : ""}`, ok: "Remove", danger: true})) return;
+    try { await helper("/api/profdel", name); toast(`Profile ${name} removed`); } catch (err) { toast("Profile: " + err.message, true); }
   }
   loadProfiles();
 });
@@ -1030,9 +1138,10 @@ async function profSaveAs() {
   catch (err) { toast("Profile: " + err.message, true); }
   loadProfiles();
 }
-async function profRestore() {
-  const p = profAll().find(x => x.name === PF.sel); if (!p) return;
+async function profRestore(name) {
+  const target = name || PF.sel;
+  const p = profAll().find(x => x.name === target); if (!p) return;
   setDo(profCmd("restore", p.name).slice(9), `Restore “${p.name}”?`, `This sets on the printer (saved ${fmtSaved(p.snap.t)}):` +
-    setList(p.snap) + `<p class="sub">The force calibration (k) is kept. Pre-heat now is not changed.</p>`, "Restore", false, `Profile ${p.name} restored`);
+    diffHtml(p.snap) + `<p class="sub" style="margin-top:8px">The force calibration (k) is kept. Pre-heat now is not changed.</p>`, "Restore", false, `Profile ${p.name} restored`);
 }
 

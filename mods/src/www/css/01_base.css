@@ -39,7 +39,7 @@
   /* Dynamic wait and Dynamic lift are always there (no open / close buttons): side by side under the Force card */
   #dwopen, #dlopen, #dwclose, #dlclose { display: none !important; }
   #wtop { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-md) var(--sp-lg); align-items: start; margin-bottom: var(--sp-md); }
-  @media (min-width: 1200px) { #wtop { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1200px) { #wtop { grid-template-columns: var(--grid-2col); } }
   #wtop > .card { margin: 0; min-width: 0; }
   #wtop:not(:has(> .card:not([hidden]))) { display: none; }
 
@@ -54,7 +54,7 @@
   .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--sp-lg); align-items: start; }
   @media (min-width: 900px) {
     .screen { max-width: 1440px; padding: 18px var(--sp-xl) 32px; background-size: 640px auto; }
-    .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .layout { grid-template-columns: var(--grid-2col); }
   }
   @media (max-width: 380px) {
     .hero { font-size: 40px !important; }

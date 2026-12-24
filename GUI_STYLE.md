@@ -98,8 +98,8 @@ Always use CSS variables from `00_design_system.css`.
 
 - **`.screen` container:**
   - Mobile (`< 900px`): `max-width: 640px`, `padding: 18px 16px 28px`, 1-column layout.
-  - Tablet / Laptop (`900–1199px`): `max-width: 1440px`, `padding: 18px 24px 32px`, 2-column layout (`minmax(0, 1fr) minmax(0, 1fr)`).
-  - Desktop Wide (`>= 1200px`, `body.wide-on`): `max-width: 2100px`, `padding: 14px 24px 28px`, 3-column Overview layout (`minmax(280px, 335px) | minmax(0, 1fr) | minmax(290px, 345px)`).
+  - Tablet / Laptop (`900–1199px`): `max-width: 1440px`, `padding: 18px 24px 32px`, 2-column layout (`var(--grid-2col)` = `repeat(2, minmax(0, 1fr))`).
+  - Desktop Wide (`>= 1200px`, `body.wide-on`): `max-width: 2100px`, `padding: 14px 24px 28px`, 3-column **Overview** layout (`minmax(280px, 335px) | minmax(0, 1fr) | minmax(290px, 345px)`). All 2-column tabs (**Print Tuning**, **Files & Exposure**, **System**, and any future 2-column tab) MUST use the shared `var(--grid-2col)` 50/50 split with `var(--sp-lg)` column gap — never per-tab asymmetric ratios.
   - 2K / 4K Monitors (`>= 2200px` and `>= 3000px`, no CSS `zoom`): automatic scaling of `--fs-*` and `--ctl-h` (`38px -> 42px -> 48px`) and `.screen` expansion to `2600px` / `3440px`.
 - **Inside cards (always dynamic and reflow-safe):**
   - `.sg-cap-grid` — `grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cap-min, 170px)), 1fr)); gap: var(--sp-sm);`

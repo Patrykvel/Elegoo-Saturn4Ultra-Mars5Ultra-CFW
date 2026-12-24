@@ -497,7 +497,7 @@ function featRender(force) {
     hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
     mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
     tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
-    dw:   ["Dynamic wait", "Uses the strain gauge to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
+    dw:   ["Dynamic wait", "Uses the force sensor to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
     dl:   ["Dynamic lift", "Starts each release gently (down to 10 °/s) and jumps to fast stage-2 speed as soon as separation is confirmed, staying under your peel force limit."],
     sp:   ["Dynamic Tilt", "Stops the tilt release early once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."],
     mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
@@ -787,7 +787,7 @@ function calRender() {
       h.textContent = "Printer is busy — wait until it is idle before starting calibration.";
       h.className = "instr cal-wiz-hint warn";
     } else if (!ST.sensor.ok) {
-      h.textContent = "Strain gauge sensor is not reporting right now. Check the connection and try again.";
+      h.textContent = "Force sensor is not reporting right now. Check the connection and try again.";
       h.className = "instr cal-wiz-hint warn";
     } else if (!ws.allW) {
       h.textContent = "Enter all 3 reference weights in grams above to continue (e.g. 200, 500, 1000).";

@@ -322,7 +322,7 @@
 
     <div class="tel-pane" id="telp1">
       <div class="tel-pane-head">
-        <span class="label">Strain Gauge Force, Geometry &amp; Layer Timing</span>
+        <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
         <span class="sub" id="telwinlbl">Drag on chart to zoom · Shift+drag to pan · Click to pin layer</span>
       </div>
       <div class="tel-cwrap" id="telc1wrap">
@@ -377,7 +377,7 @@
       <summary>Per-Layer Telemetry Table <span class="dlpill" id="teltblcnt">0 layers</span></summary>
       <div class="tel-tbl-bar">
         <span class="seg" id="teltblfilt">
-          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="anom">Anomalies</button><button type="button" data-f="maxw">Max Wait</button><button type="button" data-f="nopeel">No-Peel Alert / Full</button><button type="button" data-f="hi">High Force (&gt;P90)</button>
+          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="anom">Anomalies</button><button type="button" data-f="maxw">Max Wait</button><button type="button" data-f="nopeel">No-Peel Alert / Full</button><button type="button" data-f="slow">Slowing ↓</button>
         </span>
         <span class="sub">Click any row to zoom and inspect that layer.</span>
       </div>
@@ -527,13 +527,13 @@
     </div>
     <div class="msrow" id="gmoderow" hidden>
       <div class="minw0">
-        <div class="fw5">Strain gauge 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
+        <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
         <div class="sub" id="gmodesub">16K only · switches STM32G0 gauge board between stock 5 Hz and 40 Hz (power cycle required)</div>
       </div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Strain gauge 40 Hz mode"></label>
+      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
     </div>
     <div class="msrow">
-      <div class="minw0"><div class="fw5">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+      <div class="minw0"><div class="fw5">Force sensor telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
       <span class="hbtns">
         <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
         <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>

@@ -64,7 +64,7 @@
   const SERIES = [
     // Pane 1: Force, Geometry & Layer Timing
     {id: "force",  p: 1, name: "Force",        u: "g",   c: "--cgreen",   ag: "g",    kind: "force", on: true,
-     tip: "Full strain gauge reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
+     tip: "Full force sensor reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
      get: r => r.g},
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
      tip: "Per-layer peel force magnitude from the release detector, Dynamic Lift, or the recorded lift-window minimum.",
@@ -108,7 +108,7 @@
      tip: "Smart Peel (Dynamic Tilt) actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
      get: (r, l) => l ? l.stopDeg : NaN},
     {id: "spsep",  p: 2, name: "Peel Angle",   u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
-     tip: "Tilt angle (°) where the strain gauge confirmed FEP separation (sep_deg).",
+     tip: "Tilt angle (°) where the force sensor confirmed FEP separation (sep_deg).",
      get: (r, l) => l ? l.sepDeg : r.sepDeg},
     {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
      tip: "Minimum safe release angle (°) enforced by Geometry Gate to protect rear-hinge and multi-part prints.",
@@ -388,8 +388,13 @@
     }
 
     // Dynamic Lift / Auto-Slow 4-state speed classification + anomaly tagging
-    const peaks = layers.map(l => l.peakG).filter(Number.isFinite).sort((a, b) => a - b);
-    const p90 = peaks.length ? peaks[Math.floor(peaks.length * 0.9)] : Infinity;
+    const expos = layers.map(l => Number.isFinite(l.expoUsed) ? l.expoUsed : l.expoFile).filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+    const medExpo = expos.length ? expos[Math.floor(expos.length * 0.5)] : NaN;
+    for (const l of layers) {
+      const exp = Number.isFinite(l.expoUsed) ? l.expoUsed : l.expoFile;
+      l.isBase = (Number.isFinite(l.gateDeg) && l.gateDeg >= 139) ||
+                 (Number.isFinite(medExpo) && Number.isFinite(exp) && exp > medExpo * 1.5);
+    }
     const medV1 = (() => {
       const vs = layers.map(l => l.relV1).filter(Number.isFinite).sort((a, b) => a - b);
       return vs.length ? vs[Math.floor(vs.length * 0.5)] : NaN;
@@ -415,12 +420,11 @@
       if (l.waitEnd === "max") l.flags.push("max_wait");
       // Only flag No-Peel as an anomaly when exposed area >= 1.5 cm² (small tips/supports below floor are normal "Light Peel")
       if (l.sepKind === "nopeel" && Number.isFinite(l.cm2) && l.cm2 >= 1.5) l.flags.push("nopeel");
-      if (Number.isFinite(l.peakG) && l.peakG >= p90 && peaks.length >= 10) l.flags.push("hi_force");
       // Only flag actual speed reductions (algorithm actively braking/cutting), not recovery ramps or deadband holds
       if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
-    return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ, p90};
+    return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ};
   }
 
   function detectDetachment(ls) {
@@ -574,7 +578,6 @@
     TEL.hasHeat = parsed.hasHeat || (current && Number.isFinite(vatTemperature()));
     TEL.hasHeatOn = parsed.hasHeatOn || (current && hasHeater(L.heat) && L.heat.on != null);
     TEL.hasZ = parsed.hasZ;
-    TEL.p90 = parsed.p90;
     TEL.lastReadRow = -1;
 
     if (!TEL.rows.length) {
@@ -716,7 +719,7 @@
     setKpiTip("tk-cyc-card", "Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return).",
       Number.isFinite(avgCyc) ? `Averaged across ${cycN} layer${cycN === 1 ? "" : "s"}` : "");
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
-    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers.",
+    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak force sensor pull recorded during release across the shown layers.",
       maxL ? `Peak: ${maxL.peakG.toFixed(1)} g on L${maxL.layer}` : "");
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
     setKpiTip("tk-dw-card", "Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling.",
@@ -747,7 +750,7 @@
            tipD: "Total UV LED exposure time across these layers (bottom burn-in + normal layers, including any Manual Exposure or Resin Profile override)."},
           {cls: "ts-wait", pct: pW, s: waitSplitSum, name: "Dynamic Wait",
            tipT: `Dynamic Wait — ${Math.round(pW)}% (${fmtS(waitSplitSum)})`,
-           tipD: "Time spent waiting after retract for resin squeeze-out and strain-gauge settling before UV exposure starts."},
+           tipD: "Time spent waiting after retract for resin squeeze-out and force sensor settling before UV exposure starts."},
           {cls: "ts-tilt", pct: pT, s: tiltSum, name: "Tilt & Peel",
            tipT: `Tilt & Peel Motion — ${Math.round(pT)}% (${fmtS(tiltSum)})`,
            tipD: "Mechanical vat release, FEP peel, Z-axis lift, and return travel time. Shortened by Smart Peel and slowed when Dynamic Lift or Auto-Slow brakes."}
@@ -846,8 +849,10 @@
       const fl = TEL.layerMap.get(det.first.layer);
       anoms.push({kind: "bad", label: `Failed Print Alert (L${det.first.layer})`, layer: det.first.layer, t: fl ? fl.t0 : 0, tip: det.first.detail});
     }
-    const topPeaks = ls.filter(l => Number.isFinite(l.peakG)).sort((a, b) => b.peakG - a.peakG).slice(0, 3);
-    for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});
+    const modelPeaks = ls.filter(l => !l.isBase && Number.isFinite(l.peakG));
+    const peakPool = modelPeaks.length ? modelPeaks : ls.filter(l => Number.isFinite(l.peakG));
+    const topPeaks = peakPool.sort((a, b) => b.peakG - a.peakG).slice(0, 3);
+    for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest normal-layer peel force peak (excluding burn-in base layers) — click to zoom directly to this layer"});
     const maxWs = ls.filter(l => l.waitEnd === "max");
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
     const noPs = ls.filter(l => l.flags.includes("nopeel"));
@@ -1369,11 +1374,10 @@
 
     }
 
-    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowing ↓)
+    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Blue=Slowing ↓)
     const anomColor = flags =>
       flags.includes("nopeel") ? cssVar("--pu")
       : flags.includes("max_wait") ? cssVar("--warn")
-      : flags.includes("hi_force") ? cssVar("--bad")
       : cssVar("--cblue");
     if ($("telanomon").checked) {
       for (const l of TEL.layers) {
@@ -1437,7 +1441,7 @@
       if (paneNum === 1 && $("telanomon").checked && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
         const hl = TEL.layerMap.get(rs[TEL.hoverRow].layer);
         if (hl && hl.flags.length) {
-          const names = {hi_force: "High Force (>P90)", max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
+          const names = {max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
           const lbl = `L${hl.layer} · ` + hl.flags.map(f => names[f] || f).join(" · ");
           const tagCol = anomColor(hl.flags);
           ctx.font = "600 11px " + cssVar("--font-sans");
@@ -1888,7 +1892,7 @@
       if (f === "anom") return l.flags.length > 0;
       if (f === "maxw") return l.waitEnd === "max";
       if (f === "nopeel") return l.flags.includes("nopeel") || (Number.isFinite(l.stopDeg) && l.stopDeg >= 139);
-      if (f === "hi") return l.flags.includes("hi_force");
+      if (f === "slow") return l.flags.includes("slowing");
       return true;
     });
     $("teltblcnt").textContent = `${rows.length} / ${TEL.layers.length} layers`;
@@ -2820,7 +2824,7 @@
     ].filter(Boolean).join(" · ");
 
     let curY = pad + hdrH;
-    curY = drawCard(curY, "Strain Gauge Force, Geometry & Layer Timing", optFlags, oc1, h1, active1);
+    curY = drawCard(curY, "Force Sensor, Geometry & Layer Timing", optFlags, oc1, h1, active1);
     curY += gap;
     curY = drawCard(curY, "Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
 
@@ -2848,7 +2852,6 @@
       };
       if (showAnom) {
         drawKey("ANOMALIES:", [
-          ["--bad", "High Force (>P90)"],
           ["--cblue", "Slowing ↓ (DL / Auto-Slow)"],
           ["--warn", "Max Wait"],
           ["--pu", "No-Peel Alert"]

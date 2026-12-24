@@ -2085,7 +2085,7 @@
     <div class="cx fxwarn" id="fxaxis" hidden></div>
     <table class="cx fxt" id="fxtab" aria-label="Parameters changed by the switch"></table>
     <div class="cx tnote"><b class="c-ink5">Why the compensation goes up:</b> it is the amount subtracted from the printer's resin volume estimate (143 × 244 mm × the plate position at the resin surface). With the flex plate the plate reaches the surface 3.0 mm higher in the printer's numbers, so the estimate is 104.7 ml too high; subtracting 104.7 ml more takes it back to the right value.</div>
-    <div class="cx tnote"><b class="c-ink5">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the strain-gauge thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
+    <div class="cx tnote"><b class="c-ink5">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the force sensor thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
     <div class="cx tnote">The factory values come from the default table of the printer software. It has no value for the two resin lines (I4 X / Y): the printer's 8 / 32 are taken as factory.</div>
     <div class="cx tnote"><b class="c-ink5">Why “Printer now” shows another Z-axis zero position:</b> after every auto-leveling the printer replaces the Z zero position (I0 A0 Y) with the floor contact it has just measured, so the value in “Printer now” is usually not the 0.0 / 3.0 mm of the table (for example 5.85 mm after a leveling with the flex plate). This is normal. The dashboard does not use the Z zero to decide between OFF, ON and CUSTOM: only the other values of the table decide. Switching Flex Plate on or off writes the table value again, until the next leveling.</div>
   </section>
@@ -2287,7 +2287,7 @@
         <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" data-tip-t="Dynamic Wait" data-tip-d="Start the exposure when the resin has settled">Dynamic wait</button>
         <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" data-tip-t="Dynamic Lift" data-tip-d="Speed up the release after the separation" hidden>Dynamic lift</button>
         <button class="btn" id="tare" aria-pressed="false" data-tip-t="Tare in the Wait" data-tip-d="In each wait after retract the zero moves to the settled level (Dynamic wait settings)">Tare</button>
-        <button class="btn" id="calopen" data-tip-t="Calibrate Force Sensor" data-tip-d="Calibrate strain gauge and build plate weight (5 steps)">Calibrate Force Sensor</button>
+        <button class="btn" id="calopen" data-tip-t="Calibrate Force Sensor" data-tip-d="Calibrate force sensor and build plate weight (5 steps)">Calibrate Force Sensor</button>
       </div>
     </div>
   </section>
@@ -2508,7 +2508,7 @@
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true" data-tip-t="Tilt Speed" data-tip-d="Configure custom two-stage release and return speeds for early layers (1–N) and normal layers (after N)."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
-      <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Adapts the peel start speed using the strain gauge to keep peak force under your limit, then switches to fast stage-2 speed after separation."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
+      <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Adapts the peel start speed using the force sensor to keep peak force under your limit, then switches to fast stage-2 speed after separation."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
       <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Shortens the tilt release stroke once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
     </div>
 
@@ -2962,7 +2962,7 @@
 
     <div class="tel-pane" id="telp1">
       <div class="tel-pane-head">
-        <span class="label">Strain Gauge Force, Geometry &amp; Layer Timing</span>
+        <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
         <span class="sub" id="telwinlbl">Drag on chart to zoom · Shift+drag to pan · Click to pin layer</span>
       </div>
       <div class="tel-cwrap" id="telc1wrap">
@@ -3017,7 +3017,7 @@
       <summary>Per-Layer Telemetry Table <span class="dlpill" id="teltblcnt">0 layers</span></summary>
       <div class="tel-tbl-bar">
         <span class="seg" id="teltblfilt">
-          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="anom">Anomalies</button><button type="button" data-f="maxw">Max Wait</button><button type="button" data-f="nopeel">No-Peel Alert / Full</button><button type="button" data-f="hi">High Force (&gt;P90)</button>
+          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="anom">Anomalies</button><button type="button" data-f="maxw">Max Wait</button><button type="button" data-f="nopeel">No-Peel Alert / Full</button><button type="button" data-f="slow">Slowing ↓</button>
         </span>
         <span class="sub">Click any row to zoom and inspect that layer.</span>
       </div>
@@ -3167,13 +3167,13 @@
     </div>
     <div class="msrow" id="gmoderow" hidden>
       <div class="minw0">
-        <div class="fw5">Strain gauge 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
+        <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
         <div class="sub" id="gmodesub">16K only · switches STM32G0 gauge board between stock 5 Hz and 40 Hz (power cycle required)</div>
       </div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Strain gauge 40 Hz mode"></label>
+      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
     </div>
     <div class="msrow">
-      <div class="minw0"><div class="fw5">Strain gauge telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+      <div class="minw0"><div class="fw5">Force sensor telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
       <span class="hbtns">
         <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
         <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
@@ -3307,7 +3307,7 @@
 
   <div class="cal-wiz-rail" id="calrail" role="tablist" aria-label="Calibration steps"></div>
   <div class="sub" id="calcur"></div>
-  <div class="instr cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the strain gauge and weighs your build plate so live force readings and the Dynamic Lift / Tilt peel floor match your printer.</div>
+  <div class="instr cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the force sensor and weighs your build plate so live force readings and the Dynamic Lift / Tilt peel floor match your printer.</div>
   <div class="cal-wiz-saved" id="calsaved" hidden></div>
 
   <div class="dbody cal-wiz-body">
@@ -5511,15 +5511,15 @@ $("stockrestore").addEventListener("click", async () => {
           ok: "OK",
           cancel: false,
           body: (pend
-            ? `<p>The <b>Stock 5 Hz</b> gauge firmware is already staged on the printer, but the strain-gauge board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
-            : `<p><b>40 Hz strain-gauge mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
-            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the STM32G0 gauge board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
+            ? `<p>The <b>Stock 5 Hz</b> force sensor firmware is already staged on the printer, but the sensor board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
+            : `<p><b>Force sensor 40 Hz mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
+            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the force sensor board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
             `<p><b>How to return to stock safely:</b><br>` +
             (pend
-              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the gauge board flashes back to stock 5 Hz.<br>` +
-                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the gauge reads <b>~5 Hz</b>.<br>` +
+              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the sensor board flashes back to stock 5 Hz.<br>` +
+                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the force sensor reads <b>~5 Hz</b>.<br>` +
                 `3. Click <b>Return to stock</b> again.`
-              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Strain gauge 40 Hz mode</b>.<br>` +
+              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Force sensor 40 Hz mode</b>.<br>` +
                 `2. Perform a full physical <b>power cycle</b> (OFF / ON) and confirm the sensor is back at <b>~5 Hz</b>.<br>` +
                 `3. Click <b>Return to stock</b> again.`) + `</p>`
         });
@@ -6126,7 +6126,7 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
   const wantLbl = want === "40hz" ? "40 Hz" : "Stock 5 Hz";
   const curLbl = GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : (GMODE.file_mode || "unknown");
   if (!await ask({
-    title: want === "40hz" ? "Enable 40 Hz strain-gauge mode?" : "Switch back to Stock 5 Hz mode?",
+    title: want === "40hz" ? "Enable Force Sensor 40 Hz mode?" : "Switch back to Stock 5 Hz mode?",
     ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
     body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
       `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +
@@ -8788,7 +8788,7 @@ function featRender(force) {
     hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
     mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
     tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
-    dw:   ["Dynamic wait", "Uses the strain gauge to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
+    dw:   ["Dynamic wait", "Uses the force sensor to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
     dl:   ["Dynamic lift", "Starts each release gently (down to 10 °/s) and jumps to fast stage-2 speed as soon as separation is confirmed, staying under your peel force limit."],
     sp:   ["Dynamic Tilt", "Stops the tilt release early once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."],
     mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
@@ -9078,7 +9078,7 @@ function calRender() {
       h.textContent = "Printer is busy — wait until it is idle before starting calibration.";
       h.className = "instr cal-wiz-hint warn";
     } else if (!ST.sensor.ok) {
-      h.textContent = "Strain gauge sensor is not reporting right now. Check the connection and try again.";
+      h.textContent = "Force sensor is not reporting right now. Check the connection and try again.";
       h.className = "instr cal-wiz-hint warn";
     } else if (!ws.allW) {
       h.textContent = "Enter all 3 reference weights in grams above to continue (e.g. 200, 500, 1000).";
@@ -10731,8 +10731,8 @@ themeSet(curTheme(), false);
     pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
     zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
     zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
-    dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the strain gauge confirms FEP separation, adapting start speed to stay under your peel force limit."],
-    dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the strain gauge measures a light peel, it exits early with zero wasted time."],
+    dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the force sensor confirms FEP separation, adapting start speed to stay under your peel force limit."],
+    dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the force sensor measures a light peel, it exits early with zero wasted time."],
     "dl-lim":["Max Peel Force (g)", "Target peak peel force limit for Dynamic Lift. It holds start speed steady in the 75–100% band, slows down when exceeded, and gently ramps back up below 75%."],
     dlreset: ["Reset Start Speed", "Resets Dynamic Lift's adaptive start speed back to the lowest safe speed (10 °/s)."],
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
@@ -10743,7 +10743,7 @@ themeSet(curTheme(), false);
     spwin:   ["Follow-through Angle (°)", "Extra release angle (0–40°) traveled after separation is detected before stopping, giving large or flexible parts clean clearance from the FEP."],
     spgrad:  ["Peel Rebound (%)", "Shared separation detector threshold for Dynamic Lift and Dynamic Tilt: peel is confirmed once force drops at least this % below its peak above the buoyancy floor."],
     spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and unified peel rebound threshold on the printer."],
-    dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the strain gauge after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
+    dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the force sensor after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
     dwon:    ["Enable Dynamic Wait", "Switches closed-loop resin-settle waiting on or off. Takes effect from the next layer."],
     dwpresets:["Dynamic Wait Presets", "Fills in tuned starting values for Fast (low-viscosity), Balanced (general), or Thick resin. Review the fields and press Apply to save."],
     dwg:     ["Force Threshold (g)", "Maximum allowed force variation over the Settle window before UV starts. Effective sensitivity in g/s is shown beside the label."],
@@ -10757,7 +10757,7 @@ themeSet(curTheme(), false);
     vatgo:   ["Run Test", "Runs a gentle 0.6 mm/s descent that stops at ~0.9 kg, compares detected Z against your saved baseline, and lifts back up."],
     vatstop: ["Stop Test", "Immediately halts the Z axis and aborts the active Vat Debris Test."],
     calstart:["Start Calibration", "Opens Step 1 of 5 after verifying that your 3 reference weights are filled in, different, and the printer is idle."],
-    calgo:   ["Capture Step", "Waits until the strain gauge settles, averages 25 readings, rejects spikes, and advances automatically to the next step."],
+    calgo:   ["Capture Step", "Waits until the force sensor settles, averages 25 readings, rejects spikes, and advances automatically to the next step."],
     calback: ["Previous Step", "Moves back one step so you can re-measure without restarting the entire calibration."],
     calwedit:["Edit Weights", "Return to the setup screen to fix a reference weight. Measurements taken before that weight are kept."],
     calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Force Sensor on the Force Sensor card."],
@@ -10774,7 +10774,7 @@ themeSet(curTheme(), false);
     teldlall:["Export All Print Logs (.zip)", "Downloads a single .zip archive containing one merged .csv file (session + peel metrics combined) for every recorded print job stored on the printer."],
     telxtime:["Time X-Axis", "Plot the entire print against elapsed print time (HH:MM:SS) so you can see true settling curves, exposure durations, and real-time peel spikes."],
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
-    telpall: ["Overview Preset", "Balanced view showing full strain gauge force, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
+    telpall: ["Overview Preset", "Balanced view showing full force sensor curve, layer height, solid area, Dynamic Wait, layer time, release speed, and Smart Peel stop/separation angles."],
     telppeel:["Peel & Force Preset", "Focuses on separation mechanics: force waveform, per-layer peel peaks, peel stress (g/cm²), cross-section area, zones, Smart Peel stop/sep/gate angles, FEP stretch, release V1, and Dynamic Lift factor."],
     telpwait:["Wait & Settle Preset", "Focuses on resin settling and cycle time: force waveform, Dynamic Wait duration, layer cycle time, cure time, release V1, vat temperature & heater ON/OFF state (16K), and CPU load."],
     telpspeed:["Speeds & Tilt Preset", "Focuses on motion control: force waveform, peel peaks, Release V1/V2, Return V1, Dynamic Lift factor, and Auto-Slow start speed."],
@@ -10784,7 +10784,7 @@ themeSet(curTheme(), false);
     telmm:   ["Curve Markers (▲▼ / ●)", "Blue triangles show each layer’s measured peel peak as negative force, even with the min/max envelope off. Time placement uses the recorded lift window. Orange triangles show maximum force when zoomed in, and green dots mark the end of Dynamic Wait."],
     teldl:   ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband on the live force chart (synced with Overview)."],
     telenv:  ["40 Hz Min/Max Envelope", "Draws the true min–max force range captured at full 40 Hz (or 5 Hz on 16K) inside every 0.5 s log row so narrow peel spikes are never hidden by downsampling."],
-    telanomon:["Anomaly Markers", "Shows color-coded event ticks along the top edge of both charts (hover any tick to see its exact label): Red = High Force (>P90), Blue = Speed Cut (DL / Auto-Slow slowing down), Amber = Max Wait, Purple = No-Peel Alert (area ≥ 1.5 cm² with no peel force; tiny tips stay unflagged as Light Peel)."],
+    telanomon:["Anomaly Markers", "Shows color-coded event ticks along the top edge of both charts (hover any tick to see its exact label): Blue = Speed Cut (DL / Auto-Slow slowing down), Amber = Max Wait, Purple = No-Peel Alert (area ≥ 1.5 cm² with no peel force; tiny tips stay unflagged as Light Peel)."],
     telfollow:["Auto-Follow (Live)", "Keeps your zoomed viewport anchored to the newest incoming samples during a live print. Turn off to inspect earlier layers without the chart scrolling away."],
     telrst:  ["Reset Zoom", "Zoom both synchronized charts back out to 100% of the print (same as double-clicking on either chart or pressing Esc / 0)."],
     telscatbtn:["Peel vs Area Scatter", "Toggles a correlation scatter plot of Peel Peak (g) vs Solid Area (cm²) with an average stress trendline to spot suction cups (above line) and delamination/no-peel (below line)."],
@@ -10801,7 +10801,7 @@ themeSet(curTheme(), false);
     "tk-layers-card":["Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range)."],
     "tk-dur-card":   ["Print Duration", "Total print time from layer 0 (excludes pre-print calibration/leveling and post-print park). Shows the zoomed viewport span when zoomed in."],
     "tk-cyc-card":   ["Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return)."],
-    "tk-peak-card":  ["Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers."],
+    "tk-peak-card":  ["Max Peel Force", "Highest peak force sensor pull recorded during release across the shown layers."],
     "tk-dw-card":    ["Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling."],
     "tk-sp-card":    ["Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print."],
     "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
@@ -10815,13 +10815,13 @@ themeSet(curTheme(), false);
     hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
     hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
     hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
-    auto:    ["Auto-Tare When Idle", "Automatically zeroes the live strain-gauge readout while the printer is idle so drift never skews your readings."],
+    auto:    ["Auto-Tare When Idle", "Automatically zeroes the live force sensor readout while the printer is idle so drift never skews your readings."],
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
     cdl:     ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart (synced with Telemetry)."],
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
-    jlsw:    ["Job Datalogging (CSV)", "Records per-print strain-gauge, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
+    jlsw:    ["Job Datalogging (CSV)", "Records per-print force sensor, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
     callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
@@ -10830,17 +10830,17 @@ themeSet(curTheme(), false);
     callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
     callblsz:["Nameplate Text Size (%)", "Scales the raised exposure-time text on the Side Nameplate Tab (60–140%)."],
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
-    mslevinp:["Levelling Force (I205 E)", "Target strain-gauge reading (app units = raw/100) where pre-print auto-levelling stops stepping down. Lower reduces press force on the LCD/FEP, but too low can stop early in cold/thick resin. The ≈ kg readout uses your current calibration factor k."],
+    mslevinp:["Levelling Force (I205 E)", "Target force sensor reading (app units = raw/100) where pre-print auto-levelling stops stepping down. Lower reduces press force on the LCD/FEP, but too low can stop early in cold/thick resin. The ≈ kg readout uses your current calibration factor k."],
     msforinp:["Foreign Matter Limit (I206 C)", "Safety limit (app units = raw/100) monitored while Z moves downward after calibration to stop the print if cured debris blocks the plate. Normally kept above Levelling Force (I205 E)."],
     msqsave: ["Apply Thresholds", "Saves I205 E / I206 C to machine_param_ref.bin with an automatic backup and CRC, and applies them live in RAM when 'Apply to the running printer now' is on."],
     msqreset:["Revert Thresholds", "Discards unsaved edits in the Levelling & Foreign Matter fields and reloads the printer's current values."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
     cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
-    gpill:   ["Strain Gauge Sample Rate", "Live sampling rate measured over the last 2 seconds. On 12K / Mars 5 Ultra (CS1237), green means the patched cs1237_fix.ko driver is active and holding a steady ≥36 Hz (~37 Hz raw, zero ADC power-down glitches); amber means the stock driver is running or the sample rate is drifting (<36 Hz). On 16K (UART), green means 40 Hz mode, neutral is stock 5 Hz, and amber indicates duplicate cached reads."],
-    gdiagpill:["Strain Gauge Diagnostics", "Summarizes driver mode, live poll rate, unique rate, median interval (dt), RMS noise, and rejected samples (CS1237 raw/filtered on 12K/M5U, UART CRC err on 16K). On 12K/M5U, green confirms patched cs1237_fix.ko running steady ≥36 Hz with no ADC sleep glitches; amber flags stock driver or drifting rate."],
-    gmodesw: ["Strain Gauge 40 Hz Mode (16K)", "Switches the Saturn 4 Ultra 16K STM32G0 strain-gauge board between stock ~5 Hz and patched ~40 Hz sampling. Automatically bumps the header version and date on every switch so you can freely toggle back and forth. Requires confirmation, printer password, and a full physical power cycle. Switch back to 5 Hz and power-cycle before restoring stock Elegoo firmware."],
-    gmodepill:["Active Strain Gauge Firmware Mode", "Shows the currently staged STM32G0 gauge firmware mode and header version on disk, or warns if a physical power cycle is still required for the board to flash the staged mode."],
+    gpill:   ["Force Sensor Sample Rate", "Live reading rate over the last 2 s:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz mode (best for Smart Peel &amp; Dynamic Wait)<br><b style=\"color:var(--ink)\">Neutral</b> — stock 5 Hz mode (16K)<br><b style=\"color:var(--warn)\">Amber</b> — low/unstable rate or stock driver active"],
+    gdiagpill:["Force Sensor Diagnostics", "Live driver mode, sample rate, interval, noise level, and rejected glitches:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz with clean readings<br><b style=\"color:var(--warn)\">Amber</b> — stock driver, drifting rate, or sensor dropouts"],
+    gmodesw: ["Force Sensor 40 Hz Mode (16K)", "Switches the 16K force sensor board between stock ~5 Hz and patched ~40 Hz sampling.<br><br>• Version bumps automatically so you can switch back anytime.<br>• Requires a full physical power cycle.<br>• Switch back to <b>5 Hz</b> before restoring stock Elegoo firmware."],
+    gmodepill:["Force Sensor Firmware Mode", "Shows the staged force sensor firmware mode and version on disk, or warns if a physical power cycle is still required to flash it."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
     diagdl:  ["Diagnostic Logs Bundle", "Downloads app logs, system logs, and print telemetry for bug reports. The export masks recognized Wi-Fi credentials, cloud user IDs, Agora records, and other identifiers. Review the archive for remaining personal data before posting it publicly."],
@@ -12945,7 +12945,7 @@ themeSet(curTheme(), false);
   const SERIES = [
     // Pane 1: Force, Geometry & Layer Timing
     {id: "force",  p: 1, name: "Force",        u: "g",   c: "--cgreen",   ag: "g",    kind: "force", on: true,
-     tip: "Full strain gauge reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
+     tip: "Full force sensor reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
      get: r => r.g},
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
      tip: "Per-layer peel force magnitude from the release detector, Dynamic Lift, or the recorded lift-window minimum.",
@@ -12989,7 +12989,7 @@ themeSet(curTheme(), false);
      tip: "Smart Peel (Dynamic Tilt) actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
      get: (r, l) => l ? l.stopDeg : NaN},
     {id: "spsep",  p: 2, name: "Peel Angle",   u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
-     tip: "Tilt angle (°) where the strain gauge confirmed FEP separation (sep_deg).",
+     tip: "Tilt angle (°) where the force sensor confirmed FEP separation (sep_deg).",
      get: (r, l) => l ? l.sepDeg : r.sepDeg},
     {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
      tip: "Minimum safe release angle (°) enforced by Geometry Gate to protect rear-hinge and multi-part prints.",
@@ -13269,8 +13269,13 @@ themeSet(curTheme(), false);
     }
 
     // Dynamic Lift / Auto-Slow 4-state speed classification + anomaly tagging
-    const peaks = layers.map(l => l.peakG).filter(Number.isFinite).sort((a, b) => a - b);
-    const p90 = peaks.length ? peaks[Math.floor(peaks.length * 0.9)] : Infinity;
+    const expos = layers.map(l => Number.isFinite(l.expoUsed) ? l.expoUsed : l.expoFile).filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+    const medExpo = expos.length ? expos[Math.floor(expos.length * 0.5)] : NaN;
+    for (const l of layers) {
+      const exp = Number.isFinite(l.expoUsed) ? l.expoUsed : l.expoFile;
+      l.isBase = (Number.isFinite(l.gateDeg) && l.gateDeg >= 139) ||
+                 (Number.isFinite(medExpo) && Number.isFinite(exp) && exp > medExpo * 1.5);
+    }
     const medV1 = (() => {
       const vs = layers.map(l => l.relV1).filter(Number.isFinite).sort((a, b) => a - b);
       return vs.length ? vs[Math.floor(vs.length * 0.5)] : NaN;
@@ -13296,12 +13301,11 @@ themeSet(curTheme(), false);
       if (l.waitEnd === "max") l.flags.push("max_wait");
       // Only flag No-Peel as an anomaly when exposed area >= 1.5 cm² (small tips/supports below floor are normal "Light Peel")
       if (l.sepKind === "nopeel" && Number.isFinite(l.cm2) && l.cm2 >= 1.5) l.flags.push("nopeel");
-      if (Number.isFinite(l.peakG) && l.peakG >= p90 && peaks.length >= 10) l.flags.push("hi_force");
       // Only flag actual speed reductions (algorithm actively braking/cutting), not recovery ramps or deadband holds
       if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
-    return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ, p90};
+    return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ};
   }
 
   function detectDetachment(ls) {
@@ -13455,7 +13459,6 @@ themeSet(curTheme(), false);
     TEL.hasHeat = parsed.hasHeat || (current && Number.isFinite(vatTemperature()));
     TEL.hasHeatOn = parsed.hasHeatOn || (current && hasHeater(L.heat) && L.heat.on != null);
     TEL.hasZ = parsed.hasZ;
-    TEL.p90 = parsed.p90;
     TEL.lastReadRow = -1;
 
     if (!TEL.rows.length) {
@@ -13597,7 +13600,7 @@ themeSet(curTheme(), false);
     setKpiTip("tk-cyc-card", "Average Layer Time", "Mean full cycle duration per layer (UV exposure + wait + tilt peel/return).",
       Number.isFinite(avgCyc) ? `Averaged across ${cycN} layer${cycN === 1 ? "" : "s"}` : "");
     $("tk-peak").textContent = maxL ? `${maxL.peakG.toFixed(0)} g (L${maxL.layer})` : "–";
-    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak strain-gauge pull force recorded during release across the shown layers.",
+    setKpiTip("tk-peak-card", "Max Peel Force", "Highest peak force sensor pull recorded during release across the shown layers.",
       maxL ? `Peak: ${maxL.peakG.toFixed(1)} g on L${maxL.layer}` : "");
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
     setKpiTip("tk-dw-card", "Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling.",
@@ -13628,7 +13631,7 @@ themeSet(curTheme(), false);
            tipD: "Total UV LED exposure time across these layers (bottom burn-in + normal layers, including any Manual Exposure or Resin Profile override)."},
           {cls: "ts-wait", pct: pW, s: waitSplitSum, name: "Dynamic Wait",
            tipT: `Dynamic Wait — ${Math.round(pW)}% (${fmtS(waitSplitSum)})`,
-           tipD: "Time spent waiting after retract for resin squeeze-out and strain-gauge settling before UV exposure starts."},
+           tipD: "Time spent waiting after retract for resin squeeze-out and force sensor settling before UV exposure starts."},
           {cls: "ts-tilt", pct: pT, s: tiltSum, name: "Tilt & Peel",
            tipT: `Tilt & Peel Motion — ${Math.round(pT)}% (${fmtS(tiltSum)})`,
            tipD: "Mechanical vat release, FEP peel, Z-axis lift, and return travel time. Shortened by Smart Peel and slowed when Dynamic Lift or Auto-Slow brakes."}
@@ -13727,8 +13730,10 @@ themeSet(curTheme(), false);
       const fl = TEL.layerMap.get(det.first.layer);
       anoms.push({kind: "bad", label: `Failed Print Alert (L${det.first.layer})`, layer: det.first.layer, t: fl ? fl.t0 : 0, tip: det.first.detail});
     }
-    const topPeaks = ls.filter(l => Number.isFinite(l.peakG)).sort((a, b) => b.peakG - a.peakG).slice(0, 3);
-    for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest peel force peak — click to zoom directly to this layer"});
+    const modelPeaks = ls.filter(l => !l.isBase && Number.isFinite(l.peakG));
+    const peakPool = modelPeaks.length ? modelPeaks : ls.filter(l => Number.isFinite(l.peakG));
+    const topPeaks = peakPool.sort((a, b) => b.peakG - a.peakG).slice(0, 3);
+    for (const l of topPeaks) anoms.push({kind: "bad", label: `Peak L${l.layer}: ${l.peakG.toFixed(0)} g`, layer: l.layer, t: l.t0, tip: "Highest normal-layer peel force peak (excluding burn-in base layers) — click to zoom directly to this layer"});
     const maxWs = ls.filter(l => l.waitEnd === "max");
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
     const noPs = ls.filter(l => l.flags.includes("nopeel"));
@@ -14250,11 +14255,10 @@ themeSet(curTheme(), false);
 
     }
 
-    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Red=High Force >P90, Blue=Slowing ↓)
+    // 5. Anomaly top ticks (distinct color per type: Purple=No-Peel, Amber=Max Wait, Blue=Slowing ↓)
     const anomColor = flags =>
       flags.includes("nopeel") ? cssVar("--pu")
       : flags.includes("max_wait") ? cssVar("--warn")
-      : flags.includes("hi_force") ? cssVar("--bad")
       : cssVar("--cblue");
     if ($("telanomon").checked) {
       for (const l of TEL.layers) {
@@ -14318,7 +14322,7 @@ themeSet(curTheme(), false);
       if (paneNum === 1 && $("telanomon").checked && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
         const hl = TEL.layerMap.get(rs[TEL.hoverRow].layer);
         if (hl && hl.flags.length) {
-          const names = {hi_force: "High Force (>P90)", max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
+          const names = {max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
           const lbl = `L${hl.layer} · ` + hl.flags.map(f => names[f] || f).join(" · ");
           const tagCol = anomColor(hl.flags);
           ctx.font = "600 11px " + cssVar("--font-sans");
@@ -14769,7 +14773,7 @@ themeSet(curTheme(), false);
       if (f === "anom") return l.flags.length > 0;
       if (f === "maxw") return l.waitEnd === "max";
       if (f === "nopeel") return l.flags.includes("nopeel") || (Number.isFinite(l.stopDeg) && l.stopDeg >= 139);
-      if (f === "hi") return l.flags.includes("hi_force");
+      if (f === "slow") return l.flags.includes("slowing");
       return true;
     });
     $("teltblcnt").textContent = `${rows.length} / ${TEL.layers.length} layers`;
@@ -15701,7 +15705,7 @@ themeSet(curTheme(), false);
     ].filter(Boolean).join(" · ");
 
     let curY = pad + hdrH;
-    curY = drawCard(curY, "Strain Gauge Force, Geometry & Layer Timing", optFlags, oc1, h1, active1);
+    curY = drawCard(curY, "Force Sensor, Geometry & Layer Timing", optFlags, oc1, h1, active1);
     curY += gap;
     curY = drawCard(curY, "Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
 
@@ -15729,7 +15733,6 @@ themeSet(curTheme(), false);
       };
       if (showAnom) {
         drawKey("ANOMALIES:", [
-          ["--bad", "High Force (>P90)"],
           ["--cblue", "Slowing ↓ (DL / Auto-Slow)"],
           ["--warn", "Max Wait"],
           ["--pu", "No-Peel Alert"]

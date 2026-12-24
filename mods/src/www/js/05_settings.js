@@ -113,15 +113,15 @@ $("stockrestore").addEventListener("click", async () => {
           ok: "OK",
           cancel: false,
           body: (pend
-            ? `<p>The <b>Stock 5 Hz</b> gauge firmware is already staged on the printer, but the strain-gauge board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
-            : `<p><b>40 Hz strain-gauge mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
-            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the STM32G0 gauge board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
+            ? `<p>The <b>Stock 5 Hz</b> force sensor firmware is already staged on the printer, but the sensor board is still running at <b>40 Hz</b> because the printer has not been power-cycled yet.</p>`
+            : `<p><b>Force sensor 40 Hz mode is currently active</b> on this Saturn 4 Ultra 16K.</p>`) +
+            `<p style="color:var(--warn)"><b>Elegoo's stock firmware cannot downgrade the force sensor board</b> — its bootloader only accepts a higher header version. If you flash stock firmware now, the board will stay stuck on 40 Hz.</p>` +
             `<p><b>How to return to stock safely:</b><br>` +
             (pend
-              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the gauge board flashes back to stock 5 Hz.<br>` +
-                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the gauge reads <b>~5 Hz</b>.<br>` +
+              ? `1. Switch the printer <b>OFF</b> and back <b>ON</b> with its physical power switch so the sensor board flashes back to stock 5 Hz.<br>` +
+                `2. Verify in <b>System → Diagnostics &amp; Services</b> that the force sensor reads <b>~5 Hz</b>.<br>` +
                 `3. Click <b>Return to stock</b> again.`
-              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Strain gauge 40 Hz mode</b>.<br>` +
+              : `1. Open <b>System → Diagnostics &amp; Services</b> and turn <b>OFF</b> <b>Force sensor 40 Hz mode</b>.<br>` +
                 `2. Perform a full physical <b>power cycle</b> (OFF / ON) and confirm the sensor is back at <b>~5 Hz</b>.<br>` +
                 `3. Click <b>Return to stock</b> again.`) + `</p>`
         });
@@ -728,7 +728,7 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
   const wantLbl = want === "40hz" ? "40 Hz" : "Stock 5 Hz";
   const curLbl = GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : (GMODE.file_mode || "unknown");
   if (!await ask({
-    title: want === "40hz" ? "Enable 40 Hz strain-gauge mode?" : "Switch back to Stock 5 Hz mode?",
+    title: want === "40hz" ? "Enable Force Sensor 40 Hz mode?" : "Switch back to Stock 5 Hz mode?",
     ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
     body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
       `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +

@@ -73,7 +73,7 @@
         <button class="btn" id="dwopen" aria-expanded="false" aria-controls="dwcard" data-tip-t="Dynamic Wait" data-tip-d="Start the exposure when the resin has settled">Dynamic wait</button>
         <button class="btn" id="dlopen" aria-expanded="false" aria-controls="dlcard" data-tip-t="Dynamic Lift" data-tip-d="Speed up the release after the separation" hidden>Dynamic lift</button>
         <button class="btn" id="tare" aria-pressed="false" data-tip-t="Tare in the Wait" data-tip-d="In each wait after retract the zero moves to the settled level (Dynamic wait settings)">Tare</button>
-        <button class="btn" id="calopen" data-tip-t="Calibrate Force Sensor" data-tip-d="Calibrate strain gauge and build plate weight (5 steps)">Calibrate Force Sensor</button>
+        <button class="btn" id="calopen" data-tip-t="Calibrate Force Sensor" data-tip-d="Calibrate force sensor and build plate weight (5 steps)">Calibrate Force Sensor</button>
       </div>
     </div>
   </section>
@@ -294,7 +294,7 @@
 
     <div class="ttabs" id="ttabs" role="tablist" aria-label="Tilt Control sections">
       <button type="button" role="tab" class="on" data-ttab="spd" aria-selected="true" data-tip-t="Tilt Speed" data-tip-d="Configure custom two-stage release and return speeds for early layers (1–N) and normal layers (after N)."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
-      <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Adapts the peel start speed using the strain gauge to keep peak force under your limit, then switches to fast stage-2 speed after separation."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
+      <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Adapts the peel start speed using the force sensor to keep peak force under your limit, then switches to fast stage-2 speed after separation."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
       <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Shortens the tilt release stroke once separation and follow-through angle are confirmed, skipping unnecessary empty travel up to 140°."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
     </div>
 

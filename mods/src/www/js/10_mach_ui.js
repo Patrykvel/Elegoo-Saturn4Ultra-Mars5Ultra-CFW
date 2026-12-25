@@ -422,14 +422,17 @@ $("alertdlg").addEventListener("close", () => {
 // graph or on the Settings line opens / closes them by hand (either way, not remembered: a reload follows the function again).
 // A group = a function with its own part of the card (Resin heating has two: pre-heat, heating during print); the elements of a group
 // carry the class given in sel; cxf = the footer, open while any group is open.
+const exRow = () => { try { return featRows().flatMap(x => x.rows).find(x => x.key === "mex"); } catch (e) { return null; } };
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
-             tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
+             tog: () => dwToggle(), dis: () => DW.busy || !wait()},
   dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
              dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
   spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
-  excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], graph: "#exchart", status: "exstate", tog: () => $("exsw").click(), dis: () => $("exsw").disabled},
+  excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], status: "exstate",
+             tog: () => { const r = exRow(); if (r && !r.dis) r.go(); },
+             dis: () => { const r = exRow(); return !r || !!r.dis; }},
   // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
   // off = Heating during print on (never a pre-heat or a plate move by accident)
   heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cxa", ".cxb"], foot: ".cxf",
@@ -472,17 +475,15 @@ function cxTick() {
       cxApply(c);
     } catch (e) {}
   }
-  const sw = $("exsw");
-  try {                                                                                  // the Manual Exposure switch = its row in the Features list
-    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex");
-    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; if (typeof window.sgSetTip === "function") window.sgSetTip("exsw", "Enable Manual Exposure", r.dis || "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."); } else sw.disabled = true;
-  } catch (e) { sw.disabled = true; }
+  try {
+    const r = exRow();
+    if (typeof window.sgSetTip === "function") window.sgSetTip("exstate", "Manual Exposure Override", (r && r.dis) || "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes.");
+  } catch (e) {}
 }
 // Job logging switch (Developer card): live.json job.log; the printer's answer sets it back on the next refresh
 setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);
 $("jlsw").addEventListener("click", e => { e.preventDefault(); const J = L && L.job; if (!J || J.log === undefined) return;
   featSend("Job logging", ["joblog " + (J.log ? 0 : 1)], "Job logging " + (J.log ? "off" : "on")); });
-$("exsw").addEventListener("click", e => { e.preventDefault(); const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex"); if (r && !r.dis) r.go(); });
 // Dynamic wait and Dynamic lift: shown as soon as the logger data has them (the old open / close buttons are hidden)
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();

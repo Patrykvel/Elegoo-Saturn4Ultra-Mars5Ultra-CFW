@@ -212,19 +212,20 @@
   .sv input { min-width: 0; }
   .wnote { color: var(--ink2); font-size: var(--fs-sm); margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
   .wnote b { color: var(--ink); font-weight: 500; }
-  .wlegend { display: flex; gap: 12px; font-size: var(--fs-label); color: var(--ink2); flex-wrap: wrap; }
+  .whead-r { display: inline-flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; justify-content: flex-end; }
+  .wlegend { display: inline-flex; gap: 10px; font-size: var(--fs-xs); color: var(--ink2); flex-wrap: wrap; align-items: center; }
   .wlegend span { display: inline-flex; align-items: center; gap: 5px; }
-  .wlegend i { width: 9px; height: 9px; background: var(--gfill); }
+  .wlegend i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--gfill); }
   .wlegend i.m { background: var(--warnfill); }
   .wlegend i.o { background: var(--swoff); }
-  .wlegend i.h { width: 7px; height: 7px; border-radius: 50%; background: var(--warnfill); }
-  #wbars { display: block; width: 100%; height: 84px; margin-top: 6px; }
-  .wchart { position: relative; touch-action: pan-y; }
-  .wlast { position: absolute; right: 0; top: 24px; background: var(--card2); border-radius: var(--r-xs); padding: 3px 8px; font-size: var(--fs-label); color: var(--ink2); white-space: nowrap; }
-  .wlast b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .wtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .wlegend i.h { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--warnfill); }
+  .wchart { position: relative; touch-action: pan-y; background: var(--canvas-bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-sm) var(--sp-3) var(--sp-2); margin-top: var(--sp-2); }
+  #wbars { display: block; width: 100%; height: 114px; }
+  .wlast { display: inline-flex; align-items: center; gap: 4px; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 9px; font-size: var(--fs-xs); color: var(--ink2); white-space: nowrap; }
+  .wlast b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-sm); margin-top: var(--sp-3); }
   @media (max-width: 560px) { .wtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .wtile { background: var(--card2); border-radius: var(--r-ctl); padding: 8px 10px; min-width: 0; }
+  .wtile { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-tile); padding: 8px 10px; min-width: 0; }
   .wtile .label { display: block; }
   .wtile b { display: block; font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wtile .sub { margin-top: 2px; }
@@ -470,15 +471,9 @@
   #xmseg button { flex: 1; padding: 10px 6px; font-size: var(--fs-base); }
   #xmseg button:disabled, .xmcustom :disabled { opacity: .45; cursor: default; }
   .xmcustom { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  .exhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .exleg { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--fs-label); color: var(--ink2); }
-  .exleg i { display: inline-block; margin-right: 4px; vertical-align: middle; }
-  .exleg .lg, .exleg .ly { width: 9px; height: 9px; border-radius: 2px; background: var(--gfill); }
-  .exleg .ly { background: var(--warnfill); }
-  .exleg .ld { width: 14px; height: 0; border-top: 2px dashed var(--ink2); }
-  .exleg .ln { width: 2px; height: 11px; background: var(--ink); }
-  #exchart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
-  #exwrap { position: relative; touch-action: pan-y; }
+  .ex-grid { --cap-min: 280px; }
+  .ex-foot { align-items: center; justify-content: space-between; }
+  .ex-foot .fbtns { margin-top: 0; }
   .rpbar { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0 0; }
   .dfield { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-ctl);
     background: var(--input); color: var(--ink); border: 1px solid var(--bd3); font: inherit; font-size: var(--fs-sm);

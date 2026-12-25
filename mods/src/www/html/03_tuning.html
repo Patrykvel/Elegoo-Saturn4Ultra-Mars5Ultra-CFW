@@ -29,29 +29,23 @@
           <span class="dlpill" id="expill2">–</span>
         </div>
         <div class="status" id="exstate">Off</div>
-        <div class="sub">Use the times below instead of the file · until the job ends</div>
+        <div class="sub">Override file exposure times on the fly · ends with the job</div>
       </div>
       <span class="hbtns">
+        <button class="qbtn" data-q="excard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button>
         <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
       </span>
     </div>
     <div class="xmnow"><b id="exnow">–</b><span class="sub" id="exsub"></span></div>
-    <div class="exban" id="exban" hidden></div>
     <div class="exban" id="exmxban" hidden>Multi Exposure is on. Switch it off first: both change the layer exposure time.</div>
-    <div class="exhead"><span class="label">Exposure per layer (s)</span>
-      <span class="exleg"><span><i class="ld"></i>file</span><span><i class="lg"></i>used</span><span id="exlegy"><i class="ly"></i>edited</span><span><i class="ln"></i>now</span></span></div>
-    <div id="exwrap"><div id="exchart"></div><div class="tip" id="extip"></div></div>
-    <div class="stats" id="extiles"></div>
-    <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub fw4">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
-    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cx label mt-lg">Set the exposure time of the next layers</div>
-    <div class="cx sg-stack mt-sm">
+    <div class="exban" id="exban" hidden></div>
+    <div class="sg-cap-grid ex-grid mt-md">
       <div class="sg-cap-row">
         <div class="sg-cap-label">
           <span class="sg-cap-name">Bottom layers</span>
           <span class="sg-cap-sub" id="exfb"></span>
         </div>
-        <div class="sg-step">
+        <div class="sg-step" id="exbstep">
           <button type="button" class="sg-step-btn" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
           <span class="sg-step-val"><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><em>s</em></span>
           <button type="button" class="sg-step-btn" id="exbp" aria-label="0.1 s longer, bottom layers">+</button>
@@ -62,16 +56,19 @@
           <span class="sg-cap-name">Normal layers</span>
           <span class="sg-cap-sub" id="exfn"></span>
         </div>
-        <div class="sg-step">
+        <div class="sg-step" id="exnstep">
           <button type="button" class="sg-step-btn" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
           <span class="sg-step-val"><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><em>s</em></span>
           <button type="button" class="sg-step-btn" id="exnp" aria-label="0.1 s longer, normal layers">+</button>
         </div>
       </div>
     </div>
-    <div class="cx fbtns sep-actions"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></div>
-    <div class="cx tnote" id="exnote">0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
-    <div class="cx tnote c-warn" id="exwarn" hidden></div>
+    <div class="fbtns sep-actions ex-foot">
+      <span class="sub" id="extrans"></span>
+      <span class="fbtns"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></span>
+    </div>
+    <div class="tnote c-warn" id="exwarn" hidden></div>
+    <div class="tnote qnote" data-for="excard" id="exnote" hidden>0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
   </section>
 
   <section class="card" id="rpcard" hidden>

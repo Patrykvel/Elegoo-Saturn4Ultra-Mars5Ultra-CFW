@@ -1,7 +1,7 @@
-// ---------- Exposure times (sgexpo.c): file vs used per layer, "expo B N" (ms, "-" = the file's value) / "expo off" ----------
+// ---------- Exposure times (sgexpo.c): "expo B N" (ms, "-" = the file's value) / "expo off" ----------
 let exMem = null; try { exMem = localStorage.getItem("sgexmem"); } catch (e) {}              // the last "expo B N" line the user applied (survives a reload and the end of a job: the override itself ends with the job, the times are remembered)
 const exMemMs = () => { const m = exMem && exMem.match(/^expo (\S+) (\S+)$/); return m ? [m[1], m[2]].map(x => /^\d+$/.test(x) ? +x / 1000 : null) : [null, null]; };
-const EX = {open: false, b: null, n: null, bd: false, nd: false, busy: false, last: null, hov: null};   // last = the "expo B N" line applied in this job (for the Features toggle)
+const EX = {open: false, b: null, n: null, bd: false, nd: false, busy: false, last: null};   // last = the "expo B N" line applied in this job (for the Features toggle)
 const exSec = ms => ms >= 10000 ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(2);
 const exFmt = ms => ms == null || ms < 0 ? "–" : exSec(ms) + " s";
 function exOpen(open) {
@@ -10,74 +10,6 @@ function exOpen(open) {
   if (open) { EX.bd = EX.nd = false; EX.b = EX.n = null; exRender(); }
 }
 function exCls(E, layer) { return layer < E.bot ? 0 : layer < E.bot + E.trans ? 1 : 2; }
-// what the chart knows about one layer (0-based): file time, used time (exposed layers: the run it belongs to; later layers: the pending edit), edited flag
-function exAt(E, l) {
-  const c = exCls(E, l), run = E.runs.find(r => l >= r[0] && l <= r[1]);
-  const fb = E.fb >= 0 ? E.fb : E.hok ? E.hb : -1, fn = E.fn >= 0 ? E.fn : E.hok ? E.hn : -1;
-  const file = run ? run[2] : c === 0 ? fb : c === 2 ? fn : -1;
-  if (run) return {l, c, file, used: run[4], edited: run[3] >= 0, done: true};
-  const plan = c === 0 && E.bon ? E.b : c === 2 && E.non ? E.n : null;
-  return {l, c, file, used: plan, edited: plan != null, done: false};
-}
-function exTip(E) {
-  const tip = $("extip"), svg = $("exchart").querySelector("svg");
-  if (!E || !E.job || EX.hov == null || !svg) { tip.style.display = "none"; return; }
-  const total = E.total > 0 ? E.total : Math.max(100, E.layer + 50);
-  if (EX.hov < 0 || EX.hov >= total) { tip.style.display = "none"; return; }
-  const a = exAt(E, EX.hov), name = ["bottom", "transition", "normal"][a.c];
-  tip.innerHTML = `<b>Layer ${a.l + 1}</b> · ${name}` + (a.l === E.layer ? " · now" : "") +
-    `<br>File <b>${exFmt(a.file)}</b>` +
-    (a.used != null ? `<br>${a.done ? "Used" : "Will use"} <b${a.edited ? ' class="warm"' : ""}>${exFmt(a.used)}</b>${a.edited ? " · edited" : ""}` : `<br>${a.done ? "" : "not exposed yet"}`);
-  tip.style.display = "block";
-  const W = svg.getBoundingClientRect().width, px = (40 + 460 * (a.l + .5) / total) / 520 * W;
-  tip.style.left = Math.min(Math.max(px + 10, 0), Math.max(0, W - tip.offsetWidth)) + "px";
-  tip.style.top = "0px";
-}
-function exMove(e) {
-  const E = L && L.expo, svg = $("exchart").querySelector("svg");
-  if (!E || !E.job || !svg) return;
-  const r = svg.getBoundingClientRect(), total = E.total > 0 ? E.total : Math.max(100, E.layer + 50);
-  const l = Math.floor(((e.clientX - r.left) / r.width * 520 - 40) / 460 * total);
-  EX.hov = l >= 0 && l < total ? l : null;
-  $("exchart").innerHTML = exChart(E); exTip(E);
-}
-$("exwrap").addEventListener("pointermove", exMove);
-$("exwrap").addEventListener("pointerleave", () => { EX.hov = null; const E = L && L.expo; if (E && E.job) $("exchart").innerHTML = exChart(E); exTip(null); });
-function exChart(E) {
-  const X0 = 40, X1 = 500, Y0 = 100, YT = 16;
-  const total = E.total > 0 ? E.total : Math.max(100, E.layer + 50), tr0 = E.bot + E.trans;
-  const norm = [E.fn, E.cf >= 0 && E.layer >= tr0 ? E.cf : 0, E.non ? E.n : 0, E.hok ? E.hn : 0];
-  for (const r of E.runs) if (r[0] >= tr0) norm.push(r[2], r[3], r[4]);
-  const vmax = Math.max(0, ...norm.filter(v => v > 0)) || 4000;
-  const ymax = Math.max(1, Math.ceil(vmax * 1.4 / 1000)) * 1000;
-  const x = l => X0 + (X1 - X0) * l / total, y = ms => Y0 - (Y0 - YT) * Math.min(ms, ymax) / ymax;
-  const st = niceStep(ymax / 1000, 4);
-  let o = "";
-  for (let v = 0; v <= ymax / 1000 + 1e-9; v += st) o += `<line x1="${X0}" y1="${y(v * 1000).toFixed(1)}" x2="${X1}" y2="${y(v * 1000).toFixed(1)}" stroke="var(--line)"/><text x="${X0 - 6}" y="${(y(v * 1000) + 4).toFixed(1)}" fill="var(--muted2)" font-size="11" text-anchor="end">${+v.toFixed(2)}</text>`;
-  const fb = E.fb >= 0 ? E.fb : E.hok ? E.hb : -1, fn = E.fn >= 0 ? E.fn : E.hok ? E.hn : -1;
-  const dash = (l0, l1, v) => v >= 0 && l1 > l0 ? `<line x1="${x(l0).toFixed(1)}" y1="${y(v).toFixed(1)}" x2="${x(l1).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--ink2)" stroke-dasharray="4 3"/>` : "";
-  let clip = 0;
-  for (const r of E.runs) {
-    const w = Math.max(1, x(r[1] + 1) - x(r[0])), h = Y0 - y(r[4]);
-    if (r[4] > ymax) clip = Math.max(clip, r[4]);
-    o += `<rect x="${x(r[0]).toFixed(2)}" y="${y(r[4]).toFixed(1)}" width="${w.toFixed(2)}" height="${h.toFixed(1)}" fill="${r[3] >= 0 ? "var(--cyellow)" : "var(--cgreen)"}" opacity=".88"/>`;
-  }
-  o += dash(0, Math.min(E.bot, total), fb) + dash(tr0, total, fn);
-  const cur = E.layer;
-  if (E.non && cur + 1 < total) o += `<line x1="${x(Math.max(cur + 1, tr0)).toFixed(1)}" y1="${y(E.n).toFixed(1)}" x2="${X1}" y2="${y(E.n).toFixed(1)}" stroke="var(--cyellow)" stroke-width="2"/><text x="${X1}" y="${(y(E.n) - 5).toFixed(1)}" fill="var(--cyellow)" font-size="11" text-anchor="end">${exSec(E.n)} s</text>`;
-  if (E.bon && cur + 1 < E.bot) o += `<line x1="${x(cur + 1).toFixed(1)}" y1="${y(E.b).toFixed(1)}" x2="${x(E.bot).toFixed(1)}" y2="${y(E.b).toFixed(1)}" stroke="var(--cyellow)" stroke-width="2"/>`;
-  if (cur >= 0) o += `<line x1="${x(cur + .5).toFixed(1)}" y1="${YT - 4}" x2="${x(cur + .5).toFixed(1)}" y2="${Y0}" stroke="var(--ink)" stroke-width="1.5"/><text x="${(x(cur + .5) + (cur > total * .6 ? -4 : 4)).toFixed(1)}" y="${YT - 6}" fill="var(--ink)" font-size="11" text-anchor="${cur > total * .6 ? "end" : "start"}">layer ${cur + 1}</text>`;
-  if (clip || fb > ymax) o += `<text x="${X0}" y="${YT - 6}" fill="var(--ink2)" font-size="11">${exSec(Math.max(clip, fb))} s ▸</text>`;
-  o += `<text x="${X0}" y="116" fill="var(--muted2)" font-size="11">1</text><text x="${(X0 + X1) / 2}" y="116" fill="var(--muted2)" font-size="11" text-anchor="middle">${Math.round(total / 2)}</text><text x="${X1}" y="116" fill="var(--muted2)" font-size="11" text-anchor="end">${total}</text>`;
-  if (E.bot) o += `<text x="${x(E.bot / 2).toFixed(1)}" y="128" fill="var(--muted2)" font-size="10" text-anchor="middle">bottom</text>`;
-  if (E.trans) o += `<text x="${x(E.bot + E.trans / 2).toFixed(1)}" y="128" fill="var(--muted2)" font-size="10" text-anchor="middle">trans.</text>`;
-  const hi = EX.hov != null && EX.hov >= 0 && EX.hov < total ? exAt(E, EX.hov) : null;     // pointer cursor (like the Force card): line + dot on the used level
-  if (hi) {
-    o += `<line x1="${x(EX.hov + .5).toFixed(1)}" y1="${YT - 4}" x2="${x(EX.hov + .5).toFixed(1)}" y2="${Y0}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 3"/>`;
-    if (hi.used != null) o += `<circle cx="${x(EX.hov + .5).toFixed(1)}" cy="${y(hi.used).toFixed(1)}" r="4" fill="${hi.edited ? "var(--cyellow)" : "var(--cgreen)"}" stroke="var(--card)" stroke-width="2"/>`;
-  }
-  return `<svg viewBox="0 0 520 134" role="img" aria-label="Exposure time per layer, file and used">${o}</svg>`;
-}
 function exRender() {
   const E = L && L.expo;
   $("expill").hidden = !(E && (E.bon || E.non));
@@ -89,21 +21,17 @@ function exRender() {
   $("expill2").textContent = job ? "PRINTING" : "READY"; $("expill2").className = "dlpill" + (job ? " on" : "");
   $("exnow").textContent = job && cur >= 0 ? exFmt(cur) : "–";
   const cl = job && E.layer >= 0 ? ["bottom", "transition", "normal"][exCls(E, E.layer)] : "";
-  $("exsub").textContent = !job ? (edited ? "no print job is running: the times set below apply from the first layer of the next job" : "no print job is running: set the exposure times now and they apply from the first layer of the next job")
-    : `layer ${E.layer + 1} of ${E.total || "?"} · ${cl} layer · ${E.cs >= 0 ? "edited (file " + exFmt(E.cf) + ")" : "from the file"}`;
+  const curDiff = E.cs >= 0 && (E.cf < 0 || Math.abs(E.cs - E.cf) > 5);
+  const srcTxt = curDiff ? (edited ? `edited (file ${exFmt(E.cf)})` : E.rp && E.rp.name ? `profile (file ${exFmt(E.cf)})` : `edited (file ${exFmt(E.cf)})`) : "file";
+  $("exsub").textContent = !job ? (edited ? "Idle · queued for the next job" : "Idle · set times below for the next job")
+    : `Layer ${E.layer + 1} / ${E.total || "?"} · ${cl} · ${srcTxt}`;
   const ban = [];
-  if (E.bon && !botDone) ban.push(`Bottom layers ${exFmt(E.b)}` + (E.fb >= 0 ? ` (file ${exFmt(E.fb)})` : ""));
-  if (E.non) ban.push(`Normal layers ${exFmt(E.n)}` + (E.fn >= 0 ? ` (file ${exFmt(E.fn)})` : ""));
+  if (E.bon && !botDone) ban.push(`Bottom ${exFmt(E.b)}` + (E.fb >= 0 ? ` (file ${exFmt(E.fb)})` : ""));
+  if (E.non) ban.push(`Normal ${exFmt(E.n)}` + (E.fn >= 0 ? ` (file ${exFmt(E.fn)})` : ""));
   $("exban").hidden = !ban.length;
-  if (ban.length) $("exban").innerHTML = `<b>EDITED</b>${ban.join(" · ")} ${job ? "from the next layer" : "for the next print job"}. Ends with ${job ? "the job" : "that job"}.`;
-  $("exlegy").hidden = !(edited || E.runs.some(r => r[3] >= 0));
-  document.querySelector("#excard .exhead").style.display = job ? "" : "none";
-  $("exchart").innerHTML = job ? exChart(E) : ""; exTip(job ? E : null);
+  if (ban.length) $("exban").innerHTML = `<b>EDITED</b>${ban.join(" · ")} · ${job ? "from next layer" : "for next job"}`;
   const nn = E.total ? Math.max(0, E.total - E.bot - E.trans) : null;
-  const tile = (lab, val, sub, hl) => `<div class="stat"><span class="label">${lab}</span><b${hl ? ' style="color: var(--warn)"' : ""}>${val}</b><div class="sub">${sub}</div></div>`;
-  $("extiles").innerHTML = job ? tile("Bottom", exFmt(E.bon ? E.b : E.fb), `${E.bot} layers · ${E.bon ? "edited" : "file"}`, E.bon)
-    + tile("Transition", E.trans ? "graded" : "none", `${E.trans} layers`, false)
-    + tile("Normal", exFmt(E.non ? E.n : E.fn), `${nn == null ? "?" : nn} layers · ${E.non ? "edited" : "file"}`, E.non) : "";
+  $("extrans").textContent = job && E.trans ? `${E.trans} transition layers graded automatically` : "";
   // fields: show the value in force (or the file's), keep what the user is typing
   const [mb, mn] = exMemMs();                               // no job: the file values are unknown, show the remembered times (not applied until Apply / the switch)
   if (!EX.bd || botDone) { EX.b = E.bon ? E.b / 1000 : E.fb >= 0 ? E.fb / 1000 : mb; if (botDone) EX.bd = false; }
@@ -112,12 +40,16 @@ function exRender() {
     const el = $(id); if (document.activeElement !== el) el.value = v == null ? "" : +v.toFixed(2);
     el.classList.toggle("ed", d || !!on); el.disabled = dis;
   }
-  $("exfb").textContent = botDone ? ("bottom layers already printed" + (E.fb >= 0 ? " (file " + exFmt(E.fb) + ")" : "")) : (E.fb >= 0 ? "file " + exFmt(E.fb) : "file value: from the first bottom layer");
-  $("exfn").textContent = E.fn >= 0 ? "file " + exFmt(E.fn) : E.hok ? "file " + exFmt(E.hn) : "file value: from the first normal layer";
+  const bCnt = job && E.bot ? `${E.bot} layers · ` : "";
+  const nCnt = job && nn != null ? `${nn} layers · ` : "";
+  $("exfb").textContent = bCnt + (botDone ? ("done" + (E.fb >= 0 ? " · file " + exFmt(E.fb) : "")) : (E.fb >= 0 ? "file " + exFmt(E.fb) : "file value after layer 1"));
+  $("exfn").textContent = nCnt + (E.fn >= 0 ? "file " + exFmt(E.fn) : E.hok ? "file " + exFmt(E.hn) : "file value on normal layer");
   $("exfb").classList.toggle("ed", !!E.bon && !botDone); $("exfn").classList.toggle("ed", !!E.non);
   const can = E.mode && !EX.busy;
   for (const id of ["exbm", "exbp"]) $(id).disabled = !can || botDone;
   for (const id of ["exnm", "exnp"]) $(id).disabled = !can;
+  $("exbstep").classList.toggle("dis", !can || botDone);
+  $("exnstep").classList.toggle("dis", !can);
   $("exapply").disabled = !can || !((EX.bd && !botDone) || EX.nd);
   $("exrevert").disabled = !can || !edited;
   $("exwarn").hidden = E.mode;
@@ -665,19 +597,6 @@ function spRender() {
   $("spsave").disabled = SPU.busy || !canSave;
   if (canSave && !SPU.busy) $("spres").textContent = "Changed, not applied";
   else if (!SPU.busy && $("spres").textContent === "Changed, not applied") $("spres").textContent = "";
-  if (P.h && P.h.length) {
-    const lines = ["Layer    Area  HingeY Z   Peak  Sep°  Geom  Gate  Stop"];
-    for (let i = P.h.length - 1; i >= 0; i--) {
-      const r = P.h[i]; // [layer, active, shortened, geom, gate, stop, cm2, ymax, zones, peak_g, sep_deg]
-      const tag = r[2] ? "*" : (r[1] ? " " : "~");
-      const pk = (r.length > 9 && r[9] > 0) ? `${r[9].toFixed(0)}g` : "0g";
-      const sp = (r.length > 10 && r[10] > 0) ? `${r[10].toFixed(0)}°` : "—";
-      lines.push(`L${String(r[0]).padEnd(5)} ${r[6].toFixed(1).padStart(5)}c ${(r[7]*100).toFixed(0).padStart(5)}% ${r[8]} ${pk.padStart(6)} ${sp.padStart(5)} ${r[3].toFixed(0).padStart(4)}° ${r[4].toFixed(0).padStart(4)}° ${r[5].toFixed(0).padStart(4)}°${tag}`);
-    }
-    $("sphist").textContent = lines.join("\n") + "\n(* shortened, ~ observe-only, Sep° = unified Lift & Tilt peel angle)";
-  } else {
-    $("sphist").textContent = "Recent layers will appear here during printing.";
-  }
 }
 $("spcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-sp]");

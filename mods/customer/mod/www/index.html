@@ -941,19 +941,20 @@
   .sv input { min-width: 0; }
   .wnote { color: var(--ink2); font-size: var(--fs-sm); margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
   .wnote b { color: var(--ink); font-weight: 500; }
-  .wlegend { display: flex; gap: 12px; font-size: var(--fs-label); color: var(--ink2); flex-wrap: wrap; }
+  .whead-r { display: inline-flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; justify-content: flex-end; }
+  .wlegend { display: inline-flex; gap: 10px; font-size: var(--fs-xs); color: var(--ink2); flex-wrap: wrap; align-items: center; }
   .wlegend span { display: inline-flex; align-items: center; gap: 5px; }
-  .wlegend i { width: 9px; height: 9px; background: var(--gfill); }
+  .wlegend i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--gfill); }
   .wlegend i.m { background: var(--warnfill); }
   .wlegend i.o { background: var(--swoff); }
-  .wlegend i.h { width: 7px; height: 7px; border-radius: 50%; background: var(--warnfill); }
-  #wbars { display: block; width: 100%; height: 84px; margin-top: 6px; }
-  .wchart { position: relative; touch-action: pan-y; }
-  .wlast { position: absolute; right: 0; top: 24px; background: var(--card2); border-radius: var(--r-xs); padding: 3px 8px; font-size: var(--fs-label); color: var(--ink2); white-space: nowrap; }
-  .wlast b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .wtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .wlegend i.h { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--warnfill); }
+  .wchart { position: relative; touch-action: pan-y; background: var(--canvas-bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-sm) var(--sp-3) var(--sp-2); margin-top: var(--sp-2); }
+  #wbars { display: block; width: 100%; height: 114px; }
+  .wlast { display: inline-flex; align-items: center; gap: 4px; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 9px; font-size: var(--fs-xs); color: var(--ink2); white-space: nowrap; }
+  .wlast b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-sm); margin-top: var(--sp-3); }
   @media (max-width: 560px) { .wtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .wtile { background: var(--card2); border-radius: var(--r-ctl); padding: 8px 10px; min-width: 0; }
+  .wtile { background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-tile); padding: 8px 10px; min-width: 0; }
   .wtile .label { display: block; }
   .wtile b { display: block; font-size: var(--fs-val); font-weight: 600; font-variant-numeric: tabular-nums; }
   .wtile .sub { margin-top: 2px; }
@@ -1199,15 +1200,9 @@
   #xmseg button { flex: 1; padding: 10px 6px; font-size: var(--fs-base); }
   #xmseg button:disabled, .xmcustom :disabled { opacity: .45; cursor: default; }
   .xmcustom { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  .exhead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .exleg { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--fs-label); color: var(--ink2); }
-  .exleg i { display: inline-block; margin-right: 4px; vertical-align: middle; }
-  .exleg .lg, .exleg .ly { width: 9px; height: 9px; border-radius: 2px; background: var(--gfill); }
-  .exleg .ly { background: var(--warnfill); }
-  .exleg .ld { width: 14px; height: 0; border-top: 2px dashed var(--ink2); }
-  .exleg .ln { width: 2px; height: 11px; background: var(--ink); }
-  #exchart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
-  #exwrap { position: relative; touch-action: pan-y; }
+  .ex-grid { --cap-min: 280px; }
+  .ex-foot { align-items: center; justify-content: space-between; }
+  .ex-foot .fbtns { margin-top: 0; }
   .rpbar { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0 0; }
   .dfield { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-ctl);
     background: var(--input); color: var(--ink); border: 1px solid var(--bd3); font: inherit; font-size: var(--fs-sm);
@@ -1617,10 +1612,15 @@
   .zmt div { background: var(--card2); border-radius: var(--r-md); padding: 8px 10px; min-width: 0; }
   .zmt b { display: block; font-size: var(--fs-title); font-weight: 500; font-variant-numeric: tabular-nums; }
   .zmt span { color: var(--muted); font-size: var(--fs-label); }
-  .dlstat { margin: 12px 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .dlstat { margin: var(--sp-md) 0 var(--sp-1); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .dlstat svg { display: block; width: 100%; height: auto; }
-  .dlleg { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: var(--fs-label); }
-  .dlleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  #dlbars { height: 128px; }
+  .dlhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-md); }
+  .dlleg { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) 10px; color: var(--ink2); font-size: var(--fs-xs); align-items: center; }
+  .dlleg span { display: inline-flex; align-items: center; gap: 5px; }
+  .dlleg i { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); }
+  .dlsum { margin-top: var(--sp-sm); font-size: var(--fs-sm); line-height: 1.45; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .dlsum b { color: var(--ink); font-weight: 600; }
   .tpill.auto { background: var(--onbg); color: var(--gtxt2); border-color: var(--gbd); justify-content: center; min-width: 52px; }
   .slhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 14px;
     padding-top: 12px; border-top: 1px solid var(--line); }
@@ -2107,29 +2107,23 @@
           <span class="dlpill" id="expill2">–</span>
         </div>
         <div class="status" id="exstate">Off</div>
-        <div class="sub">Use the times below instead of the file · until the job ends</div>
+        <div class="sub">Override file exposure times on the fly · ends with the job</div>
       </div>
       <span class="hbtns">
+        <button class="qbtn" data-q="excard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button>
         <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
       </span>
     </div>
     <div class="xmnow"><b id="exnow">–</b><span class="sub" id="exsub"></span></div>
-    <div class="exban" id="exban" hidden></div>
     <div class="exban" id="exmxban" hidden>Multi Exposure is on. Switch it off first: both change the layer exposure time.</div>
-    <div class="exhead"><span class="label">Exposure per layer (s)</span>
-      <span class="exleg"><span><i class="ld"></i>file</span><span><i class="lg"></i>used</span><span id="exlegy"><i class="ly"></i>edited</span><span><i class="ln"></i>now</span></span></div>
-    <div id="exwrap"><div id="exchart"></div><div class="tip" id="extip"></div></div>
-    <div class="stats" id="extiles"></div>
-    <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub fw4">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
-    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cx label mt-lg">Set the exposure time of the next layers</div>
-    <div class="cx sg-stack mt-sm">
+    <div class="exban" id="exban" hidden></div>
+    <div class="sg-cap-grid ex-grid mt-md">
       <div class="sg-cap-row">
         <div class="sg-cap-label">
           <span class="sg-cap-name">Bottom layers</span>
           <span class="sg-cap-sub" id="exfb"></span>
         </div>
-        <div class="sg-step">
+        <div class="sg-step" id="exbstep">
           <button type="button" class="sg-step-btn" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
           <span class="sg-step-val"><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><em>s</em></span>
           <button type="button" class="sg-step-btn" id="exbp" aria-label="0.1 s longer, bottom layers">+</button>
@@ -2140,16 +2134,19 @@
           <span class="sg-cap-name">Normal layers</span>
           <span class="sg-cap-sub" id="exfn"></span>
         </div>
-        <div class="sg-step">
+        <div class="sg-step" id="exnstep">
           <button type="button" class="sg-step-btn" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
           <span class="sg-step-val"><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><em>s</em></span>
           <button type="button" class="sg-step-btn" id="exnp" aria-label="0.1 s longer, normal layers">+</button>
         </div>
       </div>
     </div>
-    <div class="cx fbtns sep-actions"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></div>
-    <div class="cx tnote" id="exnote">0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
-    <div class="cx tnote c-warn" id="exwarn" hidden></div>
+    <div class="fbtns sep-actions ex-foot">
+      <span class="sub" id="extrans"></span>
+      <span class="fbtns"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></span>
+    </div>
+    <div class="tnote c-warn" id="exwarn" hidden></div>
+    <div class="tnote qnote" data-for="excard" id="exnote" hidden>0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
   </section>
 
   <section class="card" id="rpcard" hidden>
@@ -2443,17 +2440,16 @@
       </div>
       <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
     </div>
-    <label class="hsw" style="margin-top: 10px"><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <div class="dwbox" id="dwlivebox" hidden style="margin-top: 8px">
       <div class="wrow"><span id="dwlivenow"></span><span class="sub" id="dwlivemax"></span></div>
       <div class="meter"><i id="dwlivebar"></i></div>
       <div class="wrow"><span class="sub" id="dwlivegrad"></span><span class="sub" id="dwlivesaved"></span></div>
     </div>
     <div class="sub warn-txt" id="dwnfwarn" hidden style="margin-top: 6px"></div>
-    <div style="margin: 12px 0 4px">
+    <div class="mt-md">
       <div class="wrow"><span class="label">Wait used, last 30 layers</span>
-        <span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div>
-      <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div><div class="wlast" id="wlast" hidden></div></div>
+        <div class="whead-r"><span class="wlast" id="wlast" hidden></span><span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div></div>
+      <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div></div>
       <div class="wtiles" id="wtiles" hidden>
         <div class="wtile"><span class="label">Average</span><b id="wtavg">–</b><div class="sub" id="wtavgs"></div></div>
         <div class="wtile"><span class="label">Shortest</span><b id="wtmin">–</b><div class="sub" id="wtmins"></div></div>
@@ -2771,12 +2767,12 @@
           </div>
         </div>
       </div>
-      <div class="cx fbtns" style="justify-content: space-between; align-items: center; margin-top: 10px">
-        <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
-        <button class="btn primary" id="spsave">Apply</button>
+      <div class="cx tfoot">
+        <div class="sub" id="spres"></div>
+        <div class="fbtns">
+          <button class="btn primary" id="spsave">Apply</button>
+        </div>
       </div>
-      <div class="cx sub mt-1" id="spres"></div>
-      <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
   </div>
@@ -3380,7 +3376,7 @@
                 </svg>
               </div>
               <div class="minw0">
-                <div class="lvl-ptitle">Domed Calibration Puck (Ø24 × 5.5 mm)</div>
+                <div class="lvl-ptitle">Domed Calibration Puck (Ø18 × 5.5 mm)</div>
                 <div class="sub" id="lvlpuckmsg">Spherical dome top + front rim notch · uses active Resin Profile.</div>
               </div>
             </div>
@@ -5532,8 +5528,8 @@ async function authPoll() {
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
-const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwon", "label:has(#dwon)", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#exsw", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "label:has(#exsw)", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efccalsw", "label:has(#efccalsw)", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
@@ -5834,7 +5830,7 @@ function waitOpen(open) {
   $("dwcard").hidden = !open;
   $("dwopen").setAttribute("aria-expanded", open);
   if (open) {
-    $("dwon").checked = !!W.dw; $("dwdb").checked = !!W.db;
+    $("dwdb").checked = !!W.db;
     $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = (W.maxw || 45).toFixed(0);
     $("dwen").value = W.en !== undefined ? W.en : 20;
@@ -5845,61 +5841,86 @@ function waitOpen(open) {
   }
 }
 
-function wbTip(W, w, bw) {
+function sgBarPath(x, y, w, h, rad) {
+  if (h <= 1.2) return `M${x.toFixed(1)},${(y + h).toFixed(1)}h${w.toFixed(1)}v-${Math.max(1, h).toFixed(1)}h-${w.toFixed(1)}Z`;
+  const r = Math.min(rad, w / 2, h);
+  const x0 = x.toFixed(1), x1 = (x + r).toFixed(1), x2 = (x + w - r).toFixed(1), x3 = (x + w).toFixed(1);
+  const y0 = y.toFixed(1), y1 = (y + r).toFixed(1), y2 = (y + h).toFixed(1);
+  return `M${x0},${y2}L${x0},${y1}Q${x0},${y0} ${x1},${y0}L${x2},${y0}Q${x3},${y0} ${x3},${y1}L${x3},${y2}Z`;
+}
+function wbTip(W, w, padL, sw) {
   const tip = $("wbtip"), x = DW.hov != null && W && W.last ? W.last[DW.hov] : null;
   if (!x) { tip.style.display = "none"; return; }
   tip.innerHTML = `<b>Layer ${x[0]}</b><br>Wait <b class="ok-txt">${x[1].toFixed(1)} s</b><br>${["settled", "reached the maximum", "slicer wait"][x[2]]}${x[3] ? " · <span class=\"warm\">heated</span>" : ""}`;
   tip.style.display = "block";
-  tip.style.left = Math.min(Math.max(DW.hov * bw + bw / 2 + 10, 0), Math.max(0, w - tip.offsetWidth)) + "px";
-  tip.style.top = "0px";
+  const cx = padL + DW.hov * sw + sw / 2;
+  const tw = tip.offsetWidth || 120;
+  tip.style.left = Math.min(Math.max(cx + 12 + tw > w ? cx - tw - 12 : cx + 12, 6), Math.max(6, w - tw - 6)) + "px";
+  tip.style.top = "8px";
 }
 function wbMove(e) {
   const W = wait(), svg = $("wbars");
   if (!W || !W.last || !W.last.length) return;
-  const w = svg.clientWidth || 520, bw = (w - 46) / 30, i = Math.floor((e.clientX - svg.getBoundingClientRect().left) / bw);
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 44;
+  const sw = Math.max(1, (w - padL - padR) / 30);
+  const i = Math.floor((e.clientX - rect.left - padL) / sw);
   DW.hov = i >= 0 && i < W.last.length ? i : null;
   waitBars(W);
 }
 $("wbars").parentElement.addEventListener("pointermove", wbMove);
 $("wbars").parentElement.addEventListener("pointerleave", () => { DW.hov = null; const W = wait(); if (W) waitBars(W); });
+addEventListener("resize", () => { const W = wait(); if (W && !$("dwcard").hidden) waitBars(W); });
 function waitBars(W) {
-  const svg = $("wbars"), w = svg.clientWidth || 520, h = 84, top = 10, base = 70;
+  const svg = $("wbars"), w = Math.max(240, svg.clientWidth || 520), h = 114;
+  const padL = 6, padR = 44, top = 14, base = 88, pw = w - padL - padR, ph = base - top;
   const last = W.last || [], maxBar = last.length ? Math.max(...last.map(x => x[1])) : 0;
   const wMax = W.max || 0;
-  const mx = last.length ? Math.max(2, maxBar * 1.25) : Math.max(wMax, 1);
-  const n = 30, bw = (w - 46) / n;
+  const mx = last.length ? Math.max(2, maxBar * 1.2, wMax > 0 && wMax <= maxBar * 1.6 ? wMax * 1.08 : 0) : Math.max(wMax, 1);
+  const n = 30, sw = pw / n, bw = Math.max(3, Math.min(18, sw * 0.68)), bxOff = (sw - bw) / 2;
   const ceilOf = x => W.dw ? effMax(W, x[0]) : wMax;
-  const yOf = v => Math.max(top, base - (v / mx) * (base - top));
+  const yOf = v => Math.max(top, Math.min(base, base - (v / mx) * ph));
   const ceils = last.length ? last.map(ceilOf) : [];
   const hasMixedCeil = W.dw && ceils.length > 1 && Math.min(...ceils) !== Math.max(...ceils);
   const showMax = !hasMixedCeil && wMax > 0 && wMax <= mx * 1.05;
   const yMax = showMax ? yOf(wMax) : top;
-  let o = "";
+  const yMid = top + ph / 2;
+  const fmtS = v => (v < 10 && Math.abs(v - Math.round(v)) > 0.05 ? v.toFixed(1) : v.toFixed(0)) + " s";
+  let o = `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+  if (Math.abs(yMid - yMax) >= 15 && Math.abs(base - yMid) >= 15) {
+    o += `<text x="${w - 4}" y="${(yMid + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">${fmtS(mx / 2)}</text>`;
+  }
   if (hasMixedCeil) {
-    const pts = ceils.map((c, i) => `${(i * bw).toFixed(1)},${yOf(c).toFixed(1)} ${((i + 1) * bw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
-    const cLast = ceils[ceils.length - 1];
-    o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".55" stroke-dasharray="4 4"/>` +
-      `<text x="${w - 40}" y="${(yOf(cLast) + 4).toFixed(1)}" fill="var(--cyellow)" font-size="11">${cLast.toFixed(0)} s</text>`;
+    const pts = ceils.map((c, i) => `${(padL + i * sw).toFixed(1)},${yOf(c).toFixed(1)} ${(padL + (i + 1) * sw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
+    const cLast = ceils[ceils.length - 1], yC = Math.max(top + 2, Math.min(base - 14, yOf(cLast)));
+    o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".7" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+      `<text x="${w - 4}" y="${(yC + 3.5).toFixed(1)}" fill="var(--cyellow)" font-size="10.5" font-weight="600" text-anchor="end">${fmtS(cLast)}</text>`;
   } else {
-    o += `<line x1="0" y1="${yMax.toFixed(1)}" x2="${w - 46}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".55" : ".9"}" stroke-dasharray="4 4"/>` +
-      `<text x="${w - 40}" y="${(yMax + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted2)"}" font-size="11">${showMax ? wMax.toFixed(0) : (mx < 10 ? mx.toFixed(1) : mx.toFixed(0))} s</text>`;
+    const yL = Math.max(top + 2, Math.min(base - 14, yMax));
+    o += `<line x1="${padL}" y1="${yMax.toFixed(1)}" x2="${padL + pw}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".7" : ".9"}" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+      `<text x="${w - 4}" y="${(yL + 3.5).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted)"}" font-size="10.5" font-weight="${showMax ? "600" : "400"}" text-anchor="end">${showMax ? fmtS(wMax) : fmtS(mx)}</text>`;
   }
-  o += `<line x1="0" y1="${base + .5}" x2="${w - 46}" y2="${base + .5}" stroke="var(--axis)"/>`;
+  o += `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
+    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 s</text>`;
   last.forEach((x, i) => {
-    const bh = Math.max(1, x[1] / mx * (base - top)), xx = i * bw + 2;
-    o += `<rect x="${xx.toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${bh.toFixed(1)}" fill="${x[2] === 0 ? "var(--cgreen)" : x[2] === 1 ? "var(--cyellow)" : "var(--swoff)"}"></rect>`;
-    if (x[3]) o += `<circle cx="${(xx + bw / 2 - 2).toFixed(1)}" cy="${(base - bh - 5).toFixed(1)}" r="2.5" fill="var(--cyellow)"/>`;
+    const bh = Math.max(2, (x[1] / mx) * ph), xx = padL + i * sw + bxOff, yy = base - bh;
+    const isHov = DW.hov === i;
+    const fill = x[2] === 0 ? "var(--cgreen)" : x[2] === 1 ? "var(--cyellow)" : "var(--swoff)";
+    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3)}" fill="${fill}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>`;
+    if (x[3]) o += `<circle cx="${(xx + bw / 2).toFixed(1)}" cy="${Math.max(5, yy - 5).toFixed(1)}" r="2.5" fill="var(--cyellow)"/>`;
   });
-  if (DW.hov != null && last[DW.hov]) {                       // pointer cursor (like the Force card): dashed line through the bar, bar outlined
-    const cx = DW.hov * bw + bw / 2, bh = Math.max(1, last[DW.hov][1] / mx * (base - top));
-    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 3"/>` +
-      `<rect x="${(DW.hov * bw + 2).toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${bh.toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+  if (DW.hov != null && last[DW.hov]) {
+    const cx = padL + DW.hov * sw + sw / 2;
+    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 2"/>`;
   }
-  [0, last.length >> 1, last.length - 1].forEach(i => { if (last[i]) o += `<text x="${(i * bw + bw / 2).toFixed(1)}" y="82" fill="var(--muted2)" font-size="11" text-anchor="middle">${last[i][0]}</text>`; });
-  if (!last.length) o += `<text x="${(w - 46) / 2}" y="44" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  const ticks = last.length > 2 ? [...new Set([0, last.length >> 1, last.length - 1])] : last.length === 2 ? [0, 1] : last.length === 1 ? [0] : [];
+  ticks.forEach(i => {
+    const cx = padL + i * sw + sw / 2;
+    o += `<text x="${cx.toFixed(1)}" y="105" fill="var(--ink2)" font-size="10.5" text-anchor="middle">L${last[i][0]}</text>`;
+  });
+  if (!last.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.innerHTML = o;
-  wbTip(W, w, bw);
+  wbTip(W, w, padL, sw);
   waitLastInfo(W);
 }
 
@@ -5976,8 +5997,6 @@ function waitRender() {
   const botNote = !W.db ? " · bottom layers excluded" : "";
   const earlyNote = en > 0 ? ` · early L1–${en} (${em.toFixed(1)}–${emx.toFixed(0)} s)` : "";
   $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} reached max` : `< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
-  $("dwon").checked = !!W.dw;
-  $("dwon").disabled = DW.busy;
   $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
   const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
@@ -6045,20 +6064,19 @@ for (const b of document.querySelectorAll("[data-dwpre]")) b.addEventListener("c
   $("dwen").value = p.en; $("dweg").value = p.eg.toFixed(2); $("dwem").value = p.em.toFixed(1); $("dwemax").value = p.emx.toFixed(0);
   waitRender();
 });
-$("dwon").addEventListener("change", async () => {
-  const W = wait(); if (!W) return;
-  const want = $("dwon").checked;
+async function dwToggle() {
+  const W = wait(); if (!W || DW.busy) return;
+  const want = !W.dw;
   DW.busy = true; waitRender();
   try {
     await cmd(waitLine(want, W.wh, W.grad, W.win, W.min, W.db, 0, W.maxw || 45));
     toast(want ? `Dynamic wait on (< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s, ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s)` : "Dynamic wait off (slicer default)");
   } catch (e) {
-    $("dwon").checked = !want;
     toast("Dynamic wait: " + e.message, true);
   } finally {
     DW.busy = false; waitRender();
   }
-});
+}
 
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;
@@ -7510,7 +7528,7 @@ $("tiltcard").addEventListener("click", e => {
 });
 
 // ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
-const DLS = {d: null, dirty: false, busy: false, html: "", open: true};
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null};
 const DLB = {lim: [100, 20000, 100]};
 const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
 const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
@@ -7525,19 +7543,80 @@ function dlSpeeds() {
   const lay = L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0, b = lay < T.n ? 0 : 1;
   return b === 0 ? [p[2], p[3]] : [p[8], p[9]];
 }
-function dlChart(D) {
+function dlTip(D, w, padL, sw) {
+  const tip = $("dltip"), h = D && D.h ? D.h : [];
+  const e = DLS.hov != null && h[DLS.hov] ? h[DLS.hov] : null;
+  if (!tip) return;
+  if (!e) { tip.style.display = "none"; return; }
   const low = D.low || dlLow(D.lim);
-  const h = D.h, ymax = Math.max(D.lim * 1.3, ...h.map(e => e[1] * 1.1), 100), y = v => 60 - v / ymax * 52, col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
-  let svg = `<svg viewBox="0 0 520 90" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer">` +
-    `<line x1="0" y1="60.5" x2="480" y2="60.5" stroke="var(--axis)"/>` +
-    `<line x1="0" y1="${y(D.lim).toFixed(1)}" x2="480" y2="${y(D.lim).toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 4"/><text x="484" y="${(y(D.lim) + 4).toFixed(1)}" fill="var(--orange)" font-size="11">${D.lim} g</text>` +
-    `<line x1="0" y1="${y(low).toFixed(1)}" x2="480" y2="${y(low).toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".7" stroke-dasharray="3 4"/><text x="484" y="${(y(low) + 4).toFixed(1)}" fill="var(--cgreen)" font-size="11">${low} g</text>`;
-  h.forEach((e, i) => { const x = 2 + (14 - h.length + i) * 34.3;
-    svg += `<rect x="${x.toFixed(1)}" y="${y(e[1]).toFixed(1)}" width="30.3" height="${Math.max(1, 60 - y(e[1])).toFixed(1)}" fill="${col(e[1])}"><title>layer ${e[0]}: peak ${e[1]} g, start ${e[2]} °/s</title></rect>` +
-      `<text x="${(x + 15).toFixed(1)}" y="82" fill="var(--ink2)" font-size="10" text-anchor="middle">${+e[2].toFixed(1)}</text>`; });
-  if (!h.length) svg += `<text x="240" y="38" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
-  return svg + `<text x="484" y="82" fill="var(--ink2)" font-size="10">°/s</text></svg>`;
+  const band = e[1] > D.lim ? `<span class="warm">above limit</span>` : e[1] < low ? `ramping up` : `<span class="ok-txt">steady band</span>`;
+  const sep = e[4] === 0 ? ` · sep ${e[3]}°` : e[4] === 1 ? ` · light (${e[3]}°)` : "";
+  tip.innerHTML = `<b>Layer ${e[0]}</b><br>Peak <b>−${e[1]} g</b> · ${band}<br>Start <b>${+e[2].toFixed(1)} °/s</b>${sep}`;
+  tip.style.display = "block";
+  const slot = 14 - h.length + DLS.hov, cx = padL + slot * sw + sw / 2, tw = tip.offsetWidth || 140;
+  tip.style.left = Math.min(Math.max(cx + 12 + tw > w ? cx - tw - 12 : cx + 12, 6), Math.max(6, w - tw - 6)) + "px";
+  tip.style.top = "8px";
 }
+function dlDrawChart(D) {
+  const svg = $("dlbars");
+  if (!svg || !D) return;
+  DLS.lastD = D;
+  const w = Math.max(240, svg.clientWidth || 520), h = 128;
+  const padL = 6, padR = 54, top = 14, base = 92, pw = w - padL - padR, ph = base - top;
+  const low = D.low || dlLow(D.lim), arr = D.h || [];
+  const ymax = Math.max(D.lim * 1.25, ...arr.map(e => e[1] * 1.12), 100);
+  const yOf = v => Math.max(top, Math.min(base, base - (v / ymax) * ph));
+  const col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
+  const sw = pw / 14, bw = Math.max(6, Math.min(28, sw * 0.62)), bxOff = (sw - bw) / 2;
+  const yLim = yOf(D.lim), yLow = yOf(low), yMid = top + ph / 2;
+  // Spread right-axis threshold labels if they are too close vertically so they never collide
+  let yLimLbl = yLim, yLowLbl = yLow;
+  const minGap = 14;
+  if (yLowLbl - yLimLbl < minGap) {
+    const mid = (yLimLbl + yLowLbl) / 2;
+    yLimLbl = Math.max(top + 3, mid - minGap / 2);
+    yLowLbl = Math.min(base - 11, yLimLbl + minGap);
+    if (yLowLbl - yLimLbl < minGap) yLimLbl = Math.max(top + 3, yLowLbl - minGap);
+  }
+  let o = `<rect x="${padL}" y="${yLim.toFixed(1)}" width="${pw.toFixed(1)}" height="${Math.max(1, yLow - yLim).toFixed(1)}" fill="var(--cgreen)" fill-opacity="0.08"/>` +
+    `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>` +
+    `<line x1="${padL}" y1="${yLim.toFixed(1)}" x2="${padL + pw}" y2="${yLim.toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+    `<line x1="${padL}" y1="${yLow.toFixed(1)}" x2="${padL + pw}" y2="${yLow.toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".65" stroke-dasharray="3 3" stroke-width="1.1"/>` +
+    `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
+    `<text x="${w - 4}" y="${(yLimLbl + 3.5).toFixed(1)}" fill="var(--orange)" font-size="10.5" font-weight="600" text-anchor="end">${D.lim} g</text>` +
+    `<text x="${w - 4}" y="${(yLowLbl + 3.5).toFixed(1)}" fill="var(--cgreen)" font-size="10.5" font-weight="500" text-anchor="end">${low} g</text>` +
+    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 g</text>`;
+  arr.forEach((e, i) => {
+    const slot = 14 - arr.length + i, xx = padL + slot * sw + bxOff, yy = yOf(e[1]), bh = Math.max(2, base - yy);
+    const isHov = DLS.hov === i;
+    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3.5)}" fill="${col(e[1])}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>` +
+      `<text x="${(xx + bw / 2).toFixed(1)}" y="114" fill="${isHov ? "var(--ink)" : "var(--ink2)"}" font-size="10.5" font-weight="${isHov ? "600" : "400"}" text-anchor="middle">${+e[2].toFixed(1)}</text>`;
+  });
+  if (DLS.hov != null && arr[DLS.hov]) {
+    const slot = 14 - arr.length + DLS.hov, cx = padL + slot * sw + sw / 2;
+    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 2"/>`;
+  }
+  if (!arr.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  o += `<text x="${w - 4}" y="114" fill="var(--muted)" font-size="10" text-anchor="end">°/s</text>`;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = o;
+  dlTip(D, w, padL, sw);
+}
+$("dlstat").addEventListener("pointermove", e => {
+  const svg = $("dlbars"), D = DLS.lastD;
+  if (!svg || !D || !D.h || !D.h.length) return;
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 54;
+  if (e.clientY < rect.top || e.clientY > rect.bottom) { if (DLS.hov != null) { DLS.hov = null; dlDrawChart(D); } return; }
+  const sw = Math.max(1, (w - padL - padR) / 14);
+  const slot = Math.floor((e.clientX - rect.left - padL) / sw);
+  const idx = slot - (14 - D.h.length);
+  const next = idx >= 0 && idx < D.h.length ? idx : null;
+  if (next !== DLS.hov) { DLS.hov = next; dlDrawChart(D); }
+});
+$("dlstat").addEventListener("pointerleave", () => {
+  if (DLS.hov != null) { DLS.hov = null; if (DLS.lastD) dlDrawChart(DLS.lastD); }
+});
+addEventListener("resize", () => { if (DLS.lastD && !$("dlcard").hidden) dlDrawChart(DLS.lastD); });
 function dlRender(fix) {
   const D = L && L.dl, P = L && L.peel, box = $("dlcard");
   $("dlopen").hidden = !D;
@@ -7559,18 +7638,26 @@ function dlRender(fix) {
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;
   if (!st.hidden) {
-    let html = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px"><span class="label">Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers</span>` +
-      `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
-      `<div style="margin-top:6px">${dlChart({...D, lim: d.lim, low: bandLo})}</div>`;
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
-    html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
-      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
+    const headTxt = `Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers`;
+    const sumHtml = (e ? `Layer ${e[0]} · peak <b>−${e[1]} g</b> · ` +
+      (e[4] === 0 ? `separation seen at <b>${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b>${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
       (D.on ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
-      (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
-        (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
-    if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
+      (sp && D.on ? `<br>Next release: <b>${+next.toFixed(1)} °/s</b> until separation, then <b>${sp[1]} °/s</b> (set in the dials)` +
+        (sp[1] <= next ? `<br><span class="c-warn">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "");
+    if (!$("dlbars")) {
+      st.innerHTML = `<div class="dlhead"><span class="label" id="dlchtitle"></span>` +
+        `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
+        `<div class="wchart"><svg id="dlbars" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer"></svg><div class="tip" id="dltip"></div></div>` +
+        `<div class="dlsum" id="dlsum"></div>`;
+    }
+    if ($("dlchtitle").textContent !== headTxt) $("dlchtitle").textContent = headTxt;
+    if ($("dlsum").innerHTML !== sumHtml) $("dlsum").innerHTML = sumHtml;
+    const chartData = {...D, lim: d.lim, low: bandLo};
+    const chartKey = JSON.stringify([d.lim, bandLo, D.h, DLS.hov, $("dlbars").clientWidth || 0]);
+    if (DLS.html !== chartKey) { dlDrawChart(chartData); DLS.html = chartKey; }
   }
   $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
 }
@@ -7977,10 +8064,10 @@ $("wtdel").addEventListener("click", async () => {
   WT.sel.clear(); wtLoadLogs();
 });
 
-// ---------- Exposure times (sgexpo.c): file vs used per layer, "expo B N" (ms, "-" = the file's value) / "expo off" ----------
+// ---------- Exposure times (sgexpo.c): "expo B N" (ms, "-" = the file's value) / "expo off" ----------
 let exMem = null; try { exMem = localStorage.getItem("sgexmem"); } catch (e) {}              // the last "expo B N" line the user applied (survives a reload and the end of a job: the override itself ends with the job, the times are remembered)
 const exMemMs = () => { const m = exMem && exMem.match(/^expo (\S+) (\S+)$/); return m ? [m[1], m[2]].map(x => /^\d+$/.test(x) ? +x / 1000 : null) : [null, null]; };
-const EX = {open: false, b: null, n: null, bd: false, nd: false, busy: false, last: null, hov: null};   // last = the "expo B N" line applied in this job (for the Features toggle)
+const EX = {open: false, b: null, n: null, bd: false, nd: false, busy: false, last: null};   // last = the "expo B N" line applied in this job (for the Features toggle)
 const exSec = ms => ms >= 10000 ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(2);
 const exFmt = ms => ms == null || ms < 0 ? "–" : exSec(ms) + " s";
 function exOpen(open) {
@@ -7989,74 +8076,6 @@ function exOpen(open) {
   if (open) { EX.bd = EX.nd = false; EX.b = EX.n = null; exRender(); }
 }
 function exCls(E, layer) { return layer < E.bot ? 0 : layer < E.bot + E.trans ? 1 : 2; }
-// what the chart knows about one layer (0-based): file time, used time (exposed layers: the run it belongs to; later layers: the pending edit), edited flag
-function exAt(E, l) {
-  const c = exCls(E, l), run = E.runs.find(r => l >= r[0] && l <= r[1]);
-  const fb = E.fb >= 0 ? E.fb : E.hok ? E.hb : -1, fn = E.fn >= 0 ? E.fn : E.hok ? E.hn : -1;
-  const file = run ? run[2] : c === 0 ? fb : c === 2 ? fn : -1;
-  if (run) return {l, c, file, used: run[4], edited: run[3] >= 0, done: true};
-  const plan = c === 0 && E.bon ? E.b : c === 2 && E.non ? E.n : null;
-  return {l, c, file, used: plan, edited: plan != null, done: false};
-}
-function exTip(E) {
-  const tip = $("extip"), svg = $("exchart").querySelector("svg");
-  if (!E || !E.job || EX.hov == null || !svg) { tip.style.display = "none"; return; }
-  const total = E.total > 0 ? E.total : Math.max(100, E.layer + 50);
-  if (EX.hov < 0 || EX.hov >= total) { tip.style.display = "none"; return; }
-  const a = exAt(E, EX.hov), name = ["bottom", "transition", "normal"][a.c];
-  tip.innerHTML = `<b>Layer ${a.l + 1}</b> · ${name}` + (a.l === E.layer ? " · now" : "") +
-    `<br>File <b>${exFmt(a.file)}</b>` +
-    (a.used != null ? `<br>${a.done ? "Used" : "Will use"} <b${a.edited ? ' class="warm"' : ""}>${exFmt(a.used)}</b>${a.edited ? " · edited" : ""}` : `<br>${a.done ? "" : "not exposed yet"}`);
-  tip.style.display = "block";
-  const W = svg.getBoundingClientRect().width, px = (40 + 460 * (a.l + .5) / total) / 520 * W;
-  tip.style.left = Math.min(Math.max(px + 10, 0), Math.max(0, W - tip.offsetWidth)) + "px";
-  tip.style.top = "0px";
-}
-function exMove(e) {
-  const E = L && L.expo, svg = $("exchart").querySelector("svg");
-  if (!E || !E.job || !svg) return;
-  const r = svg.getBoundingClientRect(), total = E.total > 0 ? E.total : Math.max(100, E.layer + 50);
-  const l = Math.floor(((e.clientX - r.left) / r.width * 520 - 40) / 460 * total);
-  EX.hov = l >= 0 && l < total ? l : null;
-  $("exchart").innerHTML = exChart(E); exTip(E);
-}
-$("exwrap").addEventListener("pointermove", exMove);
-$("exwrap").addEventListener("pointerleave", () => { EX.hov = null; const E = L && L.expo; if (E && E.job) $("exchart").innerHTML = exChart(E); exTip(null); });
-function exChart(E) {
-  const X0 = 40, X1 = 500, Y0 = 100, YT = 16;
-  const total = E.total > 0 ? E.total : Math.max(100, E.layer + 50), tr0 = E.bot + E.trans;
-  const norm = [E.fn, E.cf >= 0 && E.layer >= tr0 ? E.cf : 0, E.non ? E.n : 0, E.hok ? E.hn : 0];
-  for (const r of E.runs) if (r[0] >= tr0) norm.push(r[2], r[3], r[4]);
-  const vmax = Math.max(0, ...norm.filter(v => v > 0)) || 4000;
-  const ymax = Math.max(1, Math.ceil(vmax * 1.4 / 1000)) * 1000;
-  const x = l => X0 + (X1 - X0) * l / total, y = ms => Y0 - (Y0 - YT) * Math.min(ms, ymax) / ymax;
-  const st = niceStep(ymax / 1000, 4);
-  let o = "";
-  for (let v = 0; v <= ymax / 1000 + 1e-9; v += st) o += `<line x1="${X0}" y1="${y(v * 1000).toFixed(1)}" x2="${X1}" y2="${y(v * 1000).toFixed(1)}" stroke="var(--line)"/><text x="${X0 - 6}" y="${(y(v * 1000) + 4).toFixed(1)}" fill="var(--muted2)" font-size="11" text-anchor="end">${+v.toFixed(2)}</text>`;
-  const fb = E.fb >= 0 ? E.fb : E.hok ? E.hb : -1, fn = E.fn >= 0 ? E.fn : E.hok ? E.hn : -1;
-  const dash = (l0, l1, v) => v >= 0 && l1 > l0 ? `<line x1="${x(l0).toFixed(1)}" y1="${y(v).toFixed(1)}" x2="${x(l1).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--ink2)" stroke-dasharray="4 3"/>` : "";
-  let clip = 0;
-  for (const r of E.runs) {
-    const w = Math.max(1, x(r[1] + 1) - x(r[0])), h = Y0 - y(r[4]);
-    if (r[4] > ymax) clip = Math.max(clip, r[4]);
-    o += `<rect x="${x(r[0]).toFixed(2)}" y="${y(r[4]).toFixed(1)}" width="${w.toFixed(2)}" height="${h.toFixed(1)}" fill="${r[3] >= 0 ? "var(--cyellow)" : "var(--cgreen)"}" opacity=".88"/>`;
-  }
-  o += dash(0, Math.min(E.bot, total), fb) + dash(tr0, total, fn);
-  const cur = E.layer;
-  if (E.non && cur + 1 < total) o += `<line x1="${x(Math.max(cur + 1, tr0)).toFixed(1)}" y1="${y(E.n).toFixed(1)}" x2="${X1}" y2="${y(E.n).toFixed(1)}" stroke="var(--cyellow)" stroke-width="2"/><text x="${X1}" y="${(y(E.n) - 5).toFixed(1)}" fill="var(--cyellow)" font-size="11" text-anchor="end">${exSec(E.n)} s</text>`;
-  if (E.bon && cur + 1 < E.bot) o += `<line x1="${x(cur + 1).toFixed(1)}" y1="${y(E.b).toFixed(1)}" x2="${x(E.bot).toFixed(1)}" y2="${y(E.b).toFixed(1)}" stroke="var(--cyellow)" stroke-width="2"/>`;
-  if (cur >= 0) o += `<line x1="${x(cur + .5).toFixed(1)}" y1="${YT - 4}" x2="${x(cur + .5).toFixed(1)}" y2="${Y0}" stroke="var(--ink)" stroke-width="1.5"/><text x="${(x(cur + .5) + (cur > total * .6 ? -4 : 4)).toFixed(1)}" y="${YT - 6}" fill="var(--ink)" font-size="11" text-anchor="${cur > total * .6 ? "end" : "start"}">layer ${cur + 1}</text>`;
-  if (clip || fb > ymax) o += `<text x="${X0}" y="${YT - 6}" fill="var(--ink2)" font-size="11">${exSec(Math.max(clip, fb))} s ▸</text>`;
-  o += `<text x="${X0}" y="116" fill="var(--muted2)" font-size="11">1</text><text x="${(X0 + X1) / 2}" y="116" fill="var(--muted2)" font-size="11" text-anchor="middle">${Math.round(total / 2)}</text><text x="${X1}" y="116" fill="var(--muted2)" font-size="11" text-anchor="end">${total}</text>`;
-  if (E.bot) o += `<text x="${x(E.bot / 2).toFixed(1)}" y="128" fill="var(--muted2)" font-size="10" text-anchor="middle">bottom</text>`;
-  if (E.trans) o += `<text x="${x(E.bot + E.trans / 2).toFixed(1)}" y="128" fill="var(--muted2)" font-size="10" text-anchor="middle">trans.</text>`;
-  const hi = EX.hov != null && EX.hov >= 0 && EX.hov < total ? exAt(E, EX.hov) : null;     // pointer cursor (like the Force card): line + dot on the used level
-  if (hi) {
-    o += `<line x1="${x(EX.hov + .5).toFixed(1)}" y1="${YT - 4}" x2="${x(EX.hov + .5).toFixed(1)}" y2="${Y0}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 3"/>`;
-    if (hi.used != null) o += `<circle cx="${x(EX.hov + .5).toFixed(1)}" cy="${y(hi.used).toFixed(1)}" r="4" fill="${hi.edited ? "var(--cyellow)" : "var(--cgreen)"}" stroke="var(--card)" stroke-width="2"/>`;
-  }
-  return `<svg viewBox="0 0 520 134" role="img" aria-label="Exposure time per layer, file and used">${o}</svg>`;
-}
 function exRender() {
   const E = L && L.expo;
   $("expill").hidden = !(E && (E.bon || E.non));
@@ -8068,21 +8087,17 @@ function exRender() {
   $("expill2").textContent = job ? "PRINTING" : "READY"; $("expill2").className = "dlpill" + (job ? " on" : "");
   $("exnow").textContent = job && cur >= 0 ? exFmt(cur) : "–";
   const cl = job && E.layer >= 0 ? ["bottom", "transition", "normal"][exCls(E, E.layer)] : "";
-  $("exsub").textContent = !job ? (edited ? "no print job is running: the times set below apply from the first layer of the next job" : "no print job is running: set the exposure times now and they apply from the first layer of the next job")
-    : `layer ${E.layer + 1} of ${E.total || "?"} · ${cl} layer · ${E.cs >= 0 ? "edited (file " + exFmt(E.cf) + ")" : "from the file"}`;
+  const curDiff = E.cs >= 0 && (E.cf < 0 || Math.abs(E.cs - E.cf) > 5);
+  const srcTxt = curDiff ? (edited ? `edited (file ${exFmt(E.cf)})` : E.rp && E.rp.name ? `profile (file ${exFmt(E.cf)})` : `edited (file ${exFmt(E.cf)})`) : "file";
+  $("exsub").textContent = !job ? (edited ? "Idle · queued for the next job" : "Idle · set times below for the next job")
+    : `Layer ${E.layer + 1} / ${E.total || "?"} · ${cl} · ${srcTxt}`;
   const ban = [];
-  if (E.bon && !botDone) ban.push(`Bottom layers ${exFmt(E.b)}` + (E.fb >= 0 ? ` (file ${exFmt(E.fb)})` : ""));
-  if (E.non) ban.push(`Normal layers ${exFmt(E.n)}` + (E.fn >= 0 ? ` (file ${exFmt(E.fn)})` : ""));
+  if (E.bon && !botDone) ban.push(`Bottom ${exFmt(E.b)}` + (E.fb >= 0 ? ` (file ${exFmt(E.fb)})` : ""));
+  if (E.non) ban.push(`Normal ${exFmt(E.n)}` + (E.fn >= 0 ? ` (file ${exFmt(E.fn)})` : ""));
   $("exban").hidden = !ban.length;
-  if (ban.length) $("exban").innerHTML = `<b>EDITED</b>${ban.join(" · ")} ${job ? "from the next layer" : "for the next print job"}. Ends with ${job ? "the job" : "that job"}.`;
-  $("exlegy").hidden = !(edited || E.runs.some(r => r[3] >= 0));
-  document.querySelector("#excard .exhead").style.display = job ? "" : "none";
-  $("exchart").innerHTML = job ? exChart(E) : ""; exTip(job ? E : null);
+  if (ban.length) $("exban").innerHTML = `<b>EDITED</b>${ban.join(" · ")} · ${job ? "from next layer" : "for next job"}`;
   const nn = E.total ? Math.max(0, E.total - E.bot - E.trans) : null;
-  const tile = (lab, val, sub, hl) => `<div class="stat"><span class="label">${lab}</span><b${hl ? ' style="color: var(--warn)"' : ""}>${val}</b><div class="sub">${sub}</div></div>`;
-  $("extiles").innerHTML = job ? tile("Bottom", exFmt(E.bon ? E.b : E.fb), `${E.bot} layers · ${E.bon ? "edited" : "file"}`, E.bon)
-    + tile("Transition", E.trans ? "graded" : "none", `${E.trans} layers`, false)
-    + tile("Normal", exFmt(E.non ? E.n : E.fn), `${nn == null ? "?" : nn} layers · ${E.non ? "edited" : "file"}`, E.non) : "";
+  $("extrans").textContent = job && E.trans ? `${E.trans} transition layers graded automatically` : "";
   // fields: show the value in force (or the file's), keep what the user is typing
   const [mb, mn] = exMemMs();                               // no job: the file values are unknown, show the remembered times (not applied until Apply / the switch)
   if (!EX.bd || botDone) { EX.b = E.bon ? E.b / 1000 : E.fb >= 0 ? E.fb / 1000 : mb; if (botDone) EX.bd = false; }
@@ -8091,12 +8106,16 @@ function exRender() {
     const el = $(id); if (document.activeElement !== el) el.value = v == null ? "" : +v.toFixed(2);
     el.classList.toggle("ed", d || !!on); el.disabled = dis;
   }
-  $("exfb").textContent = botDone ? ("bottom layers already printed" + (E.fb >= 0 ? " (file " + exFmt(E.fb) + ")" : "")) : (E.fb >= 0 ? "file " + exFmt(E.fb) : "file value: from the first bottom layer");
-  $("exfn").textContent = E.fn >= 0 ? "file " + exFmt(E.fn) : E.hok ? "file " + exFmt(E.hn) : "file value: from the first normal layer";
+  const bCnt = job && E.bot ? `${E.bot} layers · ` : "";
+  const nCnt = job && nn != null ? `${nn} layers · ` : "";
+  $("exfb").textContent = bCnt + (botDone ? ("done" + (E.fb >= 0 ? " · file " + exFmt(E.fb) : "")) : (E.fb >= 0 ? "file " + exFmt(E.fb) : "file value after layer 1"));
+  $("exfn").textContent = nCnt + (E.fn >= 0 ? "file " + exFmt(E.fn) : E.hok ? "file " + exFmt(E.hn) : "file value on normal layer");
   $("exfb").classList.toggle("ed", !!E.bon && !botDone); $("exfn").classList.toggle("ed", !!E.non);
   const can = E.mode && !EX.busy;
   for (const id of ["exbm", "exbp"]) $(id).disabled = !can || botDone;
   for (const id of ["exnm", "exnp"]) $(id).disabled = !can;
+  $("exbstep").classList.toggle("dis", !can || botDone);
+  $("exnstep").classList.toggle("dis", !can);
   $("exapply").disabled = !can || !((EX.bd && !botDone) || EX.nd);
   $("exrevert").disabled = !can || !edited;
   $("exwarn").hidden = E.mode;
@@ -8644,19 +8663,6 @@ function spRender() {
   $("spsave").disabled = SPU.busy || !canSave;
   if (canSave && !SPU.busy) $("spres").textContent = "Changed, not applied";
   else if (!SPU.busy && $("spres").textContent === "Changed, not applied") $("spres").textContent = "";
-  if (P.h && P.h.length) {
-    const lines = ["Layer    Area  HingeY Z   Peak  Sep°  Geom  Gate  Stop"];
-    for (let i = P.h.length - 1; i >= 0; i--) {
-      const r = P.h[i]; // [layer, active, shortened, geom, gate, stop, cm2, ymax, zones, peak_g, sep_deg]
-      const tag = r[2] ? "*" : (r[1] ? " " : "~");
-      const pk = (r.length > 9 && r[9] > 0) ? `${r[9].toFixed(0)}g` : "0g";
-      const sp = (r.length > 10 && r[10] > 0) ? `${r[10].toFixed(0)}°` : "—";
-      lines.push(`L${String(r[0]).padEnd(5)} ${r[6].toFixed(1).padStart(5)}c ${(r[7]*100).toFixed(0).padStart(5)}% ${r[8]} ${pk.padStart(6)} ${sp.padStart(5)} ${r[3].toFixed(0).padStart(4)}° ${r[4].toFixed(0).padStart(4)}° ${r[5].toFixed(0).padStart(4)}°${tag}`);
-    }
-    $("sphist").textContent = lines.join("\n") + "\n(* shortened, ~ observe-only, Sep° = unified Lift & Tilt peel angle)";
-  } else {
-    $("sphist").textContent = "Recent layers will appear here during printing.";
-  }
 }
 $("spcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-sp]");
@@ -11364,14 +11370,17 @@ $("alertdlg").addEventListener("close", () => {
 // graph or on the Settings line opens / closes them by hand (either way, not remembered: a reload follows the function again).
 // A group = a function with its own part of the card (Resin heating has two: pre-heat, heating during print); the elements of a group
 // carry the class given in sel; cxf = the footer, open while any group is open.
+const exRow = () => { try { return featRows().flatMap(x => x.rows).find(x => x.key === "mex"); } catch (e) { return null; } };
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
-             tog: () => $("dwon").click(), dis: () => $("dwon").disabled},
+             tog: () => dwToggle(), dis: () => DW.busy || !wait()},
   dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
              dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
   spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
-  excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], graph: "#exchart", status: "exstate", tog: () => $("exsw").click(), dis: () => $("exsw").disabled},
+  excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], status: "exstate",
+             tog: () => { const r = exRow(); if (r && !r.dis) r.go(); },
+             dis: () => { const r = exRow(); return !r || !!r.dis; }},
   // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
   // off = Heating during print on (never a pre-heat or a plate move by accident)
   heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cxa", ".cxb"], foot: ".cxf",
@@ -11414,17 +11423,15 @@ function cxTick() {
       cxApply(c);
     } catch (e) {}
   }
-  const sw = $("exsw");
-  try {                                                                                  // the Manual Exposure switch = its row in the Features list
-    const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex");
-    if (r) { sw.checked = !!r.on; sw.disabled = !!r.dis; if (typeof window.sgSetTip === "function") window.sgSetTip("exsw", "Enable Manual Exposure", r.dis || "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."); } else sw.disabled = true;
-  } catch (e) { sw.disabled = true; }
+  try {
+    const r = exRow();
+    if (typeof window.sgSetTip === "function") window.sgSetTip("exstate", "Manual Exposure Override", (r && r.dis) || "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes.");
+  } catch (e) {}
 }
 // Job logging switch (Developer card): live.json job.log; the printer's answer sets it back on the next refresh
 setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);
 $("jlsw").addEventListener("click", e => { e.preventDefault(); const J = L && L.job; if (!J || J.log === undefined) return;
   featSend("Job logging", ["joblog " + (J.log ? 0 : 1)], "Job logging " + (J.log ? "off" : "on")); });
-$("exsw").addEventListener("click", e => { e.preventDefault(); const r = featRows().flatMap(x => x.rows).find(x => x.key === "mex"); if (r && !r.dis) r.go(); });
 // Dynamic wait and Dynamic lift: shown as soon as the logger data has them (the old open / close buttons are hidden)
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
@@ -11870,7 +11877,6 @@ themeSet(curTheme(), false);
     spgrad:  ["Peel Rebound (%)", "Shared separation detector threshold for Dynamic Lift and Dynamic Tilt: peel is confirmed once force drops at least this % below its peak above the buoyancy floor."],
     spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and unified peel rebound threshold on the printer."],
     dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the force sensor after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
-    dwon:    ["Enable Dynamic Wait", "Switches closed-loop resin-settle waiting on or off. Takes effect from the next layer."],
     dwpresets:["Dynamic Wait Presets", "Fills in tuned starting values for Fast (low-viscosity), Balanced (general), or Thick resin. Review the fields and press Apply to save."],
     dwg:     ["Force Threshold (g)", "Maximum allowed force variation over the Settle window before UV starts. Effective sensitivity in g/s is shown beside the label."],
     dww:     ["Settle Window (s)", "Time span used for linear drift and 3-subwindow curvature checks. Longer windows filter out sensor noise better."],
@@ -11932,7 +11938,6 @@ themeSet(curTheme(), false);
     "tk-sp-card":    ["Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print."],
     "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
     "tk-stress-card":["Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately."],
-    exsw:    ["Enable Manual Exposure", "Applies your custom Bottom / Normal exposure times starting from the next layer until the current print job finishes."],
     rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
@@ -12002,7 +12007,7 @@ themeSet(curTheme(), false);
     lvlreprobe:["Re-Probe 4 Corners", "Jumps back to Front-Left (keeping the learned Center puck height) so you can quickly verify your screw adjustments in ~25 seconds."],
     lvlsave: ["Save Leveling Result", "Saves the current 5-point bed leveling measurement to LEVEL_CAL.txt on the printer so the Last Saved summary persists across reboots."],
     lvlclear:["Reset Session", "Clears the current 5-point measurement session and returns to Step 1 (saved history is kept)."],
-    lvlpuckdl:["Download Domed Calibration Puck .goo", "Generates and downloads _cfw_level_puck_5mm.goo (Ø24 × 3.5 mm flat base with front rim notch + centered Ø14 × 2.0 mm spherical dome, 5.5 mm total) using your active Resin Profile."],
+    lvlpuckdl:["Download Domed Calibration Puck .goo", "Generates and downloads _cfw_level_puck_5mm.goo (Ø18 × 3.5 mm flat base with front rim notch + centered Ø12 × 2.0 mm spherical dome, 5.5 mm total) using your active Resin Profile."],
     lvlpuckpr:["Upload & Print Domed Calibration Puck", "Generates _cfw_level_puck_5mm.goo (domed top to eliminate plate-tilt contact error), uploads it to the printer's local storage, and starts printing immediately."],
     lvlptouch:["Low-Force Touch Down", "Tares in air, gently lowers the build plate to first contact at the selected low force (150–350 g), and stays at contact so you can check equal paper drag on all 4 corners without flexing the springs."],
     lvlplift:["Lift Plate +15 mm", "Raises the build plate by 15 mm after checking the 4 paper strips."],
@@ -14112,7 +14117,7 @@ themeSet(curTheme(), false);
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
@@ -14162,9 +14167,10 @@ themeSet(curTheme(), false);
     return EFC_CAL_FILE;
   };
 
-  // ---------- Auto-generated Ø24×5.5 mm Domed Bed Leveling Calibration Puck (.goo) ----------
-  // Wide flat Ø24×3.5 mm base (safe on LCD glass, front V-notch for orientation) + centered
-  // Ø14×2.0 mm spherical dome (Rs = 13.25 mm) so plate tilt causes <0.001 mm cosine error.
+  // ---------- Auto-generated Ø18×5.5 mm Domed Bed Leveling Calibration Puck (.goo) ----------
+  // Flat Ø18×3.5 mm base (2.5 cm² = 44% lower peel force than Ø24 mm, still <0.01 MPa on LCD glass,
+  // front V-notch for orientation) + centered Ø12×2.0 mm spherical dome (Rs = 10.0 mm) so plate tilt
+  // causes <0.001 mm cosine error.
   const LVL_PUCK_FILE = "_cfw_level_puck_5mm.goo";
 
   async function buildLevelPuckGOO(onProg) {
@@ -14172,20 +14178,21 @@ themeSet(curTheme(), false);
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
     const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams();
+    const puckTransN = Math.max(transN, 8);
 
     const lhMm = lhUm / 1000;
     const pwm = Math.round(uvPct * 255 / 100);
-    const rBase = 12.0;          // Ø24 mm flat base on LCD
+    const rBase = 9.0;           // Ø18 mm flat base on LCD (~2.5 cm² for low peel force)
     const baseMm = 3.5;          // base cylinder height
-    const rDome = 7.0;           // Ø14 mm dome base diameter
+    const rDome = 6.0;           // Ø12 mm dome base diameter
     const domeMm = 2.0;          // spherical dome height (total = 5.5 mm)
-    const rSphere = (rDome * rDome + domeMm * domeMm) / (2 * domeMm); // 13.25 mm
-    const baseLayers = Math.max(botN + transN + 8, Math.round(baseMm / lhMm));
+    const rSphere = (rDome * rDome + domeMm * domeMm) / (2 * domeMm); // 10.0 mm
+    const baseLayers = Math.max(botN + puckTransN + 8, Math.round(baseMm / lhMm));
     const domeLayers = Math.max(10, Math.round(domeMm / lhMm));
     const totalLayers = baseLayers + domeLayers;
     const cxMm = mmW / 2, cyMm = mmH / 2;
 
-    // Preview thumbnail (290x290): Ø24 base + front V-notch + centered spherical dome
+    // Preview thumbnail (290x290): Ø18 base + front V-notch + centered spherical dome
     const prevCv = document.createElement("canvas");
     prevCv.width = 290; prevCv.height = 290;
     const pctx = prevCv.getContext("2d");
@@ -14201,15 +14208,42 @@ themeSet(curTheme(), false);
     dg.addColorStop(0, "#fef3c7"); dg.addColorStop(0.55, "#fbbf24"); dg.addColorStop(1, "#b45309");
     pctx.beginPath(); pctx.arc(145, 145, 54, 0, Math.PI * 2);
     pctx.fillStyle = dg; pctx.fill();
-    const thumb = canvasToRgb565(prevCv, 116, 116);
-    const big = canvasToRgb565(prevCv, 290, 290);
+    // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
+    const HDR_SZ = 0x2fb95;
+    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
+    writeStr(hdr, 0, 5, "V3.0");
+    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    writeStr(hdr, 0x0c, 32, "CFW Bed Leveling Puck");
+    writeStr(hdr, 0x2c, 24, "18x5.5mm Domed");
+    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
+    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
+    writeStr(hdr, 0x5c, 32, gooMachine);
+    writeStr(hdr, 0x7c, 32, gooMachine);
+    writeStr(hdr, 0x9c, 32, "Leveling Puck 5.5mm");
+    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
+    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
+    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
+    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
+    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
+    hdv.setUint32(0x2faee, totalLayers, false);
+    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
+    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
+    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
+    hdv.setFloat32(0x2fb04, lhMm, false);
+    hdv.setFloat32(0x2fb08, normExpo, false);
+    hdr[0x2fb0c] = 1;
+    hdv.setFloat32(0x2fb19, botWaitS, false);
+    hdv.setFloat32(0x2fb25, waitS, false);
+    hdv.setFloat32(0x2fb29, botExpo, false);
+    hdv.setUint32(0x2fb2d, botN, false);
+    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
+    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
+    writeStr(hdr, 0x2fb86, 8, "USD");
+    hdv.setUint32(0x2fb8e, HDR_SZ, false);
+    hdr[0x2fb92] = 1;
+    hdv.setUint16(0x2fb93, puckTransN, false);
 
-    const hdr = buildGooHeader({
-      name: tgt.name, lcdW, lcdH, mmW, mmH, zMax, totalLayers, lhMm,
-      botN, transN, botExpo, normExpo, waitS, botWaitS, pwm, thumb, big
-    });
-
-    // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome)
+    // Base plane: Ø18 mm disc with a clean front V-notch (+Y rim, outside the central dome)
     const encodeBaseWithNotch = () => {
       const rle = [];
       let curCol = 0, curRun = 0;
@@ -14238,8 +14272,8 @@ themeSet(curTheme(), false);
         for (let x = xMin; x <= xMax; x++) {
           const dx = (x + 0.5) * pxX - cxMm;
           let v = (dx * dx + dy2 <= r2) ? 1 : 0;
-          // Front V-notch: dy in [9.5 .. 12.0], tapers cleanly to a point at dy=9.5
-          if (v && dy > 9.5 && Math.abs(dx) < (dy - 9.5) * 0.9) v = 0;
+          // Front V-notch: dy in [7.0 .. 9.0], tapers cleanly to a point at dy=7.0
+          if (v && dy > 7.0 && Math.abs(dx) < (dy - 7.0) * 0.9) v = 0;
           if (v === curCol) curRun++;
           else {
             if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
@@ -14291,7 +14325,7 @@ themeSet(curTheme(), false);
       return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
     };
 
-    onProg(0.2, "Encoding Ø24×3.5 mm puck base…");
+    onProg(0.2, "Encoding Ø18×3.5 mm puck base…");
     await new Promise(r => setTimeout(r, 0));
     const baseEnc = encodeBaseWithNotch();
 
@@ -14313,7 +14347,7 @@ themeSet(curTheme(), false);
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
@@ -17983,7 +18017,7 @@ themeSet(curTheme(), false);
     if (idx === 0) return `<ol class="cal-wiz-list">
       <li><span>Remove the resin vat and wipe the LCD clean so no resin drops remain.</span></li>
       <li><span>Mount a clean, dry build plate, lock the lever, and click <b>Home Z</b> below if unhomed.</span></li>
-      <li><span>Grab one rigid domed puck (Ø24×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Next →</b>.</span></li>
+      <li><span>Grab one rigid domed puck (Ø18×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Next →</b>.</span></li>
     </ol>`;
     if (idx === 1) return `Place the puck on the blinking <b>Center</b> ring with its rim notch pointing toward the <b>Front</b> of the printer, then click <b>Measure Center</b>.`;
     if (idx >= 2 && idx <= 5) return `Slide the <b>same puck</b> to the highlighted corner ring (keeping its rim notch pointing toward the <b>Front</b>), hands off, and click <b>${LVL_STEPS[idx].btn}</b>.`;
@@ -18310,7 +18344,7 @@ themeSet(curTheme(), false);
     if (doUpload) {
       const ok = await ask({
         title: "Upload & Print Domed Calibration Puck?",
-        body: "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
+        body: "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø18 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
         ok: "Upload & Print"
       });
       if (!ok) return;

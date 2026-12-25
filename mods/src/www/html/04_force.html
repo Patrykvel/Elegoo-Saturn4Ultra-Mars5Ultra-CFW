@@ -85,17 +85,16 @@
       </div>
       <span class="hbtns"><button class="qbtn" data-q="dwcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="dwclose" aria-label="Close dynamic wait set-up">×</button></span>
     </div>
-    <label class="hsw" style="margin-top: 10px"><span>Enable Dynamic Wait <span class="sub fw4">· start exposure once resin settles</span></span><input type="checkbox" id="dwon" role="switch"></label>
     <div class="dwbox" id="dwlivebox" hidden style="margin-top: 8px">
       <div class="wrow"><span id="dwlivenow"></span><span class="sub" id="dwlivemax"></span></div>
       <div class="meter"><i id="dwlivebar"></i></div>
       <div class="wrow"><span class="sub" id="dwlivegrad"></span><span class="sub" id="dwlivesaved"></span></div>
     </div>
     <div class="sub warn-txt" id="dwnfwarn" hidden style="margin-top: 6px"></div>
-    <div style="margin: 12px 0 4px">
+    <div class="mt-md">
       <div class="wrow"><span class="label">Wait used, last 30 layers</span>
-        <span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div>
-      <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div><div class="wlast" id="wlast" hidden></div></div>
+        <div class="whead-r"><span class="wlast" id="wlast" hidden></span><span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div></div>
+      <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div></div>
       <div class="wtiles" id="wtiles" hidden>
         <div class="wtile"><span class="label">Average</span><b id="wtavg">–</b><div class="sub" id="wtavgs"></div></div>
         <div class="wtile"><span class="label">Shortest</span><b id="wtmin">–</b><div class="sub" id="wtmins"></div></div>
@@ -413,12 +412,12 @@
           </div>
         </div>
       </div>
-      <div class="cx fbtns" style="justify-content: space-between; align-items: center; margin-top: 10px">
-        <a class="btn" href="/media/mmcblk0p2/sglog/peel_log.csv" download="peel_log.csv" style="text-decoration:none">Download peel_log.csv</a>
-        <button class="btn primary" id="spsave">Apply</button>
+      <div class="cx tfoot">
+        <div class="sub" id="spres"></div>
+        <div class="fbtns">
+          <button class="btn primary" id="spsave">Apply</button>
+        </div>
       </div>
-      <div class="cx sub mt-1" id="spres"></div>
-      <div id="sphist" class="sub" style="margin-top: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap"></div>
     </div>
   </section>
   </div>

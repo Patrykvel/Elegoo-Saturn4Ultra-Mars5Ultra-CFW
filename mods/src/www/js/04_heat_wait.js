@@ -228,7 +228,7 @@ function waitOpen(open) {
   $("dwcard").hidden = !open;
   $("dwopen").setAttribute("aria-expanded", open);
   if (open) {
-    $("dwon").checked = !!W.dw; $("dwdb").checked = !!W.db;
+    $("dwdb").checked = !!W.db;
     $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = (W.maxw || 45).toFixed(0);
     $("dwen").value = W.en !== undefined ? W.en : 20;
@@ -239,61 +239,86 @@ function waitOpen(open) {
   }
 }
 
-function wbTip(W, w, bw) {
+function sgBarPath(x, y, w, h, rad) {
+  if (h <= 1.2) return `M${x.toFixed(1)},${(y + h).toFixed(1)}h${w.toFixed(1)}v-${Math.max(1, h).toFixed(1)}h-${w.toFixed(1)}Z`;
+  const r = Math.min(rad, w / 2, h);
+  const x0 = x.toFixed(1), x1 = (x + r).toFixed(1), x2 = (x + w - r).toFixed(1), x3 = (x + w).toFixed(1);
+  const y0 = y.toFixed(1), y1 = (y + r).toFixed(1), y2 = (y + h).toFixed(1);
+  return `M${x0},${y2}L${x0},${y1}Q${x0},${y0} ${x1},${y0}L${x2},${y0}Q${x3},${y0} ${x3},${y1}L${x3},${y2}Z`;
+}
+function wbTip(W, w, padL, sw) {
   const tip = $("wbtip"), x = DW.hov != null && W && W.last ? W.last[DW.hov] : null;
   if (!x) { tip.style.display = "none"; return; }
   tip.innerHTML = `<b>Layer ${x[0]}</b><br>Wait <b class="ok-txt">${x[1].toFixed(1)} s</b><br>${["settled", "reached the maximum", "slicer wait"][x[2]]}${x[3] ? " · <span class=\"warm\">heated</span>" : ""}`;
   tip.style.display = "block";
-  tip.style.left = Math.min(Math.max(DW.hov * bw + bw / 2 + 10, 0), Math.max(0, w - tip.offsetWidth)) + "px";
-  tip.style.top = "0px";
+  const cx = padL + DW.hov * sw + sw / 2;
+  const tw = tip.offsetWidth || 120;
+  tip.style.left = Math.min(Math.max(cx + 12 + tw > w ? cx - tw - 12 : cx + 12, 6), Math.max(6, w - tw - 6)) + "px";
+  tip.style.top = "8px";
 }
 function wbMove(e) {
   const W = wait(), svg = $("wbars");
   if (!W || !W.last || !W.last.length) return;
-  const w = svg.clientWidth || 520, bw = (w - 46) / 30, i = Math.floor((e.clientX - svg.getBoundingClientRect().left) / bw);
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 44;
+  const sw = Math.max(1, (w - padL - padR) / 30);
+  const i = Math.floor((e.clientX - rect.left - padL) / sw);
   DW.hov = i >= 0 && i < W.last.length ? i : null;
   waitBars(W);
 }
 $("wbars").parentElement.addEventListener("pointermove", wbMove);
 $("wbars").parentElement.addEventListener("pointerleave", () => { DW.hov = null; const W = wait(); if (W) waitBars(W); });
+addEventListener("resize", () => { const W = wait(); if (W && !$("dwcard").hidden) waitBars(W); });
 function waitBars(W) {
-  const svg = $("wbars"), w = svg.clientWidth || 520, h = 84, top = 10, base = 70;
+  const svg = $("wbars"), w = Math.max(240, svg.clientWidth || 520), h = 114;
+  const padL = 6, padR = 44, top = 14, base = 88, pw = w - padL - padR, ph = base - top;
   const last = W.last || [], maxBar = last.length ? Math.max(...last.map(x => x[1])) : 0;
   const wMax = W.max || 0;
-  const mx = last.length ? Math.max(2, maxBar * 1.25) : Math.max(wMax, 1);
-  const n = 30, bw = (w - 46) / n;
+  const mx = last.length ? Math.max(2, maxBar * 1.2, wMax > 0 && wMax <= maxBar * 1.6 ? wMax * 1.08 : 0) : Math.max(wMax, 1);
+  const n = 30, sw = pw / n, bw = Math.max(3, Math.min(18, sw * 0.68)), bxOff = (sw - bw) / 2;
   const ceilOf = x => W.dw ? effMax(W, x[0]) : wMax;
-  const yOf = v => Math.max(top, base - (v / mx) * (base - top));
+  const yOf = v => Math.max(top, Math.min(base, base - (v / mx) * ph));
   const ceils = last.length ? last.map(ceilOf) : [];
   const hasMixedCeil = W.dw && ceils.length > 1 && Math.min(...ceils) !== Math.max(...ceils);
   const showMax = !hasMixedCeil && wMax > 0 && wMax <= mx * 1.05;
   const yMax = showMax ? yOf(wMax) : top;
-  let o = "";
+  const yMid = top + ph / 2;
+  const fmtS = v => (v < 10 && Math.abs(v - Math.round(v)) > 0.05 ? v.toFixed(1) : v.toFixed(0)) + " s";
+  let o = `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+  if (Math.abs(yMid - yMax) >= 15 && Math.abs(base - yMid) >= 15) {
+    o += `<text x="${w - 4}" y="${(yMid + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">${fmtS(mx / 2)}</text>`;
+  }
   if (hasMixedCeil) {
-    const pts = ceils.map((c, i) => `${(i * bw).toFixed(1)},${yOf(c).toFixed(1)} ${((i + 1) * bw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
-    const cLast = ceils[ceils.length - 1];
-    o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".55" stroke-dasharray="4 4"/>` +
-      `<text x="${w - 40}" y="${(yOf(cLast) + 4).toFixed(1)}" fill="var(--cyellow)" font-size="11">${cLast.toFixed(0)} s</text>`;
+    const pts = ceils.map((c, i) => `${(padL + i * sw).toFixed(1)},${yOf(c).toFixed(1)} ${(padL + (i + 1) * sw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
+    const cLast = ceils[ceils.length - 1], yC = Math.max(top + 2, Math.min(base - 14, yOf(cLast)));
+    o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".7" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+      `<text x="${w - 4}" y="${(yC + 3.5).toFixed(1)}" fill="var(--cyellow)" font-size="10.5" font-weight="600" text-anchor="end">${fmtS(cLast)}</text>`;
   } else {
-    o += `<line x1="0" y1="${yMax.toFixed(1)}" x2="${w - 46}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".55" : ".9"}" stroke-dasharray="4 4"/>` +
-      `<text x="${w - 40}" y="${(yMax + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted2)"}" font-size="11">${showMax ? wMax.toFixed(0) : (mx < 10 ? mx.toFixed(1) : mx.toFixed(0))} s</text>`;
+    const yL = Math.max(top + 2, Math.min(base - 14, yMax));
+    o += `<line x1="${padL}" y1="${yMax.toFixed(1)}" x2="${padL + pw}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".7" : ".9"}" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+      `<text x="${w - 4}" y="${(yL + 3.5).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted)"}" font-size="10.5" font-weight="${showMax ? "600" : "400"}" text-anchor="end">${showMax ? fmtS(wMax) : fmtS(mx)}</text>`;
   }
-  o += `<line x1="0" y1="${base + .5}" x2="${w - 46}" y2="${base + .5}" stroke="var(--axis)"/>`;
+  o += `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
+    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 s</text>`;
   last.forEach((x, i) => {
-    const bh = Math.max(1, x[1] / mx * (base - top)), xx = i * bw + 2;
-    o += `<rect x="${xx.toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${bh.toFixed(1)}" fill="${x[2] === 0 ? "var(--cgreen)" : x[2] === 1 ? "var(--cyellow)" : "var(--swoff)"}"></rect>`;
-    if (x[3]) o += `<circle cx="${(xx + bw / 2 - 2).toFixed(1)}" cy="${(base - bh - 5).toFixed(1)}" r="2.5" fill="var(--cyellow)"/>`;
+    const bh = Math.max(2, (x[1] / mx) * ph), xx = padL + i * sw + bxOff, yy = base - bh;
+    const isHov = DW.hov === i;
+    const fill = x[2] === 0 ? "var(--cgreen)" : x[2] === 1 ? "var(--cyellow)" : "var(--swoff)";
+    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3)}" fill="${fill}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>`;
+    if (x[3]) o += `<circle cx="${(xx + bw / 2).toFixed(1)}" cy="${Math.max(5, yy - 5).toFixed(1)}" r="2.5" fill="var(--cyellow)"/>`;
   });
-  if (DW.hov != null && last[DW.hov]) {                       // pointer cursor (like the Force card): dashed line through the bar, bar outlined
-    const cx = DW.hov * bw + bw / 2, bh = Math.max(1, last[DW.hov][1] / mx * (base - top));
-    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-width="1" stroke-dasharray="3 3"/>` +
-      `<rect x="${(DW.hov * bw + 2).toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${(bw - 4).toFixed(1)}" height="${bh.toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+  if (DW.hov != null && last[DW.hov]) {
+    const cx = padL + DW.hov * sw + sw / 2;
+    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 2"/>`;
   }
-  [0, last.length >> 1, last.length - 1].forEach(i => { if (last[i]) o += `<text x="${(i * bw + bw / 2).toFixed(1)}" y="82" fill="var(--muted2)" font-size="11" text-anchor="middle">${last[i][0]}</text>`; });
-  if (!last.length) o += `<text x="${(w - 46) / 2}" y="44" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  const ticks = last.length > 2 ? [...new Set([0, last.length >> 1, last.length - 1])] : last.length === 2 ? [0, 1] : last.length === 1 ? [0] : [];
+  ticks.forEach(i => {
+    const cx = padL + i * sw + sw / 2;
+    o += `<text x="${cx.toFixed(1)}" y="105" fill="var(--ink2)" font-size="10.5" text-anchor="middle">L${last[i][0]}</text>`;
+  });
+  if (!last.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.innerHTML = o;
-  wbTip(W, w, bw);
+  wbTip(W, w, padL, sw);
   waitLastInfo(W);
 }
 
@@ -370,8 +395,6 @@ function waitRender() {
   const botNote = !W.db ? " · bottom layers excluded" : "";
   const earlyNote = en > 0 ? ` · early L1–${en} (${em.toFixed(1)}–${emx.toFixed(0)} s)` : "";
   $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} reached max` : `< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
-  $("dwon").checked = !!W.dw;
-  $("dwon").disabled = DW.busy;
   $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
   const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
@@ -439,20 +462,19 @@ for (const b of document.querySelectorAll("[data-dwpre]")) b.addEventListener("c
   $("dwen").value = p.en; $("dweg").value = p.eg.toFixed(2); $("dwem").value = p.em.toFixed(1); $("dwemax").value = p.emx.toFixed(0);
   waitRender();
 });
-$("dwon").addEventListener("change", async () => {
-  const W = wait(); if (!W) return;
-  const want = $("dwon").checked;
+async function dwToggle() {
+  const W = wait(); if (!W || DW.busy) return;
+  const want = !W.dw;
   DW.busy = true; waitRender();
   try {
     await cmd(waitLine(want, W.wh, W.grad, W.win, W.min, W.db, 0, W.maxw || 45));
     toast(want ? `Dynamic wait on (< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s, ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s)` : "Dynamic wait off (slicer default)");
   } catch (e) {
-    $("dwon").checked = !want;
     toast("Dynamic wait: " + e.message, true);
   } finally {
     DW.busy = false; waitRender();
   }
-});
+}
 
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;

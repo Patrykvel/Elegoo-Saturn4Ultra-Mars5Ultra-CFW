@@ -263,7 +263,7 @@ $("tiltcard").addEventListener("click", e => {
 });
 
 // ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
-const DLS = {d: null, dirty: false, busy: false, html: "", open: true};
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null};
 const DLB = {lim: [100, 20000, 100]};
 const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
 const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
@@ -278,19 +278,80 @@ function dlSpeeds() {
   const lay = L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0, b = lay < T.n ? 0 : 1;
   return b === 0 ? [p[2], p[3]] : [p[8], p[9]];
 }
-function dlChart(D) {
+function dlTip(D, w, padL, sw) {
+  const tip = $("dltip"), h = D && D.h ? D.h : [];
+  const e = DLS.hov != null && h[DLS.hov] ? h[DLS.hov] : null;
+  if (!tip) return;
+  if (!e) { tip.style.display = "none"; return; }
   const low = D.low || dlLow(D.lim);
-  const h = D.h, ymax = Math.max(D.lim * 1.3, ...h.map(e => e[1] * 1.1), 100), y = v => 60 - v / ymax * 52, col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
-  let svg = `<svg viewBox="0 0 520 90" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer">` +
-    `<line x1="0" y1="60.5" x2="480" y2="60.5" stroke="var(--axis)"/>` +
-    `<line x1="0" y1="${y(D.lim).toFixed(1)}" x2="480" y2="${y(D.lim).toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 4"/><text x="484" y="${(y(D.lim) + 4).toFixed(1)}" fill="var(--orange)" font-size="11">${D.lim} g</text>` +
-    `<line x1="0" y1="${y(low).toFixed(1)}" x2="480" y2="${y(low).toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".7" stroke-dasharray="3 4"/><text x="484" y="${(y(low) + 4).toFixed(1)}" fill="var(--cgreen)" font-size="11">${low} g</text>`;
-  h.forEach((e, i) => { const x = 2 + (14 - h.length + i) * 34.3;
-    svg += `<rect x="${x.toFixed(1)}" y="${y(e[1]).toFixed(1)}" width="30.3" height="${Math.max(1, 60 - y(e[1])).toFixed(1)}" fill="${col(e[1])}"><title>layer ${e[0]}: peak ${e[1]} g, start ${e[2]} °/s</title></rect>` +
-      `<text x="${(x + 15).toFixed(1)}" y="82" fill="var(--ink2)" font-size="10" text-anchor="middle">${+e[2].toFixed(1)}</text>`; });
-  if (!h.length) svg += `<text x="240" y="38" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
-  return svg + `<text x="484" y="82" fill="var(--ink2)" font-size="10">°/s</text></svg>`;
+  const band = e[1] > D.lim ? `<span class="warm">above limit</span>` : e[1] < low ? `ramping up` : `<span class="ok-txt">steady band</span>`;
+  const sep = e[4] === 0 ? ` · sep ${e[3]}°` : e[4] === 1 ? ` · light (${e[3]}°)` : "";
+  tip.innerHTML = `<b>Layer ${e[0]}</b><br>Peak <b>−${e[1]} g</b> · ${band}<br>Start <b>${+e[2].toFixed(1)} °/s</b>${sep}`;
+  tip.style.display = "block";
+  const slot = 14 - h.length + DLS.hov, cx = padL + slot * sw + sw / 2, tw = tip.offsetWidth || 140;
+  tip.style.left = Math.min(Math.max(cx + 12 + tw > w ? cx - tw - 12 : cx + 12, 6), Math.max(6, w - tw - 6)) + "px";
+  tip.style.top = "8px";
 }
+function dlDrawChart(D) {
+  const svg = $("dlbars");
+  if (!svg || !D) return;
+  DLS.lastD = D;
+  const w = Math.max(240, svg.clientWidth || 520), h = 128;
+  const padL = 6, padR = 54, top = 14, base = 92, pw = w - padL - padR, ph = base - top;
+  const low = D.low || dlLow(D.lim), arr = D.h || [];
+  const ymax = Math.max(D.lim * 1.25, ...arr.map(e => e[1] * 1.12), 100);
+  const yOf = v => Math.max(top, Math.min(base, base - (v / ymax) * ph));
+  const col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
+  const sw = pw / 14, bw = Math.max(6, Math.min(28, sw * 0.62)), bxOff = (sw - bw) / 2;
+  const yLim = yOf(D.lim), yLow = yOf(low), yMid = top + ph / 2;
+  // Spread right-axis threshold labels if they are too close vertically so they never collide
+  let yLimLbl = yLim, yLowLbl = yLow;
+  const minGap = 14;
+  if (yLowLbl - yLimLbl < minGap) {
+    const mid = (yLimLbl + yLowLbl) / 2;
+    yLimLbl = Math.max(top + 3, mid - minGap / 2);
+    yLowLbl = Math.min(base - 11, yLimLbl + minGap);
+    if (yLowLbl - yLimLbl < minGap) yLimLbl = Math.max(top + 3, yLowLbl - minGap);
+  }
+  let o = `<rect x="${padL}" y="${yLim.toFixed(1)}" width="${pw.toFixed(1)}" height="${Math.max(1, yLow - yLim).toFixed(1)}" fill="var(--cgreen)" fill-opacity="0.08"/>` +
+    `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>` +
+    `<line x1="${padL}" y1="${yLim.toFixed(1)}" x2="${padL + pw}" y2="${yLim.toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+    `<line x1="${padL}" y1="${yLow.toFixed(1)}" x2="${padL + pw}" y2="${yLow.toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".65" stroke-dasharray="3 3" stroke-width="1.1"/>` +
+    `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
+    `<text x="${w - 4}" y="${(yLimLbl + 3.5).toFixed(1)}" fill="var(--orange)" font-size="10.5" font-weight="600" text-anchor="end">${D.lim} g</text>` +
+    `<text x="${w - 4}" y="${(yLowLbl + 3.5).toFixed(1)}" fill="var(--cgreen)" font-size="10.5" font-weight="500" text-anchor="end">${low} g</text>` +
+    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 g</text>`;
+  arr.forEach((e, i) => {
+    const slot = 14 - arr.length + i, xx = padL + slot * sw + bxOff, yy = yOf(e[1]), bh = Math.max(2, base - yy);
+    const isHov = DLS.hov === i;
+    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3.5)}" fill="${col(e[1])}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>` +
+      `<text x="${(xx + bw / 2).toFixed(1)}" y="114" fill="${isHov ? "var(--ink)" : "var(--ink2)"}" font-size="10.5" font-weight="${isHov ? "600" : "400"}" text-anchor="middle">${+e[2].toFixed(1)}</text>`;
+  });
+  if (DLS.hov != null && arr[DLS.hov]) {
+    const slot = 14 - arr.length + DLS.hov, cx = padL + slot * sw + sw / 2;
+    o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 2"/>`;
+  }
+  if (!arr.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  o += `<text x="${w - 4}" y="114" fill="var(--muted)" font-size="10" text-anchor="end">°/s</text>`;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = o;
+  dlTip(D, w, padL, sw);
+}
+$("dlstat").addEventListener("pointermove", e => {
+  const svg = $("dlbars"), D = DLS.lastD;
+  if (!svg || !D || !D.h || !D.h.length) return;
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 54;
+  if (e.clientY < rect.top || e.clientY > rect.bottom) { if (DLS.hov != null) { DLS.hov = null; dlDrawChart(D); } return; }
+  const sw = Math.max(1, (w - padL - padR) / 14);
+  const slot = Math.floor((e.clientX - rect.left - padL) / sw);
+  const idx = slot - (14 - D.h.length);
+  const next = idx >= 0 && idx < D.h.length ? idx : null;
+  if (next !== DLS.hov) { DLS.hov = next; dlDrawChart(D); }
+});
+$("dlstat").addEventListener("pointerleave", () => {
+  if (DLS.hov != null) { DLS.hov = null; if (DLS.lastD) dlDrawChart(DLS.lastD); }
+});
+addEventListener("resize", () => { if (DLS.lastD && !$("dlcard").hidden) dlDrawChart(DLS.lastD); });
 function dlRender(fix) {
   const D = L && L.dl, P = L && L.peel, box = $("dlcard");
   $("dlopen").hidden = !D;
@@ -312,18 +373,26 @@ function dlRender(fix) {
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
   const st = $("dlstat"); st.hidden = false;
   if (!st.hidden) {
-    let html = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px"><span class="label">Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers</span>` +
-      `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
-      `<div style="margin-top:6px">${dlChart({...D, lim: d.lim, low: bandLo})}</div>`;
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
-    html += `<div style="margin-top:6px;font-size:14px;line-height:1.5">` + (e ? `Layer ${e[0]} · peak <b style="font-weight:500">−${e[1]} g</b> · ` +
-      (e[4] === 0 ? `separation seen at <b style="font-weight:500">${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b style="font-weight:500">${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
+    const headTxt = `Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers`;
+    const sumHtml = (e ? `Layer ${e[0]} · peak <b>−${e[1]} g</b> · ` +
+      (e[4] === 0 ? `separation seen at <b>${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b>${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
       (D.on ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
-      (sp && D.on ? `<br>Next release: <b style="font-weight:500">${+next.toFixed(1)} °/s</b> until separation, then <b style="font-weight:500">${sp[1]} °/s</b> (set in the dials)` +
-        (sp[1] <= next ? `<br><span style="color:var(--warn)">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "") + `</div>`;
-    if (DLS.html !== html) { st.innerHTML = html; DLS.html = html; }
+      (sp && D.on ? `<br>Next release: <b>${+next.toFixed(1)} °/s</b> until separation, then <b>${sp[1]} °/s</b> (set in the dials)` +
+        (sp[1] <= next ? `<br><span class="c-warn">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "");
+    if (!$("dlbars")) {
+      st.innerHTML = `<div class="dlhead"><span class="label" id="dlchtitle"></span>` +
+        `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
+        `<div class="wchart"><svg id="dlbars" role="img" aria-label="Peel peaks of the last layers against the max peel force limit and steady band, with the start speed of each layer"></svg><div class="tip" id="dltip"></div></div>` +
+        `<div class="dlsum" id="dlsum"></div>`;
+    }
+    if ($("dlchtitle").textContent !== headTxt) $("dlchtitle").textContent = headTxt;
+    if ($("dlsum").innerHTML !== sumHtml) $("dlsum").innerHTML = sumHtml;
+    const chartData = {...D, lim: d.lim, low: bandLo};
+    const chartKey = JSON.stringify([d.lim, bandLo, D.h, DLS.hov, $("dlbars").clientWidth || 0]);
+    if (DLS.html !== chartKey) { dlDrawChart(chartData); DLS.html = chartKey; }
   }
   $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
 }

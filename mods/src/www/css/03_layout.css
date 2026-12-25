@@ -247,10 +247,15 @@
   .zmt div { background: var(--card2); border-radius: var(--r-md); padding: 8px 10px; min-width: 0; }
   .zmt b { display: block; font-size: var(--fs-title); font-weight: 500; font-variant-numeric: tabular-nums; }
   .zmt span { color: var(--muted); font-size: var(--fs-label); }
-  .dlstat { margin: 12px 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .dlstat { margin: var(--sp-md) 0 var(--sp-1); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
   .dlstat svg { display: block; width: 100%; height: auto; }
-  .dlleg { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: var(--fs-label); }
-  .dlleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  #dlbars { height: 128px; }
+  .dlhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-md); }
+  .dlleg { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) 10px; color: var(--ink2); font-size: var(--fs-xs); align-items: center; }
+  .dlleg span { display: inline-flex; align-items: center; gap: 5px; }
+  .dlleg i { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); }
+  .dlsum { margin-top: var(--sp-sm); font-size: var(--fs-sm); line-height: 1.45; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .dlsum b { color: var(--ink); font-weight: 600; }
   .tpill.auto { background: var(--onbg); color: var(--gtxt2); border-color: var(--gbd); justify-content: center; min-width: 52px; }
   .slhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 14px;
     padding-top: 12px; border-top: 1px solid var(--line); }

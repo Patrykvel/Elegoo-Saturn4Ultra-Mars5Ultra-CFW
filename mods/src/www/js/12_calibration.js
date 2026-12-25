@@ -230,9 +230,16 @@
     const tabMm = calTabMm();
     const totalL = CAL.mod ? (CAL.mod.kind === "stl" ? Math.max(1, Math.ceil(CAL.mod.hMm / (lh / 1000))) : CAL.mod.goo.layers.length) : 0;
     const fname = calBuildFilename();
-    $("calban").textContent = (totalL ? `${totalL} layers · ` : "") +
+    const meta = (totalL ? `${totalL} layers · ` : "") +
       (tabMm > 0 ? `tab ${tabMm} mm` : "tab OFF") +
-      ` · ✓ ${CAL.n}X · File: ${fname}`;
+      ` · ${CAL.n}X`;
+    const ban = $("calban");
+    ban.textContent = "";
+    const sp = document.createElement("span");
+    sp.textContent = meta;
+    const cd = document.createElement("code");
+    cd.textContent = fname;
+    ban.append(sp, cd);
   }
 
   // ---------- Fit Check (2 mm margin to every zone edge, including side nameplate tab) ----------
@@ -658,7 +665,6 @@
     c.width = tabW; c.height = tabH;
     const ctx = c.getContext("2d");
     ctx.clearRect(0, 0, tabW, tabH);
-    const scalePct = Math.max(60, Math.min(140, parseDec($("callblsz") && $("callblsz").value) || 100)) / 100;
     const totalDeg = ((vertical ? 90 : 0) + (CAL.tabRot || 0)) % 360;
     const swap = totalDeg === 90 || totalDeg === 270;
     const textW = swap ? tabHMm : tabWMm;
@@ -670,16 +676,21 @@
     ctx.rotate(totalDeg * Math.PI / 180);
     ctx.scale(fitW / textW, fitH / textH);
     ctx.translate(-textW * 0.5, -textH * 0.5);
-    const fontH = textH * 0.37 * scalePct;
-    ctx.font = `700 ${fontH.toFixed(3)}px ${LBL_FONT_STACK}`;
     ctx.fillStyle = "#fff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const maxW = textW * 0.90;
+    // Auto-fit both lines to maximum safe height & width without squashing or overlap
+    const maxW = textW * 0.92;
+    let fontH = textH * 0.48;
+    ctx.font = `700 ${fontH.toFixed(3)}px ${LBL_FONT_STACK}`;
+    const w1 = ctx.measureText(line1).width;
+    if (w1 > maxW && w1 > 0) { fontH *= maxW / w1; ctx.font = `700 ${fontH.toFixed(3)}px ${LBL_FONT_STACK}`; }
     ctx.fillText(line1, textW * 0.5, textH * 0.30, maxW);
-    const fontH2 = textH * 0.28 * scalePct;
+    let fontH2 = textH * 0.36;
     ctx.font = `600 ${fontH2.toFixed(3)}px ${LBL_FONT_STACK}`;
-    ctx.fillText(line2, textW * 0.5, textH * 0.72, maxW);
+    const w2 = ctx.measureText(line2).width;
+    if (w2 > maxW && w2 > 0) { fontH2 *= maxW / w2; ctx.font = `600 ${fontH2.toFixed(3)}px ${LBL_FONT_STACK}`; }
+    ctx.fillText(line2, textW * 0.5, textH * 0.74, maxW);
     ctx.restore();
     const d = ctx.getImageData(0, 0, tabW, tabH).data;
     // Flip Y to match .goo (y_mirror=1) coordinate handedness so raised text reads normally on TOP of finished print
@@ -830,6 +841,139 @@
       }
       return true;
     }
+  }
+
+  function calHexRgb(hex, fb) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((hex || "").trim());
+    if (!m) return fb;
+    const s = m[1];
+    if (s.length === 3) return [parseInt(s[0] + s[0], 16), parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16)];
+    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+  }
+
+  function calBuildModelRelief(isLight) {
+    if (!CAL.mod || !CAL.mod.l0) return null;
+    const tgt = calTarget();
+    const pxX = tgt.mmW / tgt.lcdW, pxY = tgt.mmH / tgt.lcdH;
+    const {tw, th, buf} = CAL.mod.l0;
+    let rel = CAL.mod._relief;
+    if (!rel || rel.rot90 !== CAL.rot90 || rel.tw !== tw || rel.th !== th) {
+      const wMm = tw * pxX, hMm = th * pxY;
+      const maxDim = 280;
+      const rw = Math.max(24, Math.round(maxDim * (wMm >= hMm ? 1 : wMm / Math.max(0.1, hMm))));
+      const rh = Math.max(24, Math.round(maxDim * (hMm > wMm ? 1 : hMm / Math.max(0.1, wMm))));
+      const N = 16;
+      const hmap = new Uint8Array(rw * rh);
+      // Level 1: Layer 0 base (Y-flipped to physical top-down view)
+      for (let y = 0; y < rh; y++) {
+        const sy = (th - 1 - Math.min(th - 1, Math.floor(y * th / rh))) * tw;
+        const dy = y * rw;
+        for (let x = 0; x < rw; x++) {
+          const sx = Math.min(tw - 1, Math.floor(x * tw / rw));
+          if (buf[sy + sx]) hmap[dy + x] = 1;
+        }
+      }
+      // Levels 2..N: sample upper slices for real 3D top-down relief
+      if (CAL.mod.kind === "stl" && CAL.mod.hMm > 0) {
+        const tmp = new Uint8Array(rw * rh);
+        const rPxX = wMm / rw, rPxY = hMm / rh;
+        for (let s = 1; s < N; s++) {
+          const z = CAL.mod.hMm * (s / N);
+          tmp.fill(0);
+          sliceSTLLayer(CAL.mod.stl, z, rw, rh, rPxX, rPxY, CAL.rot90, tmp);
+          for (let y = 0; y < rh; y++) {
+            const srcRow = (rh - 1 - y) * rw, dstRow = y * rw;
+            for (let x = 0; x < rw; x++) if (tmp[srcRow + x]) hmap[dstRow + x] = s + 1;
+          }
+        }
+      } else if (CAL.mod.kind === "goo" && CAL.mod.goo.layers.length > 1) {
+        const totalL = CAL.mod.goo.layers.length;
+        const tmp = new Uint8Array(tw * th);
+        let prevLi = 0;
+        for (let s = 1; s < N; s++) {
+          const li = Math.min(totalL - 1, Math.round((totalL - 1) * (s / (N - 1))));
+          if (li === prevLi) continue;
+          prevLi = li;
+          decodeGOOCrop(CAL.mod.goo, li, tw, th, CAL.rot90, tmp);
+          for (let y = 0; y < rh; y++) {
+            const sy = (th - 1 - Math.min(th - 1, Math.floor(y * th / rh))) * tw;
+            const dy = y * rw;
+            for (let x = 0; x < rw; x++) {
+              const sx = Math.min(tw - 1, Math.floor(x * tw / rw));
+              if (tmp[sy + sx]) hmap[dy + x] = s + 1;
+            }
+          }
+        }
+      }
+      rel = {rot90: CAL.rot90, tw, th, rw, rh, hmap, maxH: N, cacheLight: null, canvas: null};
+      CAL.mod._relief = rel;
+    }
+    if (rel.canvas && rel.cacheLight === isLight) return rel.canvas;
+
+    const {rw, rh, hmap, maxH} = rel;
+    const c = rel.canvas || document.createElement("canvas");
+    c.width = rw; c.height = rh;
+    const cx = c.getContext("2d");
+    const im = cx.createImageData(rw, rh);
+    const d = im.data;
+    // Theme-matched resin base RGB (cool matte slate on dark, warm stone-slate on light)
+    const br = isLight ? 116 : 140, bg = isLight ? 124 : 154, bb = isLight ? 138 : 174;
+    for (let y = 0; y < rh; y++) {
+      const row = y * rw;
+      for (let x = 0; x < rw; x++) {
+        const h = hmap[row + x];
+        if (!h) continue;
+        const hL = x > 0 ? hmap[row + x - 1] : 0;
+        const hR = x < rw - 1 ? hmap[row + x + 1] : 0;
+        const hU = y > 0 ? hmap[row - rw + x] : 0;
+        const hD = y < rh - 1 ? hmap[row + rw + x] : 0;
+        const isEdge = !hL || !hR || !hU || !hD;
+        const hn = h / maxH;
+        // Directional top-left relief lighting + gentle elevation lift
+        const slope = ((hL - hR) * 0.65 + (hU - hD) * 0.75) / maxH;
+        let shade = 0.80 + hn * 0.30 + Math.max(-0.34, Math.min(0.42, slope * 1.45));
+        if (isEdge) shade *= isLight ? 0.76 : 0.84;
+        const k = (row + x) * 4;
+        d[k]     = Math.max(0, Math.min(255, Math.round(br * shade)));
+        d[k + 1] = Math.max(0, Math.min(255, Math.round(bg * shade)));
+        d[k + 2] = Math.max(0, Math.min(255, Math.round(bb * shade)));
+        d[k + 3] = 255;
+      }
+    }
+    cx.putImageData(im, 0, 0);
+    rel.canvas = c;
+    rel.cacheLight = isLight;
+    return c;
+  }
+
+  let _tabPrevCanvas = null;
+  function calDrawDim(ctx, x1, y1, x2, y2, label, color, side) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1;
+    const horiz = Math.abs(y2 - y1) < 0.5;
+    const tk = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    if (horiz) {
+      ctx.moveTo(x1, y1 - tk); ctx.lineTo(x1, y1 + tk);
+      ctx.moveTo(x2, y2 - tk); ctx.lineTo(x2, y2 + tk);
+    } else {
+      ctx.moveTo(x1 - tk, y1); ctx.lineTo(x1 + tk, y1);
+      ctx.moveTo(x2 - tk, y2); ctx.lineTo(x2 + tk, y2);
+    }
+    ctx.stroke();
+    ctx.font = "600 10.5px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (horiz) {
+      ctx.fillText(label, (x1 + x2) * 0.5, y1 + (side === "top" ? -8 : 9));
+    } else {
+      ctx.textAlign = side === "left" ? "right" : "left";
+      ctx.fillText(label, x1 + (side === "left" ? -6 : 6), (y1 + y2) * 0.5);
+    }
+    ctx.restore();
   }
 
   function calBuildSilhouettes(sw, sh) {
@@ -1180,10 +1324,24 @@
     ctx.font = "700 10.5px system-ui, sans-serif";
     ctx.fillText("▲ FRONT OF PRINTER (TOUCHSCREEN) ▲", W * 0.5, legY);
 
-    // Side Nameplate Tab top-down preview canvas (shows model + attached tab + raised text)
+    // Side Nameplate Tab top-down preview canvas (HiDPI 2x, true physical mm aspect, 3D relief + anti-aliased tab)
     const lcv = $("callblcv"), lctx = lcv.getContext("2d");
-    const LW = lcv.width, LH = lcv.height;
+    const LW = 660, LH = 210, DPR = 2;
+    if (lcv.width !== LW * DPR || lcv.height !== LH * DPR) {
+      lcv.width = LW * DPR; lcv.height = LH * DPR;
+    }
+    lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     lctx.fillStyle = cth.input; lctx.fillRect(0, 0, LW, LH);
+
+    // Subtle technical dot-grid backdrop
+    lctx.save();
+    lctx.fillStyle = cth.line;
+    lctx.globalAlpha = 0.65;
+    for (let gy = 14; gy < LH; gy += 18) {
+      for (let gx = 14; gx < LW; gx += 18) lctx.fillRect(gx, gy, 1.2, 1.2);
+    }
+    lctx.restore();
+
     if (!CAL.mod || !CAL.mod.l0) {
       const tabOn = !$("callblon") || $("callblon").checked;
       lctx.fillStyle = cth.card;
@@ -1197,81 +1355,176 @@
       $("callblinfo").textContent = tabOn ? "No model" : "OFF";
       return;
     }
-    const {tw, th, buf, side, tabMm, tabPxX, tabPxY} = CAL.mod.l0;
-    const pxX = tgt.mmW / tgt.lcdW, pxY = tgt.mmH / tgt.lcdH;
-    const fullW = tw + tabPxX, fullH = th + tabPxY;
-    const scale = Math.min((LW - 32) / fullW, (LH - 28) / fullH);
-    const dw = Math.max(1, Math.round(fullW * scale)), dh = Math.max(1, Math.round(fullH * scale));
-    const ox = (LW - dw) >> 1, oy = (LH - dh) >> 1;
 
-    // Draw model Layer 0 top-down (Y-flipped to match physical top-down view of finished print)
-    const mwPx = Math.max(1, Math.round(tw * scale)), mhPx = Math.max(1, Math.round(th * scale));
+    const inRgb = calHexRgb(cth.input, [14, 18, 23]);
+    const isLight = (inRgb[0] * 0.299 + inRgb[1] * 0.587 + inRgb[2] * 0.114) > 140;
+    const {tw, th, side, tabMm, tabPxX, tabPxY} = CAL.mod.l0;
+    const pxX = tgt.mmW / tgt.lcdW, pxY = tgt.mmH / tgt.lcdH;
+    const modWMm = tw * pxX, modHMm = th * pxY;
+    const tabWMm = tabPxX * pxX, tabHMm = tabPxY * pxY;
+    const fullWMm = modWMm + tabWMm, fullHMm = modHMm + tabHMm;
+
+    // Leave clean margins for dimension callouts & corner caption
+    const padX = 76, padTop = 26, padBot = 30;
+    const scaleMm = Math.min((LW - padX * 2) / Math.max(1, fullWMm), (LH - padTop - padBot) / Math.max(1, fullHMm));
+    const dw = Math.max(1, Math.round(fullWMm * scaleMm));
+    const dh = Math.max(1, Math.round(fullHMm * scaleMm));
+    const ox = Math.round((LW - dw) * 0.5);
+    const oy = Math.round(padTop + ((LH - padTop - padBot) - dh) * 0.5);
+
+    const mwPx = Math.max(1, Math.round(modWMm * scaleMm));
+    const mhPx = Math.max(1, Math.round(modHMm * scaleMm));
     const modDrawX = side === "left" ? ox + (dw - mwPx) : ox;
     const modDrawY = side === "bottom" ? oy + (dh - mhPx) : oy;
-    const img = lctx.createImageData(mwPx, mhPx);
-    for (let y = 0; y < mhPx; y++) {
-      const sy = (th - 1 - Math.min(th - 1, Math.floor(y / scale))) * tw;
-      for (let x = 0; x < mwPx; x++) {
-        const sx = Math.min(tw - 1, Math.floor(x / scale));
-        const lit = buf[sy + sx];
-        const k = (y * mwPx + x) * 4;
-        img.data[k] = lit ? 165 : 13; img.data[k + 1] = lit ? 178 : 17; img.data[k + 2] = lit ? 196 : 25; img.data[k + 3] = 255;
-      }
-    }
-    lctx.putImageData(img, modDrawX, modDrawY);
 
+    // Top-left subtle orientation tag
+    lctx.save();
+    lctx.fillStyle = cth.muted;
+    lctx.globalAlpha = 0.8;
+    lctx.font = "700 9.5px system-ui, sans-serif";
+    lctx.textAlign = "left"; lctx.textBaseline = "top";
+    lctx.fillText("TOP-DOWN · ZONE #1", 12, 9);
+    lctx.restore();
+
+    // 1) Draw Side Nameplate Tab (rounded corners, gradient surface, clipped anti-aliased embossed text)
+    let tabRect = null;
     if (tabMm > 0 && side !== "none") {
       const {seam0, seam1, seamLen} = CAL.mod.l0;
-      const rPx = Math.max(4, Math.round(2.0 / pxX * scale));
+      const rPx = Math.max(4, Math.min(12, Math.round(2.0 * scaleMm)));
       let rx, ry, rw, rh, rad;
       if (side === "right") {
         rx = ox + mwPx - 1;
-        ry = oy + Math.round((th - 1 - seam1) * scale);
-        rw = Math.max(12, dw - mwPx + 1);
-        rh = Math.max(12, Math.round(seamLen * scale));
+        ry = oy + Math.round((th - 1 - seam1) * pxY * scaleMm);
+        rw = Math.max(14, dw - mwPx + 1);
+        rh = Math.max(14, Math.round(seamLen * pxY * scaleMm));
         rad = [0, rPx, rPx, 0];
       } else if (side === "left") {
         rx = ox;
-        ry = oy + Math.round((th - 1 - seam1) * scale);
-        rw = Math.max(12, dw - mwPx + 1);
-        rh = Math.max(12, Math.round(seamLen * scale));
+        ry = oy + Math.round((th - 1 - seam1) * pxY * scaleMm);
+        rw = Math.max(14, dw - mwPx + 1);
+        rh = Math.max(14, Math.round(seamLen * pxY * scaleMm));
         rad = [rPx, 0, 0, rPx];
       } else if (side === "top") {
-        rx = ox + Math.round(seam0 * scale);
+        rx = ox + Math.round(seam0 * pxX * scaleMm);
         ry = oy + mhPx - 1;
-        rw = Math.max(12, Math.round(seamLen * scale));
-        rh = Math.max(12, dh - mhPx + 1);
+        rw = Math.max(14, Math.round(seamLen * pxX * scaleMm));
+        rh = Math.max(14, dh - mhPx + 1);
         rad = [0, 0, rPx, rPx];
       } else {
-        rx = ox + Math.round(seam0 * scale);
+        rx = ox + Math.round(seam0 * pxX * scaleMm);
         ry = oy;
-        rw = Math.max(12, Math.round(seamLen * scale));
-        rh = Math.max(12, dh - mhPx + 1);
+        rw = Math.max(14, Math.round(seamLen * pxX * scaleMm));
+        rh = Math.max(14, dh - mhPx + 1);
         rad = [rPx, rPx, 0, 0];
       }
-      lctx.fillStyle = cth.fill1;
-      lctx.strokeStyle = cth.amberBd; lctx.lineWidth = 1.25;
-      lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.fill(); lctx.stroke();
+      tabRect = {rx, ry, rw, rh};
 
-      // Draw crisp top-down preview of the raised embossed text (Y-flipped back to physical top-down view)
+      // Soft drop shadow + subtle resin gradient fill
+      lctx.save();
+      lctx.shadowColor = isLight ? "rgba(38,33,25,.16)" : "rgba(0,0,0,.45)";
+      lctx.shadowBlur = 10;
+      lctx.shadowOffsetY = 3;
+      const tg = lctx.createLinearGradient(rx, ry, rx, ry + rh);
+      tg.addColorStop(0, cth.card2);
+      tg.addColorStop(1, cth.fill1);
+      lctx.fillStyle = tg;
+      lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.fill();
+      lctx.restore();
+
+      // Composite raised embossed text via offscreen canvas clipped inside the rounded tab (never overwrites corners!)
       const {l1, l2} = calTabInfo(0);
       const isVert = side === "right" || side === "left";
       const tabW = isVert ? tabPxX : seamLen, tabH = isVert ? seamLen : tabPxY;
       const mask = makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, isVert, l1, l2);
-      const tImg = lctx.createImageData(rw, rh);
-      for (let y = 0; y < rh; y++) {
-        const sy = (tabH - 1 - Math.min(tabH - 1, Math.floor(y * tabH / rh))) * tabW;
-        for (let x = 0; x < rw; x++) {
-          const sx = Math.min(tabW - 1, Math.floor(x * tabW / rw));
-          const k = (y * rw + x) * 4;
-          if (mask[sy + sx]) { tImg.data[k] = 252; tImg.data[k + 1] = 211; tImg.data[k + 2] = 77; tImg.data[k + 3] = 255; }
+      const txtRgb = calHexRgb(cth.amberTxt, [251, 191, 36]);
+      if (!_tabPrevCanvas) _tabPrevCanvas = document.createElement("canvas");
+      const tc = _tabPrevCanvas;
+      const tScale = Math.min(1, Math.max(rw * DPR / Math.max(1, tabW), rh * DPR / Math.max(1, tabH)) * 1.5);
+      const tcw = Math.max(1, Math.round(tabW * tScale)), tch = Math.max(1, Math.round(tabH * tScale));
+      tc.width = tcw; tc.height = tch;
+      const tcx = tc.getContext("2d");
+      const tImg = tcx.createImageData(tcw, tch);
+      const td = tImg.data;
+      for (let y = 0; y < tch; y++) {
+        const sy = (tabH - 1 - Math.min(tabH - 1, Math.floor(y * tabH / tch))) * tabW;
+        for (let x = 0; x < tcw; x++) {
+          const sx = Math.min(tabW - 1, Math.floor(x * tabW / tcw));
+          if (mask[sy + sx]) {
+            const k = (y * tcw + x) * 4;
+            td[k] = txtRgb[0]; td[k + 1] = txtRgb[1]; td[k + 2] = txtRgb[2]; td[k + 3] = 255;
+          }
         }
       }
-      lctx.putImageData(tImg, rx, ry);
+      tcx.putImageData(tImg, 0, 0);
+
+      lctx.save();
+      lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.clip();
+      lctx.imageSmoothingEnabled = true;
+      lctx.imageSmoothingQuality = "high";
+      // Subtle emboss drop shadow beneath raised +0.80mm text
+      lctx.shadowColor = isLight ? "rgba(38,33,25,.28)" : "rgba(0,0,0,.65)";
+      lctx.shadowBlur = 1.5;
+      lctx.shadowOffsetX = 0;
+      lctx.shadowOffsetY = 1;
+      lctx.drawImage(tc, rx, ry, rw, rh);
+      lctx.restore();
+
+      // Crisp amber border around intact rounded corners + subtle fusion seam indicator
+      lctx.save();
+      lctx.strokeStyle = cth.amberBd;
+      lctx.lineWidth = 1.25;
+      lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.stroke();
+      lctx.strokeStyle = cth.amberTxt;
+      lctx.globalAlpha = 0.45;
+      lctx.setLineDash([3, 3]);
+      lctx.lineWidth = 1;
+      lctx.beginPath();
+      if (side === "bottom") { lctx.moveTo(rx + 2, ry + rh); lctx.lineTo(rx + rw - 2, ry + rh); }
+      else if (side === "top") { lctx.moveTo(rx + 2, ry); lctx.lineTo(rx + rw - 2, ry); }
+      else if (side === "right") { lctx.moveTo(rx, ry + 2); lctx.lineTo(rx, ry + rh - 2); }
+      else { lctx.moveTo(rx + rw, ry + 2); lctx.lineTo(rx + rw, ry + rh - 2); }
+      lctx.stroke();
+      lctx.restore();
+
       const em = CAL.mod.l0.edgeMm || 0.75;
       $("callblinfo").textContent = `${tabMm} mm ${side} tab · wall ${em.toFixed(2)} mm + 0.80 mm text`;
     } else {
       $("callblinfo").textContent = "Side nameplate tab OFF (0 mm)";
+    }
+
+    // 2) Draw shaded 3D top-down model relief with transparent background & smooth anti-aliasing
+    const relCanvas = calBuildModelRelief(isLight);
+    if (relCanvas) {
+      lctx.save();
+      lctx.shadowColor = isLight ? "rgba(38,33,25,.18)" : "rgba(0,0,0,.48)";
+      lctx.shadowBlur = 10;
+      lctx.shadowOffsetY = 3;
+      lctx.imageSmoothingEnabled = true;
+      lctx.imageSmoothingQuality = "high";
+      lctx.drawImage(relCanvas, modDrawX, modDrawY, mwPx, mhPx);
+      lctx.restore();
+    }
+
+    // 3) Clean CAD dimension callouts (model W × H + tab width)
+    const dimCol = cth.muted;
+    const dimGap = 10;
+    if (side === "top") {
+      calDrawDim(lctx, modDrawX, modDrawY - dimGap, modDrawX + mwPx, modDrawY - dimGap, `${modWMm.toFixed(1)} mm`, dimCol, "top");
+    } else {
+      calDrawDim(lctx, modDrawX, modDrawY + mhPx + dimGap, modDrawX + mwPx, modDrawY + mhPx + dimGap, `${modWMm.toFixed(1)} mm`, dimCol, "bottom");
+    }
+    if (side === "left") {
+      calDrawDim(lctx, modDrawX + mwPx + dimGap, modDrawY, modDrawX + mwPx + dimGap, modDrawY + mhPx, `${modHMm.toFixed(1)} mm`, dimCol, "right");
+    } else {
+      calDrawDim(lctx, modDrawX - dimGap, modDrawY, modDrawX - dimGap, modDrawY + mhPx, `${modHMm.toFixed(1)} mm`, dimCol, "left");
+    }
+    if (tabRect) {
+      const {rx, ry, rw, rh} = tabRect;
+      if (side === "bottom" || side === "top") {
+        calDrawDim(lctx, rx + rw + dimGap, ry, rx + rw + dimGap, ry + rh, `${tabMm} mm`, cth.amberTxt, "right");
+      } else {
+        calDrawDim(lctx, rx, ry - dimGap, rx + rw, ry - dimGap, `${tabMm} mm`, cth.amberTxt, "top");
+      }
     }
   }
 
@@ -1674,7 +1927,6 @@
     if ($("callblon")) $("callblon").checked = v > 0;
     calSyncTabUi(); calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();
   });
-  $("callblsz").addEventListener("input", () => { calUpdateBanner(); calDrawPreviews(); });
   if ($("callblside")) $("callblside").addEventListener("change", () => {
     CAL.tabSide = $("callblside").value || "auto";
     calCheckFit(); if (CAL.mod) calComputeL0(); calUpdateBanner(); calDrawPreviews();

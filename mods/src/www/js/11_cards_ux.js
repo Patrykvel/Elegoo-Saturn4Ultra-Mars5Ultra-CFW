@@ -446,7 +446,6 @@
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],
     callblside:["Nameplate Tab Side", "Choose which edge of each calibration tile gets the nameplate tab (Auto picks the longest flat edge)."],
     callblrot:["Rotate Nameplate Text", "Flips the raised nameplate text between 0° and 180° to match how you read the finished print."],
-    callblsz:["Nameplate Text Size (%)", "Scales the raised exposure-time text on the Side Nameplate Tab (60–140%)."],
     mlive:   ["Apply to Running Printer Now", "Applies supported machine-parameter edits immediately in RAM without rebooting; when off, only machine_param_ref.bin on flash is updated."],
     mslevinp:["Levelling Force (I205 E)", "Target force sensor reading (app units = raw/100) where pre-print auto-levelling stops stepping down. Lower reduces press force on the LCD/FEP, but too low can stop early in cold/thick resin. The ≈ kg readout uses your current calibration factor k."],
     msforinp:["Foreign Matter Limit (I206 C)", "Safety limit (app units = raw/100) monitored while Z moves downward after calibration to stop the print if cured debris blocks the plate. Normally kept above Levelling Force (I205 E)."],

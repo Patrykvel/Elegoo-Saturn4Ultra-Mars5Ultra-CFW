@@ -196,7 +196,8 @@
   @media (min-width: 1180px) { .caltbl.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .calcell.anchor { border-color: var(--amberbd); background: var(--amberbg); }
   .calcell .sg-cap-name em { font-style: normal; color: var(--ambertxt); margin-left: 4px; font-weight: 600; }
-  .calban { font-size: var(--fs-label); padding: 7px 10px; border-radius: var(--r-xs); background: var(--amberbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
+  .calban { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-sm); font-size: var(--fs-label); padding: var(--sp-sm) var(--sp-md); border-radius: var(--r-ctl); background: var(--input); color: var(--ink2); border: 1px solid var(--line); }
+  .calban code { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink); word-break: break-all; }
   .calcv { width: 100%; height: auto; display: block; border-radius: var(--r-md); background: var(--canvas-bg); border: 1px solid var(--line); }
   .cal-lblbar { margin: 10px 0 8px; padding: 8px 10px; background: var(--card2); border: 1px solid var(--line); border-radius: var(--r-ctl);
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

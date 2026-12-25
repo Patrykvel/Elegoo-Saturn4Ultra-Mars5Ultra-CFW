@@ -16,9 +16,9 @@
 
 ---
 
-## 1. Color Palette (Dark = Default, Light = `:root[data-theme="light"]`)
+## 1. Color Palette (Dark = Default, Carbon, Graphite, Warm Paper, Warm Sand)
 
-Always use CSS variables from `00_design_system.css`.
+Always use CSS variables from `00_design_system.css`. Available themes via `:root[data-theme="..."]` (selected from the `#themebtn` popover picker): **Dark** (default), **Carbon & Amber** (`carbon`), **Graphite** (`obsidian`, neutral achromatic soft-dark without green container fills, natural green force curve), **Warm Paper** (`silver`, warm matte alabaster mid-light without green container fills, natural green force curve), and **Warm Sand** (`light`).
 
 ### Surfaces & Borders
 | Token | Dark (default) | Light (Warm Sand) | Usage |

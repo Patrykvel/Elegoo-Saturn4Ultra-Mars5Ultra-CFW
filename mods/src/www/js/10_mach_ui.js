@@ -487,31 +487,79 @@ $("exsw").addEventListener("click", e => { e.preventDefault(); const r = featRow
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
 
-// ---------- theme: dark (default) / carbon / light; cycled by header button, kept in localStorage sgtheme ----------
+// ---------- theme: dark / carbon / obsidian / silver / light; popover picker in header, kept in localStorage sgtheme ----------
 const THEMES = [
-  { id: "dark",   label: "Dark",              dot: "#3b82f6", ring: "#93c5fd" },
-  { id: "carbon", label: "Carbon & Amber",    dot: "#f59e0b", ring: "#fde68a" },
-  { id: "light",  label: "Warm Sand (Light)", dot: "#efe8da", ring: "#8f5700" },
+  { id: "dark",     label: "Dark",            tag: "Dark",      bg: "#0b0e14", acc: "#3b82f6", ring: "#60a5fa" },
+  { id: "carbon",   label: "Carbon & Amber",  tag: "Dark",      bg: "#0c0c0d", acc: "#f59e0b", ring: "#fbbf24" },
+  { id: "obsidian", label: "Graphite",        tag: "Soft-Dark", bg: "#141415", acc: "#e8a233", ring: "#5dc478" },
+  { id: "silver",   label: "Warm Paper",      tag: "Mid-Light", bg: "#e3e0da", acc: "#2e2b26", ring: "#348c50" },
+  { id: "light",    label: "Warm Sand",       tag: "Light",     bg: "#dfd7c7", acc: "#8f5700", ring: "#b87616" },
 ];
+function themeSvg(t, sz) {
+  return `<svg class="themeopt-sw" viewBox="0 0 24 24" width="${sz}" height="${sz}" aria-hidden="true">`
+    + `<circle cx="12" cy="12" r="9" fill="${t.bg}"/>`
+    + `<path d="M12 3a9 9 0 0 1 0 18z" fill="${t.acc}"/>`
+    + `<circle cx="12" cy="12" r="9" fill="none" stroke="${t.ring}" stroke-width="2"/></svg>`;
+}
 function curTheme() {
   const t = document.documentElement.dataset.theme;
-  return (t === "carbon" || t === "light") ? t : "dark";
+  return THEMES.some(x => x.id === t) ? t : "dark";
+}
+function themeMenuOpen(on) {
+  const m = $("thememenu"), b = $("themebtn");
+  if (!m || !b) return;
+  m.hidden = !on;
+  b.setAttribute("aria-expanded", on ? "true" : "false");
+  if (on && window.sgHideTip) window.sgHideTip();
+}
+function themeRenderMenu(activeId) {
+  const m = $("thememenu");
+  if (!m) return;
+  m.innerHTML = THEMES.map(t => {
+    const on = t.id === activeId;
+    return `<button type="button" class="themeopt${on ? " on" : ""}" role="menuitemradio" aria-checked="${on ? "true" : "false"}" data-theme-id="${t.id}">`
+      + `${themeSvg(t, 18)}<span class="themeopt-lbl">${t.label}</span><span class="themeopt-tag">${t.tag}</span></button>`;
+  }).join("");
 }
 function themeSet(id, save) {
   const idx = Math.max(0, THEMES.findIndex(x => x.id === id));
-  const cur = THEMES[idx], nxt = THEMES[(idx + 1) % THEMES.length];
+  const cur = THEMES[idx];
   if (cur.id === "dark") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = cur.id;
   if (save) { try { localStorage.setItem("sgtheme", cur.id); } catch (e) {} }
-  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = `Click to switch to ${nxt.label}. Saved in this browser.`;
-  b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="${cur.dot}" stroke="${cur.ring}" stroke-width="2"/></svg>`;
+  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = "Choose between Dark, Carbon & Amber, Graphite, Warm Paper, and Warm Sand. Saved in this browser.";
+  b.innerHTML = themeSvg(cur, 20);
   b.removeAttribute("title");
   b.setAttribute("aria-label", `${tipT}. ${tipD}`);
   if (window.sgSetTip) window.sgSetTip("themebtn", tipT, tipD);
+  themeRenderMenu(cur.id);
   themeRead(); try { drawChart(); } catch (e) {}      // the canvas does not follow the CSS by itself
 }
-$("themebtn").addEventListener("click", () => {
-  const idx = THEMES.findIndex(x => x.id === curTheme());
-  themeSet(THEMES[(idx + 1) % THEMES.length].id, true);
+$("themebtn").addEventListener("click", e => {
+  e.stopPropagation();
+  const m = $("thememenu");
+  themeMenuOpen(m && m.hidden);
+});
+$("thememenu").addEventListener("click", e => {
+  const btn = e.target.closest("[data-theme-id]");
+  if (!btn) return;
+  themeSet(btn.dataset.themeId, true);
+  themeMenuOpen(false);
+  $("themebtn").focus();
+});
+$("thememenu").addEventListener("keydown", e => {
+  const items = [...$("thememenu").querySelectorAll(".themeopt")];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  else if (e.key === "Escape") { e.preventDefault(); themeMenuOpen(false); $("themebtn").focus(); }
+});
+document.addEventListener("click", e => {
+  const w = $("themewrap"), m = $("thememenu");
+  if (m && !m.hidden && w && !w.contains(e.target)) themeMenuOpen(false);
+});
+document.addEventListener("keydown", e => {
+  const m = $("thememenu");
+  if (e.key === "Escape" && m && !m.hidden) { themeMenuOpen(false); $("themebtn").focus(); }
 });
 themeSet(curTheme(), false);

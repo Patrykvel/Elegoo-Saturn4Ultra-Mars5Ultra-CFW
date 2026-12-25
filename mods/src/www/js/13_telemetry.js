@@ -63,7 +63,7 @@
   // Series definitions: id, pane (1|2), label, unit, colorVar, axisGroup, kind, tip, get(row, layerRec)
   const SERIES = [
     // Pane 1: Force, Geometry & Layer Timing
-    {id: "force",  p: 1, name: "Force",        u: "g",   c: "--cgreen",   ag: "g",    kind: "force", on: true,
+    {id: "force",  p: 1, name: "Force",        u: "g",   c: "--cforce",   ag: "g",    kind: "force", on: true,
      tip: "Full force sensor reading in grams. Shaded band shows true 40 Hz (or 5 Hz on 16K) min–max extremes inside each 0.5 s log window so no peel spike is lost.",
      get: r => r.g},
     {id: "ppeak",  p: 1, name: "Peel Peak",    u: "g",   c: "--orange",   ag: "g",    kind: "step",  on: false,
@@ -1576,7 +1576,7 @@
       if (rs[i].gmax > bMax[b]) bMax[b] = rs[i].gmax;
       bCnt[b]++;
     }
-    ctx.strokeStyle = cssVar("--cgreen");
+    ctx.strokeStyle = cssVar("--cforce") || cssVar("--cgreen");
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
     for (let b = 0; b < nB; b++) {

@@ -12,8 +12,8 @@
       <button type="button" data-tab="overview" class="on">Overview</button>
       <button type="button" data-tab="telemetry">Telemetry</button>
       <button type="button" data-tab="tuning">Print Tuning</button>
-      <button type="button" data-tab="files">Files &amp; Exposure</button>
-      <button type="button" data-tab="calibration">Calibration</button>
+      <button type="button" data-tab="files">Files &amp; Resins</button>
+      <button type="button" data-tab="calibration">Calibration Zone</button>
       <button type="button" data-tab="system">System</button>
     </nav>
     <div class="hdrbtns">
@@ -25,7 +25,10 @@
       </div>
       <time class="pclock" id="pclock" hidden></time>
       <button class="loginbtn" id="loginbtn" type="button" aria-label="Log in" data-tip-t="Log in"></button>
-      <button class="themebtn" id="themebtn" type="button" aria-label="Color theme"></button>
+      <div class="themewrap" id="themewrap">
+        <button class="themebtn" id="themebtn" type="button" aria-label="Color theme" aria-haspopup="menu" aria-expanded="false" aria-controls="thememenu"></button>
+        <div class="thememenu" id="thememenu" role="menu" aria-label="Color theme" hidden></div>
+      </div>
     </div>
   </header>
   <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>

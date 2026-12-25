@@ -8,7 +8,30 @@
   .loginbtn { gap: var(--sp-2); padding: 0 11px; font: inherit; font-size: var(--fs-sm); font-weight: 500; }
   .themebtn:hover, .loginbtn:hover { background: var(--card2); border-color: var(--bd3); }
   .themebtn:focus-visible, .loginbtn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .themebtn[aria-expanded="true"] { background: var(--card2); border-color: var(--amberbd); }
+  .themewrap { position: relative; flex: none; }
+  .thememenu { position: absolute; top: calc(100% + var(--sp-2)); right: 0; z-index: 60;
+    min-width: 224px; max-width: calc(100vw - var(--sp-xl));
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card);
+    box-shadow: var(--shadow-pop); padding: var(--sp-2);
+    display: flex; flex-direction: column; gap: var(--sp-1); }
+  .themeopt { display: flex; align-items: center; gap: var(--sp-sm); width: 100%;
+    border: 1px solid transparent; border-radius: var(--r-ctl); padding: var(--sp-sm) var(--sp-3);
+    background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 500;
+    text-align: left; cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
+  .themeopt:hover { background: var(--card2); border-color: var(--line); }
+  .themeopt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .themeopt.on { background: var(--act-bg); border-color: var(--act-bd); color: var(--act-txt); font-weight: 600; box-shadow: var(--act-sh); }
+  .themeopt-sw { width: 18px; height: 18px; flex: none; display: block; }
+  .themeopt-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+  .themeopt-tag { flex: none; font-size: var(--fs-xs); font-weight: 600; color: var(--muted);
+    background: var(--fill1); border-radius: var(--r-pill); padding: 2px var(--sp-2); }
+  .themeopt.on .themeopt-tag { color: var(--act-txt); background: transparent; }
   .loginbtn.in { border-color: var(--gbd); color: var(--gtxt); background: var(--onbg2); }
+  :root[data-theme="obsidian"] .loginbtn.in,
+  :root[data-theme="silver"] .loginbtn.in { background: var(--card); border-color: var(--bd2); color: var(--ink); }
+  :root[data-theme="obsidian"] .loginbtn.in svg,
+  :root[data-theme="silver"] .loginbtn.in svg { color: var(--swon); }
   .hdrbtns { display: flex; align-items: center; gap: var(--sp-sm); flex: none; flex-wrap: wrap; }
 
   /* ON / OFF cards: ON / OFF text in the header, the settings fold away; a click on the graph or on the Settings line opens / closes them */
@@ -81,7 +104,7 @@
     padding: 7px 14px; border-radius: var(--r-ctl); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
   .navtabs button:hover { color: var(--ink); background: var(--card2); }
   .navtabs button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-  .navtabs button.on { background: var(--amberbg); color: var(--ambertxt); font-weight: 600; box-shadow: inset 0 0 0 1px var(--amberbd); }
+  .navtabs button.on { background: var(--act-bg); color: var(--act-txt); font-weight: 600; box-shadow: var(--act-sh); }
 
   .hdrmeters { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .hmpill { display: inline-flex; align-items: center; gap: 5px; background: var(--card); border: 1px solid var(--line);
@@ -92,7 +115,9 @@
   .hmpill b { color: var(--ink); font-weight: 600; }
   .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; }
   .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
-  :root[data-theme="carbon"] .hmpill.updpill:hover { background: var(--onbg2); border-color: var(--gfill); color: var(--ink); }
+  :root[data-theme="carbon"] .hmpill.updpill:hover,
+  :root[data-theme="obsidian"] .hmpill.updpill:hover,
+  :root[data-theme="silver"] .hmpill.updpill:hover { background: var(--onbg); border-color: var(--gfill); color: var(--ink); }
   .hmpill.updpill.reboot { background: var(--dangerbg); border-color: var(--bad); color: var(--errtxt); font-weight: 700; }
   .hmpill.updpill.reboot:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
 

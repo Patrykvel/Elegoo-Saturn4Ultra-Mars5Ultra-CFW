@@ -178,7 +178,9 @@ const SGChartFx = {
 const TH = {};
 function themeRead() {
   const s = getComputedStyle(document.documentElement);
-  for (const k of ["cyellow", "axis", "grid", "cgreen", "muted", "yline", "axis2", "card", "st0", "st1", "st2", "st3", "st4", "cblue", "orange", "warn"]) TH[k] = s.getPropertyValue("--" + k).trim();
+  for (const k of ["cyellow", "axis", "grid", "cgreen", "cforce", "muted", "yline", "axis2", "card", "st0", "st1", "st2", "st3", "st4", "cblue", "orange", "warn"]) TH[k] = s.getPropertyValue("--" + k).trim();
+  TH.caxisY = s.getPropertyValue("--caxis-y").trim() || TH.cgreen;
+  if (!TH.cforce) TH.cforce = TH.cgreen;
 }
 themeRead();
 
@@ -340,7 +342,7 @@ function drawChart() {
   for (let g = lo; g <= hi + 1e-9; g += step) {
     c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
     c.beginPath(); c.moveTo(L_, Math.round(Y(g)) + .5); c.lineTo(W - R, Math.round(Y(g)) + .5); c.stroke();
-    c.fillStyle = TH.cgreen; c.textAlign = "right"; c.fillText(step < 1 ? g.toFixed(1) : Math.round(g).toLocaleString("en-US"), L_ - 6, Y(g));
+    c.fillStyle = TH.caxisY; c.textAlign = "right"; c.fillText(step < 1 ? g.toFixed(1) : Math.round(g).toLocaleString("en-US"), L_ - 6, Y(g));
   }
   // x labels: seconds ago
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
@@ -404,7 +406,7 @@ function drawChart() {
     if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
     runs[runs.length - 1].push([X(pts[i][0]), Y(pts[i][1])]);
   }
-  SGChartFx.drawForceCurve(c, plotR, runs, Y(0), {posCol: TH.cgreen, negCol: TH.cblue, strokeCol: TH.cgreen, lineWidth: 2, fill: CFILL_ON});
+  SGChartFx.drawForceCurve(c, plotR, runs, Y(0), {posCol: TH.cforce, negCol: TH.cblue, strokeCol: TH.cforce, lineWidth: 2, fill: CFILL_ON});
   c.restore();
 
   // Layer boundary labels (L10, L11, ...) near the bottom of the plot area
@@ -449,7 +451,7 @@ function drawChart() {
     let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - tx) < Math.abs(best[0] - tx)) best = p;
     const x = X(best[0]), y = Y(best[1]);
     c.strokeStyle = TH.axis2; c.lineWidth = 1; c.beginPath(); c.moveTo(x + .5, T); c.lineTo(x + .5, T + ph); c.stroke();
-    c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+    c.fillStyle = TH.cforce; c.strokeStyle = TH.card; c.lineWidth = 2;
     c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill(); c.stroke();
     const r = best[2];
     let tc = null;
@@ -527,7 +529,7 @@ function drawLayerChart(c, W, H) {
     const y = Math.round(YG(g)) + .5;
     c.strokeStyle = g === 0 ? TH.axis : TH.grid; c.lineWidth = 1;
     c.beginPath(); c.moveTo(L_, y); c.lineTo(W - R, y); c.stroke();
-    c.fillStyle = TH.cgreen; c.textAlign = "right";
+    c.fillStyle = TH.caxisY; c.textAlign = "right";
     c.fillText(Math.round(g).toLocaleString("en-US"), L_ - 6, y);
   }
   if (hasArea) {
@@ -564,7 +566,7 @@ function drawLayerChart(c, W, H) {
     c.moveTo(L_, Math.round(yLim) + .5); c.lineTo(W - R, Math.round(yLim) + .5); c.stroke(); c.setLineDash([]);
   }
   // Peak Peel Force line
-  c.strokeStyle = TH.cgreen; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  c.strokeStyle = TH.cforce; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
   slice.forEach((d, i) => { const x = X(d.layer), y = YG(peelOf(d)); i ? c.lineTo(x, y) : c.moveTo(x, y); });
   c.stroke();
 
@@ -579,7 +581,7 @@ function drawLayerChart(c, W, H) {
       c.fillStyle = TH.cblue; c.strokeStyle = TH.card; c.lineWidth = 2;
       c.beginPath(); c.arc(x, YA(best.cm2), 4, 0, 7); c.fill(); c.stroke();
     }
-    c.fillStyle = TH.cgreen; c.strokeStyle = TH.card; c.lineWidth = 2;
+    c.fillStyle = TH.cforce; c.strokeStyle = TH.card; c.lineWidth = 2;
     c.beginPath(); c.arc(x, yG, 4.5, 0, 7); c.fill(); c.stroke();
     tip.innerHTML = `<b>Layer ${best.layer}</b>` +
       `<br>Peel: <b class="ok-txt">${Math.round(pv)} g</b> · Squeeze: <b>${Math.round(best.peak || 0)} g</b>` +

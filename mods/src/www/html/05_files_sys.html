@@ -33,213 +33,842 @@
     <div class="desc">One row per print the logger recorded, with the print file's thumbnail while that file is still on the printer. Download starts one download per ticked log (the browser may ask once to allow several). The running job cannot be ticked, its log can be downloaded so far. Jobs without a date were recorded while the printer clock was not set.</div>
   </section>
 
+  <section class="card calhub-bar" id="calhubbar">
+    <div class="calhub-row">
+      <div class="seg" id="calhubseg" role="tablist" aria-label="Calibration tools">
+        <button type="button" role="tab" data-csub="exposure" class="on">Exposure Calibration</button>
+        <button type="button" role="tab" data-csub="efc">Elephant Foot</button>
+        <button type="button" role="tab" data-csub="leveling">Bed Leveling</button>
+        <button type="button" role="tab" data-csub="sensor">Force Sensor</button>
+      </div>
+    </div>
+  </section>
+
   <section class="card" id="calstudio">
     <div class="cal-head">
-      <div>
-        <div class="label">Exposure Calibration</div>
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Exposure Calibration</span>
+          <span class="dlpill" id="calpill">Ready</span>
+        </div>
         <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> / <code>.ctb</code> across 1–8 independent exposure zones with raised nameplate tabs</div>
       </div>
-      <span class="dlpill" id="calpill">Ready</span>
     </div>
 
-    <div class="calgrid">
-      <div class="calform">
-        <div class="calgrp">
-          <div class="callbl">1. Calibration Model <span id="calmodname" class="sub" style="font-weight:500;color:var(--ink)"></span> <span class="sub fw4" id="calmodinfo">(pick .stl / .goo / .ctb from disk or printer)</span></div>
-          <div class="calrow" style="gap:6px;flex-wrap:wrap">
-            <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo / .ctb…</label>
-            <input type="file" id="calfile" accept=".stl,.goo,.ctb" hidden>
-            <select id="calpfile" class="calin" style="flex:1;min-width:170px" aria-label="Pick .goo or .ctb from printer memory">
-              <option value="">— or pick .goo / .ctb from printer —</option>
-            </select>
-            <button type="button" class="btn" id="calpref" data-tip-t="Refresh" data-tip-d="Refresh printer .goo list">↻</button>
-          </div>
-          <div class="sub" id="calfitwarn" style="color:var(--cyellow);margin-top:6px" hidden></div>
-        </div>
+    <div class="lvl-modebar" id="calviewbar" role="tablist" aria-label="Exposure calibration workspace">
+      <button type="button" role="tab" class="lvl-mbtn on" data-cv="studio" aria-selected="true" data-tip-t="Exposure Studio" data-tip-d="Load an .stl, .goo or .ctb model, choose 1–8 exposure zones, preview the build plate & nameplate tab, and generate the calibration print.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="3.5" y="5" width="9" height="7.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="15.5" y="5" width="9" height="7.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="15.5" width="9" height="7.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="15.5" y="15.5" width="9" height="7.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Exposure Studio</b>
+          <small>1–8 zone generator, live build plate &amp; nameplate preview</small>
+        </span>
+      </button>
+      <button type="button" role="tab" class="lvl-mbtn" data-cv="tools" aria-selected="false" data-tip-t="Zone Tools" data-tip-d="Spot Vat Clean individual failed exposure zones at 100% UV, or run the 6-Zone LCD Screen Test without resin.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <circle cx="14" cy="14" r="9.5" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M14 9 V14 L17.5 16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Zone Tools (Spot Clean &amp; LCD Test)</b>
+          <small>Clean selected failed zones or verify 6-zone LCD masking</small>
+        </span>
+      </button>
+    </div>
 
-        <div class="calgrp">
-          <div class="callbl">2. Tile Count <span class="sub fw4" id="calfitpill">(2 mm zone margin auto-checked)</span></div>
-          <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
-            <button type="button" class="btn" data-n="1">1X</button>
-            <button type="button" class="btn" data-n="2">2X</button>
-            <button type="button" class="btn" data-n="3">3X</button>
-            <button type="button" class="btn" data-n="4">4X</button>
-            <button type="button" class="btn on" data-n="6">6X</button>
-            <button type="button" class="btn" data-n="8" id="calcnt8">8X</button>
+    <!-- VIEW 1: EXPOSURE STUDIO -->
+    <div id="calstudio_main" class="lvl-shell">
+      <div class="lvl-grid">
+        <!-- Left: Hero Build Plate & Nameplate Preview -->
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag">Build Plate · Zone Preview</span>
+            <span class="dlpill" id="calplateinfo"></span>
           </div>
-        </div>
+          <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
 
-        <div class="calgrp">
-          <div class="callbl">3. Resin Profile &amp; Print Parameters</div>
-          <div class="calrow" style="margin-bottom:8px">
-            <select id="calprof" class="calin" style="flex:1" aria-label="Resin profile">
-              <option value="">Manual / Custom parameters</option>
-            </select>
-          </div>
-          <div class="sub" id="calprofwarn" style="color:var(--cyellow);margin-bottom:8px" hidden></div>
-          <div class="calparams">
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="callh">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Layer Height">−</button>
-                <span class="sg-step-val"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Layer Height">+</button>
-              </div>
+          <div class="lvl-panel">
+            <div class="lvl-ctlrow">
+              <label class="hsw stgsw"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
+              <span class="sub" id="callblinfo">No model</span>
             </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="calbase">Base Exposure</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Base Exposure">−</button>
-                <span class="sg-step-val"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Base Exposure">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="calstep">Step ΔT</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Step">−</button>
-                <span class="sg-step-val"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Step">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="calbot">Bottom Expo</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Expo">−</button>
-                <span class="sg-step-val"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Expo">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="calbotn">Bottom Layers</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Layers">−</button>
-                <span class="sg-step-val"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em></em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Layers">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="caltrn">Transition</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Transition">−</button>
-                <span class="sg-step-val"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em></em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Transition">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="calwait">Wait Time</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Wait Time">−</button>
-                <span class="sg-step-val"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Wait Time">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="caluv">UV Power</label>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease UV Power">−</button>
-                <span class="sg-step-val"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase UV Power">+</button>
-              </div>
-            </div>
-            <div class="sg-cap">
-              <label class="sg-cap-name" for="callbl">Nameplate Tab</label>
-              <div class="sg-step">
+            <div class="lvl-btnrow" id="callblszwrap">
+              <select id="callblside" class="calin" style="width:auto;min-width:108px" aria-label="Nameplate tab side">
+                <option value="auto">Side: Auto</option>
+                <option value="bottom">Side: Bottom</option>
+                <option value="top">Side: Top</option>
+                <option value="left">Side: Left</option>
+                <option value="right">Side: Right</option>
+              </select>
+              <button type="button" class="btn sm" id="callblrot" aria-label="Rotate nameplate text">↻ 0°</button>
+              <span class="sub">Tab</span>
+              <div class="sg-step compact">
                 <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Nameplate Tab">−</button>
                 <span class="sg-step-val"><input type="number" id="callbl" value="9" min="0" max="18" step="1"><em>mm</em></span>
                 <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Nameplate Tab">+</button>
               </div>
+              <span class="sub">Text</span>
+              <div class="sg-step compact">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease text size">−</button>
+                <span class="sg-step-val"><input type="number" id="callblsz" value="100" min="60" max="140" step="10"><em>%</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase text size">+</button>
+              </div>
             </div>
+            <canvas id="callblcv" class="calcv" width="660" height="210"></canvas>
           </div>
         </div>
 
-        <div class="calgrp">
-          <div class="callbl">4. Per-Tile Exposure Table <span class="sub fw4">(editable — base anchored at middle tile)</span></div>
-          <div class="caltbl" id="caltbl"></div>
-          <div class="calban" id="calban">Generating exposures at: —</div>
-        </div>
-
-        <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:10px">
-          <button type="button" class="btn primary" id="calprint" disabled>Generate, Upload &amp; Print</button>
-          <button type="button" class="btn" id="calup" disabled>Generate &amp; Upload Only</button>
-          <button type="button" class="btn" id="calscopen">Spot Clean Zones…</button>
-        </div>
-        <div id="calscbox" class="calscbox" hidden>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
-            <span style="font-weight:600;font-size:13px">Spot Vat Clean — select failed zone(s)</span>
-            <div style="display:inline-flex;align-items:center;gap:8px">
-              <span class="sub">Time</span>
-              <div class="sg-step compact">
-                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease clean time">−</button>
-                <span class="sg-step-val"><input type="number" id="calscsec" value="15" min="5" max="30" step="1"><em>s</em></span>
-                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase clean time">+</button>
+        <!-- Right: Structured Parameters & Generation Dock -->
+        <div class="lvl-dock">
+          <div class="lvl-panel">
+            <div class="lvl-ctlrow">
+              <div class="label">1. Calibration Model &amp; Tile Count</div>
+              <span class="sub" id="calfitpill">(2 mm margin)</span>
+            </div>
+            <div class="sub"><span id="calmodname" style="font-weight:600;color:var(--ink)"></span> <span id="calmodinfo">Pick .stl / .goo / .ctb from disk or printer</span></div>
+            <div class="lvl-btnrow">
+              <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo / .ctb…</label>
+              <input type="file" id="calfile" accept=".stl,.goo,.ctb" hidden>
+              <select id="calpfile" class="calin lvl-grow" aria-label="Pick .goo or .ctb from printer memory">
+                <option value="">— or pick .goo / .ctb from printer —</option>
+              </select>
+              <button type="button" class="btn" id="calpref" data-tip-t="Refresh" data-tip-d="Refresh printer .goo list">↻</button>
+            </div>
+            <div class="sub" id="calfitwarn" style="color:var(--cyellow)" hidden></div>
+            <div class="lvl-ctlrow lvl-jogwrap">
+              <span class="sub">Tile count</span>
+              <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
+                <button type="button" class="btn" data-n="1">1X</button>
+                <button type="button" class="btn" data-n="2">2X</button>
+                <button type="button" class="btn" data-n="3">3X</button>
+                <button type="button" class="btn" data-n="4">4X</button>
+                <button type="button" class="btn on" data-n="6">6X</button>
+                <button type="button" class="btn" data-n="8" id="calcnt8">8X</button>
               </div>
             </div>
           </div>
-          <div class="calscgrid" id="calscgrid"></div>
-          <div class="fbtns" style="flex-wrap:wrap;gap:8px;margin-top:8px">
-            <button type="button" class="btn danger" id="calscrun" disabled>Clean Selected Zones (100% UV)</button>
-            <button type="button" class="btn" id="calscstop" hidden>Stop UV</button>
-            <span class="sub" id="calscst" style="align-self:center"></span>
-          </div>
-        </div>
-        <div id="calprog" hidden style="margin-top:10px">
-          <div class="sub" id="calprogtxt">Working…</div>
-          <div class="prog"><div id="calprogbar"></div></div>
-        </div>
-      </div>
 
-      <div class="calvis">
-        <div class="callbl" style="margin-bottom:6px">Build Plate &amp; Zone Preview <span class="sub fw4" id="calplateinfo"></span></div>
-        <canvas id="calcv" class="calcv" width="660" height="370"></canvas>
-        <div class="callbl cal-lblbar">
-          <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <label class="hsw stgsw" style="font-size:inherit;font-weight:600;color:var(--ink)"><input type="checkbox" id="callblon" role="switch" checked aria-label="Enable Side Nameplate Tab generation"><span>Side Nameplate Tab</span></label>
-            <span class="sub fw4" id="callblinfo">(raised text on normal layers)</span>
-          </div>
-          <div id="callblszwrap" style="display:inline-flex;align-items:center;gap:8px;font-weight:400;flex-wrap:wrap">
-            <select id="callblside" class="calin" style="width:auto;min-width:92px" aria-label="Nameplate tab side">
-              <option value="auto">Side: Auto</option>
-              <option value="bottom">Side: Bottom</option>
-              <option value="top">Side: Top</option>
-              <option value="left">Side: Left</option>
-              <option value="right">Side: Right</option>
+          <div class="lvl-panel">
+            <div class="label">2. Resin Profile &amp; Print Parameters</div>
+            <select id="calprof" class="calin" aria-label="Resin profile">
+              <option value="">Manual / Custom parameters</option>
             </select>
-            <button type="button" class="btn sm" id="callblrot" aria-label="Rotate nameplate text">↻ 0°</button>
-            <span class="sub">Text</span>
-            <div class="sg-step compact">
-              <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease text size">−</button>
-              <span class="sg-step-val"><input type="number" id="callblsz" value="100" min="60" max="140" step="10"><em>%</em></span>
-              <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase text size">+</button>
+            <div class="sub" id="calprofwarn" style="color:var(--cyellow)" hidden></div>
+            <div class="calparams">
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="callh">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Layer Height">−</button>
+                  <span class="sg-step-val"><input type="number" id="callh" value="50" min="10" max="200" step="5"><em>µm</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Layer Height">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="calbase">Base Exposure</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Base Exposure">−</button>
+                  <span class="sg-step-val"><input type="number" id="calbase" value="2.0" min="0.2" max="60" step="0.1"><em>s</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Base Exposure">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="calstep">Step ΔT</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Step">−</button>
+                  <span class="sg-step-val"><input type="number" id="calstep" value="0.2" min="0.05" max="10" step="0.05"><em>s</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Step">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="calbot">Bottom Expo</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Expo">−</button>
+                  <span class="sg-step-val"><input type="number" id="calbot" value="25" min="1" max="120" step="0.5"><em>s</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Expo">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="calbotn">Bottom Layers</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Bottom Layers">−</button>
+                  <span class="sg-step-val"><input type="number" id="calbotn" value="4" min="1" max="20" step="1"><em>L</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Bottom Layers">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="caltrn">Transition</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Transition">−</button>
+                  <span class="sg-step-val"><input type="number" id="caltrn" value="6" min="0" max="30" step="1"><em>L</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Transition">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="calwait">Wait Time</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Wait Time">−</button>
+                  <span class="sg-step-val"><input type="number" id="calwait" value="2.0" min="0" max="60" step="0.5"><em>s</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Wait Time">+</button>
+                </div>
+              </div>
+              <div class="sg-cap">
+                <label class="sg-cap-name" for="caluv">UV Power</label>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease UV Power">−</button>
+                  <span class="sg-step-val"><input type="number" id="caluv" value="100" min="30" max="100" step="5"><em>%</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase UV Power">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lvl-panel">
+            <div class="label">3. Per-Tile Exposure Table <span class="sub fw4">(base anchored at middle tile)</span></div>
+            <div class="caltbl" id="caltbl"></div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="calban" id="calban">Generating exposures at: —</div>
+            <div id="calprog" hidden>
+              <div class="sub" id="calprogtxt">Working…</div>
+              <div class="prog"><div id="calprogbar"></div></div>
+            </div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="calprint" disabled>Generate, Upload &amp; Print</button>
+              <button type="button" class="btn" id="calup" disabled>Generate &amp; Upload Only</button>
             </div>
           </div>
         </div>
-        <canvas id="callblcv" class="calcv" width="660" height="230"></canvas>
       </div>
     </div>
 
-    <details class="caldet">
-      <summary>6-Zone LCD Screen Test &amp; Evaluation Guide <span class="dlpill" id="t6pill" style="margin-left:8px">Idle</span></summary>
-      <div class="t6wrap">
-        <div class="t6ctl">
-          <div style="font-weight:600;margin-bottom:4px">6-Zone LCD Screen Test</div>
-          <div class="sub" style="margin-bottom:10px">Remove the resin vat first. Lights 6 large numbered fields (1–6) at 40% UV and blanks them one by one every 500 ms using <code>mxm_build6</code>.</div>
-          <div class="fbtns" style="flex-wrap:wrap;gap:8px;align-items:center">
+    <!-- VIEW 2: ZONE TOOLS (SPOT VAT CLEAN & 6-ZONE LCD TEST) -->
+    <div id="caltools_view" class="lvl-shell" hidden>
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag">6-Zone LCD Screen Test</span>
+            <span class="dlpill" id="t6pill">Idle</span>
+          </div>
+          <div class="t6plate" id="t6grid" aria-label="6-zone screen layout">
+            <div class="t6z" data-z="0">1</div>
+            <div class="t6z" data-z="1">2</div>
+            <div class="t6z" data-z="2">3</div>
+            <div class="t6z" data-z="3">4</div>
+            <div class="t6z" data-z="4">5</div>
+            <div class="t6z" data-z="5">6</div>
+          </div>
+          <div class="tnote">Remove the resin vat first. Lights 6 large numbered fields (1–6) at 40% UV and blanks them one by one every 500 ms using <code>mxm_build6</code> to verify multi-zone masking.</div>
+          <div class="lvl-btnrow">
             <button type="button" class="btn primary" id="t6run">Test 6-Zone Screen (500 ms)</button>
             <button type="button" class="btn danger" id="t6stop" hidden>Stop</button>
+            <span class="sub" id="t6st" role="status"></span>
           </div>
-          <div class="sub" id="t6st" role="status" style="margin-top:8px"></div>
         </div>
-        <div class="t6plate" id="t6grid" aria-label="6-zone screen layout">
-          <div class="t6z" data-z="0">1</div>
-          <div class="t6z" data-z="1">2</div>
-          <div class="t6z" data-z="2">3</div>
-          <div class="t6z" data-z="3">4</div>
-          <div class="t6z" data-z="4">5</div>
-          <div class="t6z" data-z="5">6</div>
+
+        <div class="lvl-dock">
+          <div>
+            <h3 class="lvl-h3">Spot Vat Clean</h3>
+            <div class="lvl-info">Select any failed calibration zone(s) to cure a thin peelable resin sheet at 100% UV without exposing the rest of the vat. Place a scrap support in a corner before curing for easy removal.</div>
+          </div>
+
+          <div class="lvl-panel" id="calscbox">
+            <div class="lvl-ctlrow">
+              <span class="label">Select Zone(s) to Clean</span>
+              <div class="lvl-btnrow">
+                <span class="sub">Time</span>
+                <div class="sg-step compact">
+                  <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease clean time">−</button>
+                  <span class="sg-step-val"><input type="number" id="calscsec" value="15" min="5" max="30" step="1"><em>s</em></span>
+                  <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase clean time">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="calscgrid" id="calscgrid"></div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="calscst">Select one or more zones above to enable Spot Vat Clean.</div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn danger lvl-grow" id="calscrun" disabled>Clean Selected Zones (100% UV)</button>
+              <button type="button" class="btn" id="calscstop" hidden>Stop UV</button>
+            </div>
+          </div>
         </div>
       </div>
-    </details>
+    </div>
+  </section>
+
+  <section class="card" id="efccard" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Elephant Foot Compensation</span>
+          <span class="dlpill" id="efcpill">OFF</span>
+        </div>
+        <div class="sub" id="efcstate">Off · Bottom &amp; transition layer edge compensation · works with any slicer</div>
+      </div>
+    </div>
+
+    <label class="hsw mt-sm"><span>Enable Elephant Foot Compensation <span class="sub fw4">· bottom &amp; transition layers</span></span><input type="checkbox" id="efcsw" role="switch"></label>
+    <div class="mxban" id="efcrpban" hidden></div>
+
+    <div class="lvl-modebar" id="efcviewbar" role="tablist" aria-label="Elephant foot workspace">
+      <button type="button" role="tab" class="lvl-mbtn on" data-ev="tune" aria-selected="true" data-tip-t="Compensation Settings" data-tip-d="Configure compensation mode, inset width, edge exposure or dimming, transition taper, and compensated layer count.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="4" y="18" width="20" height="5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+            <rect x="7" y="6" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M4 15 H7 M21 15 H24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Compensation Settings</b>
+          <small>Mode, inset width, taper &amp; Resin Profile sync</small>
+        </span>
+      </button>
+      <button type="button" role="tab" class="lvl-mbtn" data-ev="cal" aria-selected="false" data-tip-t="6-Zone Calibration Print" data-tip-d="Generate and print six labeled 10×10×5 mm test cubes with different inset widths across the 3×2 build plate zones in a single run.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="3.5" y="5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="11" y="5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="18.5" y="5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="15.5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="11" y="15.5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="18.5" y="15.5" width="6" height="7.5" rx="1.3" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>6-Zone Calibration Print</b>
+          <small>Test 6 inset widths (0.00–0.50 mm) on 10 mm cubes in one run</small>
+        </span>
+      </button>
+    </div>
+
+    <!-- VIEW 1: COMPENSATION SETTINGS -->
+    <div id="efctune" class="lvl-shell">
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="efcvtag">2-Stage · Core + Edge</span>
+            <span class="dlpill" id="efcvbadge">Inset 0.15 mm</span>
+          </div>
+          <div class="lvl-svgwrap" id="efcsvglive"></div>
+          <div class="tnote" id="efcguide"></div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">Compensation Parameters</h3>
+            <div>
+              <div class="label mb-1">1. Compensation Mode</div>
+              <div class="seg" id="efcmode" role="group" aria-label="Elephant foot compensation mode">
+                <button type="button" data-m="0" class="on">2-Stage (Core+Edge)</button>
+                <button type="button" data-m="1">Erosion</button>
+                <button type="button" data-m="2">Edge Dim</button>
+              </div>
+            </div>
+
+            <div class="lvl-panel">
+            <div class="sg-cap-row">
+              <div class="sg-cap-label">
+                <span class="sg-cap-name">Inset width</span>
+                <span class="sg-cap-sub">Outer contour border width (0.00–1.00 mm)</span>
+              </div>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" id="efcinsetm" aria-label="Decrease inset width">−</button>
+                <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="1.00" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
+                <button type="button" class="sg-step-btn" id="efcinsetp" aria-label="Increase inset width">+</button>
+              </div>
+            </div>
+            <div class="sg-cap-row" id="efcedgerow">
+              <div class="sg-cap-label">
+                <span class="sg-cap-name">Edge exposure time</span>
+                <span class="sg-cap-sub">Normal layer time on outer border (100% = exact normal time)</span>
+              </div>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" id="efcedgem" aria-label="Decrease edge time">−</button>
+                <span class="sg-step-val"><input id="efcedge" type="number" min="50" max="150" step="1" value="100" inputmode="numeric"><em>%</em></span>
+                <button type="button" class="sg-step-btn" id="efcedgep" aria-label="Increase edge time">+</button>
+              </div>
+            </div>
+            <div class="sg-cap-row" id="efcdimrow" hidden>
+              <div class="sg-cap-label">
+                <span class="sg-cap-name">Edge brightness</span>
+                <span class="sg-cap-sub">LCD gray level on outer border (30–60% typical)</span>
+              </div>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" id="efcdimm" aria-label="Decrease edge brightness">−</button>
+                <span class="sg-step-val"><input id="efcdim" type="number" min="10" max="90" step="1" value="40" inputmode="numeric"><em>%</em></span>
+                <button type="button" class="sg-step-btn" id="efcdimp" aria-label="Increase edge brightness">+</button>
+              </div>
+            </div>
+            <div id="efctaperrow" hidden>
+              <div class="label mb-1">Transition taper</div>
+              <div class="seg" id="efctaper" role="group" aria-label="Transition layer taper">
+                <button type="button" data-t="0" class="on">Auto (follow exposure)</button>
+                <button type="button" data-t="1">Linear</button>
+                <button type="button" data-t="2">Flat</button>
+              </div>
+            </div>
+            <div>
+              <div class="label mb-1">Compensated layers</div>
+              <div class="seg" id="efclaymode" role="group" aria-label="Compensated layer count">
+                <button type="button" data-l="0" class="on">Auto (Bottom + Transition)</button>
+                <button type="button" data-l="1">Custom N</button>
+              </div>
+            </div>
+            <div class="sg-cap-row" id="efclayrow" hidden>
+              <div class="sg-cap-label">
+                <span class="sg-cap-name">Layer count</span>
+                <span class="sg-cap-sub">Apply compensation to layers 1..N (1–30)</span>
+              </div>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" id="efclaym" aria-label="Decrease layer count">−</button>
+                <span class="sg-step-val"><input id="efclay" type="number" min="1" max="30" step="1" value="8" inputmode="numeric"><em>L</em></span>
+                <button type="button" class="sg-step-btn" id="efclayp" aria-label="Increase layer count">+</button>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="efcstat">Off: layer images pass through unmodified.</div>
+            <div class="err-line" id="efcerr" hidden></div>
+            <div class="lvl-btnrow">
+              <button class="btn primary lvl-grow" type="button" id="efcapply">Apply</button>
+              <button class="btn" type="button" id="efcsaverp" hidden>Save to Resin Profile</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: 6-ZONE CALIBRATION PRINT -->
+    <div id="efccalbox" class="lvl-shell" hidden>
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="efccalvtag">Build Plate · 6-Zone Preview (3×2)</span>
+            <span class="dlpill" id="efccalbadge">6 × 10 mm Cubes</span>
+          </div>
+          <div class="lvl-svgwrap" id="efccalsvg"></div>
+          <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones using your active Resin Profile, arms 6-zone calibration, uploads <code>_cfw_efc_cal_10mm.goo</code>, and starts printing. Measure the bottom edge with calipers and enter the winning Inset in <b>Compensation Settings</b>. Auto-disables after the job.</div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">6-Zone Inset Calibration</h3>
+            <label class="hsw"><span>Arm 6-Zone Calibration <span class="sub fw4">· auto-clears after job</span></span><input type="checkbox" id="efccalsw" role="switch"></label>
+
+            <div class="lvl-panel">
+              <div class="label">1. Per-Zone Inset Width (mm)</div>
+              <div class="sg-cap-grid cols-3" id="efccalgrid">
+                <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="0" type="number" min="0" max="1.00" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="1" type="number" min="0" max="1.00" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="2" type="number" min="0" max="1.00" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="3" type="number" min="0" max="1.00" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="1.00" step="0.01" value="0.40" inputmode="decimal"><em>mm</em></span></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="1.00" step="0.01" value="0.50" inputmode="decimal"><em>mm</em></span></div></div>
+              </div>
+              <div class="label">2. Calibration File Layers</div>
+              <div class="sg-cap-grid" id="efccallaygrid">
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Bottom layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" id="efccalbotm" aria-label="Decrease calibration bottom layers">−</button>
+                    <span class="sg-step-val"><input id="efccalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" id="efccalbotp" aria-label="Increase calibration bottom layers">+</button>
+                  </div>
+                </div>
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Transition layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" id="efccaltransm" aria-label="Decrease calibration transition layers">−</button>
+                    <span class="sg-step-val"><input id="efccaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" id="efccaltransp" aria-label="Increase calibration transition layers">+</button>
+                  </div>
+                </div>
+              </div>
+              <div class="mxban" id="efccalrp"></div>
+            </div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="efccalprog">Ready — uses active mode &amp; Resin Profile exposure.</div>
+            <div class="lvl-btnrow">
+              <button class="btn primary lvl-grow" type="button" id="efcgencal">Generate &amp; Print 10mm Cubes</button>
+              <button class="btn" type="button" id="efcdlcal">Download .goo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="lvlcard">
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Bed Leveling</span>
+          <span class="dlpill" id="lvlpill">Ready</span>
+          <span class="dlpill" id="lvllastpill" hidden></span>
+        </div>
+        <div class="sub">Low-force leveling below spring preload — choose guided 4-corner puck calibration or 4-paper verification</div>
+      </div>
+    </div>
+
+    <!-- Clean 2-card mode selector directly under header -->
+    <div class="lvl-modebar" id="lvlmode" role="tablist" aria-label="Bed leveling mode">
+      <button type="button" role="tab" class="lvl-mbtn on" data-lm="wizard" aria-selected="true" data-tip-t="7-Step Puck Wizard" data-tip-d="Probes Center and all 4 corners at low force below spring preload, then computes exact screw turn angles in degrees.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M14 9 V19 M10.5 15.5 L14 19 L17.5 15.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>7-Step Puck Wizard</b>
+          <small>Measures 4 corners in mm &amp; exact screw turn angles</small>
+        </span>
+      </button>
+      <button type="button" role="tab" class="lvl-mbtn" data-lm="paper" aria-selected="false" data-tip-t="Low-Force 4-Paper Check" data-tip-d="Lowers the build plate gently onto 4 corner paper strips and stops immediately at first contact without flexing the leveling springs.">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="4" y="5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="16" y="5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="4" y="16" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="16" y="16" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Low-Force 4-Paper Check</b>
+          <small>Gentle first-contact stop without flexing springs</small>
+        </span>
+      </button>
+    </div>
+
+    <!-- MODE 1: MODERN 7-STEP GUIDED 4-CORNER PUCK WIZARD -->
+    <div id="lvlwiz" class="lvl-shell">
+      <div class="lvl-stepper" id="lvlrail" role="tablist" aria-label="Bed leveling steps"></div>
+
+      <div class="lvl-grid">
+        <!-- Left: Hero Visual Stage -->
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="lvlkicker">Step 1 of 7</span>
+            <span class="dlpill" id="lvlvbadge">UV: OFF</span>
+          </div>
+          <div class="lvl-svgwrap" id="lvlsvg"></div>
+        </div>
+
+        <!-- Focused Step Action Dock -->
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <div>
+              <h3 class="lvl-h3" id="lvltitle">Remove vat, clean LCD and mount dry build plate</h3>
+              <div class="lvl-info" id="lvlinfo"></div>
+            </div>
+
+            <!-- Step 1 only: Plate Prep (Home Z / Lift) + Calibration Puck Generator -->
+          <div class="lvl-panel" id="lvlpuckbox">
+            <div class="lvl-ctlrow">
+              <span class="sub">Z axis prep</span>
+              <div class="lvl-btnrow">
+                <button type="button" class="btn" id="lvlhome">Home Z</button>
+                <button type="button" class="btn" id="lvllift40">Lift +40 mm</button>
+              </div>
+            </div>
+            <div class="lvl-puckhead lvl-jogwrap">
+              <div class="lvl-puckico" aria-hidden="true">
+                <svg viewBox="0 0 44 44" width="38" height="38" fill="none">
+                  <path d="M6 25 V31 A16 5 0 0 0 38 31 V25" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+                  <ellipse cx="22" cy="25" rx="16" ry="5" fill="var(--cbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+                  <path d="M12 24 C12 13, 32 13, 32 24" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.8"/>
+                  <path d="M20 30 L22 27 L24 30" stroke="var(--ambertxt)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="minw0">
+                <div class="lvl-ptitle">Domed Calibration Puck (Ø24 × 5.5 mm)</div>
+                <div class="sub" id="lvlpuckmsg">Spherical dome top + front rim notch · uses active Resin Profile.</div>
+              </div>
+            </div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn" id="lvlpuckdl">Download .goo</button>
+              <button type="button" class="btn primary" id="lvlpuckpr">Upload &amp; Print</button>
+            </div>
+          </div>
+
+          <!-- Steps 2-6 only: Live Telemetry + LCD Targets + Probe Control -->
+          <div class="lvl-panel" id="lvllive" hidden>
+            <div class="lvl-kpis">
+              <div class="stat"><div class="label">Live Force</div><b id="lvlg">–</b></div>
+              <div class="stat"><div class="label">Z Position</div><b id="lvlz">–</b></div>
+            </div>
+            <div class="lvl-ctlrow">
+              <span class="sub">Stop force</span>
+              <div class="seg" id="lvlfg" role="group" aria-label="Probe stop force">
+                <button type="button" data-fg="150">150 g</button>
+                <button type="button" data-fg="250" class="on">250 g</button>
+                <button type="button" data-fg="350">350 g</button>
+              </div>
+            </div>
+            <div class="lvl-ctlrow">
+              <span class="sub">LCD 2 Hz guides (UV off)</span>
+              <button type="button" class="btn" id="lvlblinkbtn" data-tip-t="2 Hz No-UV LCD Targets" data-tip-d="Blinks 5 puck placement targets on the LCD at 2 Hz with UV completely OFF (0%) so you can place the puck accurately">LCD Targets: Off</button>
+            </div>
+            <div class="sub lvl-statusline" id="lvlst">Idle</div>
+          </div>
+
+          <!-- Step 7 only: Flatness KPIs + Reference -->
+          <div class="lvl-panel" id="lvlpitchbox" hidden>
+            <div class="lvl-kpis">
+              <div class="stat"><div class="label">4-Corner Spread</div><b id="lvlspread">–</b></div>
+              <div class="stat"><div class="label">Center Flatness</div><b id="lvlflat">–</b></div>
+            </div>
+            <div class="sub" id="lvlreflbl">Reference: 4-corner average (click any corner to set 0°)</div>
+            <div class="sub" id="lvllastmeta"></div>
+          </div>
+          </div>
+
+          <!-- Dock Footer Actions -->
+          <div class="lvl-dockfoot">
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="lvlprobe" hidden>Measure Center</button>
+              <button type="button" class="btn danger lvl-grow" id="lvlstop" hidden>Stop Probe</button>
+              <button type="button" class="btn lvl-grow" id="lvlreprobe" hidden>Re-Probe 4 Corners</button>
+              <button type="button" class="btn primary lvl-grow" id="lvlsave" hidden>Save Result</button>
+            </div>
+            <div class="lvl-navrow">
+              <button type="button" class="btn" id="lvlback">← Back</button>
+              <button type="button" class="btn" id="lvlclear">Reset</button>
+              <span class="sp"></span>
+              <button type="button" class="btn primary" id="lvlnext">Next →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODE 2: MODERN LOW-FORCE 4-PAPER CHECK (MATCHES WIZARD HERO STAGE + ACTION DOCK) -->
+    <div id="lvlpaper" class="lvl-shell" hidden>
+      <div class="lvl-grid">
+        <!-- Left: Hero Visual Stage -->
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag">Low-Force 4-Paper Verification</span>
+            <span class="dlpill" id="lvlpvbadge">Stops @ 250 g · No Spring Flex</span>
+          </div>
+          <div class="lvl-svgwrap" id="lvlpsvg">
+            <svg viewBox="0 0 640 250" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <text x="215" y="17" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK (Z COLUMN)</text>
+              <!-- LCD glass frame -->
+              <rect x="44" y="25" width="342" height="190" rx="10" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.8"/>
+              <rect x="56" y="35" width="318" height="170" rx="5" fill="var(--input)" stroke="var(--line)" stroke-width="1.2"/>
+              <!-- 4 paper strips extending past corners with tug arrows -->
+              <rect x="26" y="43" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="86" y="76" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BL</text>
+              <path d="M22 72 H8 M13 67 L7 72 L13 77" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <rect x="294" y="43" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="344" y="76" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BR</text>
+              <path d="M408 72 H422 M417 67 L423 72 L417 77" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <rect x="26" y="139" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="86" y="172" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FL</text>
+              <path d="M22 168 H8 M13 163 L7 168 L13 173" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <rect x="294" y="139" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="344" y="172" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FR</text>
+              <path d="M408 168 H422 M417 163 L423 168 L417 173" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- Build plate outline resting gently on the 4 papers -->
+              <rect x="74" y="51" width="282" height="138" rx="8" fill="var(--onbg)" fill-opacity="0.35" stroke="var(--gfill)" stroke-width="1.8" stroke-dasharray="5 3"/>
+              <text x="215" y="117" text-anchor="middle" fill="var(--gtxt)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Build plate rests gently</text>
+              <text x="215" y="135" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">at first contact (stays down)</text>
+              <text x="215" y="236" text-anchor="middle" fill="var(--ink)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER ▲</text>
+
+              <!-- Right comparison callout -->
+              <g transform="translate(436, 25)">
+                <rect x="0" y="0" width="192" height="88" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
+                <text x="12" y="22" fill="var(--errtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✗ Stock Leveling (~5 kg)</text>
+                <text x="12" y="42" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">High force compresses the</text>
+                <text x="12" y="57" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">4 springs, hiding tilt until</text>
+                <text x="12" y="72" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">all 4 papers grip.</text>
+
+                <rect x="0" y="102" width="192" height="88" rx="8" fill="var(--onbg)" stroke="var(--gbd)" stroke-width="1.2"/>
+                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (250 g)</text>
+                <text x="12" y="144" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Stops immediately before</text>
+                <text x="12" y="159" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">springs deflect — reveals</text>
+                <text x="12" y="174" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">true unloaded flatness.</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Focused Action Dock -->
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <div>
+              <h3 class="lvl-h3">Verify equal paper drag at first contact</h3>
+              <div class="lvl-info">
+                <ol class="cal-wiz-list">
+                  <li><span>Remove the vat, wipe the LCD clean, and place <b>4 paper strips</b> at the 4 corners.</span></li>
+                  <li><span>Click <b>Touch Down</b> — the plate stops softly at low force and stays at contact.</span></li>
+                  <li><span>Gently tug each strip (use <b>Micro-Jog</b> if needed), then click <b>Lift +15 mm</b>.</span></li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="lvl-panel">
+              <div class="lvl-kpis">
+                <div class="stat"><div class="label">Live Force</div><b id="lvlpg">0 g</b></div>
+                <div class="stat"><div class="label">Z Position</div><b id="lvlpz">–</b></div>
+              </div>
+              <div class="lvl-ctlrow">
+                <span class="sub">Touch-down force</span>
+                <div class="seg" id="lvlpfg" role="group" aria-label="4-paper check stop force">
+                  <button type="button" data-fg="150">150 g</button>
+                  <button type="button" data-fg="250" class="on">250 g</button>
+                  <button type="button" data-fg="350">350 g</button>
+                </div>
+              </div>
+              <div class="sub lvl-statusline" id="lvlpmsg">Idle — place 4 paper strips on the clean LCD and click Touch Down.</div>
+            </div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="lvlptouch">Touch Down (250 g)</button>
+              <button type="button" class="btn" id="lvlplift">Lift +15 mm</button>
+              <button type="button" class="btn danger" id="lvlpstop">Stop</button>
+            </div>
+            <div>
+              <div class="label mb-1">Micro-Jog Z (at contact)</div>
+              <div class="lvl-btnrow">
+                <button type="button" class="btn lvl-grow" data-jog="-0.05">−0.05 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="-0.02">−0.02 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="+0.02">+0.02 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="+0.05">+0.05 mm</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="calforcehub" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Force Sensor Calibration</span>
+          <span class="dlpill" id="calwpill">Setup</span>
+        </div>
+        <div class="sub" id="calcur">Calibrate load-cell sensitivity (raw/g), build-plate weight, and Dynamic Lift / Tilt peel floor</div>
+      </div>
+    </div>
+
+    <div class="lvl-shell">
+      <div class="lvl-stepper cal-stepper" id="calrail" role="tablist" aria-label="Calibration steps"></div>
+
+      <div class="lvl-grid">
+        <!-- Left: Hero Visual Stage -->
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="calvtag">Setup · 5 Steps</span>
+            <span class="dlpill" id="calvbadge">~2 min · Linear Fit</span>
+          </div>
+          <div class="lvl-svgwrap" id="calart" aria-hidden="true"></div>
+        </div>
+
+        <!-- Focused Action Dock -->
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <div>
+              <h3 class="lvl-h3" id="caltitle">Before you start</h3>
+              <div class="instr cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the force sensor and weighs your build plate so live force readings and the Dynamic Lift / Tilt peel floor match your printer.</div>
+              <div class="cal-wiz-saved" id="calsaved" hidden></div>
+            </div>
+
+            <div class="dbody">
+              <section id="calintro">
+                <ol class="cal-wiz-list">
+                  <li><span>Make sure the printer is <b>idle</b> (not printing, homing, or moving).</span></li>
+                  <li><span>Clean and <b>dry the build plate</b> so no resin drips or skews the weight.</span></li>
+                  <li><span>Grab <b>3 different known weights</b> (calibration weights, water bottles, or cans weighed on a kitchen scale).</span></li>
+                </ol>
+                <div class="lvl-panel mt-3">
+                  <div class="sg-cap-grid cal-wiz-weights">
+                    <div class="sg-cap">
+                      <label class="sg-cap-name" for="w0">Weight 1</label>
+                      <div class="sg-step compact">
+                        <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 1">−</button>
+                        <span class="sg-step-val"><input id="w0" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="200"><em>g</em></span>
+                        <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 1">+</button>
+                      </div>
+                    </div>
+                    <div class="sg-cap">
+                      <label class="sg-cap-name" for="w1">Weight 2</label>
+                      <div class="sg-step compact">
+                        <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 2">−</button>
+                        <span class="sg-step-val"><input id="w1" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="500"><em>g</em></span>
+                        <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 2">+</button>
+                      </div>
+                    </div>
+                    <div class="sg-cap">
+                      <label class="sg-cap-name" for="w2">Weight 3</label>
+                      <div class="sg-step compact">
+                        <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Weight 3">−</button>
+                        <span class="sg-step-val"><input id="w2" type="number" step="0.01" data-step="10" min="1" inputmode="decimal" placeholder="1000"><em>g</em></span>
+                        <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Weight 3">+</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="instr cal-wiz-hint" id="calwhint"></div>
+                </div>
+              </section>
+
+              <section id="calstepbox" hidden>
+                <ol class="cal-wiz-list" id="calchecks"></ol>
+                <div class="lvl-panel mt-3">
+                  <div class="lvl-ctlrow" id="callive">
+                    <div class="minw0">
+                      <div class="label" id="callivelbl">Live sensor</div>
+                      <div class="cal-wiz-livev" id="calliveval">–</div>
+                    </div>
+                    <span class="dlpill" id="callivest">Waiting</span>
+                  </div>
+                  <div class="prog"><div id="bar"></div></div>
+                  <div class="sub" id="progtxt"></div>
+                </div>
+              </section>
+
+              <section id="calres" hidden></section>
+            </div>
+          </div>
+
+          <div class="lvl-dockfoot" id="calbtns">
+            <div class="lvl-navrow">
+              <button class="btn" type="button" id="calback">← Back</button>
+              <button class="btn" type="button" id="calwedit" hidden>Edit weights</button>
+              <button class="btn" type="button" id="calskip" hidden>Skip for now</button>
+              <span class="sp"></span>
+              <button class="btn primary" type="button" id="calstart">Start 5 steps</button>
+              <button class="btn primary" type="button" id="calgo" hidden>Measure</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="card" id="telstudio">
@@ -494,7 +1123,7 @@
       </div>
       <div class="mchk sub" id="msqmsg" role="status"></div>
     </div>
-    <div class="fbtns mt-md" style="flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px">
+    <div class="fbtns sep-actions">
       <label class="btn" for="mup">Upload .gcode</label>
       <input type="file" id="mup" accept=".gcode,.txt" hidden>
       <button class="btn" id="mdl">Download current</button>
@@ -509,13 +1138,13 @@
       <div class="mnote mt-3" id="mtiltnote" hidden><b class="fw5">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>
       <label class="hsw mt-md"><span>Apply to the running printer now<span class="sub d-blk">Rows marked "now" take effect without a restart. Off: only the saved file changes, the running printer keeps its values, and a later settings change on the printer can write them back.</span></span><input type="checkbox" id="mlive" role="switch" checked></label>
       <div class="desc">Before writing, the printer keeps a copy of its current settings (the last 10 are kept). The new file is written with its checksum and read back. If the saved file is ever invalid at start-up, the printer puts the last good copy back.</div>
-      <div class="fbtns bottom" style="justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
+      <div class="fbtns bottom sep-actions">
         <button class="btn" id="mcancel">Cancel</button>
         <button class="btn primary" id="mapply" disabled>Apply</button>
       </div>
     </div>
     <div class="mt-3" id="mres" role="status"></div>
-    <div style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px">
+    <div class="sep-actions" style="display:block">
       <div class="label">Backups</div>
       <div id="mbaks"></div>
     </div>

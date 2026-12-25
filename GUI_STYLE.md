@@ -96,11 +96,13 @@ Always use CSS variables from `00_design_system.css`. Available themes via `:roo
 
 ## 4. Grid Layout & Responsive Scaling
 
-- **`.screen` container:**
+- **`.screen` & `.layout` containers (HiDPI / 4K-first, no CSS `zoom`):**
   - Mobile (`< 900px`): `max-width: 640px`, `padding: 18px 16px 28px`, 1-column layout.
   - Tablet / Laptop (`900–1199px`): `max-width: 1440px`, `padding: 18px 24px 32px`, 2-column layout (`var(--grid-2col)` = `repeat(2, minmax(0, 1fr))`).
-  - Desktop Wide (`>= 1200px`, `body.wide-on`): `max-width: 2100px`, `padding: 14px 24px 28px`, 3-column **Overview** layout (`minmax(280px, 335px) | minmax(0, 1fr) | minmax(290px, 345px)`). All 2-column tabs (**Print Tuning**, **Files & Exposure**, **System**, and any future 2-column tab) MUST use the shared `var(--grid-2col)` 50/50 split with `var(--sp-lg)` column gap — never per-tab asymmetric ratios.
-  - 2K / 4K Monitors (`>= 2200px` and `>= 3000px`, no CSS `zoom`): automatic scaling of `--fs-*` and `--ctl-h` (`38px -> 42px -> 48px`) and `.screen` expansion to `2600px` / `3440px`.
+  - Desktop Wide (`>= 1200px`, `body.wide-on`): full-width `.screen` (`max-width: none; width: 100%`) so the top `header` spans the entire viewport without black side bars; `.layout` stays centered (`max-width: 2100px` / `2600px` @ `2200px` / `3440px` @ `3000px`). Single-card **Calibration Zone** views stay compactly centered (`1520px` / `1840px` @ `2200px` / `2160px` @ `3000px`) so every wizard fits on one screen without vertical scrolling. All 2-column tabs (**Print Tuning**, **System**, and any future 2-column tab) MUST use the shared `var(--grid-2col)` 50/50 split with `var(--sp-lg)` column gap — never per-tab asymmetric ratios.
+  - Automatic HiDPI / 2K / 4K scaling (`>= 1600px`, `>= 2200px`, `>= 3000px`, no CSS `zoom` so `<canvas>` coordinates stay exact): scales `--fs-*`, `--ctl-h` (`38px -> 40px -> 44px -> 48px`), `--svg-max-w` (`660px -> 720px -> 800px -> 920px`), and `--svg-max-h` (`460px -> 500px -> 580px -> 680px`).
+  - **No fixed `px` caps on diagrams/SVGs or controls:** SVGs inside `.lvl-svgwrap` MUST use `width: 100%; height: auto; max-width: var(--svg-max-w); max-height: var(--svg-max-h);` so SVG typography stays proportional to `--fs-*` across all DPI breakpoints, and control heights MUST derive from `var(--ctl-h)`.
+  - **Calibration Zone LTR convention:** `.lvl-grid` always places `.lvl-dock` (controls/instructions) on the left and `.lvl-visual` (live SVG/canvas preview) on the right.
 - **Inside cards (always dynamic and reflow-safe):**
   - `.sg-cap-grid` — `grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cap-min, 170px)), 1fr)); gap: var(--sp-sm);`
   - `.sg-stack` — vertical stack (`flex-direction: column; gap: var(--sp-sm)`) for `.sg-cap-row` and `.frow` lists.
@@ -193,3 +195,53 @@ All numeric parameters (times, temperatures, speeds, thresholds, percentages, la
 - **Data tables:** `.fxt` / `.res` (`11–12px` uppercase `--muted` headers, `tabular-nums` cells, `1px solid var(--line)` dividers)
 - **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`
 - **Modals:** native `<dialog>` with `.actions` footer
+
+### F. Step-by-Step Guided Wizard (Inline Calibration & Tutorial Standard)
+All future multi-step tutorials and calibration wizards MUST follow this inline pattern (reference implementations: `#lvlcard` in `mods/src/www/html/05_files_sys.html` / `14_leveling.js` and `#calforcehub` in `05_files_sys.html` / `08_layout_cal.js`; styles in `mods/src/www/css/02_cards.css`):
+
+1. **Inline card, never a `<dialog>` popup:** Render the wizard directly inside its tab card (under `#calhubbar` centered sub-tabs when part of Calibration). If the tool has 2 modes, put a `.lvl-modebar` (`.lvl-mbtn` cards with `.lvl-mico` + `.lvl-mtxt`) directly under `.cal-head`.
+2. **Step 1 is always `Prepare`:** Every wizard begins with a `Prepare` step (checklist of prerequisites, safety notes, and any setup parameters) before moving to measurement/action steps.
+3. **Top Stepper Rail (`.lvl-stepper`):**
+   - Equal-width pill rail (`background: var(--input); border: 1px solid var(--line); border-radius: var(--r-md)`).
+   - **States:**
+     - Completed (`.lvl-step.done`): green fill (`var(--onbg)`), green border (`var(--gbd)`), solid green `✓` circle (`var(--gfill)`), `var(--gtxt)`, `opacity: 1`.
+     - Current (`.lvl-step.cur`): amber fill (`var(--amberbg)`), amber border (`var(--amberbd)`), solid amber numbered circle (`var(--ambertxt)`), `var(--ambertxt)`, `opacity: 1`.
+     - Upcoming (default): transparent background/border, muted numbered circle (`var(--fill1)` / `var(--bd2)`), `opacity: .75`.
+   - **Non-clickable (sequential flow):** Render rail steps as `<div>` elements (`cursor: default`, no hover box, no click handler) so users cannot jump ahead or skip steps — navigate strictly via Back / Next / step action buttons.
+4. **Hero Visual Stage + Action Dock (`.lvl-grid`):**
+   - Responsive 2-column layout (`1.35fr / 0.95fr`, single column below `880px`).
+   - **Left (`.lvl-visual`):** recessed `var(--input)` canvas with `.lvl-vbar` (`.lvl-vtag` uppercase amber step kicker + right-side `.dlpill` status badge) and `.lvl-svgwrap` containing a dedicated token-colored SVG diagram for every step.
+   - **Right (`.lvl-dock`):** `var(--card2)` panel with `.lvl-h3` step title, `.cal-wiz-list` numbered instructions (**always** wrap each `<li>` body in a single `<span>...</span>` because `.cal-wiz-list li` is a 2-column CSS grid), contextual `.lvl-panel` (live KPIs, parameter capsules, or helper tools), and `.lvl-dockfoot` navigation/action buttons.
+5. **Memoized polling updates:** Never overwrite stepper, SVG, or instruction `innerHTML` unconditionally on 4 Hz `live.json` ticks — guard each DOM update with a state key (`_railKey`, `_artKey`, `lastSvgKey`) to prevent hover/animation flicker.
+
+```html
+<div class="lvl-shell">
+  <div class="lvl-stepper" role="tablist">
+    <div class="lvl-step done"><span class="lvl-step-n">✓</span><span class="lvl-step-l">Prepare</span></div>
+    <div class="lvl-step cur" aria-current="step"><span class="lvl-step-n">2</span><span class="lvl-step-l">Step 2</span></div>
+    <div class="lvl-step"><span class="lvl-step-n">3</span><span class="lvl-step-l">Step 3</span></div>
+  </div>
+  <div class="lvl-grid">
+    <div class="lvl-visual">
+      <div class="lvl-vbar">
+        <span class="lvl-vtag">Step 2 of N · Title</span>
+        <span class="dlpill">Status</span>
+      </div>
+      <div class="lvl-svgwrap"><!-- step SVG --></div>
+    </div>
+    <div class="lvl-dock">
+      <div>
+        <h3 class="lvl-h3">Step instruction title</h3>
+        <ol class="cal-wiz-list"><li><span>Action item with <b>emphasis</b>.</span></li></ol>
+      </div>
+      <div class="lvl-panel"><!-- live KPIs / inputs / controls --></div>
+      <div class="lvl-dockfoot">
+        <div class="lvl-navrow">
+          <button type="button" class="btn">← Back</button>
+          <button type="button" class="btn primary">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+```

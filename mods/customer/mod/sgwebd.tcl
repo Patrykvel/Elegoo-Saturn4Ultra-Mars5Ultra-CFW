@@ -1483,7 +1483,12 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
-            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1"} {
+            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
+            } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
+                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^lvlprobe corner ([0-3])( ([0-9]{3}))?$} $cmd -> - lfg]} {
+                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^lvlblink 1( (-1|[0-4]))?$} $cmd]} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
                 if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {

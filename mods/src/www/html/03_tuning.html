@@ -23,9 +23,17 @@
 
   <section class="card" id="excard" hidden>
     <div class="cal-head">
-      <div class="minw0"><div class="label">Manual Exposure</div><div class="status" id="exstate">Off</div><div class="sub">Use the times below instead of the file · until the job ends</div></div>
-      <span class="dlpill" id="expill2">–</span>
-      <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Manual Exposure</span>
+          <span class="dlpill" id="expill2">–</span>
+        </div>
+        <div class="status" id="exstate">Off</div>
+        <div class="sub">Use the times below instead of the file · until the job ends</div>
+      </div>
+      <span class="hbtns">
+        <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
+      </span>
     </div>
     <div class="xmnow"><b id="exnow">–</b><span class="sub" id="exsub"></span></div>
     <div class="exban" id="exban" hidden></div>
@@ -37,17 +45,31 @@
     <label class="cxhide hsw"><span>Use the times below instead of the file <span class="sub fw4">· bottom / normal layers, until the job ends</span></span><input type="checkbox" id="exsw" role="switch"></label>
     <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
     <div class="cx label mt-lg">Set the exposure time of the next layers</div>
-    <div class="cx exfields">
-      <div class="exfield"><div class="minw0"><div class="fw5">Bottom layers</div><div class="sub" id="exfb"></div></div>
-        <div class="exctl"><button class="sb" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
-          <label><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><span>s</span></label>
-          <button class="sb" id="exbp" aria-label="0.1 s longer, bottom layers">+</button></div></div>
-      <div class="exfield"><div class="minw0"><div class="fw5">Normal layers</div><div class="sub" id="exfn"></div></div>
-        <div class="exctl"><button class="sb" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
-          <label><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><span>s</span></label>
-          <button class="sb" id="exnp" aria-label="0.1 s longer, normal layers">+</button></div></div>
+    <div class="cx sg-stack mt-sm">
+      <div class="sg-cap-row">
+        <div class="sg-cap-label">
+          <span class="sg-cap-name">Bottom layers</span>
+          <span class="sg-cap-sub" id="exfb"></span>
+        </div>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" id="exbm" aria-label="0.1 s shorter, bottom layers">−</button>
+          <span class="sg-step-val"><input id="exbv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Bottom layers exposure in seconds"><em>s</em></span>
+          <button type="button" class="sg-step-btn" id="exbp" aria-label="0.1 s longer, bottom layers">+</button>
+        </div>
+      </div>
+      <div class="sg-cap-row">
+        <div class="sg-cap-label">
+          <span class="sg-cap-name">Normal layers</span>
+          <span class="sg-cap-sub" id="exfn"></span>
+        </div>
+        <div class="sg-step">
+          <button type="button" class="sg-step-btn" id="exnm" aria-label="0.1 s shorter, normal layers">−</button>
+          <span class="sg-step-val"><input id="exnv" type="number" min="0" max="60" step="0.1" inputmode="decimal" aria-label="Normal layers exposure in seconds"><em>s</em></span>
+          <button type="button" class="sg-step-btn" id="exnp" aria-label="0.1 s longer, normal layers">+</button>
+        </div>
+      </div>
     </div>
-    <div class="cx exbtns"><button class="btn primary" id="exapply">Apply</button><button class="btn" id="exrevert">Revert to file</button></div>
+    <div class="cx fbtns sep-actions"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></div>
     <div class="cx tnote" id="exnote">0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
     <div class="cx tnote c-warn" id="exwarn" hidden></div>
   </section>
@@ -112,135 +134,6 @@
     <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. Optional <b>Bottom layers</b> (1–20) and <b>Transition layers</b> (0–30) apply globally to live prints (exposure, wait, EFC Auto, Z-lift), Exposure Calibration Studio, and EFC 6-Zone Calibration; leave blank to use the print file's own values. Optional <b>Elephant Foot Compensation</b> settings (mode, inset width, edge time/brightness/taper) override global EFC settings whenever this profile is active (off = use global EFC). A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
     <div class="fbtns sep-actions">
       <button class="btn" id="rpcancel">Revert</button><button class="btn primary" id="rpsave">Save profile</button>
-    </div>
-  </section>
-
-  <section class="card" id="efccard" hidden>
-    <div class="cal-head">
-      <div class="minw0">
-        <div class="label">Elephant Foot Compensation</div>
-        <div class="status" id="efcstate">Off</div>
-        <div class="sub">Bottom &amp; transition layer edge compensation · works with any slicer</div>
-      </div>
-      <span class="hbtns">
-        <span class="dlpill" id="efcpill">OFF</span>
-        <button class="x" id="efcclose" aria-label="Close Elephant Foot Compensation">×</button>
-      </span>
-    </div>
-    <div class="sg-stack mt-sm">
-      <label class="hsw"><span>Enable Elephant Foot Compensation <span class="sub fw4">· bottom &amp; transition layers</span></span><input type="checkbox" id="efcsw" role="switch"></label>
-      <div class="mxban" id="efcrpban" hidden></div>
-      <div>
-        <div class="label mb-1">Compensation Mode</div>
-        <div class="seg" id="efcmode" role="group" aria-label="Elephant foot compensation mode">
-          <button type="button" data-m="0" class="on">2-Stage (Core+Edge)</button>
-          <button type="button" data-m="1">Erosion</button>
-          <button type="button" data-m="2">Edge Dim</button>
-        </div>
-      </div>
-      <div class="tnote" id="efcguide"></div>
-      <div class="sg-cap-row">
-        <div class="sg-cap-label">
-          <span class="sg-cap-name">Inset width</span>
-          <span class="sg-cap-sub">Border width compensated from the outer contour (0.00–1.00 mm)</span>
-        </div>
-        <div class="sg-step">
-          <button type="button" class="sg-step-btn" id="efcinsetm" aria-label="Decrease inset width">−</button>
-          <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="1.00" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
-          <button type="button" class="sg-step-btn" id="efcinsetp" aria-label="Increase inset width">+</button>
-        </div>
-      </div>
-      <div class="sg-cap-row" id="efcedgerow">
-        <div class="sg-cap-label">
-          <span class="sg-cap-name">Edge exposure time</span>
-          <span class="sg-cap-sub">Outer border is cured for your normal layer time only (100% = exact normal time; UV power unchanged)</span>
-        </div>
-        <div class="sg-step">
-          <button type="button" class="sg-step-btn" id="efcedgem" aria-label="Decrease edge time">−</button>
-          <span class="sg-step-val"><input id="efcedge" type="number" min="50" max="150" step="1" value="100" inputmode="numeric"><em>%</em></span>
-          <button type="button" class="sg-step-btn" id="efcedgep" aria-label="Increase edge time">+</button>
-        </div>
-      </div>
-      <div class="sg-cap-row" id="efcdimrow" hidden>
-        <div class="sg-cap-label">
-          <span class="sg-cap-name">Edge brightness</span>
-          <span class="sg-cap-sub">LCD gray level on the outer border (test 30–60% for most resins)</span>
-        </div>
-        <div class="sg-step">
-          <button type="button" class="sg-step-btn" id="efcdimm" aria-label="Decrease edge brightness">−</button>
-          <span class="sg-step-val"><input id="efcdim" type="number" min="10" max="90" step="1" value="40" inputmode="numeric"><em>%</em></span>
-          <button type="button" class="sg-step-btn" id="efcdimp" aria-label="Increase edge brightness">+</button>
-        </div>
-      </div>
-      <div id="efctaperrow" hidden>
-        <div class="label mb-1">Transition taper</div>
-        <div class="seg" id="efctaper" role="group" aria-label="Transition layer taper">
-          <button type="button" data-t="0" class="on">Auto (follow exposure)</button>
-          <button type="button" data-t="1">Linear</button>
-          <button type="button" data-t="2">Flat</button>
-        </div>
-      </div>
-      <div>
-        <div class="label mb-1">Compensated layers</div>
-        <div class="seg" id="efclaymode" role="group" aria-label="Compensated layer count">
-          <button type="button" data-l="0" class="on">Auto (Bottom + Transition)</button>
-          <button type="button" data-l="1">Custom N</button>
-        </div>
-      </div>
-      <div class="sg-cap-row" id="efclayrow" hidden>
-        <div class="sg-cap-label">
-          <span class="sg-cap-name">Layer count</span>
-          <span class="sg-cap-sub">Apply compensation to layers 1..N (1–30)</span>
-        </div>
-        <div class="sg-step">
-          <button type="button" class="sg-step-btn" id="efclaym" aria-label="Decrease layer count">−</button>
-          <span class="sg-step-val"><input id="efclay" type="number" min="1" max="30" step="1" value="8" inputmode="numeric"><em>L</em></span>
-          <button type="button" class="sg-step-btn" id="efclayp" aria-label="Increase layer count">+</button>
-        </div>
-      </div>
-      <button class="cxbar" type="button" id="efccalbar" aria-expanded="false" aria-controls="efccalbox"><span>6-Zone Calibration Print</span><i>▾</i></button>
-      <div id="efccalbox" class="sg-stack" hidden>
-        <label class="hsw"><span>Enable 6-Zone Calibration <span class="sub fw4">· auto-clears after job</span></span><input type="checkbox" id="efccalsw" role="switch"></label>
-        <div class="sg-cap-grid" id="efccalgrid">
-          <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="0" type="number" min="0" max="1.00" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="1" type="number" min="0" max="1.00" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="2" type="number" min="0" max="1.00" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="3" type="number" min="0" max="1.00" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="1.00" step="0.01" value="0.40" inputmode="decimal"><em>mm</em></span></div></div>
-          <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="1.00" step="0.01" value="0.50" inputmode="decimal"><em>mm</em></span></div></div>
-        </div>
-        <div class="sg-cap-grid" id="efccallaygrid">
-          <div class="sg-cap">
-            <span class="sg-cap-name">Bottom layers</span>
-            <div class="sg-step">
-              <button type="button" class="sg-step-btn" id="efccalbotm" aria-label="Decrease calibration bottom layers">−</button>
-              <span class="sg-step-val"><input id="efccalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
-              <button type="button" class="sg-step-btn" id="efccalbotp" aria-label="Increase calibration bottom layers">+</button>
-            </div>
-          </div>
-          <div class="sg-cap">
-            <span class="sg-cap-name">Transition layers</span>
-            <div class="sg-step">
-              <button type="button" class="sg-step-btn" id="efccaltransm" aria-label="Decrease calibration transition layers">−</button>
-              <span class="sg-step-val"><input id="efccaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
-              <button type="button" class="sg-step-btn" id="efccaltransp" aria-label="Increase calibration transition layers">+</button>
-            </div>
-          </div>
-        </div>
-        <div class="mxban" id="efccalrp"></div>
-        <div class="fbtns">
-          <button class="btn primary" type="button" id="efcgencal">Generate &amp; Print 10mm Cubes</button>
-          <button class="btn" type="button" id="efcdlcal">Download .goo</button>
-        </div>
-        <div class="sub" id="efccalprog"></div>
-        <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones (using your active Resin Profile exposure), arms 6-zone calibration, uploads <code>_cfw_efc_cal_10mm.goo</code> to the printer, and immediately starts printing. Measure with calipers and enter the winning Inset above. Auto-disables after the job.</div>
-      </div>
-      <div class="sub" id="efcstat"></div>
-      <div class="err-line" id="efcerr" hidden></div>
-    </div>
-    <div class="fbtns sep-actions">
-      <button class="btn primary" type="button" id="efcapply">Apply</button>
-      <button class="btn" type="button" id="efcsaverp" hidden>Save to Resin Profile</button>
     </div>
   </section>
 

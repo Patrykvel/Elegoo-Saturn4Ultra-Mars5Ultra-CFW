@@ -191,6 +191,7 @@ static int matches(const char *path)
 #else
 #include "sgnoaa.c"
 #endif
+#include "sglevel.c"
 #include "sglayer.c"
 
 static void track_open(int fd, const char *path)

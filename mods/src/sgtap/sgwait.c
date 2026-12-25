@@ -86,6 +86,9 @@ static void sgzmon_init(void);
 static void sgvat_step(uintptr_t P, uint64_t now_ms);    /* sgvat.c */
 static void sgvat_idle(uint64_t now_ms);
 static void sgvat_init(void);
+static void sglevel_init(void);                          /* sglevel.c */
+static void sglevel_idle(uint64_t now_ms);
+static void sglevel_step(void);
 static void sgvat_get_cfg(int *on, int *det);
 static void sgvat_set_cfg(int on, int det);
 static void sgmx_init(void);                             /* sgmx.c (stand-in in sgnoaa.c) */
@@ -1717,6 +1720,7 @@ static void *wait_thread(void *arg)
             sgzl_idle(now_ms);
             sgzmon_idle(now_ms);
             sgvat_idle(now_ms);
+            sglevel_idle(now_ms);
         } else {
             int st = HB(P + W_STATE);
             uint64_t t0 = read_u64(P + W_START);
@@ -1793,6 +1797,7 @@ static void *wait_thread(void *arg)
             sgzl_step(P, now_ms);
             sgzmon_step(P, now_ms);
             sgvat_step(P, now_ms);
+            sglevel_step();
         }
         sgwtest_poll();                           /* Wait Times Testing sequencer (sgwtest.c), 20 Hz */
         next.tv_nsec += 50000000;                 /* 20 Hz */
@@ -1819,6 +1824,7 @@ static void sgwait_init(void)
     sgzl_init();
     sgzmon_init();
     sgvat_init();
+    sglevel_init();
     sgmx_init();
     sgefc_init();
 }

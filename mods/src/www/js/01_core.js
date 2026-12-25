@@ -463,6 +463,7 @@ function render() {
   xmRender();
   zmRender();
   wtRender();
+  if (typeof lvlRender === "function") lvlRender();
   exRender(); rpRender();
   efcRender();
   if (typeof t6Render === "function") t6Render();

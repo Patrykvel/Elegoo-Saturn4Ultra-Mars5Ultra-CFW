@@ -167,6 +167,8 @@
     --fs-status: 22px;
     --fs-hero: 34px;
     --ctl-h: 38px;
+    --svg-max-w: 660px;
+    --svg-max-h: 460px;
 
     /* Spacing scale */
     --sp-1: 4px;
@@ -342,24 +344,35 @@
   :root[data-theme="silver"] .btn.primary:hover:not(:disabled) { border-color: #403c35; }
 
   /* 1b. Automatic High-Resolution / 4K Scaling (no CSS zoom — keeps canvas & coordinates exact) */
+  @media (min-width: 1600px) {
+    :root {
+      --fs-xs: 12px; --fs-label: 13px; --fs-sm: 14.5px; --fs-base: 16.5px;
+      --fs-val: 18px; --fs-title: 22px; --fs-status: 24px; --fs-hero: 38px;
+      --ctl-h: 40px; --svg-max-w: 720px; --svg-max-h: 500px;
+    }
+    .navtabs button { padding: 8px 16px; }
+  }
   @media (min-width: 2200px) {
     :root {
-      --fs-xs: 12px; --fs-label: 13px; --fs-sm: 14.5px; --fs-base: 17px;
-      --fs-val: 18px; --fs-title: 23px; --fs-status: 25px; --fs-hero: 40px;
-      --ctl-h: 42px; --sp-lg: 18px;
+      --fs-xs: 13.5px; --fs-label: 15px; --fs-sm: 16.5px; --fs-base: 18.5px;
+      --fs-val: 20px; --fs-title: 25px; --fs-status: 27px; --fs-hero: 44px;
+      --ctl-h: 44px; --sp-md: 14px; --sp-lg: 18px; --svg-max-w: 800px; --svg-max-h: 580px;
     }
-    body.wide-on .screen { max-width: 2600px; padding: 18px 30px 32px; }
+    .navtabs button { padding: 9px 18px; }
+    .hmpill { padding: 6px 11px; }
+    .seg button { padding: 6px 12px; }
+    .btn.sm { padding: 6px 12px; }
   }
   @media (min-width: 3000px) {
     :root {
-      --fs-xs: 13.5px; --fs-label: 15px; --fs-sm: 17px; --fs-base: 20px;
-      --fs-val: 21px; --fs-title: 27px; --fs-status: 29px; --fs-hero: 46px;
-      --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px;
+      --fs-xs: 15px; --fs-label: 16.5px; --fs-sm: 18.5px; --fs-base: 21px;
+      --fs-val: 23px; --fs-title: 29px; --fs-status: 31px; --fs-hero: 50px;
+      --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px; --svg-max-w: 920px; --svg-max-h: 680px;
     }
-    body.wide-on .screen { max-width: 3440px; padding: 22px 40px 40px; }
-    body.wide-on[data-tab="overview"] .layout { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); }
-    body.wide-on[data-tab="overview"] #wzb { grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); }
-    .navtabs button { font-size: var(--fs-sm); padding: 8px 16px; }
+    .navtabs button { padding: 10px 20px; }
+    .hmpill { padding: 7px 13px; }
+    .seg button { padding: 7px 14px; }
+    .btn.sm { padding: 7px 14px; }
   }
 
   /* 2. Base Reset & Typography */
@@ -473,6 +486,8 @@
   .sg-cap-name { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); line-height: 1.25; }
   .sg-cap > .sg-cap-name { font-size: var(--fs-label); color: var(--ink2); text-align: center; }
   .sg-cap-sub { font-size: var(--fs-xs); color: var(--muted); line-height: 1.3; }
+  .sg-cap-sub.ed { color: var(--warn); }
+  .sg-step-val input.ed { color: var(--ambertxt); }
 
   .sg-step { display: inline-flex; align-items: center; min-height: var(--ctl-h); width: 100%;
     background: var(--card); border: 1px solid var(--bd2); border-radius: var(--r-ctl);
@@ -480,8 +495,8 @@
   .sg-cap-row .sg-step { width: auto; flex: 0 1 184px; min-width: 140px; }
   .sg-step:focus-within { border-color: var(--amberbd); }
   .sg-step.dis { opacity: .45; pointer-events: none; }
-  .sg-step.compact { width: auto; min-height: 32px; padding: 2px; gap: 2px; }
-  .sg-step.compact .sg-step-btn { width: 28px; min-width: 28px; height: 26px; font-size: var(--fs-base); }
+  .sg-step.compact { width: auto; min-height: calc(var(--ctl-h) - 6px); padding: 2px; gap: 2px; }
+  .sg-step.compact .sg-step-btn { width: calc(var(--ctl-h) - 10px); min-width: calc(var(--ctl-h) - 10px); height: calc(var(--ctl-h) - 12px); font-size: var(--fs-base); }
   .sg-step.compact .sg-step-val { font-size: var(--fs-sm); padding: 0 6px; }
 
   .sg-step-btn { width: calc(var(--ctl-h) - 6px); min-width: 32px; height: calc(var(--ctl-h) - 8px); flex: none;

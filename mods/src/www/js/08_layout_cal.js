@@ -10,12 +10,12 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "excard", "rpcard", "efccard", "calstudio", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "excard", "rpcard", "efccard", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
     if (!el.hidden && WIDE.active && el.parentNode === WIDE.work) WIDE.work.insertBefore(el, $("tiltcard").nextSibling); } });   // after Dynamic wait + Tilt & Peel, which stay first
-  for (const id of ZW) if (id !== "tiltcard") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+  for (const id of ZW) if (id !== "tiltcard" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
   // masonry: the row span of every card follows its height (4 px rows, 12 px gap under a card)
   const masSpan = el => {
     if (!WIDE.active || el.hidden) { el.style.gridRowEnd = ""; return; }
@@ -79,16 +79,16 @@ const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
   tuning:      ["tiltcard", "dwcard", "fancard", "fxcard"],
-  files:       ["filescard", "histcard", "excard", "rpcard", "efccard"],
-  calibration: ["calstudio"],
+  files:       ["filescard", "histcard", "excard", "rpcard"],
+  calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"]
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
   tiltcard: "tuning", dwcard: "tuning", fancard: "tuning", fxcard: "tuning",
-  filescard: "files", histcard: "files", excard: "files", rpcard: "files", efccard: "files",
-  calstudio: "calibration",
+  filescard: "files", histcard: "files", excard: "files", rpcard: "files",
+  calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system"
 };
@@ -109,14 +109,13 @@ function tabAutoOpen(tab) {
   } else if (tab === "files") {
     if (L.expo && !EX.open && !closed.excard) exOpen(true);
     if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
-    if (L.efc && !EFC.open && !closed.efccard) efcOpen(true);
   } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
     telOnTabOpen();
   }
 }
 
 // Files & Exposure: Resin Profiles (#rpcard) and Manual Override (#excard) stacked directly (no sub-tab bar)
-const EX_STUDIO_IDS = ["rpcard", "excard", "efccard"];
+const EX_STUDIO_IDS = ["rpcard", "excard"];
 let curExTab = "rpcard";
 const exStudioBar = document.createElement("div");
 exStudioBar.id = "extabs";
@@ -155,6 +154,11 @@ function tabSet(tab, save = true) {
   exStudioMount();
   exStudioBar.hidden = tab !== "files";
   if (tab === "files") exStudioSet(curExTab);
+  if (tab === "calibration") {
+    if (typeof calSubApply === "function") calSubApply();
+  } else if (typeof window.calIsOpen === "function" && window.calIsOpen()) {
+    calClose();
+  }
   tabAutoOpen(tab);
   if (typeof cardApplyOrder === "function") cardApplyOrder(tab);
   if (WIDE.active) {
@@ -224,6 +228,7 @@ $("tcon").addEventListener("change", async () => {
 // ---------- calibration wizard (5 steps: 1. no plate, 2. empty plate, 3-5. 3 weights; fits k + build-plate weight) ----------
 const STEADY_N = 15, AVG_N = 25, SD_G = 1.5, SD_RAW_MIN = 80, SD_RAW_MAX = 400, NOLOAD_RAW = 1000, PLATE_MIN_RAW = 4000, PLATE_BUOY_K = 0.27, TIMEOUT_S = 60;
 const C = {open: false, screen: "intro", firstRun: false, autoChecked: false, autoPaused: false, step: 0, noplate: null, plate: null, pts: [{}, {}, {}], cap: null, autoWas: true, result: null, last: "", savedMsg: ""};
+window.calIsOpen = () => C.open;
 const STEPS = [{kind: "noplate"}, {kind: "plate"}, {kind: "load", i: 0}, {kind: "load", i: 1}, {kind: "load", i: 2}];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -333,7 +338,10 @@ function featRows() {
     const evals = EF.on
       ? (EF.cal ? `Cal 6-zone (${mnames[EF.mode] || "2-Stage"})` : `${mnames[EF.mode] || "2-Stage"} · ${(EF.inset / 1000).toFixed(2)} mm`)
       : "bottom & transition edge compensation";
-    exrows.push({key: "efc", name: "Elephant Foot", on: !!EF.on, open: () => efcOpen(true),
+    exrows.push({key: "efc", name: "Elephant Foot", on: !!EF.on, open: () => {
+      if (typeof tabSet === "function") tabSet("calibration");
+      if (typeof calSubSet === "function") calSubSet("efc");
+    },
       val: evals,
       go: () => featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on")});
   }
@@ -760,13 +768,20 @@ function calRender() {
     (STEPS[n].kind === "plate" && C.plate != null) ||
     (STEPS[n].kind === "load" && C.pts[STEPS[n].i].load != null);
 
-  $("calrail").innerHTML = STEPS.map((s, n) => {
-    const done = isDone(n) && !(C.screen === "step" && n === C.step);
-    const cur = C.screen === "step" && n === C.step;
-    const cls = "cal-wiz-node" + (done ? " done" : cur ? " cur" : "");
-    const dis = done && !C.cap ? "" : " disabled";
-    return `<button type="button" class="${cls}" data-cstep="${n}"${dis}><span class="cal-wiz-n">${done ? "✓" : n + 1}</span><span class="cal-wiz-lbl">${CAL_SHORT[n]}</span></button>`;
-  }).join("");
+  const railKey = `${C.screen}|${C.step}|${STEPS.map((_, n) => isDone(n) ? 1 : 0).join("")}`;
+  if (C._railKey !== railKey) {
+    C._railKey = railKey;
+    const prepDone = C.screen !== "intro";
+    const prepCur = C.screen === "intro";
+    const prepCls = "lvl-step" + (prepDone ? " done" : prepCur ? " cur" : "");
+    const prepEl = `<div class="${prepCls}"${prepCur ? ' aria-current="step"' : ""}><span class="lvl-step-n">${prepDone ? "✓" : 1}</span><span class="lvl-step-l">Prepare</span></div>`;
+    $("calrail").innerHTML = prepEl + STEPS.map((s, n) => {
+      const done = isDone(n) && !(C.screen === "step" && n === C.step);
+      const cur = C.screen === "step" && n === C.step;
+      const cls = "lvl-step" + (done ? " done" : cur ? " cur" : "");
+      return `<div class="${cls}"${cur ? ' aria-current="step"' : ""}><span class="lvl-step-n">${done ? "✓" : n + 2}</span><span class="lvl-step-l">${CAL_SHORT[n]}</span></div>`;
+    }).join("");
+  }
 
   $("calintro").hidden = C.screen !== "intro";
   $("calstepbox").hidden = C.screen !== "step";
@@ -782,6 +797,41 @@ function calRender() {
     $("calwpill").textContent = "Setup";
     $("calwpill").className = "dlpill lo";
     $("caltitle").textContent = "Before you start";
+    if ($("calvtag")) $("calvtag").textContent = "Setup · 5 Steps";
+    if ($("calvbadge")) $("calvbadge").textContent = "~2 min · Linear Fit";
+    const introKey = `intro|${W(0)}|${W(1)}|${W(2)}`;
+    if (C._artKey !== introKey) {
+      C._artKey = introKey;
+      $("calart").innerHTML = `<svg viewBox="0 0 600 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g transform="translate(14,20)">
+          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
+          <rect x="64" y="26" width="46" height="18" rx="3" fill="var(--card2)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+          <line x1="110" y1="35" x2="128" y2="20" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M52 72 L58 60 H116 L122 72 Z" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <text x="87" y="108" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Step 1 · No Plate</text>
+          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Zero reference with</text>
+          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">empty Z carriage arm</text>
+        </g>
+        <g transform="translate(213,20)">
+          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
+          <rect x="64" y="26" width="46" height="18" rx="3" fill="var(--card2)" stroke="var(--gfill)" stroke-width="1.6"/>
+          <line x1="110" y1="35" x2="132" y2="35" stroke="var(--gtxt)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M46 58 L52 46 H122 L128 58 Z" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>
+          <text x="87" y="108" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Step 2 · Dry Plate</text>
+          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Measures plate weight</text>
+          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">&amp; Dynamic Lift peel floor</text>
+        </g>
+        <g transform="translate(412,20)">
+          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
+          <rect x="44" y="50" width="24" height="24" rx="4" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4"/>
+          <rect x="75" y="40" width="24" height="34" rx="4" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4"/>
+          <rect x="106" y="28" width="24" height="46" rx="4" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+          <text x="87" y="108" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700" font-family="var(--font-sans)">Steps 3–5 · 3 Weights</text>
+          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">${W(0) || "?"}g · ${W(1) || "?"}g · ${W(2) || "?"}g</text>
+          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Fits exact raw/g slope</text>
+        </g>
+      </svg>`;
+    }
     const h = $("calwhint");
     if (busy) {
       h.textContent = "Printer is busy — wait until it is idle before starting calibration.";
@@ -812,8 +862,14 @@ function calRender() {
     $("calwpill").textContent = `Step ${C.step + 1} of ${STEPS.length}`;
     $("calwpill").className = "dlpill red";
     $("caltitle").textContent = copy.title;
-    $("calart").innerHTML = calArt(st);
-    $("calchecks").innerHTML = copy.items.map(t => `<li><span>${t}</span></li>`).join("");
+    if ($("calvtag")) $("calvtag").textContent = `Step ${C.step + 1} of ${STEPS.length} · ${CAL_SHORT[C.step]}`;
+    if ($("calvbadge")) $("calvbadge").textContent = C.cap ? "Measuring…" : "Hands Off";
+    const stepArtKey = `step|${C.step}|${W(0)}|${W(1)}|${W(2)}`;
+    if (C._artKey !== stepArtKey) {
+      C._artKey = stepArtKey;
+      $("calart").innerHTML = calArt(st);
+      $("calchecks").innerHTML = copy.items.map(t => `<li><span>${t}</span></li>`).join("");
+    }
     const needW = st.kind === "load" && !ws.ok;
     $("calgo").disabled = !!C.cap || busy || needW || !ST.sensor.ok;
     $("calgo").textContent = C.cap ? "Measuring…" : copy.btn;
@@ -826,6 +882,17 @@ function calRender() {
   $("calwpill").textContent = "Summary";
   $("calwpill").className = "dlpill on";
   $("caltitle").textContent = "Review & apply";
+  if ($("calvtag")) $("calvtag").textContent = "Calibration Complete";
+  if ($("calvbadge")) $("calvbadge").textContent = "Ready to Apply";
+  if (C._artKey !== "done") {
+    C._artKey = "done";
+    $("calart").innerHTML = `<svg viewBox="0 0 360 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="180" cy="76" r="44" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="2.4"/>
+      <path d="M160 76 L174 90 L202 62" stroke="var(--gtxt)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="180" y="148" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700" font-family="var(--font-sans)">5-Point Linear Fit Complete</text>
+      <text x="180" y="166" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Review sensitivity &amp; plate weight on the left</text>
+    </svg>`;
+  }
 }
 
 function calCapture() {
@@ -1001,10 +1068,12 @@ function calReset() {
   $("calres").innerHTML = ""; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
 }
 
-async function calOpen() {
-  const dlg = $("caldlg");
+async function calOpen(fromSub) {
+  if (!fromSub) {
+    if (typeof tabSet === "function") tabSet("calibration");
+    if (typeof calSubSet === "function") calSubSet("sensor");
+  }
   C.open = true; calReset();
-  if (dlg && !dlg.open) dlg.showModal();
   $("calopen").setAttribute("aria-expanded", "true");
   calBtnSync();
   C.autoWas = !L || !!L.auto.on;
@@ -1020,10 +1089,8 @@ async function calOpen() {
   } catch (e) {}
 }
 function calClose() {
-  const dlg = $("caldlg");
-  if (!C.open && !(dlg && dlg.open)) return;
+  if (!C.open) return;
   C.open = false; C.firstRun = false; C.cap = null;
-  if (dlg && dlg.open) dlg.close();
   $("calopen").setAttribute("aria-expanded", "false");
   calBtnSync();
   if (C.autoPaused) {
@@ -1031,9 +1098,7 @@ function calClose() {
     cmd("auto 1").catch(e => toast("Could not restart auto-tare: " + e.message, true));
   }
 }
-$("calopen").addEventListener("click", () => C.open ? calClose() : calOpen());
-$("calclose").addEventListener("click", calClose);
-$("caldlg").addEventListener("close", () => { if (C.open) calClose(); });
+$("calopen").addEventListener("click", () => calOpen());
 $("calskip").addEventListener("click", calSkip);
 $("calstart").addEventListener("click", () => {
   if (!calWeightState().ok) return;
@@ -1046,13 +1111,6 @@ $("calstart").addEventListener("click", () => {
 $("calwedit").addEventListener("click", () => {
   if (C.cap) return;
   C.screen = "intro"; C.savedMsg = ""; calRender();
-});
-$("calrail").addEventListener("click", e => {
-  const b = e.target.closest("[data-cstep]");
-  if (!b || b.disabled || C.cap) return;
-  C.result = null; $("calres").innerHTML = "";
-  C.step = Number(b.dataset.cstep); C.screen = "step"; C.savedMsg = "";
-  $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
 });
 $("calgo").addEventListener("click", calCapture);
 $("calback").addEventListener("click", () => {

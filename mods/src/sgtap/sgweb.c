@@ -53,6 +53,10 @@ static int sgzmon_json(char *buf, size_t len);
 static int sgvat_json(char *buf, size_t len);
 static void sgvat_cmd(const char *c, char *res, size_t len);
 static void sgvat_guard_cmd(const char *c, char *res, size_t len);
+static int sglevel_json(char *buf, size_t len);
+static void sglevel_cmd(const char *c, char *res, size_t len);
+static void sglevel_blink_cmd(const char *c, char *res, size_t len);
+static void sglevel_blink_stop(void);
 static void sgzchk_tick(void);
 static void sgzchk_cmd(char *res, size_t len);
 static int sgzchk_json(char *buf, size_t len);
@@ -669,6 +673,10 @@ static void run_cmd(const char *id, char *c)
         sgvat_cmd(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "vatguard ", 9) == 0) {
         sgvat_guard_cmd(c + 9, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "lvlprobe ", 9) == 0) {
+        sglevel_cmd(c + 9, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "lvlblink ", 9) == 0) {
+        sglevel_blink_cmd(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "sgzero", 6) == 0) {
         sgzchk_cmd(cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "quiettilt ", 10) == 0) {
@@ -708,6 +716,7 @@ static void run_cmd(const char *id, char *c)
     } else if (strncmp(c, "efc ", 4) == 0) {
         sgefc_cmd(c + 4, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdoff", 6) == 0) {
+        sglevel_blink_stop();
         sgdisp_cmd("off", cmd_res, sizeof cmd_res);
     } else if (strcmp(c, "bldump") == 0) {
         if (s_active)
@@ -870,6 +879,8 @@ static void write_live(void)
         len += sgzmon_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgvat_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sglevel_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgzchk_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

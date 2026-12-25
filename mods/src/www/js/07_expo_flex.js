@@ -213,7 +213,7 @@ function rpSyncEfcUi() {
   if (!on) return;
   const e = RP.efc, snames = ["2-Stage (Core + Edge)", "Erosion", "Edge Dimming"], tnames = ["Auto", "Linear", "Flat"];
   const extra = e.mode === 0 ? `Edge ${e.edge}%` : e.mode === 2 ? `Dim ${e.dim}% · Taper ${tnames[e.taper || 0]}` : `Taper ${tnames[e.taper || 0]}`;
-  sum.textContent = `Saved EFC: ${snames[e.mode] || "2-Stage"} · ${(e.inset / 1000).toFixed(2)} mm · ${extra} — edit values in the Elephant Foot Compensation card.`;
+  sum.textContent = `Saved EFC: ${snames[e.mode] || "2-Stage"} · ${(e.inset / 1000).toFixed(2)} mm · ${extra} — edit values in Calibration → Elephant Foot.`;
 }
 function rpSyncXyUi() {
   const sw = $("rpxysw"), box = $("rpxybox");
@@ -806,16 +806,203 @@ $("fxon").addEventListener("click", () => fxApply(true));
 $("fxopen").addEventListener("click", () => fxOpen(!FX.open));
 $("fxclose").addEventListener("click", () => fxOpen(false));
 
-// ---- Elephant Foot Compensation (Files & Exposure card #efccard) ----
+// ---- Elephant Foot Compensation (Calibration Zone sub-tab #efccard) ----
 const EFC_GUIDES = [
   "<b>2-Stage (Core + Edge) — Recommended:</b> Works <b>inside-out</b>: Stage 1 cures only the inner core (outer <b>Inset</b> border blanked during Wait Before Print) for the bulk bottom/transition time (e.g. 22.5 s) so the part anchors solidly while any moving resin can escape freely outward; then Stage 2 restores the <b>full original image</b> for your normal layer time (e.g. 2.5 s, same UV power) — so the core reaches the full 25 s while the outer border gets only 2.5 s. <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, resin isn't trapped behind a thin outer wall, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
   "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
   "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
 ];
-const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0 };
+const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0, view: "tune", svgKey: "", calSvgKey: "" };
 
 function efcSetVal(el, val) {
   if (el && document.activeElement !== el && el.value !== val) el.value = val;
+}
+
+function efcSetView(view) {
+  EFC.view = view === "cal" ? "cal" : "tune";
+  if ($("efctune")) $("efctune").hidden = EFC.view !== "tune";
+  if ($("efccalbox")) $("efccalbox").hidden = EFC.view !== "cal";
+  const bar = $("efcviewbar");
+  if (bar) {
+    for (const b of bar.querySelectorAll("button[data-ev]")) {
+      const on = b.dataset.ev === EFC.view;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+  if (EFC.view === "cal") efcRenderCalSvg();
+  else efcRenderSvg();
+}
+
+function efcRenderSvg() {
+  const wrap = $("efcsvglive");
+  if (!wrap) return;
+  const insetMm = Math.max(0, Math.min(1, parseDec($("efcinset") && $("efcinset").value) || 0));
+  const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge") && $("efcedge").value) || 100)));
+  const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim") && $("efcdim").value) || 40)));
+  const layN = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay") && $("efclay").value) || 8))) : 0;
+  const key = `${EFC.mode}|${insetMm.toFixed(2)}|${edgePct}|${dimPct}|${EFC.taper}|${layN}`;
+  if (key === EFC.svgKey) return;
+  EFC.svgKey = key;
+
+  const modeTags = ["2-Stage · Core + Edge", "Erosion · 1-Stage Shrink", "Edge Dim · Grayscale Border"];
+  const taperNames = ["Auto taper", "Linear taper", "Flat taper"];
+  if ($("efcvtag")) $("efcvtag").textContent = modeTags[EFC.mode] || modeTags[0];
+  if ($("efcvbadge")) {
+    const extra = EFC.mode === 0 ? `Edge ${edgePct}%` : EFC.mode === 2 ? `Gray ${dimPct}%` : taperNames[EFC.taper || 0];
+    $("efcvbadge").textContent = `Inset ${insetMm.toFixed(2)} mm · ${extra}`;
+  }
+
+  // Scaled visual border thickness (6..26 px) proportional to insetMm (0..1 mm)
+  const bw = insetMm <= 0.005 ? 0 : Math.max(6, Math.min(26, Math.round(6 + insetMm * 22)));
+  const layLbl = layN > 0 ? `Layers 1–${layN}` : "Auto (Bot + Trans)";
+
+  let rightCross = "";
+  let topMask = "";
+  if (EFC.mode === 0) {
+    // 2-Stage: inner core (green) + outer edge (blue) cured at normal time
+    rightCross =
+      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
+      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
+      `<rect x="${378 + bw}" y="100" width="${174 - bw * 2}" height="38" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      (bw > 0
+        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.5"/>` +
+          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.5"/>`
+        : "") +
+      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Stage 1 Core · Bulk</text>` +
+      `<text x="465" y="162" text-anchor="middle" fill="var(--cblue)" font-size="12" font-weight="600" font-family="var(--font-mono)">Stage 2 Edge: ${insetMm.toFixed(2)} mm · ${edgePct}%</text>`;
+
+    topMask =
+      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.8"/>` +
+      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Core (Stage 1 + 2)</text>` +
+      `<g transform="translate(238, 218)">` +
+        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
+        `<circle cx="16" cy="24" r="5" fill="var(--gfill)"/>` +
+        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Stage 1: Inner core — anchors part, resin escapes</text>` +
+        `<circle cx="16" cy="50" r="5" fill="var(--cblue)"/>` +
+        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Stage 2: Full contour (${edgePct}% normal) · ${layLbl}</text>` +
+      `</g>`;
+  } else if (EFC.mode === 1) {
+    // Erosion: outer inset border blanked / shrunk
+    const tBot = EFC.taper === 2 ? bw : Math.round(bw * 0.45);
+    rightCross =
+      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
+      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
+      `<polygon points="${378 + tBot},100 ${552 - tBot},100 ${552 - bw},138 ${378 + bw},138" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      (bw > 0
+        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.7"/>` +
+          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.7"/>`
+        : "") +
+      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Eroded Core (1-Stage)</text>` +
+      `<text x="465" y="162" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="600" font-family="var(--font-mono)">Inset: ${insetMm.toFixed(2)} mm · ${taperNames[EFC.taper || 0]}</text>`;
+
+    topMask =
+      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6" stroke-dasharray="5 3"/>` +
+      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.7"/>` +
+      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Shrunk Mask</text>` +
+      `<g transform="translate(238, 218)">` +
+        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
+        `<circle cx="16" cy="24" r="5" fill="var(--ambertxt)"/>` +
+        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border blanked before UV</text>` +
+        `<circle cx="16" cy="50" r="5" fill="var(--gfill)"/>` +
+        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `</g>`;
+  } else {
+    // Edge Dim: grayscale dimmed border
+    const op = (0.2 + (dimPct / 100) * 0.7).toFixed(2);
+    rightCross =
+      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
+      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
+      `<rect x="${378 + bw}" y="100" width="${174 - bw * 2}" height="38" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      (bw > 0
+        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>` +
+          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>`
+        : "") +
+      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Core 100% + Dim Edge</text>` +
+      `<text x="465" y="162" text-anchor="middle" fill="var(--pu)" font-size="12" font-weight="600" font-family="var(--font-mono)">Border ${insetMm.toFixed(2)} mm @ ${dimPct}%</text>`;
+
+    topMask =
+      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.8" opacity="${op}"/>` +
+      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
+      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">100% Core · ${dimPct}% Edge</text>` +
+      `<g transform="translate(238, 218)">` +
+        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
+        `<circle cx="16" cy="24" r="5" fill="var(--pu)"/>` +
+        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm lit at ${dimPct}% gray level</text>` +
+        `<circle cx="16" cy="50" r="5" fill="var(--gfill)"/>` +
+        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `</g>`;
+  }
+
+  wrap.innerHTML = `<svg viewBox="0 0 640 306" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <!-- Left: Uncompensated reference -->
+    <rect x="20" y="14" width="286" height="164" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
+    <text x="163" y="33" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">WITHOUT COMPENSATION</text>
+    <rect x="86" y="42" width="154" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>
+    <text x="163" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-family="var(--font-sans)">Normal layers</text>
+    <path d="M86 100 H240 L262 138 H64 Z" fill="var(--dangerbg)" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>
+    <text x="163" y="124" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Over-cured flare</text>
+    <line x1="42" y1="139" x2="284" y2="139" stroke="var(--bd3)" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="163" y="162" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-family="var(--font-sans)">Lip protrudes past nominal wall</text>
+
+    <!-- Right: Active compensated mode -->
+    <rect x="322" y="14" width="298" height="164" rx="10" fill="var(--card)" stroke="var(--gbd)" stroke-width="1.3"/>
+    <text x="471" y="33" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">WITH EFC ACTIVE</text>
+    ${rightCross}
+    <line x1="344" y1="139" x2="598" y2="139" stroke="var(--bd3)" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Bottom: Top-down layer mask -->
+    <rect x="20" y="192" width="600" height="108" rx="10" fill="var(--card2)" stroke="var(--line)" stroke-width="1.2"/>
+    <text x="36" y="210" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">TOP-DOWN LAYER MASK</text>
+    ${topMask}
+  </svg>`;
+}
+
+function efcRenderCalSvg() {
+  const wrap = $("efccalsvg");
+  if (!wrap) return;
+  const vals = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
+  document.querySelectorAll(".efccz").forEach(inp => {
+    const z = +inp.dataset.z;
+    const v = parseDec(inp.value);
+    if (z >= 0 && z < 6 && isFinite(v)) vals[z] = Math.max(0, Math.min(1, v));
+  });
+  const mnames = ["2-Stage", "Erosion", "Edge Dim"];
+  const key = `${EFC.mode}|${vals.map(v => v.toFixed(2)).join(",")}`;
+  if (key === EFC.calSvgKey) return;
+  EFC.calSvgKey = key;
+
+  if ($("efccalbadge")) $("efccalbadge").textContent = `${mnames[EFC.mode] || "2-Stage"} · 6 × 10 mm`;
+
+  const names = ["Rear Left", "Rear Mid", "Rear Right", "Front Left", "Front Mid", "Front Right"];
+  const ringCol = EFC.mode === 0 ? "var(--cblue)" : (EFC.mode === 2 ? "var(--pu)" : "var(--ambertxt)");
+  const ringFill = EFC.mode === 0 ? "var(--bluebg)" : (EFC.mode === 2 ? "var(--pubg)" : "var(--amberbg)");
+
+  let cells = "";
+  for (let i = 0; i < 6; i++) {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = 44 + col * 188, y = 40 + row * 144;
+    const v = vals[i];
+    const bw = v <= 0.005 ? 0 : Math.max(3, Math.min(15, Math.round(3 + v * 20)));
+    const cx = x + 88, cy = y + 66;
+    const cubeSz = 56, half = cubeSz / 2;
+    cells +=
+      `<rect x="${x}" y="${y}" width="176" height="132" rx="9" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>` +
+      `<text x="${x + 12}" y="${y + 21}" fill="var(--muted)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Z${i + 1} · ${names[i]}</text>` +
+      `<rect x="${cx - half}" y="${cy - half}" width="${cubeSz}" height="${cubeSz}" rx="5" fill="${bw > 0 ? ringFill : "var(--onbg)"}" stroke="${bw > 0 ? ringCol : "var(--gfill)"}" stroke-width="1.8"${EFC.mode === 1 && bw > 0 ? ' stroke-dasharray="4 2"' : ""}/>` +
+      (bw > 0 ? `<rect x="${cx - half + bw}" y="${cy - half + bw}" width="${cubeSz - bw * 2}" height="${cubeSz - bw * 2}" rx="3" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.4"/>` : "") +
+      `<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="var(--ink)" font-size="13.5" font-weight="700" font-family="var(--font-mono)">${i + 1}</text>` +
+      `<rect x="${cx - 46}" y="${y + 101}" width="92" height="22" rx="11" fill="${v > 0 ? ringFill : "var(--fill1)"}" stroke="${v > 0 ? ringCol : "var(--bd2)"}" stroke-width="1.1"/>` +
+      `<text x="${cx}" y="${y + 116}" text-anchor="middle" fill="${v > 0 ? ringCol : "var(--ink2)"}" font-size="12" font-weight="700" font-family="var(--font-mono)">${v.toFixed(2)} mm</text>`;
+  }
+
+  wrap.innerHTML = `<svg viewBox="0 0 640 358" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <text x="320" y="19" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>
+    <rect x="28" y="28" width="584" height="304" rx="14" fill="var(--input)" stroke="var(--bd3)" stroke-width="1.8"/>
+    ${cells}
+    <text x="320" y="350" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>
+  </svg>`;
 }
 
 function efcSyncModeUi() {
@@ -827,25 +1014,38 @@ function efcSyncModeUi() {
   $("efcmode").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.m === EFC.mode));
   $("efctaper").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.t === EFC.taper));
   $("efclaymode").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.l === EFC.laymode));
+  efcRenderSvg();
+  efcRenderCalSvg();
 }
 
-function efcOpen(open) {
+function efcOpen(open, fromSub) {
   const card = $("efccard");
   if (!card) return;
+  if (open && !fromSub) {
+    if (typeof tabSet === "function") tabSet("calibration");
+    if (typeof calSubSet === "function") calSubSet("efc");
+    return;
+  }
   EFC.open = !!open;
-  card.hidden = !EFC.open;
+  if (!fromSub) card.hidden = !EFC.open;
   if (EFC.open) {
     EFC.dirty = false;
     EFC.calLayDirty = false;
     efcRender();
   }
-  if (typeof tabApply === "function") tabApply();
 }
 
 function efcRender() {
   const EF = L && L.efc;
   const card = $("efccard");
-  if (!EF || !card) { if (card) card.hidden = true; return; }
+  if (!card) return;
+  if (!EF) {
+    if (L) {
+      if ($("efcstate")) $("efcstate").textContent = "Unavailable";
+      if ($("efcpill")) { $("efcpill").textContent = "N/A"; $("efcpill").className = "dlpill"; }
+    }
+    return;
+  }
   const mnames = ["2-STAGE", "EROSION", "EDGE DIM"];
   const snames = ["2-Stage (Core + Edge)", "Erosion", "Edge Dimming"];
   const tnames = ["Auto", "Linear", "Flat"];
@@ -853,7 +1053,11 @@ function efcRender() {
   const effMode = rpOvr ? (EF.rp_mode || 0) : (EF.mode || 0);
   const effInset = rpOvr ? (EF.rp_inset != null ? EF.rp_inset : 0) : (EF.inset || 0);
   const stEl = $("efcstate");
-  if (stEl) stEl.textContent = !EF.on ? "Off" : EF.cal ? "Calibration (6-zone)" : `${snames[effMode] || "2-Stage"} · ${(effInset / 1000).toFixed(2)} mm${rpOvr ? " (Resin Profile)" : ""}`;
+  if (stEl) stEl.textContent = !EF.on
+    ? "Off · Bottom & transition layer edge compensation · works with any slicer"
+    : EF.cal
+      ? "Calibration (6-zone) · auto-disables after the calibration job"
+      : `${snames[effMode] || "2-Stage"} · ${(effInset / 1000).toFixed(2)} mm${rpOvr ? " (Resin Profile)" : ""} · bottom & transition layers`;
   const pill = $("efcpill");
   if (pill) {
     pill.textContent = !EF.on ? "OFF" : EF.cal ? "CAL 6-ZONE" : `${mnames[effMode] || "2-STAGE"} ${(effInset / 1000).toFixed(2)}mm`;
@@ -990,7 +1194,7 @@ function efcStep(id, delta, min, max, dec) {
 }
 
 if ($("efccard")) {
-  $("efcclose").addEventListener("click", () => efcOpen(false));
+  if ($("efcclose")) $("efcclose").addEventListener("click", () => efcOpen(false));
   $("efcmode").addEventListener("click", e => {
     const b = e.target.closest("button[data-m]"); if (!b) return;
     EFC.mode = +b.dataset.m; EFC.dirty = true; efcSyncModeUi();
@@ -1003,29 +1207,32 @@ if ($("efccard")) {
     const b = e.target.closest("button[data-l]"); if (!b) return;
     EFC.laymode = +b.dataset.l; EFC.dirty = true; efcSyncModeUi();
   });
-  $("efcinsetm").addEventListener("click", () => efcStep("efcinset", -0.02, 0, 1.0, 2));
-  $("efcinsetp").addEventListener("click", () => efcStep("efcinset", 0.02, 0, 1.0, 2));
-  $("efcedgem").addEventListener("click", () => efcStep("efcedge", -5, 50, 150, 0));
-  $("efcedgep").addEventListener("click", () => efcStep("efcedge", 5, 50, 150, 0));
-  $("efcdimm").addEventListener("click", () => efcStep("efcdim", -5, 10, 90, 0));
-  $("efcdimp").addEventListener("click", () => efcStep("efcdim", 5, 10, 90, 0));
-  $("efclaym").addEventListener("click", () => efcStep("efclay", -1, 1, 30, 0));
-  $("efclayp").addEventListener("click", () => efcStep("efclay", 1, 1, 30, 0));
+  $("efcinsetm").addEventListener("click", () => { efcStep("efcinset", -0.02, 0, 1.0, 2); efcRenderSvg(); });
+  $("efcinsetp").addEventListener("click", () => { efcStep("efcinset", 0.02, 0, 1.0, 2); efcRenderSvg(); });
+  $("efcedgem").addEventListener("click", () => { efcStep("efcedge", -5, 50, 150, 0); efcRenderSvg(); });
+  $("efcedgep").addEventListener("click", () => { efcStep("efcedge", 5, 50, 150, 0); efcRenderSvg(); });
+  $("efcdimm").addEventListener("click", () => { efcStep("efcdim", -5, 10, 90, 0); efcRenderSvg(); });
+  $("efcdimp").addEventListener("click", () => { efcStep("efcdim", 5, 10, 90, 0); efcRenderSvg(); });
+  $("efclaym").addEventListener("click", () => { efcStep("efclay", -1, 1, 30, 0); efcRenderSvg(); });
+  $("efclayp").addEventListener("click", () => { efcStep("efclay", 1, 1, 30, 0); efcRenderSvg(); });
   $("efccalbotm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", -1, 1, 20, 0); efcRender(); });
   $("efccalbotp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccalbot", 1, 1, 20, 0); efcRender(); });
   $("efccaltransm").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", -1, 0, 30, 0); efcRender(); });
   $("efccaltransp").addEventListener("click", () => { EFC.calLayDirty = true; efcStep("efccaltrans", 1, 0, 30, 0); efcRender(); });
   $("efccalbot").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
   $("efccaltrans").addEventListener("input", () => { EFC.calLayDirty = true; efcRender(); });
-  $("efccard").addEventListener("input", () => { EFC.dirty = true; });
-  $("efccard").addEventListener("change", () => { EFC.dirty = true; });
+  $("efccard").addEventListener("input", () => { EFC.dirty = true; efcRenderSvg(); efcRenderCalSvg(); });
+  $("efccard").addEventListener("change", () => { EFC.dirty = true; efcRenderSvg(); efcRenderCalSvg(); });
   $("efcsw").addEventListener("change", () => { efcApply(); });
-  $("efccalbar").addEventListener("click", () => {
-    const box = $("efccalbox"), open = box.hidden;
-    box.hidden = !open;
-    $("efccalbar").setAttribute("aria-expanded", String(open));
-    $("efccalbar").querySelector("i").textContent = open ? "▴" : "▾";
-  });
+  $("efccalsw").addEventListener("change", () => { efcApply(); });
+  if ($("efcviewbar")) {
+    $("efcviewbar").addEventListener("click", e => {
+      const b = e.target.closest("button[data-ev]");
+      if (b) efcSetView(b.dataset.ev);
+    });
+  }
+  efcSetView("tune");
+  efcSyncModeUi();
   $("efcapply").addEventListener("click", efcApply);
   if ($("efcsaverp")) $("efcsaverp").addEventListener("click", async () => {
     const act = rpAct();

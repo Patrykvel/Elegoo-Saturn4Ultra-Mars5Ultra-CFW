@@ -584,7 +584,7 @@
               <span class="sub">Z axis prep</span>
               <div class="lvl-btnrow">
                 <button type="button" class="btn" id="lvlhome">Home Z</button>
-                <button type="button" class="btn" id="lvllift40">Lift +40 mm</button>
+                <button type="button" class="btn" id="lvllift40">Lift to 100 mm</button>
               </div>
             </div>
             <div class="lvl-puckhead lvl-jogwrap">
@@ -601,6 +601,11 @@
                 <div class="sub" id="lvlpuckmsg">Spherical dome top + front rim notch · uses active Resin Profile.</div>
               </div>
             </div>
+            <div class="lvl-sprow">
+              <label class="lvl-spopt" id="lvlpuckspwrap"><input type="checkbox" id="lvlpucksp"><span>Include 6× 3mm spacers (Ø8.0/6.25 mm · 0 min extra)</span></label>
+              <button type="button" class="btn sm" id="lvlspstl">Spacer .stl</button>
+            </div>
+            <div class="sub"><b>Why 3 mm spacers?</b> Adds +3 mm upward travel on the 4 leveling posts so springs don't bottom out. Install 4 (2 spares), tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down range.</div>
             <div class="lvl-btnrow">
               <button type="button" class="btn" id="lvlpuckdl">Download .goo</button>
               <button type="button" class="btn primary" id="lvlpuckpr">Upload &amp; Print</button>
@@ -612,14 +617,6 @@
             <div class="lvl-kpis">
               <div class="stat"><div class="label">Live Force</div><b id="lvlg">–</b></div>
               <div class="stat"><div class="label">Z Position</div><b id="lvlz">–</b></div>
-            </div>
-            <div class="lvl-ctlrow">
-              <span class="sub">Stop force</span>
-              <div class="seg" id="lvlfg" role="group" aria-label="Probe stop force">
-                <button type="button" data-fg="150">150 g</button>
-                <button type="button" data-fg="250" class="on">250 g</button>
-                <button type="button" data-fg="350">350 g</button>
-              </div>
             </div>
             <div class="lvl-ctlrow">
               <span class="sub">LCD 2 Hz guides (UV off)</span>
@@ -634,7 +631,16 @@
               <div class="stat"><div class="label">4-Corner Spread</div><b id="lvlspread">–</b></div>
               <div class="stat"><div class="label">Center Flatness</div><b id="lvlflat">–</b></div>
             </div>
-            <div class="sub" id="lvlreflbl">Reference: 4-corner average (click any corner to set 0°)</div>
+            <div class="sub" id="lvlreflbl">Reference: Auto minimal-turns (click any corner to override)</div>
+            <div class="lvl-ctlrow" id="lvlre1row">
+              <span class="sub">Re-probe one corner</span>
+              <div class="lvl-btnrow">
+                <button type="button" class="btn sm" data-re1="0">FL</button>
+                <button type="button" class="btn sm" data-re1="1">FR</button>
+                <button type="button" class="btn sm" data-re1="2">BL</button>
+                <button type="button" class="btn sm" data-re1="3">BR</button>
+              </div>
+            </div>
             <div class="sub" id="lvllastmeta"></div>
           </div>
           </div>
@@ -643,7 +649,6 @@
           <div class="lvl-dockfoot">
             <div class="lvl-btnrow">
               <button type="button" class="btn primary lvl-grow" id="lvlprobe" hidden>Measure Center</button>
-              <button type="button" class="btn danger lvl-grow" id="lvlstop" hidden>Stop Probe</button>
               <button type="button" class="btn lvl-grow" id="lvlreprobe" hidden>Re-Probe 4 Corners</button>
               <button type="button" class="btn primary lvl-grow" id="lvlsave" hidden>Save Result</button>
             </div>
@@ -651,6 +656,7 @@
               <button type="button" class="btn" id="lvlback">← Back</button>
               <button type="button" class="btn" id="lvlclear">Reset</button>
               <span class="sp"></span>
+              <button type="button" class="btn danger" id="lvlstop" hidden>Stop Probe</button>
               <button type="button" class="btn primary" id="lvlnext">Next →</button>
             </div>
           </div>
@@ -705,7 +711,7 @@
                 <text x="12" y="72" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">all 4 papers grip.</text>
 
                 <rect x="0" y="102" width="192" height="88" rx="8" fill="var(--onbg)" stroke="var(--gbd)" stroke-width="1.2"/>
-                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (250 g)</text>
+                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (150 g)</text>
                 <text x="12" y="144" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Stops immediately before</text>
                 <text x="12" y="159" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">springs deflect — reveals</text>
                 <text x="12" y="174" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">true unloaded flatness.</text>
@@ -733,21 +739,13 @@
                 <div class="stat"><div class="label">Live Force</div><b id="lvlpg">0 g</b></div>
                 <div class="stat"><div class="label">Z Position</div><b id="lvlpz">–</b></div>
               </div>
-              <div class="lvl-ctlrow">
-                <span class="sub">Touch-down force</span>
-                <div class="seg" id="lvlpfg" role="group" aria-label="4-paper check stop force">
-                  <button type="button" data-fg="150">150 g</button>
-                  <button type="button" data-fg="250" class="on">250 g</button>
-                  <button type="button" data-fg="350">350 g</button>
-                </div>
-              </div>
               <div class="sub lvl-statusline" id="lvlpmsg">Idle — place 4 paper strips on the clean LCD and click Touch Down.</div>
             </div>
           </div>
 
           <div class="lvl-dockfoot">
             <div class="lvl-btnrow">
-              <button type="button" class="btn primary lvl-grow" id="lvlptouch">Touch Down (250 g)</button>
+              <button type="button" class="btn primary lvl-grow" id="lvlptouch">Touch Down (150 g)</button>
               <button type="button" class="btn" id="lvlplift">Lift +15 mm</button>
               <button type="button" class="btn danger" id="lvlpstop">Stop</button>
             </div>

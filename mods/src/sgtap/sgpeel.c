@@ -96,6 +96,7 @@ struct sp_det {
     int reb_hold;              /* consecutive samples held above rebound_pct threshold */
     int buoy_hold;             /* consecutive samples held on post-peak buoyancy drain (>=15% reb, >=20 deg past peak) */
     int peak_sep;              /* 1 = peak-recovery seen (-min >= peak_min + reb_hold >= NRISE) */
+    int reb_lost;              /* 1 = force pulled back below rebound threshold after peak_sep (holds brake) */
     int nopeel;                /* 1 = no-peel seen (deg >= nopeel_deg & -min < peak_min) */
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
     int vfast_boosted;         /* 1 = tilt motor actually sped up (vfast/snap): freeze DL peak */
@@ -314,11 +315,15 @@ static double sp_det_dl_peak_g(const struct sp_det *d)
     return d->pre_vfast_min_g < 0.0 ? -d->pre_vfast_min_g : 0.0;
 }
 
-/* 1 = live secondary pull (>150 g deeper than sep_min_g and above peak_min) holding braking & snap */
+/* 1 = live secondary pull (>150 g deeper than sep_min_g) or rebound loss after peak_sep holding braking & snap */
 static int sp_det_sec_pull(const struct sp_det *d)
 {
     double pmin = d->peak_min > 0.0 ? d->peak_min : SP_DL_PEAKMIN;
-    return !d->snap_fired && (d->peak_sep || d->nopeel) &&
+    if (d->snap_fired)
+        return 0;
+    if (d->reb_lost)
+        return 1;
+    return (d->peak_sep || d->nopeel) &&
            (-d->layer_min_g >= pmin) && (d->layer_min_g < d->sep_min_g - 150.0);
 }
 
@@ -411,19 +416,34 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     else
         d->buoy_hold = 0;
 
+    /* If force pulls back below the separation rebound threshold after an early peak_sep
+     * (even without exceeding sep_min_g by >150 g, e.g. 2-stage peel on a large flat monolith),
+     * hold braking until a genuine nrise rebound confirms full detachment. */
+    if (d->peak_sep && !d->snap_fired && -d->layer_min_g >= pmin) {
+        if (-d->layer_min_g > pmin * 2.0) {
+            if (!rebounded)
+                d->reb_lost = 1;
+        } else if ((g - d->layer_min_g) < 0.15 * (-d->layer_min_g)) {
+            d->reb_lost = 1;
+        }
+    }
+
     {
         int nrise = d->nrise > 0 ? d->nrise : SP_DL_NRISE;
         if (!d->peak_sep && -d->layer_min_g >= pmin &&
             (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
             d->peak_sep = 1;
+            d->reb_lost = 0;
             d->sep_min_g = d->layer_min_g;
             d->sep_deg = deg;
         } else if (!d->snap_fired && (d->peak_sep || d->nopeel) &&
-                   -d->layer_min_g >= pmin && d->layer_min_g < d->sep_min_g - 150.0 &&
+                   -d->layer_min_g >= pmin &&
+                   (d->reb_lost || d->layer_min_g < d->sep_min_g - 150.0) &&
                    (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
-            /* Secondary peel confirmed with full nrise debounce: advance sep_min_g and
-             * shift follow-through reference (sep_deg / vfast_deg) so braking still waits win_deg. */
+            /* Secondary peel or post-relapse detachment confirmed with full nrise debounce:
+             * clear reb_lost, advance sep_min_g and shift follow-through reference (sep_deg / vfast_deg). */
             d->peak_sep = 1;
+            d->reb_lost = 0;
             d->sep_min_g = d->layer_min_g;
             d->sep_deg = deg;
             if (d->vfast_fired && !d->triggered)

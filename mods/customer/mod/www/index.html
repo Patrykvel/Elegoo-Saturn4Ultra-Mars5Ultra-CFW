@@ -1360,6 +1360,9 @@
   .lvl-pgrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: var(--sp-md); align-items: start; }
   @media (max-width: 780px) { .lvl-pgrid { grid-template-columns: 1fr; } }
   .lvl-jogwrap { padding-top: var(--sp-sm); border-top: 1px solid var(--line); }
+  .lvl-sprow { display: flex; align-items: center; gap: var(--sp-xs); flex-wrap: wrap; }
+  .lvl-spopt { flex: 1 1 210px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--fg); cursor: pointer; user-select: none; padding: 6px 10px; border-radius: var(--r-sm); background: var(--bg2); border: 1px solid var(--bd); }
+  .lvl-spopt input[type="checkbox"] { accent-color: var(--ambertxt); width: 15px; height: 15px; margin: 0; flex: 0 0 auto; cursor: pointer; }
   .lvl-screw-hit { cursor: pointer; }
   @keyframes lvlBlink { 0%, 49% { opacity: 0.95; } 50%, 100% { opacity: 0.2; } }
   .lvl-blink { animation: lvlBlink .5s infinite; }
@@ -3363,7 +3366,7 @@
               <span class="sub">Z axis prep</span>
               <div class="lvl-btnrow">
                 <button type="button" class="btn" id="lvlhome">Home Z</button>
-                <button type="button" class="btn" id="lvllift40">Lift +40 mm</button>
+                <button type="button" class="btn" id="lvllift40">Lift to 100 mm</button>
               </div>
             </div>
             <div class="lvl-puckhead lvl-jogwrap">
@@ -3376,10 +3379,15 @@
                 </svg>
               </div>
               <div class="minw0">
-                <div class="lvl-ptitle">Domed Calibration Puck (Ø18 × 5.5 mm)</div>
+                <div class="lvl-ptitle">Domed Calibration Puck (Ø24 × 5.5 mm)</div>
                 <div class="sub" id="lvlpuckmsg">Spherical dome top + front rim notch · uses active Resin Profile.</div>
               </div>
             </div>
+            <div class="lvl-sprow">
+              <label class="lvl-spopt" id="lvlpuckspwrap"><input type="checkbox" id="lvlpucksp"><span>Include 6× 3mm spacers (Ø8.0/6.25 mm · 0 min extra)</span></label>
+              <button type="button" class="btn sm" id="lvlspstl">Spacer .stl</button>
+            </div>
+            <div class="sub"><b>Why 3 mm spacers?</b> Adds +3 mm upward travel on the 4 leveling posts so springs don't bottom out. Install 4 (2 spares), tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down range.</div>
             <div class="lvl-btnrow">
               <button type="button" class="btn" id="lvlpuckdl">Download .goo</button>
               <button type="button" class="btn primary" id="lvlpuckpr">Upload &amp; Print</button>
@@ -3391,14 +3399,6 @@
             <div class="lvl-kpis">
               <div class="stat"><div class="label">Live Force</div><b id="lvlg">–</b></div>
               <div class="stat"><div class="label">Z Position</div><b id="lvlz">–</b></div>
-            </div>
-            <div class="lvl-ctlrow">
-              <span class="sub">Stop force</span>
-              <div class="seg" id="lvlfg" role="group" aria-label="Probe stop force">
-                <button type="button" data-fg="150">150 g</button>
-                <button type="button" data-fg="250" class="on">250 g</button>
-                <button type="button" data-fg="350">350 g</button>
-              </div>
             </div>
             <div class="lvl-ctlrow">
               <span class="sub">LCD 2 Hz guides (UV off)</span>
@@ -3413,7 +3413,16 @@
               <div class="stat"><div class="label">4-Corner Spread</div><b id="lvlspread">–</b></div>
               <div class="stat"><div class="label">Center Flatness</div><b id="lvlflat">–</b></div>
             </div>
-            <div class="sub" id="lvlreflbl">Reference: 4-corner average (click any corner to set 0°)</div>
+            <div class="sub" id="lvlreflbl">Reference: Auto minimal-turns (click any corner to override)</div>
+            <div class="lvl-ctlrow" id="lvlre1row">
+              <span class="sub">Re-probe one corner</span>
+              <div class="lvl-btnrow">
+                <button type="button" class="btn sm" data-re1="0">FL</button>
+                <button type="button" class="btn sm" data-re1="1">FR</button>
+                <button type="button" class="btn sm" data-re1="2">BL</button>
+                <button type="button" class="btn sm" data-re1="3">BR</button>
+              </div>
+            </div>
             <div class="sub" id="lvllastmeta"></div>
           </div>
           </div>
@@ -3422,7 +3431,6 @@
           <div class="lvl-dockfoot">
             <div class="lvl-btnrow">
               <button type="button" class="btn primary lvl-grow" id="lvlprobe" hidden>Measure Center</button>
-              <button type="button" class="btn danger lvl-grow" id="lvlstop" hidden>Stop Probe</button>
               <button type="button" class="btn lvl-grow" id="lvlreprobe" hidden>Re-Probe 4 Corners</button>
               <button type="button" class="btn primary lvl-grow" id="lvlsave" hidden>Save Result</button>
             </div>
@@ -3430,6 +3438,7 @@
               <button type="button" class="btn" id="lvlback">← Back</button>
               <button type="button" class="btn" id="lvlclear">Reset</button>
               <span class="sp"></span>
+              <button type="button" class="btn danger" id="lvlstop" hidden>Stop Probe</button>
               <button type="button" class="btn primary" id="lvlnext">Next →</button>
             </div>
           </div>
@@ -3484,7 +3493,7 @@
                 <text x="12" y="72" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">all 4 papers grip.</text>
 
                 <rect x="0" y="102" width="192" height="88" rx="8" fill="var(--onbg)" stroke="var(--gbd)" stroke-width="1.2"/>
-                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (250 g)</text>
+                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (150 g)</text>
                 <text x="12" y="144" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Stops immediately before</text>
                 <text x="12" y="159" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">springs deflect — reveals</text>
                 <text x="12" y="174" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">true unloaded flatness.</text>
@@ -3512,21 +3521,13 @@
                 <div class="stat"><div class="label">Live Force</div><b id="lvlpg">0 g</b></div>
                 <div class="stat"><div class="label">Z Position</div><b id="lvlpz">–</b></div>
               </div>
-              <div class="lvl-ctlrow">
-                <span class="sub">Touch-down force</span>
-                <div class="seg" id="lvlpfg" role="group" aria-label="4-paper check stop force">
-                  <button type="button" data-fg="150">150 g</button>
-                  <button type="button" data-fg="250" class="on">250 g</button>
-                  <button type="button" data-fg="350">350 g</button>
-                </div>
-              </div>
               <div class="sub lvl-statusline" id="lvlpmsg">Idle — place 4 paper strips on the clean LCD and click Touch Down.</div>
             </div>
           </div>
 
           <div class="lvl-dockfoot">
             <div class="lvl-btnrow">
-              <button type="button" class="btn primary lvl-grow" id="lvlptouch">Touch Down (250 g)</button>
+              <button type="button" class="btn primary lvl-grow" id="lvlptouch">Touch Down (150 g)</button>
               <button type="button" class="btn" id="lvlplift">Lift +15 mm</button>
               <button type="button" class="btn danger" id="lvlpstop">Stop</button>
             </div>
@@ -10353,6 +10354,7 @@ async function calApply() {
     C.firstRun = false;
     toast(`Calibration applied: ${L.k} raw/g · plate ${r.plate_g.toFixed(0)} g (peel floor ${r.peak_min.toFixed(0)} g)`);
     calClose();
+    calReset();
   } catch (e) { toast("Apply failed: " + e.message, true); }
 }
 
@@ -12000,16 +12002,19 @@ themeSet(curTheme(), false);
     rpxyx:   ["X Scale (%)", "Horizontal scale factor (95.00% – 105.00%, default 100.00%). Use > 100% (e.g. 100.25%) to compensate for resin shrinkage along X."],
     rpxyy:   ["Y Scale (%)", "Depth scale factor (95.00% – 105.00%, default 100.00%). Use > 100% (e.g. 100.25%) to compensate for resin shrinkage along Y."],
     lvlhome: ["Home Z Axis", "Homes the Z axis to the optical endstop so Z coordinates are referenced cleanly before probing."],
-    lvllift40:["Lift Plate +40 mm", "Raises the build plate by 40 mm to give plenty of room to remove the vat, clean the LCD, and place the calibration puck."],
+    lvllift40:["Lift Plate to 100 mm", "Raises the build plate to Z = 100 mm to give plenty of hand clearance to remove the vat, clean the LCD, and place or move the calibration puck."],
     lvlblinkbtn:["2 Hz No-UV LCD Targets", "Blinks 5 puck placement rings on the LCD at 2 Hz with UV LEDs completely OFF (0%) and fan off, so you can position the calibration puck accurately without guesswork."],
-    lvlprobe:["Measure Active Target", "Tares the force sensor in air, gently probes down at 0.4 mm/s, stops immediately via SG_Z_STOP at the chosen low force (below spring preload), records Z, and lifts +5 mm."],
+    lvlprobe:["Measure Active Target", "Tares the force sensor in air, approaches at 5 mm/s -> 2.5 mm/s (final cm) -> 0.10 mm/s, stops via SG_Z_STOP at 150 g (~250 g peak, below spring preload), records Z, and lifts to Z = 100 mm."],
     lvlstop: ["Emergency Stop Probe", "Immediately sends SG_Z_STOP to halt the Z axis and abort the active bed leveling probe."],
-    lvlreprobe:["Re-Probe 4 Corners", "Jumps back to Front-Left (keeping the learned Center puck height) so you can quickly verify your screw adjustments in ~25 seconds."],
+    lvlreprobe:["Re-Probe 4 Corners", "Jumps back to Front-Left (keeping the learned Center puck height) so you can quickly re-measure all 4 corners after screw adjustments."],
+    lvlre1row:["Re-Probe Single Corner", "Jumps straight to FL, FR, BL or BR with its 2 Hz LCD ring enabled, lets you place the puck and measure just that one corner, then automatically returns to Step 7 (Adjust) with the updated screw map."],
     lvlsave: ["Save Leveling Result", "Saves the current 5-point bed leveling measurement to LEVEL_CAL.txt on the printer so the Last Saved summary persists across reboots."],
     lvlclear:["Reset Session", "Clears the current 5-point measurement session and returns to Step 1 (saved history is kept)."],
-    lvlpuckdl:["Download Domed Calibration Puck .goo", "Generates and downloads _cfw_level_puck_5mm.goo (Ø18 × 3.5 mm flat base with front rim notch + centered Ø12 × 2.0 mm spherical dome, 5.5 mm total) using your active Resin Profile."],
+    lvlpuckspwrap:["6× 3 mm Leveling Spacers (4 + 2 spares)", "Adds six Ø8.0 mm OD / Ø6.25 mm ID × 3.0 mm cylindrical spacers (4 to install + 2 spares) around the puck in the same .goo file (0 min extra print time). Install 4 on the leveling posts, tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down leveling travel."],
+    lvlspstl:["Download 3 mm Spacer .stl (FDM)", "Downloads a ready-to-print binary STL (cfw_level_spacer_3mm.stl, Ø8.0 mm OD / Ø6.25 mm ID × 3.0 mm, upright on Z) so you can print 4–6 spacers on an FDM printer in PETG, ABS or ASA."],
+    lvlpuckdl:["Download Domed Calibration Puck .goo", "Generates and downloads _cfw_level_puck_5mm.goo (Ø24 × 3.5 mm flat base with front rim notch + centered Ø14 × 2.0 mm spherical dome, 5.5 mm total) using your active Resin Profile."],
     lvlpuckpr:["Upload & Print Domed Calibration Puck", "Generates _cfw_level_puck_5mm.goo (domed top to eliminate plate-tilt contact error), uploads it to the printer's local storage, and starts printing immediately."],
-    lvlptouch:["Low-Force Touch Down", "Tares in air, gently lowers the build plate to first contact at the selected low force (150–350 g), and stays at contact so you can check equal paper drag on all 4 corners without flexing the springs."],
+    lvlptouch:["Low-Force Touch Down", "Tares in air, approaches at 5 -> 2.5 -> 0.10 mm/s, stops at first contact (150 g trigger, ~250 g peak) without flexing the springs, and stays at contact so you can check equal paper drag on all 4 corners."],
     lvlplift:["Lift Plate +15 mm", "Raises the build plate by 15 mm after checking the 4 paper strips."],
     lvlpstop:["Stop Z Motion", "Immediately stops Z motion and aborts any active touch-down probe."],
     rpxyaa:  ["Edge Resampling Mode", "Area AA uses box-filter area resampling on scaled run edges to keep sub-pixel precision and preserve slicer AA gradients. Nearest snaps edges to whole pixels without adding gray levels."],
@@ -14167,32 +14172,37 @@ themeSet(curTheme(), false);
     return EFC_CAL_FILE;
   };
 
-  // ---------- Auto-generated Ø18×5.5 mm Domed Bed Leveling Calibration Puck (.goo) ----------
-  // Flat Ø18×3.5 mm base (2.5 cm² = 44% lower peel force than Ø24 mm, still <0.01 MPa on LCD glass,
-  // front V-notch for orientation) + centered Ø12×2.0 mm spherical dome (Rs = 10.0 mm) so plate tilt
-  // causes <0.001 mm cosine error.
+  // ---------- Auto-generated Ø24×5.5 mm Domed Bed Leveling Calibration Puck (.goo) ----------
+  // Wide flat Ø24×3.5 mm base (safe pressure spread on LCD glass, front V-notch for orientation) +
+  // centered Ø14×2.0 mm spherical dome (Rs = 13.25 mm) so plate tilt causes <0.001 mm cosine error.
   const LVL_PUCK_FILE = "_cfw_level_puck_5mm.goo";
 
-  async function buildLevelPuckGOO(onProg) {
+  async function buildLevelPuckGOO(onProg, opts) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
     const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams();
     const puckTransN = Math.max(transN, 8);
+    const withSpacers = !!(opts && opts.spacers);
 
     const lhMm = lhUm / 1000;
     const pwm = Math.round(uvPct * 255 / 100);
-    const rBase = 9.0;           // Ø18 mm flat base on LCD (~2.5 cm² for low peel force)
+    const rBase = 12.0;          // Ø24 mm flat base on LCD (extra-safe pressure spread on glass)
     const baseMm = 3.5;          // base cylinder height
-    const rDome = 6.0;           // Ø12 mm dome base diameter
+    const rDome = 7.0;           // Ø14 mm dome base diameter
     const domeMm = 2.0;          // spherical dome height (total = 5.5 mm)
-    const rSphere = (rDome * rDome + domeMm * domeMm) / (2 * domeMm); // 10.0 mm
+    const rSphere = (rDome * rDome + domeMm * domeMm) / (2 * domeMm); // 13.25 mm
+    const spOutR = 4.0;          // Ø8.00 mm outer diameter leveling spacer
+    const spInR = 3.125;         // Ø6.25 mm inner bore (0.875 mm wall)
+    const spOffX = 22.0;         // 2 columns × 3 rows (6 spacers: 4 + 2 spares) at cx ± 22 mm (6 mm gap from Ø24 puck)
+    const spOffY = 14.0;         // rows at cy - 14, cy, cy + 14 mm (6 mm clear gap everywhere)
     const baseLayers = Math.max(botN + puckTransN + 8, Math.round(baseMm / lhMm));
+    const spacerLayers = withSpacers ? Math.max(1, Math.min(baseLayers, Math.round(3.0 / lhMm))) : 0;
     const domeLayers = Math.max(10, Math.round(domeMm / lhMm));
     const totalLayers = baseLayers + domeLayers;
     const cxMm = mmW / 2, cyMm = mmH / 2;
 
-    // Preview thumbnail (290x290): Ø18 base + front V-notch + centered spherical dome
+    // Preview thumbnail (290x290): Ø24 base + front V-notch + centered spherical dome
     const prevCv = document.createElement("canvas");
     prevCv.width = 290; prevCv.height = 290;
     const pctx = prevCv.getContext("2d");
@@ -14208,13 +14218,19 @@ themeSet(curTheme(), false);
     dg.addColorStop(0, "#fef3c7"); dg.addColorStop(0.55, "#fbbf24"); dg.addColorStop(1, "#b45309");
     pctx.beginPath(); pctx.arc(145, 145, 54, 0, Math.PI * 2);
     pctx.fillStyle = dg; pctx.fill();
+    if (withSpacers) {
+      pctx.strokeStyle = "#fbbf24"; pctx.lineWidth = 5;
+      for (const sx of [44, 246]) for (const sy of [72, 145, 218]) {
+        pctx.beginPath(); pctx.arc(sx, sy, 16, 0, Math.PI * 2); pctx.stroke();
+      }
+    }
     // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
     const HDR_SZ = 0x2fb95;
     const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
     writeStr(hdr, 0, 5, "V3.0");
     hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
     writeStr(hdr, 0x0c, 32, "CFW Bed Leveling Puck");
-    writeStr(hdr, 0x2c, 24, "18x5.5mm Domed");
+    writeStr(hdr, 0x2c, 24, "24x5.5mm Domed");
     writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
     const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
     writeStr(hdr, 0x5c, 32, gooMachine);
@@ -14243,15 +14259,19 @@ themeSet(curTheme(), false);
     hdr[0x2fb92] = 1;
     hdv.setUint16(0x2fb93, puckTransN, false);
 
-    // Base plane: Ø18 mm disc with a clean front V-notch (+Y rim, outside the central dome)
-    const encodeBaseWithNotch = () => {
+    // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome),
+    // optionally with 6× Ø8.0/6.25×3.0 mm leveling spacers (4 + 2 spares) at (cx ± 22, cy + {-14,0,+14}) mm.
+    const encodeBaseWithNotch = (addSpacers) => {
       const rle = [];
       let curCol = 0, curRun = 0;
-      const yMin = Math.max(0, Math.floor((cyMm - rBase - 0.5) / pxY));
-      const yMax = Math.min(lcdH - 1, Math.ceil((cyMm + rBase + 0.5) / pxY));
-      const xMin = Math.max(0, Math.floor((cxMm - rBase - 0.5) / pxX));
-      const xMax = Math.min(lcdW - 1, Math.ceil((cxMm + rBase + 0.5) / pxX));
+      const extX = addSpacers ? (spOffX + spOutR + 0.5) : (rBase + 0.5);
+      const extY = addSpacers ? (spOffY + spOutR + 0.5) : (rBase + 0.5);
+      const yMin = Math.max(0, Math.floor((cyMm - extY) / pxY));
+      const yMax = Math.min(lcdH - 1, Math.ceil((cyMm + extY) / pxY));
+      const xMin = Math.max(0, Math.floor((cxMm - extX) / pxX));
+      const xMax = Math.min(lcdW - 1, Math.ceil((cxMm + extX) / pxX));
       const r2 = rBase * rBase;
+      const so2 = spOutR * spOutR, si2 = spInR * spInR;
       for (let y = 0; y < lcdH; y++) {
         if (y < yMin || y > yMax) {
           if (curCol === 0) curRun += lcdW;
@@ -14260,7 +14280,12 @@ themeSet(curTheme(), false);
         }
         const dy = (y + 0.5) * pxY - cyMm;
         const dy2 = dy * dy;
-        if (dy2 >= r2) {
+        const inPuckY = dy2 < r2;
+        const ady = Math.abs(dy);
+        const sdy = addSpacers ? (ady < spOffY * 0.5 ? ady : ady - spOffY) : 1e9;
+        const sdy2 = sdy * sdy;
+        const inSpY = addSpacers && (sdy2 < so2);
+        if (!inPuckY && !inSpY) {
           if (curCol === 0) curRun += lcdW;
           else { if (curRun > 0) gooEmitRun(rle, true, curRun); curCol = 0; curRun = lcdW; }
           continue;
@@ -14271,9 +14296,16 @@ themeSet(curTheme(), false);
         }
         for (let x = xMin; x <= xMax; x++) {
           const dx = (x + 0.5) * pxX - cxMm;
-          let v = (dx * dx + dy2 <= r2) ? 1 : 0;
-          // Front V-notch: dy in [7.0 .. 9.0], tapers cleanly to a point at dy=7.0
-          if (v && dy > 7.0 && Math.abs(dx) < (dy - 7.0) * 0.9) v = 0;
+          let v = 0;
+          if (inPuckY && dx * dx + dy2 <= r2) {
+            v = 1;
+            // Front V-notch: dy in [9.5 .. 12.0], tapers cleanly to a point at dy=9.5
+            if (dy > 9.5 && Math.abs(dx) < (dy - 9.5) * 0.9) v = 0;
+          } else if (inSpY) {
+            const sdx = Math.abs(dx) - spOffX;
+            const sd2 = sdx * sdx + sdy2;
+            if (sd2 <= so2 && sd2 >= si2) v = 1;
+          }
           if (v === curCol) curRun++;
           else {
             if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
@@ -14325,9 +14357,10 @@ themeSet(curTheme(), false);
       return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
     };
 
-    onProg(0.2, "Encoding Ø18×3.5 mm puck base…");
+    onProg(0.2, withSpacers ? "Encoding puck base + 6× 3mm spacers…" : "Encoding Ø24×3.5 mm puck base…");
     await new Promise(r => setTimeout(r, 0));
-    const baseEnc = encodeBaseWithNotch();
+    const baseEnc = encodeBaseWithNotch(false);
+    const baseSpacersEnc = withSpacers ? encodeBaseWithNotch(true) : null;
 
     onProg(0.5, "Encoding spherical dome crown…");
     await new Promise(r => setTimeout(r, 0));
@@ -14341,7 +14374,8 @@ themeSet(curTheme(), false);
 
     const parts = [hdr];
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
-      const enc = layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
+      const enc = (withSpacers && layerIdx < spacerLayers) ? baseSpacersEnc
+        : layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
       const dataSize = 1 + enc.rle.length + 1;
       const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
@@ -14363,8 +14397,48 @@ themeSet(curTheme(), false);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
-  window.lvlGenPuckGOO = async function (doUpload, onProg) {
-    const blob = await buildLevelPuckGOO(onProg || (() => {}));
+  window.lvlDownloadSpacerSTL = function () {
+    const N = 64, rOut = 4.0, rIn = 3.125, h = 3.0;
+    const nTri = N * 8;
+    const buf = new ArrayBuffer(84 + nTri * 50);
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    const hdrTxt = "CFW S4U/M5U Leveling Spacer OD8.0 ID6.25 H3.0mm (print 4-6x PETG/ABS)";
+    for (let i = 0; i < hdrTxt.length && i < 80; i++) u8[i] = hdrTxt.charCodeAt(i);
+    dv.setUint32(80, nTri, true);
+    let off = 84;
+    const tri = (nx, ny, nz, a, b, c) => {
+      dv.setFloat32(off, nx, true); dv.setFloat32(off + 4, ny, true); dv.setFloat32(off + 8, nz, true);
+      dv.setFloat32(off + 12, a[0], true); dv.setFloat32(off + 16, a[1], true); dv.setFloat32(off + 20, a[2], true);
+      dv.setFloat32(off + 24, b[0], true); dv.setFloat32(off + 28, b[1], true); dv.setFloat32(off + 32, b[2], true);
+      dv.setFloat32(off + 36, c[0], true); dv.setFloat32(off + 40, c[1], true); dv.setFloat32(off + 44, c[2], true);
+      dv.setUint16(off + 48, 0, true);
+      off += 50;
+    };
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const am = 0.5 * (a0 + a1);
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const cm = Math.cos(am), sm = Math.sin(am);
+      const bo0 = [rOut * c0, rOut * s0, 0], bo1 = [rOut * c1, rOut * s1, 0];
+      const to0 = [rOut * c0, rOut * s0, h], to1 = [rOut * c1, rOut * s1, h];
+      const bi0 = [rIn * c0, rIn * s0, 0], bi1 = [rIn * c1, rIn * s1, 0];
+      const ti0 = [rIn * c0, rIn * s0, h], ti1 = [rIn * c1, rIn * s1, h];
+      tri(cm, sm, 0, bo0, bo1, to1); tri(cm, sm, 0, bo0, to1, to0);     // outer wall
+      tri(-cm, -sm, 0, bi0, ti1, bi1); tri(-cm, -sm, 0, bi0, ti0, ti1); // inner bore
+      tri(0, 0, 1, ti0, to0, to1); tri(0, 0, 1, ti0, to1, ti1);         // top ring
+      tri(0, 0, -1, bi0, bo1, bo0); tri(0, 0, -1, bi0, bi1, bo1);       // bottom ring
+    }
+    const blob = new Blob([buf], {type: "application/octet-stream"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "cfw_level_spacer_3mm.stl";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return "cfw_level_spacer_3mm.stl";
+  };
+
+  window.lvlGenPuckGOO = async function (doUpload, onProg, opts) {
+    const blob = await buildLevelPuckGOO(onProg || (() => {}), opts);
     if (!doUpload) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -17771,13 +17845,14 @@ themeSet(curTheme(), false);
   const LV = {
     mode: "wizard",     // "wizard" | "paper"
     step: 0,            // 0..6
-    fg: 250,            // 150 | 250 | 350 g
-    pfg: 250,           // 4-paper check stop force
+    fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
+    pfg: 150,           // 4-paper check stop force
     pitch: 0.5,         // M3 = 0.5 mm/rev
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
     prevBusy: false,
     prevMode: "",
     puckBusy: false,
+    singleReprobe: false,
     lastSvgKey: "",
     lastRailKey: "",
     lastInfoStep: -1
@@ -17901,6 +17976,34 @@ themeSet(curTheme(), false);
     </svg>`;
   }
 
+  // Tolerance: 0.015 mm (~11 deg on M3 0.5 mm/rev); corners within <= 0.015 mm show OK, >= 12 deg show exact angle.
+  const LVL_TOL_MM = 0.015;
+
+  // Pick reference corner minimizing how many screws must be turned (preferring CW tighten-only
+  // over CCW loosen on ties, e.g. when one side hangs low we only tighten the low side).
+  function pickAutoRef(zk) {
+    let bestIdx = 0, bestNeed = 99, bestLoosen = 99, bestSum = 1e9;
+    for (let i = 0; i < 4; i++) {
+      const ref = zk[i];
+      let need = 0, loosen = 0, sum = 0;
+      for (let j = 0; j < 4; j++) {
+        const dz = zk[j] - ref;
+        const adz = Math.abs(dz);
+        sum += adz;
+        if (adz > LVL_TOL_MM) {
+          need++;
+          if (dz < 0) loosen++;
+        }
+      }
+      if (need < bestNeed ||
+          (need === bestNeed && loosen < bestLoosen) ||
+          (need === bestNeed && loosen === bestLoosen && sum < bestSum)) {
+        bestIdx = i; bestNeed = need; bestLoosen = loosen; bestSum = sum;
+      }
+    }
+    return bestIdx;
+  }
+
   function svgAdjust(d) {
     const have4 = d && d.hk[0] && d.hk[1] && d.hk[2] && d.hk[3];
     const zk = have4 ? d.zk : (d && d.sok ? d.sk : null);
@@ -17914,7 +18017,8 @@ themeSet(curTheme(), false);
     }
 
     const avg = (zk[0] + zk[1] + zk[2] + zk[3]) * 0.25;
-    const refVal = (LV.refIdx >= 0 && LV.refIdx <= 3) ? zk[LV.refIdx] : avg;
+    const effRefIdx = (LV.refIdx >= 0 && LV.refIdx <= 3) ? LV.refIdx : pickAutoRef(zk);
+    const refVal = zk[effRefIdx];
     const spread = Math.max(...zk) - Math.min(...zk);
     const flatDelta = zc != null ? (zc - avg) : null;
 
@@ -17938,11 +18042,11 @@ themeSet(curTheme(), false);
       + `<rect x="256" y="160" width="128" height="106" rx="10" fill="var(--card2)" stroke="var(--bd3)" stroke-width="1.6"/>`
       + `<rect x="278" y="178" width="84" height="70" rx="6" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>`
       + `<text x="320" y="200" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Z CARRIAGE</text>`
-      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.05 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">Δ ${spread.toFixed(2)} mm</text>`
+      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.03 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">Δ ${spread.toFixed(2)} mm</text>`
       + (flatDelta != null ? `<text x="320" y="236" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-mono)">C ${flatDelta >= 0 ? "+" : ""}${flatDelta.toFixed(2)}</text>` : "");
 
     for (const c of corners) {
-      const ok = Math.abs(c.dz) <= 0.05;
+      const ok = Math.abs(c.dz) <= LVL_TOL_MM;
       const degAbs = Math.round(Math.abs(c.dz) / LV.pitch * 360);
       const cw = c.dz > 0; // Z_hit larger => corner hangs lower => CW (tighten/raise)
       const dir = cw ? 1 : -1;
@@ -18017,7 +18121,7 @@ themeSet(curTheme(), false);
     if (idx === 0) return `<ol class="cal-wiz-list">
       <li><span>Remove the resin vat and wipe the LCD clean so no resin drops remain.</span></li>
       <li><span>Mount a clean, dry build plate, lock the lever, and click <b>Home Z</b> below if unhomed.</span></li>
-      <li><span>Grab one rigid domed puck (Ø18×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Next →</b>.</span></li>
+      <li><span>Grab one rigid domed puck (Ø24×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Start Leveling →</b>.</span></li>
     </ol>`;
     if (idx === 1) return `Place the puck on the blinking <b>Center</b> ring with its rim notch pointing toward the <b>Front</b> of the printer, then click <b>Measure Center</b>.`;
     if (idx >= 2 && idx <= 5) return `Slide the <b>same puck</b> to the highlighted corner ring (keeping its rim notch pointing toward the <b>Front</b>), hands off, and click <b>${LVL_STEPS[idx].btn}</b>.`;
@@ -18077,7 +18181,12 @@ themeSet(curTheme(), false);
         const modeToStep = {center: 1, fl: 2, fr: 3, bl: 4, br: 5};
         const finishedStep = modeToStep[LV.prevMode];
         if (finishedStep === LV.step && LV.step < 6) {
-          LV.step++;
+          if (LV.singleReprobe) {
+            LV.singleReprobe = false;
+            LV.step = 6;
+          } else {
+            LV.step++;
+          }
           lvlSyncBlink(false);
         }
       } else if (LV.mode === "paper" && d.msg) {
@@ -18123,7 +18232,7 @@ themeSet(curTheme(), false);
       if (zk) {
         const avg = (zk[0] + zk[1] + zk[2] + zk[3]) * 0.25;
         const spread = Math.max(...zk) - Math.min(...zk);
-        $("lvlspread").textContent = `${spread.toFixed(2)} mm` + (spread <= 0.05 ? " ✓" : "");
+        $("lvlspread").textContent = `${spread.toFixed(2)} mm` + (spread <= 0.03 ? " ✓" : "");
         $("lvlflat").textContent = zc != null ? `${(zc - avg) >= 0 ? "+" : ""}${(zc - avg).toFixed(2)} mm` : "–";
       } else {
         $("lvlspread").textContent = "–";
@@ -18162,6 +18271,7 @@ themeSet(curTheme(), false);
     // Wizard action buttons
     $("lvlback").disabled = LV.step === 0 || busy;
     $("lvlnext").hidden = LV.step === 6;
+    $("lvlnext").textContent = LV.step === 0 ? "Start Leveling →" : "Next →";
     $("lvlnext").disabled = busy || !stepMeasured(LV.step, d);
     $("lvlnext").classList.toggle("primary", LV.step === 0);
     if ($("lvlhome")) $("lvlhome").disabled = !d || busy || printing;
@@ -18176,6 +18286,11 @@ themeSet(curTheme(), false);
     const have4 = !!(d && d.hk[0] && d.hk[1] && d.hk[2] && d.hk[3]);
     $("lvlreprobe").hidden = LV.step !== 6;
     $("lvlreprobe").disabled = !d || busy || printing;
+    if ($("lvlre1row")) {
+      for (const b of $("lvlre1row").querySelectorAll("button[data-re1]")) {
+        b.disabled = !d || !d.hc || busy || printing;
+      }
+    }
     $("lvlsave").hidden = LV.step !== 6 || !have4;
     $("lvlsave").disabled = !d || busy;
     $("lvlclear").disabled = !d || busy;
@@ -18184,7 +18299,7 @@ themeSet(curTheme(), false);
     const refNames = ["Front-Left (FL)", "Front-Right (FR)", "Back-Left (BL)", "Back-Right (BR)"];
     $("lvlreflbl").textContent = LV.refIdx >= 0
       ? `Reference: ${refNames[LV.refIdx]} (click again or click another corner to change)`
-      : "Reference: 4-corner average (minimum spring change)";
+      : "Reference: Auto minimal-turns (tightens low side only · click any corner to override)";
     renderLastSaved(d);
 
     // Mode 2: Low-Force 4-Paper Check
@@ -18242,7 +18357,7 @@ themeSet(curTheme(), false);
   }
   if ($("lvllift40")) {
     $("lvllift40").addEventListener("click", async () => {
-      try { await cmd("zmove +40"); toast("Lifting plate +40 mm…"); }
+      try { await cmd("zmove 100"); toast("Lifting plate to Z=100 mm…"); }
       catch (e) { toast(e.message, true); }
     });
   }
@@ -18255,22 +18370,6 @@ themeSet(curTheme(), false);
       await cmd(bon ? "lvlblink 0" : `lvlblink 1 ${spot}`);
       toast(bon ? "LCD targets off" : "LCD 2 Hz targets on (UV OFF)");
     } catch (e) { toast(e.message, true); }
-  });
-
-  $("lvlfg").addEventListener("click", e => {
-    const b = e.target.closest("button[data-fg]");
-    if (!b) return;
-    LV.fg = +b.dataset.fg;
-    for (const x of $("lvlfg").querySelectorAll("button[data-fg]")) x.classList.toggle("on", x === b);
-    lvlRender();
-  });
-
-  $("lvlpfg").addEventListener("click", e => {
-    const b = e.target.closest("button[data-fg]");
-    if (!b) return;
-    LV.pfg = +b.dataset.fg;
-    for (const x of $("lvlpfg").querySelectorAll("button[data-fg]")) x.classList.toggle("on", x === b);
-    lvlRender();
   });
 
   // Click any corner on Step 7 diagram to toggle it as 0° reference
@@ -18296,10 +18395,23 @@ themeSet(curTheme(), false);
   });
 
   $("lvlreprobe").addEventListener("click", () => {
+    LV.singleReprobe = false;
     LV.step = 2; // Jump straight to Front-Left (Center puck height already learned)
     lvlSyncBlink(true);
     lvlRender();
   });
+
+  if ($("lvlre1row")) {
+    $("lvlre1row").addEventListener("click", e => {
+      const b = e.target.closest("button[data-re1]");
+      if (!b || b.disabled) return;
+      const idx = +b.dataset.re1; // 0=FL, 1=FR, 2=BL, 3=BR
+      LV.singleReprobe = true;
+      LV.step = 2 + idx;
+      lvlSyncBlink(true);
+      lvlRender();
+    });
+  }
 
   $("lvlsave").addEventListener("click", async () => {
     try { await cmd("lvlprobe save"); toast("Bed leveling result saved"); }
@@ -18312,6 +18424,7 @@ themeSet(curTheme(), false);
       await cmd("lvlprobe clear");
       LV.step = 0;
       LV.refIdx = -1;
+      LV.singleReprobe = false;
       toast("Leveling readings reset");
       lvlRender();
     } catch (e) { toast(e.message, true); }
@@ -18333,7 +18446,7 @@ themeSet(curTheme(), false);
   $("lvlpaper").addEventListener("click", async e => {
     const b = e.target.closest("button[data-jog]");
     if (!b || b.disabled) return;
-    try { await cmd(`zmove ${b.dataset.jog}`); }
+    try { await cmd(`lvlprobe jog ${b.dataset.jog}`); }
     catch (err) { toast(err.message, true); }
   });
 
@@ -18341,10 +18454,13 @@ themeSet(curTheme(), false);
   async function runPuckGen(doUpload) {
     if (LV.puckBusy || typeof window.lvlGenPuckGOO !== "function") return;
     const msg = $("lvlpuckmsg");
+    const withSpacers = !!($("lvlpucksp") && $("lvlpucksp").checked);
     if (doUpload) {
       const ok = await ask({
-        title: "Upload & Print Domed Calibration Puck?",
-        body: "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø18 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
+        title: withSpacers ? "Upload & Print Puck + 6× 3mm Spacers?" : "Upload & Print Domed Calibration Puck?",
+        body: withSpacers
+          ? "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm domed puck + 6× Ø8.0/6.25 × 3.0 mm M3 leveling spacers, 4 + 2 spares, 0 min extra) using your active Resin Profile, uploads it to the printer, and starts printing immediately."
+          : "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
         ok: "Upload & Print"
       });
       if (!ok) return;
@@ -18352,8 +18468,9 @@ themeSet(curTheme(), false);
     LV.puckBusy = true;
     $("lvlpuckdl").disabled = true;
     $("lvlpuckpr").disabled = true;
+    if ($("lvlpucksp")) $("lvlpucksp").disabled = true;
     try {
-      const fname = await window.lvlGenPuckGOO(doUpload, (_p, txt) => { if (msg) msg.textContent = txt; });
+      const fname = await window.lvlGenPuckGOO(doUpload, (_p, txt) => { if (msg) msg.textContent = txt; }, {spacers: withSpacers});
       if (doUpload) {
         let started = false, lastErr = null;
         for (let attempt = 0; attempt < 6; attempt++) {
@@ -18379,10 +18496,18 @@ themeSet(curTheme(), false);
       LV.puckBusy = false;
       $("lvlpuckdl").disabled = false;
       $("lvlpuckpr").disabled = false;
+      if ($("lvlpucksp")) $("lvlpucksp").disabled = false;
     }
   }
   $("lvlpuckdl").addEventListener("click", () => runPuckGen(false));
   $("lvlpuckpr").addEventListener("click", () => runPuckGen(true));
+  if ($("lvlspstl")) {
+    $("lvlspstl").addEventListener("click", () => {
+      if (typeof window.lvlDownloadSpacerSTL !== "function") return;
+      const fn = window.lvlDownloadSpacerSTL();
+      toast(`Downloaded ${fn} (print 4–6× in PETG/ABS)`);
+    });
+  }
 
   // Initial sync
   calSubApply();

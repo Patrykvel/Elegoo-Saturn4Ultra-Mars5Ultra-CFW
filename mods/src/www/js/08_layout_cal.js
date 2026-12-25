@@ -1038,6 +1038,7 @@ async function calApply() {
     C.firstRun = false;
     toast(`Calibration applied: ${L.k} raw/g · plate ${r.plate_g.toFixed(0)} g (peel floor ${r.peak_min.toFixed(0)} g)`);
     calClose();
+    calReset();
   } catch (e) { toast("Apply failed: " + e.message, true); }
 }
 

@@ -3,9 +3,10 @@
  * #included by sgtap.c after sgdisp.c; ticked at 20 Hz from sgwait.c's wait thread (sglevel_idle / sglevel_step).
  *
  * Commands (sgwebd /api/cmd -> sgweb.c):
- *   "lvlprobe center [FORCE_G]"          probe center puck (default 250 g, range 100..600 g) -> learns Z_center, lifts +5 mm
- *   "lvlprobe corner <0..3> [FORCE_G]"   probe corner 0=FL, 1=FR, 2=BL, 3=BR (fast approach to Z_center+3.5 mm), lifts +5 mm
+ *   "lvlprobe center [FORCE_G]"          probe center puck (default 250 g, range 100..600 g) -> learns Z_center, lifts to 100 mm
+ *   "lvlprobe corner <0..3> [FORCE_G]"   probe corner 0=FL, 1=FR, 2=BL, 3=BR (fast approach to Z_center+2.5 mm), lifts to 100 mm
  *   "lvlprobe paper [FORCE_G]"           Low-Force 4-Paper Check: probe to first contact and STAY at contact for paper check / micro-jog
+ *   "lvlprobe jog <DELTA_MM>"            safe micro-jog (-0.10..+0.10 mm @ 0.20 mm/s) that works below Z=0 at contact
  *   "lvlprobe stop"                      immediate SG_Z_STOP and abort active probe
  *   "lvlprobe clear"                     clear current session readings
  *   "lvlprobe save"                      persist current 5-point readings to <csvdir>/LEVEL_CAL.txt
@@ -22,16 +23,17 @@
  */
 
 #define LVL_FILE          "LEVEL_CAL.txt"
-#define LVL_DEF_FORCE_G   250.0
+#define LVL_DEF_FORCE_G   150.0
 #define LVL_MIN_FORCE_G   100.0
 #define LVL_MAX_FORCE_G   600.0
 #define LVL_HARD_CAP_G    800.0
 #define LVL_FAST_SPD      5.0f
-#define LVL_PROBE_SPD     0.4f
+#define LVL_SLOW_SPD      2.5f    /* 50% speed calm final-centimeter approach (+10 mm -> +1.5 mm) before 0.10 mm/s probe */
+#define LVL_PROBE_SPD     0.10f   /* ultra-gentle final 1.5 mm approach (~5 um/tick, repeatable peak ~220-260 g) */
 #define LVL_LIFT_SPD      5.0f
 #define LVL_TARE_TICKS    20      /* 1.0 s tare in air at 20 Hz */
 #define LVL_HOLD_TICKS    8       /* 0.4 s settle hold after SG_Z_STOP */
-#define LVL_RETRACT_MM    5.0     /* lift clearance above puck after corner/center probe */
+#define LVL_LIFT_TARGET_MM 100.0  /* clearance height after corner/center probe so hand can move puck */
 #define LVL_BLINK_MAX_MS  900000ull /* 15 min safety timeout for no-UV LCD blink */
 
 enum {
@@ -40,7 +42,8 @@ enum {
     LVL_FAST = 2,
     LVL_PROBE = 3,
     LVL_HOLD = 4,
-    LVL_LIFT = 5
+    LVL_LIFT = 5,
+    LVL_SLOW = 6
 };
 
 enum {
@@ -69,6 +72,8 @@ static struct {
     double force_g;
     double z_base;
     double z_start;
+    double z_fast;
+    double z_slow;
     double z_now;
     double z_hit;
     double z_ret;
@@ -214,9 +219,11 @@ static double lvl_sqrt(double x)
     return r;
 }
 
-/* Generate an RLE stream with 5 puck placement targets (Center + FL, FR, BL, BR).
- * active_spot: 0=Center, 1=FL, 2=FR, 3=BL, 4=BR, -1=all equal. */
-static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
+/* Generate an RLE stream with an open/bright (0xfc) LCD background and dark (0x80) puck targets
+ * (like a reflective watch LCD — much higher contrast without UV).
+ * active_spot: 0=Center, 1=FL, 2=FR, 3=BL, 4=BR, -1=all equal.
+ * fill_active: 1 = active spot filled dark Ø24 mm disc (with Ø5 mm bright center dot), 0 = thin outline only. */
+static size_t lvl_blink_gen(uint8_t *buf, int active_spot, int fill_active)
 {
     const double mm_w = (double)SG_LCD_MM_W;
     const double mm_h = (double)SG_LCD_MM_H;
@@ -227,9 +234,17 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
     const double ins_y = mm_h * 0.22; /* ~17-27 mm inset from back/front edge */
     const double cx_mm[5] = { mm_w * 0.5, ins_x,        mm_w - ins_x, ins_x, mm_w - ins_x };
     const double cy_mm[5] = { mm_h * 0.5, mm_h - ins_y, mm_h - ins_y, ins_y, ins_y        };
-    /* Outer puck radius 12 mm (diameter 24 mm) */
-    const double r_out = 12.5, r_in_act = 8.5, r_in_dim = 10.5, r_dot = 3.0;
+    /* Outer puck radius 12.2 mm (Ø24.4 mm); filled dark disc with Ø5 mm bright center dot when active */
+    const double r_out = 12.2, r_in_dim = 10.6, r_dot = 2.5;
     size_t off = 0;
+
+    /* Pre-encode one all-open (0xfc) half-row so empty rows are copied in O(1) */
+    uint8_t open_half[64];
+    t6_enc_t oe = {open_half, 0, 0, 0};
+    t6_push(&oe, 0xfc, MXM_HALFPX);
+    if (oe.run)
+        oe.n += mxm_emit_run(oe.o + oe.n, oe.cur, oe.run);
+    size_t open_len = oe.n;
 
     for (unsigned y = 0; y < SG_LCD_H; y++) {
 #if SG_SPI_RAW_STREAM
@@ -238,7 +253,7 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
 #else
         double py_mm = (double)y / px_per_mm_y;
 #endif
-        /* Precompute up to 6 white x-intervals in STREAM pixels for this row */
+        /* Precompute dark (0x80) x-intervals in STREAM pixels for this row */
         unsigned seg_a[16], seg_b[16];
         int nseg = 0;
         for (int s = 0; s < 5; s++) {
@@ -246,25 +261,18 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
             double dy2 = dy * dy;
             if (dy2 >= r_out * r_out)
                 continue;
-            int is_act = (active_spot == s);
-            double rin = is_act ? r_in_act : r_in_dim;
+            int is_fill = (fill_active && active_spot == s);
+            double rin = is_fill ? r_dot : r_in_dim;
             double dx_out = lvl_sqrt(r_out * r_out - dy2);
             double x_lo = cx_mm[s] - dx_out;
             double x_hi = cx_mm[s] + dx_out;
-            /* Helper to append physical mm range [a,b] converted to stream pixels */
-            double spans[3][2];
+            double spans[2][2];
             int nsp = 0;
             if (dy2 < rin * rin) {
                 double dx_in = lvl_sqrt(rin * rin - dy2);
                 spans[nsp][0] = x_lo;
                 spans[nsp][1] = cx_mm[s] - dx_in;
                 nsp++;
-                if (is_act && dy2 < r_dot * r_dot) {
-                    double dx_d = lvl_sqrt(r_dot * r_dot - dy2);
-                    spans[nsp][0] = cx_mm[s] - dx_d;
-                    spans[nsp][1] = cx_mm[s] + dx_d;
-                    nsp++;
-                }
                 spans[nsp][0] = cx_mm[s] + dx_in;
                 spans[nsp][1] = x_hi;
                 nsp++;
@@ -294,8 +302,8 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
             }
         }
         if (nseg == 0) {
-            off += mxm_black(buf + off);
-            off += mxm_black(buf + off);
+            memcpy(buf + off, open_half, open_len); off += open_len;
+            memcpy(buf + off, open_half, open_len); off += open_len;
             continue;
         }
         /* Insertion-sort intervals by start pixel */
@@ -321,13 +329,13 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot)
                 unsigned lo = seg_a[i] > cur ? seg_a[i] : cur;
                 unsigned hi = seg_b[i] < x1 ? seg_b[i] : x1;
                 if (lo > cur)
-                    t6_push(&e, 0x80, lo - cur);
+                    t6_push(&e, 0xfc, lo - cur);
                 if (hi > lo)
-                    t6_push(&e, 0xfc, hi - lo);
+                    t6_push(&e, 0x80, hi - lo);
                 cur = hi;
             }
             if (cur < x1)
-                t6_push(&e, 0x80, x1 - cur);
+                t6_push(&e, 0xfc, x1 - cur);
             if (e.run)
                 e.n += mxm_emit_run(e.o + e.n, e.cur, e.run);
             off += e.n;
@@ -340,13 +348,17 @@ static void *lvl_blink_thread(void *arg)
 {
     (void)arg;
     size_t cap = (size_t)MXM_HALFROWS * (MXM_BLACKLEN + 96u);
-    uint8_t *raw = malloc(cap);
-    if (!raw) {
+    uint8_t *raw_on = malloc(cap);
+    uint8_t *raw_off = malloc(cap);
+    if (!raw_on || !raw_off) {
+        free(raw_on);
+        free(raw_off);
         lvl_blink_on = 0;
         return NULL;
     }
     int cur_spot = lvl_blink_spot;
-    size_t raw_len = lvl_blink_gen(raw, cur_spot);
+    size_t len_on = lvl_blink_gen(raw_on, cur_spot, 1);
+    size_t len_off = lvl_blink_gen(raw_off, cur_spot, 0);
     lvl_blink_dirty = 0;
     dsp_uvpwm(0); /* strictly UV OFF */
 
@@ -356,20 +368,15 @@ static void *lvl_blink_thread(void *arg)
             break;
         if (lvl_blink_dirty) {
             cur_spot = lvl_blink_spot;
-            raw_len = lvl_blink_gen(raw, cur_spot);
+            len_on = lvl_blink_gen(raw_on, cur_spot, 1);
+            len_off = lvl_blink_gen(raw_off, cur_spot, 0);
             lvl_blink_dirty = 0;
             phase = 1;
         }
-        if (phase) {
-            if (dsp_stream_raw(raw, raw_len, 0, 1) != 0)
-                break;
-        } else {
-            dsp_lock(1);
-            dsp_reset_frames();
-            dsp_lock(0);
-        }
+        if (dsp_stream_raw(phase ? raw_on : raw_off, phase ? len_on : len_off, 0, 1) != 0)
+            break;
         phase = !phase;
-        /* ~2 Hz blink (250 ms ON / 250 ms OFF), checking abort every 25 ms */
+        /* ~2 Hz blink (250 ms filled / 250 ms outline), checking abort every 25 ms */
         for (int i = 0; i < 10 && !lvl_blink_abort && !lvl_blink_dirty; i++) {
             if (HW(H_PSTATE) == 10 || s_active)
                 break;
@@ -380,7 +387,8 @@ static void *lvl_blink_thread(void *arg)
     dsp_lock(1);
     dsp_reset_frames();
     dsp_lock(0);
-    free(raw);
+    free(raw_on);
+    free(raw_off);
     lvl_blink_on = 0;
     lvl_blink_abort = 0;
     return NULL;
@@ -485,6 +493,57 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
             snprintf(res, len, "ok: leveling result saved");
         else
             snprintf(res, len, "error: measure all 4 corners first");
+        return;
+    }
+    if (strncmp(c, "jog", 3) == 0 && (c[3] == ' ' || c[3] == '\t')) {
+        const char *q = c + 3;
+        while (*q == ' ' || *q == '\t')
+            q++;
+        double sgn = 1.0;
+        if (*q == '-') {
+            sgn = -1.0;
+            q++;
+        } else if (*q == '+') {
+            q++;
+        }
+        double v[1];
+        if (parse_nums(q, v, 1) != 1 || v[0] < 0.005 || v[0] > 0.101) {
+            snprintf(res, len, "error: use lvlprobe jog -0.10..+0.10");
+            return;
+        }
+        double delta = sgn * v[0];
+        if (HW(H_PSTATE) == 10 || s_active) {
+            snprintf(res, len, "error: a print job is running");
+            return;
+        }
+        if (wt_busy || vat_busy || lvl_busy || mix_ph || z_st) {
+            snprintf(res, len, "error: the plate is busy");
+            return;
+        }
+        double pos = 0.0;
+        const char *why = z_why_not(0, &pos);
+        if (why) {
+            snprintf(res, len, "error: %s", why);
+            return;
+        }
+        double zb = 0.0;
+        int nb = 0;
+        vat_load_base(&zb, &nb);
+        double tgt = pos + delta;
+        double min_z = zb - 3.5;
+        if (min_z < -4.5)
+            min_z = -4.5;
+        if (tgt < min_z)
+            tgt = min_z;
+        if (tgt > SG_Z_MAX_MM)
+            tgt = SG_Z_MAX_MM;
+        void (*move)(int, int, float, float) = (void (*)(int, int, float, float))(uintptr_t)Z_MOVE;
+        move(0, 0, (float)tgt, 0.20f);
+        pthread_mutex_lock(&lvl_lock);
+        lvl.z_now = tgt;
+        snprintf(lvl.msg, sizeof lvl.msg, "Jogged %+.2f mm -> Z=%.2f mm", delta, tgt);
+        pthread_mutex_unlock(&lvl_lock);
+        snprintf(res, len, "ok: jogged %+.2f mm to Z=%.2f mm", delta, tgt);
         return;
     }
 
@@ -593,8 +652,18 @@ static void sglevel_idle(uint64_t now_ms)
         lvl_load_saved();
         lvl_cfg_loaded = 1;
     }
-    if (!lvl_busy)
+    if (!lvl_busy) {
+        double g_idle = 0.0, z_idle = 0.0;
+        int gok_i = vat_force_g(&g_idle);
+        int zok_i = vat_z_mm(&z_idle);
+        pthread_mutex_lock(&lvl_lock);
+        if (zok_i)
+            lvl.z_now = z_idle;
+        if (gok_i && lvl.g_tare_n >= 5)
+            lvl.g_now = g_idle - lvl.g_tare;
+        pthread_mutex_unlock(&lvl_lock);
         return;
+    }
     if (HW(H_PSTATE) == 10 || s_active) {
         sglevel_abort("Aborted: print job started");
         return;
@@ -643,27 +712,49 @@ static void sglevel_idle(uint64_t now_ms)
             lvl.hit_ticks = 0;
             lvl.stage_ms = now_ms;
 
-            double fast_tgt;
+            double fast_tgt, slow_tgt;
             if (lvl.mode == LVL_M_PAPER) {
-                fast_tgt = lvl.z_base + 8.0;
+                fast_tgt = lvl.z_base + 10.0;
+                slow_tgt = lvl.z_base + 1.5;
             } else if (lvl.mode >= LVL_M_FL && lvl.mode <= LVL_M_BR && lvl.has_c) {
-                fast_tgt = lvl.z_c + 3.5;
+                fast_tgt = lvl.z_c + 10.0;
+                slow_tgt = lvl.z_c + 1.5;
             } else {
-                fast_tgt = lvl.z_base + 18.0;
+                fast_tgt = lvl.z_base + 15.0;
+                slow_tgt = lvl.z_base + 7.0;
             }
+            lvl.z_fast = fast_tgt;
+            lvl.z_slow = slow_tgt;
             if (lvl.z_start > fast_tgt + 0.6) {
                 double dist = lvl.z_start - fast_tgt;
                 lvl.st = LVL_FAST;
                 lvl.idle0 = lg_z_idle;
-                lvl.fast_min_ms = now_ms + (uint64_t)(dist / LVL_FAST_SPD * 800.0);
+                lvl.stage_ms = now_ms;
+                lvl.fast_min_ms = now_ms + (uint64_t)(dist / LVL_FAST_SPD * 1100.0) + 3000ull;
                 snprintf(lvl.msg, sizeof lvl.msg, "Approaching Z=%.1f mm...", fast_tgt);
                 move(0, 0, (float)fast_tgt, LVL_FAST_SPD);
+            } else if (lvl.z_start > slow_tgt + 0.6) {
+                double dist = lvl.z_start - slow_tgt;
+                lvl.st = LVL_SLOW;
+                lvl.idle0 = lg_z_idle;
+                lvl.stage_ms = now_ms;
+                lvl.fast_min_ms = now_ms + (uint64_t)(dist / LVL_SLOW_SPD * 1100.0) + 3000ull;
+                snprintf(lvl.msg, sizeof lvl.msg, "Slow approach %.1f mm/s to Z=%.1f mm...",
+                         (double)LVL_SLOW_SPD, slow_tgt);
+                move(0, 0, (float)slow_tgt, LVL_SLOW_SPD);
             } else {
-                float floor_z = (float)(lvl.z_base - 2.0);
-                if (floor_z < -3.0f)
-                    floor_z = -3.0f;
+                float floor_z = (float)(lvl.z_base - 3.5);
+                if (lvl.mode >= LVL_M_FL && lvl.mode <= LVL_M_BR && lvl.has_c) {
+                    float cfloor = (float)(lvl.z_c - 2.5);
+                    if (cfloor > floor_z)
+                        floor_z = cfloor;
+                }
+                if (floor_z < -4.5f)
+                    floor_z = -4.5f;
                 lvl.st = LVL_PROBE;
-                snprintf(lvl.msg, sizeof lvl.msg, "Probing %.1f mm/s (stop @ %.0f g)...",
+                lvl.idle0 = lg_z_idle;
+                lvl.fast_min_ms = now_ms + 1500ull;
+                snprintf(lvl.msg, sizeof lvl.msg, "Probing %.2f mm/s (stop @ %.0f g)...",
                          (double)LVL_PROBE_SPD, lvl.force_g);
                 move(0, 0, floor_z, LVL_PROBE_SPD);
             }
@@ -676,42 +767,77 @@ static void sglevel_idle(uint64_t now_ms)
         } else {
             if (gok && g_rel < lvl.force_g + 100.0)
                 lvl.hit_ticks = 0;
-            int arrived = (lg_z_idle != lvl.idle0 && now_ms >= lvl.fast_min_ms) ||
-                          (now_ms >= lvl.fast_min_ms + 3000ull);
+            int arrived = (lg_z_idle != lvl.idle0 && now_ms >= lvl.stage_ms + 800ull) ||
+                          (now_ms >= lvl.fast_min_ms);
             if (arrived) {
-                float floor_z = (float)(lvl.z_base - 2.0);
-                if (floor_z < -3.0f)
-                    floor_z = -3.0f;
+                double dist = lvl.z_fast - lvl.z_slow;
+                if (dist < 0.5)
+                    dist = 0.5;
+                lvl.st = LVL_SLOW;
+                lvl.ticks = 0;
+                lvl.hit_ticks = 0;
+                lvl.idle0 = lg_z_idle;
+                lvl.stage_ms = now_ms;
+                lvl.fast_min_ms = now_ms + (uint64_t)(dist / LVL_SLOW_SPD * 1100.0) + 3000ull;
+                snprintf(lvl.msg, sizeof lvl.msg, "Slow approach %.1f mm/s to Z=%.1f mm...",
+                         (double)LVL_SLOW_SPD, lvl.z_slow);
+                move(0, 0, (float)lvl.z_slow, LVL_SLOW_SPD);
+            }
+        }
+    } else if (lvl.st == LVL_SLOW) {
+        if (lg_z_trig != lvl.trig0) {
+            lvl_enter_hold(now_ms, lvl.z_now, g_rel);
+        } else if (gok && (g_rel >= spike_g || (g_rel >= lvl.force_g + 100.0 && ++lvl.hit_ticks >= 2))) {
+            lvl_enter_hold(now_ms, lvl.z_now, g_rel);
+        } else {
+            if (gok && g_rel < lvl.force_g + 100.0)
+                lvl.hit_ticks = 0;
+            int arrived = (lg_z_idle != lvl.idle0 && now_ms >= lvl.stage_ms + 800ull) ||
+                          (now_ms >= lvl.fast_min_ms);
+            if (arrived) {
+                float floor_z = (float)(lvl.z_base - 3.5);
+                if (lvl.mode >= LVL_M_FL && lvl.mode <= LVL_M_BR && lvl.has_c) {
+                    float cfloor = (float)(lvl.z_c - 2.5);
+                    if (cfloor > floor_z)
+                        floor_z = cfloor;
+                }
+                if (floor_z < -4.5f)
+                    floor_z = -4.5f;
                 lvl.st = LVL_PROBE;
                 lvl.ticks = 0;
                 lvl.hit_ticks = 0;
+                lvl.idle0 = lg_z_idle;
                 lvl.stage_ms = now_ms;
-                snprintf(lvl.msg, sizeof lvl.msg, "Probing %.1f mm/s (stop @ %.0f g)...",
+                lvl.fast_min_ms = now_ms + 1500ull;
+                snprintf(lvl.msg, sizeof lvl.msg, "Probing %.2f mm/s (stop @ %.0f g)...",
                          (double)LVL_PROBE_SPD, lvl.force_g);
                 move(0, 0, floor_z, LVL_PROBE_SPD);
             }
         }
     } else if (lvl.st == LVL_PROBE) {
         lvl.ticks++;
-        /* Missing-puck safety guard during corner probe */
-        if (lvl.mode >= LVL_M_FL && lvl.mode <= LVL_M_BR && lvl.has_c && zok && lvl.z_now < lvl.z_c - 2.5) {
-            ((void (*)(int))(uintptr_t)Z_STOP)(0);
-            lvl.z_ret = lvl.z_c + 8.0;
-            lvl.st = LVL_LIFT;
-            lvl.idle0 = lg_z_idle;
-            lvl.stage_ms = now_ms;
-            lvl.fast_min_ms = now_ms + 1500ull;
-            snprintf(lvl.err, sizeof lvl.err, "No contact near puck height — puck missing or slipped?");
-            snprintf(lvl.msg, sizeof lvl.msg, "Aborted: puck missing? Lifting...");
-            move(0, 0, (float)lvl.z_ret, LVL_LIFT_SPD);
-        } else if (lg_z_trig != lvl.trig0) {
+        if (lg_z_trig != lvl.trig0) {
             lvl_enter_hold(now_ms, lvl.z_now, g_rel);
         } else if (gok && (g_rel >= spike_g || (g_rel >= lvl.force_g && ++lvl.hit_ticks >= 2))) {
             lvl_enter_hold(now_ms, lvl.z_now, g_rel);
         } else {
             if (gok && g_rel < lvl.force_g)
                 lvl.hit_ticks = 0;
-            if (now_ms - lvl.stage_ms > 55000ull) {
+            /* Note: p+0x50 holds the Z_MOVE target during motion, so missing-puck is detected
+             * when Z finishes reaching floor_z (lg_z_idle advances) without any contact. */
+            if (lg_z_idle != lvl.idle0 && now_ms >= lvl.fast_min_ms) {
+                double z_up = LVL_LIFT_TARGET_MM;
+                if (z_up > SG_Z_MAX_MM - 10.0)
+                    z_up = SG_Z_MAX_MM - 10.0;
+                lvl.z_ret = z_up;
+                lvl.st = LVL_LIFT;
+                lvl.idle0 = lg_z_idle;
+                lvl.stage_ms = now_ms;
+                lvl.fast_min_ms = now_ms + (uint64_t)((z_up > 0.0 ? z_up : 0.0) / LVL_LIFT_SPD * 1100.0) + 3000ull;
+                snprintf(lvl.err, sizeof lvl.err, "No contact near puck height — puck missing or slipped?");
+                snprintf(lvl.msg, sizeof lvl.msg, "Aborted: puck missing? Lifting to Z=%.0f mm...", z_up);
+                move(0, 0, (float)lvl.z_ret, LVL_LIFT_SPD);
+            } else if (now_ms - lvl.stage_ms > 70000ull) {
                 ((void (*)(int))(uintptr_t)Z_STOP)(0);
                 lvl.st = LVL_IDLE;
                 lvl.mode = LVL_M_NONE;
@@ -724,6 +850,8 @@ static void sglevel_idle(uint64_t now_ms)
         lvl.ticks++;
         if (zok)
             lvl.z_hit = lvl.z_now;
+        if (gok && g_rel > lvl.g_hit)
+            lvl.g_hit = g_rel;
         if (lvl.ticks >= LVL_HOLD_TICKS) {
             if (lvl.mode == LVL_M_PAPER) {
                 /* Low-Force 4-Paper Check: stay right at contact! */
@@ -732,7 +860,7 @@ static void sglevel_idle(uint64_t now_ms)
                 snprintf(lvl.msg, sizeof lvl.msg, "At contact: Z=%.2f mm (%.0f g) — check 4 papers",
                          lvl.z_hit, g_rel);
             } else {
-                /* Save Center or Corner reading, then lift +5 mm */
+                /* Save Center or Corner reading, then lift to 150 mm clearance so user can slide puck */
                 int all4 = 0;
                 if (lvl.mode == LVL_M_CENTER) {
                     lvl.has_c = 1;
@@ -743,14 +871,15 @@ static void sglevel_idle(uint64_t now_ms)
                     lvl.z_k[idx] = lvl.z_hit;
                     all4 = lvl.has_k[0] && lvl.has_k[1] && lvl.has_k[2] && lvl.has_k[3];
                 }
-                lvl.z_ret = lvl.z_hit + LVL_RETRACT_MM;
-                if (lvl.z_ret < lvl.z_base + 8.0)
-                    lvl.z_ret = lvl.z_base + 8.0;
+                double z_up = LVL_LIFT_TARGET_MM;
+                if (z_up > SG_Z_MAX_MM - 10.0)
+                    z_up = SG_Z_MAX_MM - 10.0;
+                lvl.z_ret = z_up;
                 lvl.st = LVL_LIFT;
                 lvl.idle0 = lg_z_idle;
                 lvl.stage_ms = now_ms;
-                lvl.fast_min_ms = now_ms + (uint64_t)((lvl.z_ret - lvl.z_hit) / LVL_LIFT_SPD * 800.0);
-                snprintf(lvl.msg, sizeof lvl.msg, "Recorded %.2f mm — lifting to Z=%.1f mm...",
+                lvl.fast_min_ms = now_ms + (uint64_t)((lvl.z_ret - lvl.z_hit > 0.0 ? lvl.z_ret - lvl.z_hit : 0.0) / LVL_LIFT_SPD * 1100.0) + 3000ull;
+                snprintf(lvl.msg, sizeof lvl.msg, "Recorded %.2f mm — lifting to Z=%.0f mm...",
                          lvl.z_hit, lvl.z_ret);
                 move(0, 0, (float)lvl.z_ret, LVL_LIFT_SPD);
                 if (all4) {
@@ -761,15 +890,14 @@ static void sglevel_idle(uint64_t now_ms)
             }
         }
     } else if (lvl.st == LVL_LIFT) {
-        int done = (lg_z_idle != lvl.idle0 && now_ms >= lvl.fast_min_ms) ||
-                   (zok && lvl.z_now >= lvl.z_ret - 0.3) ||
-                   (now_ms >= lvl.stage_ms + 8000ull);
+        int done = (lg_z_idle != lvl.idle0 && now_ms >= lvl.stage_ms + 800ull) ||
+                   (now_ms >= lvl.fast_min_ms);
         if (done) {
             lvl.st = LVL_IDLE;
             lvl_busy = 0;
             if (!lvl.err[0])
-                snprintf(lvl.msg, sizeof lvl.msg, "Done (%s = %.2f mm)",
-                         lvl_mode_name(lvl.mode), lvl.z_hit);
+                snprintf(lvl.msg, sizeof lvl.msg, "Done (%s = %.2f mm, peak %.0f g)",
+                         lvl_mode_name(lvl.mode), lvl.z_hit, lvl.g_hit);
         }
     }
     pthread_mutex_unlock(&lvl_lock);

@@ -77,13 +77,14 @@
   const LV = {
     mode: "wizard",     // "wizard" | "paper"
     step: 0,            // 0..6
-    fg: 250,            // 150 | 250 | 350 g
-    pfg: 250,           // 4-paper check stop force
+    fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
+    pfg: 150,           // 4-paper check stop force
     pitch: 0.5,         // M3 = 0.5 mm/rev
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
     prevBusy: false,
     prevMode: "",
     puckBusy: false,
+    singleReprobe: false,
     lastSvgKey: "",
     lastRailKey: "",
     lastInfoStep: -1
@@ -207,6 +208,34 @@
     </svg>`;
   }
 
+  // Tolerance: 0.015 mm (~11 deg on M3 0.5 mm/rev); corners within <= 0.015 mm show OK, >= 12 deg show exact angle.
+  const LVL_TOL_MM = 0.015;
+
+  // Pick reference corner minimizing how many screws must be turned (preferring CW tighten-only
+  // over CCW loosen on ties, e.g. when one side hangs low we only tighten the low side).
+  function pickAutoRef(zk) {
+    let bestIdx = 0, bestNeed = 99, bestLoosen = 99, bestSum = 1e9;
+    for (let i = 0; i < 4; i++) {
+      const ref = zk[i];
+      let need = 0, loosen = 0, sum = 0;
+      for (let j = 0; j < 4; j++) {
+        const dz = zk[j] - ref;
+        const adz = Math.abs(dz);
+        sum += adz;
+        if (adz > LVL_TOL_MM) {
+          need++;
+          if (dz < 0) loosen++;
+        }
+      }
+      if (need < bestNeed ||
+          (need === bestNeed && loosen < bestLoosen) ||
+          (need === bestNeed && loosen === bestLoosen && sum < bestSum)) {
+        bestIdx = i; bestNeed = need; bestLoosen = loosen; bestSum = sum;
+      }
+    }
+    return bestIdx;
+  }
+
   function svgAdjust(d) {
     const have4 = d && d.hk[0] && d.hk[1] && d.hk[2] && d.hk[3];
     const zk = have4 ? d.zk : (d && d.sok ? d.sk : null);
@@ -220,7 +249,8 @@
     }
 
     const avg = (zk[0] + zk[1] + zk[2] + zk[3]) * 0.25;
-    const refVal = (LV.refIdx >= 0 && LV.refIdx <= 3) ? zk[LV.refIdx] : avg;
+    const effRefIdx = (LV.refIdx >= 0 && LV.refIdx <= 3) ? LV.refIdx : pickAutoRef(zk);
+    const refVal = zk[effRefIdx];
     const spread = Math.max(...zk) - Math.min(...zk);
     const flatDelta = zc != null ? (zc - avg) : null;
 
@@ -244,11 +274,11 @@
       + `<rect x="256" y="160" width="128" height="106" rx="10" fill="var(--card2)" stroke="var(--bd3)" stroke-width="1.6"/>`
       + `<rect x="278" y="178" width="84" height="70" rx="6" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>`
       + `<text x="320" y="200" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Z CARRIAGE</text>`
-      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.05 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">Δ ${spread.toFixed(2)} mm</text>`
+      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.03 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">Δ ${spread.toFixed(2)} mm</text>`
       + (flatDelta != null ? `<text x="320" y="236" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-mono)">C ${flatDelta >= 0 ? "+" : ""}${flatDelta.toFixed(2)}</text>` : "");
 
     for (const c of corners) {
-      const ok = Math.abs(c.dz) <= 0.05;
+      const ok = Math.abs(c.dz) <= LVL_TOL_MM;
       const degAbs = Math.round(Math.abs(c.dz) / LV.pitch * 360);
       const cw = c.dz > 0; // Z_hit larger => corner hangs lower => CW (tighten/raise)
       const dir = cw ? 1 : -1;
@@ -323,7 +353,7 @@
     if (idx === 0) return `<ol class="cal-wiz-list">
       <li><span>Remove the resin vat and wipe the LCD clean so no resin drops remain.</span></li>
       <li><span>Mount a clean, dry build plate, lock the lever, and click <b>Home Z</b> below if unhomed.</span></li>
-      <li><span>Grab one rigid domed puck (Ø24×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Next →</b>.</span></li>
+      <li><span>Grab one rigid domed puck (Ø24×5.5 mm from the generator below, or any rigid 2–15 mm spacer), then click <b>Start Leveling →</b>.</span></li>
     </ol>`;
     if (idx === 1) return `Place the puck on the blinking <b>Center</b> ring with its rim notch pointing toward the <b>Front</b> of the printer, then click <b>Measure Center</b>.`;
     if (idx >= 2 && idx <= 5) return `Slide the <b>same puck</b> to the highlighted corner ring (keeping its rim notch pointing toward the <b>Front</b>), hands off, and click <b>${LVL_STEPS[idx].btn}</b>.`;
@@ -383,7 +413,12 @@
         const modeToStep = {center: 1, fl: 2, fr: 3, bl: 4, br: 5};
         const finishedStep = modeToStep[LV.prevMode];
         if (finishedStep === LV.step && LV.step < 6) {
-          LV.step++;
+          if (LV.singleReprobe) {
+            LV.singleReprobe = false;
+            LV.step = 6;
+          } else {
+            LV.step++;
+          }
           lvlSyncBlink(false);
         }
       } else if (LV.mode === "paper" && d.msg) {
@@ -429,7 +464,7 @@
       if (zk) {
         const avg = (zk[0] + zk[1] + zk[2] + zk[3]) * 0.25;
         const spread = Math.max(...zk) - Math.min(...zk);
-        $("lvlspread").textContent = `${spread.toFixed(2)} mm` + (spread <= 0.05 ? " ✓" : "");
+        $("lvlspread").textContent = `${spread.toFixed(2)} mm` + (spread <= 0.03 ? " ✓" : "");
         $("lvlflat").textContent = zc != null ? `${(zc - avg) >= 0 ? "+" : ""}${(zc - avg).toFixed(2)} mm` : "–";
       } else {
         $("lvlspread").textContent = "–";
@@ -468,6 +503,7 @@
     // Wizard action buttons
     $("lvlback").disabled = LV.step === 0 || busy;
     $("lvlnext").hidden = LV.step === 6;
+    $("lvlnext").textContent = LV.step === 0 ? "Start Leveling →" : "Next →";
     $("lvlnext").disabled = busy || !stepMeasured(LV.step, d);
     $("lvlnext").classList.toggle("primary", LV.step === 0);
     if ($("lvlhome")) $("lvlhome").disabled = !d || busy || printing;
@@ -482,6 +518,11 @@
     const have4 = !!(d && d.hk[0] && d.hk[1] && d.hk[2] && d.hk[3]);
     $("lvlreprobe").hidden = LV.step !== 6;
     $("lvlreprobe").disabled = !d || busy || printing;
+    if ($("lvlre1row")) {
+      for (const b of $("lvlre1row").querySelectorAll("button[data-re1]")) {
+        b.disabled = !d || !d.hc || busy || printing;
+      }
+    }
     $("lvlsave").hidden = LV.step !== 6 || !have4;
     $("lvlsave").disabled = !d || busy;
     $("lvlclear").disabled = !d || busy;
@@ -490,7 +531,7 @@
     const refNames = ["Front-Left (FL)", "Front-Right (FR)", "Back-Left (BL)", "Back-Right (BR)"];
     $("lvlreflbl").textContent = LV.refIdx >= 0
       ? `Reference: ${refNames[LV.refIdx]} (click again or click another corner to change)`
-      : "Reference: 4-corner average (minimum spring change)";
+      : "Reference: Auto minimal-turns (tightens low side only · click any corner to override)";
     renderLastSaved(d);
 
     // Mode 2: Low-Force 4-Paper Check
@@ -548,7 +589,7 @@
   }
   if ($("lvllift40")) {
     $("lvllift40").addEventListener("click", async () => {
-      try { await cmd("zmove +40"); toast("Lifting plate +40 mm…"); }
+      try { await cmd("zmove 100"); toast("Lifting plate to Z=100 mm…"); }
       catch (e) { toast(e.message, true); }
     });
   }
@@ -561,22 +602,6 @@
       await cmd(bon ? "lvlblink 0" : `lvlblink 1 ${spot}`);
       toast(bon ? "LCD targets off" : "LCD 2 Hz targets on (UV OFF)");
     } catch (e) { toast(e.message, true); }
-  });
-
-  $("lvlfg").addEventListener("click", e => {
-    const b = e.target.closest("button[data-fg]");
-    if (!b) return;
-    LV.fg = +b.dataset.fg;
-    for (const x of $("lvlfg").querySelectorAll("button[data-fg]")) x.classList.toggle("on", x === b);
-    lvlRender();
-  });
-
-  $("lvlpfg").addEventListener("click", e => {
-    const b = e.target.closest("button[data-fg]");
-    if (!b) return;
-    LV.pfg = +b.dataset.fg;
-    for (const x of $("lvlpfg").querySelectorAll("button[data-fg]")) x.classList.toggle("on", x === b);
-    lvlRender();
   });
 
   // Click any corner on Step 7 diagram to toggle it as 0° reference
@@ -602,10 +627,23 @@
   });
 
   $("lvlreprobe").addEventListener("click", () => {
+    LV.singleReprobe = false;
     LV.step = 2; // Jump straight to Front-Left (Center puck height already learned)
     lvlSyncBlink(true);
     lvlRender();
   });
+
+  if ($("lvlre1row")) {
+    $("lvlre1row").addEventListener("click", e => {
+      const b = e.target.closest("button[data-re1]");
+      if (!b || b.disabled) return;
+      const idx = +b.dataset.re1; // 0=FL, 1=FR, 2=BL, 3=BR
+      LV.singleReprobe = true;
+      LV.step = 2 + idx;
+      lvlSyncBlink(true);
+      lvlRender();
+    });
+  }
 
   $("lvlsave").addEventListener("click", async () => {
     try { await cmd("lvlprobe save"); toast("Bed leveling result saved"); }
@@ -618,6 +656,7 @@
       await cmd("lvlprobe clear");
       LV.step = 0;
       LV.refIdx = -1;
+      LV.singleReprobe = false;
       toast("Leveling readings reset");
       lvlRender();
     } catch (e) { toast(e.message, true); }
@@ -639,7 +678,7 @@
   $("lvlpaper").addEventListener("click", async e => {
     const b = e.target.closest("button[data-jog]");
     if (!b || b.disabled) return;
-    try { await cmd(`zmove ${b.dataset.jog}`); }
+    try { await cmd(`lvlprobe jog ${b.dataset.jog}`); }
     catch (err) { toast(err.message, true); }
   });
 
@@ -647,10 +686,13 @@
   async function runPuckGen(doUpload) {
     if (LV.puckBusy || typeof window.lvlGenPuckGOO !== "function") return;
     const msg = $("lvlpuckmsg");
+    const withSpacers = !!($("lvlpucksp") && $("lvlpucksp").checked);
     if (doUpload) {
       const ok = await ask({
-        title: "Upload & Print Domed Calibration Puck?",
-        body: "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
+        title: withSpacers ? "Upload & Print Puck + 6× 3mm Spacers?" : "Upload & Print Domed Calibration Puck?",
+        body: withSpacers
+          ? "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm domed puck + 6× Ø8.0/6.25 × 3.0 mm M3 leveling spacers, 4 + 2 spares, 0 min extra) using your active Resin Profile, uploads it to the printer, and starts printing immediately."
+          : "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
         ok: "Upload & Print"
       });
       if (!ok) return;
@@ -658,8 +700,9 @@
     LV.puckBusy = true;
     $("lvlpuckdl").disabled = true;
     $("lvlpuckpr").disabled = true;
+    if ($("lvlpucksp")) $("lvlpucksp").disabled = true;
     try {
-      const fname = await window.lvlGenPuckGOO(doUpload, (_p, txt) => { if (msg) msg.textContent = txt; });
+      const fname = await window.lvlGenPuckGOO(doUpload, (_p, txt) => { if (msg) msg.textContent = txt; }, {spacers: withSpacers});
       if (doUpload) {
         let started = false, lastErr = null;
         for (let attempt = 0; attempt < 6; attempt++) {
@@ -685,10 +728,18 @@
       LV.puckBusy = false;
       $("lvlpuckdl").disabled = false;
       $("lvlpuckpr").disabled = false;
+      if ($("lvlpucksp")) $("lvlpucksp").disabled = false;
     }
   }
   $("lvlpuckdl").addEventListener("click", () => runPuckGen(false));
   $("lvlpuckpr").addEventListener("click", () => runPuckGen(true));
+  if ($("lvlspstl")) {
+    $("lvlspstl").addEventListener("click", () => {
+      if (typeof window.lvlDownloadSpacerSTL !== "function") return;
+      const fn = window.lvlDownloadSpacerSTL();
+      toast(`Downloaded ${fn} (print 4–6× in PETG/ABS)`);
+    });
+  }
 
   // Initial sync
   calSubApply();

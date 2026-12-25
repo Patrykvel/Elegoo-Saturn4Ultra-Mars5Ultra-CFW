@@ -10,7 +10,8 @@
  * Print-start Vat Debris Guard (when enabled via "vatguard 1", persisted in <csvdir>/VATGUARD):
  *   - Calibrate (s_phase_code == 7): refreshes Z_base and captures air tare.
  *   - Probe     (s_phase_code == 8): instant SG_Z_STOP if force >= 600 g (2 ticks) or >= 1200 g spike.
- *   - Level     (s_phase_code == 9): instant SG_Z_STOP if force >= 1500 g (2 ticks) while Z > Z_base + 0.85 mm.
+ *   - Level     (s_phase_code == 9): instant SG_Z_STOP if force >= 1500 g sustained (0.70 s, filters
+ *                                    cold-resin spikes) or >= 3200 g (0.10 s) while Z > Z_base + 0.85 mm.
  *   - End level (first wait/expo):   alerts if zero_machine > Z_base + 0.35 mm.
  *
  * Manual Vat Debris Test ("vatcheck start" | "vatcheck stop"):
@@ -37,7 +38,9 @@
 /* Print-start guard thresholds */
 #define VAT_G_PROBE_G    600.0    /* g sustained during probe (normal median 70 g, max 227 g) */
 #define VAT_G_PROBE_PK   1200.0   /* g single-tick spike during probe */
-#define VAT_G_LVL_G      1500.0   /* g early stop during level if Z is too high */
+#define VAT_G_LVL_G      1500.0   /* g sustained (0.70 s) early stop during level if Z is too high */
+#define VAT_G_LVL_PK     3200.0   /* g hard-impact fast stop (0.10 s) during level if Z is too high */
+#define VAT_G_LVL_TICKS  14       /* 0.70 s at 20 Hz: filters viscous cold-resin spikes (~0.15-0.35 s) */
 #define VAT_G_LVL_DZ     0.85     /* mm above z_base for early level stop */
 #define VAT_G_FINAL_DZ   0.35     /* mm above z_base for end-of-level zero_machine check */
 
@@ -385,6 +388,7 @@ static struct {
     int g_job_checked;
     int g_job_tripped;
     int g_hit_ticks;
+    int g_pk_ticks;
     double g_job_tare, g_job_tare_sum;
     int g_job_tare_n;
     char g_trip_msg[128];
@@ -839,6 +843,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         vat.g_job_checked = 0;
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
+        vat.g_pk_ticks = 0;
         vat.g_job_tare = 0.0;
         vat.g_job_tare_sum = 0.0;
         vat.g_job_tare_n = 0;
@@ -868,6 +873,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
             vat.g_job_tare = vat.g_job_tare_sum / vat.g_job_tare_n;
         }
         vat.g_hit_ticks = 0;
+        vat.g_pk_ticks = 0;
     } else if (ph == 8) {
         /* Phase 8 = probe: catch thick debris before level ever starts */
         if (gok && vat.g_job_tare_n >= 5) {
@@ -884,20 +890,31 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
     } else if (ph == 11) {
         /* Phase 11 = pre-print vat heat (plate dips to 8 mm at 5 mm/s into cold resin — viscous drag >600 g is normal) */
         vat.g_hit_ticks = 0;
+        vat.g_pk_ticks = 0;
     } else if (ph == 9) {
-        /* Phase 9 = level (0.05 mm steps): stop early at ~1.5 kg if Z is still too high */
+        /* Phase 9 = level (0.05 mm steps, ~1 s apart):
+         * Cold/viscous resin produces 1500-2500 g hydrodynamic spikes for ~0.15-0.35 s
+         * that relax between steps, whereas solid debris holds force continuously.
+         * Require VAT_G_LVL_TICKS (0.70 s) sustained >= VAT_G_LVL_G, with a fast
+         * 0.10 s hard-impact backstop at VAT_G_LVL_PK (3200 g). */
         if (gok && zok && vat.g_job_tare_n >= 5) {
             double g_rel = g - vat.g_job_tare;
             double dz = z - vat.z_base;
             if (dz > VAT_G_LVL_DZ && g_rel >= VAT_G_LVL_G) {
-                if (++vat.g_hit_ticks >= 2) {
+                vat.g_hit_ticks++;
+                if (g_rel >= VAT_G_LVL_PK)
+                    vat.g_pk_ticks++;
+                else
+                    vat.g_pk_ticks = 0;
+                if (vat.g_hit_ticks >= VAT_G_LVL_TICKS || vat.g_pk_ticks >= 2) {
                     char msg[96], raw[96];
                     snprintf(msg, sizeof msg, "Vat Debris Guard: early hit at Z=%.2f mm (+%.2f mm, %.0f g) — inspect vat!", z, dz, g_rel);
-                    snprintf(raw, sizeof raw, "level z=%.3f base=%.3f dz=+%.3f g=%.0f", z, vat.z_base, dz, g_rel);
+                    snprintf(raw, sizeof raw, "level z=%.3f base=%.3f dz=+%.3f g=%.0f t=%d", z, vat.z_base, dz, g_rel, vat.g_hit_ticks);
                     vat_guard_trip(msg, raw);
                 }
             } else {
                 vat.g_hit_ticks = 0;
+                vat.g_pk_ticks = 0;
             }
         }
     } else if ((ph == 4 || ph == 5) && !vat.g_job_checked) {
@@ -948,6 +965,7 @@ static void sgvat_idle(uint64_t now_ms)
         vat.g_job_checked = 0;
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
+        vat.g_pk_ticks = 0;
         pthread_mutex_unlock(&vat_lock);
     }
 

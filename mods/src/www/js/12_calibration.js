@@ -1949,7 +1949,7 @@
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
@@ -2000,24 +2000,31 @@
   };
 
   // ---------- Auto-generated Ø24×5.5 mm Domed Bed Leveling Calibration Puck (.goo) ----------
-  // Wide flat Ø24×3.5 mm base (safe on LCD glass, front V-notch for orientation) + centered
-  // Ø14×2.0 mm spherical dome (Rs = 13.25 mm) so plate tilt causes <0.001 mm cosine error.
+  // Wide flat Ø24×3.5 mm base (safe pressure spread on LCD glass, front V-notch for orientation) +
+  // centered Ø14×2.0 mm spherical dome (Rs = 13.25 mm) so plate tilt causes <0.001 mm cosine error.
   const LVL_PUCK_FILE = "_cfw_level_puck_5mm.goo";
 
-  async function buildLevelPuckGOO(onProg) {
+  async function buildLevelPuckGOO(onProg, opts) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
     const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams();
+    const puckTransN = Math.max(transN, 8);
+    const withSpacers = !!(opts && opts.spacers);
 
     const lhMm = lhUm / 1000;
     const pwm = Math.round(uvPct * 255 / 100);
-    const rBase = 12.0;          // Ø24 mm flat base on LCD
+    const rBase = 12.0;          // Ø24 mm flat base on LCD (extra-safe pressure spread on glass)
     const baseMm = 3.5;          // base cylinder height
     const rDome = 7.0;           // Ø14 mm dome base diameter
     const domeMm = 2.0;          // spherical dome height (total = 5.5 mm)
     const rSphere = (rDome * rDome + domeMm * domeMm) / (2 * domeMm); // 13.25 mm
-    const baseLayers = Math.max(botN + transN + 8, Math.round(baseMm / lhMm));
+    const spOutR = 4.0;          // Ø8.00 mm outer diameter leveling spacer
+    const spInR = 3.125;         // Ø6.25 mm inner bore (0.875 mm wall)
+    const spOffX = 22.0;         // 2 columns × 3 rows (6 spacers: 4 + 2 spares) at cx ± 22 mm (6 mm gap from Ø24 puck)
+    const spOffY = 14.0;         // rows at cy - 14, cy, cy + 14 mm (6 mm clear gap everywhere)
+    const baseLayers = Math.max(botN + puckTransN + 8, Math.round(baseMm / lhMm));
+    const spacerLayers = withSpacers ? Math.max(1, Math.min(baseLayers, Math.round(3.0 / lhMm))) : 0;
     const domeLayers = Math.max(10, Math.round(domeMm / lhMm));
     const totalLayers = baseLayers + domeLayers;
     const cxMm = mmW / 2, cyMm = mmH / 2;
@@ -2038,23 +2045,60 @@
     dg.addColorStop(0, "#fef3c7"); dg.addColorStop(0.55, "#fbbf24"); dg.addColorStop(1, "#b45309");
     pctx.beginPath(); pctx.arc(145, 145, 54, 0, Math.PI * 2);
     pctx.fillStyle = dg; pctx.fill();
-    const thumb = canvasToRgb565(prevCv, 116, 116);
-    const big = canvasToRgb565(prevCv, 290, 290);
+    if (withSpacers) {
+      pctx.strokeStyle = "#fbbf24"; pctx.lineWidth = 5;
+      for (const sx of [44, 246]) for (const sy of [72, 145, 218]) {
+        pctx.beginPath(); pctx.arc(sx, sy, 16, 0, Math.PI * 2); pctx.stroke();
+      }
+    }
+    // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
+    const HDR_SZ = 0x2fb95;
+    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
+    writeStr(hdr, 0, 5, "V3.0");
+    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    writeStr(hdr, 0x0c, 32, "CFW Bed Leveling Puck");
+    writeStr(hdr, 0x2c, 24, "24x5.5mm Domed");
+    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
+    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
+    writeStr(hdr, 0x5c, 32, gooMachine);
+    writeStr(hdr, 0x7c, 32, gooMachine);
+    writeStr(hdr, 0x9c, 32, "Leveling Puck 5.5mm");
+    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
+    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
+    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
+    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
+    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
+    hdv.setUint32(0x2faee, totalLayers, false);
+    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
+    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
+    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
+    hdv.setFloat32(0x2fb04, lhMm, false);
+    hdv.setFloat32(0x2fb08, normExpo, false);
+    hdr[0x2fb0c] = 1;
+    hdv.setFloat32(0x2fb19, botWaitS, false);
+    hdv.setFloat32(0x2fb25, waitS, false);
+    hdv.setFloat32(0x2fb29, botExpo, false);
+    hdv.setUint32(0x2fb2d, botN, false);
+    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
+    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
+    writeStr(hdr, 0x2fb86, 8, "USD");
+    hdv.setUint32(0x2fb8e, HDR_SZ, false);
+    hdr[0x2fb92] = 1;
+    hdv.setUint16(0x2fb93, puckTransN, false);
 
-    const hdr = buildGooHeader({
-      name: tgt.name, lcdW, lcdH, mmW, mmH, zMax, totalLayers, lhMm,
-      botN, transN, botExpo, normExpo, waitS, botWaitS, pwm, thumb, big
-    });
-
-    // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome)
-    const encodeBaseWithNotch = () => {
+    // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome),
+    // optionally with 6× Ø8.0/6.25×3.0 mm leveling spacers (4 + 2 spares) at (cx ± 22, cy + {-14,0,+14}) mm.
+    const encodeBaseWithNotch = (addSpacers) => {
       const rle = [];
       let curCol = 0, curRun = 0;
-      const yMin = Math.max(0, Math.floor((cyMm - rBase - 0.5) / pxY));
-      const yMax = Math.min(lcdH - 1, Math.ceil((cyMm + rBase + 0.5) / pxY));
-      const xMin = Math.max(0, Math.floor((cxMm - rBase - 0.5) / pxX));
-      const xMax = Math.min(lcdW - 1, Math.ceil((cxMm + rBase + 0.5) / pxX));
+      const extX = addSpacers ? (spOffX + spOutR + 0.5) : (rBase + 0.5);
+      const extY = addSpacers ? (spOffY + spOutR + 0.5) : (rBase + 0.5);
+      const yMin = Math.max(0, Math.floor((cyMm - extY) / pxY));
+      const yMax = Math.min(lcdH - 1, Math.ceil((cyMm + extY) / pxY));
+      const xMin = Math.max(0, Math.floor((cxMm - extX) / pxX));
+      const xMax = Math.min(lcdW - 1, Math.ceil((cxMm + extX) / pxX));
       const r2 = rBase * rBase;
+      const so2 = spOutR * spOutR, si2 = spInR * spInR;
       for (let y = 0; y < lcdH; y++) {
         if (y < yMin || y > yMax) {
           if (curCol === 0) curRun += lcdW;
@@ -2063,7 +2107,12 @@
         }
         const dy = (y + 0.5) * pxY - cyMm;
         const dy2 = dy * dy;
-        if (dy2 >= r2) {
+        const inPuckY = dy2 < r2;
+        const ady = Math.abs(dy);
+        const sdy = addSpacers ? (ady < spOffY * 0.5 ? ady : ady - spOffY) : 1e9;
+        const sdy2 = sdy * sdy;
+        const inSpY = addSpacers && (sdy2 < so2);
+        if (!inPuckY && !inSpY) {
           if (curCol === 0) curRun += lcdW;
           else { if (curRun > 0) gooEmitRun(rle, true, curRun); curCol = 0; curRun = lcdW; }
           continue;
@@ -2074,9 +2123,16 @@
         }
         for (let x = xMin; x <= xMax; x++) {
           const dx = (x + 0.5) * pxX - cxMm;
-          let v = (dx * dx + dy2 <= r2) ? 1 : 0;
-          // Front V-notch: dy in [9.5 .. 12.0], tapers cleanly to a point at dy=9.5
-          if (v && dy > 9.5 && Math.abs(dx) < (dy - 9.5) * 0.9) v = 0;
+          let v = 0;
+          if (inPuckY && dx * dx + dy2 <= r2) {
+            v = 1;
+            // Front V-notch: dy in [9.5 .. 12.0], tapers cleanly to a point at dy=9.5
+            if (dy > 9.5 && Math.abs(dx) < (dy - 9.5) * 0.9) v = 0;
+          } else if (inSpY) {
+            const sdx = Math.abs(dx) - spOffX;
+            const sd2 = sdx * sdx + sdy2;
+            if (sd2 <= so2 && sd2 >= si2) v = 1;
+          }
           if (v === curCol) curRun++;
           else {
             if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
@@ -2128,9 +2184,10 @@
       return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
     };
 
-    onProg(0.2, "Encoding Ø24×3.5 mm puck base…");
+    onProg(0.2, withSpacers ? "Encoding puck base + 6× 3mm spacers…" : "Encoding Ø24×3.5 mm puck base…");
     await new Promise(r => setTimeout(r, 0));
-    const baseEnc = encodeBaseWithNotch();
+    const baseEnc = encodeBaseWithNotch(false);
+    const baseSpacersEnc = withSpacers ? encodeBaseWithNotch(true) : null;
 
     onProg(0.5, "Encoding spherical dome crown…");
     await new Promise(r => setTimeout(r, 0));
@@ -2144,13 +2201,14 @@
 
     const parts = [hdr];
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
-      const enc = layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
+      const enc = (withSpacers && layerIdx < spacerLayers) ? baseSpacersEnc
+        : layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
       const dataSize = 1 + enc.rle.length + 1;
       const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);
@@ -2166,8 +2224,48 @@
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
-  window.lvlGenPuckGOO = async function (doUpload, onProg) {
-    const blob = await buildLevelPuckGOO(onProg || (() => {}));
+  window.lvlDownloadSpacerSTL = function () {
+    const N = 64, rOut = 4.0, rIn = 3.125, h = 3.0;
+    const nTri = N * 8;
+    const buf = new ArrayBuffer(84 + nTri * 50);
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    const hdrTxt = "CFW S4U/M5U Leveling Spacer OD8.0 ID6.25 H3.0mm (print 4-6x PETG/ABS)";
+    for (let i = 0; i < hdrTxt.length && i < 80; i++) u8[i] = hdrTxt.charCodeAt(i);
+    dv.setUint32(80, nTri, true);
+    let off = 84;
+    const tri = (nx, ny, nz, a, b, c) => {
+      dv.setFloat32(off, nx, true); dv.setFloat32(off + 4, ny, true); dv.setFloat32(off + 8, nz, true);
+      dv.setFloat32(off + 12, a[0], true); dv.setFloat32(off + 16, a[1], true); dv.setFloat32(off + 20, a[2], true);
+      dv.setFloat32(off + 24, b[0], true); dv.setFloat32(off + 28, b[1], true); dv.setFloat32(off + 32, b[2], true);
+      dv.setFloat32(off + 36, c[0], true); dv.setFloat32(off + 40, c[1], true); dv.setFloat32(off + 44, c[2], true);
+      dv.setUint16(off + 48, 0, true);
+      off += 50;
+    };
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const am = 0.5 * (a0 + a1);
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const cm = Math.cos(am), sm = Math.sin(am);
+      const bo0 = [rOut * c0, rOut * s0, 0], bo1 = [rOut * c1, rOut * s1, 0];
+      const to0 = [rOut * c0, rOut * s0, h], to1 = [rOut * c1, rOut * s1, h];
+      const bi0 = [rIn * c0, rIn * s0, 0], bi1 = [rIn * c1, rIn * s1, 0];
+      const ti0 = [rIn * c0, rIn * s0, h], ti1 = [rIn * c1, rIn * s1, h];
+      tri(cm, sm, 0, bo0, bo1, to1); tri(cm, sm, 0, bo0, to1, to0);     // outer wall
+      tri(-cm, -sm, 0, bi0, ti1, bi1); tri(-cm, -sm, 0, bi0, ti0, ti1); // inner bore
+      tri(0, 0, 1, ti0, to0, to1); tri(0, 0, 1, ti0, to1, ti1);         // top ring
+      tri(0, 0, -1, bi0, bo1, bo0); tri(0, 0, -1, bi0, bi1, bo1);       // bottom ring
+    }
+    const blob = new Blob([buf], {type: "application/octet-stream"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "cfw_level_spacer_3mm.stl";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return "cfw_level_spacer_3mm.stl";
+  };
+
+  window.lvlGenPuckGOO = async function (doUpload, onProg, opts) {
+    const blob = await buildLevelPuckGOO(onProg || (() => {}), opts);
     if (!doUpload) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);

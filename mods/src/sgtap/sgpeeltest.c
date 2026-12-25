@@ -533,6 +533,48 @@ static void test_multipart_no_double_follow_padding(void)
            d.geom_deg, d.trig_deg);
 }
 
+static void test_rebound_loss_holds_braking(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 4.47, 0.40, 0.60, 1, 20.2, 1.0, 0};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 15;
+    cfg.win_deg = 12.0;
+    cfg.grad_g = 30.0;
+    sp_cfg_clamp(&cfg);
+
+    /* Case A (real L16 log): Early peel dip at 20..28 deg (-6300 g -> brief 30% rebound at 28.7 deg),
+     * then force pulls back to -6371 g (only 71 g deeper, <150 g sec_pull margin, 0% rebound!)
+     * while passing gate_deg (45..52 deg). Must NOT brake until real rebound holds for nrise + win_deg! */
+    sp_det_start(&d, &cfg, &gm, 16, 0.0, 1.0);
+    d.peak_min = 562.3;
+    d.nrise = 4;
+    sp_det_feed(&d, &cfg, -6300.0, 22.0);
+    for (int i = 0; i < 4; i++)
+        sp_det_feed(&d, &cfg, -4200.0, 27.5 + 0.4 * i);
+    assert(d.peak_sep == 1 && d.vfast_fired == 1 && !d.triggered);
+
+    /* Force pulls back down (only 71 g deeper than sep_min_g, rebound = 0%) */
+    assert((sp_det_feed(&d, &cfg, -6371.0, 39.0) & 1) == 0);
+    assert(d.reb_lost == 1 && sp_det_sec_pull(&d) == 1);
+    /* Passing gate_deg (45..55 deg) while still pulling (reb = 24% < 30%) must NOT brake */
+    assert((sp_det_feed(&d, &cfg, -4840.0, 48.0) & 1) == 0 && !d.triggered);
+    assert((sp_det_angle(&d, &cfg, 54.6) & 1) == 0 && !d.triggered);
+
+    /* Genuine detachment at 56..58 deg (4 consecutive samples >= 30% rebound) clears reb_lost
+     * and shifts sep_deg so braking still waits full win_deg (12 deg -> ~70 deg). */
+    for (int i = 0; i < 4; i++)
+        assert((sp_det_feed(&d, &cfg, -2500.0, 56.0 + 0.5 * i) & 1) == 0);
+    assert(d.reb_lost == 0 && sp_det_sec_pull(&d) == 0 && d.sep_deg >= 57.4);
+    assert((sp_det_angle(&d, &cfg, 67.0) & 1) == 0 && !d.triggered);
+    assert((sp_det_angle(&d, &cfg, 70.0) & 1) != 0 && d.triggered == 1);
+    printf("PASS test_rebound_loss_holds_braking: sep=%.1f trig=%.1f\n", d.sep_deg, d.trig_deg);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -549,6 +591,7 @@ int main(void)
     test_vfast_drag_spike_isolated_from_dl_peak();
     test_snap_respects_sec_pull_and_freezes_rebound();
     test_multipart_no_double_follow_padding();
+    test_rebound_loss_holds_braking();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

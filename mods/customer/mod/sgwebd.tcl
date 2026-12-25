@@ -1486,6 +1486,7 @@ proc handle {c method path query host body origin} {
             } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
             } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^lvlprobe jog [+-]0\.(0[1-9]|10)$} $cmd]} {
             } elseif {[regexp {^lvlprobe corner ([0-3])( ([0-9]{3}))?$} $cmd -> - lfg]} {
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^lvlblink 1( (-1|[0-4]))?$} $cmd]} {

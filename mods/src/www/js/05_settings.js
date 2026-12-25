@@ -478,7 +478,7 @@ function cfwOpenUpdateDialog(rel) {
   } else if (!asset) {
     goBtn.disabled = true;
     stat.textContent = "No matching cfw_update_" + tid + ".tar.gz package in this release.";
-  } else if (!asset.url) {
+  } else if (!asset.url && !asset.pages_url) {
     goBtn.disabled = true;
     stat.textContent = "Auto-download mirror is not published yet for this release — download the file manually above and use Upload… in System.";
   } else {
@@ -559,7 +559,7 @@ if ($("updgo")) {
     const rel = cfwLatestRel;
     const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
     const asset = rel && rel.assets && tid ? rel.assets[tid] : null;
-    if (!asset || !asset.url || cfwDownloading) return;
+    if (!asset || (!asset.url && !asset.pages_url) || cfwDownloading) return;
     if (cfwIsPrinting()) { toast("Wait until the printer is idle before updating", true); return; }
     if (!AUTH.in) {
       $("upddlg").close();
@@ -570,33 +570,44 @@ if ($("updgo")) {
     cfwDownloading = true;
     goBtn.disabled = true;
     stat.textContent = `Downloading ${asset.file}…`;
+    const urls = [asset.url, asset.pages_url].filter((u, i, a) => u && a.indexOf(u) === i);
     try {
-      const r = await fetch(asset.url, {cache: "no-store"});
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const total = +(r.headers.get("content-length") || asset.size || 0);
-      let ab;
-      if (r.body && r.body.getReader) {
-        const reader = r.body.getReader(), chunks = [];
-        let got = 0;
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          got += value.byteLength;
-          stat.textContent = total
-            ? `Downloading ${asset.file}… ${Math.min(100, Math.round(got * 100 / total))}% (${(got / 1024).toFixed(0)} / ${(total / 1024).toFixed(0)} KB)`
-            : `Downloading ${asset.file}… ${(got / 1024).toFixed(0)} KB`;
+      let ab = null, lastErr = null;
+      for (const u of urls) {
+        try {
+          const r = await fetch(u, {cache: "no-store"});
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const total = +(r.headers.get("content-length") || asset.size || 0);
+          let buf;
+          if (r.body && r.body.getReader) {
+            const reader = r.body.getReader(), chunks = [];
+            let got = 0;
+            while (true) {
+              const {done, value} = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              got += value.byteLength;
+              stat.textContent = total
+                ? `Downloading ${asset.file}… ${Math.min(100, Math.round(got * 100 / total))}% (${(got / 1024).toFixed(0)} / ${(total / 1024).toFixed(0)} KB)`
+                : `Downloading ${asset.file}… ${(got / 1024).toFixed(0)} KB`;
+            }
+            const out = new Uint8Array(got);
+            let off = 0;
+            for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+            buf = out.buffer;
+          } else {
+            buf = await r.arrayBuffer();
+          }
+          if (buf.byteLength < 64 || buf.byteLength > 3 * 1024 * 1024) {
+            throw new Error("unexpected package size (" + buf.byteLength + " B)");
+          }
+          ab = buf;
+          break;
+        } catch (e) {
+          lastErr = e;
         }
-        const out = new Uint8Array(got);
-        let off = 0;
-        for (const c of chunks) { out.set(c, off); off += c.byteLength; }
-        ab = out.buffer;
-      } else {
-        ab = await r.arrayBuffer();
       }
-      if (ab.byteLength < 64 || ab.byteLength > 3 * 1024 * 1024) {
-        throw new Error("unexpected package size (" + ab.byteLength + " B)");
-      }
+      if (!ab) throw lastErr || new Error("download failed");
       stat.style.color = "";
       await cfwStageAndApply(ab, asset.file, (msg, isErr) => {
         if (msg === null) {

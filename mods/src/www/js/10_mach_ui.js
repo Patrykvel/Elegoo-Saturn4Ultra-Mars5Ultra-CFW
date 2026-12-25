@@ -489,18 +489,17 @@ setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
 
 // ---------- theme: dark / carbon / obsidian / silver / light; popover picker in header, kept in localStorage sgtheme ----------
 const THEMES = [
-  { id: "dark",     label: "Dark",            tag: "Dark",      bg: "#0b0e14", acc: "#3b82f6", ring: "#60a5fa" },
-  { id: "carbon",   label: "Carbon & Amber",  tag: "Dark",      bg: "#0c0c0d", acc: "#f59e0b", ring: "#fbbf24" },
-  { id: "obsidian", label: "Graphite",        tag: "Soft-Dark", bg: "#141415", acc: "#e8a233", ring: "#5dc478" },
-  { id: "silver",   label: "Warm Paper",      tag: "Mid-Light", bg: "#e3e0da", acc: "#2e2b26", ring: "#348c50" },
-  { id: "light",    label: "Warm Sand",       tag: "Light",     bg: "#dfd7c7", acc: "#8f5700", ring: "#b87616" },
+  { id: "dark",     label: "Midnight",   tag: "Dark"  },
+  { id: "carbon",   label: "Carbon",     tag: "Dark"  },
+  { id: "obsidian", label: "Graphite",   tag: "Soft"  },
+  { id: "silver",   label: "Warm Paper", tag: "Light" },
+  { id: "light",    label: "Warm Sand",  tag: "Light" },
 ];
-function themeSvg(t, sz) {
-  return `<svg class="themeopt-sw" viewBox="0 0 24 24" width="${sz}" height="${sz}" aria-hidden="true">`
-    + `<circle cx="12" cy="12" r="9" fill="${t.bg}"/>`
-    + `<path d="M12 3a9 9 0 0 1 0 18z" fill="${t.acc}"/>`
-    + `<circle cx="12" cy="12" r="9" fill="none" stroke="${t.ring}" stroke-width="2"/></svg>`;
-}
+const THEME_BTN_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`
+  + `<rect x="4" y="3" width="7" height="18" rx="2"/>`
+  + `<path d="M11 6.5l5.2-2a2 2 0 0 1 2.6 1.2l1.7 4.6a2 2 0 0 1-1.2 2.6L11 16"/>`
+  + `<path d="M11 14h7.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H7.5"/>`
+  + `<circle cx="7.5" cy="17.5" r="1" fill="currentColor" stroke="none"/></svg>`;
 function curTheme() {
   const t = document.documentElement.dataset.theme;
   return THEMES.some(x => x.id === t) ? t : "dark";
@@ -518,7 +517,7 @@ function themeRenderMenu(activeId) {
   m.innerHTML = THEMES.map(t => {
     const on = t.id === activeId;
     return `<button type="button" class="themeopt${on ? " on" : ""}" role="menuitemradio" aria-checked="${on ? "true" : "false"}" data-theme-id="${t.id}">`
-      + `${themeSvg(t, 18)}<span class="themeopt-lbl">${t.label}</span><span class="themeopt-tag">${t.tag}</span></button>`;
+      + `<span class="themeopt-lbl">${t.label}</span><span class="themeopt-tag">${t.tag}</span></button>`;
   }).join("");
 }
 function themeSet(id, save) {
@@ -527,8 +526,8 @@ function themeSet(id, save) {
   if (cur.id === "dark") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = cur.id;
   if (save) { try { localStorage.setItem("sgtheme", cur.id); } catch (e) {} }
-  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = "Choose between Dark, Carbon & Amber, Graphite, Warm Paper, and Warm Sand. Saved in this browser.";
-  b.innerHTML = themeSvg(cur, 20);
+  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = "Choose between Midnight, Carbon, Graphite, Warm Paper, and Warm Sand. Saved in this browser.";
+  b.innerHTML = THEME_BTN_SVG;
   b.removeAttribute("title");
   b.setAttribute("aria-label", `${tipT}. ${tipD}`);
   if (window.sgSetTip) window.sgSetTip("themebtn", tipT, tipD);

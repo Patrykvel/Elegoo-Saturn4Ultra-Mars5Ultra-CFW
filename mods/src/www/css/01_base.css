@@ -22,7 +22,6 @@
   .themeopt:hover { background: var(--card2); border-color: var(--line); }
   .themeopt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   .themeopt.on { background: var(--act-bg); border-color: var(--act-bd); color: var(--act-txt); font-weight: 600; box-shadow: var(--act-sh); }
-  .themeopt-sw { width: 18px; height: 18px; flex: none; display: block; }
   .themeopt-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
   .themeopt-tag { flex: none; font-size: var(--fs-xs); font-weight: 600; color: var(--muted);
     background: var(--fill1); border-radius: var(--r-pill); padding: 2px var(--sp-2); }

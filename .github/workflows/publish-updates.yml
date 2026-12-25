@@ -105,13 +105,48 @@ jobs:
                   "github_url": dl_url,
               }
 
+          def clean_ota_notes(raw: str, limit: int = 4500) -> str:
+              # Strip image gallery, target table, Markdown images/links, and alert markers for clean plain-text OTA modal
+              src = (raw or "").replace("\r\n", "\n")
+              src = re.sub(r"(?ms)^##\s+Highlights\b.*?(?=^##\s+)", "", src)
+              src = re.sub(r"(?ms)^##\s+Supported Targets\b.*$", "", src)
+              lines = []
+              for ln in src.split("\n"):
+                  s = ln.strip()
+                  if re.match(r"^!\[.*\]\(.*\)$", s) or re.match(r"^<img\b.*>$", s, re.I):
+                      continue
+                  if re.match(r"^>\s*\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]\s*$", s, re.I):
+                      continue
+                  if re.match(r"^-{3,}$", s):
+                      continue
+                  ln = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", ln)
+                  ln = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", ln)
+                  ln = re.sub(r"^>\s?", "", ln)
+                  ln = re.sub(r"^#{1,6}\s+", "", ln)
+                  ln = ln.replace("**", "").replace("`", "")
+                  lines.append(ln.rstrip())
+              # Collapse consecutive blank lines
+              out = []
+              for ln in lines:
+                  if not ln and (not out or not out[-1]):
+                      continue
+                  out.append(ln)
+              text = "\n".join(out).strip()
+              if len(text) <= limit:
+                  return text
+              cut = text[:limit]
+              nl = cut.rfind("\n")
+              if nl > limit // 2:
+                  cut = cut[:nl]
+              return cut.rstrip() + "\n..."
+
           manifest = {
               "version": version,
               "tag": tag_name,
               "name": rel.get("name") or tag_name,
               "published_at": rel.get("published_at") or "",
               "html_url": rel.get("html_url") or f"https://github.com/{repo}/releases",
-              "notes": (rel.get("body") or "")[:3000],
+              "notes": clean_ota_notes(rel.get("body") or ""),
               "assets": assets_map,
           }
           (out_dir / "latest.json").write_text(

@@ -35,4 +35,10 @@ Publishing the `v*` GitHub Release automatically:
 
 Update `STATUS.md` (max 80 lines, last 3–5 milestones) before committing/publishing, and verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.
 
+## Release Notes Style (Mandatory)
+
+Write GitHub Release descriptions in **clear, human-friendly language** for regular resin-printing users — **detailed, but easy to understand**:
+- **Structure:** short 1-paragraph intro → `> [!TIP]` Upgrading block → `## Highlights` (screenshots of major new features, each with a concise plain-English explanation right above the image of *what it shows and why it helps*; use cropped Midnight-theme feature cards without top header/nav bars) → `## What's New in VX.Y.Z` (grouped, user-facing bullet list) → `## Supported Targets (6 / 6)` table + `> [!CAUTION]` block.
+- **No internal code jargon** in user-facing release notes: avoid C filenames (`sglevel.c`, `sgpeel.c`), internal command names (`lvlprobe`, `reb_lost`, `floor_z`, `vfast`, `boot_id`, `#sgprof 2`, `cs1237_raw_mode`), CSS classes, or kill-switch paths unless a user literally needs to type them. Explain real user-visible behavior and benefits instead.
+
 *(Only run `BUNDLE_ONLY=1 tools/build_mod.sh` manually if the user explicitly asks for `.tar.gz`-only bundles without `win_patches.zip`.)*

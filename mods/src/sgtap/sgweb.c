@@ -141,7 +141,7 @@ static volatile int u_ok;
 static double sp_peakmin_from_plate(double plate_g);
 static char sg_livedir[128] = "/tmp/sgweb";
 static int w_init, w_auto = 1, w_cal_ready, w_cal_done, w_cal_skip;
-static double w_k = 100.33, w_plate_g;
+static double w_k = SG_GAUGE_K_DEFAULT, w_plate_g;
 static volatile int w_peakmin_dg;     /* calibrated peel floor in 0.1 g (0 = SG_PEEL_PEAKMIN) */
 static struct { int have, is_auto, layer; double raw; time_t t; } tare;  /* is_auto: 0 manual,
                                                                           1 idle, 2 in the wait */

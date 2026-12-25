@@ -40,6 +40,9 @@
 #ifndef SG_GAUGE_CS1237
 #define SG_GAUGE_CS1237 0
 #endif
+#ifndef SG_GAUGE_K_DEFAULT
+#define SG_GAUGE_K_DEFAULT (SG_GAUGE_CS1237 ? 400.0 : 100.33)
+#endif
 #ifndef SG_PEEL_PEAKMIN
 #define SG_PEEL_PEAKMIN 100.0
 #endif
@@ -247,7 +250,7 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     int multi_or_blind;
     memset(d, 0, sizeof *d);
     d->base_raw = base_raw;
-    d->k = k != 0.0 ? k : 100.33;
+    d->k = k != 0.0 ? k : SG_GAUGE_K_DEFAULT;
     d->peak_min = SP_DL_PEAKMIN;
     gdeg = sp_geom_angle(gm);
     d->geom_deg = gdeg;

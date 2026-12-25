@@ -31,7 +31,7 @@ Hardware, stock firmware, and binary reference for the **Elegoo Saturn 4 Ultra 1
     * Black half-row (`sgmxmask.h`): **`48 bytes`** (`0x80` + `46 × 125` + `9` = `5760 px`).
 * **Direct CS1237 24-Bit ADC Strain Gauge (`SG_GAUGE_CS1237 = 1`):**
   * No external `/dev/ttyS1` gauge board. Kernel module `/config/modules/4.9.84/cs1237.ko` bit-bangs the CS1237 ADC over GPIO and exposes **`/dev/cs1237_device`** (`ioctl(fd, 0x40048800, 0x1c0005)` → **40 Hz**, PGA 128).
-  * `chitu` reads 4-byte LE signed 24-bit samples, drops single-sample spikes (`|delta| > 200000`), and divides by `100` (~100 counts/g). `libsgtap.so` taps `read()` passively with a 2-stage CS1237 filter (`220k` ramp-aware 10-sample/`250 ms` hold-off gate + 1-sample `25 ms` recursive `median3`) that rejects GPIO bit-shift and power-down/wakeup sinc3 bursts without clipping fast squeeze/peel ramps.
+  * `chitu` reads 4-byte LE signed 24-bit samples, drops single-sample spikes (`|delta| > 200000`), and divides by `100` (load-cell sensitivity ~400 counts/g; `SG_GAUGE_K_DEFAULT = 400.0`, calibrated live at ~408.6 counts/g). `libsgtap.so` taps `read()` passively with a 2-stage CS1237 filter (`220k` ramp-aware 10-sample/`250 ms` hold-off gate + 1-sample `25 ms` recursive `median3`) that rejects GPIO bit-shift and power-down/wakeup sinc3 bursts without clipping fast squeeze/peel ramps.
   * 40 Hz rate uses `NRISE = 4` consecutive rising readings (~100 ms).
   * Because the large `218.88 × 122.88 mm` build plate loses ~300–325 g of resin buoyancy during vat tilt, `SG_PEEL_PEAKMIN = 350.0 g` prevents false separation triggers on empty/tiny layers.
 * **No Built-In Vat Heater (`SG_HAS_HEATER = 0`):**

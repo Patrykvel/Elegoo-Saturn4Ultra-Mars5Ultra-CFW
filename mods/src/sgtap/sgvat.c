@@ -127,7 +127,7 @@ static void sgzchk_tick(void)
     int32_t flim = zchk_foreign_lim();
     double k_abs = w_k < 0.0 ? -w_k : w_k;
     if (k_abs < 1.0)
-        k_abs = 100.33;
+        k_abs = SG_GAUGE_K_DEFAULT;
 
     if (n < min_n) {
         pthread_mutex_lock(&zchk_lock);
@@ -214,7 +214,7 @@ static void sgzchk_preprint(void)
     int32_t flim = zchk_foreign_lim();
     double k_abs = w_k < 0.0 ? -w_k : w_k;
     if (k_abs < 1.0)
-        k_abs = 100.33;
+        k_abs = SG_GAUGE_K_DEFAULT;
     double diff_g = (mean - (double)cz * 100.0) / k_abs;
     double sd_g = sd / k_abs;
     int32_t crit = (flim * 80) / 100;
@@ -291,7 +291,7 @@ static void sgzchk_cmd(char *res, size_t len)
     }
     double k_abs = w_k < 0.0 ? -w_k : w_k;
     if (k_abs < 1.0)
-        k_abs = 100.33;
+        k_abs = SG_GAUGE_K_DEFAULT;
     if (sd / k_abs >= 20.0) {
         snprintf(res, len, "error: gauge reading is not steady (sd %.1f g)", sd / k_abs);
         return;

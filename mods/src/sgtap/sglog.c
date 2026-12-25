@@ -713,7 +713,7 @@ static uint64_t s_start_us;
 static int s_layer = -1;
 static char s_phase[16] = "start";
 static int32_t s_zero;
-static double s_ref, s_k = 100.33, cal_sum;   /* grams: (raw - s_ref) / s_k */
+static double s_ref, s_k = SG_GAUGE_K_DEFAULT, cal_sum;   /* grams: (raw - s_ref) / s_k */
 static int cal_n, cal_done;
 static char txt_name[256];
 static int csv_fd = -1;
@@ -820,7 +820,7 @@ static void session_start(uint64_t start_us)
     s_ref = s_zero * 100.0;
     cal_sum = 0;
     cal_n = cal_done = 0;
-    s_k = 100.33;
+    s_k = SG_GAUGE_K_DEFAULT;
     {
         char path[160], buf[32];
         int fd;

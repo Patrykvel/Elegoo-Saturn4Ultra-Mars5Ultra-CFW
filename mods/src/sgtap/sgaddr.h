@@ -13,6 +13,7 @@
  * Hardware capability contract (feature modules check ONLY these SG_* macros, never model names):
  *   SG_HAS_HEATER       1 = built-in vat heater + tank_* fields in SG_MACH; 0 = no vat heater
  *   SG_GAUGE_CS1237     1 = /dev/cs1237_device 40 Hz ADC (NRISE=4); 0 = /dev/ttyS1 5 Hz UART (NRISE=2)
+ *   SG_GAUGE_K_DEFAULT  default uncalibrated counts/g (400.0 on CS1237 12K/M5U; 100.33 on 16K UART)
  *   SG_UV_PWM_FPGA      1 = Rev B FPGA UV PWM0 (read via SG_DSP_PWM_GET); 0 = Rev A SoC pwm0 sysfs
  *   SG_SPI_RAW_STREAM   1 = 2-byte {0xfe,...} cmds + raw chunks + SoC pwm1 fan; 0 = 0x3c packets + SPI fan
  *   SG_STREAM_MIRX/Y    1 = LCD RLE stream X/Y mirrored vs front view (independent of GOO raster order)
@@ -1050,6 +1051,10 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x817f0, 0xe5d41001}, {0x817fc, 0xe5d52102}, {0x81808, 0xe5d43000}, {0x8180c, 0xe5d52101},
     {0x81814, 0x03013680}, {0x81818, 0x0340302e},
 };
+#endif
+
+#ifndef SG_GAUGE_K_DEFAULT
+#define SG_GAUGE_K_DEFAULT (SG_GAUGE_CS1237 ? 400.0 : 100.33)
 #endif
 
 #endif

@@ -7748,15 +7748,39 @@ async function camProbe() {                                   // is sgcam there?
 }
 async function camStart() {
   if (CAM.on) return;
+  const MS = window.MediaSource || window.ManagedMediaSource;
+  if (!MS) {
+    camUi("Off", "Camera: live video requires MediaSource or iOS 17.1+ ManagedMediaSource");
+    return;
+  }
   const v = $("camvid"), ac = new AbortController();
   CAM.on = true; CAM.ac = ac; camUi("On", "Connecting…");
+  let objUrl = "", rd = null;
   try {
     const r = await fetch(camBase() + "/cam?print=1", {signal: ac.signal, cache: "no-store"});
     if (!r.ok) throw new Error((await r.text()) || r.status);
-    const ms = new MediaSource(), codec = r.headers.get("X-Codec") || "avc1.64001f";
-    v.src = URL.createObjectURL(ms);
-    await new Promise(o => ms.addEventListener("sourceopen", o, {once: true}));
-    const sb = ms.addSourceBuffer(`video/mp4; codecs="${codec}"`), q = [];
+    const codec = r.headers.get("X-Codec") || "avc1.64001f", mime = `video/mp4; codecs="${codec}"`;
+    if (typeof MS.isTypeSupported === "function" && !MS.isTypeSupported(mime)) {
+      throw new Error(`unsupported codec (${codec})`);
+    }
+    const ms = new MS();
+    const isManaged = typeof window.ManagedMediaSource !== "undefined" && ms instanceof window.ManagedMediaSource;
+    const opened = new Promise((resolve, reject) => {
+      const tmr = setTimeout(() => reject(new Error("video player timeout")), 10000);
+      const done = fn => arg => { clearTimeout(tmr); ac.signal.removeEventListener("abort", onAbort); fn(arg); };
+      const onAbort = () => done(reject)(new DOMException("Aborted", "AbortError"));
+      ms.addEventListener("sourceopen", done(resolve), {once: true});
+      ac.signal.addEventListener("abort", onAbort, {once: true});
+    });
+    if (isManaged) {
+      v.disableRemotePlayback = true;
+      v.srcObject = ms;
+    } else {
+      objUrl = URL.createObjectURL(ms);
+      v.src = objUrl;
+    }
+    await opened;
+    const sb = ms.addSourceBuffer(mime), q = [];
     const pump = () => { if (!q.length || sb.updating || ms.readyState !== "open") return; try { sb.appendBuffer(q.shift()); } catch (e) { q.length = 0; } };
     sb.addEventListener("updateend", () => {
       if (v.buffered.length) {
@@ -7768,16 +7792,20 @@ async function camStart() {
     });
     v.play().catch(() => {});
     camUi("On", "");
-    const rd = r.body.getReader();
+    rd = r.body.getReader();
     for (;;) { const {done, value} = await rd.read(); if (done) break; q.push(value); pump(); }
     camUi("Off", "The stream ended");
   } catch (e) {
     if (e.name !== "AbortError") camUi("Off", "Camera: " + e.message);
+  } finally {
+    try { ac.abort(); } catch (e) {}
+    if (rd) try { rd.cancel().catch(() => {}); } catch (e) {}
+    CAM.on = false; CAM.ac = null;
+    try { v.pause(); v.srcObject = null; v.removeAttribute("src"); v.load(); } catch (e) {}
+    if (objUrl) try { URL.revokeObjectURL(objUrl); } catch (e) {}
+    if (CAM.open && !$("cammsg").textContent) camUi("Off", "");
+    else camUi("Off", $("cammsg").textContent);
   }
-  CAM.on = false; CAM.ac = null;
-  try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
-  if (CAM.open && !$("cammsg").textContent) camUi("Off", "");
-  else camUi("Off", $("cammsg").textContent);
 }
 function camStop() { if (CAM.ac) CAM.ac.abort(); }
 function camOpen(open) {
@@ -14122,7 +14150,7 @@ themeSet(curTheme(), false);
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
+      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);

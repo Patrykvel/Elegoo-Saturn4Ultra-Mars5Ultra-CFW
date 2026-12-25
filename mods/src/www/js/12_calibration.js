@@ -1949,7 +1949,7 @@
       rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
       let lexpo = normExpo;
       if (layerIdx < botN) lexpo = botExpo;
-      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
+      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
       rdv.setFloat32(10, lexpo, false);
       rdv.setFloat32(26, waitS, false);
       rdv.setUint16(62, pwm, false);

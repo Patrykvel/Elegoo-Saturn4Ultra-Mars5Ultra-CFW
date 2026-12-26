@@ -516,8 +516,9 @@
   .tune-about { padding: var(--sp-3) var(--sp-md); border-radius: var(--r-md);
     background: var(--glass-card2); border: 1px solid var(--line);
     font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
-  .tune-about b { display: block; margin-bottom: 4px; font-size: var(--fs-label);
+  .tune-about > b:first-child { display: block; margin-bottom: 4px; font-size: var(--fs-label);
     font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink2); }
+  .tune-about b:not(:first-child) { font-weight: 600; color: var(--ink); }
   .ex-tab-off { display: none !important; }
   .ttdot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); flex: none; transition: background .15s, box-shadow .15s; }
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
@@ -582,15 +583,15 @@
   .dg-p { transition: filter .18s ease; }
   .dg-p .dg-zone { transition: opacity .18s ease, fill-opacity .18s ease; }
   .dg-p .dg-stroke { transition: stroke-width .18s ease, opacity .18s ease; }
-  svg[data-hl="1"] .dg-p[data-p="1"],
-  svg[data-hl="2"] .dg-p[data-p="2"],
-  svg[data-hl="3"] .dg-p[data-p="3"] { filter: drop-shadow(0 0 6px var(--focus-ring)); }
-  svg[data-hl="1"] .dg-p[data-p="1"] .dg-zone,
-  svg[data-hl="2"] .dg-p[data-p="2"] .dg-zone,
-  svg[data-hl="3"] .dg-p[data-p="3"] .dg-zone { opacity: .44; }
-  svg[data-hl="1"] .dg-p[data-p="1"] .dg-stroke,
-  svg[data-hl="2"] .dg-p[data-p="2"] .dg-stroke,
-  svg[data-hl="3"] .dg-p[data-p="3"] .dg-stroke { stroke-width: 2.8; }
+  svg[data-hl="1"] .dg-p[data-p~="1"],
+  svg[data-hl="2"] .dg-p[data-p~="2"],
+  svg[data-hl="3"] .dg-p[data-p~="3"] { filter: drop-shadow(0 0 6px var(--focus-ring)); }
+  svg[data-hl="1"] .dg-p[data-p~="1"] .dg-zone,
+  svg[data-hl="2"] .dg-p[data-p~="2"] .dg-zone,
+  svg[data-hl="3"] .dg-p[data-p~="3"] .dg-zone { opacity: .44; }
+  svg[data-hl="1"] .dg-p[data-p~="1"] .dg-stroke,
+  svg[data-hl="2"] .dg-p[data-p~="2"] .dg-stroke,
+  svg[data-hl="3"] .dg-p[data-p~="3"] .dg-stroke { stroke-width: 2.8; }
   .dw-step-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
   .dw-step-h i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent-bar); }
   .dw-step-h i.g { background: var(--gfill); }

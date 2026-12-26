@@ -447,7 +447,8 @@ function dlSyncView(D) {
   const lastE = n ? arr[n - 1] : null;
   const hasLast = !!(lastE && lastE[1] > 50);
   if (!hasLast && DLS.scen === "last") DLS.scen = "sweet";
-  const mode = DLS.vmode || (n > 0 ? "live" : "sim");
+  const printing = !!(L && L.job && L.job.active);
+  const mode = DLS.vmode || (printing && n > 0 ? "live" : "sim");
   if ($("dlsimpane")) $("dlsimpane").hidden = mode !== "sim";
   if ($("dllivepane")) $("dllivepane").hidden = mode !== "live";
   if ($("dlvlivebtn")) $("dlvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";

@@ -449,7 +449,8 @@ function dwSyncView(W) {
   const n = W && W.last ? W.last.length : 0;
   const earlyN = Math.max(0, Math.round(parseDec($("dwen") ? $("dwen").value : "") || 0));
   if (!earlyN && DW.diagBlk === "early") DW.diagBlk = "norm";
-  const mode = DW.vmode || (n > 0 ? "live" : "sim");
+  const printing = !!(L && L.job && L.job.active);
+  const mode = DW.vmode || (printing && n > 0 ? "live" : "sim");
   if ($("dwsimpane")) $("dwsimpane").hidden = mode !== "sim";
   if ($("dwlivepane")) $("dwlivepane").hidden = mode !== "live";
   if ($("dwvlivebtn")) $("dwvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";

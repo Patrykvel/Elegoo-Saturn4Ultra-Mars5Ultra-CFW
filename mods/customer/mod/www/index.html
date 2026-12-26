@@ -2014,8 +2014,9 @@ try {
   .tune-about { padding: var(--sp-3) var(--sp-md); border-radius: var(--r-md);
     background: var(--glass-card2); border: 1px solid var(--line);
     font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
-  .tune-about b { display: block; margin-bottom: 4px; font-size: var(--fs-label);
+  .tune-about > b:first-child { display: block; margin-bottom: 4px; font-size: var(--fs-label);
     font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink2); }
+  .tune-about b:not(:first-child) { font-weight: 600; color: var(--ink); }
   .ex-tab-off { display: none !important; }
   .ttdot { width: 7px; height: 7px; border-radius: 50%; background: var(--swoff); flex: none; transition: background .15s, box-shadow .15s; }
   .ttdot.live { background: var(--gfill); box-shadow: 0 0 6px var(--gfill); }
@@ -2080,15 +2081,15 @@ try {
   .dg-p { transition: filter .18s ease; }
   .dg-p .dg-zone { transition: opacity .18s ease, fill-opacity .18s ease; }
   .dg-p .dg-stroke { transition: stroke-width .18s ease, opacity .18s ease; }
-  svg[data-hl="1"] .dg-p[data-p="1"],
-  svg[data-hl="2"] .dg-p[data-p="2"],
-  svg[data-hl="3"] .dg-p[data-p="3"] { filter: drop-shadow(0 0 6px var(--focus-ring)); }
-  svg[data-hl="1"] .dg-p[data-p="1"] .dg-zone,
-  svg[data-hl="2"] .dg-p[data-p="2"] .dg-zone,
-  svg[data-hl="3"] .dg-p[data-p="3"] .dg-zone { opacity: .44; }
-  svg[data-hl="1"] .dg-p[data-p="1"] .dg-stroke,
-  svg[data-hl="2"] .dg-p[data-p="2"] .dg-stroke,
-  svg[data-hl="3"] .dg-p[data-p="3"] .dg-stroke { stroke-width: 2.8; }
+  svg[data-hl="1"] .dg-p[data-p~="1"],
+  svg[data-hl="2"] .dg-p[data-p~="2"],
+  svg[data-hl="3"] .dg-p[data-p~="3"] { filter: drop-shadow(0 0 6px var(--focus-ring)); }
+  svg[data-hl="1"] .dg-p[data-p~="1"] .dg-zone,
+  svg[data-hl="2"] .dg-p[data-p~="2"] .dg-zone,
+  svg[data-hl="3"] .dg-p[data-p~="3"] .dg-zone { opacity: .44; }
+  svg[data-hl="1"] .dg-p[data-p~="1"] .dg-stroke,
+  svg[data-hl="2"] .dg-p[data-p~="2"] .dg-stroke,
+  svg[data-hl="3"] .dg-p[data-p~="3"] .dg-stroke { stroke-width: 2.8; }
   .dw-step-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
   .dw-step-h i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent-bar); }
   .dw-step-h i.g { background: var(--gfill); }
@@ -4861,7 +4862,7 @@ try {
             <span class="lvl-vtag" id="efcvtag">2-Stage · Core + Edge</span>
             <span class="dlpill" id="efcvbadge">Inset 0.15 mm · Edge 100%</span>
           </div>
-          <div class="tcurve-wrap"><svg id="efcdiag" viewBox="0 0 620 278" role="img" aria-label="Visual comparison of elephant foot compensation"></svg></div>
+          <div class="tcurve-wrap"><svg id="efcdiag" viewBox="0 0 620 306" role="img" aria-label="Visual comparison of elephant foot compensation"></svg></div>
           <div class="dw-steps" id="efcsteps" data-for="efcdiag"></div>
         </div>
 
@@ -7980,7 +7981,8 @@ function dwSyncView(W) {
   const n = W && W.last ? W.last.length : 0;
   const earlyN = Math.max(0, Math.round(parseDec($("dwen") ? $("dwen").value : "") || 0));
   if (!earlyN && DW.diagBlk === "early") DW.diagBlk = "norm";
-  const mode = DW.vmode || (n > 0 ? "live" : "sim");
+  const printing = !!(L && L.job && L.job.active);
+  const mode = DW.vmode || (printing && n > 0 ? "live" : "sim");
   if ($("dwsimpane")) $("dwsimpane").hidden = mode !== "sim";
   if ($("dwlivepane")) $("dwlivepane").hidden = mode !== "live";
   if ($("dwvlivebtn")) $("dwvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
@@ -9913,7 +9915,8 @@ function dlSyncView(D) {
   const lastE = n ? arr[n - 1] : null;
   const hasLast = !!(lastE && lastE[1] > 50);
   if (!hasLast && DLS.scen === "last") DLS.scen = "sweet";
-  const mode = DLS.vmode || (n > 0 ? "live" : "sim");
+  const printing = !!(L && L.job && L.job.active);
+  const mode = DLS.vmode || (printing && n > 0 ? "live" : "sim");
   if ($("dlsimpane")) $("dlsimpane").hidden = mode !== "sim";
   if ($("dllivepane")) $("dllivepane").hidden = mode !== "live";
   if ($("dlvlivebtn")) $("dlvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
@@ -11440,11 +11443,6 @@ $("fxoff").addEventListener("click", () => fxApply(false));
 $("fxon").addEventListener("click", () => fxApply(true));
 
 // ---- Elephant Foot Compensation (Calibration Zone sub-tab #efccard) ----
-const EFC_GUIDES = [
-  "<b>About 2-Stage (Recommended)</b>Splits each bottom layer into two UV flashes: Stage 1 cures only the inner core (for most of the bottom time) while the outer border stays dark so squished resin flows away; Stage 2 restores the full unmodified layer image and flashes the entire shape for your normal layer time. The core gets the full bottom cure for strong adhesion, while the outer edge only gets a normal layer cure — sharp walls with no flare.",
-  "<b>About Erosion</b>Trims the outer edge off bottom layers before UV turns on, then fades back to full size over transition layers. Works in a single exposure, though very thin walls or tiny supports on Layer 1 can become thinner.",
-  "<b>About Edge Dimming</b>Lowers LCD brightness along the outer edge during a single exposure so the rim cures less than the center. Keeps full bed contact and thin details intact — start around 30–60% brightness."
-];
 const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0, view: "tune", svgKey: "", calSvgKey: "" };
 
 function efcSetVal(el, val) {
@@ -11467,6 +11465,11 @@ function efcSetView(view) {
   else efcRenderSvg();
 }
 
+function efcTimes() {
+  if (typeof window.efcResolveCalParams === "function") return window.efcResolveCalParams();
+  return {lhUm: 50, botExpo: 25, normExpo: 2.5, botN: 4, transN: 6, rpName: "", fromProfile: false};
+}
+
 function efcRenderSvg() {
   const svg = $("efcdiag");
   if (!svg) return;
@@ -11474,7 +11477,15 @@ function efcRenderSvg() {
   const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge") && $("efcedge").value) || 100)));
   const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim") && $("efcdim").value) || 40)));
   const layN = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay") && $("efclay").value) || 8))) : 0;
-  const key = `${EFC.mode}|${insetMm.toFixed(2)}|${edgePct}|${dimPct}|${EFC.taper}|${layN}`;
+  const rp = efcTimes();
+  const tBot = rp.botExpo > 0 ? rp.botExpo : 25;
+  const tNorm = rp.normExpo > 0 ? rp.normExpo : 2.5;
+  const t2 = tNorm * edgePct / 100;
+  const t1 = Math.max(0, tBot - t2);
+  const tCore = t1 + t2;
+  const fT = v => (+v.toFixed(2)).toString();
+  const rpTag = rp.fromProfile ? (rp.rpName.length > 22 ? rp.rpName.slice(0, 21) + "…" : rp.rpName) : "";
+  const key = `${EFC.mode}|${insetMm.toFixed(2)}|${edgePct}|${dimPct}|${EFC.taper}|${layN}|${fT(tBot)}|${fT(tNorm)}|${rp.fromProfile ? 1 : 0}|${rpTag}`;
   if (key === EFC.svgKey) return;
   EFC.svgKey = key;
 
@@ -11482,17 +11493,22 @@ function efcRenderSvg() {
   const taperNames = ["Auto fade", "Linear fade", "Flat"];
   if ($("efcvtag")) $("efcvtag").textContent = modeTags[EFC.mode] || modeTags[0];
   if ($("efcvbadge")) {
-    const extra = EFC.mode === 0 ? `Edge ${edgePct}%` : EFC.mode === 2 ? `Gray ${dimPct}%` : taperNames[EFC.taper || 0];
+    const extra = EFC.mode === 0 ? `${fT(t1)} + ${fT(t2)} s` : EFC.mode === 2 ? `Gray ${dimPct}%` : taperNames[EFC.taper || 0];
     $("efcvbadge").textContent = `Inset ${insetMm.toFixed(2)} mm · ${extra}`;
+  }
+  if ($("efcguide")) {
+    $("efcguide").innerHTML = EFC.mode === 0
+      ? "<b>About 2-Stage (Recommended)</b>Splits each bottom layer into two passes: the inner core cures first while the outer border stays dark, then the full layer flashes at normal exposure time. Strong center adhesion with crisp, flush outer walls."
+      : EFC.mode === 1
+        ? "<b>About Erosion</b>Trims the outer contour before bottom exposure and fades back to full size over transition layers. Works in a single pass, though very thin walls or tiny supports on Layer 1 may become thinner."
+        : "<b>About Edge Dimming</b>Dims LCD brightness along the outer border during a single bottom exposure so the rim cures less than the center. Keeps full bed contact and thin details intact — start around 30–60%.";
   }
 
   // Scaled visual border thickness (0 or 7..24 px) inside equal 152 px nominal walls
   const bw = insetMm <= 0.005 ? 0 : Math.max(7, Math.min(24, Math.round(6 + insetMm * 18)));
   const bvy = Math.min(bw, 17);
   const layLbl = layN > 0 ? `First ${layN} layers` : "Bottom + transition";
-  const dot = (x, y, col) =>
-    `<circle cx="${x}" cy="${y}" r="8" fill="${col}" opacity=".16"/>` +
-    `<circle cx="${x}" cy="${y}" r="4" fill="${col}" stroke="var(--canvas-bg)" stroke-width="1.5"/>`;
+  const srcNote = rp.fromProfile ? `${esc(rpTag)} · ${fT(tBot)}s / ${fT(tNorm)}s` : `Example · ${fT(tBot)}s / ${fT(tNorm)}s`;
 
   const dimTop = (0.35 + (dimPct / 100) * 0.65).toFixed(2);
   const dimBot = (0.12 + (dimPct / 100) * 0.22).toFixed(2);
@@ -11505,179 +11521,200 @@ function efcRenderSvg() {
     `<linearGradient id="ef-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pu)" stop-opacity="${dimTop}"/><stop offset="100%" stop-color="var(--pu)" stop-opacity="${dimBot}"/></linearGradient>` +
     `</defs>`;
 
-  let rightCross = "", topMask = "", stepsHtml = "", maskTitle = "TOP-DOWN LAYER MASK";
+  let rightCross = "", bottomSec = "", stepsHtml = "", maskTitle = `SINGLE-PASS EXPOSURE · ${fT(tBot)} S`;
   if (EFC.mode === 0) {
-    maskTitle = "TOP-DOWN LCD MASKS · STAGE 1 → STAGE 2";
-    const mW = 104, mH = 54, mbw = insetMm <= 0.005 ? 0 : Math.max(5, Math.min(16, Math.round(4 + insetMm * 12)));
-    const mbvy = Math.min(mbw, 13);
+    maskTitle = `BOTTOM LAYER TIMELINE · ${fT(tCore)} S TOTAL`;
+    const mW = 96, mH = 44, mbw = insetMm <= 0.005 ? 0 : Math.max(5, Math.min(14, Math.round(4 + insetMm * 10)));
+    const mbvy = Math.min(mbw, 11);
+    const barX = 24, barW = 572, barY = 256, barH = 26, gap = 4;
+    const frac1 = tCore > 0 ? Math.max(0.30, Math.min(0.73, t1 / tCore)) : 0.72;
+    const w1 = Math.round((barW - gap) * frac1), w2 = barW - gap - w1;
+    const x2 = barX + w1 + gap;
+    const c1 = barX + w1 / 2, c2 = x2 + w2 / 2;
+    const m1X = Math.round(c1 - mW / 2), m2X = Math.round(c2 - mW / 2), mY = 200;
+    const arrMid = Math.round((m1X + mW + m2X) / 2);
+    const splitX = barX + w1 + gap / 2;
+    const splitLblX = Math.max(120, Math.min(480, Math.round(splitX)));
+    const s1BarTxt = w1 >= 220 ? `Stage 1 · Core only · ${fT(t1)} s` : `Stage 1 · ${fT(t1)} s`;
+
     rightCross =
-      `<g class="dg-p" data-p="1">` +
-        `<rect class="dg-zone" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
-        `<rect class="dg-stroke" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="465" y="114" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
-        `<text x="465" y="128" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">S1 + S2</text>` +
+      `<g class="dg-p" data-p="1 2">` +
+        `<rect class="dg-zone" x="${389 + bw}" y="90" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="${389 + bw}" y="90" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="465" y="109" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<text x="465" y="123" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${fT(tCore)} s</text>` +
       `</g>` +
       `<g class="dg-p" data-p="2">` +
         (bw > 0
-          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
-            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.6"/>` +
-            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
-            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.6"/>`
+          ? `<rect class="dg-zone" x="389" y="90" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
+            `<rect class="dg-stroke" x="389" y="90" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.5"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="90" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="90" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.5"/>`
           : "") +
-        `<text x="465" y="158" text-anchor="middle" fill="var(--cblue)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Edge (${insetMm.toFixed(2)} mm) gets S2 only · ${edgePct}%</text>` +
+        `<text x="465" y="152" text-anchor="middle" fill="var(--cblue)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Edge (${insetMm.toFixed(2)} mm): ${fT(t2)} s · Core: ${fT(tCore)} s</text>` +
       `</g>`;
 
-    topMask =
-      // Stage 1 mini LCD mask: Core only (dark outer rim)
+    bottomSec =
+      // Stage 1: mini LCD mask + proportional green timeline bar
       `<g class="dg-p" data-p="1">` +
-        `<rect x="24" y="204" width="${mW}" height="${mH}" rx="8" fill="none" stroke="var(--bd3)" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>` +
-        `<rect class="dg-zone" x="${24 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="url(#ef-g)" opacity=".32"/>` +
-        `<rect class="dg-stroke" x="${24 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="${24 + mW / 2}" y="235" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Core only</text>` +
-        `<text x="${24 + mW / 2}" y="271" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">Stage 1</text>` +
+        `<rect x="${m1X}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="none" stroke="var(--bd3)" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>` +
+        `<rect class="dg-zone" x="${m1X + mbw}" y="${mY + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="4" fill="url(#ef-g)" opacity=".32"/>` +
+        `<rect class="dg-stroke" x="${m1X + mbw}" y="${mY + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="4" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="${c1.toFixed(1)}" y="${mY + 26}" text-anchor="middle" fill="var(--gtxt)" font-size="10" font-weight="700" font-family="var(--font-sans)">Core only</text>` +
+        `<line x1="${c1.toFixed(1)}" y1="${mY + mH + 2}" x2="${c1.toFixed(1)}" y2="${barY - 2}" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="2 2" opacity=".45"/>` +
+        `<rect class="dg-zone" x="${barX}" y="${barY}" width="${w1}" height="${barH}" rx="6" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="${barX}" y="${barY}" width="${w1}" height="${barH}" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.5"/>` +
+        `<text x="${c1.toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">${s1BarTxt}</text>` +
       `</g>` +
-      // Arrow between Stage 1 and Stage 2
-      `<path d="M135 231 H153 M148 226 L154 231 L148 236" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` +
-      // Stage 2 mini LCD mask: Entire full layer lit (core + outer edge together!)
+      // Arrow between masks
+      `<path d="M${arrMid - 14} ${mY + 22} H${arrMid + 12} M${arrMid + 7} ${mY + 17} L${arrMid + 13} ${mY + 22} L${arrMid + 7} ${mY + 27}" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+      // Stage 2: mini LCD mask + proportional blue timeline bar
       `<g class="dg-p" data-p="2">` +
-        `<rect class="dg-zone" x="160" y="204" width="${mW}" height="${mH}" rx="8" fill="url(#ef-b)" opacity=".32"/>` +
-        `<rect class="dg-stroke" x="160" y="204" width="${mW}" height="${mH}" rx="8" fill="none" stroke="var(--cblue)" stroke-width="1.7"/>` +
-        `<rect x="${160 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="none" stroke="var(--cblue)" stroke-width="1" stroke-dasharray="2 2" opacity=".55"/>` +
-        `<text x="${160 + mW / 2}" y="235" text-anchor="middle" fill="var(--cblue)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Full layer</text>` +
-        `<text x="${160 + mW / 2}" y="271" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">Stage 2</text>` +
+        `<rect class="dg-zone" x="${m2X}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="url(#ef-b)" opacity=".32"/>` +
+        `<rect class="dg-stroke" x="${m2X}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="none" stroke="var(--cblue)" stroke-width="1.6"/>` +
+        `<rect x="${m2X + mbw}" y="${mY + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="4" fill="none" stroke="var(--cblue)" stroke-width="1" stroke-dasharray="2 2" opacity=".55"/>` +
+        `<text x="${c2.toFixed(1)}" y="${mY + 26}" text-anchor="middle" fill="var(--cblue)" font-size="10" font-weight="700" font-family="var(--font-sans)">Full layer</text>` +
+        `<line x1="${c2.toFixed(1)}" y1="${mY + mH + 2}" x2="${c2.toFixed(1)}" y2="${barY - 2}" stroke="var(--cblue)" stroke-width="1" stroke-dasharray="2 2" opacity=".45"/>` +
+        `<rect class="dg-zone" x="${x2}" y="${barY}" width="${w2}" height="${barH}" rx="6" fill="url(#ef-b)" opacity=".30"/>` +
+        `<rect class="dg-stroke" x="${x2}" y="${barY}" width="${w2}" height="${barH}" rx="6" fill="none" stroke="var(--cblue)" stroke-width="1.5"/>` +
+        `<text x="${c2.toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="var(--cblue)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Stage 2 · ${fT(t2)} s</text>` +
       `</g>` +
-      // Right legend
-      `<g class="dg-p" data-p="1">` +
-        dot(288, 217, "var(--gfill)") +
-        `<text x="303" y="221" fill="var(--ink)" font-size="11.5" font-weight="600" font-family="var(--font-sans)">Stage 1: Inner core only (bottom − edge time)</text>` +
-      `</g>` +
-      `<g class="dg-p" data-p="2">` +
-        dot(288, 245, "var(--cblue)") +
-        `<text x="303" y="249" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Stage 2: Full unmodified layer (${edgePct}% normal)</text>` +
-      `</g>` +
-      `<text x="303" y="271" fill="var(--muted)" font-size="10.5" font-family="var(--font-sans)">Result: core gets full bottom cure · edge gets normal cure</text>`;
+      // Timeline ticks
+      `<text x="${barX}" y="297" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">0 s</text>` +
+      `<text x="${splitLblX}" y="297" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${fT(t1)} s · swap to full layer</text>` +
+      `<g class="dg-p" data-p="3">` +
+        `<text x="${barX + barW}" y="297" text-anchor="end" fill="var(--gtxt)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${fT(tCore)} s</text>` +
+      `</g>`;
 
     stepsHtml =
-      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Stage 1 · Core only</div><small>Cures the shrunken center first (most of bottom time) while excess resin flows out.</small></div>` +
-      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="b"></i>2. Stage 2 · Full layer (${edgePct}%)</div><small>Flashes the entire layer at normal time — finishes the core &amp; cures the ${insetMm.toFixed(2)} mm edge.</small></div>` +
-      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. ${layLbl}</div><small>Core gets full bottom cure, outer edge gets normal cure only.</small></div>`;
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Stage 1 · Core only (${fT(t1)} s)</div><small>Inner core cures first (${fT(tBot)} − ${fT(t2)} s) while the ${insetMm.toFixed(2)} mm edge stays dark.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="b"></i>2. Stage 2 · Full layer (${fT(t2)} s)</div><small>Full image flashes at ${edgePct}% normal time to finish the core and cure the edge.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. Flush wall (${fT(tCore)} s / ${fT(t2)} s)</div><small>Core gets full ${fT(tCore)} s grip, edge gets ${fT(t2)} s only · ${layLbl.toLowerCase()}.</small></div>`;
   } else if (EFC.mode === 1) {
     const tTop = EFC.taper === 2 ? bw : Math.round(bw * 0.42);
     rightCross =
       `<g class="dg-p" data-p="1">` +
         (bw > 0
-          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
-            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>` +
-            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
-            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>`
+          ? `<rect class="dg-zone" x="389" y="90" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
+            `<rect class="dg-stroke" x="389" y="90" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="90" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="90" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>`
           : "") +
-        `<text x="465" y="158" text-anchor="middle" fill="var(--ambertxt)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Trimmed ${insetMm.toFixed(2)} mm · ${taperNames[EFC.taper || 0]}</text>` +
+        `<text x="465" y="152" text-anchor="middle" fill="var(--ambertxt)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Trimmed ${insetMm.toFixed(2)} mm · ${taperNames[EFC.taper || 0]}</text>` +
       `</g>` +
       `<g class="dg-p" data-p="2">` +
-        `<polygon class="dg-zone" points="${389 + tTop},94 ${541 - tTop},94 ${541 - bw},136 ${389 + bw},136" fill="url(#ef-g)" opacity=".28"/>` +
-        `<polygon class="dg-stroke" points="${389 + tTop},94 ${541 - tTop},94 ${541 - bw},136 ${389 + bw},136" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="465" y="119" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<polygon class="dg-zone" points="${389 + tTop},90 ${541 - tTop},90 ${541 - bw},132 ${389 + bw},132" fill="url(#ef-g)" opacity=".28"/>` +
+        `<polygon class="dg-stroke" points="${389 + tTop},90 ${541 - tTop},90 ${541 - bw},132 ${389 + bw},132" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="465" y="109" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<text x="465" y="123" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${fT(tBot)} s</text>` +
       `</g>`;
 
-    topMask =
+    bottomSec =
       `<g class="dg-p" data-p="1">` +
-        `<rect class="dg-zone" x="24" y="202" width="176" height="62" rx="10" fill="url(#ef-a)" opacity=".26"/>` +
-        `<rect class="dg-stroke" x="24" y="202" width="176" height="62" rx="10" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="5 3"/>` +
+        `<rect class="dg-zone" x="24" y="206" width="160" height="62" rx="9" fill="url(#ef-a)" opacity=".26"/>` +
+        `<rect class="dg-stroke" x="24" y="206" width="160" height="62" rx="9" fill="none" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 3"/>` +
+        `<text x="104" y="286" text-anchor="middle" fill="var(--ambertxt)" font-size="9.5" font-family="var(--font-mono)">${insetMm.toFixed(2)} mm blanked</text>` +
       `</g>` +
       `<g class="dg-p" data-p="2">` +
-        `<rect x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="var(--canvas-bg)"/>` +
-        `<rect class="dg-zone" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="url(#ef-g)" opacity=".30"/>` +
-        `<rect class="dg-stroke" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="112" y="237" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<rect x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="var(--canvas-bg)"/>` +
+        `<rect class="dg-zone" x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="url(#ef-g)" opacity=".30"/>` +
+        `<rect class="dg-stroke" x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="104" y="241" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<rect class="dg-zone" x="216" y="224" width="380" height="28" rx="6" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="216" y="224" width="380" height="28" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.5"/>` +
+        `<text x="406" y="242" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Single pass · Shrunken core · ${fT(tBot)} s</text>` +
       `</g>` +
-      `<g class="dg-p" data-p="1">` +
-        dot(228, 219, "var(--warn)") +
-        `<text x="244" y="223" fill="var(--ink)" font-size="12" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border blanked before UV turns on</text>` +
-      `</g>` +
-      `<g class="dg-p" data-p="2">` +
-        dot(228, 249, "var(--gfill)") +
-        `<text x="244" y="253" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<text x="216" y="269" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">0 s</text>` +
+      `<text x="406" y="269" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<g class="dg-p" data-p="3">` +
+        `<text x="596" y="269" text-anchor="end" fill="var(--gtxt)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${fT(tBot)} s</text>` +
       `</g>`;
 
     stepsHtml =
-      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="w"></i>1. Trimmed edge (${insetMm.toFixed(2)} mm)</div><small>Blanks the outer rim so light bleed lands right on the true wall.</small></div>` +
-      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Single-pass core</div><small>Cures the shrunken core in one pass · ${taperNames[EFC.taper || 0]}.</small></div>` +
-      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. ${layLbl}</div><small>Fades back to full size smoothly across transition layers.</small></div>`;
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="w"></i>1. Trimmed edge (${insetMm.toFixed(2)} mm)</div><small>Blanks the outer rim so bottom light bleed lands right on the true wall.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Single-pass core (${fT(tBot)} s)</div><small>Exposes the shrunken core in one pass — no mid-layer LCD swap.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. ${layLbl} · ${taperNames[EFC.taper || 0]}</div><small>Fades inset back to 0 mm smoothly across transition layers.</small></div>`;
   } else {
     const op = (0.35 + (dimPct / 100) * 0.65).toFixed(2);
     rightCross =
       `<g class="dg-p" data-p="1">` +
         (bw > 0
-          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
-            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.6" opacity="${op}"/>` +
-            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
-            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.6" opacity="${op}"/>`
+          ? `<rect class="dg-zone" x="389" y="90" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
+            `<rect class="dg-stroke" x="389" y="90" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="90" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="90" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>`
           : "") +
-        `<text x="465" y="158" text-anchor="middle" fill="var(--pu)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Border ${insetMm.toFixed(2)} mm @ ${dimPct}% gray</text>` +
+        `<text x="465" y="152" text-anchor="middle" fill="var(--pu)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Border ${insetMm.toFixed(2)} mm @ ${dimPct}% gray</text>` +
       `</g>` +
       `<g class="dg-p" data-p="2">` +
-        `<rect class="dg-zone" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
-        `<rect class="dg-stroke" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="465" y="119" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core 100%</text>` +
+        `<rect class="dg-zone" x="${389 + bw}" y="90" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="${389 + bw}" y="90" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="465" y="109" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core 100%</text>` +
+        `<text x="465" y="123" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${fT(tBot)} s</text>` +
       `</g>`;
 
-    topMask =
+    bottomSec =
       `<g class="dg-p" data-p="1">` +
-        `<rect class="dg-zone" x="24" y="202" width="176" height="62" rx="10" fill="url(#ef-p)" opacity=".28"/>` +
-        `<rect class="dg-stroke" x="24" y="202" width="176" height="62" rx="10" fill="none" stroke="var(--pu)" stroke-width="1.7" opacity="${op}"/>` +
+        `<rect class="dg-zone" x="24" y="206" width="160" height="62" rx="9" fill="url(#ef-p)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="24" y="206" width="160" height="62" rx="9" fill="none" stroke="var(--pu)" stroke-width="1.6" opacity="${op}"/>` +
+        `<text x="104" y="286" text-anchor="middle" fill="var(--pu)" font-size="9.5" font-family="var(--font-mono)">${insetMm.toFixed(2)} mm @ ${dimPct}% gray</text>` +
       `</g>` +
       `<g class="dg-p" data-p="2">` +
-        `<rect x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="var(--canvas-bg)"/>` +
-        `<rect class="dg-zone" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="url(#ef-g)" opacity=".30"/>` +
-        `<rect class="dg-stroke" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
-        `<text x="112" y="237" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<rect x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="var(--canvas-bg)"/>` +
+        `<rect class="dg-zone" x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="url(#ef-g)" opacity=".30"/>` +
+        `<rect class="dg-stroke" x="${24 + bw}" y="${206 + bvy}" width="${160 - bw * 2}" height="${62 - bvy * 2}" rx="5" fill="none" stroke="var(--gfill)" stroke-width="1.6"/>` +
+        `<text x="104" y="241" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<rect class="dg-zone" x="216" y="224" width="380" height="28" rx="6" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="216" y="224" width="380" height="28" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.5"/>` +
+        `<text x="406" y="242" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Single pass · Core 100% / Edge ${dimPct}% · ${fT(tBot)} s</text>` +
       `</g>` +
-      `<g class="dg-p" data-p="1">` +
-        dot(228, 219, "var(--pu)") +
-        `<text x="244" y="223" fill="var(--ink)" font-size="12" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border dimmed to ${dimPct}% LCD gray</text>` +
-      `</g>` +
-      `<g class="dg-p" data-p="2">` +
-        dot(228, 249, "var(--gfill)") +
-        `<text x="244" y="253" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Full-power core · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<text x="216" y="269" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">0 s</text>` +
+      `<text x="406" y="269" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<g class="dg-p" data-p="3">` +
+        `<text x="596" y="269" text-anchor="end" fill="var(--gtxt)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${fT(tBot)} s</text>` +
       `</g>`;
 
     stepsHtml =
-      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="p"></i>1. Dimmed edge (${dimPct}% gray)</div><small>Reduces UV brightness on the ${insetMm.toFixed(2)} mm border in one pass.</small></div>` +
-      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Full-power core (100%)</div><small>Keeps strong bed grip and thin details intact.</small></div>` +
-      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. ${layLbl}</div><small>${taperNames[EFC.taper || 0]} across bottom &amp; transition layers.</small></div>`;
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="p"></i>1. Dimmed edge (${dimPct}% gray)</div><small>Lowers UV brightness on the ${insetMm.toFixed(2)} mm border during the ${fT(tBot)} s flash.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Full-power core (${fT(tBot)} s)</div><small>Center stays at 100% UV for full bed grip and thin details.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. ${layLbl} · ${taperNames[EFC.taper || 0]}</div><small>Single pass fading smoothly back to 100% on normal layers.</small></div>`;
   }
 
   svg.innerHTML = defs +
-    // Subtle center divider & horizontal mask divider
-    `<line x1="310" y1="14" x2="310" y2="164" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>` +
-    `<line x1="18" y1="176" x2="602" y2="176" stroke="var(--line)" stroke-width="1" opacity=".7"/>` +
+    // Subtle center divider & horizontal section divider
+    `<line x1="310" y1="14" x2="310" y2="158" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>` +
+    `<line x1="20" y1="168" x2="600" y2="168" stroke="var(--line)" stroke-width="1" opacity=".7"/>` +
 
     // Left: Uncompensated reference (exact same 152 px nominal width as right!)
-    `<text x="155" y="24" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITHOUT COMPENSATION</text>` +
-    `<line x1="79" y1="36" x2="79" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
-    `<line x1="231" y1="36" x2="231" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
-    `<rect x="79" y="38" width="152" height="56" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
-    `<text x="155" y="70" text-anchor="middle" fill="var(--ink2)" font-size="12" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
-    `<g class="dg-p" data-p="3">` +
-      `<path class="dg-zone" d="M79 94 H231 L254 136 H56 Z" fill="url(#ef-bad)" opacity=".28"/>` +
-      `<path class="dg-stroke" d="M79 94 H231 L254 136 H56 Z" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>` +
-      `<text x="155" y="119" text-anchor="middle" fill="var(--errtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Over-cured flare</text>` +
-      `<text x="155" y="158" text-anchor="middle" fill="var(--errtxt)" font-size="11" font-family="var(--font-sans)">Base bulges past the true wall</text>` +
-    `</g>` +
-    `<line x1="36" y1="137" x2="274" y2="137" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
+    `<text x="155" y="24" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITHOUT COMPENSATION</text>` +
+    `<line x1="79" y1="36" x2="79" y2="140" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<line x1="231" y1="36" x2="231" y2="140" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<rect x="79" y="38" width="152" height="52" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<text x="155" y="68" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
+    `<path d="M79 90 H231 L252 132 H58 Z" fill="url(#ef-bad)" opacity=".28"/>` +
+    `<path d="M79 90 H231 L252 132 H58 Z" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<text x="155" y="115" text-anchor="middle" fill="var(--errtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Over-cured flare</text>` +
+    `<text x="155" y="152" text-anchor="middle" fill="var(--errtxt)" font-size="10.5" font-family="var(--font-sans)">Full ${fT(tBot)} s to edge · base bulges</text>` +
+    `<line x1="38" y1="133" x2="272" y2="133" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
 
     // Right: Active compensation (exact same 152 px nominal width!)
-    `<text x="465" y="24" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITH COMPENSATION</text>` +
-    `<line x1="389" y1="36" x2="389" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
-    `<line x1="541" y1="36" x2="541" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
-    `<rect x="389" y="38" width="152" height="56" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
-    `<text x="465" y="70" text-anchor="middle" fill="var(--ink2)" font-size="12" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
+    `<g class="dg-p" data-p="3">` +
+      `<text x="465" y="24" text-anchor="middle" fill="var(--gtxt)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITH COMPENSATION</text>` +
+      `<line class="dg-stroke" x1="389" y1="36" x2="389" y2="140" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>` +
+      `<line class="dg-stroke" x1="541" y1="36" x2="541" y2="140" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>` +
+    `</g>` +
+    `<rect x="389" y="38" width="152" height="52" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<text x="465" y="68" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
     rightCross +
-    `<line x1="346" y1="137" x2="584" y2="137" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
+    `<g class="dg-p" data-p="3">` +
+      `<rect class="dg-stroke" x="389" y="90" width="152" height="42" fill="none" stroke="var(--accent-bar)" stroke-width="0" opacity=".9"/>` +
+    `</g>` +
+    `<line x1="348" y1="133" x2="582" y2="133" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
 
-    // Bottom: Top-down layer mask (clean on canvas, zero nested boxes)
-    `<text x="24" y="193" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">${maskTitle}</text>` +
-    topMask;
+    // Bottom: Visual exposure timeline + LCD masks (no duplicate text legend)
+    `<text x="24" y="186" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">${maskTitle}</text>` +
+    `<text x="596" y="186" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">${srcNote}</text>` +
+    bottomSec;
 
   if ($("efcsteps")) $("efcsteps").innerHTML = stepsHtml;
 }
@@ -11735,7 +11772,6 @@ function efcRenderCalSvg() {
 }
 
 function efcSyncModeUi() {
-  $("efcguide").innerHTML = EFC_GUIDES[EFC.mode] || EFC_GUIDES[0];
   $("efcedgerow").hidden = EFC.mode !== 0;
   $("efcdimrow").hidden = EFC.mode !== 2;
   $("efctaperrow").hidden = EFC.mode === 0;
@@ -11822,6 +11858,8 @@ function efcRender() {
       if (cz[z] != null) efcSetVal(inp, (cz[z] / 1000).toFixed(2));
     });
     efcSyncModeUi();
+  } else {
+    efcRenderSvg();
   }
   const st = $("efcstat");
   if (st) {

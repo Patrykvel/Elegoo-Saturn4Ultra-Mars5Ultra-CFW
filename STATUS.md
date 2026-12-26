@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.5.2` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.5.3` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
 **Plan:** [`openspec/project-plan.md`](openspec/project-plan.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
 **Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.
 

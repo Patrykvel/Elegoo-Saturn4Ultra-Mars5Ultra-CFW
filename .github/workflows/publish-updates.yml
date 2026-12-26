@@ -9,6 +9,11 @@ on:
         description: "Release tag to publish (leave empty for latest release)"
         required: false
         default: ""
+      reuse_pages_mirror:
+        description: "Reuse existing cfw_update_*.tar.gz from GitHub Pages when tag matches (avoids re-downloading from GitHub Releases)"
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -35,6 +40,7 @@ jobs:
           REPO: ${{ github.repository }}
           INPUT_TAG: ${{ github.event.inputs.tag }}
           EVENT_TAG: ${{ github.event.release.tag_name }}
+          REUSE_PAGES: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.reuse_pages_mirror == '' || github.event.inputs.reuse_pages_mirror == 'true') }}
           OTA_PROXY_URL: ${{ vars.OTA_PROXY_URL }}
         run: |
           python3 - <<'PY'
@@ -44,6 +50,7 @@ jobs:
           repo = os.environ["REPO"]
           token = os.environ["GH_TOKEN"]
           tag = (os.environ.get("INPUT_TAG") or os.environ.get("EVENT_TAG") or "").strip()
+          reuse_pages = os.environ.get("REUSE_PAGES", "").lower() == "true"
           ota_proxy = (os.environ.get("OTA_PROXY_URL") or "").strip().rstrip("/")
           owner, name = repo.split("/", 1)
           site_root = f"https://{owner.lower()}.github.io/{name}/"
@@ -71,6 +78,36 @@ jobs:
           out_dir = Path("site/updates")
           out_dir.mkdir(parents=True, exist_ok=True)
 
+          pages_assets = {}
+          if reuse_pages:
+              try:
+                  mreq = urllib.request.Request(
+                      f"{pages_base}/latest.json",
+                      headers={"User-Agent": "cfw-pages-publisher"},
+                  )
+                  with urllib.request.urlopen(mreq, timeout=15) as r:
+                      existing = json.loads(r.read().decode("utf-8"))
+                  if existing.get("tag") == tag_name and isinstance(existing.get("assets"), dict):
+                      pages_assets = existing["assets"]
+                      print(f"Found existing GitHub Pages mirror for {tag_name} ({len(pages_assets)} assets)")
+                  else:
+                      print(f"Pages mirror tag mismatch ({existing.get('tag')} != {tag_name}); downloading from GitHub Release")
+              except Exception as e:
+                  print(f"Could not read existing Pages manifest ({e}); downloading from GitHub Release")
+
+          def stream_to_file(req_obj, dst_path: Path) -> tuple[int, str]:
+              h = hashlib.md5()
+              total = 0
+              with urllib.request.urlopen(req_obj, timeout=60) as r, open(dst_path, "wb") as f:
+                  while True:
+                      chunk = r.read(65536)
+                      if not chunk:
+                          break
+                      f.write(chunk)
+                      h.update(chunk)
+                      total += len(chunk)
+              return total, h.hexdigest()
+
           assets_map = {}
           for a in rel.get("assets", []):
               fname = a.get("name", "")
@@ -80,31 +117,43 @@ jobs:
               tid = m.group(1)
               dl_url = a["browser_download_url"]
               dst = out_dir / fname
-              print(f"Downloading {fname} ({a.get('size', 0)} B)...")
-              dl_req = urllib.request.Request(
-                  a["url"],
-                  headers={
-                      "Authorization": f"Bearer {token}",
-                      "Accept": "application/octet-stream",
-                      "User-Agent": "cfw-pages-publisher",
-                  },
-              )
-              h = hashlib.md5()
-              total = 0
-              with urllib.request.urlopen(dl_req) as r, open(dst, "wb") as f:
-                  while True:
-                      chunk = r.read(65536)
-                      if not chunk:
-                          break
-                      f.write(chunk)
-                      h.update(chunk)
-                      total += len(chunk)
               pages_url = f"{pages_base}/{fname}"
+              reused = False
+
+              cached = pages_assets.get(tid)
+              if cached and cached.get("file") == fname and cached.get("md5"):
+                  try:
+                      print(f"Reusing {fname} from GitHub Pages mirror...")
+                      preq = urllib.request.Request(
+                          pages_url,
+                          headers={"User-Agent": "cfw-pages-publisher"},
+                      )
+                      total, digest = stream_to_file(preq, dst)
+                      expected_size = int(cached.get("size") or a.get("size") or 0)
+                      if digest == cached["md5"].lower() and (not expected_size or total == expected_size):
+                          reused = True
+                      else:
+                          print(f"Pages mirror verification failed for {fname}; falling back to GitHub Release")
+                  except Exception as e:
+                      print(f"Pages mirror fetch failed for {fname} ({e}); falling back to GitHub Release")
+
+              if not reused:
+                  print(f"Downloading {fname} ({a.get('size', 0)} B) from GitHub Release...")
+                  dl_req = urllib.request.Request(
+                      a["url"],
+                      headers={
+                          "Authorization": f"Bearer {token}",
+                          "Accept": "application/octet-stream",
+                          "User-Agent": "cfw-pages-publisher",
+                      },
+                  )
+                  total, digest = stream_to_file(dl_req, dst)
+
               proxy_url = f"{ota_proxy}/{tag_name}/{fname}" if (ota_proxy and tag_name) else ""
               assets_map[tid] = {
                   "file": fname,
                   "size": total,
-                  "md5": h.hexdigest(),
+                  "md5": digest,
                   "url": proxy_url or pages_url,
                   "pages_url": pages_url,
                   "github_url": dl_url,

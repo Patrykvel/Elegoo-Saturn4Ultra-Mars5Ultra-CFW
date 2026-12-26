@@ -1554,6 +1554,19 @@ proc handle {c method path query host body origin} {
             log "flex plate $w: backup $bak"
             reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd "flex $w"]\",\"backup\":\"$bak\"}"
         }
+        "POST /api/zmotion" {
+            set w [string trim $body]
+            if {![regexp {^([1-9][0-9]?(\.[0-9]{1,2})?) ([01]) ([1-9][0-9]{1,2}(\.[0-9]{1,2})?) ([1-9][0-9]?(\.[0-9]{1,2})?)$} $w -> ls - lm ld - hs -]} {
+                return [err $c 400 "bad zmotion command"]
+            }
+            if {$ls < 1.0 || $ls > 12.0 || $ld < 10.0 || $ld > 230.0 || $hs < 2.0 || $hs > 10.0} {
+                return [err $c 400 "zmotion parameter out of range"]
+            }
+            if {![file exists $mfile]} { return [err $c 400 "no machine settings file"] }
+            set bak [mach_backup zmotion]
+            log "zmotion ($w): backup $bak"
+            reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd "zmotion $w"]\",\"backup\":\"$bak\"}"
+        }
         "POST /api/resin" {
             set i [string first \n $body]
             set name [string trimright [string range $body 0 $i-1] \r]
@@ -1851,7 +1864,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

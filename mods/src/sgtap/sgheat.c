@@ -377,7 +377,12 @@ static void sgheat_zmove_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "ok: already at %.2f mm", pos);
         return;
     }
-    spd = (tgt < pos && tgt < 50.0) ? Z_CHK_SPD : Z_MIX_SPD;
+    if (tgt < pos && tgt < 50.0) {
+        spd = Z_CHK_SPD;
+    } else {
+        float mspd = HF(H_MACH + 0xc4);
+        spd = (mspd >= 1.0f && mspd <= 12.0f) ? mspd : Z_MIX_SPD;
+    }
     z_late = 0;
     z_go((float)tgt, spd, pos, 6);
     snprintf(res, len, "ok: moving to %.2f mm", tgt);
@@ -451,10 +456,15 @@ static void sgheat_zhome_cmd(char *res, size_t len)
     z_home = (float)(max_z * 2.0 + 20.0);
     tilt_ok = xm_axis(&td) != 0;
     move = (void (*)(int, int, float, float))(uintptr_t)Z_MOVE;
-    /* Z axis (0): fast home to max stop, back off 5 mm, slow final home */
-    move(0, 0xd, z_home, 4.5f);
-    move(0, 0x1, -5.0f, 4.5f);
-    move(0, 0xd, z_home, 1.0f);
+    /* Z axis (0): fast home to max stop using configured home_speed[0], back off 5 mm, slow final home */
+    {
+        float hspd = *(volatile float *)(uintptr_t)(p + 0x28);
+        if (!(hspd >= 2.0f && hspd <= 10.0f))
+            hspd = 4.5f;
+        move(0, 0xd, z_home, hspd);
+        move(0, 0x1, -5.0f, hspd);
+        move(0, 0xd, z_home, 1.0f);
+    }
     /* Tilt axis (1): fast home to max stop, back off 60 deg, final home, return flat to 0 deg */
     if (tilt_ok) {
         move(1, 0xd, 280.0f, 36.0f);

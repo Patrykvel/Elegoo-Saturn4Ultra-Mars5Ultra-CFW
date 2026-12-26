@@ -5677,6 +5677,57 @@ try {
       </div>
       <div class="mchk sub" id="msqmsg" role="status"></div>
     </div>
+    <div class="sg-stack mt-md">
+      <div class="sg-section-bar">
+        <span>Z-Axis Lift &amp; Homing</span>
+        <span class="dlpill" id="mszpill">–</span>
+      </div>
+      <div class="sg-cap-row">
+        <div class="sg-cap-label">
+          <span class="sg-cap-name">Post-print lift mode</span>
+          <span class="sg-cap-sub" id="mszlmsub">Relative height after print, or always raise to the top</span>
+        </div>
+        <div class="seg" id="mszlmode" role="group" aria-label="Post-print lift mode">
+          <button type="button" data-zm="1" class="on">Relative (+mm)</button>
+          <button type="button" data-zm="0">Always to Top</button>
+        </div>
+      </div>
+      <div class="sg-cap-grid">
+        <div class="sg-cap">
+          <span class="sg-cap-name">Post-print &amp; manual Z speed</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease post-print Z speed">−</button>
+            <span class="sg-step-val"><input type="number" id="mszlsp" min="1" max="12" step="0.5" aria-label="Post-print and manual Z speed"><em>mm/s</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase post-print Z speed">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszlspsub">Reading current value…</span>
+        </div>
+        <div class="sg-cap">
+          <span class="sg-cap-name">Post-print lift height</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease post-print lift height">−</button>
+            <span class="sg-step-val"><input type="number" id="mszldst" min="10" max="220" step="10" aria-label="Post-print lift height"><em>mm</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase post-print lift height">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszldstsub">Reading current value…</span>
+        </div>
+        <div class="sg-cap">
+          <span class="sg-cap-name">Z homing speed</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Z homing speed">−</button>
+            <span class="sg-step-val"><input type="number" id="mszhsp" min="2" max="10" step="0.5" aria-label="Z homing speed"><em>mm/s</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Z homing speed">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszhspsub">Reading current value…</span>
+        </div>
+      </div>
+      <div class="tnote c-warn" id="mszwarn" hidden role="status"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="mszreset" disabled>Revert</button>
+        <button type="button" class="btn primary" id="mszsave" disabled>Apply Z motion</button>
+      </div>
+      <div class="mchk sub" id="mszmsg" role="status"></div>
+    </div>
     <div class="fbtns sep-actions">
       <label class="btn" for="mup">Upload .gcode</label>
       <input type="file" id="mup" accept=".gcode,.txt" hidden>
@@ -7471,7 +7522,7 @@ async function authPoll() {
 const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
-  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
+  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
@@ -14100,7 +14151,7 @@ const MTILT = "ABCDEFSPRTXY";
 const MTN = {A: "return speed 1", B: "return speed 2", C: "release speed 1", D: "release speed 2", E: "return stage angle", F: "release stage angle"};
 const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first N layers" : "after N layers"}: ${MTN["ABCDEF"[i % 6]]} (${"EFXY".includes(l) ? "°" : "°/s"})`; };
 const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
-const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false};
+const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false, zdirty: false, zbusy: false, zmode: 1};
 const msKg = v => {
   const k = Math.abs(L && L.k ? L.k : 100.33);
   if (!Number.isFinite(v) || !k) return "";
@@ -14152,6 +14203,61 @@ function msQuickRender() {
   $("msqwarn").textContent = warns.join(" ");
   $("msqreset").disabled = MS.qbusy || !MS.qdirty;
   $("msqsave").disabled = dis || !valid || !diff;
+  msZRender();
+}
+const msLiveZ = () => L && L.mach && L.mach.ok && L.mach.z ? L.mach.z : null;
+function msZRender() {
+  if (!MS.open) return;
+  const lsEl = $("mszlsp"), ldEl = $("mszldst"), hsEl = $("mszhsp"), modeEl = $("mszlmode");
+  if (!lsEl || !ldEl || !hsEl || !modeEl) return;
+  const lz = msLiveZ(), idle = fxIdle();
+  const maxz = lz && Number.isFinite(lz.maxz) && lz.maxz >= 50 ? Math.round(lz.maxz) : 220;
+  ldEl.max = String(maxz);
+  const hasBase = !!lz;
+  if (!MS.zdirty && hasBase) {
+    MS.zmode = lz.lm ? 1 : 0;
+    if (document.activeElement !== lsEl) lsEl.value = String(+lz.ls.toFixed(1));
+    if (document.activeElement !== ldEl) ldEl.value = String(Math.min(maxz, Math.round(lz.ld)));
+    if (document.activeElement !== hsEl) hsEl.value = String(+lz.hs.toFixed(1));
+  }
+  const lm = MS.zmode ? 1 : 0;
+  const lsV = lsEl.value.trim() === "" ? NaN : +lsEl.value;
+  const ldV = ldEl.value.trim() === "" ? NaN : +ldEl.value;
+  const hsV = hsEl.value.trim() === "" ? NaN : +hsEl.value;
+  const valid = Number.isFinite(lsV) && lsV >= 1 && lsV <= 12 &&
+                Number.isFinite(ldV) && ldV >= 10 && ldV <= maxz &&
+                Number.isFinite(hsV) && hsV >= 2 && hsV <= 10;
+  const diff = hasBase && (Math.abs(lsV - lz.ls) > 0.04 || Math.abs(hsV - lz.hs) > 0.04 ||
+                lm !== (lz.lm ? 1 : 0) || (lm === 1 && Math.abs(ldV - lz.ld) > 0.4));
+  const dis = !idle || MS.zbusy || !hasBase;
+  lsEl.disabled = hsEl.disabled = dis;
+  ldEl.disabled = dis || lm === 0;
+  lsEl.closest(".sg-step").classList.toggle("dis", dis);
+  hsEl.closest(".sg-step").classList.toggle("dis", dis);
+  ldEl.closest(".sg-step").classList.toggle("dis", dis || lm === 0);
+  modeEl.querySelectorAll("button[data-zm]").forEach(b => {
+    const on = +b.dataset.zm === lm;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.disabled = dis;
+  });
+  $("mszlspsub").textContent = hasBase ? `live ${(+lz.ls.toFixed(1))} mm/s · post-print, pause, stop & manual Z` : "Unavailable";
+  $("mszldstsub").textContent = hasBase ? (lm === 0 ? `always raises smoothly to top (${maxz} mm)` : `live +${Math.round(lz.ld)} mm (clamped at ${maxz} mm)`) : "Unavailable";
+  $("mszhspsub").textContent = hasBase ? `live ${(+lz.hs.toFixed(1))} mm/s · final touch stays 1.0 mm/s` : "Unavailable";
+  $("mszlmsub").textContent = lm === 0 ? `Raises build plate all the way to ${maxz} mm after every print` : "Raises build plate by the set distance above the last layer (clamped to top)";
+  const pill = $("mszpill");
+  if (!hasBase) { pill.textContent = "N/A"; pill.className = "dlpill"; }
+  else if (MS.zdirty && diff) { pill.textContent = "EDITED"; pill.className = "dlpill red"; }
+  else { pill.textContent = "LIVE"; pill.className = "dlpill on"; }
+  const warns = [];
+  if (!idle) warns.push("Locked while printing (or while a stopped-job dialog is still open on the printer).");
+  if (Number.isFinite(hsV) && hsV > 6) warns.push("Startup homing stops at the top optical endstop without pre-deceleration (position is unknown on cold boot). Also speeds up the initial top → 45 mm descent before resin probing.");
+  if (Number.isFinite(lsV) && lsV > 10) warns.push("Above 10 mm/s in StealthChop, Z motor torque drops and heavy prints may skip steps or splash resin.");
+  if (!valid && hasBase && MS.zdirty) warns.push(`Lift speed: 1–12 mm/s · Lift height: 10–${maxz} mm · Homing speed: 2–10 mm/s.`);
+  $("mszwarn").hidden = !warns.length;
+  $("mszwarn").textContent = warns.join(" ");
+  $("mszreset").disabled = MS.zbusy || !MS.zdirty;
+  $("mszsave").disabled = dis || !valid || !diff;
 }
 async function msLoadSaved() {
   try { MS.saved = await msSaved(); } catch (e) { MS.saved = null; }
@@ -14259,10 +14365,41 @@ function msOpen(open) {
   $("machcard").hidden = !open; $("machopen").setAttribute("aria-expanded", open);
   if (open) {
     $("msqmsg").innerHTML = "";
+    if ($("mszmsg")) $("mszmsg").innerHTML = "";
     msQuickRender(); msLoadSaved(); loadMachBaks();
     $("machcard").scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 }
+["mszlsp", "mszldst", "mszhsp"].forEach(id => {
+  if (!$(id)) return;
+  $(id).addEventListener("input", () => { MS.zdirty = true; $("mszmsg").innerHTML = ""; msZRender(); });
+  $(id).addEventListener("change", () => { MS.zdirty = true; msZRender(); });
+});
+if ($("mszlmode")) $("mszlmode").addEventListener("click", e => {
+  const b = e.target.closest("button[data-zm]");
+  if (!b || b.disabled) return;
+  MS.zmode = +b.dataset.zm; MS.zdirty = true; $("mszmsg").innerHTML = ""; msZRender();
+});
+if ($("mszreset")) $("mszreset").addEventListener("click", () => { MS.zdirty = false; $("mszmsg").innerHTML = ""; msZRender(); });
+if ($("mszsave")) $("mszsave").addEventListener("click", async () => {
+  const lz = msLiveZ();
+  const maxz = lz && Number.isFinite(lz.maxz) && lz.maxz >= 50 ? Math.round(lz.maxz) : 220;
+  const lsV = +$("mszlsp").value, ldV = +$("mszldst").value, hsV = +$("mszhsp").value, lm = MS.zmode ? 1 : 0;
+  if (!Number.isFinite(lsV) || lsV < 1 || lsV > 12 || !Number.isFinite(ldV) || ldV < 10 || ldV > maxz || !Number.isFinite(hsV) || hsV < 2 || hsV > 10) return;
+  if (!fxIdle() || MS.zbusy) return;
+  MS.zbusy = true; $("mszmsg").innerHTML = ""; msZRender();
+  try {
+    const r = await helper("/api/zmotion", `${lsV.toFixed(1)} ${lm} ${Math.round(ldV)} ${hsV.toFixed(1)}`);
+    await waitCmd(r.id);
+    $("mszmsg").innerHTML = `<div class="ok">✓ Z motion applied &amp; saved (backup ${esc(r.backup)})</div>`;
+    MS.zdirty = false;
+  } catch (e) {
+    $("mszmsg").innerHTML = `<div class="er">${esc(e.message)}</div>`;
+  }
+  MS.zbusy = false;
+  await msLoadSaved();
+  setTimeout(() => { msZRender(); loadMachBaks(); }, 800);
+});
 ["mslevinp", "msforinp"].forEach(id => {
   $(id).addEventListener("input", () => { MS.qdirty = true; $("msqmsg").innerHTML = ""; msQuickRender(); });
   $(id).addEventListener("change", () => { MS.qdirty = true; msQuickRender(); });
@@ -14375,7 +14512,7 @@ $("mbaks").addEventListener("click", async e => {
   try {
     const r = await helper("/api/machine/restore", b.dataset.restore), sv = await msSaved(), lv = msLive(); let n = 0;
     if (lv) for (const d of MSET) if (lv[d.key] !== sv[d.key]) { await cmd(`mset ${d.key} ${lv[d.key]} ${sv[d.key]}`); n++; }
-    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; MS.qdirty = false; msQuickRender(); loadMachBaks();
+    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; MS.qdirty = false; MS.zdirty = false; msQuickRender(); loadMachBaks();
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
@@ -14917,6 +15054,12 @@ themeSet(curTheme(), false);
     msforinp:["Foreign Matter Limit (I206 C)", "Safety limit (app units = raw/100) monitored while Z moves downward after calibration to stop the print if cured debris blocks the plate. Normally kept above Levelling Force (I205 E)."],
     msqsave: ["Apply Thresholds", "Saves I205 E / I206 C to machine_param_ref.bin with an automatic backup and CRC, and applies them live in RAM when 'Apply to the running printer now' is on."],
     msqreset:["Revert Thresholds", "Discards unsaved edits in the Levelling & Foreign Matter fields and reloads the printer's current values."],
+    mszlmode:["Post-Print Lift Mode", "Choose whether the build plate rises by a relative distance above the last layer (clamped at the top) or always raises all the way to the top of Z travel after every print."],
+    mszlsp:  ["Post-Print & Manual Z Speed", "Z-axis speed (1–12 mm/s) for post-print lift, pause/stop lift, and manual Z moves (downward moves below 50 mm stay at safe 2.5 mm/s). Recommended: 8 mm/s. Smoothly decelerates via FPGA ramp before stopping."],
+    mszldst: ["Post-Print Lift Height", "Relative upward travel after a completed print (10 mm up to full Z travel, e.g. 200 mm to add +10 cm over stock 100 mm for hanging the build plate). Automatically clamped at the top of Z travel."],
+    mszhsp:  ["Z Homing Speed", "Fast upward Z homing speed (2–10 mm/s) used on printer startup, Home Z button, and initial top → 45 mm pre-print descent. The final precision touch stays at 1.0 mm/s. Recommended: 6–8 mm/s."],
+    mszsave: ["Apply Z Motion", "Creates an automatic machine_param_ref.bin backup, applies the new Z lift & homing settings immediately in RAM, and saves them to flash so startup homing uses them after reboot."],
+    mszreset:["Revert Z Motion", "Discards unsaved edits in the Z-Axis Lift & Homing fields and reloads the printer's current live values."],
     updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
     cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],

@@ -20,7 +20,7 @@ const MTILT = "ABCDEFSPRTXY";
 const MTN = {A: "return speed 1", B: "return speed 2", C: "release speed 1", D: "release speed 2", E: "return stage angle", F: "release stage angle"};
 const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first N layers" : "after N layers"}: ${MTN["ABCDEF"[i % 6]]} (${"EFXY".includes(l) ? "°" : "°/s"})`; };
 const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
-const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false};
+const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false, zdirty: false, zbusy: false, zmode: 1};
 const msKg = v => {
   const k = Math.abs(L && L.k ? L.k : 100.33);
   if (!Number.isFinite(v) || !k) return "";
@@ -72,6 +72,61 @@ function msQuickRender() {
   $("msqwarn").textContent = warns.join(" ");
   $("msqreset").disabled = MS.qbusy || !MS.qdirty;
   $("msqsave").disabled = dis || !valid || !diff;
+  msZRender();
+}
+const msLiveZ = () => L && L.mach && L.mach.ok && L.mach.z ? L.mach.z : null;
+function msZRender() {
+  if (!MS.open) return;
+  const lsEl = $("mszlsp"), ldEl = $("mszldst"), hsEl = $("mszhsp"), modeEl = $("mszlmode");
+  if (!lsEl || !ldEl || !hsEl || !modeEl) return;
+  const lz = msLiveZ(), idle = fxIdle();
+  const maxz = lz && Number.isFinite(lz.maxz) && lz.maxz >= 50 ? Math.round(lz.maxz) : 220;
+  ldEl.max = String(maxz);
+  const hasBase = !!lz;
+  if (!MS.zdirty && hasBase) {
+    MS.zmode = lz.lm ? 1 : 0;
+    if (document.activeElement !== lsEl) lsEl.value = String(+lz.ls.toFixed(1));
+    if (document.activeElement !== ldEl) ldEl.value = String(Math.min(maxz, Math.round(lz.ld)));
+    if (document.activeElement !== hsEl) hsEl.value = String(+lz.hs.toFixed(1));
+  }
+  const lm = MS.zmode ? 1 : 0;
+  const lsV = lsEl.value.trim() === "" ? NaN : +lsEl.value;
+  const ldV = ldEl.value.trim() === "" ? NaN : +ldEl.value;
+  const hsV = hsEl.value.trim() === "" ? NaN : +hsEl.value;
+  const valid = Number.isFinite(lsV) && lsV >= 1 && lsV <= 12 &&
+                Number.isFinite(ldV) && ldV >= 10 && ldV <= maxz &&
+                Number.isFinite(hsV) && hsV >= 2 && hsV <= 10;
+  const diff = hasBase && (Math.abs(lsV - lz.ls) > 0.04 || Math.abs(hsV - lz.hs) > 0.04 ||
+                lm !== (lz.lm ? 1 : 0) || (lm === 1 && Math.abs(ldV - lz.ld) > 0.4));
+  const dis = !idle || MS.zbusy || !hasBase;
+  lsEl.disabled = hsEl.disabled = dis;
+  ldEl.disabled = dis || lm === 0;
+  lsEl.closest(".sg-step").classList.toggle("dis", dis);
+  hsEl.closest(".sg-step").classList.toggle("dis", dis);
+  ldEl.closest(".sg-step").classList.toggle("dis", dis || lm === 0);
+  modeEl.querySelectorAll("button[data-zm]").forEach(b => {
+    const on = +b.dataset.zm === lm;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.disabled = dis;
+  });
+  $("mszlspsub").textContent = hasBase ? `live ${(+lz.ls.toFixed(1))} mm/s · post-print, pause, stop & manual Z` : "Unavailable";
+  $("mszldstsub").textContent = hasBase ? (lm === 0 ? `always raises smoothly to top (${maxz} mm)` : `live +${Math.round(lz.ld)} mm (clamped at ${maxz} mm)`) : "Unavailable";
+  $("mszhspsub").textContent = hasBase ? `live ${(+lz.hs.toFixed(1))} mm/s · final touch stays 1.0 mm/s` : "Unavailable";
+  $("mszlmsub").textContent = lm === 0 ? `Raises build plate all the way to ${maxz} mm after every print` : "Raises build plate by the set distance above the last layer (clamped to top)";
+  const pill = $("mszpill");
+  if (!hasBase) { pill.textContent = "N/A"; pill.className = "dlpill"; }
+  else if (MS.zdirty && diff) { pill.textContent = "EDITED"; pill.className = "dlpill red"; }
+  else { pill.textContent = "LIVE"; pill.className = "dlpill on"; }
+  const warns = [];
+  if (!idle) warns.push("Locked while printing (or while a stopped-job dialog is still open on the printer).");
+  if (Number.isFinite(hsV) && hsV > 6) warns.push("Startup homing stops at the top optical endstop without pre-deceleration (position is unknown on cold boot). Also speeds up the initial top → 45 mm descent before resin probing.");
+  if (Number.isFinite(lsV) && lsV > 10) warns.push("Above 10 mm/s in StealthChop, Z motor torque drops and heavy prints may skip steps or splash resin.");
+  if (!valid && hasBase && MS.zdirty) warns.push(`Lift speed: 1–12 mm/s · Lift height: 10–${maxz} mm · Homing speed: 2–10 mm/s.`);
+  $("mszwarn").hidden = !warns.length;
+  $("mszwarn").textContent = warns.join(" ");
+  $("mszreset").disabled = MS.zbusy || !MS.zdirty;
+  $("mszsave").disabled = dis || !valid || !diff;
 }
 async function msLoadSaved() {
   try { MS.saved = await msSaved(); } catch (e) { MS.saved = null; }
@@ -179,10 +234,41 @@ function msOpen(open) {
   $("machcard").hidden = !open; $("machopen").setAttribute("aria-expanded", open);
   if (open) {
     $("msqmsg").innerHTML = "";
+    if ($("mszmsg")) $("mszmsg").innerHTML = "";
     msQuickRender(); msLoadSaved(); loadMachBaks();
     $("machcard").scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 }
+["mszlsp", "mszldst", "mszhsp"].forEach(id => {
+  if (!$(id)) return;
+  $(id).addEventListener("input", () => { MS.zdirty = true; $("mszmsg").innerHTML = ""; msZRender(); });
+  $(id).addEventListener("change", () => { MS.zdirty = true; msZRender(); });
+});
+if ($("mszlmode")) $("mszlmode").addEventListener("click", e => {
+  const b = e.target.closest("button[data-zm]");
+  if (!b || b.disabled) return;
+  MS.zmode = +b.dataset.zm; MS.zdirty = true; $("mszmsg").innerHTML = ""; msZRender();
+});
+if ($("mszreset")) $("mszreset").addEventListener("click", () => { MS.zdirty = false; $("mszmsg").innerHTML = ""; msZRender(); });
+if ($("mszsave")) $("mszsave").addEventListener("click", async () => {
+  const lz = msLiveZ();
+  const maxz = lz && Number.isFinite(lz.maxz) && lz.maxz >= 50 ? Math.round(lz.maxz) : 220;
+  const lsV = +$("mszlsp").value, ldV = +$("mszldst").value, hsV = +$("mszhsp").value, lm = MS.zmode ? 1 : 0;
+  if (!Number.isFinite(lsV) || lsV < 1 || lsV > 12 || !Number.isFinite(ldV) || ldV < 10 || ldV > maxz || !Number.isFinite(hsV) || hsV < 2 || hsV > 10) return;
+  if (!fxIdle() || MS.zbusy) return;
+  MS.zbusy = true; $("mszmsg").innerHTML = ""; msZRender();
+  try {
+    const r = await helper("/api/zmotion", `${lsV.toFixed(1)} ${lm} ${Math.round(ldV)} ${hsV.toFixed(1)}`);
+    await waitCmd(r.id);
+    $("mszmsg").innerHTML = `<div class="ok">✓ Z motion applied &amp; saved (backup ${esc(r.backup)})</div>`;
+    MS.zdirty = false;
+  } catch (e) {
+    $("mszmsg").innerHTML = `<div class="er">${esc(e.message)}</div>`;
+  }
+  MS.zbusy = false;
+  await msLoadSaved();
+  setTimeout(() => { msZRender(); loadMachBaks(); }, 800);
+});
 ["mslevinp", "msforinp"].forEach(id => {
   $(id).addEventListener("input", () => { MS.qdirty = true; $("msqmsg").innerHTML = ""; msQuickRender(); });
   $(id).addEventListener("change", () => { MS.qdirty = true; msQuickRender(); });
@@ -295,7 +381,7 @@ $("mbaks").addEventListener("click", async e => {
   try {
     const r = await helper("/api/machine/restore", b.dataset.restore), sv = await msSaved(), lv = msLive(); let n = 0;
     if (lv) for (const d of MSET) if (lv[d.key] !== sv[d.key]) { await cmd(`mset ${d.key} ${lv[d.key]} ${sv[d.key]}`); n++; }
-    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; MS.qdirty = false; msQuickRender(); loadMachBaks();
+    toast(`Restored ${b.dataset.restore}` + (n ? `, ${n} applied to the running printer` : "")); MS.saved = sv; MS.qdirty = false; MS.zdirty = false; msQuickRender(); loadMachBaks();
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 

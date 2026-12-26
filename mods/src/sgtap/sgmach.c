@@ -108,6 +108,78 @@ static void sgmach_cmd(const char *c, char *res, size_t len)
     ms_put(i, (int)v[1]);
 }
 
+/* ---- Z-Axis Lift & Homing speeds / post-print lift height ----
+ * Command "zmotion LSPD LMODE LDIST HSPD": writes live SG_MACH Z motion fields and the Z axis struct's
+ * cached home_speed[0] (+0x28), then calls the app's own saver H_SAVEMACH to persist machine_param_ref.bin.
+ *   LSPD  (1.0..12.0 mm/s): complete_lift_speed (+0xa0), pausing_lift_speed (+0xac),
+ *                           stoping_lift_speed (+0xb8), manual_control_speed (+0xc4)
+ *   LMODE (0|1):            complete_ctrl_mode (+0xa8): 0 = always top (max_position), 1 = relative (+LDIST)
+ *   LDIST (10..max_z mm):   complete_lift_distance (+0xa4)
+ *   HSPD  (2.0..10.0 mm/s): axis_params[0].home_speed[0] (+0x30) and z_axis +0x28 (home_speed[1] stays 1.0)
+ * Offsets +0x30/+0xa0..+0xc4 and z_axis +0x28 are identical across all 6 targets (verified in chitu). */
+#define ZM_HOME_OFF  0x30u
+#define ZM_CSPD_OFF  0xa0u
+#define ZM_CDST_OFF  0xa4u
+#define ZM_CMOD_OFF  0xa8u
+#define ZM_PSPD_OFF  0xacu
+#define ZM_SSPD_OFF  0xb8u
+#define ZM_MSPD_OFF  0xc4u
+#define ZM_AX_HSPD   0x28u
+#define ZM_LSPD_MIN  1.0
+#define ZM_LSPD_MAX  12.0
+#define ZM_HSPD_MIN  2.0
+#define ZM_HSPD_MAX  10.0
+#define ZM_LDST_MIN  10.0
+
+static void sgzmotion_cmd(const char *c, char *res, size_t len)
+{
+    double v[4], d, max_z, ld;
+    uint32_t p;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
+    if (!ms_check() || !h_ok) {
+        snprintf(res, len, "error: Z motion settings not available (other app version or switched off)");
+        return;
+    }
+    if (HW(H_PSTATE) == 10 || s_active) {
+        snprintf(res, len, "error: not while a print job is running");
+        return;
+    }
+    if (z_st || mix_ph || wt_busy || vat_busy || lvl_busy) {
+        snprintf(res, len, "error: the plate is moving");
+        return;
+    }
+    if (!(p = z_axis(&d))) {
+        snprintf(res, len, "error: Z axis not found");
+        return;
+    }
+    max_z = HI(p + 0x3c) * d;
+    if (max_z > SG_Z_MAX_MM)
+        max_z = SG_Z_MAX_MM;
+    if (parse_nums(c, v, 4) != 4 || (v[1] != 0.0 && v[1] != 1.0)) {
+        snprintf(res, len, "error: bad zmotion command");
+        return;
+    }
+    if (v[0] < ZM_LSPD_MIN || v[0] > ZM_LSPD_MAX || v[3] < ZM_HSPD_MIN || v[3] > ZM_HSPD_MAX ||
+        v[2] < ZM_LDST_MIN || v[2] > max_z + 0.01) {
+        snprintf(res, len, "error: Z motion parameter out of range");
+        return;
+    }
+    ld = v[2] > max_z ? max_z : v[2];
+    HF(MS_BASE + ZM_CSPD_OFF) = (float)v[0];
+    HF(MS_BASE + ZM_PSPD_OFF) = (float)v[0];
+    HF(MS_BASE + ZM_SSPD_OFF) = (float)v[0];
+    HF(MS_BASE + ZM_MSPD_OFF) = (float)v[0];
+    HF(MS_BASE + ZM_CDST_OFF) = (float)ld;
+    HB(MS_BASE + ZM_CMOD_OFF) = (uint8_t)(v[1] == 0.0 ? 0 : 1);
+    HF(MS_BASE + ZM_HOME_OFF) = (float)v[3];
+    *(volatile float *)(uintptr_t)(p + ZM_AX_HSPD) = (float)v[3];
+    if (((int (*)(void))(uintptr_t)H_SAVEMACH)() != 0)
+        snprintf(res, len, "error: set, but saving machine_param_ref.bin failed");
+}
+
 static int sgmach_json(char *buf, size_t len)
 {
     int n = snprintf(buf, len, ",\"mach\":{\"ok\":%d", ms_check() ? 1 : 0);
@@ -117,6 +189,22 @@ static int sgmach_json(char *buf, size_t len)
             n += snprintf(buf + n, len - (size_t)n, "%s\"%s\":%d", i ? "," : "", ms_keys[i].name, ms_get(i));
         if (n < (int)len)
             n += snprintf(buf + n, len - (size_t)n, "}");
+        if (h_ok && n < (int)len) {
+            double d, max_z = SG_Z_MAX_MM;
+            uint32_t p = z_axis(&d);
+            float ls = HF(MS_BASE + ZM_CSPD_OFF);
+            float ld = HF(MS_BASE + ZM_CDST_OFF);
+            int lm = HB(MS_BASE + ZM_CMOD_OFF) ? 1 : 0;
+            float hs = HF(MS_BASE + ZM_HOME_OFF);
+            if (p) {
+                double mz = HI(p + 0x3c) * d;
+                if (mz >= 50.0 && mz <= SG_Z_MAX_MM)
+                    max_z = mz;
+            }
+            if (ls > 0.0f && ls <= 50.0f && ld >= 0.0f && ld <= 300.0f && hs > 0.0f && hs <= 50.0f)
+                n += snprintf(buf + n, len - (size_t)n, ",\"z\":{\"ls\":%.2f,\"ld\":%.1f,\"lm\":%d,\"hs\":%.2f,\"maxz\":%.1f}",
+                              (double)ls, (double)ld, lm, (double)hs, max_z);
+        }
     }
     if (n < (int)len)
         n += snprintf(buf + n, len - (size_t)n, "}");

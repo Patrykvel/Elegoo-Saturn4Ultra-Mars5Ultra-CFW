@@ -1219,6 +1219,57 @@
       </div>
       <div class="mchk sub" id="msqmsg" role="status"></div>
     </div>
+    <div class="sg-stack mt-md">
+      <div class="sg-section-bar">
+        <span>Z-Axis Lift &amp; Homing</span>
+        <span class="dlpill" id="mszpill">–</span>
+      </div>
+      <div class="sg-cap-row">
+        <div class="sg-cap-label">
+          <span class="sg-cap-name">Post-print lift mode</span>
+          <span class="sg-cap-sub" id="mszlmsub">Relative height after print, or always raise to the top</span>
+        </div>
+        <div class="seg" id="mszlmode" role="group" aria-label="Post-print lift mode">
+          <button type="button" data-zm="1" class="on">Relative (+mm)</button>
+          <button type="button" data-zm="0">Always to Top</button>
+        </div>
+      </div>
+      <div class="sg-cap-grid">
+        <div class="sg-cap">
+          <span class="sg-cap-name">Post-print &amp; manual Z speed</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease post-print Z speed">−</button>
+            <span class="sg-step-val"><input type="number" id="mszlsp" min="1" max="12" step="0.5" aria-label="Post-print and manual Z speed"><em>mm/s</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase post-print Z speed">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszlspsub">Reading current value…</span>
+        </div>
+        <div class="sg-cap">
+          <span class="sg-cap-name">Post-print lift height</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease post-print lift height">−</button>
+            <span class="sg-step-val"><input type="number" id="mszldst" min="10" max="220" step="10" aria-label="Post-print lift height"><em>mm</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase post-print lift height">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszldstsub">Reading current value…</span>
+        </div>
+        <div class="sg-cap">
+          <span class="sg-cap-name">Z homing speed</span>
+          <div class="sg-step">
+            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Z homing speed">−</button>
+            <span class="sg-step-val"><input type="number" id="mszhsp" min="2" max="10" step="0.5" aria-label="Z homing speed"><em>mm/s</em></span>
+            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Z homing speed">+</button>
+          </div>
+          <span class="sg-cap-sub" id="mszhspsub">Reading current value…</span>
+        </div>
+      </div>
+      <div class="tnote c-warn" id="mszwarn" hidden role="status"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="mszreset" disabled>Revert</button>
+        <button type="button" class="btn primary" id="mszsave" disabled>Apply Z motion</button>
+      </div>
+      <div class="mchk sub" id="mszmsg" role="status"></div>
+    </div>
     <div class="fbtns sep-actions">
       <label class="btn" for="mup">Upload .gcode</label>
       <input type="file" id="mup" accept=".gcode,.txt" hidden>

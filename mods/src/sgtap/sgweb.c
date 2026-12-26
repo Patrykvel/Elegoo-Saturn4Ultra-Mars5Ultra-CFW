@@ -111,6 +111,7 @@ static int u_valid(double i, double p);
 static int u_apply(int i, int p, char *res, size_t len);
 /* sgmach.c */
 static void sgmach_cmd(const char *c, char *res, size_t len);
+static void sgzmotion_cmd(const char *c, char *res, size_t len);
 static int sgmach_json(char *buf, size_t len);
 static void sgflex_cmd(const char *c, char *res, size_t len);
 static int sgflex_json(char *buf, size_t len);
@@ -701,6 +702,8 @@ static void run_cmd(const char *id, char *c)
         sgsys_ui_cmd(c + 8, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "flex ", 5) == 0) {
         sgflex_cmd(c + 5, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "zmotion ", 8) == 0) {
+        sgzmotion_cmd(c + 8, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "mset ", 5) == 0) {
         sgmach_cmd(c + 5, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "fan ", 4) == 0) {

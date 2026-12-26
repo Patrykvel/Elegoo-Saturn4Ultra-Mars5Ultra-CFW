@@ -28,6 +28,8 @@
 #define VAT_FAST_SPD     5.0f     /* mm/s approach down to z_base + 12 mm */
 #define VAT_PROBE_SPD    0.6f     /* mm/s gentle probe (0.03 mm per 50 ms tick) */
 #define VAT_LIFT_SPD     5.0f     /* mm/s retract back to safe Z */
+#define VAT_LIFT_CLR     20.0     /* mm minimum upward clearance above hit Z on debris stop */
+#define VAT_TOP_MARGIN   2.0      /* mm margin below Z_max so retract never hits top endstop */
 #define VAT_FAST_G       600.0    /* g sustained (2 ticks) during fast approach -> stop */
 #define VAT_FAST_PEAK_G  1200.0   /* g single-tick spike during fast approach -> stop */
 #define VAT_STOP_G       900.0    /* g sustained (2 ticks) during slow probe -> stop */
@@ -389,6 +391,9 @@ static struct {
     int g_job_tripped;
     int g_hit_ticks;
     int g_pk_ticks;
+    double g_trip_z;
+    double g_trip_high_z;
+    uint64_t g_trip_lift_ms;
     double g_job_tare, g_job_tare_sum;
     int g_job_tare_n;
     char g_trip_msg[128];
@@ -803,13 +808,45 @@ static void sgvat_cmd(const char *c, char *res, size_t len)
     snprintf(res, len, "ok: vat check started");
 }
 
-static void vat_guard_trip(const char *msg, const char *raw)
+static double vat_z_max_mm(void)
 {
+    double d;
+    uint32_t p = z_axis(&d);
+    if (p) {
+        double mz = HI(p + 0x3c) * d;
+        if (mz >= 100.0 && mz <= SG_Z_MAX_MM + 5.0)
+            return mz;
+    }
+    return SG_Z_MAX_MM;
+}
+
+/* Compute an upward-only safe retract height: at least max(min_z, z_now + VAT_LIFT_CLR),
+ * clamped below Z_max - VAT_TOP_MARGIN, and never below z_now (safe for >50 mm objects). */
+static double vat_safe_lift_z(double z_now, double min_z)
+{
+    double z_cap = vat_z_max_mm() - VAT_TOP_MARGIN;
+    double tgt = z_now + VAT_LIFT_CLR;
+    if (tgt < min_z)
+        tgt = min_z;
+    if (tgt > z_cap)
+        tgt = z_cap;
+    if (tgt < z_now)
+        tgt = z_now;
+    return tgt;
+}
+
+static void vat_guard_trip(int zok, double z_now, uint64_t now_ms, const char *msg, const char *raw)
+{
+    double z_safe = zok ? vat_safe_lift_z(z_now, 50.0) : 0.0;
     if (!SG_READONLY) {
         ((void (*)(int))(uintptr_t)Z_STOP)(0);
-        ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, 50.0f, VAT_LIFT_SPD);
+        if (zok && z_safe > z_now + 0.1)
+            ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, (float)z_safe, VAT_LIFT_SPD);
     }
     vat.g_job_tripped = 1;
+    vat.g_trip_z = z_safe;
+    vat.g_trip_high_z = zok ? z_now : 0.0;
+    vat.g_trip_lift_ms = now_ms;
     snprintf(vat.g_trip_msg, sizeof vat.g_trip_msg, "%s", msg);
     alert_add(6, "debris", msg, raw);
 }
@@ -818,7 +855,6 @@ static void vat_guard_trip(const char *msg, const char *raw)
 static void sgvat_step(uintptr_t P, uint64_t now_ms)
 {
     (void)P;
-    (void)now_ms;
     sgzchk_preprint();
     if (!vat_ok)
         return;
@@ -844,6 +880,9 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
         vat.g_pk_ticks = 0;
+        vat.g_trip_z = 0.0;
+        vat.g_trip_high_z = 0.0;
+        vat.g_trip_lift_ms = 0;
         vat.g_job_tare = 0.0;
         vat.g_job_tare_sum = 0.0;
         vat.g_job_tare_n = 0;
@@ -855,11 +894,28 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         return;
     }
 
-    /* Keep plate safely lifted at 50 mm if chitu tries to queue another downward step */
+    /* Keep plate safely lifted above the hit point if chitu tries to queue another downward step */
     if (vat.g_job_tripped) {
-        if ((ph == 8 || ph == 9) && zok && z < 49.0 && !SG_READONLY) {
-            ((void (*)(int))(uintptr_t)Z_STOP)(0);
-            ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, 50.0f, VAT_LIFT_SPD);
+        if ((ph == 8 || ph == 9) && zok && !SG_READONLY) {
+            if (vat.g_trip_z <= 0.0) {
+                vat.g_trip_z = vat_safe_lift_z(z, 50.0);
+                vat.g_trip_high_z = z;
+                vat.g_trip_lift_ms = now_ms;
+                if (vat.g_trip_z > z + 0.1) {
+                    ((void (*)(int))(uintptr_t)Z_STOP)(0);
+                    ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, (float)vat.g_trip_z, VAT_LIFT_SPD);
+                }
+            } else if (z > vat.g_trip_high_z + 0.05) {
+                vat.g_trip_high_z = z;
+                vat.g_trip_lift_ms = now_ms;
+            } else if (z < vat.g_trip_high_z - 0.15 ||
+                       (z < vat.g_trip_z - 1.0 && now_ms - vat.g_trip_lift_ms >= 2000ull)) {
+                ((void (*)(int))(uintptr_t)Z_STOP)(0);
+                if (vat.g_trip_z > z + 0.1)
+                    ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, (float)vat.g_trip_z, VAT_LIFT_SPD);
+                vat.g_trip_high_z = z;
+                vat.g_trip_lift_ms = now_ms;
+            }
         }
         pthread_mutex_unlock(&vat_lock);
         return;
@@ -882,7 +938,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
                 char msg[96], raw[96];
                 snprintf(msg, sizeof msg, "Vat Debris Guard: impact during probe (%.0f g) — inspect vat!", g_rel);
                 snprintf(raw, sizeof raw, "probe g_rel=%.0f z=%.2f base=%.2f", g_rel, zok ? z : 0.0, vat.z_base);
-                vat_guard_trip(msg, raw);
+                vat_guard_trip(zok, z, now_ms, msg, raw);
             } else if (g_rel < VAT_G_PROBE_G) {
                 vat.g_hit_ticks = 0;
             }
@@ -910,7 +966,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
                     char msg[96], raw[96];
                     snprintf(msg, sizeof msg, "Vat Debris Guard: early hit at Z=%.2f mm (+%.2f mm, %.0f g) — inspect vat!", z, dz, g_rel);
                     snprintf(raw, sizeof raw, "level z=%.3f base=%.3f dz=+%.3f g=%.0f t=%d", z, vat.z_base, dz, g_rel, vat.g_hit_ticks);
-                    vat_guard_trip(msg, raw);
+                    vat_guard_trip(1, z, now_ms, msg, raw);
                 }
             } else {
                 vat.g_hit_ticks = 0;
@@ -927,7 +983,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
                 char msg[96], raw[96];
                 snprintf(msg, sizeof msg, "Vat Debris Guard: plate stopped +%.2f mm too high (Z=%.2f vs %.2f) — inspect vat!", dz, z0, vat.z_base);
                 snprintf(raw, sizeof raw, "zero_machine=%.3f base=%.3f dz=+%.3f", z0, vat.z_base, dz);
-                vat_guard_trip(msg, raw);
+                vat_guard_trip(1, zok ? z : z0, now_ms, msg, raw);
             }
         }
     }
@@ -966,6 +1022,9 @@ static void sgvat_idle(uint64_t now_ms)
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
         vat.g_pk_ticks = 0;
+        vat.g_trip_z = 0.0;
+        vat.g_trip_high_z = 0.0;
+        vat.g_trip_lift_ms = 0;
         pthread_mutex_unlock(&vat_lock);
     }
 
@@ -1107,12 +1166,19 @@ static void sgvat_idle(uint64_t now_ms)
             else
                 snprintf(vat.verdict, sizeof vat.verdict, "clean");
             vat_save_logs();
-            vat.st = VAT_LIFT;
-            vat.ticks = 0;
-            vat.idle0 = lg_z_idle;
-            vat.stage_ms = now_ms;
-            snprintf(vat.msg, sizeof vat.msg, "Lifting to %.0f mm...", vat.z_ret);
-            move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+            vat.z_ret = vat_safe_lift_z(vat.z_hit, vat.z_ret);
+            if (vat.z_ret > vat.z_hit + 0.1) {
+                vat.st = VAT_LIFT;
+                vat.ticks = 0;
+                vat.idle0 = lg_z_idle;
+                vat.stage_ms = now_ms;
+                snprintf(vat.msg, sizeof vat.msg, "Lifting to %.0f mm...", vat.z_ret);
+                move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+            } else {
+                vat.st = VAT_IDLE;
+                vat_busy = 0;
+                snprintf(vat.msg, sizeof vat.msg, "Z=%.2f mm (dZ %+.2f mm)", vat.z_hit, vat.dz);
+            }
         }
     } else if (vat.st == VAT_LIFT) {
         vat.ticks++;

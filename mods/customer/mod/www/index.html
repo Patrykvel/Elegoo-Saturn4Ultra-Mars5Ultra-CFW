@@ -20260,29 +20260,67 @@ themeSet(curTheme(), false);
       body += `<circle cx="${c.cx}" cy="${c.cy}" r="54" fill="var(--card)" stroke="${isRef ? "var(--amberbd)" : "var(--line)"}" stroke-width="${isRef ? "1.8" : "1.1"}"/>`;
 
       if (!ok) {
-        const clampedDeg = Math.min(degAbs, 355);
         const R_ray = 48, R_arc = 35;
         const [sx, sy] = pt(c.cx, c.cy, R_ray, 0);
-        const [ex, ey] = pt(c.cx, c.cy, R_ray, dir * clampedDeg);
-        const largeArc = clampedDeg > 180 ? 1 : 0;
-        const sweep = cw ? 1 : 0;
-        const sectorD = `M ${c.cx} ${c.cy} L ${sx.toFixed(1)} ${sy.toFixed(1)} A ${R_ray} ${R_ray} 0 ${largeArc} ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)} Z`;
-        body += `<path d="${sectorD}" fill="${fillBg}" opacity="0.85"/>`;
-        // Line 1: vertical UP (0 deg)
-        body += `<line x1="${c.cx}" y1="${c.cy}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>`;
-        // Line 2: exact turn angle on turn side
-        body += `<line x1="${c.cx}" y1="${c.cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`;
-        body += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.2" fill="${col}"/>`;
-        // Curved arrow around screw
-        const [asx, asy] = pt(c.cx, c.cy, R_arc, dir * 4);
-        const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.max(12, clampedDeg - 6));
-        const arcD = `M ${asx.toFixed(1)} ${asy.toFixed(1)} A ${R_arc} ${R_arc} 0 ${largeArc} ${sweep} ${aex.toFixed(1)} ${aey.toFixed(1)}`;
-        body += `<path d="${arcD}" stroke="${col}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`;
-        const tipDeg = dir * clampedDeg;
-        const [tx, ty] = pt(c.cx, c.cy, R_arc, tipDeg);
-        const [b1x, b1y] = pt(c.cx, c.cy, R_arc - 6, tipDeg - dir * 13);
-        const [b2x, b2y] = pt(c.cx, c.cy, R_arc + 6, tipDeg - dir * 13);
-        body += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="${col}"/>`;
+        if (degAbs < 360) {
+          const [ex, ey] = pt(c.cx, c.cy, R_ray, dir * degAbs);
+          const largeArc = degAbs > 180 ? 1 : 0;
+          const sweep = cw ? 1 : 0;
+          const sectorD = `M ${c.cx} ${c.cy} L ${sx.toFixed(1)} ${sy.toFixed(1)} A ${R_ray} ${R_ray} 0 ${largeArc} ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)} Z`;
+          body += `<path d="${sectorD}" fill="${fillBg}" opacity="0.85"/>`;
+          // Line 1: vertical UP (0 deg)
+          body += `<line x1="${c.cx}" y1="${c.cy}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>`;
+          // Line 2: exact turn angle on turn side
+          body += `<line x1="${c.cx}" y1="${c.cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`;
+          body += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.2" fill="${col}"/>`;
+          // Curved arrow around screw
+          const [asx, asy] = pt(c.cx, c.cy, R_arc, dir * 4);
+          const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.max(12, degAbs - 6));
+          const arcD = `M ${asx.toFixed(1)} ${asy.toFixed(1)} A ${R_arc} ${R_arc} 0 ${largeArc} ${sweep} ${aex.toFixed(1)} ${aey.toFixed(1)}`;
+          body += `<path d="${arcD}" stroke="${col}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`;
+          const tipDeg = dir * degAbs;
+          const [tx, ty] = pt(c.cx, c.cy, R_arc, tipDeg);
+          const [b1x, b1y] = pt(c.cx, c.cy, R_arc - 6, tipDeg - dir * 13);
+          const [b2x, b2y] = pt(c.cx, c.cy, R_arc + 6, tipDeg - dir * 13);
+          body += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="${col}"/>`;
+        } else {
+          // Multi-turn (>= 360°): subtle full-turn tint + highlighted remainder sector + spiral arrow ending at exact stop ray
+          const remDeg = degAbs % 360;
+          const visTurns = Math.min(Math.floor(degAbs / 360), 2);
+          const totalVisDeg = visTurns * 360 + remDeg;
+          body += `<circle cx="${c.cx}" cy="${c.cy}" r="${R_ray}" fill="${fillBg}" opacity="0.28"/>`;
+          if (remDeg > 0) {
+            const [ex, ey] = pt(c.cx, c.cy, R_ray, dir * remDeg);
+            const largeArc = remDeg > 180 ? 1 : 0;
+            const sweep = cw ? 1 : 0;
+            const sectorD = `M ${c.cx} ${c.cy} L ${sx.toFixed(1)} ${sy.toFixed(1)} A ${R_ray} ${R_ray} 0 ${largeArc} ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)} Z`;
+            body += `<path d="${sectorD}" fill="${fillBg}" opacity="0.85"/>`;
+          }
+          // Line 1: vertical UP (0 deg)
+          body += `<line x1="${c.cx}" y1="${c.cy}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>`;
+          // Line 2: exact final stop angle (remDeg, or 0 deg for exact full turns)
+          const [ex, ey] = pt(c.cx, c.cy, R_ray, dir * remDeg);
+          body += `<line x1="${c.cx}" y1="${c.cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`;
+          body += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.4" fill="${col}"/>`;
+          // Smooth spiral from r=22 at 0° to r=40 at totalVisDeg
+          const rStart = 22, rEnd = 40;
+          const stopDeg = totalVisDeg - 6;
+          const steps = Math.max(48, Math.round(stopDeg / 6));
+          const pts = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const a = dir * (4 + t * (stopDeg - 4));
+            const r = rStart + t * (rEnd - rStart);
+            const [px, py] = pt(c.cx, c.cy, r, a);
+            pts.push(`${i === 0 ? "M" : "L"} ${px.toFixed(1)} ${py.toFixed(1)}`);
+          }
+          body += `<path d="${pts.join(" ")}" stroke="${col}" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+          const tipDeg = dir * totalVisDeg;
+          const [tx, ty] = pt(c.cx, c.cy, rEnd, tipDeg);
+          const [b1x, b1y] = pt(c.cx, c.cy, rEnd - 5.5, tipDeg - dir * 13);
+          const [b2x, b2y] = pt(c.cx, c.cy, rEnd + 5.5, tipDeg - dir * 13);
+          body += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="${col}"/>`;
+        }
       } else {
         body += `<circle cx="${c.cx}" cy="${c.cy}" r="42" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6" stroke-dasharray="4 3"/>`;
       }
@@ -20305,11 +20343,11 @@ themeSet(curTheme(), false);
       let badgeTxt;
       if (ok) {
         badgeTxt = isRef ? "★ REF (0°)" : "✓ OK (level)";
-      } else if (degAbs >= 360) {
-        const turns = Math.floor(degAbs / 360), rem = degAbs % 360;
-        badgeTxt = `${cw ? "↻" : "↺"} ${turns}t+${rem}° ${cw ? "CW · Tighten" : "CCW · Loosen"}`;
       } else {
-        badgeTxt = `${cw ? "↻" : "↺"} ${degAbs}° ${cw ? "CW · Tighten" : "CCW · Loosen"}`;
+        // Klipper-style clock notation: 1 full turn = 60 min, 1 min = 6 deg (HH:MM = turns:minutes)
+        const tm = Math.round(degAbs / 6), kt = Math.floor(tm / 60), km = tm % 60;
+        const klip = `${String(kt).padStart(2, "0")}:${String(km).padStart(2, "0")}`;
+        badgeTxt = `${cw ? "↻" : "↺"} ${degAbs}° · ${klip} ${cw ? "CW" : "CCW"}`;
       }
       const bw = ok ? 132 : 178;
       body += `<rect x="${c.cx - bw / 2}" y="${badgeY - 12}" width="${bw}" height="22" rx="11" fill="${fillBg}" stroke="${col}" stroke-width="1.2"/>`;
@@ -20327,7 +20365,7 @@ themeSet(curTheme(), false);
     </ol>`;
     if (idx === 1) return `Place the puck on the blinking <b>Center</b> ring with its rim notch pointing toward the <b>Front</b> of the printer, then click <b>Measure Center</b>.`;
     if (idx >= 2 && idx <= 5) return `Slide the <b>same puck</b> to the highlighted corner ring (keeping its rim notch pointing toward the <b>Front</b>), hands off, and click <b>${LVL_STEPS[idx].btn}</b>.`;
-    return `Turn each <b>2.5 mm Allen screw</b> from the vertical <b>0°</b> dashed line to the solid colored angle ray (<b>amber CW = tighten / raise</b>, <b>blue CCW = loosen / lower</b>). Click any corner to set it as 0° reference.`;
+    return `Turn each <b>2.5 mm Allen screw</b> from the vertical <b>0°</b> dashed line to the solid colored angle ray (<b>amber CW = tighten / raise</b>, <b>blue CCW = loosen / lower</b>). Klipper-style clock value <b>HH:MM</b> = full turns : minutes (1 turn = 60 min, 6° = 1 min; e.g. 00:15 = 90°). Click any corner to set it as 0° reference.`;
   }
 
   function renderRail(d) {

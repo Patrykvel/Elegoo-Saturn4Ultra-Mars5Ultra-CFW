@@ -69,11 +69,21 @@ fi
 
 # 2. Pre-release checks
 if [ "$SKIP_CHECKS" = 0 ]; then
-    echo "== [1/3] Pre-release checks (WebGUI, 1360 sigs, host C tests)..."
+    echo "== [1/3] Pre-release checks (WebGUI, JS/CSS audit, sigs, host C & redaction tests)..."
     python3 tools/build_www.py --check >/dev/null
+    if ! _gui_out="$(python3 tools/audit_gui.py --strict 2>&1)"; then
+        printf '%s\n' "$_gui_out" >&2
+        exit 1
+    fi
     python3 tools/analysis/check_addrs.py | tail -n 3
     gcc -Wall -Wextra -Werror -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest >/dev/null
     gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest >/dev/null
+    if ! _diag_out="$(python3 -m unittest tools/test_diag_redaction.py 2>&1)"; then
+        printf '%s\n' "$_diag_out" >&2
+        exit 1
+    fi
     echo "   Pre-release checks PASS"
 fi
 

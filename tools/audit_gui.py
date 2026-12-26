@@ -4,6 +4,7 @@
 Usage:
   python3 tools/audit_gui.py           # summary metrics + top offenders
   python3 tools/audit_gui.py --detail  # also print offending lines
+  python3 tools/audit_gui.py --strict  # fail on undefined CSS vars or native title=
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ def strip_comments(text: str) -> str:
 
 def main() -> int:
     detail = "--detail" in sys.argv[1:]
+    strict = "--strict" in sys.argv[1:]
     totals = collections.Counter()
 
     ds_path = CSS_DIR / "00_design_system.css"
@@ -124,7 +126,9 @@ def main() -> int:
                 continue
             t_js += len(TITLE_JS_RE.findall(line))
     print(f"  HTML={t_html} | JS={t_js}")
-    return 1 if missing else 0
+    if missing or (strict and (t_html or t_js)):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

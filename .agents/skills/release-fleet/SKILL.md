@@ -12,14 +12,14 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 - **Standard public release assets:** `6× cfw_update_<target>.tar.gz` + `win_patches.zip` (consumed automatically by the standalone Windows CFW Builder on GitHub) + `MD5SUMS`. Never upload full `ChituUpgrade.bin` images, and never rebuild the Windows `.exe` or touch the dedicated `cfw-builder` release unless `tools/win_builder/` changed.
 - **No secrets or Elegoo files in git:** never stage `mods/customer/mod/shadow`, `mods/release/shadow*`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin`.
 - **Customer-volume-only:** keep all `tools/pack.py` protections and UBIFS `fmt_version` 4 checks intact.
-- **Execution:** run `build_www.py --check`, `check_addrs.py`, and host `gcc` tests locally; run `build_release_patches.py` (which invokes `build_mod.sh` sequentially for all 6 targets + 16K gauge variants and verifies pure-Python round-trip output), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox.
+- **Execution:** run `build_www.py --check`, `audit_gui.py`, `check_addrs.py`, and host C/Python tests (`sgdltest`, `sgpeeltest`, `sgefctest`, `sgxytest`, `tools/test_diag_redaction.py`) locally; run `build_release_patches.py` (invokes `build_mod.sh` sequentially for all 6 targets + 16K gauge variants, packs `app.gz.bin` + `cs1237_fix.ko`, and verifies pure-Python round-trip output), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox.
 
 ## One-Shot Release Command (Preferred — Saves Tokens)
 
-Use `tools/release.sh <tag>` (3-part semver like `v1.4.8`):
+Use `tools/release.sh <tag>` (3-part semver like `v1.5.2`):
 
 ```bash
-# Build + verify only (updates VERSION, runs build_www --check, check_addrs, sgdltest, sgpeeltest,
+# Build + verify only (updates VERSION, runs pre-release checks,
 # builds all 6 targets + 16K gauge variants + win_patches.zip + MD5SUMS into out/release_<tag>/):
 tools/release.sh <tag> --build-only
 
@@ -27,10 +27,10 @@ tools/release.sh <tag> --build-only
 tools/release.sh <tag> --publish --notes-file /tmp/release_notes.md
 ```
 
-Verbose per-target build output is redirected to `build/release_<tag>.log`; stdout prints only the check summary, round-trip PASS lines, and final asset list.
+Verbose per-target build output is redirected to `build/release_<tag>.log`; stdout prints only the check summary (`build_www --check` with `node --check`, `audit_gui.py --strict`, `check_addrs`, `sgdltest`, `sgpeeltest`, `sgefctest`, `sgxytest`, `test_diag_redaction.py`), round-trip PASS lines, and final asset list.
 
 Publishing the `v*` GitHub Release automatically:
-1. Triggers `.github/workflows/publish-updates.yml` → updates GitHub Pages (`updates/latest.json` + 6 OTA bundles for 1-click WebGUI OTA).
+1. Triggers `.github/workflows/publish-updates.yml` (on `release: published` **only**, not `edited`) → updates GitHub Pages (`updates/latest.json` + 6 OTA bundles for 1-click WebGUI OTA, served via the Cloudflare CORS proxy in `tools/ota_proxy/` with Pages fallback; markdown images and tables are stripped from `latest.json` notes).
 2. Makes `win_patches.zip` immediately available to the standalone Windows CFW Builder (`cfw-builder` release) — **no `.exe` rebuild needed**.
 
 Update `STATUS.md` (max 80 lines, last 3–5 milestones) before committing/publishing, and verify `https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/updates/latest.json` reports the new version.

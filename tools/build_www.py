@@ -8,6 +8,8 @@ Usage:
 import argparse
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +39,20 @@ def check_duplicate_ids(html_body: str) -> list[str]:
     return sorted(k for k, v in counts.items() if v > 1)
 
 
+def check_js_syntax(html_out: str) -> None:
+    node = shutil.which("node")
+    if not node:
+        return
+    for idx, m in enumerate(re.finditer(r"<script\b[^>]*>(.*?)</script>", html_out, flags=re.S | re.I), 1):
+        code = m.group(1)
+        if not code.strip():
+            continue
+        r = subprocess.run([node, "--check", "-"], input=code, text=True, capture_output=True)
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout).strip()
+            raise RuntimeError(f"JavaScript syntax error in <script> block #{idx}:\n{err}")
+
+
 def assemble() -> str:
     tmpl_path = os.path.join(SRC_DIR, "template.html")
     with open(tmpl_path, "r", encoding="utf-8") as fh:
@@ -55,6 +71,8 @@ def assemble() -> str:
         if marker not in out:
             raise RuntimeError(f"Missing placeholder {marker.strip()!r} in {tmpl_path}")
         out = out.replace(marker, payload, 1)
+
+    check_js_syntax(out)
     return out
 
 

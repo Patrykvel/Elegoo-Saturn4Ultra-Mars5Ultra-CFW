@@ -1,9 +1,9 @@
 <div align="center">
 
 # Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
-### Open Custom Firmware
+### Open Custom Firmware (CFW)
 
-**Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile).**
+**Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile) for Elegoo Saturn 4 Ultra & Mars 5 Ultra.**
 
 <p>
   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest">

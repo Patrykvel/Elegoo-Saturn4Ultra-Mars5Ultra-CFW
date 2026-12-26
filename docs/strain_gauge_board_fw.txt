@@ -43,3 +43,28 @@ HOW THE BOARD IS FLASHED AND WHY IT IS "UP TO DATE" (read-only, 2026-10-24: chit
   what it does with an invalid application cannot be established from the files. A changed image can only be tried on the real board.
 - A recovery path would exist only if the bootloader stays in YMODEM-receive mode with an invalid application and chitu keeps sending the file: then restoring the stock file by a USB
   update of the customer volume would re-flash it at the next boot. NOT verified.
+
+================================================================================
+IMPLEMENTED 40 HZ MODE & LIVE 5 HZ <-> 40 HZ SWITCHING (2026-12)
+================================================================================
+Status: IMPLEMENTED & DEPLOYED on 16K (Rev A & Rev B). Tools:
+  - tools/patch_gauge_40hz.py        (deterministic binary patcher; refuses non-stock MD5 b6979fd45a811fac2e7a1e74742c9ef9)
+  - mods/customer/mod/gauge_mode.sh  (on-printer 5 Hz <-> 40 Hz live switcher, exposed in WebGUI System tab)
+  - Templates in /customer/mod/:     gauge_5hz.bin (payload MD5 be888c2f1f335d1b7a71a598c6180e4e)
+                                     gauge_40hz.bin (payload MD5 6c2a2f20ace4827cdf742451eb4ccc79)
+
+40 HZ STM32G0 PATCH (22 bytes changed in-place, same 16,296 B file size, fail-safe to 10 Hz)
+  1. ReadSample (0x08004ab8): remove per-read WriteConfig(0x0C) so the CS1237 runs continuously without restarting conversion every sample.
+  2. One-time config helper (0x08004ac4): WriteConfig(0x1C) = 40 Hz, PGA 128, ch A.
+  3. Gauge init wrapper (0x08004ad8): tail-branch to the helper once at boot.
+  4. Sampler throttle (0x08004af2): cmp r0, #99 -> cmp r0, #19 (follows 25 ms DRDY period).
+  5. Optional --read27 (27-clock CS1237 read vs 46 clocks) and --dumpbl diagnostic stub at STUB_ADDR 0x080077A8
+     (command 0xAA 0x04 <idx> <~idx> -> 256 B bootloader flash readback without affecting stock 01 03 frames).
+
+BOOTLOADER VERSION/DATE BUMP & RECOVERY (gauge_mode.sh)
+  - The STM32G0 bootloader compares the header version (bytes 4..6) and date (bytes 0..3) when chitu sends block 1 over YMODEM at boot.
+  - To switch 5 Hz <-> 40 Hz in either direction (including safe rollback to stock 5 Hz code), gauge_mode.sh monotonically bumps BOTH
+    header version and date (persisted in /media/mmcblk0p2/sglog/GAUGE_VER), atomically writes /customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin,
+    and verifies size (16,296 B) + payload MD5 before a power cycle.
+  - libsgtap.so automatically adapts peel-rebound NRISE and buffer retention (80 frames @ 4 Hz WebGUI feed) to the live detected gauge rate
+    (5 Hz vs 40 Hz) and logs gauge_hz / gauge_uhz / nrise in print session metadata.

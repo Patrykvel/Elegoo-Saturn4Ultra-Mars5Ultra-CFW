@@ -133,6 +133,9 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | `docs/untouched_firmware.txt` | Stock firmware partition & boot-safety invariants |
 | `docs/printer_menu.txt` | Stock touchscreen UI menu notes |
 | `docs/board_report_howto.txt` | How to collect a read-only board report (`board_report.sh` / HTTP) |
+| `docs/tilt_control_guide.md` | User & tuning guide for Dynamic Lift / Dynamic Tilt (`_PL.md`, `.html`) |
+| `docs/plans/plan_pro_features.md` | Pro-grade CFW feature roadmap & action plan (`_PL.md`) |
+| `docs/plans/plan_lumen_format.md` | Future implementation plan for LUMEN (`v1.0`) print format support |
 | `docs/user_manual.html` | End-user dashboard manual (built from `docs/manual_src.html`) |
 
 ## Facts that cost time to find

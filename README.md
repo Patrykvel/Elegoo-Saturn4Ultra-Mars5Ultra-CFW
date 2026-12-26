@@ -201,14 +201,14 @@ Every feature can be toggled independently — even **mid-print** (changes queue
 </details>
 
 <details>
-<summary><b>⚖️ Force Sensor Wizard &amp; 16K 40 Hz Strain Gauge</b> — <i>5-step calibration, linear-fit plot, boot-zero recovery &amp; raw 40 Hz mode</i></summary>
+<summary><b>⚖️ Force Sensor Calibration Wizard</b> — <i>5-step sensitivity &amp; plate-weight calibration, linear-fit plot &amp; boot-zero recovery</i></summary>
 
 <br />
 
 <img src="docs/screenshots/force_sensor.png" alt="Force Sensor Calibration Wizard & Live Linear-Fit Plot" width="100%" />
 
-* **Unified Force Sensor Wizard:** Guided 5-step strain-gauge & build-plate weight calibration with a live **linear-fit verification plot** and one-click **Flex Plate (`+3.0 mm`)** compensation.
-* **Saturn 4 Ultra 16K — IRQ-Safe 40 Hz Mode:** Unlocks raw **40 Hz CS1237** sampling (8× stock 5 Hz) with a live gauge status pill and instant `5 Hz ↔ 40 Hz` toggle in the WebGUI.
+* **Guided 5-Step Calibration:** Measures empty arm, dry build-plate weight (setting your exact peel-detection floor), and 3 known weights in ~2 minutes to fit your sensor's true slope (`raw/g`) so Dynamic Wait, Dynamic Lift, and Dynamic Tilt limits match your printer.
+* **Live Linear-Fit Verification Plot:** Visualizes all 3 calibration points and checks linearity before saving.
 * **Boot-Zero Corruption Auto-Recovery:** Automatically detects and recalibrates a corrupted boot strain-gauge zero offset before it can ruin a print.
 
 </details>
@@ -255,15 +255,15 @@ Every feature can be toggled independently — even **mid-print** (changes queue
 </details>
 
 <details>
-<summary><b>🎨 6 Frosted-Glass Themes, Privacy, Corruption Guard &amp; 1-Click WebGUI OTA</b> — <i>Dark/Light themes, Profiles v2, live Cloud toggle &amp; redacted diagnostics</i></summary>
+<summary><b>🎨 System — 6 Frosted-Glass Themes, 16K 40 Hz Gauge, Flex Plate, Privacy &amp; 1-Click OTA</b> — <i>Dark/Light themes, Profiles v2, live Cloud toggle &amp; redacted diagnostics</i></summary>
 
 <br />
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/system_themes.png" alt="System — 6 Frosted-Glass Themes, Configuration Profiles v2 & Diagnostics" width="100%" /><br />
-      <i>6 frosted-glass themes (3 Dark + 3 Light + Auto), Configuration Profiles v2 &amp; Machine Backup Guard.</i>
+      <img src="docs/screenshots/system_themes.png" alt="System — 6 Frosted-Glass Themes, Configuration Profiles v2, Flex Plate & 40 Hz Gauge" width="100%" /><br />
+      <i>6 frosted-glass themes (3 Dark + 3 Light + Auto), Configuration Profiles v2, Flex Plate (+3.0 mm) &amp; Force Sensor Telemetry.</i>
     </td>
     <td width="50%" valign="top">
       <img src="docs/img/ota_update.png" alt="1-Click WebGUI OTA Auto-Update" width="100%" /><br />
@@ -275,6 +275,7 @@ Every feature can be toggled independently — even **mid-print** (changes queue
 * **6 Frosted-Glass Themes (+ `Auto (System)`) & 4K Scaling:** Floating frosted-glass desktop sidebar, unified glass tiles, HiDPI/2K/4K scaling, hover tooltips on every setting, and drag-and-drop cards:
   * **Dark:** `Midnight Glass` · `Carbon Amber` · `Space Graphite`
   * **Light:** `Silver Frost` · `Titanium Mist` · `Sandstone Glass`
+* **16K 40 Hz Strain Gauge & Flex Plate (`+3.0 mm`):** Switch Saturn 4 Ultra 16K between `5 Hz ↔ 40 Hz` IRQ-safe raw **CS1237** mode live under *System → Diagnostics & Services* (with live poll rate & noise pill), and enable one-click **Flex Plate (`+3.0 mm`)** Z-offset & resin-volume compensation under *System → Printer & Firmware*.
 * **Automatic Settings & Wi-Fi Corruption Guard:** Protects against the stock firmware bug where calibration, Z-zero, UI preferences, or Wi-Fi credentials randomly reset — validates checksums on every boot with rolling self-healing backups, plus **Configuration Profiles v2** and the stock low-resin pause/resume fix.
 * **100% Local by Default + Live Elegoo Cloud Toggle:** Blocks Elegoo Cloud telemetry and forced OTA popups out of the box; flip **Elegoo Cloud** in *System → Diagnostics & Services* anytime **without rebooting** if you want to use the Elegoo Matrix app.
 * **1-Click WebGUI OTA & Redacted Diagnostics:** Browser-side update checker with Cloudflare CORS proxy / GitHub Pages fallback, MD5-verified in-place installs that preserve passwords & profiles, automatic browser reload across all devices, `boot_id`-tracked `RESTART PRINTER` badge, and **1-click `/api/diag` bundles with automatic Wi-Fi & RTM secret redaction**.

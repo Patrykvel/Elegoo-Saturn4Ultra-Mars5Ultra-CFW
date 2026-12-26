@@ -185,10 +185,10 @@
     --caxis-y: var(--cgreen);
 
     /* Active selection (neutral elevated frosted glass capsule) */
-    --act-bg: rgba(255, 255, 255, 0.13);
-    --act-bd: rgba(255, 255, 255, 0.24);
+    --act-bg: rgba(255, 255, 255, 0.18);
+    --act-bd: rgba(255, 255, 255, 0.34);
     --act-txt: #ffffff;
-    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 2px 10px rgba(0, 0, 0, 0.28);
+    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 2px 10px rgba(0, 0, 0, 0.32);
     --accent-bar: #0a84ff;
 
     --st0: #0a84ff;

@@ -64,11 +64,10 @@
     background: var(--fill1); border-radius: var(--r-pill); padding: 2px var(--sp-2); }
   .themeopt.on .themeopt-tag { color: var(--act-txt); background: transparent; }
 
-  .loginbtn.in { border-color: var(--gbd); color: var(--gtxt); background: var(--onbg2); }
-  :root[data-theme="obsidian"] .loginbtn.in,
-  :root[data-theme="silver"] .loginbtn.in { background: var(--card); border-color: var(--bd2); color: var(--ink); }
-  :root[data-theme="obsidian"] .loginbtn.in svg,
-  :root[data-theme="silver"] .loginbtn.in svg { color: var(--swon); }
+  .loginbtn:not(.in) { background: var(--btn-pri-bg); border-color: var(--btn-pri-bd); color: var(--btn-pri-txt); box-shadow: var(--btn-pri-sh); font-weight: 600; }
+  .loginbtn:not(.in):hover { background: var(--btn-pri-hov); border-color: var(--btn-pri-hov-bd); }
+  .loginbtn.in { background: var(--glass-btn); border-color: var(--btnbd); color: var(--ink); }
+  .loginbtn.in svg { color: var(--swon); }
 
   /* Collapsible card drawers */
   .cxfold { display: none !important; }

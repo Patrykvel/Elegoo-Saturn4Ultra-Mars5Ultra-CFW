@@ -76,13 +76,14 @@
     stop.hidden = !anyRun;
     const step = run ? (sq.step || 1) : 0;
     pill.textContent = run ? `Step ${step} / ${sq.n || 6}` : (anyRun ? "LCD busy" : "Idle");
+    pill.className = "dlpill" + (run ? " lo" : (anyRun ? " red" : ""));
     if (run) {
       st.textContent = `Running 6-zone fade-out (step ${step}/${sq.n || 6}, UV ${lcd.uv || 0}%)…`;
     } else if (sq && sq.n === 6 && sq.got && sq.got.length === 6 && sq.got[0] > 0) {
       st.textContent = `Last run UV-on: ${sq.got.map(v => v.toFixed(2) + "s").join(" · ")}`;
     }
     const boxes = $("t6grid").querySelectorAll(".t6z");
-    for (let i = 0; i < boxes.length; i++) boxes[i].classList.toggle("lit", run ? (i >= step - 1) : true);
+    for (let i = 0; i < boxes.length; i++) boxes[i].classList.toggle("lit", run && i >= step - 1);
     calSyncProfiles();
     const curTid = calTarget().tid || "";
     if (curTid !== CAL.lastTid) {
@@ -1983,14 +1984,21 @@
     const g = $("calscgrid"), lo = LAYOUTS[CAL.n];
     if (!g) return;
     scMask &= (1 << CAL.n) - 1;
-    g.style.gridTemplateColumns = `repeat(${lo.cols}, 1fr)`;
+    g.style.gridTemplateColumns = `repeat(${lo.cols}, minmax(0, 1fr))`;
     let html = "";
+    const sel = [];
     for (let i = 0; i < CAL.n; i++) {
       const on = (scMask >> i) & 1;
-      html += `<button type="button" class="calscz${on ? " on" : ""}" data-zi="${i}">Zone #${i + 1}</button>`;
+      if (on) sel.push(`#${i + 1}`);
+      html += `<button type="button" class="calscz${on ? " on" : ""}" data-zi="${i}"><b>${i + 1}</b><small>${on ? "Selected" : "Zone"}</small></button>`;
     }
     g.innerHTML = html;
     $("calscrun").disabled = scMask === 0;
+    if ($("calscst") && $("calscstop").hidden) {
+      $("calscst").textContent = sel.length
+        ? `${sel.length} zone${sel.length > 1 ? "s" : ""} selected (${sel.join(", ")}) — ready to clean.`
+        : "Select one or more zones above to enable Spot Vat Clean.";
+    }
   }
   if ($("calscopen")) {
     $("calscopen").addEventListener("click", () => {

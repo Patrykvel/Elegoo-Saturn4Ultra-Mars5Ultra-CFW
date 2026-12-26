@@ -155,7 +155,7 @@
               <div class="label">1. Calibration Model &amp; Tile Count</div>
               <span class="sub" id="calfitpill">(2 mm margin)</span>
             </div>
-            <div class="sub"><span id="calmodname" style="font-weight:600;color:var(--ink)"></span> <span id="calmodinfo">Pick .stl / .goo / .ctb from disk or printer</span></div>
+            <div class="sub"><span id="calmodname" class="c-ink5"></span> <span id="calmodinfo">Pick .stl / .goo / .ctb from disk or printer</span></div>
             <div class="lvl-btnrow">
               <label class="btn primary" for="calfile" style="cursor:pointer">Load .stl / .goo / .ctb…</label>
               <input type="file" id="calfile" accept=".stl,.goo,.ctb" hidden>
@@ -164,7 +164,7 @@
               </select>
               <button type="button" class="btn" id="calpref" data-tip-t="Refresh" data-tip-d="Refresh printer .goo list">↻</button>
             </div>
-            <div class="sub" id="calfitwarn" style="color:var(--cyellow)" hidden></div>
+            <div class="sub c-warn" id="calfitwarn" hidden></div>
             <div class="lvl-ctlrow lvl-jogwrap">
               <span class="sub">Tile count</span>
               <div class="calcnt" id="calcnt" role="group" aria-label="Number of calibration tiles">
@@ -183,7 +183,7 @@
             <select id="calprof" class="calin" aria-label="Resin profile">
               <option value="">Manual / Custom parameters</option>
             </select>
-            <div class="sub" id="calprofwarn" style="color:var(--cyellow)" hidden></div>
+            <div class="sub c-warn" id="calprofwarn" hidden></div>
             <div class="calparams">
               <div class="sg-cap">
                 <label class="sg-cap-name" for="callh">Layer Height <b id="callhlock" class="sub" hidden>(.goo)</b></label>
@@ -275,38 +275,12 @@
     <!-- VIEW 2: ZONE TOOLS (SPOT VAT CLEAN & 6-ZONE LCD TEST) -->
     <div id="caltools_view" class="lvl-shell" hidden>
       <div class="lvl-grid">
-        <div class="lvl-visual">
-          <div class="lvl-vbar">
-            <span class="lvl-vtag">6-Zone LCD Screen Test</span>
-            <span class="dlpill" id="t6pill">Idle</span>
-          </div>
-          <div class="t6plate" id="t6grid" aria-label="6-zone screen layout">
-            <div class="t6z" data-z="0">1</div>
-            <div class="t6z" data-z="1">2</div>
-            <div class="t6z" data-z="2">3</div>
-            <div class="t6z" data-z="3">4</div>
-            <div class="t6z" data-z="4">5</div>
-            <div class="t6z" data-z="5">6</div>
-          </div>
-          <div class="tnote">Remove the resin vat first. Lights 6 large numbered fields (1–6) at 40% UV and blanks them one by one every 500 ms using <code>mxm_build6</code> to verify multi-zone masking.</div>
-          <div class="lvl-btnrow">
-            <button type="button" class="btn primary" id="t6run">Test 6-Zone Screen (500 ms)</button>
-            <button type="button" class="btn danger" id="t6stop" hidden>Stop</button>
-            <span class="sub" id="t6st" role="status"></span>
-          </div>
-        </div>
-
-        <div class="lvl-dock">
+        <div class="lvl-dock" id="calscbox">
           <div>
-            <h3 class="lvl-h3">Spot Vat Clean</h3>
-            <div class="lvl-info">Select any failed calibration zone(s) to cure a thin peelable resin sheet at 100% UV without exposing the rest of the vat. Place a scrap support in a corner before curing for easy removal.</div>
-          </div>
-
-          <div class="lvl-panel" id="calscbox">
-            <div class="lvl-ctlrow">
-              <span class="label">Select Zone(s) to Clean</span>
+            <div class="caltool-head">
+              <h3 class="lvl-h3">Spot Vat Clean</h3>
               <div class="lvl-btnrow">
-                <span class="sub">Time</span>
+                <span class="sub">Cure time</span>
                 <div class="sg-step compact">
                   <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease clean time">−</button>
                   <span class="sg-step-val"><input type="number" id="calscsec" value="15" min="5" max="30" step="1"><em>s</em></span>
@@ -314,14 +288,43 @@
                 </div>
               </div>
             </div>
-            <div class="calscgrid" id="calscgrid"></div>
+            <div class="lvl-info">Select failed zone(s) to cure a thin peelable resin sheet at 100% UV without exposing the rest of the vat. Place a scrap support in a corner for easy removal.</div>
           </div>
+
+          <div class="calscgrid" id="calscgrid" aria-label="Spot vat clean zone selector"></div>
 
           <div class="lvl-dockfoot">
             <div class="lvl-statusline" id="calscst">Select one or more zones above to enable Spot Vat Clean.</div>
             <div class="lvl-btnrow">
               <button type="button" class="btn danger lvl-grow" id="calscrun" disabled>Clean Selected Zones (100% UV)</button>
               <button type="button" class="btn" id="calscstop" hidden>Stop UV</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lvl-dock">
+          <div>
+            <div class="caltool-head">
+              <h3 class="lvl-h3">6-Zone LCD Screen Test</h3>
+              <span class="dlpill" id="t6pill">Idle</span>
+            </div>
+            <div class="lvl-info">Remove the resin vat first. Lights 6 numbered fields (1–6) at 40% UV and fades them out one by one every 500 ms to verify multi-zone LCD masking.</div>
+          </div>
+
+          <div class="t6plate" id="t6grid" aria-label="6-zone screen layout">
+            <div class="t6z" data-z="0"><b>1</b><small>Zone</small></div>
+            <div class="t6z" data-z="1"><b>2</b><small>Zone</small></div>
+            <div class="t6z" data-z="2"><b>3</b><small>Zone</small></div>
+            <div class="t6z" data-z="3"><b>4</b><small>Zone</small></div>
+            <div class="t6z" data-z="4"><b>5</b><small>Zone</small></div>
+            <div class="t6z" data-z="5"><b>6</b><small>Zone</small></div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="t6st" role="status">Remove the resin vat before running the 6-zone UV test.</div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="t6run">Test 6-Zone Screen (500 ms)</button>
+              <button type="button" class="btn danger" id="t6stop" hidden>Stop</button>
             </div>
           </div>
         </div>
@@ -1123,7 +1126,7 @@
     <div class="cal-head">
       <div class="minw0">
         <div class="label">Machine settings</div>
-        <div style="font-size: 17px; font-weight: 500; overflow-wrap: anywhere" id="mname">No file chosen</div>
+        <div class="mname-ttl" id="mname">No file chosen</div>
         <div class="sub">Only the lines in the file are changed. Lines that already match are left alone.</div>
       </div>
       <button class="x" id="mclose" aria-label="Close">×</button>
@@ -1169,7 +1172,7 @@
     <div id="mtblwrap" hidden>
       <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 10px">
         <div class="fw5" id="mcount">0 changes</div>
-        <button class="linkbtn" id="mall" style="background: none; border: 0; padding: 0; color: var(--gtxt); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline"></button>
+        <button class="linkbtn" id="mall"></button>
       </div>
       <div class="mt-2" id="mtbl"></div>
       <div class="mnote mt-3" id="mtiltnote" hidden><b class="fw5">I200 rows are the Tilt card's normal profile.</b> Applying them also changes the Tilt card values.</div>

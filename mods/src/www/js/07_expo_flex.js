@@ -455,8 +455,8 @@ async function fanSetSpeed(spd) {
 const TTAB = {cur: (() => {
   try {
     const s = localStorage.getItem("sgTuneTab");
-    return ["spd", "dl", "sp", "dw"].includes(s) ? s : "spd";
-  } catch (e) { return "spd"; }
+    return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
+  } catch (e) { return "dw"; }
 })()};
 const SPU = {open: true, dirty: false, busy: false, d: null};
 const SPB = {min: [40, 130, 5], win: [0, 40, 1], grad: [10, 80, 5]};
@@ -468,7 +468,7 @@ const spClamp = (k, v) => {
 const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
-  if (!["spd", "dl", "sp", "dw"].includes(tab)) tab = "spd";
+  if (!["dw", "spd", "dl", "sp"].includes(tab)) tab = "dw";
   TTAB.cur = tab;
   try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
   const isTilt = tab === "spd" || tab === "dl" || tab === "sp";

@@ -312,6 +312,7 @@ if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link 
 // Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal (e.g. "The printing has stopped" / "Print completed");
 // POST /api/popup/dismiss injects a touch tap on Confirm via /dev/input/event0 so the dialog can be cleared remotely from the WebGUI.
 const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: null, at: 0, title: document.title};
+window.sgHasAlert = () => Array.isArray(AL.shown) && AL.shown.length > 0;
 const POP = {open: false, shown: false, busy: false};
 const alKey = a => a.t * 1000 + a.n % 1000;
 function popupInfo() {
@@ -408,13 +409,14 @@ function alertShow(items, title) {
     `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
     (i.d ? `<div class="sub" style="font-family: monospace; overflow-wrap: anywhere">${esc(i.d)}</div>` : "") + `</div>`).join("");
   popupRender();
-  document.title = "⚠ " + AL.title;
+  document.title = "⚠ " + (window.SG_BASE_TITLE || AL.title);
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }
 $("alertdlg").addEventListener("close", () => {
   const ks = AL.shown.map(i => i.key).filter(k => k > 0);
   if (ks.length) { AL.seen = Math.max(AL.seen, ...ks); lsSet("sgAlertSeen", String(AL.seen)); }
-  AL.shown = []; document.title = AL.title;
+  AL.shown = [];
+  if (typeof liveActSync === "function") liveActSync(); else document.title = AL.title;
 });
 
 // ---------- ON / OFF cards ----------
@@ -424,12 +426,12 @@ $("alertdlg").addEventListener("close", () => {
 // carry the class given in sel; cxf = the footer, open while any group is open.
 const exRow = () => { try { return featRows().flatMap(x => x.rows).find(x => x.key === "mex"); } catch (e) { return null; } };
 const CXD = {
-  dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], graph: ".wchart", status: "dwstate", own: true,
+  dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], sel: [".cx-none"], status: "dwstate", own: true,
              tog: () => dwToggle(), dis: () => DW.busy || !wait()},
-  dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], graph: "#dlstat", status: "dlstate",
+  dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], sel: [".cx-none"], status: "dlstate",
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
              dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
-  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
+  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], sel: [".cx-none"], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
   excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], status: "exstate",
              tog: () => { const r = exRow(); if (r && !r.dis) r.go(); },
              dis: () => { const r = exRow(); return !r || !!r.dis; }},
@@ -442,8 +444,7 @@ const CXD = {
                const any = !!(H.pre || H.hp), z = H.zopt !== undefined ? ` ${H.zopt}` : "";
                featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
                  .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Heating during print on"); }},
-  fxcard:   {fn: [() => !!(L && L.flex && L.flex.st !== 0)], status: "fxstate", tog: () => $("fxsw").click(), dis: () => $("fxsw").disabled, word: on => on ? (L.flex.st === 2 ? "Custom" : "On") : "Off"},
-  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: ["#tspdpanel > .cx"], bar: "#tspdpanel > .cxbar", status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
+  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: [".cx-none"], status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
 };
 for (const [id, c] of Object.entries(CXD)) {
   const card = $(id);
@@ -488,23 +489,35 @@ $("jlsw").addEventListener("click", e => { e.preventDefault(); const J = L && L.
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();
 
-// ---------- theme: dark / carbon / obsidian / silver / light; popover picker in header, kept in localStorage sgtheme ----------
+// ---------- theme: Auto (System) + Midnight Glass / Carbon Amber / Space Graphite / Silver Frost / Titanium Mist / Sandstone Glass ----------
 const THEMES = [
-  { id: "dark",     label: "Midnight",   tag: "Dark"  },
-  { id: "carbon",   label: "Carbon",     tag: "Dark"  },
-  { id: "obsidian", label: "Graphite",   tag: "Soft"  },
-  { id: "silver",   label: "Warm Paper", tag: "Light" },
-  { id: "light",    label: "Warm Sand",  tag: "Light" },
+  { id: "auto",        label: "Auto (System)",   tag: "Auto",  group: "System" },
+  { id: "dark",        label: "Midnight Glass",  tag: "Dark",  group: "Dark"   },
+  { id: "carbon",      label: "Carbon Amber",    tag: "Dark",  group: "Dark"   },
+  { id: "obsidian",    label: "Space Graphite",  tag: "Dark",  group: "Dark"   },
+  { id: "glass-light", label: "Silver Frost",    tag: "Light", group: "Light"  },
+  { id: "silver",      label: "Titanium Mist",   tag: "Light", group: "Light"  },
+  { id: "light",       label: "Sandstone Glass", tag: "Light", group: "Light"  },
 ];
-const THEME_BTN_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`
-  + `<rect x="4" y="3" width="7" height="18" rx="2"/>`
-  + `<path d="M11 6.5l5.2-2a2 2 0 0 1 2.6 1.2l1.7 4.6a2 2 0 0 1-1.2 2.6L11 16"/>`
-  + `<path d="M11 14h7.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H7.5"/>`
-  + `<circle cx="7.5" cy="17.5" r="1" fill="currentColor" stroke="none"/></svg>`;
-function curTheme() {
+const THEME_MQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+const THEME_SVGS = {
+  auto: `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/><path d="M10 3.25a6.75 6.75 0 0 0 0 13.5Z" fill="currentColor" stroke="none"/></svg>`,
+  dark: `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.8 12.1A6.2 6.2 0 0 1 7.9 4.2a6.5 6.5 0 1 0 7.9 7.9Z"/></svg>`,
+  light: `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M15.3 4.7 14 6M6 14l-1.3 1.3"/></svg>`
+};
+function savedThemePref() {
+  try {
+    const s = localStorage.getItem("sgtheme");
+    if (THEMES.some(x => x.id === s)) return s;
+  } catch (e) {}
   const t = document.documentElement.dataset.theme;
   return THEMES.some(x => x.id === t) ? t : "dark";
 }
+function resolveThemeId(pref) {
+  if (pref === "auto") return THEME_MQ && THEME_MQ.matches ? "glass-light" : "dark";
+  return THEMES.some(x => x.id === pref) ? pref : "dark";
+}
+function curTheme() { return savedThemePref(); }
 function themeMenuOpen(on) {
   const m = $("thememenu"), b = $("themebtn");
   if (!m || !b) return;
@@ -512,28 +525,48 @@ function themeMenuOpen(on) {
   b.setAttribute("aria-expanded", on ? "true" : "false");
   if (on && window.sgHideTip) window.sgHideTip();
 }
+function themeOptHtml(t, activeId) {
+  const on = t.id === activeId;
+  const tag = t.id === "auto" ? (THEME_MQ && THEME_MQ.matches ? "Light" : "Dark") : t.tag;
+  return `<button type="button" class="themeopt${on ? " on" : ""}" role="menuitemradio" aria-checked="${on ? "true" : "false"}" data-theme-id="${t.id}">`
+    + `<span class="tswatch" data-sw="${t.id}" aria-hidden="true"></span>`
+    + `<span class="themeopt-lbl">${t.label}</span><span class="themeopt-tag">${tag}</span></button>`;
+}
 function themeRenderMenu(activeId) {
   const m = $("thememenu");
   if (!m) return;
-  m.innerHTML = THEMES.map(t => {
-    const on = t.id === activeId;
-    return `<button type="button" class="themeopt${on ? " on" : ""}" role="menuitemradio" aria-checked="${on ? "true" : "false"}" data-theme-id="${t.id}">`
-      + `<span class="themeopt-lbl">${t.label}</span><span class="themeopt-tag">${t.tag}</span></button>`;
-  }).join("");
+  const sys = THEMES.filter(t => t.group === "System").map(t => themeOptHtml(t, activeId)).join("");
+  const darks = THEMES.filter(t => t.group === "Dark").map(t => themeOptHtml(t, activeId)).join("");
+  const lights = THEMES.filter(t => t.group === "Light").map(t => themeOptHtml(t, activeId)).join("");
+  m.innerHTML = sys + `<div class="theme-sep" role="separator"></div><div class="themegrp">Dark</div>` + darks
+    + `<div class="theme-sep" role="separator"></div><div class="themegrp">Light</div>` + lights;
 }
 function themeSet(id, save) {
-  const idx = Math.max(0, THEMES.findIndex(x => x.id === id));
-  const cur = THEMES[idx];
-  if (cur.id === "dark") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = cur.id;
-  if (save) { try { localStorage.setItem("sgtheme", cur.id); } catch (e) {} }
-  const b = $("themebtn"), tipT = `Theme: ${cur.label}`, tipD = "Choose between Midnight, Carbon, Graphite, Warm Paper, and Warm Sand. Saved in this browser.";
-  b.innerHTML = THEME_BTN_SVG;
+  const pref = THEMES.some(x => x.id === id) ? id : "dark";
+  const effId = resolveThemeId(pref);
+  const prefObj = THEMES.find(x => x.id === pref) || THEMES[1];
+  const effObj = THEMES.find(x => x.id === effId) || THEMES[1];
+  if (effId === "dark") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = effId;
+  if (save) { try { localStorage.setItem("sgtheme", pref); } catch (e) {} }
+  const b = $("themebtn");
+  const lbl = pref === "auto" ? `Auto (${effObj.label})` : prefObj.label;
+  const tipT = `Theme: ${lbl}`, tipD = "Choose Auto (System) or one of 6 color themes (3 Dark, 3 Light). Saved in this browser.";
+  b.innerHTML = pref === "auto" ? THEME_SVGS.auto : (effObj.tag === "Light" ? THEME_SVGS.light : THEME_SVGS.dark);
   b.removeAttribute("title");
   b.setAttribute("aria-label", `${tipT}. ${tipD}`);
   if (window.sgSetTip) window.sgSetTip("themebtn", tipT, tipD);
-  themeRenderMenu(cur.id);
+  themeRenderMenu(pref);
   themeRead(); try { drawChart(); } catch (e) {}      // the canvas does not follow the CSS by itself
+  try {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    const tc = $("themecolor"), sb = $("appstatusbar");
+    if (tc && bg) tc.content = bg;
+    if (sb) sb.content = effObj.tag === "Light" ? "default" : "black-translucent";
+  } catch (e) {}
+}
+if (THEME_MQ) {
+  THEME_MQ.addEventListener("change", () => { if (savedThemePref() === "auto") themeSet("auto", false); });
 }
 $("themebtn").addEventListener("click", e => {
   e.stopPropagation();
@@ -563,3 +596,59 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && m && !m.hidden) { themeMenuOpen(false); $("themebtn").focus(); }
 });
 themeSet(curTheme(), false);
+
+// ---------- PWA standalone reload button + Screen Wake Lock ----------
+(function () {
+  const isStandalone = !!(
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true
+  );
+  const rb = $("reloadbtn");
+  if (rb && isStandalone) {
+    rb.hidden = false;
+    rb.addEventListener("click", () => location.reload());
+  }
+
+  const wb = $("wakebtn");
+  const canWake = !!(navigator && navigator.wakeLock && typeof navigator.wakeLock.request === "function");
+  let wakeSentinel = null, wakeManual = false;
+  function wakeShouldHold() {
+    const onCal = document.body.dataset.tab === "calibration";
+    const onCam = typeof CAM === "object" && CAM && !!CAM.on;
+    return wakeManual || onCal || onCam;
+  }
+  function wakeUi() {
+    if (!wb) return;
+    const held = !!wakeSentinel;
+    wb.classList.toggle("on", held);
+    wb.setAttribute("aria-pressed", held ? "true" : "false");
+    const mode = wakeManual ? "Pinned on" : (held ? "Auto (Calibration / Camera)" : "Off");
+    if (window.sgSetTip) window.sgSetTip("wakebtn", `Keep Screen Awake: ${mode}`, "Prevents the screen from dimming during Bed Leveling, Force Calibration, Live Camera, or when manually pinned.");
+  }
+  async function wakeApply() {
+    if (!canWake) return;
+    if (wakeShouldHold() && document.visibilityState === "visible") {
+      if (!wakeSentinel) {
+        try {
+          wakeSentinel = await navigator.wakeLock.request("screen");
+          wakeSentinel.addEventListener("release", () => { wakeSentinel = null; wakeUi(); });
+        } catch (e) { wakeSentinel = null; }
+      }
+    } else if (wakeSentinel) {
+      try { await wakeSentinel.release(); } catch (e) {}
+      wakeSentinel = null;
+    }
+    wakeUi();
+  }
+  window.wakeSyncAuto = wakeApply;
+  if (canWake && wb) {
+    wb.hidden = false;
+    wb.addEventListener("click", () => {
+      wakeManual = !wakeManual;
+      wakeApply();
+      toast(wakeManual ? "Screen Wake Lock pinned on" : "Screen Wake Lock set to automatic");
+    });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wakeApply(); });
+    wakeApply();
+  }
+})();

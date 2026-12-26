@@ -144,15 +144,16 @@ function plateRender() {
   const zNow = Z && Z.now !== null && Z.now !== undefined ? Z.now : null;
   const zMax = Z && Z.max ? Math.round(Z.max) : 220;
   const zFloor = H && H.mixlo ? H.mixlo : 3;
-  $("pcz").textContent = zNow !== null ? `Z: ${zNow.toFixed(2)} mm` : "Z: not homed";
-  $("pctop").textContent = `Top (${zMax} mm)`;
-  $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
   const X = L && L.xm;
   const printing = !!(H && H.printing) || (typeof sdcpPrinting === "function" && sdcpPrinting());
   const moving = !!(H && (H.zmove || H.mix));
   const zUnhomed = !!H && zNow === null;
   const xUnhomed = !!(X && !X.idle && /not homed/i.test(X.why || ""));
   const needsHome = !printing && !moving && !PC.busy && (zUnhomed || xUnhomed);
+  $("pcz").textContent = printing ? "· locked" : zNow !== null ? `· ${zNow.toFixed(1)} mm` : "· not homed";
+  if ($("pcdothome")) $("pcdothome").hidden = !needsHome;
+  $("pctop").textContent = `Top (${zMax} mm)`;
+  $("pcfloor").textContent = `Floor (${zFloor % 1 ? zFloor.toFixed(1) : zFloor.toFixed(0)} mm)`;
   const noMove = PC.busy || printing || !H || zNow === null || moving;
   for (const id of ["pcup", "pcdn", "pctop", "pcfloor"]) $(id).disabled = noMove;
   $("pchome").disabled = PC.busy || printing || !H || moving;
@@ -225,7 +226,8 @@ function waitOpen(open) {
   const W = wait();
   if (open && !W) return toast("Dynamic wait is not available (logger not running, or unknown app version)", true);
   DW.open = open;
-  $("dwcard").hidden = !open;
+  const activeDw = typeof window.sgTuneCur === "function" ? window.sgTuneCur() === "dw" : true;
+  $("dwcard").hidden = !(open && activeDw);
   $("dwopen").setAttribute("aria-expanded", open);
   if (open) {
     $("dwdb").checked = !!W.db;
@@ -376,8 +378,9 @@ function waitRender() {
   }
   if (!DW.open) return;
   if ($("dwlivebox")) {
-    $("dwlivebox").hidden = !W.dw;
-    if (W.dw) {
+    const showLive = !!(W.dw && (W.active || (L && L.job && L.job.active)));
+    $("dwlivebox").hidden = !showLive;
+    if (showLive) {
       $("dwlivenow").textContent = liveNow;
       $("dwlivemax").textContent = liveMax;
       $("dwlivebar").style.width = livePct;
@@ -431,11 +434,118 @@ function waitRender() {
   for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
   document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
   waitBars(W);
+  dwDiagDraw();
   if (DW.sent && (!dirtyW || Date.now() > DW.hold)) DW.sent = null;
   const dirty = DW.sent ? dwSig() !== DW.sent : dirtyW;
   $("dwapply").disabled = DW.busy || !dirty;
   $("dwres").textContent = dirty ? "Changed, not applied" : "Applies from the next layer · saved on the printer";
 }
+
+function dwDiagDraw() {
+  const svg = $("dwdiag");
+  if (!svg) return;
+  const W = wait();
+  const num = (id, fb) => { const v = parseDec($(id) ? $(id).value : ""); return Number.isFinite(v) ? v : fb; };
+  const thr = Math.max(0.05, Math.min(20, num("dwg", W ? W.grad : 3.5)));
+  const win = Math.max(0.5, Math.min(30, num("dww", W ? W.win : 0.5)));
+  const minW = Math.max(0.5, Math.min(60, num("dwm", W ? W.min : 0.5)));
+  const maxW = Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 30) : 30)));
+  const earlyN = Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
+
+  // Normalized visual timeline so small Min/Settle and large Max remain readable together
+  const xL = 38, xR = 442, yTop = 26, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
+  const fPeak = 22;  // simulated initial resin squeeze peak (g)
+  const tau = 1.15;  // fast exponential resin relaxation time constant (s)
+  const fAt = t => fPeak * Math.exp(-t / tau);
+  // Time when squeeze force drops below threshold
+  const tCross = Math.max(0, -tau * Math.log(Math.min(0.98, thr / fPeak)));
+  const tSettleEnd = Math.max(minW, tCross + win);
+  const hitMax = tSettleEnd >= maxW;
+  const tUv = hitMax ? maxW : tSettleEnd;
+  const tMaxPlot = Math.max(maxW, tUv * 1.15, 12);
+
+  // Piecewise-compressed X mapping: gives comfortable room to early seconds + max ceiling
+  const xOf = t => {
+    const u = Math.max(0, Math.min(1, t / tMaxPlot));
+    return xL + plotW * Math.pow(u, 0.58);
+  };
+  const yOf = f => {
+    const u = Math.max(0, Math.min(1, f / fPeak));
+    return yBot - plotH * Math.pow(u, 0.8);
+  };
+
+  const xMin = xOf(Math.min(minW, tMaxPlot));
+  const xCross = xOf(Math.min(tCross, tMaxPlot));
+  const xUv = xOf(Math.min(tUv, tMaxPlot));
+  const xMax = xOf(Math.min(maxW, tMaxPlot));
+  const yThr = yOf(thr);
+
+  // Build crisp exponential decay polyline (denser sampling near t=0 for a sharp initial drop)
+  const pts = [];
+  for (let i = 0; i <= 72; i++) {
+    const t = tMaxPlot * Math.pow(i / 72, 1.72);
+    pts.push(`${xOf(t).toFixed(1)},${yOf(fAt(t)).toFixed(1)}`);
+  }
+  const curveD = "M" + pts.join(" L");
+  const uvCol = hitMax ? "var(--warn)" : "var(--gfill)";
+  const uvTxtCol = hitMax ? "var(--warn)" : "var(--gtxt)";
+  const uvLbl = hitMax ? `MAX CAP ${maxW.toFixed(0)}s` : `UV ON ~${tUv.toFixed(1)}s`;
+  const winX1 = Math.max(xL, Math.min(xUv - 14, xCross));
+  const winW = Math.max(12, xUv - winX1);
+  const uvPillW = hitMax ? 88 : 82;
+  const uvPillX = Math.max(xL + 2, Math.min(xR - uvPillW - 2, xUv - uvPillW / 2));
+
+  const uvTrigSvg = `<line class="dg-stroke" x1="${xUv.toFixed(1)}" y1="${(yTop + 18).toFixed(1)}" x2="${xUv.toFixed(1)}" y2="${yBot}" stroke="${uvCol}" stroke-width="2"/>`
+    + `<circle cx="${xUv.toFixed(1)}" cy="${yOf(fAt(tUv)).toFixed(1)}" r="4.5" fill="${uvCol}" stroke="var(--card)" stroke-width="1.8"/>`
+    + `<rect x="${uvPillX.toFixed(1)}" y="6" width="${uvPillW}" height="18" rx="9" fill="${uvCol}"/>`
+    + `<text x="${(uvPillX + uvPillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${uvLbl}</text>`;
+
+  svg.innerHTML =
+    // Axes (always visible context)
+    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<text x="${(xL - 6)}" y="${(yTop + 8)}" text-anchor="end" fill="var(--muted)" font-size="9">Force</text>`
+    + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
+    + `<text x="${(xMax - 8).toFixed(1)}" y="${(yTop + 13)}" text-anchor="end" fill="var(--muted)" font-size="9.5">Resin pressure drops after retract</text>`
+    + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Time after retract →</text>`
+    // Part 1: Min wait zone
+    + `<g class="dg-p" data-p="1">`
+    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".14"/>`
+    + `<line class="dg-stroke" x1="${xMin.toFixed(1)}" y1="${yTop}" x2="${xMin.toFixed(1)}" y2="${yBot}" stroke="var(--cblue)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".85"/>`
+    + `<text x="${Math.min(xR - 6, xMin + 4).toFixed(1)}" y="${(yBot + 15)}" fill="var(--cblue)" font-size="9.5" font-weight="600">Min ${minW.toFixed(1)}s</text>`
+    + `</g>`
+    // Part 2: Force threshold + Settle window
+    + `<g class="dg-p" data-p="2">`
+    + `<rect class="dg-zone" x="${xL}" y="${yThr.toFixed(1)}" width="${plotW}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="var(--gfill)" opacity=".11"/>`
+    + `<line class="dg-stroke" x1="${xL}" y1="${yThr.toFixed(1)}" x2="${xR}" y2="${yThr.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.3" stroke-dasharray="4 3" opacity=".85"/>`
+    + (!hitMax ? `<rect class="dg-zone" x="${winX1.toFixed(1)}" y="${yThr.toFixed(1)}" width="${winW.toFixed(1)}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="var(--gfill)" opacity=".24"/>` : "")
+    + `<text x="${(xL - 6)}" y="${(yThr + 3).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9" font-weight="600">${thr.toFixed(thr < 1 ? 2 : 1)}g</text>`
+    + (!hitMax ? `<text x="${(xUv < xMax - 78 ? xUv + 7 : winX1 - 7).toFixed(1)}" y="${Math.min(yBot - 6, yThr + 14).toFixed(1)}" text-anchor="${xUv < xMax - 78 ? "start" : "end"}" fill="${uvTxtCol}" font-size="9.5" font-weight="600">Settle ${win.toFixed(1)}s</text>` : "")
+    + (!hitMax ? uvTrigSvg : "")
+    + `</g>`
+    // Part 3: Max wait safety limit
+    + `<g class="dg-p" data-p="3">`
+    + `<rect class="dg-zone" x="${Math.max(xL, xMax - 18).toFixed(1)}" y="${yTop}" width="${Math.min(18, xMax - xL).toFixed(1)}" height="${plotH}" fill="var(--warn)" opacity=".06"/>`
+    + `<line class="dg-stroke" x1="${xMax.toFixed(1)}" y1="${yTop}" x2="${xMax.toFixed(1)}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".9"/>`
+    + `<text x="${Math.min(xR, xMax - 4).toFixed(1)}" y="${(yBot + 15)}" text-anchor="end" fill="var(--warn)" font-size="9.5" font-weight="600">Max ${maxW.toFixed(0)}s</text>`
+    + (hitMax ? uvTrigSvg : "")
+    + `</g>`
+    // Resin squeeze decay curve (always crisp foreground)
+    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+
+  if ($("dwdiagsub")) {
+    $("dwdiagsub").textContent = hitMax
+      ? `Hits the ${maxW.toFixed(0)} s safety limit before resin finishes settling`
+      : `UV turns on once pressure stays under ${thr.toFixed(2)} g for ${win.toFixed(1)} s`;
+  }
+  if ($("dwsteps")) {
+    $("dwsteps").innerHTML =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i></i>1. Min wait (${minW.toFixed(1)} s)</div><small>Always pauses briefly while squished resin starts flowing.</small></div>`
+      + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Settled (&lt; ${thr.toFixed(2)} g · ${win.toFixed(1)} s)</div><small>Turns on UV the moment pressure stops shifting.</small></div>`
+      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. Safety limit (${maxW.toFixed(0)} s)</div><small>${earlyN > 0 ? `Never waits longer · layers 1–${earlyN} use raft limits.` : "Never waits longer, even with thick or cold resin."}</small></div>`;
+  }
+}
+dwDiagDraw();
 
 $("dwopen").addEventListener("click", () => waitOpen(!DW.open));
 $("dwclose").addEventListener("click", () => waitOpen(false));

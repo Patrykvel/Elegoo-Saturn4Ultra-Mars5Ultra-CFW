@@ -46,16 +46,33 @@ async function loadFiles() {
   } catch (e) { $("finfo").textContent = "Could not read the file list: " + e.message; }
 }
 
+let fQuery = "", fSort = "new";
 function renderFiles() {
   const now = printingName(), idle = status && curStatus() === 0;
   const total = files.reduce((a, f) => a + f.size, 0), usb = files.some(f => f.src === "usb");
   let info = `${files.length} file${files.length === 1 ? "" : "s"} · ${fmtSize(total)}` + (usb ? " · incl. USB stick" : "");
-  if (attrs && attrs.RemainingMemory) info += ` · ${(attrs.RemainingMemory / 1073741824).toFixed(1)} GB free`;
+  const free = attrs && attrs.RemainingMemory ? attrs.RemainingMemory : 0;
+  if (free) info += ` · ${(free / 1073741824).toFixed(1)} GB free`;
   $("finfo").textContent = info;
-  const sig = JSON.stringify([files, now, idle, PF.links, PF.list.map(p => p.name), pfOn()]);
+  if ($("fstore") && $("fstorebar")) {
+    const localUsed = files.filter(f => f.src === "local").reduce((a, f) => a + f.size, 0);
+    const cap = localUsed + free;
+    $("fstore").hidden = !(free && cap > 0);
+    if (free && cap > 0) {
+      const pct = Math.max(2, Math.min(100, (localUsed / cap) * 100));
+      $("fstorebar").style.width = pct.toFixed(1) + "%";
+      $("fstorebar").classList.toggle("warn", pct >= 85);
+    }
+  }
+  const q = fQuery.trim().toLowerCase();
+  let view = files.map((f, idx) => ({f, idx}));
+  if (q) view = view.filter(x => x.f.name.toLowerCase().includes(q));
+  if (fSort === "name") view.sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, {numeric: true, sensitivity: "base"}));
+  else if (fSort === "size") view.sort((a, b) => b.f.size - a.f.size);
+  const sig = JSON.stringify([view.map(x => [x.idx, x.f.name, x.f.mtime, x.f.size]), now, idle, q, fSort, PF.links, PF.list.map(p => p.name), pfOn()]);
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
-  $("flist").innerHTML = files.length ? files.map((f, i) => {
+  $("flist").innerHTML = view.length ? view.map(({f, idx}) => {
     const isNow = now && now === f.name;
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
@@ -63,12 +80,19 @@ function renderFiles() {
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
         ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">
-        <button class="ib" data-act="print" data-i="${i}" data-tip-t="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
+        <button class="ib pri" data-act="print" data-i="${idx}" data-tip-t="Print" ${idle ? "" : "disabled"}>${ICON.print}</button>
         <a class="ib" href="${fileUrl(f)}" data-tip-t="Download" download="${esc(f.name)}">${ICON.dl}</a>
-        <button class="ib del" data-act="del" data-i="${i}" data-tip-t="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
+        <button class="ib del" data-act="del" data-i="${idx}" data-tip-t="Delete" ${isNow ? "disabled" : ""}>${ICON.del}</button>
       </div></li>`;
-  }).join("") : `<li class="empty">No print files on the printer.</li>`;
+  }).join("") : `<li class="empty">${q ? "No print files match your search." : "No print files on the printer."}</li>`;
 }
+if ($("fsearch")) $("fsearch").addEventListener("input", () => { fQuery = $("fsearch").value; renderFiles(); });
+if ($("fsort")) $("fsort").addEventListener("click", e => {
+  const b = e.target.closest("button[data-sort]"); if (!b) return;
+  fSort = b.dataset.sort;
+  for (const x of $("fsort").querySelectorAll("button[data-sort]")) x.classList.toggle("on", x === b);
+  renderFiles();
+});
 
 const prefix = f => stores.find(s => s.src === f.src).pre;
 $("flist").addEventListener("click", async e => {
@@ -242,8 +266,7 @@ function MD5() {
 const CHUNK = 1 << 20;
 const BIG_UPLOAD = 2000 * 1024 * 1024;             // stock chitu /uploadFile/upload uses 32-bit strtol() -> fails at 2048 MB; >2000 MB goes to sgcam's 64-bit /upload
 let upl = null;
-$("fup").addEventListener("change", async e => {
-  const file = e.target.files[0]; e.target.value = "";
+async function uploadPrintFile(file) {
   if (!file) return;
   if (upl) return toast("Another upload is running", true);
   if (!PRINT_EXT.test(file.name) || /[\/\\]/.test(file.name) || file.name.startsWith("."))
@@ -303,7 +326,41 @@ $("fup").addEventListener("change", async e => {
     toast(`Upload of ${file.name} failed: ` + err.message, true);
   }
   upl = null; renderUpload(); loadFiles();
+}
+$("fup").addEventListener("change", e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (file) uploadPrintFile(file);
 });
+// Drag-and-drop .goo/.ctb file upload onto the Files card
+(() => {
+  const fc = $("filescard"), hint = $("fdrophint");
+  if (!fc) return;
+  let depth = 0;
+  const isFileDrag = e => e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes("Files");
+  fc.addEventListener("dragenter", e => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault(); depth++;
+    fc.classList.add("fdrop-on");
+    if (hint) hint.hidden = false;
+  });
+  fc.addEventListener("dragover", e => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  fc.addEventListener("dragleave", e => {
+    if (!isFileDrag(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) { fc.classList.remove("fdrop-on"); if (hint) hint.hidden = true; }
+  });
+  fc.addEventListener("drop", e => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault(); depth = 0;
+    fc.classList.remove("fdrop-on"); if (hint) hint.hidden = true;
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) uploadPrintFile(f);
+  });
+})();
 
 function renderUpload() {
   $("upl").hidden = !upl;
@@ -432,12 +489,28 @@ $("hall").addEventListener("change", e => {
 });
 $("hmore").addEventListener("click", () => { HIST.shown += 8; renderHistory(); });
 $("hrefresh").addEventListener("click", loadHistory);
-// the card opens with the Job history button of the Files card and closes with ×
+// Segmented Files | History view switcher (replaces card in-place without stacking)
 function hOpen(open) {
-  $("histcard").hidden = !open; $("hopen").setAttribute("aria-expanded", open);
-  if (open) { loadHistory(); $("histcard").scrollIntoView({behavior: "smooth", block: "nearest"}); }
+  $("histcard").hidden = !open;
+  $("filescard").classList.toggle("ex-tab-off", !!open);
+  $("hopen").setAttribute("aria-expanded", open ? "true" : "false");
+  for (const seg of [$("fviewseg"), $("hviewseg")]) {
+    if (!seg) continue;
+    for (const b of seg.querySelectorAll("button[data-fview]")) {
+      const on = (b.dataset.fview === "hist") === !!open;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+  if (open) loadHistory();
 }
-$("hopen").addEventListener("click", () => hOpen($("histcard").hidden));
+for (const seg of [$("fviewseg"), $("hviewseg")]) {
+  if (!seg) continue;
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button[data-fview]");
+    if (b) hOpen(b.dataset.fview === "hist");
+  });
+}
 $("hclose").addEventListener("click", () => hOpen(false));
 $("hdl").addEventListener("click", async () => {
   for (const r of HIST.rows.filter(r => HIST.sel.has(r.name))) {

@@ -196,6 +196,8 @@
       for (let i = 0; i < n; i++) CAL.times.push(Math.max(0.2, Math.round((base + (i - mid) * step) * 100) / 100));
     }
     const tbl = $("caltbl");
+    tbl.classList.toggle("cols-2", n === 2 || n === 4);
+    tbl.classList.toggle("cols-3", n === 3 || n === 6);
     tbl.classList.toggle("cols-4", n === 8);
     tbl.innerHTML = CAL.times.map((t, i) =>
       `<div class="sg-cap calcell${i === mid ? " anchor" : ""}">` +
@@ -1012,9 +1014,9 @@
       ink:      v("--ink", "#eef2f6"),
       ink2:     v("--ink2", "#a9b4c4"),
       muted:    v("--muted", "#8b96a8"),
-      amberBg:  v("--amberbg", "#33240f"),
-      amberBd:  v("--amberbd", "#b47418"),
-      amberTxt: v("--ambertxt", "#fbbf24"),
+      amberBg:  v("--act-bg", "#0a84ff33"),
+      amberBd:  v("--act-bd", "#5aacff"),
+      amberTxt: v("--act-txt", "#78beff"),
       blueBg:   v("--bluebg", "#0f2537"),
       dlo:      v("--dlo", "#1d3a5f"),
       cblue:    v("--cblue", "#38bdf8"),

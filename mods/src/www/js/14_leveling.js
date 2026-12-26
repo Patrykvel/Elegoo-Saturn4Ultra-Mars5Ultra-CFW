@@ -501,6 +501,7 @@
     }
 
     // Wizard action buttons
+    $("lvlback").hidden = LV.step === 0;
     $("lvlback").disabled = LV.step === 0 || busy;
     $("lvlnext").hidden = LV.step === 6;
     $("lvlnext").textContent = LV.step === 0 ? "Start Leveling →" : "Next →";

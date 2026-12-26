@@ -1,12 +1,29 @@
   <div class="col">
   <section class="card" id="filescard">
     <div class="files-head">
-      <div><div class="label">Files</div><div class="sub" id="finfo">Loading…</div></div>
-      <div class="fbtns">
-        <button class="btn" id="hopen" aria-expanded="false" data-tip-t="Job History" data-tip-d="Logs of the printed jobs">Job history</button>
+      <div class="minw0">
+        <div class="label">Files</div>
+        <div class="sub" id="finfo">Loading…</div>
+        <div class="fstore" id="fstore" hidden><i id="fstorebar"></i></div>
+      </div>
+      <div class="fbtns files-act">
+        <div class="seg" id="fviewseg" role="tablist" aria-label="Files or Job History">
+          <button type="button" role="tab" class="on" data-fview="files" aria-selected="true">Files</button>
+          <button type="button" role="tab" id="hopen" data-fview="hist" aria-selected="false" aria-expanded="false" data-tip-t="Job History" data-tip-d="View logs, layers, and timelapses from past prints">History</button>
+        </div>
         <button class="btn" id="frefresh" data-tip-t="Refresh">↻</button>
-        <label class="btn primary" for="fup" id="fuplabel">Upload</label>
+        <label class="btn primary" for="fup" id="fuplabel" data-tip-t="Upload Print File" data-tip-d="Choose a .goo or .ctb file — or drag and drop one anywhere onto this card">Upload</label>
         <input type="file" id="fup" accept=".ctb,.goo" hidden>
+      </div>
+    </div>
+    <div class="ftools" id="ftools">
+      <div class="fsearch-wrap">
+        <input type="search" id="fsearch" class="dfield fsearch" placeholder="Search print files…" autocomplete="off" spellcheck="false" aria-label="Search print files">
+      </div>
+      <div class="seg" id="fsort" role="group" aria-label="Sort files">
+        <button type="button" data-sort="new" class="on">Newest</button>
+        <button type="button" data-sort="name">Name</button>
+        <button type="button" data-sort="size">Size</button>
       </div>
     </div>
     <div id="upl" hidden>
@@ -14,12 +31,20 @@
       <div class="prog"><div id="uplbar"></div></div>
     </div>
     <ul class="flist" id="flist"></ul>
+    <div class="fdrop-hint" id="fdrophint" hidden>Drop <b>.goo</b> or <b>.ctb</b> file to upload to printer</div>
   </section>
 
   <section class="card" id="histcard" hidden>
     <div class="cal-head">
-      <div><div class="label">Print job history</div><div class="sub" id="hinfo">Loading…</div></div>
-      <div class="fbtns"><button class="btn" id="hrefresh" data-tip-t="Refresh">↻</button><button class="x" id="hclose" aria-label="Close">×</button></div>
+      <div class="minw0"><div class="label">Print job history</div><div class="sub" id="hinfo">Loading…</div></div>
+      <div class="fbtns files-act">
+        <div class="seg" id="hviewseg" role="tablist" aria-label="Files or Job History">
+          <button type="button" role="tab" data-fview="files" aria-selected="false">Files</button>
+          <button type="button" role="tab" class="on" data-fview="hist" aria-selected="true">History</button>
+        </div>
+        <button class="btn" id="hrefresh" data-tip-t="Refresh">↻</button>
+        <button class="x" id="hclose" aria-label="Close" hidden>×</button>
+      </div>
     </div>
     <div class="hbar">
       <label><input type="checkbox" id="hall" aria-label="Select all logs"><span id="hsel">0 selected</span></label>
@@ -30,14 +55,17 @@
     </div>
     <ul class="flist hlist" id="hlist"></ul>
     <button class="btn hmore" id="hmore" hidden>Show more</button>
-    <div class="desc">One row per print the logger recorded, with the print file's thumbnail while that file is still on the printer. Download starts one download per ticked log (the browser may ask once to allow several). The running job cannot be ticked, its log can be downloaded so far. Jobs without a date were recorded while the printer clock was not set.</div>
+    <div class="tune-about mt-sm">
+      <b>About Job History</b>
+      Every completed print is recorded with its force log, layer count, duration, and optional timelapse. Open any print in Telemetry to inspect peel forces, or download its CSV log to your computer.
+    </div>
   </section>
 
   <section class="card calhub-bar" id="calhubbar">
     <div class="calhub-row">
       <div class="seg" id="calhubseg" role="tablist" aria-label="Calibration tools">
         <button type="button" role="tab" data-csub="exposure" class="on">Exposure Calibration</button>
-        <button type="button" role="tab" data-csub="efc">Elephant Foot</button>
+        <button type="button" role="tab" data-csub="efc"><span class="ttdot" id="cdot-efc"></span>Elephant Foot</button>
         <button type="button" role="tab" data-csub="leveling">Bed Leveling</button>
         <button type="button" role="tab" data-csub="sensor">Force Sensor</button>
       </div>
@@ -312,7 +340,9 @@
       </div>
     </div>
 
-    <label class="hsw mt-sm"><span>Enable Elephant Foot Compensation <span class="sub fw4">· bottom &amp; transition layers</span></span><input type="checkbox" id="efcsw" role="switch"></label>
+    <div class="fgrp-box mt-3">
+      <label class="hsw tune-row"><span>Enable Elephant Foot Compensation <span class="sub sub-xs">Prevents bottom-layer flare on any sliced file</span></span><input type="checkbox" id="efcsw" role="switch"></label>
+    </div>
     <div class="mxban" id="efcrpban" hidden></div>
 
     <div class="lvl-modebar" id="efcviewbar" role="tablist" aria-label="Elephant foot workspace">
@@ -356,7 +386,7 @@
             <span class="dlpill" id="efcvbadge">Inset 0.15 mm</span>
           </div>
           <div class="lvl-svgwrap" id="efcsvglive"></div>
-          <div class="tnote" id="efcguide"></div>
+          <div class="tune-about" id="efcguide"></div>
         </div>
 
         <div class="lvl-dock">
@@ -596,7 +626,7 @@
               </div>
             </div>
             <div class="lvl-sprow">
-              <label class="lvl-spopt" id="lvlpuckspwrap"><input type="checkbox" id="lvlpucksp"><span>Include 6× 3mm spacers (Ø8.0/6.25 mm · 0 min extra)</span></label>
+              <label class="hsw lvl-spopt" id="lvlpuckspwrap"><span>Include 6× 3mm spacers <span class="sub sub-xs">Ø8.0/6.25 mm · 0 min extra</span></span><input type="checkbox" id="lvlpucksp" role="switch"></label>
               <button type="button" class="btn sm" id="lvlspstl">Spacer .stl</button>
             </div>
             <div class="sub"><b>Why 3 mm spacers?</b> Adds +3 mm upward travel on the 4 leveling posts so springs don't bottom out. Install 4 (2 spares), tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down range.</div>
@@ -873,11 +903,10 @@
       <span class="hbtns">
         <span class="dlpill lo" id="telvbadge" hidden>VIEW</span>
         <span class="dlpill" id="telbadge" hidden>–</span>
-        <button class="qbtn" data-q="telstudio" aria-expanded="false" aria-label="Show or hide Telemetry help" data-tip-t="Telemetry Guide">?</button>
       </span>
     </div>
     <div class="tel-srcbar">
-      <div class="tel-bar-grp">
+      <div class="tel-bar-grp tel-src-l">
         <span class="seg" id="telsrc">
           <button type="button" data-m="live" id="telmlive">Live</button><button type="button" data-m="replay" id="telmrep" class="on">Job Replay</button>
         </span>
@@ -886,17 +915,20 @@
         <select id="telcmpsel" class="tel-sel" aria-label="Select comparison print job" hidden></select>
       </div>
       <div class="tel-bar-grp">
-        <button type="button" class="btn sm" id="telrel">Refresh</button>
+        <button type="button" class="btn sm" id="telrel" aria-label="Refresh job logs">↻</button>
         <label class="btn sm tel-dropbtn" id="telopenlbl">Open CSV<input type="file" id="telfile" accept=".csv" multiple hidden></label>
-        <button type="button" class="btn sm" id="teldlcsv" disabled>Download CSV</button>
-        <button type="button" class="btn sm" id="teldlall" disabled>Export All</button>
-        <button type="button" class="btn sm danger" id="teldel" disabled>Delete</button>
+        <div class="tel-popwrap">
+          <button type="button" class="btn sm" id="telexpbtn" aria-expanded="false" aria-haspopup="menu">Export ▾</button>
+          <div class="tel-pop tel-pop-menu" id="telexppop" role="menu" hidden>
+            <button type="button" class="tel-pop-item" id="teldlcsv" role="menuitem" disabled>Download CSV</button>
+            <button type="button" class="tel-pop-item" id="teldlall" role="menuitem" disabled>Export All (.zip)</button>
+            <button type="button" class="tel-pop-item" id="telpng" role="menuitem" disabled>Export PNG</button>
+          </div>
+        </div>
+        <button type="button" class="btn sm danger tel-delbtn" id="teldel" disabled>Delete</button>
       </div>
     </div>
     <div class="tel-cmpbar" id="telcmpbar" hidden></div>
-    <div class="tnote qnote" hidden>
-      <b>Full-print synchronized telemetry:</b> Drag across either chart to zoom both charts to the exact same moment. Double-click or press <b>Reset Zoom</b> to view the whole print. Hold <b>Shift + drag</b> (or drag the minimap) to pan, scroll wheel to zoom at cursor, and click any point to pin that layer in the Algorithm Inspector below. Toggle any metric in the legend bars to show/hide its curve and Y-axis.
-    </div>
 
     <div class="tel-bar">
       <div class="tel-bar-grp">
@@ -908,37 +940,43 @@
         </span>
       </div>
       <div class="tel-bar-grp">
-        <label class="hsw stgsw" id="telstgwrap"><span>Stages</span><input type="checkbox" id="telstg" role="switch" checked></label>
-        <label class="hsw stgsw" id="telfillwrap"><span>Force Fill</span><input type="checkbox" id="telfill" role="switch" checked></label>
-        <label class="hsw stgsw" id="telmmwrap"><span>Markers</span><input type="checkbox" id="telmm" role="switch" checked></label>
-        <label class="hsw stgsw" id="teldlwrap"><span>Peel Limit</span><input type="checkbox" id="teldl" role="switch"></label>
-        <label class="hsw stgsw" id="telenvwrap"><span>40Hz Min/Max</span><input type="checkbox" id="telenv" role="switch" checked></label>
-        <label class="hsw stgsw" id="telanomsw"><span>Anomalies</span><input type="checkbox" id="telanomon" role="switch" checked></label>
         <label class="hsw stgsw" id="telfollowwrap" hidden><span>Auto-Follow</span><input type="checkbox" id="telfollow" role="switch" checked></label>
-        <button type="button" class="btn sm" id="telscatbtn" disabled>Scatter</button>
+        <div class="tel-popwrap">
+          <button type="button" class="btn sm" id="telovbtn" aria-expanded="false" aria-haspopup="true" data-tip-t="Chart Overlays" data-tip-d="Toggle stages, force fill, markers, peel limit, 40 Hz envelope, and anomaly ticks">Overlays <span class="tel-ovcnt" id="telovcnt">4</span> ▾</button>
+          <div class="tel-pop tel-pop-ov" id="telovpop" hidden>
+            <div class="tel-pop-hd">Chart Overlays</div>
+            <label class="hsw tel-ovrow" id="telstgwrap"><span>Stages</span><input type="checkbox" id="telstg" role="switch" checked></label>
+            <label class="hsw tel-ovrow" id="telfillwrap"><span>Force Fill</span><input type="checkbox" id="telfill" role="switch" checked></label>
+            <label class="hsw tel-ovrow" id="telmmwrap"><span>Markers</span><input type="checkbox" id="telmm" role="switch" checked></label>
+            <label class="hsw tel-ovrow" id="teldlwrap"><span>Peel Limit</span><input type="checkbox" id="teldl" role="switch"></label>
+            <label class="hsw tel-ovrow" id="telenvwrap"><span>40Hz Min/Max</span><input type="checkbox" id="telenv" role="switch" checked></label>
+            <label class="hsw tel-ovrow" id="telanomsw"><span>Anomalies</span><input type="checkbox" id="telanomon" role="switch" checked></label>
+          </div>
+        </div>
         <button type="button" class="btn sm" id="telrst" disabled>Reset Zoom</button>
-        <button type="button" class="btn sm" id="telpng" disabled>Export PNG</button>
       </div>
     </div>
 
-    <div class="stats tel-kpis" id="telkpis">
-      <div class="stat" id="tk-layers-card"><span class="label">Layers</span><b id="tk-layers">–</b></div>
-      <div class="stat" id="tk-dur-card"><span class="label">Duration</span><b id="tk-dur">–</b></div>
-      <div class="stat" id="tk-cyc-card"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
-      <div class="stat" id="tk-peak-card"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
-      <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
-      <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
-      <div class="stat" id="tk-dl-card"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
-      <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
-    </div>
+    <div class="tel-summary">
+      <div class="stats tel-kpis" id="telkpis">
+        <div class="stat" id="tk-layers-card"><span class="label">Layers</span><b id="tk-layers">–</b></div>
+        <div class="stat" id="tk-dur-card"><span class="label">Duration</span><b id="tk-dur">–</b></div>
+        <div class="stat" id="tk-cyc-card"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
+        <div class="stat" id="tk-peak-card"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
+        <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
+        <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
+        <div class="stat" id="tk-dl-card"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
+        <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
+      </div>
 
-    <div class="tel-tsplit" id="teltsplit" hidden>
-      <span class="label" id="teltslbl">Time Split</span>
-      <div class="tel-tsbar" id="teltsbar"></div>
-      <div class="tel-tsleg" id="teltsleg"></div>
-    </div>
+      <div class="tel-tsplit" id="teltsplit" hidden>
+        <span class="label" id="teltslbl">Time Split</span>
+        <div class="tel-tsbar" id="teltsbar"></div>
+        <div class="tel-tsleg" id="teltsleg"></div>
+      </div>
 
-    <div class="tel-anoms" id="telanoms" hidden></div>
+      <div class="tel-anoms" id="telanoms" hidden></div>
+    </div>
     <div class="tel-detach" id="teldetach" hidden></div>
 
     <div class="tel-pane" id="telp1">
@@ -967,15 +1005,15 @@
       <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
     </div>
 
-    <div class="tel-pane" id="telscatpane" hidden>
-      <div class="tel-pane-head">
-        <span class="label">Correlation — Peel Peak vs Solid Area</span>
-        <span class="sub" id="telscatsub">Hover any dot to inspect · Click to pin &amp; zoom that layer</span>
-      </div>
-      <div class="tel-cwrap tel-cwrap-sm" id="telscatwrap">
+    <details class="tel-pane tel-scat-det" id="telscatpane" hidden>
+      <summary class="tel-scat-sum" data-tip-t="Peel vs Area Scatter" data-tip-d="Correlation scatter plot of Peel Peak (g) vs Solid Area (cm²) with an average stress trendline to spot suction cups (above line) and delamination/no-peel (below line).">
+        <span class="tel-scat-l"><span class="tel-scat-chev" aria-hidden="true">▸</span><span class="label">Correlation — Peel Peak vs Solid Area</span></span>
+        <span class="sub" id="telscatsub">Click to expand scatter plot</span>
+      </summary>
+      <div class="tel-cwrap tel-cwrap-sm mt-2" id="telscatwrap">
         <canvas id="telscat" role="img" aria-label="Peel force vs solid area scatter plot"></canvas>
       </div>
-    </div>
+    </details>
 
     <div class="tel-insp" id="telinsp">
       <div class="tel-insp-head">
@@ -1022,10 +1060,9 @@
       <div class="minw0"><div class="label">Configuration Profiles</div><div class="sub" id="setinfo">–</div></div>
       <div class="hbtns">
         <button class="btn primary" id="setsave" data-tip-t="Save Profile" data-tip-d="Save the printer's current settings as a named profile">+ Save as…</button>
-        <button class="btn" id="setopen" aria-expanded="false" aria-controls="setbody">Show</button>
       </div>
     </div>
-    <div id="setbody" hidden>
+    <div id="setbody">
       <ul class="plist" id="plist" hidden></ul>
       <div class="set-insp-head" id="setinsphead" hidden>
         <div class="label" id="sumhead"></div>
@@ -1047,30 +1084,38 @@
           <button class="btn danger" id="setdef">Restore defaults</button>
         </div>
       </div>
+      <div class="tune-about mt-3">
+        <b>About Profiles &amp; Backups</b>
+        A <b>Profile</b> saves your tuning settings (Dynamic Wait, Tilt, Lift, and Cooling Fan) so you can switch setups in one click — without touching your force sensor calibration. <b>Full backup…</b> downloads everything on the printer as one archive (profiles, resin library, machine settings, and force calibration) for safe keeping or restoring later.
+      </div>
     </div>
   </section>
 
   <section class="card" id="fwcard">
     <div class="cal-head">
-      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">Machine settings, Flex Plate &amp; CFW maintenance</div></div>
+      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">CFW updates, machine settings &amp; Flex Plate</div></div>
       <span class="hbtns"></span>
     </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
-      <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
-    </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Flex Plate</div><div class="sub">Z offset &amp; resin volume compensation</div></div>
-      <span id="ffx" hidden><button class="btn" id="fxopen" aria-expanded="false" aria-controls="fxcard" data-tip-t="Flex Plate Setup" data-tip-d="Flex plate thickness compensation: Z positions and resin volume compensation of the machine settings">Setup…</button></span>
-    </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install verified <code>cfw_update_*.tar.gz</code> over Wi-Fi (keeps password &amp; settings).</div></div>
-      <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
-    </div>
-    <label class="hsw mt-sm"><span>Auto-check for CFW updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Return to stock firmware</div><div class="sub" id="stockinfo">Revert to cached original Elegoo image (idle, homed, no USB stick).</div></div>
-      <button class="btn danger" id="stockrestore">Restore stock…</button>
+    <div class="fgrp-box mt-3">
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> over Wi-Fi — keeps your password and settings.</div></div>
+        <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
+      </div>
+      <label class="hsw"><span>Auto-check for CFW updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
+        <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
+      </div>
+      <div id="ffx" hidden>
+        <label class="hsw"><span>Flex Plate (+3.0 mm) <span class="dlpill" id="fxpill2" hidden>–</span><span class="sub d-blk">Adds +3.0 mm Z offset &amp; resin volume adjustment for magnetic flex plates (auto-backed up).</span></span><input type="checkbox" id="fxsw" role="switch"></label>
+        <div class="fxwarn mt-2" id="fxcustom" hidden>Printer Z values match neither standard nor flex set. Write: <button class="btn sm" id="fxoff" type="button">Factory values</button> <button class="btn sm" id="fxon" type="button">Flex +3.0 mm</button></div>
+        <div class="tnote c-warn" id="fxbusy" hidden role="status">Flex Plate switch is locked while a print or stop screen is active on the printer.</div>
+        <div class="fxwarn mt-2" id="fxaxis" hidden></div>
+      </div>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Return to stock firmware</div><div class="sub" id="stockinfo">Reverts to the cached original Elegoo firmware (printer must be idle and homed, no USB stick).</div></div>
+        <button class="btn danger" id="stockrestore">Restore stock…</button>
+      </div>
     </div>
   </section>
 
@@ -1144,45 +1189,48 @@
 
   <section class="card" id="devcard">
     <div class="cal-head">
-      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Background services &amp; hardware modes</div></div>
+      <div class="minw0"><div class="label">Diagnostics &amp; Services</div><div class="sub">Background services, logging &amp; hardware modes</div></div>
       <span class="hbtns"></span>
     </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Write a CSV file per print (sglog, Job history card)</div></div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
-    </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Telnet server (port 23)</div><div class="sub" id="telsub">Root shell over LAN (off by default · uses the printer password)</div></div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
-    </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default to prevent official OTA updates</div></div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
-    </div>
-    <div class="msrow" id="gmoderow" hidden>
-      <div class="minw0">
-        <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
-        <div class="sub" id="gmodesub">16K only · switches STM32G0 gauge board between stock 5 Hz and 40 Hz (power cycle required)</div>
+    <div class="fgrp-box mt-3">
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Job CSV logging</div><div class="sub">Saves each print's force &amp; timing log for Telemetry and Job History</div></div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="jlsw" role="switch" aria-label="Job logging"></label>
       </div>
-      <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
-    </div>
-    <div class="msrow">
-      <div class="minw0"><div class="fw5">Force sensor telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
-      <span class="hbtns">
-        <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
-        <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
-        <span class="dlpill" id="gdiagpill" hidden>–</span>
-      </span>
-    </div>
-    <div class="msrow">
-      <div class="minw0">
-        <div class="fw5">Diagnostic logs bundle</div>
-        <div class="sub" id="diagsub">App logs (log1/log2), machguard, dmesg, peel &amp; live telemetry (.tar.gz)</div>
-        <div class="sub c-warn" id="diagwarning">Review the archive before posting it publicly. It may still contain personal data.</div>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Telnet server (port 23)</div><div class="sub" id="telsub">Remote terminal access over LAN (uses your printer password)</div></div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="telsw" role="switch" aria-label="Telnet access"></label>
       </div>
-      <button class="btn sm" id="diagdl" aria-describedby="diagwarning">Download logs…</button>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Elegoo Cloud (Matrix mobile app)</div><div class="sub" id="cloudsub">Blocked by default so official Elegoo OTA updates cannot overwrite CFW</div></div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="cloudsw" role="switch" aria-label="Allow Elegoo Cloud"></label>
+      </div>
+      <div class="msrow" id="gmoderow" hidden>
+        <div class="minw0">
+          <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
+          <div class="sub" id="gmodesub">16K only · switches force sensor board between stock 5 Hz and fast 40 Hz (power cycle required)</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
+      </div>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">Force sensor telemetry</div><div class="sub" id="gdiagsub">Waiting for sensor readings…</div></div>
+        <span class="hbtns">
+          <button class="btn sm" id="bldumpbtn" hidden>Dump BL</button>
+          <button class="btn sm primary" id="bldlbtn" hidden>Download BL</button>
+          <span class="dlpill" id="gdiagpill" hidden>–</span>
+        </span>
+      </div>
+      <div class="msrow">
+        <div class="minw0">
+          <div class="fw5">Diagnostic logs bundle</div>
+          <div class="sub" id="diagsub">System logs, peel logs &amp; live telemetry (.tar.gz) for troubleshooting</div>
+          <div class="sub c-warn" id="diagwarning">Review the archive before sharing it publicly — it may contain filenames or local details.</div>
+        </div>
+        <button class="btn sm" id="diagdl" aria-describedby="diagwarning">Download logs…</button>
+      </div>
     </div>
   </section>
   <div class="toast" id="toast"></div>
+  </div>
 </div>
 

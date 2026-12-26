@@ -44,6 +44,36 @@
       <div><span class="label">Release film</span><b id="film">–</b><div class="filmbar" id="filmbar" hidden><div></div></div></div>
     </div>
     <label class="hsw mt-1" id="camrow" hidden><span>Camera <span class="sub fw4">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
+    <details class="pc-drawer" id="platecard">
+      <summary class="pc-sum" data-tip-t="Plate Control" data-tip-d="Raise, lower, or home the build plate while the printer is idle">
+        <span class="pc-sum-l">Plate Control <span class="sub fw4" id="pcz"></span></span>
+        <span class="pc-sum-r">
+          <span class="pc-dot" id="pcdothome" hidden>Home</span>
+          <svg class="pc-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </span>
+      </summary>
+      <div class="pc-body">
+        <div class="pc-moves">
+          <button type="button" class="pc-btn pc-move" id="pcup"><span class="pc-ico">▲</span> Up</button>
+          <button type="button" class="pc-btn pc-move" id="pcdn"><span class="pc-ico">▼</span> Down</button>
+        </div>
+        <div class="pc-steps" id="pcsteps" role="group" aria-label="Move step size">
+          <button type="button" class="pc-step" data-s="100">100</button>
+          <button type="button" class="pc-step" data-s="10">10</button>
+          <button type="button" class="pc-step on" data-s="1">1</button>
+          <button type="button" class="pc-step" data-s="0.1">0.1 mm</button>
+        </div>
+        <div class="pc-quick">
+          <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
+          <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
+        </div>
+        <div class="pc-quick">
+          <button type="button" class="pc-btn pc-home" id="pchome">⌂ Home</button>
+          <button type="button" class="pc-btn pc-stop" id="pcstop">■ Stop</button>
+        </div>
+        <div class="sub pc-msg" id="pcmsg"></div>
+      </div>
+    </details>
     <div class="sys" id="sys" hidden>
       <button id="syscpu" aria-expanded="false" aria-controls="sysui" data-tip-t="UI Loop Sleep" data-tip-d="Click to adjust touchscreen loop sleep interval">
         <span class="mhead"><span class="label">CPU</span><b id="scpu">–</b></span>
@@ -110,44 +140,18 @@
     <div class="tnote qnote" hidden>The picture is the printer's own camera, relayed by a small program on the printer (sgcam, port 8091) as a standard video stream. It starts when you open the card or switch it on and stops when you close the card, switch it off or close the page. It also runs during a print (still being tried: it adds some load on the printer, so watch the force curve and switch it off if the prints show any change). Only one viewer at a time. The camera session on the printer is always closed again. The picture is delayed by about half a second, and starts 2 to 3 seconds after opening (it waits for the next key frame). Anyone on your network can open the video address; the printer's own camera port is open to the network in the same way.</div>
   </section>
 
-  <section class="card" id="platecard">
-    <div class="cal-head">
-      <div class="minw0"><div class="label">Plate Control</div><div class="pc-zval" id="pcz">Z: –</div></div>
-      <span class="hbtns"><button class="qbtn" data-q="platecard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></span>
-    </div>
-    <div class="pc-body">
-      <div class="pc-moves">
-        <button type="button" class="pc-btn pc-move" id="pcup"><span class="pc-ico">▲</span> Move Up</button>
-        <button type="button" class="pc-btn pc-move" id="pcdn"><span class="pc-ico">▼</span> Move Down</button>
-      </div>
-      <div class="pc-steps" id="pcsteps" role="group" aria-label="Move step size">
-        <button type="button" class="pc-step" data-s="100">100</button>
-        <button type="button" class="pc-step" data-s="10">10</button>
-        <button type="button" class="pc-step on" data-s="1">1</button>
-        <button type="button" class="pc-step" data-s="0.1">0.1 mm</button>
-      </div>
-      <div class="pc-quick">
-        <button type="button" class="pc-btn pc-nav" id="pctop">Top</button>
-        <button type="button" class="pc-btn pc-nav" id="pcfloor">Floor (3 mm)</button>
-      </div>
-      <button type="button" class="pc-btn pc-home" id="pchome">⌂ Home (Z + Tilt)</button>
-      <button type="button" class="pc-btn pc-stop" id="pcstop">■ Stop</button>
-      <div class="sub pc-msg" id="pcmsg"></div>
-    </div>
-    <div class="tnote qnote" hidden>Moves the build plate while the printer is idle and Z is homed. Downward moves below 50 mm run at 2.5 mm/s with the foreign matter guard active (requires guard armed, ~1 min after boot). <b>Floor</b> moves to 3 mm (or 6 mm when Flex Plate compensation is on). <b>Stop</b> halts the Z motor immediately.</div>
-  </section>
-
   <section class="card" id="featcard" hidden>
     <div class="cal-head">
-      <div class="fhead-l"><div class="label">Quick Features</div><span class="cnt" id="fcount"></span></div>
+      <div class="fhead-l">
+        <div class="label">Quick Features</div>
+        <span class="cnt" id="fcount"></span>
+        <span class="dlpill red" id="expill" hidden>EDITED</span>
+        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
+      </div>
       <span class="hbtns"></span>
     </div>
     <div class="feat" id="feat">
       <div class="featlist" id="featlist"></div>
-      <div class="fbtnrow">
-        <span class="dlpill red" id="expill" hidden>EDITED</span>
-        <span class="dlpill" id="fxpill" hidden>FLEX PLATE</span>
-      </div>
     </div>
   </section>
 

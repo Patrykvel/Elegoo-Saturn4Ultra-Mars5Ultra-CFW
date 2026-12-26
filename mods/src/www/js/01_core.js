@@ -213,7 +213,9 @@ function heatTarget() {
   window.SG_VERSION = rel || "";
   if (defName) {
     if (!attrs || !attrs.MachineName) $("name").textContent = defName;
-    document.title = defName + " Force Monitor";
+    window.SG_BASE_NAME = defName;
+    window.SG_BASE_TITLE = defName + " Force Monitor";
+    if (typeof liveActSync === "function") liveActSync(); else document.title = window.SG_BASE_TITLE;
   }
   if (typeof window.cfwAutoCheck === "function") window.cfwAutoCheck();
 })();
@@ -287,7 +289,8 @@ function render() {
     let mn = attrs.MachineName;
     if (mn === "Saturn 4 Ultra" && window.SG_TARGET && window.SG_TARGET.name === "Saturn 4 Ultra 12K") mn = window.SG_TARGET.name;
     $("name").textContent = mn;
-    document.title = mn + " Force Monitor";
+    window.SG_BASE_NAME = mn;
+    window.SG_BASE_TITLE = mn + " Force Monitor";
   }
   $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
   $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :
@@ -476,7 +479,71 @@ function render() {
   lpRender();
   zchkRender();
   alertsCheck();
+  liveActSync(dispG);
   drawChart();
+}
+
+// ---------- Live Activity Pill (non-Overview tabs) + Dynamic Browser Tab Title ----------
+let _laLastG = null;
+function liveActSync(dispG) {
+  if (dispG !== undefined) _laLastG = dispG;
+  const gVal = _laLastG;
+  const st = status, pi = st && st.PrintInfo;
+  const cur = st ? curStatus() : 0;
+  const active = cur === 1 || (!st && !!(L && L.job && L.job.active));
+  const paused = !!(pi && (pi.Status === 5 || pi.Status === 6));
+  const tl = pi && pi.TotalLayer > 0 ? pi.TotalLayer : 0;
+  const cl = tl ? Math.min(tl, pi.CurrentLayer || 0) : (L && L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0);
+  const pct = tl ? Math.min(100, Math.floor(100 * cl / tl)) : 0;
+  const rm = active && pi ? remainingMs(pi) : null;
+  const fmtCompact = ms => {
+    const s = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? `${h}h ${String(m).padStart(2, "0")}m` : (m ? `${m}m` : `${s}s`);
+  };
+  const remShort = rm ? (rm.est ? "~" : "") + fmtCompact(rm.ms) : "";
+  const fname = pi && pi.Filename ? pi.Filename.split("/").pop() : "";
+
+  // Dynamic browser tab title (alert banner always takes precedence)
+  const baseName = window.SG_BASE_NAME || ($("name") ? $("name").textContent : "Saturn 4 Ultra");
+  const baseTitle = window.SG_BASE_TITLE || (baseName + " Force Monitor");
+  const hasAlert = typeof window.sgHasAlert === "function" && window.sgHasAlert();
+  if (hasAlert) {
+    document.title = "⚠ " + baseTitle;
+  } else if (active && tl > 0) {
+    document.title = `${paused ? "⏸ " : ""}${pct}%${remShort ? " · " + remShort : ""} — ${baseName}`;
+  } else if (active) {
+    document.title = `${paused ? "⏸ Paused" : "Printing"} — ${baseName}`;
+  } else {
+    document.title = baseTitle;
+  }
+
+  // Floating Live Activity pill (mobile/tablet only — desktop shows full docked Status in sidebar)
+  const pill = $("liveact");
+  if (!pill) return;
+  const activeTab = document.body.dataset.tab || "overview";
+  const docked = document.body.classList.contains("sb-dock");
+  const show = active && !docked && activeTab !== "overview";
+  pill.hidden = !show;
+  document.body.classList.toggle("la-vis", show);
+  if (!show) return;
+  pill.classList.toggle("paused", paused);
+  const arc = $("la-arc");
+  if (arc) {
+    const circ = 91.1;
+    arc.setAttribute("stroke-dashoffset", (circ * (1 - pct / 100)).toFixed(1));
+  }
+  if ($("la-pct")) $("la-pct").textContent = tl ? pct + "%" : (paused ? "⏸" : "…");
+  if ($("la-file")) $("la-file").textContent = paused ? ("Paused" + (fname ? " · " + fname : "")) : (fname || "Printing");
+  if ($("la-layer")) $("la-layer").textContent = tl ? `L${cl}/${tl}` : (cl ? `L${cl}` : "Printing");
+  if ($("la-rem")) $("la-rem").textContent = paused ? "· Paused" : (remShort ? "· " + remShort : "");
+  if ($("la-force")) $("la-force").textContent = gVal !== null && Number.isFinite(gVal) ? fmtG(gVal) + " g" : "";
+}
+if ($("liveact")) {
+  $("liveact").addEventListener("click", () => {
+    if (typeof tabSet === "function") tabSet("overview");
+    window.scrollTo({top: 0, behavior: "smooth"});
+  });
 }
 
 let zchkBusy = false;

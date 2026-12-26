@@ -14,9 +14,9 @@ function setGroups(x, mask) {
   const hasDlAs = x.dl && x.dl[5] !== undefined && (!mask || (mask.dl && mask.dl[5] !== undefined));
   const hasPeelSnap = x.peel && x.peel[8] !== undefined && (!mask || (mask.peel && mask.peel[8] !== undefined));
   const mwTxt = hasMaxw ? `–${(+x.maxw).toFixed(0)} s` : "";
-  const weTxt = hasWe ? (x.we[0] > 0 ? ` · early L1–${x.we[0]} (< ${(+x.we[1]).toFixed(2)} g, ${(+x.we[2]).toFixed(1)}–${(+x.we[3]).toFixed(0)} s)` : " · early off") : "";
+  const weTxt = hasWe && x.we[0] > 0 ? ` · L1–${x.we[0]} < ${(+x.we[1]).toFixed(1)} g` : "";
   const wtRows = [
-    ["Dynamic wait", `${onoff(x.dw)} · ${x.db ? "bottom layers too" : "not on bottom layers"} · < ${(+x.grad).toFixed(2)} g over ${(+x.win).toFixed(1)} s · ${(+x.min).toFixed(1)}${mwTxt || " s min"}${weTxt}`],
+    ["Dynamic wait", `${onoff(x.dw)}${x.db ? " (+bot)" : ""} · < ${(+x.grad).toFixed(2)} g / ${(+x.win).toFixed(1)} s · ${(+x.min).toFixed(1)}${mwTxt || " s min"}${weTxt}`],
     ["Auto-tare when idle", onoff(x.auto)]
   ];
   if (hasHeat) {
@@ -216,19 +216,43 @@ $("cfwup").addEventListener("click", async () => {
   $("cfwfile").value = "";
   $("cfwfile").click();
 });
+if ($("wwwupddlg")) {
+  $("wwwupddlg").addEventListener("cancel", e => {
+    if ($("wwwupddlg").dataset.busy === "1") e.preventDefault();
+  });
+}
+function cfwProgressModal(title, msg, sub, busy) {
+  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
+  if (!dlg || !t || !b) return;
+  if (busy) dlg.dataset.busy = "1"; else delete dlg.dataset.busy;
+  t.textContent = title;
+  b.innerHTML = `<div class="updprog">${busy ? '<span class="updspin" aria-hidden="true"></span>' : ""}<div><b>${esc(msg)}</b></div></div>`
+    + (sub ? `<p class="sub">${esc(sub)}</p>` : "");
+  if (ok) { ok.hidden = !!busy; ok.textContent = busy ? "OK" : "Close"; }
+  if (!dlg.open) dlg.showModal();
+}
+function cfwCloseProgressModal() {
+  const dlg = $("wwwupddlg"), ok = $("wwwupdok");
+  if (!dlg) return;
+  delete dlg.dataset.busy;
+  if (ok) { ok.hidden = false; ok.textContent = "OK"; }
+  if (dlg.open) dlg.close();
+}
 async function cfwStageAndApply(ab, fileName, onStatus) {
   const b = $("cfwup"), info = $("cfwinfo");
   b.disabled = true;
   const msg0 = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
   info.textContent = msg0;
   if (onStatus) onStatus(msg0, false);
-  let staged = false;
+  else cfwProgressModal("Uploading CFW Update…", msg0, "Verifying target, board & MD5 checksums on the printer…", true);
+  let staged = false, applying = false;
   try {
     const b64 = bufToB64(ab);
     const st = await helper("/api/cfw/stage", b64);
     staged = true;
     info.textContent = `Verified ${st.build} for ${st.target} (${st.changed} of ${st.total} files changed).`;
     if (onStatus) onStatus(null, false);
+    else cfwCloseProgressModal();
     const fileList = st.files && st.files.length
       ? `<div class="sub" style="margin-top:8px;max-height:110px;overflow:auto;font-family:monospace">${st.files.map(esc).join("<br>")}</div>`
       : `<p class="sub">All ${st.total} files already match what is installed on the printer.</p>`;
@@ -251,7 +275,14 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       return;
     }
     const pw = pwTake("dpw");
+    applying = true;
     info.textContent = `Installing ${st.build}…`;
+    cfwProgressModal(
+      "Installing CFW Update…",
+      `Installing ${st.build} (${st.changed} ${st.changed === 1 ? "file" : "files"})…`,
+      "Writing verified files to the printer. Do not power off the printer — the dashboard will reload automatically.",
+      true
+    );
     const res = await helper("/api/cfw/apply", withAuth("APPLY CFW " + st.build, pw));
     staged = false;
     if (res.need_power_cycle) cfwSetReboot(res.build);
@@ -260,9 +291,16 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     toast("CFW updated." + notice);
     if (res.need_sgwebd_restart) {
       // The old helper exits after 400 ms. Its replacement unpacks the dashboard before listening.
-      const deadline = Date.now() + 30000;
+      const t0 = Date.now(), deadline = t0 + 30000;
       let ready = false;
       while (!ready && Date.now() < deadline) {
+        const sec = Math.max(1, Math.round((Date.now() - t0) / 1000));
+        cfwProgressModal(
+          "Installing CFW Update…",
+          `Restarting dashboard service (${sec}s)…`,
+          "Waiting for the printer helper service to come back online. The page will reload automatically.",
+          true
+        );
         await new Promise(resolve => setTimeout(resolve, 1500));
         try {
           const j = await cfwFetchJson(HELPER + "/api/cfw/info", 2500);
@@ -271,9 +309,21 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       }
       if (!ready) {
         info.textContent += " Dashboard service unavailable. Refresh when it reconnects.";
+        cfwProgressModal(
+          "Update Installed — Reconnecting Timed Out",
+          `Installed ${res.build} (${res.applied} files).`,
+          "The helper service took longer than expected to restart. Refresh this page once the printer reconnects." + notice,
+          false
+        );
         return;
       }
     }
+    cfwProgressModal(
+      "Installing CFW Update…",
+      `Updated to ${res.build || st.build} — reloading dashboard…`,
+      "Loading the new dashboard version now.",
+      true
+    );
     let newV = "";
     try {
       const pj = await cfwFetchJson(HELPER + "/api/ping", 2000);
@@ -298,7 +348,11 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
   } catch (e) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "CFW update failed: " + e.message;
-    if (onStatus) onStatus("CFW update failed: " + e.message, true);
+    if (applying || !onStatus) {
+      cfwProgressModal("CFW Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false);
+    } else if (onStatus) {
+      onStatus("CFW update failed: " + e.message, true);
+    }
     toast("CFW update: " + e.message, true);
   } finally { b.disabled = false; }
 }

@@ -19,7 +19,9 @@ function exRender() {
   const job = !!E.job, edited = E.bon || E.non, cur = E.cs >= 0 ? E.cs : E.cf;
   const botDone = job && E.layer >= 0 && E.layer >= E.bot + E.trans;
   $("expill2").textContent = job ? "PRINTING" : "READY"; $("expill2").className = "dlpill" + (job ? " on" : "");
-  $("exnow").textContent = job && cur >= 0 ? exFmt(cur) : "–";
+  const hasExNow = !!(job && cur >= 0);
+  $("exnow").hidden = !hasExNow;
+  $("exnow").textContent = hasExNow ? exFmt(cur) : "";
   const cl = job && E.layer >= 0 ? ["bottom", "transition", "normal"][exCls(E, E.layer)] : "";
   const curDiff = E.cs >= 0 && (E.cf < 0 || Math.abs(E.cs - E.cf) > 5);
   const srcTxt = curDiff ? (edited ? `edited (file ${exFmt(E.cf)})` : E.rp && E.rp.name ? `profile (file ${exFmt(E.cf)})` : `edited (file ${exFmt(E.cf)})`) : "file";
@@ -54,6 +56,7 @@ function exRender() {
   $("exrevert").disabled = !can || !edited;
   $("exwarn").hidden = E.mode;
   $("exwarn").textContent = "The app is in a different exposure mode here: the times cannot be changed.";
+  if (typeof exStudioSyncDots === "function") exStudioSyncDots();
 }
 async function exApply() {
   const E = L && L.expo; if (!E || EX.busy) return;
@@ -180,19 +183,20 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `</div></div>`;
 }
 function rpTable() {
+  const canDel = RP.rows.length > 1;
   $("rptab").innerHTML = RP.rows.map((r, i) =>
     `<tr data-i="${i}"><td><div class="rp-row">` +
     `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
-    `<button type="button" class="rx" data-del="${i}" aria-label="Remove this row">×</button></div>` +
-    `<div class="sg-cap-grid cols-3">` +
-    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "") +
-    rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "") +
-    rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "") +
-    rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Max wait before print on bottom layers (blank = slicer)") +
-    rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Max wait before print on normal layers (blank = slicer)") +
-    rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % PWM (30–100, blank = 100%)") +
-    rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "slicer", "4", "Global bottom layers for prints, Exposure Calibration & EFC Calibration (1–20, blank = print file)") +
-    rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "slicer", "6", "Global transition layers for prints, Exposure Calibration & EFC Calibration (0–30, blank = print file)") +
+    (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
+    `<div class="sg-cap-grid cols-2">` +
+    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "Layer thickness matched to your print file") +
+    rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % (30–100%, blank = 100%)") +
+    rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "Cure time for the first bottom layers") +
+    rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "Cure time for normal model layers") +
+    rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Wait before UV on bottom layers (blank = slicer)") +
+    rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Wait before UV on normal layers (blank = slicer)") +
+    rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "slicer", "4", "How many bottom burn-in layers to cure (blank = file)") +
+    rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "slicer", "6", "How many layers blend from bottom to normal time (blank = file)") +
     `</div></div></td></tr>`).join("");
 }
 function rpCheck() {                                   // -> {err, lines}
@@ -236,12 +240,14 @@ function rpRender() {
   if (!RP.open) return;
   if (!R) { $("rpstate").textContent = "N/A"; return; }
   const job = !!E.job, act = R.name, manual = !!(E.bon || E.non), mx = !!(L.mx && L.mx.on);
-  $("rpstate").textContent = act || "Off"; $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
+  $("rpstate").textContent = act ? `On · ${act}` : "Off";
+  $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
   const xyR = R.xy && (R.xy[0] !== 10000 || R.xy[1] !== 10000) ? ` · XY ${(R.xy[0] / 100).toFixed(2)}/${(R.xy[1] / 100).toFixed(2)}%` : "";
   const hasNow = !!(act && job && th);
+  if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no row, file time") : "";
+  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -256,7 +262,12 @@ function rpRender() {
       xst.hidden = true;
     }
   }
-  $("rpsub").textContent = !act ? "no profile in use: the times of the print file" : job ? `layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}` : "applies from the first layer of the next job";
+  $("rpsub").textContent = !act
+    ? "Off · prints use the exposure and wait times saved in your sliced file"
+    : job
+      ? `Active on layer ${E.layer + 1} of ${E.total || "?"} · ${R.err ? "profile file unreadable" : R.n + " thickness" + (R.n === 1 ? "" : "es")}`
+      : "Active · applies automatically from the first layer of the next print";
+  if (typeof exStudioSyncDots === "function") exStudioSyncDots();
   const ban = [];
   if (manual && act) ban.push("Manual Exposure times are set: they take priority over the profile.");
   if (mx) ban.push("Multi Exposure is on: switch it off first.");
@@ -406,105 +417,89 @@ function fxClass(F) {
   } catch (e) {}
 }
 function fxIdle() { const H = heat(); return !(L && L.job && L.job.active) && !(H && H.printing); }
-function fxOpen(open) {
-  if (open && !(L && L.flex)) return toast("Flex Plate is not available (an older library)", true);
-  FX.open = open; $("fxcard").hidden = !open; $("fxopen").setAttribute("aria-expanded", open);
-  if (open) fxRender();
-}
 const FXPILL = [["OFF · standard plate", ""], ["ON · flex plate", " on"], ["CUSTOM · matches neither", " red"]];
-const FANU = {open: false, dirty: false, busy: false};
+const FANU = {open: false, dragging: false, val: 60, busy: false};
 function fanOpen(open) {
-  FANU.open = open;
-  $("fancard").hidden = !open;
-  if (open) { FANU.dirty = false; fanRender(); }
+  FANU.open = !!open;
+  if (typeof featRender === "function") featRender(true);
 }
-$("fanclose").addEventListener("click", () => fanOpen(false));
 function fanRender() {
   const F = L && L.fan;
   const tf = $("tuvfan");
   if (tf) tf.textContent = F && F.ok && F.pct > 0 ? `· fan ${F.pct}%` : "";
   if (!F || !F.ok) return;
-  const stMap = {off: "Off", idle: "Idle", manual: "Manual", kick: "Starting", test: "Testing"};
-  $("fanstate").textContent = (stMap[F.state] || F.state) + (F.pct > 0 ? ` · ${F.pct}%` : "");
-  $("fansub").textContent = F.en
-    ? `Manual ${F.speed}% while printing` + (F.test > 0 ? ` · test ${F.pct}% (${F.test} s)` : "")
-    : `Stock 100% fan control` + (F.test > 0 ? ` · test ${F.pct}% (${F.test} s)` : "");
-  if (!FANU.dirty && !FANU.busy) {
-    $("fanen").checked = !!F.en;
-    $("fanspeed").value = F.speed;
-    $("fanspeedrange").value = F.speed;
+  if (!FANU.dragging && !FANU.busy) {
+    FANU.val = F.speed;
+    const sl = $("faninline"), sv = $("faninlinev");
+    if (sl && document.activeElement !== sl) sl.value = F.speed;
+    if (sv) sv.textContent = F.speed + "%";
   }
-  const printing = !!(L && L.job && L.job.active);
-  for (const b of document.querySelectorAll("#fantestrow button[data-fantest]"))
-    b.disabled = FANU.busy || printing;
-  $("fantestmsg").textContent = printing ? "Idle test disabled while printing." : (F.test > 0 ? `Testing at ${F.pct}% (${F.test} s left)…` : "");
-  $("fansave").disabled = FANU.busy;
 }
-$("fanen").addEventListener("change", () => { FANU.dirty = true; });
-$("fanspeedrange").addEventListener("input", () => {
-  $("fanspeed").value = $("fanspeedrange").value;
-  FANU.dirty = true;
-});
-$("fanspeed").addEventListener("input", () => {
-  const v = Math.max(20, Math.min(100, Math.round(+$("fanspeed").value || 60)));
-  $("fanspeedrange").value = v;
-  FANU.dirty = true;
-});
-$("fansave").addEventListener("click", async () => {
-  const en = $("fanen").checked ? 1 : 0;
-  const spd = Math.max(20, Math.min(100, Math.round(+$("fanspeed").value || 60)));
-  $("fanspeed").value = spd; $("fanspeedrange").value = spd;
-  FANU.busy = true; $("fanres").textContent = "Saving…"; fanRender();
+async function fanSetSpeed(spd) {
+  const v = Math.max(20, Math.min(100, Math.round(+spd || 60)));
+  FANU.val = v;
+  FANU.busy = true;
   try {
-    await cmd(`fan set ${en} ${spd}`);
-    FANU.dirty = false;
-    $("fanres").textContent = en ? `Manual: ${spd}% while printing` : "Off (stock fan mode restored)";
-    toast(en ? `Cooling Fan: ${spd}%` : "Cooling Fan off (stock)");
+    await cmd(`fan set 1 ${v}`);
+    toast(`Cooling Fan: ${v}%`);
   } catch (e) {
-    $("fanres").textContent = "Error: " + e.message;
     toast("Cooling Fan: " + e.message, true);
   } finally {
-    FANU.busy = false; fanRender();
+    FANU.busy = false;
+    FANU.dragging = false;
+    fanRender();
+    if (typeof featRender === "function") featRender(true);
   }
-});
-for (const b of document.querySelectorAll("#fantestrow button[data-fantest]")) {
-  b.addEventListener("click", async () => {
-    const pct = +b.dataset.fantest;
-    FANU.busy = true; fanRender();
-    try {
-      await cmd(`fan test ${pct}`);
-      toast(pct > 0 ? `Fan test ${pct}% (10 s)` : "Fan test stopped");
-    } catch (e) {
-      toast("Fan test: " + e.message, true);
-    } finally {
-      FANU.busy = false; fanRender();
-    }
-  });
 }
 
-const TTAB = {cur: "spd"};
+const TTAB = {cur: (() => {
+  try {
+    const s = localStorage.getItem("sgTuneTab");
+    return ["spd", "dl", "sp", "dw"].includes(s) ? s : "spd";
+  } catch (e) { return "spd"; }
+})()};
+const SPU = {open: true, dirty: false, busy: false, d: null};
+const SPB = {min: [40, 130, 5], win: [0, 40, 1], grad: [10, 80, 5]};
+const spClamp = (k, v) => {
+  const [lo, hi] = SPB[k];
+  const n = k === "win" || k === "grad" ? Math.round(v * 10) / 10 : Math.round(v);
+  return Math.max(lo, Math.min(hi, n));
+};
+const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
+window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
+  if (!["spd", "dl", "sp", "dw"].includes(tab)) tab = "spd";
   TTAB.cur = tab;
+  try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
+  const isTilt = tab === "spd" || tab === "dl" || tab === "sp";
+  $("tiltcard").hidden = !isTilt;
   $("tspdpanel").hidden = tab !== "spd";
   $("dlcard").hidden = tab !== "dl";
   $("spcard").hidden = tab !== "sp";
+  $("dwcard").hidden = tab !== "dw";
   for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
     const on = b.dataset.ttab === tab;
     b.classList.toggle("on", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
   if (tab === "spd") tFit();
-  if (tab === "dl") { DLS.open = true; if (!DLS.dirty) DLS.d = null; DLS.html = ""; dlRender(); }
-  if (tab === "sp") { SPU.open = true; spRender(); }
-  if (scroll) $("tiltcard").scrollIntoView({behavior: "smooth", block: "nearest"});
+  if (tab === "dl") { DLS.open = true; if (!DLS.dirty) DLS.d = null; DLS.html = ""; dlRender(); if (typeof dlDiagDraw === "function") dlDiagDraw(); }
+  if (tab === "sp") { SPU.open = true; spRender(); spDiagDraw(); }
+  if (tab === "dw") { if (wait()) waitOpen(true); else waitRender(); }
+  if (scroll) {
+    const target = tab === "dw" ? $("dwcard") : $("tiltcard");
+    if (target) target.scrollIntoView({behavior: "smooth", block: "nearest"});
+  }
 }
 for (const b of document.querySelectorAll("#ttabs button[data-ttab]"))
   b.addEventListener("click", () => tiltTab(b.dataset.ttab));
+tiltTab(TTAB.cur, false);
 function tiltTabsSync() {
-  const T = L && L.tilt, D = L && L.dl, P = L && L.peel;
+  const T = L && L.tilt, D = L && L.dl, P = L && L.peel, W = wait();
   $("tdot-spd").classList.toggle("live", !!(T && T.cust));
   $("tdot-dl").classList.toggle("live", !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !!(P && P.on));
+  if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !!(W && W.dw));
   const parts = [`N = ${liveSharedN()}`];
   parts.push(T && T.cust ? "Speed: Custom" : "Speed: Stock");
   const lastD = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
@@ -548,14 +543,6 @@ $("tnapply").addEventListener("click", async () => {
   }
 });
 
-const SPU = {open: true, dirty: false, busy: false, d: null};
-const SPB = {min: [40, 130, 5], win: [0, 40, 1], grad: [10, 80, 5]};
-const spClamp = (k, v) => {
-  const [lo, hi] = SPB[k];
-  const n = k === "win" || k === "grad" ? Math.round(v * 10) / 10 : Math.round(v);
-  return Math.max(lo, Math.min(hi, n));
-};
-const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 function spOpen(open) {
   SPU.open = true;
   if (open) tiltTab("sp", true);
@@ -596,7 +583,105 @@ function spRender() {
   const canSave = SPU.dirty || TL.nDirty;
   $("spsave").disabled = SPU.busy || !canSave;
   if (canSave && !SPU.busy) $("spres").textContent = "Changed, not applied";
-  else if (!SPU.busy && $("spres").textContent === "Changed, not applied") $("spres").textContent = "";
+  else if (!SPU.busy && (!$("spres").textContent || $("spres").textContent === "Changed, not applied")) $("spres").textContent = "Applies from the next layer · saved on the printer";
+  spDiagDraw();
+}
+function spDiagDraw() {
+  const svg = $("spdiag");
+  if (!svg) return;
+  const P = L && L.peel, d = SPU.d;
+  const num = (id, fb) => { const v = parseDec($(id) ? $(id).value : ""); return Number.isFinite(v) ? v : fb; };
+  const minA = Math.max(40, Math.min(130, num("spmin", d ? d.min : (P ? P.min : 45))));
+  const followA = Math.max(0, Math.min(40, num("spwin", d ? d.win : (P ? P.win : 12))));
+  const rebPct = Math.max(10, Math.min(80, num("spgrad", d ? d.grad : (P ? P.grad : 35))));
+  const gateOn = $("spvis") ? $("spvis").checked : !!(P && P.vis);
+  const snapOn = $("spsnap") ? $("spsnap").checked : !!(P && P.snap);
+
+  const xL = 38, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
+  const xOf = deg => xL + (Math.max(0, Math.min(140, deg)) / 140) * plotW;
+  const yOf = norm => yBot - Math.max(0, Math.min(1, norm)) * plotH;
+
+  // Simulated realistic peel force curve (0..1 normalized, peak at 48 deg, crisp detachment snap-off)
+  const degPeak = 48;
+  const fAt = deg => {
+    if (deg <= 8) return 0.03 * (deg / 8);
+    if (deg <= degPeak) return 0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45);
+    return Math.exp(-Math.pow((deg - degPeak) / 14, 1.35));
+  };
+  const rebLevel = 1 - rebPct / 100;
+  const degReb = degPeak + 14 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.35);
+  const degBase = Math.max(minA, degReb);
+  const degStop = Math.min(140, degBase + followA);
+  const saved = Math.max(0, 140 - degStop);
+  const fullStroke = saved < 1;
+
+  const xMin = xOf(minA), xReb = xOf(degReb), xBase = xOf(degBase), xStop = xOf(degStop);
+  const yReb = yOf(rebLevel);
+  const pts = [];
+  for (let i = 0; i <= 70; i++) {
+    const deg = (i / 70) * 140;
+    pts.push(`${xOf(deg).toFixed(1)},${yOf(fAt(deg)).toFixed(1)}`);
+  }
+  const curveD = "M" + pts.join(" L");
+  const stopCol = fullStroke ? "var(--warn)" : "var(--gfill)";
+  const pillLbl = fullStroke ? "FULL 140°" : `RETURN ~${Math.round(degStop)}°`;
+  const pillW = fullStroke ? 76 : 88;
+  const pillX = Math.max(xL + 2, Math.min(xR - pillW - 2, xStop - pillW / 2));
+  const snapDeg1 = Math.max(degBase, degStop - 12);
+  const xSnap1 = xOf(snapDeg1);
+
+  const stopTrigSvg = `<line class="dg-stroke" x1="${xStop.toFixed(1)}" y1="${(yTop + 16).toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yBot}" stroke="${stopCol}" stroke-width="2"/>`
+    + `<circle cx="${xStop.toFixed(1)}" cy="${yOf(fAt(degStop)).toFixed(1)}" r="4.5" fill="${stopCol}" stroke="var(--card)" stroke-width="1.8"/>`
+    + `<rect x="${pillX.toFixed(1)}" y="6" width="${pillW}" height="18" rx="9" fill="${stopCol}"/>`
+    + `<text x="${(pillX + pillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${pillLbl}</text>`;
+
+  svg.innerHTML =
+    // Axes (always visible context)
+    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<text x="${(xL - 6)}" y="${(yTop + 7)}" text-anchor="end" fill="var(--muted)" font-size="9">Peak</text>`
+    + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
+    + `<text x="${xL}" y="${(yBot + 15)}" fill="var(--muted)" font-size="9">0°</text>`
+    + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Vat tilt angle →</text>`
+    // Part 1: Min angle guard zone
+    + `<g class="dg-p" data-p="1">`
+    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".14"/>`
+    + `<line class="dg-stroke" x1="${xMin.toFixed(1)}" y1="${yTop}" x2="${xMin.toFixed(1)}" y2="${yBot}" stroke="var(--cblue)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".82"/>`
+    + `<text x="${Math.min(xR - 58, Math.max(xL + 22, xMin)).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--cblue)" font-size="9.5" font-weight="600">Min ${minA.toFixed(0)}°</text>`
+    + `</g>`
+    // Part 2: Peel rebound + follow-through (+ snap-off)
+    + `<g class="dg-p" data-p="2">`
+    + (followA > 0 && xStop > xBase ? `<rect class="dg-zone" x="${xBase.toFixed(1)}" y="${yTop}" width="${Math.max(2, xStop - xBase).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".16"/>` : "")
+    + (snapOn && !fullStroke && xStop > xSnap1 ? `<rect class="dg-zone" x="${xSnap1.toFixed(1)}" y="${yTop}" width="${Math.max(3, xStop - xSnap1).toFixed(1)}" height="${plotH}" fill="var(--warn)" opacity=".22"/>` : "")
+    + `<line class="dg-stroke" x1="${xL}" y1="${yReb.toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yReb.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.25" stroke-dasharray="4 3" opacity=".82"/>`
+    + `<circle cx="${xReb.toFixed(1)}" cy="${yReb.toFixed(1)}" r="3.6" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.5"/>`
+    + `<text x="${(xL - 6)}" y="${(yReb + 3).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9" font-weight="600">-${rebPct.toFixed(0)}%</text>`
+    + (!fullStroke ? stopTrigSvg : "")
+    + `</g>`
+    // Part 3: Early return / saved travel vs stock 140°
+    + `<g class="dg-p" data-p="3">`
+    + (!fullStroke ? `<rect class="dg-zone" x="${xStop.toFixed(1)}" y="${yTop}" width="${Math.max(2, xR - xStop).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".07"/>` : "")
+    + `<line class="dg-stroke" x1="${xR}" y1="${yTop}" x2="${xR}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".85"/>`
+    + (saved >= 16 ? `<text x="${((xStop + xR) / 2).toFixed(1)}" y="${(yTop + 26)}" text-anchor="middle" fill="var(--gtxt)" font-size="9.5" font-weight="600">Saved ~${Math.round(saved)}°</text>` : "")
+    + `<text x="${xR}" y="${(yBot + 15)}" text-anchor="end" fill="var(--warn)" font-size="9.5" font-weight="600">Stock 140°</text>`
+    + (fullStroke ? stopTrigSvg : "")
+    + `</g>`
+    // Peel force curve (always crisp foreground)
+    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+
+  if ($("spdiagsub")) {
+    $("spdiagsub").textContent = fullStroke
+      ? `Uses the full 140° tilt with these settings (no angle saved)`
+      : `Stops at ~${Math.round(degStop)}° and heads back — skips ~${Math.round(saved)}° of empty travel`;
+  }
+  if ($("spsteps")) {
+    const snapTxt = snapOn ? " + fast snap" : "";
+    const gateTxt = gateOn ? "back-plate guard ON" : "back-plate guard OFF";
+    $("spsteps").innerHTML =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--cblue)"></i>1. Minimum tilt (${minA.toFixed(0)}°)</div><small>Never turns back earlier · ${gateTxt}.</small></div>`
+      + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i style="background:var(--gfill)"></i>2. Peel + margin (-${rebPct.toFixed(0)}% +${followA.toFixed(0)}°)</div><small>Waits for force to drop, adds safety margin${snapTxt}.</small></div>`
+      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i style="background:var(--warn)"></i>3. Early return (vs 140°)</div><small>${fullStroke ? "Tilts the full factory 140°." : `Skips ~${Math.round(saved)}° of wasted empty movement.`}</small></div>`;
+  }
 }
 $("spcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-sp]");
@@ -620,6 +705,7 @@ $("spsnap").addEventListener("change", async () => {
   } else $("spsnap").checked = !want;
 });
 for (const k of ["min", "win", "grad"]) {
+  $("sp" + k).addEventListener("input", () => spDiagDraw());
   $("sp" + k).addEventListener("change", () => {
     if (!SPU.d) return;
     const raw = parseDec($("sp" + k).value);
@@ -666,41 +752,37 @@ $("spsave").addEventListener("click", async () => {
 
 function fxRender() {
   const F = L && L.flex;
-  $("ffx").hidden = !F;
-  $("fxpill").hidden = !F;
-  if (F) { $("fxpill").textContent = "FLEX PLATE " + ["OFF", "ON", "CUSTOM"][F.st]; $("fxpill").className = "dlpill" + FXPILL[F.st][1]; }
-  if (!FX.open) return;
-  if (!F) { $("fxpill2").textContent = "N/A"; $("fxpill2").className = "dlpill"; $("fxsw").disabled = true; return; }
-  $("fxpill2").textContent = FXPILL[F.st][0]; $("fxpill2").className = "dlpill" + FXPILL[F.st][1]; $("fxpill2").hidden = F.st !== 2;   // only CUSTOM is shown next to ON / OFF
+  if ($("ffx")) $("ffx").hidden = !F;
+  if ($("fxpill")) {
+    $("fxpill").hidden = !F;
+    if (F) { $("fxpill").textContent = "FLEX PLATE " + ["OFF", "ON", "CUSTOM"][F.st]; $("fxpill").className = "dlpill" + FXPILL[F.st][1]; }
+  }
+  if (!F) return;
+  if ($("fxpill2")) {
+    $("fxpill2").textContent = "CUSTOM";
+    $("fxpill2").className = "dlpill" + FXPILL[F.st][1];
+    $("fxpill2").hidden = F.st !== 2;
+  }
   const ok = fxIdle() && !FX.busy;
-  $("fxsw").checked = F.st === 1; $("fxsw").disabled = !ok;
+  if ($("fxsw")) { $("fxsw").checked = F.st === 1; $("fxsw").disabled = !ok; }
   if (typeof window.sgSetTip === "function") window.sgSetTip("fxsw", "Flex Plate Compensation", ok ? "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)." : "Only while the printer is idle.");
-  $("fxbusy").hidden = fxIdle();
-  $("fxcustom").hidden = F.st !== 2; $("fxoff").disabled = !ok; $("fxon").disabled = !ok;
+  if ($("fxbusy")) $("fxbusy").hidden = fxIdle();
+  if ($("fxcustom")) $("fxcustom").hidden = F.st !== 2;
+  if ($("fxoff")) $("fxoff").disabled = !ok;
+  if ($("fxon")) $("fxon").disabled = !ok;
   const stale = F.axz >= 0 && Math.abs(F.axz - F.v[0]) > 0.01;
-  $("fxaxis").hidden = !stale;
-  if (stale) $("fxaxis").textContent = `The Z axis still holds its lower limit ${F.axz.toFixed(2)} mm (the setting is ${F.v[0].toFixed(2)} mm): it is refreshed at the next start of the printer, or when the switch is used.`;
-  const preNow = F.st === 0 ? 3 : 6;
-  const vis = FXROWS.filter((r, i) => {
-    if (r.length > 1) return fxHasRow(F, r);
-    // hide a group header if all rows under it are absent (e.g. Vat heating on 12K)
-    for (let j = i + 1; j < FXROWS.length && FXROWS[j].length > 1; j++) if (fxHasRow(F, FXROWS[j])) return true;
-    return false;
-  });
-  const html = `<thead><tr><th>Parameter</th><th>OFF · factory</th><th>ON · +3.0 mm</th><th>Printer now</th></tr></thead><tbody>` + vis.map(r => {
-    if (r.length === 1) return `<tr class="grp"><td colspan="4">${esc(r[0])}</td></tr>`;
-    const now = r[2] >= 0 ? F.v[r[2]] : preNow, [sv, fv] = r[2] >= 0 ? fxRowSet(F, r) : [r[3], r[4]];
-    return `<tr><td>${esc(r[0])}<small>${esc(r[1])}</small></td><td class="${F.st === 0 ? "act" : ""}">${fxNum(sv, r[5])}</td><td class="${F.st === 1 ? "act" : ""}">${fxNum(fv, r[5])}</td><td class="dim">${fxNum(now, r[5])}</td></tr>`;
-  }).join("") + `</tbody>`;
-  if ($("fxtab").innerHTML !== html) $("fxtab").innerHTML = html;
+  if ($("fxaxis")) {
+    $("fxaxis").hidden = !stale;
+    if (stale) $("fxaxis").textContent = `The Z axis still holds its lower limit ${F.axz.toFixed(2)} mm (the setting is ${F.v[0].toFixed(2)} mm): it is refreshed at the next start of the printer, or when the switch is used.`;
+  }
 }
 async function fxApply(on) {
   const F = L && L.flex; if (!F || FX.busy) return;
   const ok = await ask(on ? {title: "Turn on Flex Plate compensation?", ok: "Turn on",
-      body: `This writes the factory values plus 3.0 mm: the Z zero position goes to <b>3.0</b> and the volume compensation to <b>204.7 ml</b> (table below). No speed changes. The values of this printer (zero ${F.v[0].toFixed(1)} mm …) are replaced.`,
+      body: `This writes the factory values plus 3.0 mm: the Z zero position goes to <b>3.0</b> and the volume compensation to <b>204.7 ml</b>. No speed changes. The values of this printer (zero ${F.v[0].toFixed(1)} mm …) are replaced.`,
       checks: ["The flex plate is mounted", "The printer is idle"]}
     : {title: "Turn off Flex Plate compensation?", ok: "Turn off", danger: true,
-      body: `This writes the factory values of the table: the Z zero position goes to <b>0.0</b> and the volume compensation to <b>100.0 ml</b>. No speed changes.` +
+      body: `This writes the factory values: the Z zero position goes to <b>0.0</b> and the volume compensation to <b>100.0 ml</b>. No speed changes.` +
         `<p class="sub" style="color: var(--warn)">With the flex plate still mounted the printer would think the floor is 3 mm lower than it is: the plate can be pressed into the screen.</p>`,
       checks: ["The flex plate has been taken off (standard plate mounted)", "The printer is idle"]});
   if (!ok) { fxRender(); return; }
@@ -722,14 +804,12 @@ async function fxApply(on) {
 $("fxsw").addEventListener("click", e => { e.preventDefault(); if (!$("fxsw").disabled) fxApply(!(L && L.flex && L.flex.st === 1)); });
 $("fxoff").addEventListener("click", () => fxApply(false));
 $("fxon").addEventListener("click", () => fxApply(true));
-$("fxopen").addEventListener("click", () => fxOpen(!FX.open));
-$("fxclose").addEventListener("click", () => fxOpen(false));
 
 // ---- Elephant Foot Compensation (Calibration Zone sub-tab #efccard) ----
 const EFC_GUIDES = [
-  "<b>2-Stage (Core + Edge) — Recommended:</b> Works <b>inside-out</b>: Stage 1 cures only the inner core (outer <b>Inset</b> border blanked during Wait Before Print) for the bulk bottom/transition time (e.g. 22.5 s) so the part anchors solidly while any moving resin can escape freely outward; then Stage 2 restores the <b>full original image</b> for your normal layer time (e.g. 2.5 s, same UV power) — so the core reaches the full 25 s while the outer border gets only 2.5 s. <b>When &amp; why:</b> Best default for almost all resins. The contour never gets over-exposed, resin isn't trapped behind a thin outer wall, bed adhesion stays strong, thin supports on Layer 1 survive, and transition layers auto-scale naturally (~0.6 s swap per layer). Leave Edge time at <b>100%</b> and Layers on <b>Auto</b> — you only need to tune <b>Inset width</b> to block light bleed from the core.",
-  "<b>Erosion (1-Stage Shrink):</b> Physically removes the outer <b>Inset</b> border from the layer image before UV turns on, tapering smoothly to 0 across transition layers. <b>When &amp; why:</b> Use when elephant foot is caused mainly by mechanical Z-compression / resin squish rather than UV over-exposure, or when you want zero mid-exposure swap delay and a crisp dimensional undercut. <i>Note:</i> very thin walls or supports (&lt; 2× Inset) touching the plate can be thinned or removed.",
-  "<b>Edge Dimming (1-Stage Grayscale):</b> Keeps the outer <b>Inset</b> border lit at reduced LCD brightness in a single exposure (like Lychee Pixel Compensation). <b>When &amp; why:</b> Use when you want single-stage exposure (no 0.6 s swap) while preserving full bed contact area and thin details. <i>Note:</i> mono LCD UV transmission is non-linear (below ~25–30% UV drops sharply), so test values in the 30–60% range."
+  "<b>2-Stage · Core + Edge (Recommended)</b>Cures the inner core first for the long bottom time while keeping the outer border dark so excess resin can escape freely, then flashes the full outline for your normal cure time. Keeps strong bed adhesion and crisp edges without over-curing — leave Edge time at 100% and simply tune Inset width.",
+  "<b>Erosion · 1-Stage Shrink</b>Trims the outer Inset border off the bottom layers before UV turns on, gradually tapering back to full size over transition layers. Best when elephant foot comes mainly from plate squish, though very thin walls or tiny supports on Layer 1 may become thinner.",
+  "<b>Edge Dimming · 1-Stage Grayscale</b>Dims the LCD pixels along the outer Inset border during a single exposure to reduce edge cure without a two-stage swap. Keeps full bed contact and thin details intact — test brightness values in the 30–60% range."
 ];
 const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0, view: "tune", svgKey: "", calSvgKey: "" };
 
@@ -982,6 +1062,7 @@ function efcRender() {
     pill.textContent = !EF.on ? "OFF" : EF.cal ? "CAL 6-ZONE" : `${mnames[effMode] || "2-STAGE"} ${(effInset / 1000).toFixed(2)}mm`;
     pill.className = "dlpill" + (EF.on ? (EF.cal ? " red" : " on") : "");
   }
+  if ($("cdot-efc")) $("cdot-efc").classList.toggle("live", !!EF.on);
   const rpBan = $("efcrpban");
   if (rpBan) {
     rpBan.hidden = !rpOvr;

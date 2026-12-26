@@ -796,14 +796,15 @@
     badge.className = "dlpill " + (TEL.mode === "live" ? "on" : "");
 
     TEL.kpis = renderKpiSubset(ls, rs, false);
-    const scatBtn = $("telscatbtn");
-    if (scatBtn) {
+    const scatPane = $("telscatpane");
+    if (scatPane) {
       const hasScat = ls.some(l => Number.isFinite(l.cm2) && Number.isFinite(l.peakG));
-      scatBtn.disabled = !hasScat;
-      if (!hasScat && TEL.scatOn) {
+      scatPane.hidden = !hasScat;
+      if (!hasScat) {
         TEL.scatOn = false;
-        scatBtn.classList.remove("primary");
-        $("telscatpane").hidden = true;
+        scatPane.open = false;
+      } else if (!scatPane.open && $("telscatsub")) {
+        $("telscatsub").textContent = "Click to expand scatter plot";
       }
     }
     if (TEL.cmp) renderCompareBar();
@@ -2478,8 +2479,7 @@
     $("telbadge").hidden = true;
     if ($("telvbadge")) $("telvbadge").hidden = true;
     if ($("teltsplit")) $("teltsplit").hidden = true;
-    if ($("telscatbtn")) { $("telscatbtn").disabled = true; $("telscatbtn").classList.remove("primary"); }
-    if ($("telscatpane")) $("telscatpane").hidden = true;
+    if ($("telscatpane")) { $("telscatpane").open = false; $("telscatpane").hidden = true; }
     TEL.scatOn = false;
     TEL.scatHover = null;
     for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress"]) {
@@ -2979,6 +2979,14 @@
     drawAll();
   });
 
+  const ovIds = ["telstg", "telfill", "telmm", "teldl", "telenv", "telanomon"];
+  const syncOvCount = () => {
+    const cnt = $("telovcnt");
+    if (!cnt) return;
+    let n = 0;
+    for (const id of ovIds) if ($(id) && $(id).checked) n++;
+    cnt.textContent = String(n);
+  };
   for (const [id, key, defOn, redraw] of [
     ["telstg",    "sgTelStages",  true,  true],
     ["telenv",    "sgTelEnv",     true,  true],
@@ -2994,29 +3002,57 @@
     } catch (e) { el.checked = defOn; }
     el.addEventListener("change", () => {
       try { localStorage.setItem(key, el.checked ? "1" : "0"); } catch (e) {}
+      syncOvCount();
       if (redraw) drawAll();
     });
   }
   if ($("teldl")) {
     $("teldl").checked = typeof CDL_ON !== "undefined" ? CDL_ON : true;
-    $("teldl").addEventListener("change", () => setDlLimitOn($("teldl").checked));
+    $("teldl").addEventListener("change", () => { setDlLimitOn($("teldl").checked); syncOvCount(); });
   }
   if ($("telfill")) {
     $("telfill").checked = typeof CFILL_ON !== "undefined" ? CFILL_ON : true;
-    $("telfill").addEventListener("change", () => setForceFillOn($("telfill").checked));
+    $("telfill").addEventListener("change", () => { setForceFillOn($("telfill").checked); syncOvCount(); });
   }
-  window._telRedraw = drawAll;
+  syncOvCount();
+
+  // Popovers for Overlays & Export
+  const telPops = [["telovbtn", "telovpop"], ["telexpbtn", "telexppop"]];
+  const closeTelPops = exceptPop => {
+    for (const [bid, pid] of telPops) {
+      const b = $(bid), p = $(pid);
+      if (p && p !== exceptPop) { p.hidden = true; if (b) b.setAttribute("aria-expanded", "false"); }
+    }
+  };
+  for (const [bid, pid] of telPops) {
+    const b = $(bid), p = $(pid);
+    if (!b || !p) continue;
+    b.addEventListener("click", e => {
+      e.stopPropagation();
+      const open = p.hidden;
+      closeTelPops(p);
+      p.hidden = !open;
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".tel-popwrap")) closeTelPops(null);
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeTelPops(null); });
+  for (const id of ["teldlcsv", "teldlall", "telpng"]) {
+    if ($(id)) $(id).addEventListener("click", () => closeTelPops(null));
+  }
+  window._telRedraw = () => { syncOvCount(); drawAll(); };
   $("telrst").addEventListener("click", () => { TEL.view = [TEL.full[0], TEL.full[1]]; drawAll(); });
   if ($("teldlcsv")) $("teldlcsv").addEventListener("click", exportCurrentCsv);
   if ($("teldlall")) $("teldlall").addEventListener("click", exportAllLogsZip);
   $("telpng").addEventListener("click", exportPng);
 
-  if ($("telscatbtn")) {
-    $("telscatbtn").addEventListener("click", () => {
-      TEL.scatOn = !TEL.scatOn;
-      $("telscatbtn").classList.toggle("primary", TEL.scatOn);
-      $("telscatpane").hidden = !TEL.scatOn;
+  if ($("telscatpane")) {
+    $("telscatpane").addEventListener("toggle", () => {
+      TEL.scatOn = $("telscatpane").open;
       if (TEL.scatOn) drawScatter();
+      else if ($("telscatsub")) $("telscatsub").textContent = "Click to expand scatter plot";
     });
   }
   if ($("telscat")) {

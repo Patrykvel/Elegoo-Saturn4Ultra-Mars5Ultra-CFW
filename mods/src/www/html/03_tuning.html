@@ -29,11 +29,10 @@
           <span class="dlpill" id="expill2">–</span>
         </div>
         <div class="status" id="exstate">Off</div>
-        <div class="sub">Override file exposure times on the fly · ends with the job</div>
+        <div class="sub">Quick one-print override for bottom and normal cure times · resets when the job ends</div>
       </div>
-      <span class="hbtns">
-        <button class="qbtn" data-q="excard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button>
-        <button class="x" id="exclose" aria-label="Close Manual Exposure">×</button>
+      <span class="hbtns" hidden>
+        <button class="x" id="exclose" aria-label="Close Manual Exposure" hidden>×</button>
       </span>
     </div>
     <div class="xmnow"><b id="exnow">–</b><span class="sub" id="exsub"></span></div>
@@ -63,40 +62,72 @@
         </div>
       </div>
     </div>
-    <div class="fbtns sep-actions ex-foot">
-      <span class="sub" id="extrans"></span>
+    <div class="tfoot ex-foot">
+      <span class="sub" id="extrans">Takes effect on the next layer · resets after the print</span>
       <span class="fbtns"><button class="btn" id="exrevert">Revert to file</button><button class="btn primary" id="exapply">Apply</button></span>
     </div>
     <div class="tnote c-warn" id="exwarn" hidden></div>
-    <div class="tnote qnote" data-for="excard" id="exnote" hidden>0 to 60 s. The layer that is exposing now keeps its time; the new time starts with the next layer. Transition layers are graded between your bottom and normal times. The setting ends with the job. Times set while no job is running wait for the next job and end with it.</div>
+    <div class="tune-about mt-sm">
+      <b>About Manual Exposure</b>
+      Need to adjust exposure mid-print or test a quick tweak without re-slicing? Change bottom or normal cure times here — the new time starts on the very next layer (transition layers blend automatically) and turns itself back off once the print finishes.
+    </div>
   </section>
 
   <section class="card" id="rpcard" hidden>
     <div class="cal-head">
-      <div class="minw0"><div class="label">Resin profiles</div><div class="status" id="rpstate">Off</div><div class="sub">Exposure, max wait &amp; UV power % per layer thickness · follows variable layer heights</div></div>
-      <span class="dlpill" id="rppill">OFF</span>
-      <span class="hbtns"><button class="qbtn" data-q="rpcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="rpclose" aria-label="Close Resin profiles">×</button></span>
+      <div class="minw0">
+        <div class="label">Resin Profiles</div>
+        <label class="rp-head-sw" for="rpsw">
+          <input type="checkbox" id="rpsw" role="switch">
+          <span class="status" id="rpstate">Off</span>
+        </label>
+        <div class="sub" id="rpsub">Off · prints use the exposure and wait times inside the file</div>
+      </div>
+      <span class="dlpill" id="rppill" hidden>OFF</span>
+      <span class="hbtns" hidden><button class="x" id="rpclose" aria-label="Close Resin profiles" hidden>×</button></span>
     </div>
-    <div class="xmnow"><b id="rpnow">–</b><span class="sub" id="rpsub"></span></div>
+    <div class="xmnow" id="rpnowwrap" hidden><b id="rpnow">–</b></div>
     <div class="exban" id="rpban" hidden></div>
-    <label class="hsw"><span>Use the selected profile <span class="sub fw4">· off = the times of the print file</span></span><input type="checkbox" id="rpsw" role="switch"></label>
-    <div class="rpbar">
-      <div style="flex: 1; min-width: 160px"><label class="label" for="rpsel">Profile</label><select id="rpsel" class="dfield"></select></div>
-      <button class="btn" id="rpnew">New</button><button class="btn danger" id="rpdel">Delete</button>
+
+    <div class="fgrp-box mt-3">
+      <div class="tune-row rp-sel-row">
+        <div class="minw0">
+          <label class="tune-title" for="rpsel">Saved profile</label>
+          <div class="sub">Pick a resin or create a new one</div>
+        </div>
+        <div class="rp-sel-ctl">
+          <select id="rpsel" class="dfield"></select>
+          <button class="btn" id="rpnew">New</button>
+          <button class="btn danger" id="rpdel">Delete</button>
+        </div>
+      </div>
+      <div class="tune-row rp-sel-row">
+        <div class="minw0">
+          <label class="tune-title" for="rpname">Profile name</label>
+          <div class="sub">Saved on the printer for quick reuse</div>
+        </div>
+        <div class="rp-sel-ctl">
+          <input id="rpname" class="dfield" maxlength="32" autocomplete="off" spellcheck="false" placeholder="e.g. Siraya Tech Fast Grey">
+        </div>
+      </div>
     </div>
-    <label class="label" for="rpname" style="display: block; margin-top: 10px">Resin name</label>
-    <input id="rpname" class="dfield" maxlength="32" autocomplete="off" spellcheck="false" placeholder="e.g. Siraya Tech Fast Grey">
+
     <table class="rptab" id="rptab"></table>
-    <div class="fbtns" style="justify-content: space-between; flex-wrap: wrap"><button class="btn" id="rpadd">+ Add thickness</button><span class="sub" id="rpchk" role="status"></span></div>
+    <div class="fbtns rp-addrow"><button class="btn" id="rpadd">+ Add layer thickness</button><span class="sub" id="rpchk" role="status"></span></div>
     <div class="exban" id="rpmiss" hidden></div>
-    <div class="sg-stack mt-sm">
-      <label class="hsw"><span>Save Elephant Foot Compensation in profile <span class="sub fw4">· off = global EFC settings</span></span><input type="checkbox" id="rpefcsw" role="switch"></label>
-      <div class="sub" id="rpefcsum" hidden></div>
-    </div>
-    <div class="sg-stack mt-sm">
-      <label class="hsw"><span>XY Shrinkage Compensation <span class="sub fw4">· scales every layer around plate center</span></span><input type="checkbox" id="rpxysw" role="switch"></label>
-      <div class="sg-stack" id="rpxybox" hidden>
-        <div class="sg-cap-grid">
+
+    <div class="fgrp-box mt-3">
+      <label class="hsw tune-row">
+        <span>Elephant Foot Compensation <span class="sub sub-xs">Store custom EFC settings in this resin profile (off = global EFC)</span></span>
+        <input type="checkbox" id="rpefcsw" role="switch">
+      </label>
+      <div class="sub rp-sub-pad" id="rpefcsum" hidden></div>
+      <label class="hsw tune-row">
+        <span>XY Shrinkage Compensation <span class="sub sub-xs">Slightly scale X/Y around center to offset curing shrinkage</span></span>
+        <input type="checkbox" id="rpxysw" role="switch">
+      </label>
+      <div class="sg-stack rp-xy-pad" id="rpxybox" hidden>
+        <div class="sg-cap-grid cols-2">
           <div class="sg-cap">
             <span class="sg-cap-name">X Scale</span>
             <div class="sg-step">
@@ -116,8 +147,8 @@
         </div>
         <div class="sg-cap-row">
           <div class="sg-cap-label">
-            <span class="sg-cap-name">Edge resampling</span>
-            <span class="sg-cap-sub">Area AA keeps sub-pixel edge precision; Nearest keeps strict binary pixels</span>
+            <span class="sg-cap-name">Edge smoothing</span>
+            <span class="sg-cap-sub">Area AA keeps smooth sub-pixel edges; Nearest keeps strict binary pixels</span>
           </div>
           <div class="seg" id="rpxyaa">
             <button type="button" data-aa="1" class="on">Area AA</button>
@@ -128,29 +159,19 @@
         <div class="sub" id="rpxyst" hidden></div>
       </div>
     </div>
-    <div class="tnote qnote" data-for="rpcard" hidden>Pick a profile and switch it on: in the wait before every layer the printer works out the layer's thickness (its Z target minus the one of the layer before) and uses the row with the nearest thickness (within 0.001 mm), so variable layer heights are followed layer by layer. Bottom layers use the Bottom time, normal layers the Normal time; transition layers are graded between the two. Optional <b>Max wait bot / norm (s)</b> columns override the slicer's wait-before-print time (0.1 to 900 s; leave blank to keep the slicer's wait): when Dynamic wait is on, they set the maximum wait ceiling (Dynamic wait cuts it shorter once settled); when Dynamic wait is off (or on bottom layers without it), they set the fixed wait time directly. Optional <b>Bottom layers</b> (1–20) and <b>Transition layers</b> (0–30) apply globally to live prints (exposure, wait, EFC Auto, Z-lift), Exposure Calibration Studio, and EFC 6-Zone Calibration; leave blank to use the print file's own values. Optional <b>Elephant Foot Compensation</b> settings (mode, inset width, edge time/brightness/taper) override global EFC settings whenever this profile is active (off = use global EFC). A layer whose thickness has no row keeps the times of the file and is listed here. Exposure: 0 to 60 s. A hand-set Manual Exposure takes priority for exposure (wait overrides still apply); Multi Exposure excludes the profile. Ends with the job; the profile stays selected for the next job. Profiles are saved on the printer (sglog/resins).</div>
-    <div class="fbtns sep-actions">
-      <button class="btn" id="rpcancel">Revert</button><button class="btn primary" id="rpsave">Save profile</button>
-    </div>
-  </section>
 
-  <section class="card" id="fxcard" hidden>
-    <div class="cal-head">
-      <div class="minw0"><div class="label">Flex Plate</div><div class="status" id="fxstate">Off</div><div class="sub">Plate thickness compensation · +3.0 mm</div></div>
-      <span class="dlpill" id="fxpill2">–</span>
-      <button class="x" id="fxclose" aria-label="Close Flex Plate">×</button>
+    <div class="tfoot">
+      <span class="sub">Matches each layer's height automatically · saved on the printer</span>
+      <div class="fbtns">
+        <button class="btn" id="rpcancel">Revert</button>
+        <button class="btn primary" id="rpsave">Save profile</button>
+      </div>
     </div>
-    <label class="cxhide hsw mt-sm"><span>Flex Plate thickness compensation <span class="sub fw4">· +3.0 mm</span></span><input type="checkbox" id="fxsw" role="switch"></label>
-    <button class="cxbar" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cx tnote" id="fxinfo">OFF writes the factory Z values (standard plate). ON writes the factory values plus 3.0 mm (flex plate). The column “Printer now” is what the printer holds at the moment. Only Z positions and the resin volume compensation differ; no speed does.</div>
-    <div class="cx fxwarn" id="fxcustom" hidden>The values of this printer match neither set. Write: <button class="btn" id="fxoff" style="margin-left: 8px">Factory values</button> <button class="btn" id="fxon" style="margin-left: 4px">Flex plate values (+3.0 mm)</button></div>
-    <div class="tnote c-warn" id="fxbusy" hidden role="status">Locked: a print job is running, or the printer is still in the print state after a stop (for example after a foreign matter error). Close the message on the printer's screen, or wait until the job has ended; then the switch works again.</div>
-    <div class="cx fxwarn" id="fxaxis" hidden></div>
-    <table class="cx fxt" id="fxtab" aria-label="Parameters changed by the switch"></table>
-    <div class="cx tnote"><b class="c-ink5">Why the compensation goes up:</b> it is the amount subtracted from the printer's resin volume estimate (143 × 244 mm × the plate position at the resin surface). With the flex plate the plate reaches the surface 3.0 mm higher in the printer's numbers, so the estimate is 104.7 ml too high; subtracting 104.7 ml more takes it back to the right value.</div>
-    <div class="cx tnote"><b class="c-ink5">Not changed:</b> all speeds and accelerations, motor currents, tilt, temperatures, lift distances after a print, the camera position, the force sensor thresholds. The values are saved in the machine settings file (a backup is made first, see Machine settings) and work at once, while the printer is idle.</div>
-    <div class="cx tnote">The factory values come from the default table of the printer software. It has no value for the two resin lines (I4 X / Y): the printer's 8 / 32 are taken as factory.</div>
-    <div class="cx tnote"><b class="c-ink5">Why “Printer now” shows another Z-axis zero position:</b> after every auto-leveling the printer replaces the Z zero position (I0 A0 Y) with the floor contact it has just measured, so the value in “Printer now” is usually not the 0.0 / 3.0 mm of the table (for example 5.85 mm after a leveling with the flex plate). This is normal. The dashboard does not use the Z zero to decide between OFF, ON and CUSTOM: only the other values of the table decide. Switching Flex Plate on or off writes the table value again, until the next leveling.</div>
+
+    <div class="tune-about mt-sm">
+      <b>About Resin Profiles</b>
+      Save your dialed-in exposure, wait, and UV power settings once per resin. When enabled, the printer detects each layer's exact height (including variable layer heights) and applies the matching row automatically — no need to re-slice old files when switching resins.
+    </div>
   </section>
 
   <section class="card" id="heatcard" hidden>
@@ -230,48 +251,6 @@
     <div class="cxf hfoot honly">
       <span class="sub">The print starts when the vat reaches the target temperature · settings saved on the printer</span>
       <button class="btn primary" id="heatapply">Apply</button>
-    </div>
-  </section>
-
-  <section class="card" id="fancard" hidden>
-    <div class="cal-head">
-      <div>
-        <div class="label">Cooling Fan</div>
-        <div class="status" id="fanstate">Off</div>
-        <div class="phase" id="fansub">Stock 100% fan control</div>
-      </div>
-      <span class="hbtns"><button class="qbtn" data-q="fancard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="fanclose" aria-label="Close Cooling Fan">×</button></span>
-    </div>
-    <div class="tnote qnote" hidden>Manual PWM speed for the cooling fan (OFF by default). When enabled, the fan runs at the selected speed (20–100%) using 25 kHz ultrasonic PWM while printing, and stops when idle. Turning manual mode off immediately restores the original stock fan mode.</div>
-    <label class="hsw"><span>Manual fan speed</span><input type="checkbox" id="fanen" role="switch"></label>
-    <div class="hrow">
-      <div class="hbox" style="flex: 1">
-        <label class="label" for="fanspeed">Speed (20–100%)</label>
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-          <input id="fanspeedrange" type="range" min="20" max="100" step="1" value="60" style="flex: 1 1 140px; accent-color: var(--gfill)">
-          <div class="sg-step" style="width: auto; min-width: 148px">
-            <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease fan speed">−</button>
-            <span class="sg-step-val"><input id="fanspeed" type="number" min="20" max="100" step="1" inputmode="numeric" value="60"><em>%</em></span>
-            <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase fan speed">+</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="fbtns" style="justify-content: flex-end; margin-top: 8px">
-      <button class="btn primary" id="fansave">Apply</button>
-    </div>
-    <div class="sub mt-1" id="fanres"></div>
-    <div id="fantestrow" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line)">
-      <div class="label" style="margin-bottom: 6px">Idle test (25 kHz, 10 s auto-stop)</div>
-      <div class="fbtns" style="flex-wrap: wrap">
-        <button class="btn" data-fantest="40">40%</button>
-        <button class="btn" data-fantest="50">50%</button>
-        <button class="btn" data-fantest="65">65%</button>
-        <button class="btn" data-fantest="80">80%</button>
-        <button class="btn" data-fantest="100">100%</button>
-        <button class="btn" data-fantest="0">Stop</button>
-      </div>
-      <div class="sub mt-1" id="fantestmsg"></div>
     </div>
   </section>
 

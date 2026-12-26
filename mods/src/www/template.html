@@ -2,13 +2,48 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="appstatusbar">
+<meta name="apple-mobile-web-app-title" content="Saturn CFW">
+<meta name="application-name" content="Saturn CFW">
+<meta name="theme-color" content="#080b12" id="themecolor">
 <title>Saturn Force Monitor</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%234ade80' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%234ade80'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%234ade80' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%234ade80'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-<script>try { const t = localStorage.getItem("sgtheme"); if (t === "light" || t === "carbon" || t === "obsidian" || t === "silver") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e11' stroke='%2330d158' stroke-width='3'/%3E%3Cpath d='M16 16h32l-4 8H24v5h20l-4 8H24v5h24l-4 8H16z' fill='%23ffffff'/%3E%3Ccircle cx='47' cy='33' r='4' fill='%2330d158'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" id="appleicon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAFRklEQVR42u3dsa4cNRQG4NOnoImUipa06ShTIURJl8eAN0BKyUukziNEouQBeBgkOlhppSuUuzt3xj722N5POvVuMv72P7bnjideffNGqZsVLoGCQ8Gh5sXx7S/fX+vdXx/Uznq6aAviuPyvvvv0ozHOqsvF7AMlmKCkH47X79/qGv37zuWyD43j8u8TFecGSS6RSGwihmeQFBkIx0WrIRmtUiKkFoc+MnKXOQ2HwFg+QoIMPjJxmHs+yCw1BplkPO0Qq0a/vYIpSHSWcd3Ua7Fjs3Bd9xVTLn4rHDWiu90OWL4qlRwahWg9A2WinZLW89NoJwOLYYns9LELx+mb/Cr9llYOjqNfXL8xpzpsVe8ZpshtKALj3AjJHaxIbChkTOejHMehyQ4ZM/rYXjREyneQMa+PjbGL+gkOGVP72JiZRruPVrOsX+79vKNmtkHGGj7uzTyiZpGioSzTXPbi2BkbdsdX2l+/OZpRnEWu+yxVPEOIss8SG+uFx8s4ij9IzR4ez3/wUdBTLFKWXLY8H9bQU3SWew2hBIdrvWpn2cKxx5eesnBn+aonHMahpyzcWWpx2BVdeLd0C4cJh2kHHHDAoeBQcKixcbRbx/79z7/qWl/++PPE1SwcQ9cPP/0MBxxdYwMOsQGH2IBDbMABR4/YgENswCE24BAbcDw6jj6xAYfYgENswCE24HhcHD1jAw6xAYfYgENswPGIOPrHBhxiAw6xAYfYgCMHx+Xn+NvH36eokZ+lXhPHiRd9pQft4YADDgUHHHDAAQcccMABBxxwwAEHHHDAAQcccMAxeL1+//ZyYf9fcDzoXdmn+/VXExtnzKcfFu3vOeb4Y46d70rLJQLHBH8Dtv+Nr7nnzcMxemwclZHoA46hY6NMRpYPOMatD59/LZaR8hokOMaNjRoZKeEBx5qxkRIecCw428h6MQEcgy5SUmRUDgEcg+5twAHH3S1ROOC4+1gsHHDcfSwWDjjuPk2fhaNmqwOOQZ+m3zMwlrKPguOrQzj2vBC69fWHY9xDOOr3wWyfL3t2T2V4uPG2+Nk9xTOPehlwTHDkV0FzSZEBxxxHfh3KjywZcExzUuBl/rEnQnIvuOdW5nti5WZatLjUcCg44IADDjjggAMOOOCAAw444IADDjjggAMOBQcccMABh2r5ekA4vB4QDrEBh9iAA44eLyOGQ2zAITbgEBtwvBEbNsHgOC024BAbcIgNOMQGHA+No1tswCE24BAbcIiNmXBUHnUIx4mxUTC+cDxKbMAhNuAQG3CIjYFw7JnNpr9D+1pTvGk8q846f+zoavQwjnarWXX6OrYWR+KxmKpnFZxsGZVtSc1SBSNbgkNnWbKnvIxjT/joLEv2lOfDGinE1AI95XlDiKwPUov1lNs4dr7zwUVfKTZuThWiGJrwWCk2bo5mFFtrt1uqeu6KbvSBqOFm2bLAImWjCUSlOD5ml7HRAaLdR6spGsrGzzvqP52PeWVsj13UT3T5mFfG9pIz6pfIfEwq48XNqsj9Mj4mkvHiYEXipNf6ZYq1yf5hij1fXPAGZRHSMzAK3nK955OjRV7ZXx9td7ys+0ejfobImCwOzQujw7+m3SuWH9NEQRMp+61G01nPPSVmJEdnFZUmytYK0XpWvF+0eqoWV7hgFRk9u506q8p6evTZb1EnVnETj277cWouGVU4mk5B1CmTjGQcImS9wMjEYZa6wNyzLY7iTX6V2EdyN5Ci0Y6NoeqcFi32FWPYjV51+k2JGP92gDrrRlX0v2/Ubod44a5xrc6DFW5rKTgUHAoO1aH+A8KasBExrz/xAAAAAElFTkSuQmCC">
+<script>
+try {
+  const t = localStorage.getItem("sgtheme");
+  const eff = t === "auto"
+    ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "glass-light" : "dark")
+    : t;
+  if (eff === "glass-light" || eff === "light" || eff === "carbon" || eff === "obsidian" || eff === "silver") {
+    document.documentElement.dataset.theme = eff;
+  }
+} catch (e) {}
+try {
+  const ico = document.getElementById("appleicon");
+  const base = (location.origin && location.origin !== "null") ? location.origin : "";
+  if (base && ico && ico.href) {
+    const mf = {
+      name: "Saturn 4 Ultra CFW",
+      short_name: "Saturn CFW",
+      description: "Elegoo Saturn 4 Ultra / Mars 5 Ultra Custom Firmware Dashboard",
+      start_url: base + "/customer/mod/www/",
+      scope: base + "/",
+      display: "standalone",
+      background_color: "#080b12",
+      theme_color: "#080b12",
+      icons: [{ src: ico.href, sizes: "180x180", type: "image/png", purpose: "any" }]
+    };
+    const lnk = document.createElement("link");
+    lnk.rel = "manifest";
+    lnk.href = URL.createObjectURL(new Blob([JSON.stringify(mf)], { type: "application/manifest+json" }));
+    document.head.appendChild(lnk);
+  }
+} catch (e) {}
+</script>
 <style>
 /* @CSS */
 </style>

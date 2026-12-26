@@ -10,12 +10,12 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["platecard", "featcard", "xmcard", "zmcard", "wtcard", "fxcard", "heatcard", "fancard", "excard", "rpcard", "efccard", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
     if (!el.hidden && WIDE.active && el.parentNode === WIDE.work) WIDE.work.insertBefore(el, $("tiltcard").nextSibling); } });   // after Dynamic wait + Tilt & Peel, which stay first
-  for (const id of ZW) if (id !== "tiltcard" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+  for (const id of ZW) if (id !== "tiltcard" && id !== "tunhubbar" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
   // masonry: the row span of every card follows its height (4 px rows, 12 px gap under a card)
   const masSpan = el => {
     if (!WIDE.active || el.hidden) { el.style.gridRowEnd = ""; return; }
@@ -68,25 +68,55 @@ function wideApply() {
     WIDE.za.remove(); WIDE.zb.remove(); WIDE.top.remove(); WIDE.fc.remove(); WIDE.work.remove(); WIDE.full.remove();
   }
   WIDE.active = want; document.body.classList.toggle("wide-on", want);
+  if (typeof WIDE.sbDockApply === "function") WIDE.sbDockApply();
   if (want) { WIDE.camPlace(); WIDE.syncCols(); }
   window.dispatchEvent(new Event("resize"));
 }
+WIDE.sbMq = window.matchMedia("(min-width: 1024px)");
+WIDE.sbDocked = false;
+WIDE.sbDockApply = () => {
+  const want = WIDE.sbMq.matches;
+  const dock = $("sbdock"), sc = $("statuscard"), pv = $("previewcard");
+  if (!dock || !sc || !pv) return;
+  if (want) {
+    for (const el of [sc, pv]) {
+      if (el.parentNode !== dock) {
+        el.style.gridRowEnd = "";
+        el.style.order = "";
+        dock.appendChild(el);
+      }
+      el.classList.remove("tab-off");
+    }
+  } else if (WIDE.sbDocked || sc.parentNode === dock || pv.parentNode === dock) {
+    const dest = WIDE.active ? WIDE.za : (WIDE.cols[0] && WIDE.cols[0][0]);
+    if (dest) dest.prepend(sc, pv);
+  }
+  const changed = WIDE.sbDocked !== want;
+  WIDE.sbDocked = want;
+  document.body.classList.toggle("sb-dock", want);
+  if (changed && document.body.dataset.tab) {
+    if (typeof tabSet === "function") tabSet(document.body.dataset.tab, false);
+    if (typeof liveActSync === "function") liveActSync();
+    window.dispatchEvent(new Event("resize"));
+  }
+};
 WIDE.mq.addEventListener("change", wideApply);
+WIDE.sbMq.addEventListener("change", WIDE.sbDockApply);
 wideApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
-  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "platecard", "featcard", "heatcard"],
+  overview:    ["statuscard", "previewcard", "camcard", "forcecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
-  tuning:      ["tiltcard", "dwcard", "fancard", "fxcard"],
+  tuning:      ["tunhubbar", "tiltcard", "dwcard"],
   files:       ["filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"]
 };
 const CARD_PRIMARY_TAB = {
-  statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", platecard: "overview", featcard: "overview", heatcard: "overview",
+  statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
-  tiltcard: "tuning", dwcard: "tuning", fancard: "tuning", fxcard: "tuning",
+  tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
   filescard: "files", histcard: "files", excard: "files", rpcard: "files",
   calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
@@ -104,40 +134,81 @@ function tabAutoOpen(tab) {
   if (!L) return;
   const closed = typeof cardClosedMap === "function" ? cardClosedMap() : {};
   if (tab === "tuning") {
-    if (L.fan && !FANU.open && !closed.fancard) fanOpen(true);
-    if (L.flex && !FX.open && !closed.fxcard) fxOpen(true);
+    if (typeof tiltTab === "function") tiltTab(TTAB.cur, false);
   } else if (tab === "files") {
-    if (L.expo && !EX.open && !closed.excard) exOpen(true);
-    if (L.expo && L.expo.rp && !RP.open && !closed.rpcard) rpOpen(true);
+    if (L.expo && !EX.open) exOpen(true);
+    if (L.expo && L.expo.rp && !RP.open) rpOpen(true);
+    exStudioSet(curExTab);
   } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
     telOnTabOpen();
   }
 }
 
-// Files & Exposure: Resin Profiles (#rpcard) and Manual Override (#excard) stacked directly (no sub-tab bar)
+// Files & Resins right-column switcher: Resin Profiles (#rpcard) | Manual Exposure (#excard)
 const EX_STUDIO_IDS = ["rpcard", "excard"];
-let curExTab = "rpcard";
+let curExTab = (() => {
+  try { const s = localStorage.getItem("sgExTab"); return EX_STUDIO_IDS.includes(s) ? s : "rpcard"; }
+  catch (e) { return "rpcard"; }
+})();
 const exStudioBar = document.createElement("div");
 exStudioBar.id = "extabs";
 exStudioBar.hidden = true;
+exStudioBar.innerHTML = `<div class="seg" role="tablist" aria-label="Resin &amp; Exposure tools">`
+  + `<button type="button" role="tab" class="on" data-ex="rpcard" aria-selected="true" data-tip-t="Resin Profiles" data-tip-d="Saved exposure, wait, and UV power settings per resin and layer height"><span class="ttdot" id="exdot-rp"></span>Resin Profiles</button>`
+  + `<button type="button" role="tab" data-ex="excard" aria-selected="false" data-tip-t="Manual Exposure" data-tip-d="Quick one-print cure time override that resets when the print finishes"><span class="ttdot" id="exdot-ex"></span>Manual Exposure</button>`
+  + `</div>`;
+exStudioBar.addEventListener("click", e => {
+  const b = e.target.closest("button[data-ex]");
+  if (b) exStudioSet(b.dataset.ex);
+});
 function exStudioMount() {
-  if (exStudioBar.parentNode) exStudioBar.parentNode.removeChild(exStudioBar);
-  for (const cid of EX_STUDIO_IDS) {
-    const el = $(cid);
-    if (el) el.classList.remove("ex-tab-off");
+  const host = WIDE && WIDE.active ? WIDE.work : ($("rpcard") ? $("rpcard").parentNode : null);
+  if (!host) return;
+  if (WIDE && WIDE.active) {
+    if (exStudioBar.parentNode !== host || host.firstChild !== exStudioBar) host.prepend(exStudioBar);
+  } else if ($("rpcard") && exStudioBar.nextSibling !== $("rpcard")) {
+    host.insertBefore(exStudioBar, $("rpcard"));
   }
 }
 function exStudioSet(id) {
-  if (EX_STUDIO_IDS.includes(id)) curExTab = id;
+  if (EX_STUDIO_IDS.includes(id)) {
+    curExTab = id;
+    try { localStorage.setItem("sgExTab", id); } catch (e) {}
+  }
   for (const cid of EX_STUDIO_IDS) {
     const el = $(cid);
-    if (el) el.classList.remove("ex-tab-off");
+    if (el) el.classList.toggle("ex-tab-off", cid !== curExTab);
   }
+  for (const b of exStudioBar.querySelectorAll("button[data-ex]")) {
+    const on = b.dataset.ex === curExTab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  exStudioSyncDots();
 }
-function exStudioSyncDots() {}
+function exStudioSyncDots() {
+  const E = L && L.expo, rpOn = !!(E && E.rp && E.rp.name), exOn = !!(E && (E.bon || E.non));
+  const dr = $("exdot-rp"), de = $("exdot-ex");
+  if (dr) dr.classList.toggle("live", rpOn);
+  if (de) de.classList.toggle("live", exOn);
+}
+
+function navPillSync(instant) {
+  const nav = $("navtabs"), pill = $("navpill");
+  if (!nav || !pill) return;
+  const active = nav.querySelector("button[data-tab].on");
+  if (!active || !active.offsetWidth) return;
+  if (instant) nav.classList.add("no-anim");
+  pill.style.width = active.offsetWidth + "px";
+  pill.style.height = active.offsetHeight + "px";
+  pill.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  nav.classList.add("has-pill");
+  if (instant) requestAnimationFrame(() => nav.classList.remove("no-anim"));
+}
 
 function tabSet(tab, save = true) {
   if (!TAB_CARDS[tab]) tab = "overview";
+  const prevTab = curTab;
   curTab = tab;
   document.body.dataset.tab = tab;
   if (save) { try { localStorage.setItem("sgTab", tab); } catch (e) {} }
@@ -146,11 +217,24 @@ function tabSet(tab, save = true) {
     b.classList.toggle("on", on);
     b.setAttribute("aria-current", on ? "page" : "false");
   }
+  navPillSync(!save);
   const allow = new Set(TAB_CARDS[tab]);
   for (const id of ALL_TAB_CARDS) {
     const el = $(id);
-    if (el) el.classList.toggle("tab-off", !allow.has(id));
+    if (!el) continue;
+    const pinned = WIDE.sbDocked && (id === "statuscard" || id === "previewcard");
+    el.classList.toggle("tab-off", !pinned && !allow.has(id));
   }
+  if (save && tab !== prevTab) {
+    const lay = document.querySelector(".app-main > .layout");
+    if (lay) {
+      lay.classList.remove("tab-enter");
+      void lay.offsetWidth;
+      lay.classList.add("tab-enter");
+    }
+  }
+  if (typeof liveActSync === "function") liveActSync();
+  if (typeof wakeSyncAuto === "function") wakeSyncAuto();
   exStudioMount();
   exStudioBar.hidden = tab !== "files";
   if (tab === "files") exStudioSet(curExTab);
@@ -197,7 +281,23 @@ for (const id of ALL_TAB_CARDS) {
   if (el) tabOpenObs.observe(el, {attributes: true, attributeFilter: ["hidden"]});
 }
 WIDE.mq.addEventListener("change", () => tabSet(curTab, false));
+if (window.ResizeObserver && $("navtabs")) {
+  new ResizeObserver(() => navPillSync(true)).observe($("navtabs"));
+}
+window.addEventListener("resize", () => navPillSync(true));
+const TAB_KEYS = ["overview", "telemetry", "tuning", "files", "calibration", "system"];
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const k = e.key;
+  if (k < "1" || k > "6") return;
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+  if (document.querySelector("dialog[open]")) return;
+  const targetTab = TAB_KEYS[Number(k) - 1];
+  if (targetTab && targetTab !== curTab) { e.preventDefault(); tabSet(targetTab); }
+});
 tabSet(curTab, false);
+requestAnimationFrame(() => navPillSync(true));
 
 // card stacking helper (kept for future non-modal cards opened from Force)
 let STK = 0;
@@ -283,7 +383,7 @@ function featRows() {
   if (W) {
     const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
     tilt.push({key: "dw", name: "Dynamic wait", on: !!W.dw,
-      val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { waitOpen(true); $("dwcard").scrollIntoView({behavior: "smooth", block: "nearest"}); },
+      val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); },
       go: () => featSend("Dynamic wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic wait " + (W.dw ? "off" : "on"))});
   }
   const DLv = L && L.dl;
@@ -351,7 +451,8 @@ function featRows() {
     const fval = FN.en
       ? `manual ${FN.speed}%` + (FN.pct > 0 ? ` · now ${FN.pct}%` : "")
       : `stock 100%` + (FN.pct > 0 ? ` · now ${FN.pct}%` : "");
-    g.push({t: "Cooling", rows: [{key: "fan", name: "Cooling Fan", on: !!FN.en, val: fval, open: () => fanOpen(true),
+    g.push({t: "Cooling", rows: [{key: "fan", name: "Cooling Fan", on: !!FN.en, val: fval, inline: true, expanded: !!FANU.open, speed: FN.speed,
+      open: () => fanOpen(!FANU.open),
       go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
                          "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
   }
@@ -511,7 +612,7 @@ function featRender(force) {
     mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
-    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM and lets you override automatic cooling with a custom fixed speed."],
+    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM. Click to expand the inline speed slider (20–100%), or toggle the switch for stock 100% control."],
     det:  ["Failed Print Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates the print fell off the build plate or stuck to the FEP."],
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
@@ -529,14 +630,33 @@ function featRender(force) {
     const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
-    return `<div class="frow${r.on === false ? " off" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}" data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
-      `<b>${esc(r.name)}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}</div>`;
+    const drawer = r.inline && r.expanded
+      ? `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
+        + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
+        + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`
+      : "";
+    const chev = r.inline ? `<svg class="fchev${r.expanded ? " on" : ""}" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 4.25 6 7.75 9.5 4.25"/></svg>` : "";
+    return `<div class="frow${r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
+      `<b>${esc(r.name)}${chev}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}${drawer}</div>`;
   };
-  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div>${x.rows.map(rowHtml).join("")}</div>`;
+  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box">${x.rows.map(rowHtml).join("")}</div></div>`;
   const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
-  if (force || html !== FEAT.html) { $("featlist").innerHTML = html; FEAT.html = html; }
+  if (!FANU.dragging && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
+$("featlist").addEventListener("input", e => {
+  if (e.target && e.target.id === "faninline") {
+    FANU.dragging = true;
+    FANU.val = +e.target.value;
+    if ($("faninlinev")) $("faninlinev").textContent = e.target.value + "%";
+  }
+});
+$("featlist").addEventListener("change", e => {
+  if (e.target && e.target.id === "faninline") {
+    FANU.dragging = false;
+    fanSetSpeed(e.target.value);
+  }
+});
 $("featlist").addEventListener("click", e => {
   const sw = e.target.closest("[data-sw]"), act = e.target.closest("[data-act]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);
@@ -547,8 +667,8 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", fan: "fancard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
-                   xmopen: "xmcard", zmopen: "zmcard", fxopen: "fxcard"}, FEAT_KEY = {};
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
+                   xmopen: "xmcard", zmopen: "zmcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {
   if (typeof tabEnsureCard === "function") tabEnsureCard(id);
@@ -570,7 +690,7 @@ function featSelCheck() {
 }
 document.addEventListener("animationend", e => { if (e.animationName === "fselfade") e.target.classList.remove("fsel"); });
 document.addEventListener("click", e => {          // the Features rows and the buttons of the Developer / Settings cards
-  const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen");
+  const b = e.target.closest("[data-open], #xmopen, #zmopen");
   if (!b) return;
   const key = b.dataset.open || FEAT_KEY[b.id], r = key && (FEAT.rows || []).find(x => x.key === key);
   featFocus(FEAT_CARD[b.dataset.open || b.id], key, !!r && (r.on === false || !!r.idle));

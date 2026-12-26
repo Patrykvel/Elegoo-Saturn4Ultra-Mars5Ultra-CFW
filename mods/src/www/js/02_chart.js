@@ -117,7 +117,7 @@ const SGChartFx = {
       const lx = bounds[i][0], ln = bounds[i][1];
       const lbl = "L" + ln;
       const tw = c.measureText(lbl).width;
-      if (lx < r.x + 2 || lx + tw + 8 > r.x + r.w || lx < lastEnd + 16) continue;
+      if (lx < r.x + 2 || lx + tw + 8 > r.x + r.w || lx < lastEnd + 34) continue;
       lastEnd = lx + 4 + tw;
       c.strokeStyle = axis2Col + "55"; c.lineWidth = 1; c.setLineDash([2, 3]);
       c.beginPath(); c.moveTo(Math.round(lx) + 0.5, r.y); c.lineTo(Math.round(lx) + 0.5, r.y + r.h); c.stroke();

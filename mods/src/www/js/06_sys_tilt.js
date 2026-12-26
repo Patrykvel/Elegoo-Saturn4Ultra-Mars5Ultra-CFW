@@ -31,12 +31,12 @@ $("syscpu").addEventListener("click", () => {
   const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
 });
 $("hcpubtn").addEventListener("click", () => {
-  if (typeof tabSet === "function") tabSet("overview");
+  if (!document.body.classList.contains("sb-dock") && typeof tabSet === "function") tabSet("overview");
   const open = $("sysui").hidden; $("sysui").hidden = !open; $("syscpu").setAttribute("aria-expanded", open);
   if (open) requestAnimationFrame(() => $("sysui").scrollIntoView({behavior: "smooth", block: "nearest"}));
 });
 $("hdiskbtn").addEventListener("click", () => {
-  if (typeof tabSet === "function") tabSet("overview");
+  if (!document.body.classList.contains("sb-dock") && typeof tabSet === "function") tabSet("overview");
   const open = $("sysfs").hidden; $("sysfs").hidden = !open; $("sysdisk").setAttribute("aria-expanded", open);
   if (open) requestAnimationFrame(() => $("sysfs").scrollIntoView({behavior: "smooth", block: "nearest"}));
 });
@@ -77,7 +77,7 @@ $("uapply").addEventListener("click", async () => {
 // Angles are the tilting motor's (eccentric to the vat); angle 0 = one stage (the firmware then
 // uses D for the release, A for the return).
 const TSTOCK = [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0];
-const TL = {d: null, dirty: false, sent: false, busy: false, html: {}};
+const TL = {d: null, dirty: false, sent: false, busy: false, html: {}, blk: 0};
 // per dial: [angle, stage 1 speed, stage 2 speed] indexes into D
 const TDIAL = {r0: [6, 3, 4], r1: [12, 9, 10], t0: [5, 1, 2], t1: [11, 7, 8]};
 // the values of the card = the custom profile (T.cv = [N, A..Y]); before the first one exists the printer's live profile
@@ -93,100 +93,118 @@ function tStep(i, dir) {
 // the values the firmware accepts (sgtilt.c tp_valid): even, in range
 const tNorm = D => D.map((v, i) => i === 0 ? Math.max(0, Math.min(999, Math.round(v))) :
   isAng(i) ? (v < 5 ? 0 : Math.max(10, Math.min(120, 2 * Math.round(v / 2)))) : Math.max(10, Math.min(144, 2 * Math.round(v / 2))));
-function tCtrl(lbl, cls, i, txt, unit, aria, attr = "f") {
-  return `<div class="vctl ${cls}"><span class="vctl-l">${lbl}</span><div class="vstep">` +
+function tCtrl(lbl, sub, cls, i, txt, unit, aria, attr = "f") {
+  return `<div class="tune-row vrow ${cls}"><div class="minw0"><b>${lbl}</b>${sub ? `<span class="sub d-blk">${sub}</span>` : ""}</div><div class="vstep">` +
     `<button type="button" data-${attr}="${i}" data-d="-1" aria-label="${aria} minus">−</button>` +
     `<output>${txt}${unit ? `<small>${unit}</small>` : ""}</output>` +
     `<button type="button" data-${attr}="${i}" data-d="1" aria-label="${aria} plus">+</button></div></div>`;
 }
-// Reuse the side-view vat + eccentric cam diagram in both Tilt Control and Slow layers cards.
 function tmPanel(key) {
   const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t", auto = !ret && !!(L && L.dl && L.dl.on);
   const blk = key[1] === "0" ? `Layers 1-${D[0]}` : `Layers after ${D[0]}`;
   return dialSvg(D, ia, i1, i2, ret, blk, "f", auto);
 }
-// Side-view resin vat + eccentric cam diagram + clean labeled steppers below (Wariant B)
+// Inset grouped rows for each Release / Return block (clean, no repeated vat diagrams)
 function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
   const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release", two = a > 0;
-  const G = "var(--cgreen)", B = "var(--cblue)", M = "var(--muted)", I = "var(--ink2)";
-  const camTxt = ret ? "140° → 0° cam" : "0° → 140° cam";
-  // Motion arrow on the left side of the vat (x=28, y=20..58)
-  let arrow = "";
-  if (!ret) {
-    if (two) {
-      arrow = `<path d="M30 20 Q24 30 26 39" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<path d="M26 41 Q27 49 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
-    } else {
-      arrow = `<path d="M30 20 Q23 38 30 56" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<polygon points="31,61 25,53 34,52" fill="${B}"/>`;
-    }
-  } else {
-    if (two) {
-      arrow = `<path d="M30 58 Q25 49 26 40" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<path d="M26 38 Q26 30 30 23" fill="none" stroke="${B}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<polygon points="31,18 25,26 34,27" fill="${B}"/>`;
-    } else {
-      arrow = `<path d="M30 58 Q23 40 30 23" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round"/>` +
-              `<polygon points="31,18 25,26 34,27" fill="${G}"/>`;
-    }
-  }
-  const svg =
-    `<div class="vat-fig"><svg viewBox="0 0 280 94" aria-hidden="true">` +
-      arrow +
-      // Dashed horizontal reference line (Level = 0°)
-      `<line x1="48" y1="22" x2="220" y2="22" stroke="${M}" stroke-width="1.1" stroke-dasharray="4 3" opacity=".75"/>` +
-      `<text x="226" y="25" fill="${M}" font-size="9.5">Level</text>` +
-      // Realistic shallow-tilted vat silhouette pivoted on the right hinge (218, 42)
-      `<g transform="rotate(-4.8 218 42)">` +
-        `<path d="M50 25 L218 25 L218 30 L213 30 L213 46 L55 46 L55 30 L50 30 Z" fill="var(--card)" stroke="${I}" stroke-width="1.4" stroke-linejoin="round"/>` +
-        `<rect x="59" y="34" width="150" height="8" rx="1.5" fill="var(--fill1)" opacity=".85"/>` +
-      `</g>` +
-      // Right hinge pivot
-      `<circle cx="218" cy="43" r="3.2" fill="var(--card)" stroke="${I}" stroke-width="1.4"/>` +
-      `<text x="226" y="45" fill="${M}" font-size="9.5">Tilt (~5°)</text>` +
-      `<text x="226" y="56" fill="${M}" font-size="8.5" opacity=".75">Hinge</text>` +
-      // Eccentric cam mechanism under front-left edge of vat
-      `<g transform="translate(78, 72)">` +
-        `<path d="M-9,4 C-10,-8 -4,-14 0,-14 C5,-14 10,-7 9,4 C8,11 4,14 0,14 C-5,14 -8,11 -9,4 Z" fill="var(--card)" stroke="${I}" stroke-width="1.3"/>` +
-        `<circle cx="0" cy="4" r="3" fill="${M}"/>` +
-        `<circle cx="0" cy="-7" r="1.8" fill="${I}"/>` +
-        `<path d="M14 -4 A15 15 0 0 1 13 10" fill="none" stroke="${M}" stroke-width="1.1" stroke-linecap="round"/>` +
-      `</g>` +
-      `<text x="98" y="76" fill="${M}" font-size="9.5">${camTxt}</text>` +
-    `</svg></div>`;
-  let ctls = "";
   if (!ret) {
     if (two) {
       const sw = auto
-        ? `<div class="vctl sw"><span class="vctl-l">Switch</span><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift detects peel separation and switches from Stage 1 to Stage 2 automatically">Auto (Dyn. Lift)</div></div>`
-        : tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
-      ctls = `<div class="vctls c3">` +
-        tCtrl("Stage 1 (peel)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+        ? `<div class="tune-row vrow sw"><div class="minw0"><b>Switch to fast at</b><span class="sub d-blk">Handled automatically by Dynamic Lift</span></div><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift watches the force sensor and speeds up the instant the layer peels free">Auto (Dyn. Lift)</div></div>`
+        : tCtrl("Switch to fast at", "Tilt angle where peeling speeds up", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
+      return tCtrl("Stage 1 · Slow peel", "Gentle start to pull the layer off the film", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
         sw +
-        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
-      `</div>`;
-    } else {
-      ctls = `<div class="vctls c2">` +
-        tCtrl("Release speed", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
-        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
-      `</div>`;
+        tCtrl("Stage 2 · Fast finish", "Faster tilt once the layer breaks free", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
     }
-  } else {
-    if (two) {
-      ctls = `<div class="vctls c3">` +
-        tCtrl("Stage 1 (start)", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
-        tCtrl("Switch angle", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
-        tCtrl("Stage 2 (finish)", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr) +
-      `</div>`;
-    } else {
-      ctls = `<div class="vctls c2">` +
-        tCtrl("Return speed", "s1", i1, D[i1], "°/s", `${what} speed, ${blk}`, attr) +
-        tCtrl("2nd stage angle", "", ia, "off", "", `${what} stage angle, ${blk}`, attr) +
-      `</div>`;
-    }
+    return tCtrl("Release speed", "One constant speed for the whole peel", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
+      tCtrl("2nd stage angle", "Set to 60° or higher for slow-then-fast", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
   }
-  return svg + ctls;
+  if (two) {
+    return tCtrl("Stage 1 · Fast return", "Quickly lifts the vat back up", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+      tCtrl("Slow down at", "Angle where the vat slows before landing", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
+      tCtrl("Stage 2 · Soft landing", "Gentle finish so resin settles cleanly", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
+  }
+  return tCtrl("Return speed", "Speed for lifting the vat back flat", "s1", i1, D[i1], "°/s", `${what} speed, ${blk}`, attr) +
+    tCtrl("Soft landing angle", "Optional slow finish before reaching flat", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
+}
+function tBlockSet(blk) {
+  TL.blk = blk ? 1 : 0;
+  if ($("tpair-0")) $("tpair-0").hidden = TL.blk !== 0;
+  if ($("tpair-1")) $("tpair-1").hidden = TL.blk !== 1;
+  for (const b of document.querySelectorAll("#tblockseg button[data-tblk]")) {
+    const on = +b.dataset.tblk === TL.blk;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  tCurveDraw();
+}
+for (const b of document.querySelectorAll("#tblockseg button[data-tblk]")) {
+  b.addEventListener("click", () => tBlockSet(+b.dataset.tblk));
+}
+function tCurveDraw() {
+  const svg = $("tcurve");
+  if (!svg || !TL.d) return;
+  const D = TL.d, b = TL.blk ? 1 : 0;
+  const [rAngI, rS1I, rS2I] = TDIAL["r" + b], [tAngI, tS1I, tS2I] = TDIAL["t" + b];
+  const auto = !!(L && L.dl && L.dl.on);
+  const rAng = auto ? 55 : D[rAngI], rTwo = rAng > 0;
+  const rS1 = D[rS1I], rS2 = D[rS2I], tS1 = D[tS1I], tAng = D[tAngI], tS2 = D[tS2I];
+  const lbl = $("tcurvelbl"), badge = $("tcurvebadge");
+  if (lbl) lbl.textContent = b === 0
+    ? (D[0] > 0 ? `Release & Return Curve · Early (1–${D[0]})` : "Release & Return Curve · Base (off)")
+    : `Release & Return Curve · Normal (> ${D[0]})`;
+  if (badge) badge.textContent = auto ? "Auto switch · Dyn. Lift" : (rTwo ? `Switch @ ${rAng}°` : "Single stage");
+
+  // Compute proportional horizontal durations so faster speeds visibly look steeper
+  const y0 = 128, y140 = 32;
+  const yOf = deg => y0 - (Math.max(0, Math.min(140, deg)) / 140) * (y0 - y140);
+  const rDur1 = rTwo ? (rAng / Math.max(10, rS1)) : 0;
+  const rDur2 = rTwo ? ((140 - rAng) / Math.max(10, rS2)) : (140 / Math.max(10, rS2));
+  const tDur = tAng > 0 ? (tAng / Math.max(10, tS1) + (140 - tAng) / Math.max(10, tS2)) : (140 / Math.max(10, tS1));
+  const tot = Math.max(0.5, rDur1 + rDur2 + tDur + 0.6);
+  const xL = 18, xR = 342, span = xR - xL;
+  const xSw = xL + span * (rDur1 / tot);
+  const xPeak1 = xL + span * ((rDur1 + rDur2) / tot);
+  const xPeak2 = xPeak1 + span * (0.45 / tot);
+  const xEnd = xR;
+  const ySw = yOf(rAng);
+
+  const relSvg = rTwo
+    ? `<g class="dg-p" data-p="1">`
+      + `<path class="dg-stroke" d="M${xL.toFixed(1)},${y0} Q${((xL + xSw) / 2).toFixed(1)},${(y0 - (y0 - ySw) * 0.28).toFixed(1)} ${xSw.toFixed(1)},${ySw.toFixed(1)}" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/>`
+      + `<text x="${Math.max(xL + 4, Math.min(xSw - 8, (xL + xSw) / 2)).toFixed(1)}" y="${Math.max(y140 + 18, ySw - 6).toFixed(1)}" text-anchor="middle" fill="var(--lotagtxt)" font-size="10.5" font-weight="600">S1 ${rS1}°/s</text>`
+      + `</g>`
+      + `<g class="dg-p" data-p="2">`
+      + `<path class="dg-stroke" d="M${xSw.toFixed(1)},${ySw.toFixed(1)} Q${((xSw + xPeak1) / 2).toFixed(1)},${(y140 + (ySw - y140) * 0.25).toFixed(1)} ${xPeak1.toFixed(1)},${y140}" fill="none" stroke="var(--gfill)" stroke-width="3" stroke-linecap="round"/>`
+      + `<circle cx="${xSw.toFixed(1)}" cy="${ySw.toFixed(1)}" r="4.5" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.8"/>`
+      + `<text x="${Math.min(xPeak1 - 10, Math.max(xSw + 6, (xSw + xPeak1) / 2 - 8)).toFixed(1)}" y="${Math.max(24, (ySw + y140) / 2 - 8).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="10.5" font-weight="600">S2 ${rS2}°/s</text>`
+      + `</g>`
+    : `<g class="dg-p" data-p="1">`
+      + `<path class="dg-stroke" d="M${xL.toFixed(1)},${y0} C${(xL + (xPeak1 - xL) * 0.45).toFixed(1)},${y0} ${(xL + (xPeak1 - xL) * 0.55).toFixed(1)},${y140} ${xPeak1.toFixed(1)},${y140}" fill="none" stroke="var(--gfill)" stroke-width="3" stroke-linecap="round"/>`
+      + `<text x="${((xL + xPeak1) / 2).toFixed(1)}" y="${((y0 + y140) / 2 - 8).toFixed(1)}" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600">Release ${rS2}°/s</text>`
+      + `</g>`;
+
+  const retSvg = `<g class="dg-p" data-p="3">`
+    + `<path class="dg-stroke" d="M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} C${(xPeak2 + (xEnd - xPeak2) * 0.4).toFixed(1)},${y140} ${(xPeak2 + (xEnd - xPeak2) * 0.6).toFixed(1)},${y0} ${xEnd.toFixed(1)},${y0}" fill="none" stroke="var(--cblue)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 3.5"/>`
+    + `<text x="${(xEnd - 2).toFixed(1)}" y="21" text-anchor="end" fill="var(--cblue)" font-size="10.5" font-weight="600">Return ${tS1}°/s${tAng > 0 ? ` → ${tS2}°/s` : ""}</text>`
+    + `</g>`;
+
+  svg.innerHTML =
+    `<line x1="${xL}" y1="${y0}" x2="${xR}" y2="${y0}" stroke="var(--line)" stroke-width="1"/>`
+    + `<line x1="${xL}" y1="${y140}" x2="${xR}" y2="${y140}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3"/>`
+    + `<text x="${xL}" y="21" fill="var(--muted)" font-size="9.5">140° tilted</text>`
+    + `<text x="${xL}" y="144" fill="var(--muted)" font-size="9.5">0° level</text>`
+    + `<text x="${xR}" y="144" text-anchor="end" fill="var(--muted)" font-size="9.5">Release → Return cycle</text>`
+    + relSvg + retSvg;
+
+  if ($("tsteps")) {
+    $("tsteps").innerHTML = rTwo
+      ? `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--blue)"></i>1. Slow peel (${rS1} °/s)</div><small>Gently starts tilting the vat off the film.</small></div>`
+        + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Fast finish (${rS2} °/s)</div><small>${auto ? "Dynamic Lift speeds up automatically after peel." : `Speeds up past ${rAng}° to finish the tilt.`}</small></div>`
+        + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. Return (${tS1}${tAng > 0 ? ` → ${tS2}` : ""} °/s)</div><small>${tAng > 0 ? `Lifts back fast, then slows past ${tAng}° to land gently.` : "Lifts the vat back flat for the next layer."}</small></div>`
+      : `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Release (${rS2} °/s)</div><small>Single steady speed for the whole peel.</small></div>`
+        + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>2. Return (${tS1}${tAng > 0 ? ` → ${tS2}` : ""} °/s)</div><small>${tAng > 0 ? `Lifts back fast, then slows past ${tAng}° to land gently.` : "Lifts the vat back flat for the next layer."}</small></div>`;
+  }
 }
 function liveSharedN() {
   const P = L && L.peel, now = tiltNow();
@@ -229,14 +247,15 @@ function tiltRender() {
   $("tnapply").hidden = !TL.nDirty;
   $("tnapply").disabled = TL.busy || SPU.busy;
   $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
-  pane.querySelectorAll(".dtag").forEach(e => e.textContent = e.dataset.n === "lo" ? (D[0] > 0 ? `Layers 1–${D[0]}` : "Base layers (off)") : `Layers after ${D[0]}`);
+  if ($("tblk0")) $("tblk0").textContent = D[0] > 0 ? `Early (1–${D[0]})` : "Base (off)";
+  if ($("tblk1")) $("tblk1").textContent = `Normal (> ${D[0]})`;
   for (const k of Object.keys(TDIAL)) {
     const html = tmPanel(k);
     if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
   }
-  tFit();
+  tCurveDraw();
   const two = [5, 6, 11, 12].some(i => D[i] > 0);
-  pane.querySelectorAll("button:not(.cxbar)").forEach(b => b.disabled = TL.busy);
+  pane.querySelectorAll("button:not(.cxbar):not([data-tblk])").forEach(b => b.disabled = TL.busy);
   $("tcon").disabled = TL.busy;
   $("tapply").disabled = TL.busy || (!TL.dirty && !TL.nDirty) || TL.sent || (two && !fix);
   $("tstock").disabled = TL.busy;
@@ -247,14 +266,7 @@ function tiltRender() {
     (T.res ? T.res[0].toUpperCase() + T.res.slice(1) : "") +
     (T.s2o ? " · overriding Fast mode" : T.s2 ? " · Fast mode (stock speeds)" : "");
 }
-// All six dials use the live card's compact 246 x 136 px coordinate system.
-function tFit() {
-  for (const k of Object.keys(TDIAL)) {
-    const b = $("dial-" + k), w = b.parentElement.clientWidth - 12;
-    const z = w > 0 ? Math.min(1, w / 246) : 1;
-    if (b.style.zoom !== String(z)) b.style.zoom = z;
-  }
-}
+function tFit() { tCurveDraw(); }
 addEventListener("resize", tFit);
 $("tiltcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-f]");
@@ -361,10 +373,7 @@ function dlRender(fix) {
   const d = DLS.d, busy = DLS.busy || TL.busy;
   if (document.activeElement !== $("dl-lim")) $("dl-lim").value = d.lim;
   const bandLo = dlLow(d.lim);
-  const rebTxt = P && P.ok ? ` · Rebound ${P.grad}% · Gate ${P.vis ? "On" : "Off"}` : "";
-  const flr = (P && P.pmin) || (L && L.cal && L.cal.pmin) || 0;
-  const flrTxt = flr > 0 ? ` · Floor ${Math.round(flr)} g` : "";
-  $("dlband").textContent = `Steady deadband: ${bandLo}–${d.lim} g${rebTxt}${flrTxt}`;
+  $("dlband").textContent = `Sweet spot: ${bandLo}–${d.lim} g · slows down above ${d.lim} g, speeds up below ${bandLo} g`;
   const autoSlow = D.on && D.mode === 3, red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
   $("dlpill").hidden = !D.on;
   $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
@@ -395,11 +404,140 @@ function dlRender(fix) {
     if (DLS.html !== chartKey) { dlDrawChart(chartData); DLS.html = chartKey; }
   }
   $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
+  dlDiagDraw();
 }
+function dlDiagDraw() {
+  const svg = $("dldiag");
+  if (!svg) return;
+  const D = L && L.dl, P = L && L.peel, d = DLS.d;
+  const rawLim = parseFloat($("dl-lim") ? $("dl-lim").value : "");
+  const lim = Math.max(100, Math.min(20000, Number.isFinite(rawLim) ? rawLim : (d ? d.lim : (D ? D.lim : 3000))));
+  const bandLo = dlLow(lim);
+  const rebPct = P && P.ok ? P.grad : 30;
+  const asOn = $("dlas") ? $("dlas").checked : !(D && D.as === 0);
+  const sp = dlSpeeds();
+  const s1 = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * (D ? D.f : 1)))) : 10;
+  const s2 = sp ? Math.round(sp[1]) : 60;
+  const lastE = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
+  // Reference peak: last live layer peak if available, otherwise 2600 g so adjusting Max peel force shows all 3 zones
+  const refPeak = lastE && lastE[1] > 50 ? lastE[1] : 2600;
+  const zone = refPeak > lim ? "over" : refPeak < bandLo ? "low" : "steady";
+
+  const xL = 46, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
+  const yMax = Math.max(lim * 1.24, refPeak * 1.14, 500);
+  const xOf = deg => xL + (Math.max(0, Math.min(140, deg)) / 140) * plotW;
+  const yOf = g => yBot - Math.max(0, Math.min(1, g / yMax)) * plotH;
+
+  const degPeak = 46;
+  const fAt = deg => {
+    if (deg <= 8) return refPeak * 0.03 * (deg / 8);
+    if (deg <= degPeak) return refPeak * (0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45));
+    return refPeak * Math.exp(-Math.pow((deg - degPeak) / 14, 1.35));
+  };
+  const rebLevel = 1 - rebPct / 100;
+  const degSep = degPeak + 14 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.35);
+
+  const xPeak = xOf(degPeak), xSep = xOf(degSep);
+  const yLim = yOf(lim), yLo = yOf(bandLo), yPeak = yOf(refPeak), ySep = yOf(refPeak * rebLevel);
+  const pts = [];
+  for (let i = 0; i <= 70; i++) {
+    const deg = (i / 70) * 140;
+    pts.push(`${xOf(deg).toFixed(1)},${yOf(fAt(deg)).toFixed(1)}`);
+  }
+  const curveD = "M" + pts.join(" L");
+  const zCol = zone === "over" ? "var(--warn)" : zone === "low" ? "var(--cblue)" : "var(--gfill)";
+  const zLbl = zone === "over" ? "OVER LIMIT → SLOWS" : zone === "low" ? "BELOW 75% → RAMPS" : `FAST ${s2} °/s`;
+  const pillW = zone === "steady" ? 84 : 124;
+  const pillX = Math.max(xL + 2, Math.min(xR - pillW - 2, xSep - pillW / 2));
+
+  const pillSvg = `<rect x="${pillX.toFixed(1)}" y="6" width="${pillW}" height="18" rx="9" fill="${zCol}"/>`
+    + `<text x="${(pillX + pillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${zLbl}</text>`;
+
+  svg.innerHTML =
+    // Axes (always visible context)
+    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
+    + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Tilt release progress →</text>`
+    // Part 1: Slow start phase (left of separation)
+    + `<g class="dg-p" data-p="1">`
+    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xSep - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".12"/>`
+    + `<text x="${((xL + xSep) / 2).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--cblue)" font-size="9.5" font-weight="600">Slow ${s1} °/s</text>`
+    + `</g>`
+    // Part 2: Force sweet spot / steady band + limit
+    + `<g class="dg-p" data-p="2">`
+    + `<rect class="dg-zone" x="${xL}" y="${yLim.toFixed(1)}" width="${plotW}" height="${Math.max(2, yLo - yLim).toFixed(1)}" fill="var(--gfill)" opacity=".15"/>`
+    + `<line class="dg-stroke" x1="${xL}" y1="${yLim.toFixed(1)}" x2="${xR}" y2="${yLim.toFixed(1)}" stroke="var(--warn)" stroke-width="1.35" stroke-dasharray="4 3" opacity=".9"/>`
+    + `<line class="dg-stroke" x1="${xL}" y1="${yLo.toFixed(1)}" x2="${xR}" y2="${yLo.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.15" stroke-dasharray="3 3" opacity=".78"/>`
+    + `<circle cx="${xPeak.toFixed(1)}" cy="${yPeak.toFixed(1)}" r="4" fill="${zCol}" stroke="var(--card)" stroke-width="1.5"/>`
+    + `<text x="${(xR - 8)}" y="${(yLim - 6).toFixed(1)}" text-anchor="end" fill="var(--warn)" font-size="9.2" font-weight="600">Limit ${lim}g</text>`
+    + `<text x="${(xR - 8)}" y="${Math.min(yBot - 6, yLo + 12).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9">Sweet spot ${bandLo}–${lim}g</text>`
+    + (yBot - yLim >= 11 ? `<text x="${(xL - 6)}" y="${(yLim + 3).toFixed(1)}" text-anchor="end" fill="var(--warn)" font-size="9" font-weight="600">${lim}g</text>` : "")
+    + (yLo - yLim >= 11 && yBot - yLo >= 10 ? `<text x="${(xL - 6)}" y="${(yLo + 3).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9">${bandLo}g</text>` : "")
+    + (zone !== "steady" ? pillSvg : "")
+    + `</g>`
+    // Part 3: Fast stage 2 after peel
+    + `<g class="dg-p" data-p="3">`
+    + `<rect class="dg-zone" x="${xSep.toFixed(1)}" y="${yTop}" width="${Math.max(4, xR - xSep).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".08"/>`
+    + `<line class="dg-stroke" x1="${xSep.toFixed(1)}" y1="${(yTop + 16).toFixed(1)}" x2="${xSep.toFixed(1)}" y2="${yBot}" stroke="var(--gfill)" stroke-width="2"/>`
+    + `<circle cx="${xSep.toFixed(1)}" cy="${ySep.toFixed(1)}" r="4.5" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.8"/>`
+    + `<text x="${((xSep + xR) / 2).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--gtxt)" font-size="9.5" font-weight="600">Fast stage 2 · ${s2} °/s →</text>`
+    + (zone === "steady" ? pillSvg : "")
+    + `</g>`
+    // Peel force curve (always crisp foreground)
+    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+
+  if ($("dldiagsub")) {
+    $("dldiagsub").textContent = zone === "over"
+      ? `A ${Math.round(refPeak)} g pull is over your ${lim} g limit — next layer starts slower`
+      : zone === "low"
+        ? `A ${Math.round(refPeak)} g pull is well below ${bandLo} g — next layer can start faster`
+        : `A ${Math.round(refPeak)} g pull is in the sweet spot (${bandLo}–${lim} g) — keeps speed`;
+  }
+  if ($("dlsteps")) {
+    $("dlsteps").innerHTML =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--cblue)"></i>1. Gentle start (${s1} °/s)</div><small>Pulls slowly while suction builds on the film.</small></div>`
+      + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i style="background:var(--gfill)"></i>2. Force sweet spot (${bandLo}–${lim} g)</div><small>Too hard? Slows down. Very light? Speeds up.</small></div>`
+      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i style="background:${zCol}"></i>3. Fast finish (${s2} °/s)</div><small>Speeds up after peel · Auto-Slow ${asOn ? "ON" : "OFF"}.</small></div>`;
+  }
+}
+// Shared hover / tap spotlight linking .dw-steps[data-for] cards to their SVG diagram
+(function () {
+  const setHl = (wrap, step) => {
+    const svg = wrap && wrap.dataset.for ? $(wrap.dataset.for) : null;
+    if (!svg) return;
+    const hl = step ? step.dataset.hl : "";
+    for (const s of wrap.querySelectorAll(".dw-step")) s.classList.toggle("hl", !!(hl && s === step));
+    if (hl) svg.dataset.hl = hl; else delete svg.dataset.hl;
+  };
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType === "touch") return;
+    const step = e.target.closest(".dw-steps[data-for] .dw-step[data-hl]");
+    if (step) setHl(step.closest(".dw-steps[data-for]"), step);
+  });
+  document.addEventListener("pointerout", e => {
+    if (e.pointerType === "touch") return;
+    const wrap = e.target.closest(".dw-steps[data-for]");
+    if (!wrap) return;
+    if (e.relatedTarget && wrap.contains(e.relatedTarget)) {
+      if (!e.relatedTarget.closest(".dw-step[data-hl]")) setHl(wrap, null);
+    } else setHl(wrap, null);
+  });
+  document.addEventListener("click", e => {
+    if (matchMedia("(hover: hover)").matches) return;
+    const step = e.target.closest(".dw-steps[data-for] .dw-step[data-hl]");
+    if (!step) return;
+    const wrap = step.closest(".dw-steps[data-for]");
+    const svg = $(wrap.dataset.for);
+    if (!svg) return;
+    setHl(wrap, svg.dataset.hl === step.dataset.hl ? null : step);
+  });
+})();
 $("dlcard").addEventListener("click", e => {
   const b = e.target.closest("button[data-dl]"); if (!b || b.disabled || !DLS.d) return;
   dlStep(b.dataset.dl, +b.dataset.d);
 });
+$("dl-lim").addEventListener("input", () => dlDiagDraw());
 $("dl-lim").addEventListener("change", () => {
   const v = parseFloat($("dl-lim").value); if (!DLS.d) return;
   DLS.d.lim = dlClamp("lim", isNaN(v) ? DLS.d.lim : v); DLS.dirty = true; dlRender();
@@ -474,6 +612,7 @@ function camUi(state, msg) {
   st.textContent = state; st.className = "status" + (CAM.on ? " printing" : "");
   st.setAttribute("aria-checked", String(CAM.on));
   $("cammsg").textContent = msg || "";
+  if (typeof wakeSyncAuto === "function") wakeSyncAuto();
 }
 async function camProbe() {                                   // is sgcam there? (shows the Camera button in the Developer card)
   CAM.probed = Date.now();

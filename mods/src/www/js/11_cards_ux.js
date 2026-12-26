@@ -1,95 +1,35 @@
-// ---------- Universal persistent Hide/Show + Drag-and-Drop card reordering ----------
+// ---------- Card header cleanup + closed-card tracking ----------
 (function () {
-  const K_FOLD = "sgFolded", K_CLOSED = "sgClosed", K_ORDER = "sgOrder", K_COL = "sgCols";
+  const K_CLOSED = "sgClosed";
   const loadObj = k => { try { const v = JSON.parse(localStorage.getItem(k) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } };
   const saveObj = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  try { localStorage.removeItem("sgFolded"); localStorage.removeItem("sgOrder"); localStorage.removeItem("sgCols"); } catch (e) {}
 
-  const folded = loadObj(K_FOLD);
   const closed = loadObj(K_CLOSED);
-  const orderMap = loadObj(K_ORDER);
-  const colMap = loadObj(K_COL);
-
   window.cardClosedMap = () => closed;
 
-  function syncMasonry(card) {
-    if (WIDE && WIDE.active && card) {
-      requestAnimationFrame(() => {
-        WIDE.masSpan(card);
-        if (card.id === "forcecard" && !card.classList.contains("folded")) drawChart();
-      });
-    } else if (card && card.id === "forcecard" && !card.classList.contains("folded")) {
-      requestAnimationFrame(drawChart);
-    }
-  }
+  if ($("setbody")) $("setbody").hidden = false;
 
-  // 1. Settings card (#setcard) has its own #setopen / #setbody toggle — persist it in sgFolded
-  if ($("setopen") && $("setbody")) {
-    const applySet = open => {
-      $("setbody").hidden = !open;
-      $("setopen").setAttribute("aria-expanded", open ? "true" : "false");
-      $("setopen").textContent = open ? "Hide" : "Show";
-      syncMasonry($("setcard"));
-    };
-    // Default: open unless user explicitly folded it
-    applySet(folded.setcard !== true);
-    $("setopen").addEventListener("click", () => {
-      const open = $("setbody").hidden;
-      folded.setcard = !open;
-      saveObj(K_FOLD, folded);
-      applySet(open);
-    });
-  }
-
-  // 2. Universal Hide/Show button + Drag handle on EVERY card with a header
+  // Group header right-side controls & track explicit '×' close buttons
   const cards = Array.from(document.querySelectorAll("section.card[id]"));
   for (const card of cards) {
     const id = card.id;
+    card.classList.remove("folded");
+    card.style.order = "";
     const head = card.querySelector(":scope > .cal-head, :scope > .files-head");
     if (!head) continue;
 
-    // Add persistent Hide/Show button to all cards except #setcard (handled above)
     if (id !== "setcard") {
-      let host = head.querySelector(":scope > .hbtns, :scope > .fbtns") || head.querySelector(".hbtns, .fbtns");
-      if (!host) {
-        host = document.createElement("span");
-        host.className = "hbtns";
-        // Gather any right-side header controls (pills, ?, ×) into .hbtns so they stay grouped on the far right
-        const extras = Array.from(head.children).slice(1);
-        head.appendChild(host);
-        for (const el of extras) host.appendChild(el);
-      } else if (host.parentNode === head) {
-        // Move any stray direct-child × or ? buttons next to .hbtns into .hbtns
+      const host = head.querySelector(":scope > .hbtns:not([hidden]), :scope > .fbtns:not([hidden])") || head.querySelector(".hbtns:not([hidden]), .fbtns:not([hidden])");
+      if (host && host.parentNode === head) {
         for (const el of Array.from(head.children).slice(1)) {
           if (el !== host && el.matches("button.x, button.qbtn, .dlpill")) host.appendChild(el);
         }
+        const xInHost = host.querySelector("button.x");
+        if (xInHost) host.appendChild(xInHost);
       }
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "foldbtn";
-      b.setAttribute("aria-controls", id);
-      const setFold = isFolded => {
-        card.classList.toggle("folded", isFolded);
-        b.textContent = isFolded ? "Show" : "Hide";
-        b.setAttribute("aria-expanded", isFolded ? "false" : "true");
-        syncMasonry(card);
-      };
-      setFold(!!folded[id]);
-      b.addEventListener("click", () => {
-        const next = !card.classList.contains("folded");
-        if (next) folded[id] = 1; else delete folded[id];
-        saveObj(K_FOLD, folded);
-        setFold(next);
-      });
-      // Always place: [status pills] [Hide] [?] [×] (× strictly last on the far right!)
-      const xInHost = host.querySelector("button.x");
-      const qInHost = host.querySelector("button.qbtn");
-      if (qInHost) host.insertBefore(b, qInHost);
-      else if (xInHost) host.insertBefore(b, xInHost);
-      else host.appendChild(b);
-      if (xInHost) host.appendChild(xInHost);
     }
 
-    // Track explicit '×' close buttons so auto-open tabs respect user dismissal
     const xbtn = head.querySelector("button.x");
     if (xbtn) {
       xbtn.addEventListener("click", () => {
@@ -97,42 +37,11 @@
         saveObj(K_CLOSED, closed);
       });
     }
-
-    // Add 6-dot drag handle (⋮⋮) at the left of the card header
-    const handle = document.createElement("span");
-    handle.className = "dragh";
-    handle.textContent = "⋮⋮";
-    handle.dataset.tipT = "Drag to Reorder Card";
-    handle.setAttribute("aria-hidden", "true");
-    const firstChild = head.firstElementChild;
-    if (firstChild) {
-      const wrap = document.createElement("div");
-      wrap.className = "cal-head-l";
-      head.insertBefore(wrap, firstChild);
-      wrap.append(handle, firstChild);
-    } else {
-      head.prepend(handle);
-    }
-
-    // Enable drag only when initiated from the handle so inputs/buttons/text stay normal
-    handle.addEventListener("pointerdown", () => { card.draggable = true; });
-    const disarm = () => { card.draggable = false; };
-    handle.addEventListener("pointerup", disarm);
-    handle.addEventListener("pointercancel", disarm);
-    card.addEventListener("dragend", () => {
-      card.draggable = false;
-      card.classList.remove("dragging");
-      document.body.classList.remove("card-dragging");
-      for (const c of cards) c.classList.remove("drag-over");
-      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
-      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
-      dragId = null;
-    });
   }
 
   // Clear closed flag if user explicitly clicks a feature row to open its card
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-open], #xmopen, #zmopen, #fxopen");
+    const b = e.target.closest("[data-open], #xmopen, #zmopen");
     if (!b) return;
     const key = b.dataset.open || b.id;
     const cid = typeof FEAT_CARD === "object" && FEAT_CARD[key];
@@ -140,237 +49,47 @@
       delete closed[cid];
       saveObj(K_CLOSED, closed);
     }
-    if (cid && folded[cid]) {
-      delete folded[cid];
-      saveObj(K_FOLD, folded);
-      const c = $(cid);
-      if (c) {
-        c.classList.remove("folded");
-        const fb = c.querySelector(".foldbtn");
-        if (fb) { fb.textContent = "Hide"; fb.setAttribute("aria-expanded", "true"); }
-      }
-    }
   }, true);
 
-  // 3. Drag-and-Drop reordering within each container (and across left/right columns in Files & Exposure) & per-tab persistence
-  let dragId = null;
-
-  const isFilesZone = z => !!(WIDE && WIDE.active && document.body.dataset.tab === "files" && (z === WIDE.za || z === WIDE.work));
-  const canDropBetween = (src, targetParent) => {
-    if (!src || !targetParent) return false;
-    if (src.parentNode === targetParent) return true;
-    return isFilesZone(src.parentNode) && isFilesZone(targetParent);
-  };
-
-  function applySavedOrder(tab) {
-    if (WIDE && WIDE.active && tab === "files" && typeof TAB_CARDS === "object" && Array.isArray(TAB_CARDS.files)) {
-      for (const id of TAB_CARDS.files) {
-        const el = $(id);
-        if (!el) continue;
-        const want = colMap[id] === "za" ? WIDE.za : colMap[id] === "work" ? WIDE.work : null;
-        if (want && el.parentNode !== want) {
-          el.style.gridRowEnd = "";
-          want.appendChild(el);
-        }
-      }
-    }
-    const list = orderMap[tab];
-    for (const c of cards) {
-      if (!c.classList.contains("tab-off")) {
-        if (Array.isArray(list)) {
-          const idx = list.indexOf(c.id);
-          c.style.order = idx >= 0 ? String((idx + 1) * 10) : "";
-        } else {
-          c.style.order = "";
-        }
-      }
-    }
+  window.cardApplyOrder = () => {
     if (WIDE && WIDE.active) {
       WIDE.syncCols();
       requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); });
     }
-  }
-
-  function saveContainerOrder(container, apply = true) {
-    const tab = document.body.dataset.tab || "overview";
-    // Collect visible cards in visual order (sorted by current computed order, then DOM index)
-    const vis = Array.from(container.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off"));
-    vis.sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0));
-    const existing = Array.isArray(orderMap[tab]) ? orderMap[tab].filter(id => !vis.some(v => v.id === id)) : [];
-    const merged = [...vis.map(v => v.id), ...existing];
-    orderMap[tab] = merged;
-    saveObj(K_ORDER, orderMap);
-    if (apply) applySavedOrder(tab);
-  }
-
-  for (const card of cards) {
-    card.addEventListener("dragstart", e => {
-      if (!card.draggable) { e.preventDefault(); return; }
-      dragId = card.id;
-      card.classList.add("dragging");
-      document.body.classList.add("card-dragging");
-      e.dataTransfer.effectAllowed = "move";
-      try { e.dataTransfer.setData("text/plain", card.id); } catch (err) {}
-    });
-    card.addEventListener("dragover", e => {
-      if (!dragId || dragId === card.id) return;
-      const src = $(dragId);
-      if (!canDropBetween(src, card.parentNode)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = "move";
-      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
-      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
-      card.classList.add("drag-over");
-    });
-    card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
-    card.addEventListener("drop", e => {
-      card.classList.remove("drag-over");
-      if (WIDE && WIDE.za) WIDE.za.classList.remove("drag-over-col");
-      if (WIDE && WIDE.work) WIDE.work.classList.remove("drag-over-col");
-      if (!dragId || dragId === card.id) return;
-      const src = $(dragId);
-      if (!canDropBetween(src, card.parentNode)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const oldParent = src.parentNode;
-      const parent = card.parentNode;
-      const cross = oldParent !== parent;
-      if (cross) {
-        src.style.gridRowEnd = "";
-        parent.appendChild(src);
-        colMap[src.id] = parent === WIDE.za ? "za" : "work";
-        saveObj(K_COL, colMap);
-      }
-      const vis = Array.from(parent.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off") && el !== src);
-      vis.sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0));
-      const toIdx = vis.indexOf(card);
-      if (toIdx < 0) return;
-      const rect = card.getBoundingClientRect();
-      const after = e.clientY > rect.top + rect.height / 2;
-      vis.splice(toIdx + (after ? 1 : 0), 0, src);
-      vis.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
-      if (cross) saveContainerOrder(oldParent, false);
-      saveContainerOrder(parent);
-      if (typeof drawChart === "function") requestAnimationFrame(drawChart);
-    });
-  }
-
-  // Allow dropping into empty space / an empty column on Files & Exposure
-  for (const zone of [WIDE && WIDE.za, WIDE && WIDE.work]) {
-    if (!zone) continue;
-    zone.addEventListener("dragover", e => {
-      if (!dragId) return;
-      const src = $(dragId);
-      if (!src || !isFilesZone(zone) || !isFilesZone(src.parentNode)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      zone.classList.add("drag-over-col");
-    });
-    zone.addEventListener("dragleave", e => {
-      if (!zone.contains(e.relatedTarget)) zone.classList.remove("drag-over-col");
-    });
-    zone.addEventListener("drop", e => {
-      zone.classList.remove("drag-over-col");
-      if (!dragId) return;
-      const src = $(dragId);
-      if (!src || !isFilesZone(zone) || !isFilesZone(src.parentNode)) return;
-      e.preventDefault();
-      const oldParent = src.parentNode;
-      const cross = oldParent !== zone;
-      if (cross) {
-        src.style.gridRowEnd = "";
-        zone.appendChild(src);
-        colMap[src.id] = zone === WIDE.za ? "za" : "work";
-        saveObj(K_COL, colMap);
-      }
-      const vis = Array.from(zone.children).filter(el => el.classList && el.classList.contains("card") && !el.classList.contains("tab-off") && el !== src);
-      vis.sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0));
-      vis.push(src);
-      vis.forEach((el, i) => { el.style.order = String((i + 1) * 10); });
-      if (cross) saveContainerOrder(oldParent, false);
-      saveContainerOrder(zone);
-    });
-  }
-
-  window.cardApplyOrder = applySavedOrder;
-  applySavedOrder(document.body.dataset.tab || "overview");
-
-  // Add a subtle "Reset card layout" button inside #setfoot_r (or #setbody fallback) so users can reset order & hidden cards anytime
-  const setfootR = $("setfoot_r"), setbody = $("setbody");
-  if (setfootR || setbody) {
-    const rbtn = document.createElement("button");
-    rbtn.type = "button";
-    rbtn.className = "btn";
-    rbtn.textContent = "Reset card layout";
-    rbtn.dataset.tipT = "Reset Layout"; rbtn.dataset.tipD = "Restore default card order and unhide all collapsed cards";
-    rbtn.addEventListener("click", () => {
-      try { localStorage.removeItem(K_FOLD); localStorage.removeItem(K_CLOSED); localStorage.removeItem(K_ORDER); localStorage.removeItem(K_COL); } catch (e) {}
-      for (const k of Object.keys(folded)) delete folded[k];
-      for (const k of Object.keys(closed)) delete closed[k];
-      for (const k of Object.keys(orderMap)) delete orderMap[k];
-      for (const k of Object.keys(colMap)) delete colMap[k];
-      if (WIDE && WIDE.active && typeof TAB_CARDS === "object" && Array.isArray(TAB_CARDS.files)) {
-        for (const id of TAB_CARDS.files) {
-          const el = $(id);
-          if (!el) continue;
-          const defZone = WIDE.zoneOf(id) === "w" ? WIDE.work : WIDE.za;
-          if (el.parentNode !== defZone) { el.style.gridRowEnd = ""; defZone.appendChild(el); }
-        }
-      }
-      for (const c of cards) {
-        c.classList.remove("folded");
-        c.style.order = "";
-        const fb = c.querySelector(".foldbtn");
-        if (fb) { fb.textContent = "Hide"; fb.setAttribute("aria-expanded", "true"); }
-      }
-      if ($("setbody") && $("setopen")) { $("setbody").hidden = false; $("setopen").textContent = "Hide"; }
-      if (typeof tabAutoOpen === "function") tabAutoOpen(document.body.dataset.tab || "overview");
-      if (WIDE && WIDE.active) { WIDE.syncCols(); requestAnimationFrame(() => { for (const el of WIDE.work.children) WIDE.masSpan(el); }); }
-      toast("Card layout reset to defaults");
-    });
-    if (setfootR) {
-      setfootR.insertBefore(rbtn, $("setdef") || null);
-    } else {
-      const row = document.createElement("div");
-      row.className = "setbtns";
-      row.appendChild(rbtn);
-      setbody.appendChild(row);
-    }
-  }
+  };
 
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
-    tcstate: ["Custom Tilt Speeds", "Replaces the printer's stock tilt speeds with your custom two-stage release/return profiles for early layers (1–N) and normal layers (after N)."],
-    tN:      ["Layer Switch (N)", "Shared boundary layer shared by Tilt Speed and Dynamic Tilt: layers 1..N use the slow profile and a full 140° stroke; layers after N use the fast profile and Dynamic Tilt."],
-    tcon:    ["Custom Tilt Speeds", "Switches between your custom speed dials and the printer's stock tilt speeds."],
-    tstock:  ["Stock Values", "Fills the speed dials with the factory stock values so you can compare or revert. Press Apply speeds to save."],
-    treload: ["Reload Speeds", "Discards unsaved dial edits and reloads the currently active tilt speeds from the printer."],
-    tapply:  ["Apply Speeds", "Saves your tilt speed dials on the printer and applies them starting from the next wait after retract (or immediately when idle)."],
-    xmqsw:   ["Quiet Tilt PWM", "Switches the tilt stepper driver to quieter stealth/PWM tuning to reduce motor whine during release and return moves."],
+    tcstate: ["Custom Tilt Speeds", "Replaces the factory tilt speeds with your own slower starting speeds (layers 1–N) and faster normal speeds (after layer N)."],
+    tN:      ["Layer Switch (N)", "Sets how many starting layers use the slow, safe profile and full 140° tilt. After layer N, the printer switches to your faster normal speeds and Dynamic Tilt."],
+    tcon:    ["Custom Tilt Speeds", "Switches between your custom tilt speeds and the factory defaults."],
+    tstock:  ["Stock Values", "Fills the controls with the factory default speeds so you can compare or start fresh. Press Apply speeds to save."],
+    treload: ["Reload Speeds", "Cancels your unsaved edits and loads the speeds currently saved on the printer."],
+    tapply:  ["Apply Speeds", "Saves your tilt speeds on the printer and starts using them on the next layer."],
+    xmqsw:   ["Quiet Tilt PWM", "Switches the tilt motor into a smoother, much quieter drive mode to cut down motor whine during peeling and returning."],
     pchome:  ["Home (Z + Tilt)", "Runs the printer's homing sequence on the Z plate and tilt vat to unlock controls after an interrupted print or homing cancel. Pulses green whenever the printer is idle with an unhomed axis."],
-    zlon:    ["Z Single Rise", "Merges the stock two-step Z lift into a single smooth rise at your chosen speed on normal layers (> 0.05 mm) to save time and reduce Z-axis wear."],
-    zlspd:   ["Z Single Rise Speed", "Constant vertical lift speed (mm/s) used when Z Single Rise is enabled on layers thicker than 0.05 mm."],
-    dlstate: ["Dynamic Lift", "Starts each release gently (down to 10 °/s) and automatically jumps to fast stage-2 speed as soon as the force sensor confirms FEP separation, adapting start speed to stay under your peel force limit."],
-    dlas:    ["Auto-Slow on Area Jump", "Detects sudden cross-section jumps (e.g. thin supports transitioning into a flat model base) and pre-slows only the peel start. If the force sensor measures a light peel, it exits early with zero wasted time."],
-    "dl-lim":["Max Peel Force (g)", "Target peak peel force limit for Dynamic Lift. It holds start speed steady in the 75–100% band, slows down when exceeded, and gently ramps back up below 75%."],
-    dlreset: ["Reset Start Speed", "Resets Dynamic Lift's adaptive start speed back to the lowest safe speed (10 °/s)."],
+    zlon:    ["Z Single Rise", "Replaces the factory two-step Z lift with one smooth upward move at your chosen speed (on layers thicker than 0.05 mm) to save time and reduce wear."],
+    zlspd:   ["Z Single Rise Speed", "How fast the build plate moves upward in mm/s when Z Single Rise is turned on."],
+    dlstate: ["Dynamic Lift", "Automatically starts peeling gently when suction is high and jumps to fast speed as soon as the layer pulls free from the film."],
+    dlas:    ["Auto-Slow on Area Jump", "Looks ahead at the next layer's size. When a print jumps from thin supports to a wide flat base, it slows down ahead of time so supports don't snap off."],
+    "dl-lim":["Max Peel Force (g)", "The highest pull force you want during peeling. If a layer pulls harder than this, the printer slows down the next layer; if peeling is very light (below 75%), it gradually speeds back up."],
+    dlreset: ["Reset Start Speed", "Resets the adaptive starting speed back to the slowest, safest speed (10 °/s)."],
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
-    spstate: ["Dynamic Tilt (Short Stroke)", "Stops the tilt release early once separation + follow-through angle is confirmed, skipping unnecessary empty travel up to 140° to dramatically cut print time."],
-    spvis:   ["Geometry Gate (Hinge Protection)", "Uses the live decoded layer image to protect rear-hinge and multi-part prints so an early front peel never accelerates or stops before rear parts detach. Scales down automatically for pure support islands."],
-    spsnap:  ["Snap-off Finish (12° Burst)", "Runs the final 12° before Dynamic Tilt stops at full fast stage-2 speed to cleanly break tiny hanging details free without inflating Dynamic Lift peel metrics."],
-    spmin:   ["Min Release Angle (°)", "Lowest motor angle at which Dynamic Tilt is allowed to stop after peel is confirmed (40–130°). Base layers 1..N always run the full 140° stroke."],
-    spwin:   ["Follow-through Angle (°)", "Extra release angle (0–40°) traveled after separation is detected before stopping, giving large or flexible parts clean clearance from the FEP."],
-    spgrad:  ["Peel Rebound (%)", "Shared separation detector threshold for Dynamic Lift and Dynamic Tilt: peel is confirmed once force drops at least this % below its peak above the buoyancy floor."],
-    spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and unified peel rebound threshold on the printer."],
-    dwstate: ["Dynamic Wait (Closed-Loop)", "Monitors the force sensor after retract and starts UV exposure the moment resin squish settles below your threshold, instead of waiting a fixed slicer delay."],
-    dwpresets:["Dynamic Wait Presets", "Fills in tuned starting values for Fast (low-viscosity), Balanced (general), or Thick resin. Review the fields and press Apply to save."],
-    dwg:     ["Force Threshold (g)", "Maximum allowed force variation over the Settle window before UV starts. Effective sensitivity in g/s is shown beside the label."],
-    dww:     ["Settle Window (s)", "Time span used for linear drift and 3-subwindow curvature checks. Longer windows filter out sensor noise better."],
-    dwm:     ["Minimum Wait (s)", "Guaranteed floor before exposure can trigger. Automatically relaxes on thin support islands and extends briefly on large cross-section jumps."],
-    dwmaxw:  ["Max Wait Ceiling (s)", "Safety cap for normal layers so exposure always starts even if resin viscosity or sensor drift prevents full settling."],
-    dwen:    ["Early Layers Override (1..N)", "Separate threshold, min wait, and max wait cap for the first N layers (raft/base) so wide initial layers do not hit the main ceiling. Set 0 to disable."],
-    dwdb:    ["Dynamic Wait on Bottom Layers", "Applies closed-loop Dynamic Wait to bottom burn-in layers too. Turn off to keep the slicer's fixed wait time on bottom layers."],
+    spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster."],
+    spvis:   ["Geometry Gate", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
+    spsnap:  ["Snap-off Finish", "Adds a quick fast flick during the last 12° before returning to cleanly break off any tiny hanging resin edges."],
+    spmin:   ["Min Angle (°)", "The smallest tilt angle allowed. Even if a layer peels very early, the vat always tilts at least this far before going back up. Layers 1–N always tilt the full 140°."],
+    spwin:   ["Follow-through (°)", "Extra safety tilt after the layer detaches so large or flexible parts pull completely clear of the film before the vat lifts back up."],
+    spgrad:  ["Peel Rebound (%)", "Tells both Dynamic Lift and Dynamic Tilt when a layer has cleanly peeled. Higher values wait for a bigger drop in force (safer); lower values react sooner (faster)."],
+    spsave:  ["Apply Dynamic Tilt", "Saves your Dynamic Tilt angles and peel detection setting on the printer."],
+    dwstate: ["Dynamic Wait", "Watches the force sensor after the build plate lowers and turns on UV the exact moment the resin stops moving, instead of waiting a fixed slicer timer."],
+    dwpresets:["Dynamic Wait Presets", "Fills in ready-to-use starting values for thin/fast resin, everyday resin, or thick resin. Review the numbers and press Apply to save."],
+    dwg:     ["Force Threshold (g)", "How calm the pressure must get before UV turns on. Lower numbers wait longer for sharper details; higher numbers start UV sooner."],
+    dww:     ["Settle Window (s)", "How many seconds the pressure must stay calm before UV turns on. Longer windows ignore sensor noise and make sure the resin has really stopped moving."],
+    dwm:     ["Min Wait (s)", "Minimum pause after the build plate lowers, even if pressure looks calm right away — gives squished resin a moment to start settling."],
+    dwmaxw:  ["Max Wait Ceiling (s)", "Safety time limit so printing never stalls. Even with thick or cold resin, UV will always turn on once this many seconds pass."],
+    dwen:    ["Early Layers Override (1..N)", "Wide starting rafts squish lots of resin and take longer to settle. Set N above 0 to give the first N layers their own limits without slowing down the rest of the print."],
+    dwdb:    ["Also on Bottom Layers", "Uses Dynamic Wait on the first bottom burn-in layers too. Turn this off if you want bottom layers to use the fixed wait time from your slicer."],
     fanstate:["Smart UV Fan Control", "Drives the UV cooling fan with ultrasonic 25 kHz PWM (silent) and scales fan speed dynamically instead of running full blast at all times."],
     fanen:   ["Manual Fan Speed", "Overrides automatic cooling fan control with your chosen fixed PWM percentage while enabled."],
     vatgo:   ["Run Test", "Runs a gentle 0.6 mm/s descent that stops at ~0.9 kg, compares detected Z against your saved baseline, and lifts back up."],
@@ -461,7 +180,10 @@
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],
     diagdl:  ["Diagnostic Logs Bundle", "Downloads app logs, system logs, and print telemetry for bug reports. The export masks recognized Wi-Fi credentials, cloud user IDs, Agora records, and other identifiers. Review the archive for remaining personal data before posting it publicly."],
-    themebtn:["Color theme", "Opens the color theme picker (Midnight, Carbon, Graphite, Warm Paper, Warm Sand)."],
+    themebtn:["Color theme", "Opens the color theme picker: Auto (System) or 6 color themes (Midnight Glass, Carbon Amber, Space Graphite, Silver Frost, Titanium Mist, Sandstone Glass)."],
+    liveact: ["Active Print — Live Activity", "Shows live print progress, remaining time, and peel force while browsing other tabs. Click to jump back to Overview."],
+    reloadbtn:["Reload Dashboard", "Reloads the dashboard page in full-screen Home Screen (PWA) mode."],
+    wakebtn: ["Keep Screen Awake", "Prevents your screen from dimming during Bed Leveling, Force Calibration, Live Camera, or when manually pinned on."],
     efcsw:   ["Enable Elephant Foot Compensation", "Compensates bottom and transition layers automatically on every print (works with any slicer: Chitubox, Lychee, USB, or Wi-Fi). Disable slicer bottom-tolerance compensation when using this."],
     efcmode: ["Compensation Mode", "Choose between 2-Stage Core+Edge (recommended: linear UV dose, keeps thin supports), Erosion (1-stage physical shrink), or Edge Dim (1-stage grayscale border)."],
     efcinset:["Inset Width (mm)", "Outer contour border width compensated in millimeters (isotropic across non-square pixels on 16K/12K). Start with half your measured elephant foot width (typically 0.12–0.20 mm)."],
@@ -654,4 +376,202 @@
     inp.dispatchEvent(new Event("input", {bubbles: true}));
     inp.dispatchEvent(new Event("change", {bubbles: true}));
   });
+})();
+
+// ---------- Frosted glass custom dropdown enhancer for all <select> elements ----------
+(function () {
+  const CH_SVG = '<svg class="sgsel-ch" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+  const CHK_SVG = '<svg class="sgsel-chk" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
+  const selProto = HTMLSelectElement.prototype;
+  const elProto = HTMLElement.prototype;
+  const valDesc = Object.getOwnPropertyDescriptor(selProto, "value");
+  const idxDesc = Object.getOwnPropertyDescriptor(selProto, "selectedIndex");
+  const disDesc = Object.getOwnPropertyDescriptor(selProto, "disabled");
+  const hidDesc = Object.getOwnPropertyDescriptor(elProto, "hidden");
+
+  let active = null; // {sel, btn, pop}
+
+  function closePop(refocus) {
+    if (!active) return;
+    const {btn, pop} = active;
+    active = null;
+    pop.remove();
+    btn.setAttribute("aria-expanded", "false");
+    if (refocus && btn.isConnected) btn.focus();
+  }
+
+  function positionPop(btn, pop) {
+    if (!btn.isConnected) { closePop(false); return; }
+    const r = btn.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const minW = Math.max(r.width, 168);
+    const maxW = Math.min(Math.max(minW, 400), vw - 16);
+    pop.style.minWidth = minW.toFixed(0) + "px";
+    pop.style.maxWidth = maxW.toFixed(0) + "px";
+    const below = vh - r.bottom - 10, above = r.top - 10;
+    const flip = below < 180 && above > below;
+    const avail = Math.max(110, Math.min(340, flip ? above : below));
+    pop.style.maxHeight = avail.toFixed(0) + "px";
+    const pw = Math.min(maxW, pop.offsetWidth || minW);
+    const left = Math.max(8, Math.min(vw - pw - 8, r.left));
+    pop.style.left = left.toFixed(0) + "px";
+    if (flip) {
+      const ph = Math.min(avail, pop.scrollHeight + 12);
+      pop.style.top = Math.max(8, r.top - ph - 6).toFixed(0) + "px";
+    } else {
+      pop.style.top = (r.bottom + 6).toFixed(0) + "px";
+    }
+  }
+
+  function openPop(sel, btn) {
+    if (btn.disabled || !sel.options.length) return;
+    if (active && active.sel === sel) { closePop(false); return; }
+    closePop(false);
+    const pop = document.createElement("div");
+    pop.className = "sgsel-pop";
+    pop.setAttribute("role", "listbox");
+    const opts = Array.from(sel.options);
+    const curIdx = sel.selectedIndex;
+    pop.innerHTML = opts.map((o, i) =>
+      `<button type="button" class="sgsel-opt${i === curIdx ? " on" : ""}" role="option" aria-selected="${i === curIdx ? "true" : "false"}" data-oi="${i}"${o.disabled ? " disabled" : ""}>` +
+      `<span class="sgsel-olbl">${esc(o.textContent)}</span>${CHK_SVG}</button>`
+    ).join("");
+    const host = btn.closest("dialog") || document.body;
+    host.appendChild(pop);
+    btn.setAttribute("aria-expanded", "true");
+    positionPop(btn, pop);
+    const curBtn = pop.querySelector(".sgsel-opt.on");
+    if (curBtn) curBtn.scrollIntoView({block: "nearest"});
+    active = {sel, btn, pop};
+
+    pop.addEventListener("click", e => {
+      const ob = e.target.closest(".sgsel-opt[data-oi]");
+      if (!ob || ob.disabled) return;
+      const idx = +ob.dataset.oi;
+      const changed = sel.selectedIndex !== idx;
+      sel.selectedIndex = idx;
+      closePop(true);
+      if (changed) sel.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+  }
+
+  function enhanceSelect(sel) {
+    if (!sel || sel.dataset.sgSel) return;
+    sel.dataset.sgSel = "1";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sgsel-btn " + sel.className;
+    if (sel.style.width) btn.style.width = sel.style.width;
+    if (sel.style.minWidth) btn.style.minWidth = sel.style.minWidth;
+    if (sel.getAttribute("aria-label")) btn.setAttribute("aria-label", sel.getAttribute("aria-label"));
+    if (sel.dataset.tipT) btn.dataset.tipT = sel.dataset.tipT;
+    if (sel.dataset.tipD) btn.dataset.tipD = sel.dataset.tipD;
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = `<span class="sgsel-txt"></span>${CH_SVG}`;
+    const txtEl = btn.querySelector(".sgsel-txt");
+
+    const sync = () => {
+      const opt = sel.options[sel.selectedIndex] || sel.options[0];
+      txtEl.textContent = opt ? opt.textContent : "–";
+      btn.disabled = !!sel.disabled;
+      btn.hidden = !!sel.hidden;
+    };
+    sel.classList.add("sgsel-native");
+    sel.after(btn);
+    sync();
+
+    if (valDesc && valDesc.get && valDesc.set) {
+      Object.defineProperty(sel, "value", {
+        configurable: true,
+        get() { return valDesc.get.call(this); },
+        set(v) { valDesc.set.call(this, v); sync(); }
+      });
+    }
+    if (idxDesc && idxDesc.get && idxDesc.set) {
+      Object.defineProperty(sel, "selectedIndex", {
+        configurable: true,
+        get() { return idxDesc.get.call(this); },
+        set(v) { idxDesc.set.call(this, v); sync(); }
+      });
+    }
+    if (disDesc && disDesc.get && disDesc.set) {
+      Object.defineProperty(sel, "disabled", {
+        configurable: true,
+        get() { return disDesc.get.call(this); },
+        set(v) { disDesc.set.call(this, v); sync(); }
+      });
+    }
+    if (hidDesc && hidDesc.get && hidDesc.set) {
+      Object.defineProperty(sel, "hidden", {
+        configurable: true,
+        get() { return hidDesc.get.call(this); },
+        set(v) { hidDesc.set.call(this, v); sync(); }
+      });
+    }
+    sel.addEventListener("change", sync);
+    new MutationObserver(sync).observe(sel, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["disabled", "hidden"]});
+
+    btn.addEventListener("click", e => { e.stopPropagation(); openPop(sel, btn); });
+    btn.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === " ") {
+        e.preventDefault();
+        openPop(sel, btn);
+      }
+    });
+    sel._sgBtn = btn;
+    sel._sgSync = sync;
+  }
+
+  function enhanceAll(root) {
+    for (const s of (root || document).querySelectorAll("select:not([data-sg-sel])")) enhanceSelect(s);
+  }
+  window.sgEnhanceSelects = enhanceAll;
+  enhanceAll(document);
+
+  new MutationObserver(ms => {
+    for (const m of ms) {
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.tagName === "SELECT") enhanceSelect(n);
+        else if (n.querySelectorAll) enhanceAll(n);
+      }
+    }
+  }).observe(document.body, {childList: true, subtree: true});
+
+  document.addEventListener("click", e => {
+    const lbl = e.target.closest("label[for]");
+    if (lbl) {
+      const t = $(lbl.htmlFor);
+      if (t && t.tagName === "SELECT" && t._sgBtn) {
+        e.preventDefault();
+        openPop(t, t._sgBtn);
+        return;
+      }
+    }
+    if (active && !active.pop.contains(e.target) && !active.btn.contains(e.target)) closePop(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (!active) return;
+    const opts = Array.from(active.pop.querySelectorAll(".sgsel-opt:not(:disabled)"));
+    if (e.key === "Escape") { e.preventDefault(); closePop(true); return; }
+    if (!opts.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const cur = opts.findIndex(o => o.classList.contains("hi"));
+      const base = cur >= 0 ? cur : Math.max(0, opts.findIndex(o => o.classList.contains("on")));
+      const next = (base + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length;
+      for (const o of opts) o.classList.remove("hi");
+      opts[next].classList.add("hi");
+      opts[next].scrollIntoView({block: "nearest"});
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const pick = active.pop.querySelector(".sgsel-opt.hi") || active.pop.querySelector(".sgsel-opt.on");
+      if (pick) pick.click();
+    }
+  });
+  addEventListener("resize", () => { if (active) positionPop(active.btn, active.pop); });
+  addEventListener("scroll", e => {
+    if (active && (!e.target || !active.pop.contains(e.target))) closePop(false);
+  }, true);
 })();

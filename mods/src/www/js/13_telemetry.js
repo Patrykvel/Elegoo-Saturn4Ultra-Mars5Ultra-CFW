@@ -2740,9 +2740,68 @@
     if (!TEL.rows.length) return;
     const dpr = 2; // 3840px-wide (4K UHD) crisp lossless PNG
     const chartW = 1920, h1 = 520, h2 = 380;
-    const pad = 24, cardPad = 16, paneHdrH = 26, legPadT = 12, legRowH = 22, gap = 18;
+    const pad = 28, cardPad = 18, paneHdrH = 30, legPadT = 14, legRowH = 24, gap = 16;
     const fontSans = cssVar("--font-sans");
     const fontMono = cssVar("--font-mono");
+
+    // Read live GUI theme tokens dynamically (adapts to all 6 Dark/Light themes + Auto)
+    const bg = cssVar("--bg"),
+          bgMesh = cssVar("--bg-mesh"),
+          cardFill = cssVar("--glass-card") || cssVar("--card"),
+          card2Fill = cssVar("--glass-card2") || cssVar("--card2"),
+          pillFill = cssVar("--glass-pill") || cssVar("--fill1"),
+          rim = cssVar("--glass-rim") || cssVar("--line"),
+          line = cssVar("--line"),
+          input2 = cssVar("--input2") || cssVar("--fill1"),
+          ink = cssVar("--ink"),
+          ink2 = cssVar("--ink2"),
+          muted = cssVar("--muted"),
+          knob = cssVar("--knob") || ink,
+          accent = cssVar("--accent-bar") || cssVar("--gfill");
+    const curThemeName = document.documentElement.dataset.theme || "dark";
+    const isLightTheme = curThemeName === "light" || curThemeName === "silver" || curThemeName === "glass-light";
+
+    // Read live GUI KPIs, Time Split, titles & badges dynamically from DOM
+    const kpiTiles = Array.from(document.querySelectorAll("#telkpis .stat"))
+      .filter(el => !el.hidden)
+      .map(el => {
+        const lblEl = el.querySelector(".label"), valEl = el.querySelector("b");
+        return {
+          label: (lblEl ? lblEl.textContent : "").trim().toUpperCase(),
+          value: (valEl ? valEl.textContent : "–").trim(),
+          color: valEl ? getComputedStyle(valEl).color : ink
+        };
+      });
+
+    const tsEl = $("teltsplit");
+    const hasTs = !!(tsEl && !tsEl.hidden && $("teltsbar") && $("teltsbar").children.length);
+    const tsLabel = ($("teltslbl") ? $("teltslbl").textContent : "Time Split").trim().toUpperCase();
+    const tsSegs = hasTs ? Array.from($("teltsbar").children).map(sp => ({
+      pct: parseFloat(sp.style.width) || 0,
+      color: getComputedStyle(sp).backgroundColor || accent
+    })).filter(s => s.pct > 0) : [];
+    const tsLeg = hasTs && $("teltsleg") ? Array.from($("teltsleg").children).map(sp => {
+      const dot = sp.querySelector("i");
+      return {
+        color: dot ? getComputedStyle(dot).backgroundColor : accent,
+        text: sp.textContent.trim()
+      };
+    }) : [];
+
+    const readPill = el => {
+      if (!el || el.hidden || !el.textContent.trim()) return null;
+      const cs = getComputedStyle(el);
+      return {text: el.textContent.trim(), bg: cs.backgroundColor, bd: cs.borderColor, fg: cs.color};
+    };
+    const badgePill = readPill($("telbadge"));
+    const winPill = readPill($("telwinlbl"));
+    const p2Pill = readPill($("telp2sub"));
+    const printerTitle = [$("name") && $("name").textContent.trim(), $("build") && $("build").textContent.trim()].filter(Boolean).join(" · ");
+    const kickerEl = $("telstudio") && $("telstudio").querySelector(".cal-head .label");
+    const kickerTxt = ((kickerEl ? kickerEl.textContent : "Telemetry & Algorithm Inspector").trim().toUpperCase()) +
+      (printerTitle ? "   ·   " + printerTitle : "");
+    const p1Title = (($("telp1") && $("telp1").querySelector(".tel-pane-head .label") && $("telp1").querySelector(".tel-pane-head .label").textContent) || "Force Sensor, Geometry & Layer Timing").trim();
+    const p2Title = (($("telp2") && $("telp2").querySelector(".tel-pane-head .label") && $("telp2").querySelector(".tel-pane-head .label").textContent) || "Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift & System").trim();
 
     const active1 = SERIES.filter(s => s.p === 1 && s.on && seriesHasData(s));
     const active2 = SERIES.filter(s => s.p === 2 && s.on && seriesHasData(s));
@@ -2755,13 +2814,16 @@
     const legH2 = active2.length ? legPadT + Math.ceil(active2.length / legCols) * legRowH + 8 : 8;
     const showAnom = $("telanomon").checked;
     const showStg = $("telstg").checked;
-    const footH = (showAnom || showStg) ? 38 : 0;
-    const hdrH = 62;
+    const footH = (showAnom || showStg) ? 42 : 0;
 
+    const kpiH = kpiTiles.length ? 64 : 0;
+    const tsH = hasTs ? 44 : 0;
+    const hdrInnerH = 74 + (kpiH ? 14 + kpiH : 0) + (tsH ? 12 + tsH : 0);
+    const hdrCardH = cardPad + hdrInnerH + cardPad;
     const card1H = cardPad + paneHdrH + h1 + legH1 + cardPad;
     const card2H = cardPad + paneHdrH + h2 + legH2 + cardPad;
     const totalW = chartW + cardPad * 2 + pad * 2;
-    const totalH = pad + hdrH + card1H + gap + card2H + (footH ? gap + footH : 0) + pad;
+    const totalH = pad + hdrCardH + gap + card1H + gap + card2H + (footH ? gap + footH : 0) + pad;
 
     // Render both charts at 4K HiDPI onto clean offscreen canvases
     const oc1 = document.createElement("canvas");
@@ -2775,15 +2837,38 @@
     const ctx = out.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const bg = cssVar("--bg"), card = cssVar("--card"), line = cssVar("--line"),
-          ink = cssVar("--ink"), ink2 = cssVar("--ink2"), muted = cssVar("--muted");
-
-    const fillRoundRect = (x, y, w, h, r, fill, stroke) => {
+    const rrectPath = (x, y, w, h, r) => {
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
       else ctx.rect(x, y, w, h);
+    };
+    const fillRoundRect = (x, y, w, h, r, fill, stroke) => {
+      rrectPath(x, y, w, h, r);
       if (fill) { ctx.fillStyle = fill; ctx.fill(); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    };
+    const drawGlassCard = (x, y, w, h, r, fill, border, elevate = true) => {
+      if (elevate) {
+        ctx.save();
+        ctx.shadowColor = SGChartFx.rgba(ink, isLightTheme ? 0.09 : 0.36);
+        ctx.shadowBlur = isLightTheme ? 18 : 24;
+        ctx.shadowOffsetY = isLightTheme ? 6 : 10;
+        fillRoundRect(x, y, w, h, r, fill, null);
+        ctx.restore();
+        fillRoundRect(x, y, w, h, r, null, border);
+      } else {
+        fillRoundRect(x, y, w, h, r, fill, border);
+      }
+      // Subtle top specular highlight matching --glass-spec-soft
+      ctx.save();
+      rrectPath(x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1));
+      ctx.clip();
+      const sg = ctx.createLinearGradient(x, y, x, y + 26);
+      sg.addColorStop(0, SGChartFx.rgba(knob, isLightTheme ? 0.55 : 0.08));
+      sg.addColorStop(1, SGChartFx.rgba(knob, 0));
+      ctx.fillStyle = sg;
+      ctx.fillRect(x, y, w, 26);
+      ctx.restore();
     };
     const fitText = (txt, maxW) => {
       if (ctx.measureText(txt).width <= maxW) return txt;
@@ -2794,64 +2879,182 @@
       }
       return txt.slice(0, Math.max(0, lo)) + "…";
     };
+    const drawPill = (rightX, yCenter, text, fill, stroke, fg, fnt) => {
+      ctx.font = fnt || ("600 12px " + fontSans);
+      const tw = ctx.measureText(text).width;
+      const pw = Math.ceil(tw) + 20, ph = 24;
+      const x = rightX - pw, y = yCenter - ph / 2;
+      fillRoundRect(x, y, pw, ph, ph / 2, fill || pillFill, stroke || line);
+      ctx.fillStyle = fg || ink2;
+      ctx.textAlign = "center";
+      ctx.fillText(text, x + pw / 2, yCenter + 4.2);
+      return x;
+    };
 
-    // Background
+    // Paint exact active theme backdrop directly from CSS --bg-mesh (linear + radial layers)
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, totalW, totalH);
+    const linM = bgMesh && bgMesh.match(/linear-gradient\(([^)]+)\)/);
+    if (linM) {
+      const stops = linM[1].match(/(?:#[0-9a-fA-F]{3,8}|rgba?\([^)]+\))(?:\s+[\d.]+%)?/g);
+      if (stops && stops.length >= 2) {
+        const lg = ctx.createLinearGradient(0, 0, totalW * 0.28, totalH);
+        stops.forEach((st, idx) => {
+          const pm = st.match(/([\d.]+)%/);
+          const col = st.replace(/\s+[\d.]+%$/, "").trim();
+          const pos = pm ? Math.max(0, Math.min(1, parseFloat(pm[1]) / 100)) : idx / (stops.length - 1);
+          try { lg.addColorStop(pos, col); } catch (e) {}
+        });
+        ctx.fillStyle = lg;
+        ctx.fillRect(0, 0, totalW, totalH);
+      }
+    }
+    if (bgMesh) {
+      const radRe = /radial-gradient\(\s*([\d.]+)%\s+([\d.]+)%\s+at\s+([\d.]+)%\s+([\d.]+)%\s*,\s*(rgba?\([^)]+\)|#[0-9a-fA-F]{3,8})/g;
+      let rm;
+      while ((rm = radRe.exec(bgMesh)) !== null) {
+        const rx = totalW * parseFloat(rm[1]) / 100, ry = totalH * parseFloat(rm[2]) / 100;
+        const cx = totalW * parseFloat(rm[3]) / 100, cy = totalH * parseFloat(rm[4]) / 100;
+        const rMax = Math.max(rx, ry);
+        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rMax);
+        try {
+          rg.addColorStop(0, rm[5]);
+          rg.addColorStop(0.62, SGChartFx.rgba(rm[5], 0));
+          rg.addColorStop(1, SGChartFx.rgba(rm[5], 0));
+          ctx.fillStyle = rg;
+          ctx.fillRect(0, 0, totalW, totalH);
+        } catch (e) {}
+      }
+    }
 
-    // Top Header (title, subtitle, range & KPI strip)
-    ctx.fillStyle = ink;
-    ctx.font = "700 20px " + fontSans;
+    // 1. Frosted Header + Live KPI Tiles + Time Split Card
+    const cardX = pad, cardW = chartW + cardPad * 2;
+    let curY = pad;
+    drawGlassCard(cardX, curY, cardW, hdrCardH, 14, cardFill, rim);
+
+    const hx = cardX + cardPad, hRight = cardX + cardW - cardPad;
+    let hy = curY + cardPad;
+
+    // Header kicker + right pills (badge + range)
+    ctx.fillStyle = ink2;
+    ctx.font = "600 11.5px " + fontSans;
     ctx.textAlign = "left";
-    ctx.fillText($("telst").textContent || "Print Telemetry", pad, pad + 20);
+    ctx.fillText(kickerTxt, hx, hy + 12);
 
     const rangeStr = TEL.xmode === "layer"
       ? `Range: L${Math.floor(TEL.view[0])} – L${Math.ceil(TEL.view[1])}`
       : `Range: ${fmtClk(TEL.view[0])} – ${fmtClk(TEL.view[1])}`;
-    ctx.fillStyle = ink2;
-    ctx.font = "600 13px " + fontMono;
-    ctx.textAlign = "right";
-    ctx.fillText(rangeStr, totalW - pad, pad + 20);
+    let pxR = hRight;
+    pxR = drawPill(pxR, hy + 16, rangeStr, pillFill, line, ink2, "600 12px " + fontMono) - 8;
+    if (winPill && winPill.text !== "No log loaded") {
+      pxR = drawPill(pxR, hy + 16, winPill.text, winPill.bg, winPill.bd, winPill.fg) - 8;
+    }
+    if (badgePill) {
+      pxR = drawPill(pxR, hy + 16, badgePill.text, badgePill.bg, badgePill.bd, badgePill.fg) - 8;
+    }
 
-    const kpiStr = [
-      $("telmsub").textContent,
-      `Peak: ${$("tk-peak").textContent}`,
-      `Avg Layer: ${$("tk-cyc").textContent}`,
-      `DW: ${$("tk-dw").textContent}`,
-      `Dynamic Tilt: ${$("tk-sp").textContent}`,
-      `DL: ${$("tk-dl").textContent}`,
-      `Stress: ${$("tk-stress").textContent}`
-    ].filter(s => s && !s.endsWith(": –")).join("   ·   ");
-    ctx.fillStyle = muted;
-    ctx.font = "400 12.5px " + fontSans;
+    // Job title & subtitle
+    ctx.fillStyle = ink;
+    ctx.font = "700 22px " + fontSans;
     ctx.textAlign = "left";
-    ctx.fillText(fitText(kpiStr, totalW - pad * 2), pad, pad + 44);
+    ctx.fillText(fitText($("telst").textContent || "Print Telemetry", Math.max(240, pxR - hx - 12)), hx, hy + 40);
 
-    // Helper to draw a chart card + its color-coded legend with descriptions underneath
-    const drawCard = (yTop, title, subRight, chartCanvas, chH, seriesList) => {
-      const cardX = pad, cardW = chartW + cardPad * 2;
+    ctx.fillStyle = muted;
+    ctx.font = "400 13px " + fontSans;
+    ctx.fillText(fitText($("telmsub").textContent || "", chartW), hx, hy + 62);
+    hy += 74;
+
+    // Live KPI Tiles (dynamic 1:1 from #telkpis .stat)
+    if (kpiTiles.length) {
+      hy += 14;
+      const kGap = 10;
+      const tileW = (chartW - kGap * (kpiTiles.length - 1)) / kpiTiles.length;
+      for (let i = 0; i < kpiTiles.length; i++) {
+        const k = kpiTiles[i], tx = hx + i * (tileW + kGap);
+        drawGlassCard(tx, hy, tileW, kpiH, 9, card2Fill, line, false);
+        ctx.fillStyle = muted;
+        ctx.font = "600 10.5px " + fontSans;
+        ctx.textAlign = "left";
+        ctx.fillText(fitText(k.label, tileW - 22), tx + 12, hy + 22);
+        ctx.fillStyle = k.color || ink;
+        ctx.font = "600 15.5px " + fontSans;
+        ctx.fillText(fitText(k.value, tileW - 22), tx + 12, hy + 46);
+      }
+      hy += kpiH;
+    }
+
+    // Live Time Split Bar (dynamic 1:1 from #teltsplit)
+    if (hasTs) {
+      hy += 12;
+      drawGlassCard(hx, hy, chartW, tsH, 9, card2Fill, line, false);
+      ctx.fillStyle = muted;
+      ctx.font = "600 11px " + fontSans;
+      ctx.textAlign = "left";
+      ctx.fillText(tsLabel, hx + 14, hy + 26);
+
+      // Measure legend width on the right so bar fills the middle cleanly
+      ctx.font = "500 12.5px " + fontSans;
+      let legW = 0;
+      for (const it of tsLeg) legW += 16 + ctx.measureText(it.text).width + 18;
+      const barX = hx + 96, barW = Math.max(240, chartW - 96 - legW - 24), barY = hy + 16, barH = 12;
+      fillRoundRect(barX, barY, barW, barH, barH / 2, input2, line);
+
+      // Segmented glossy pills inside bar
+      const innerW = barW - 4 - Math.max(0, tsSegs.length - 1) * 3;
+      let sx = barX + 2;
+      const sumPct = tsSegs.reduce((a, s) => a + s.pct, 0) || 100;
+      for (const seg of tsSegs) {
+        const sw = Math.max(6, (innerW * seg.pct) / sumPct);
+        fillRoundRect(sx, barY + 2, sw, barH - 4, (barH - 4) / 2, seg.color, null);
+        sx += sw + 3;
+      }
+
+      // Legend items on right
+      let lx = barX + barW + 18;
+      for (const it of tsLeg) {
+        ctx.beginPath();
+        ctx.arc(lx + 4, hy + 22, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = it.color;
+        ctx.fill();
+        ctx.fillStyle = ink2;
+        ctx.font = "500 12.5px " + fontSans;
+        ctx.textAlign = "left";
+        ctx.fillText(it.text, lx + 14, hy + 26);
+        lx += 16 + ctx.measureText(it.text).width + 18;
+      }
+    }
+
+    // 2. Helper to draw a Frosted Glass Chart Card + modern legend pills underneath
+    const drawCard = (yTop, title, rightPill, subRight, chartCanvas, chH, seriesList) => {
       const legH = seriesList.length ? legPadT + Math.ceil(seriesList.length / legCols) * legRowH + 8 : 8;
       const cardH = cardPad + paneHdrH + chH + legH + cardPad;
-      fillRoundRect(cardX, yTop, cardW, cardH, 12, card, line);
+      drawGlassCard(cardX, yTop, cardW, cardH, 14, cardFill, rim);
 
       // Pane header
       ctx.fillStyle = ink2;
       ctx.font = "600 12px " + fontSans;
       ctx.textAlign = "left";
-      ctx.fillText(title.toUpperCase(), cardX + cardPad, yTop + cardPad + 12);
-      if (subRight) {
+      ctx.fillText(title.toUpperCase(), cardX + cardPad, yTop + cardPad + 14);
+      if (rightPill) {
+        drawPill(cardX + cardW - cardPad, yTop + cardPad + 10, rightPill.text, rightPill.bg, rightPill.bd, rightPill.fg);
+      } else if (subRight) {
         ctx.fillStyle = muted;
-        ctx.font = "400 12px " + fontSans;
+        ctx.font = "500 12px " + fontSans;
         ctx.textAlign = "right";
-        ctx.fillText(subRight, cardX + cardW - cardPad, yTop + cardPad + 12);
+        ctx.fillText(subRight, cardX + cardW - cardPad, yTop + cardPad + 14);
       }
 
-      // High-res chart canvas
+      // High-res chart canvas with rounded corners (--r-md)
       const cx = cardX + cardPad, cy = yTop + cardPad + paneHdrH;
+      ctx.save();
+      rrectPath(cx, cy, chartW, chH, 10);
+      ctx.clip();
       ctx.drawImage(chartCanvas, 0, 0, chartCanvas.width, chartCanvas.height, cx, cy, chartW, chH);
+      ctx.restore();
+      rrectPath(cx + 0.5, cy + 0.5, chartW - 1, chH - 1, 10);
       ctx.strokeStyle = line;
       ctx.lineWidth = 1;
-      ctx.strokeRect(cx + 0.5, cy + 0.5, chartW - 1, chH - 1);
+      ctx.stroke();
 
       // Legend & descriptions underneath
       const colW = (chartW - 24) / legCols;
@@ -2860,22 +3063,25 @@
         const s = seriesList[i];
         const col = i % legCols, row = Math.floor(i / legCols);
         const lx = cx + col * (colW + 24);
-        const ly = ly0 + row * legRowH + 13;
+        const ly = ly0 + row * legRowH + 14;
         const scol = cssVar(s.c);
 
-        // Colored swatch bar
-        fillRoundRect(lx, ly - 5.5, 18, 4, 2, scol, null);
+        // Glowing swatch dot matching .tel-sw
+        ctx.beginPath();
+        ctx.arc(lx + 5, ly - 4, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = scol;
+        ctx.fill();
 
         // Series name + unit
         const nameTxt = s.name + (s.u ? ` (${s.u})` : "");
         ctx.font = "700 12.5px " + fontSans;
         ctx.fillStyle = scol;
         ctx.textAlign = "left";
-        ctx.fillText(nameTxt, lx + 24, ly);
+        ctx.fillText(nameTxt, lx + 16, ly);
         const nameW = ctx.measureText(nameTxt).width;
 
         // Description
-        const descX = lx + 24 + nameW + 8;
+        const descX = lx + 16 + nameW + 8;
         const maxDescW = lx + colW - descX;
         if (maxDescW > 40) {
           ctx.font = "400 12px " + fontSans;
@@ -2892,17 +3098,17 @@
       showAnom ? "Anomaly ticks" : ""
     ].filter(Boolean).join(" · ");
 
-    let curY = pad + hdrH;
-    curY = drawCard(curY, "Force Sensor, Geometry & Layer Timing", optFlags, oc1, h1, active1);
+    curY += hdrCardH + gap;
+    curY = drawCard(curY, p1Title, null, optFlags, oc1, h1, active1);
     curY += gap;
-    curY = drawCard(curY, "Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
+    curY = drawCard(curY, p2Title, p2Pill, "Synchronized timeline", oc2, h2, active2);
 
-    // Footer key for Anomalies & Stage Shading
+    // 3. Frosted Footer key for Anomalies & Stage Shading
     if (footH) {
       curY += gap;
-      fillRoundRect(pad, curY, chartW + cardPad * 2, footH, 10, card, line);
-      let fx = pad + cardPad;
-      const fy = curY + 23;
+      drawGlassCard(cardX, curY, cardW, footH, 10, cardFill, rim);
+      let fx = cardX + cardPad;
+      const fy = curY + 25;
       const drawKey = (label, items) => {
         ctx.font = "600 11.5px " + fontSans;
         ctx.fillStyle = muted;
@@ -2910,7 +3116,7 @@
         ctx.fillText(label, fx, fy);
         fx += ctx.measureText(label).width + 10;
         for (const [colVar, text] of items) {
-          fillRoundRect(fx, fy - 9, 10, 10, 2, cssVar(colVar), null);
+          fillRoundRect(fx, fy - 9, 10, 10, 3, cssVar(colVar), null);
           fx += 14;
           ctx.font = "500 12px " + fontSans;
           ctx.fillStyle = ink2;

@@ -335,8 +335,17 @@ function renderClosedLoopPills() {
   if (!L) { el.hidden = true; return; }
   const pills = [];
   if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
-    const mt = L.limg.chord > 0 ? (L.limg.mono >= 0.55 ? " · Solid" : L.limg.mono <= 0.15 ? " · Islands" : " · Mixed") : "";
-    pills.push(`<span class="clpill area">Area <b>${L.limg.cm2.toFixed(1)} cm²</b> (${L.limg.pct.toFixed(1)}%${mt})</span>`);
+    const li = L.limg;
+    let detail;
+    if (li.isl > 1) {
+      detail = `max ${(li.max_isl || 0).toFixed(1)} cm² · ${li.isl} isl`;
+    } else if (li.isl === 1) {
+      detail = `${li.pct.toFixed(1)}% · 1 isl`;
+    } else {
+      const mt = li.chord > 0 ? (li.mono >= 0.55 ? " · Solid" : li.mono <= 0.15 ? " · Islands" : " · Mixed") : "";
+      detail = `${li.pct.toFixed(1)}%${mt}`;
+    }
+    pills.push(`<span class="clpill area" data-tip-t="Layer Area &amp; Islands" data-tip-d="Total exposed cross-section area vs largest single connected island (primary suction driver) and total island count decoded directly from the LCD RLE stream.">Area <b>${li.cm2.toFixed(1)} cm²</b> (${detail})</span>`);
   } else {
     pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }

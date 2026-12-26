@@ -136,6 +136,7 @@ static struct {
     int settle_hits;                   /* consecutive 20 Hz ticks passing settle test */
     int area_jump;                     /* 1 = major cross-section jump vs previous layer */
     double cm2;                        /* decoded layer exposed area, cm^2 (0 if unknown) */
+    double max_isl;                    /* decoded largest single island area, cm^2 (0 if unknown) */
     double min_gw;                     /* lowest observed g * win_eff during this wait (-1 = none) */
 } wc;
 static uint64_t w_last_t0, w_last_end; /* app ms */
@@ -144,6 +145,12 @@ static int w_bot = W_BOTDEF, w_bot_file;  /* bottom layers of this job, 1 = from
 static double w_prev_s = -1;           /* last wait (settle time if settled), s */
 static double w_ema_s = -1;            /* 3-layer EMA of wait times (s), for Wait & heat */
 static double w_prev_cm2 = -1;         /* previous layer area (cm^2), for area-jump guard */
+static double w_prev_max_isl = -1;     /* previous largest island area (cm^2), for squish-jump guard */
+static struct {
+    int active, layer;
+    float orig, written;
+} w_pre;                               /* pre-armed P+W_WAIT before W_STATE==2 for 0 s slicer waits */
+static int w_done_layer = -1;          /* last layer whose wait started in this job (-1 when idle) */
 
 /* shared with the writer thread (live.json, CSV): under wlock */
 static pthread_mutex_t wlock = PTHREAD_MUTEX_INITIALIZER;
@@ -1327,7 +1334,8 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
 {
     int layer = HI(P + W_LAYER);
     int dw, wh, db, bot_known;
-    double min_s, maxw_s, prev_s, ema_s, cm2 = 0.0;
+    double min_s, maxw_s, prev_s, ema_s;
+    struct lp_geom lg;
     /* a new job: the layer went down, or no wait for 10 min -> fresh statistics */
     if (layer < w_last_layer - 1 || !w_last_end || now_ms - w_last_end > 600000) {
         pthread_mutex_lock(&wlock);
@@ -1337,6 +1345,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         w_prev_s = -1;
         w_ema_s = -1;
         w_prev_cm2 = -1;
+        w_prev_max_isl = -1;
         w_bot_file = 0;
         pthread_mutex_unlock(&wlock);
     }
@@ -1358,6 +1367,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         pthread_mutex_unlock(&wlock);
     }
     w_last_layer = layer;
+    w_done_layer = layer;
     sgtilt_slow_wait(layer);           /* slow layers (8.20): before this layer's tilt moves */
     memset(&wc, 0, sizeof wc);
     wc.active = 1;
@@ -1376,14 +1386,34 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     prev_s = w_prev_s;
     ema_s = w_ema_s;
     pthread_mutex_unlock(&wlock);
-    if (sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, NULL, NULL) && cm2 > 0.05) {
-        wc.cm2 = cm2;
-        if (!wc.bottom && w_prev_cm2 > 0.0 && cm2 >= 15.0 && cm2 >= w_prev_cm2 * 2.5 && (cm2 - w_prev_cm2) >= 10.0)
-            wc.area_jump = 1;          /* sudden transition from supports/small cross-section into a wide base */
+    if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
+        wc.cm2 = lg.cm2;
+        wc.max_isl = lg.max_isl_cm2;
+        if (!wc.bottom) {
+            if (lg.max_isl_cm2 > 0.0) {
+                /* Squeeze-flow settling scales with single-island radius (R^4):
+                 * ignore pure support forests (max_isl < 2 cm^2), trigger on real solid-island jumps. */
+                int isl_jump = (w_prev_max_isl > 0.0 && lg.max_isl_cm2 >= 8.0 &&
+                                lg.max_isl_cm2 >= w_prev_max_isl * 2.5 &&
+                                (lg.max_isl_cm2 - w_prev_max_isl) >= 6.0);
+                int tot_jump = (w_prev_cm2 > 0.0 && lg.cm2 >= 15.0 && lg.cm2 >= w_prev_cm2 * 2.5 &&
+                                (lg.cm2 - w_prev_cm2) >= 10.0 && lg.max_isl_cm2 >= 4.0);
+                if (isl_jump || tot_jump)
+                    wc.area_jump = 1;
+            } else if (w_prev_cm2 > 0.0 && lg.cm2 >= 15.0 && lg.cm2 >= w_prev_cm2 * 2.5 && (lg.cm2 - w_prev_cm2) >= 10.0) {
+                wc.area_jump = 1;      /* legacy fallback when island metrics unavailable */
+            }
+        }
     }
     int off = 0;
     wc.orig = HF(P + W_WAIT);
     wc.extra = HF(P + W_EXTRA);
+    if (w_pre.active && w_pre.layer == layer && wc.orig == w_pre.written) {
+        wc.orig = w_pre.orig;          /* recover true slicer value from pre-arm */
+        wc.written = w_pre.written;
+        wc.wrote = 1;
+    }
+    w_pre.active = 0;
     wc.max_ms = (double)wc.orig + wc.extra;
     /* sanity: a plausible wait (< 1 h) and the layer the app log shows */
     if (!(wc.orig >= 0 && wc.orig < 3.6e6f && wc.extra >= 0 && wc.extra < 3.6e6f) ||
@@ -1410,7 +1440,13 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
             wc.max_ms = rp_w;
             wc.slicer_ms = rp_w;
             wc.rp = 1;
+        } else if (wc.wrote) {
+            if (!SG_READONLY) HF(P + W_WAIT) = wc.orig; /* pre-arm no longer wanted (e.g. DW turned off) */
+            wc.wrote = 0;
         }
+    } else if (wc.wrote) {
+        if (!SG_READONLY) HF(P + W_WAIT) = wc.orig;
+        wc.wrote = 0;
     }
     wc.handsoff = off;
     wc.dyn = !off && dw && (!wc.bottom || db) && wc.max_ms > min_s * 1000;
@@ -1466,10 +1502,14 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         if (boost > min_eff)
             min_eff = boost;           /* wide base after supports: guard against premature squish settle */
     } else if (!wc.bottom && !is_early && min_eff > win_eff) {
-        double cm2 = 0.0, chord = 0.0, mono = 1.0;
-        if (sglayer_geom_ex(NULL, &cm2, NULL, NULL, NULL, &chord, &mono) &&
-            cm2 > 0.05 && cm2 < 12.0 && chord > 0.0 && mono < 0.15)
-            min_eff = win_eff;         /* thin support islands have near-zero squish: settle as soon as window confirms */
+        struct lp_geom lg;
+        if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
+            int thin_supports = (lg.max_isl_cm2 > 0.0)
+                ? (lg.max_isl_cm2 < 1.0 && lg.cm2 < 25.0)
+                : (lg.cm2 < 12.0 && lg.chord_mm > 0.0 && lg.mono < 0.15);
+            if (thin_supports)
+                min_eff = win_eff;     /* thin support islands have near-zero squish: settle as soon as window confirms */
+        }
     }
     if (watch && !wc.settled) {
         double dm = settle_diff(win_eff);
@@ -1539,6 +1579,8 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
         if (!SG_READONLY) HF(P + W_WAIT) = wc.orig; /* the slicer value back for the rest of the app */
     if (wc.cm2 > 0.05)
         w_prev_cm2 = wc.cm2;
+    if (wc.max_isl > 0.0)
+        w_prev_max_isl = wc.max_isl;
     pthread_mutex_lock(&wlock);
     if (wc.max_ms > 0) {
         double cur_s = wc.dyn && wc.settled ? wc.settle_ms / 1000 : used;
@@ -1703,6 +1745,62 @@ static void sgtl_cmd(const char *c, char *res, size_t len)
 
 static void sgwtest_poll(void);
 
+/* Pre-arm P+W_WAIT while chitu is loading/retracting a new layer (st != 2, !exposing) whenever the
+ * print file has a very short (< 1 s, e.g. 0.0 s) rest_time_after_drop. Without pre-arming, chitu
+ * exits W_STATE==2 in < 5 ms (between 20 Hz ticks), causing Dynamic Wait Override and Resin Profile
+ * exposure overrides to miss layers. Safe because chitu loads P+0x220..0x25f before Z retract
+ * (~350-550 ms before W_STATE==2) and only consumes P+W_WAIT inside W_STATE==2. */
+static void prearm_wait(uintptr_t P)
+{
+    int layer = HI(P + W_LAYER);
+    int dw, db, is_bot, rp_bot;
+    double maxw_s, rp_w, want_ms = 0.0;
+    float orig, extra, expo, v;
+
+    if (layer < 0 || layer == w_done_layer)
+        return;
+    if (s_active && s_layer >= 0 && (layer < s_layer - 1 || layer > s_layer + 1))
+        return;
+    expo = HF(P + SG_PO_EXPO);
+    orig = HF(P + W_WAIT);
+    extra = HF(P + W_EXTRA);
+    if (!(expo > 0.0f && expo < 3.6e6f && orig >= 0.0f && orig < 3.6e6f && extra >= 0.0f && extra < 3.6e6f))
+        return;
+    if (w_pre.active && w_pre.layer == layer && orig == w_pre.written)
+        return;
+    if ((double)orig + (double)extra >= 1000.0) {
+        if (w_pre.active && w_pre.layer == layer)
+            w_pre.active = 0;
+        return;
+    }
+
+    rp_bot = sgexpo_rp_bot(P, layer);
+    pthread_mutex_lock(&wlock);
+    is_bot = layer < (rp_bot > 0 ? rp_bot : w_bot);
+    dw = wset.dw;
+    db = wset.db;
+    maxw_s = wait_max_for(layer);
+    pthread_mutex_unlock(&wlock);
+
+    if (wov.on && dw && (!is_bot || db)) {
+        want_ms = (valid_maxw(maxw_s) ? maxw_s : WOV_CEIL_DEF) * 1000.0;
+    } else {
+        rp_w = sgexpo_rp_wait_ms(P, layer, is_bot);
+        if (rp_w >= 500.0)
+            want_ms = rp_w;
+    }
+    if (want_ms < 500.0 || want_ms <= (double)orig + (double)extra)
+        return;
+
+    v = (float)(want_ms > (double)extra ? want_ms - (double)extra : 0.0);
+    if (!SG_READONLY)
+        HF(P + W_WAIT) = v;
+    w_pre.active = 1;
+    w_pre.layer = layer;
+    w_pre.orig = orig;
+    w_pre.written = v;
+}
+
 static void *wait_thread(void *arg)
 {
     struct timespec next;
@@ -1714,6 +1812,8 @@ static void *wait_thread(void *arg)
         if (!P || (P & 3)) {
             tl_ee = tl_fire = tl_zs = 0;
             tl_D = tl_Dz = -1;
+            w_pre.active = 0;
+            w_done_layer = -1;
             if (wc.active)
                 finish_wait(0, now_ms);
             sgexpo_idle(now_ms);
@@ -1726,6 +1826,8 @@ static void *wait_thread(void *arg)
             uint64_t t0 = read_u64(P + W_START);
             if (wc.active && (st != 2 || t0 != wc.t0))
                 finish_wait(P, now_ms);
+            if (!wc.active && st != 2 && HB(P + W_EXPO) == 0)
+                prearm_wait(P);
             /* only a wait the app has just started (we look 20 times a second) */
             {
                 int ex = HB(P + W_EXPO);                         /* end of an exposure: schedule the next timelapse trigger */

@@ -15,6 +15,7 @@ Host `gcc`, `python3`, and `arm-linux-gnueabihf-gcc` are all installed. If host 
 |---|---|---|---|
 | `sgdltest.c` | `sgdl.c` Dynamic Lift model | host C | `gcc -Wall -Wextra -Werror -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest` |
 | `sgpeeltest.c` | `sgpeel.c` peel detector (geometry gate, nopeel, islands, `reb_lost`) | host C | `gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest` |
+| `sglayertest.c` | `sglayer_cc.h` RLE scanline connected-components (`max_island_cm2`, `island_count`, recycling, overflow) | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest` |
 | `sgefctest.c` | `sgefcalg.h` Elephant Foot RLE erosion, edge dimming, 6-zone cal | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest` |
 | `sgxytest.c` | `sgxyalg.h` RLE-domain XY shrinkage scaler (AA, Nearest, clipping) | host C | `gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest` |
 | `sgmxtest.c` | `sgmxmask.h` RLE masks | host C + Py | `gcc -O2 -o /tmp/sgmxtest mods/src/sgtap/sgmxtest.c && /tmp/sgmxtest DUMP.bin OUT`, then `python3 tools/analysis/mx_mask_check.py` (see header) |

@@ -11,6 +11,7 @@
     layerMap: new Map(), // layer# -> layer record
     peelMap: new Map(),  // layer# -> peel_log row
     hasPeel: false,
+    hasIslands: false,
     hasHeat: false,
     hasHeatOn: false,
     hasZ: false,
@@ -76,10 +77,16 @@
      tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
      get: (r, l) => l ? l.zMm : NaN},
     {id: "area",   p: 1, name: "Solid Area",   u: "cm²", c: "--cblue",    ag: "cm2",  kind: "step",  on: true,
-     tip: "Decoded exposed cross-section area of the layer in cm² (from sglayer / .peel.csv). Compare against Force to separate normal large-area suction from FEP or support issues.",
+     tip: "Decoded exposed cross-section area of the layer in cm² (from sglayer / .peel.csv). Compare against Max Island and Force to separate distributed supports from large monolith suction.",
      get: (r, l) => l ? l.cm2 : NaN},
+    {id: "maxisl", p: 1, name: "Max Island",   u: "cm²", c: "--cgreen",   ag: "cm2",  kind: "step",  on: false,
+     tip: "Area of the single largest connected island on the layer (cm²), decoded at full native LCD resolution. Diverges from Solid Area on support forests and converges on solid monoliths.",
+     get: (r, l) => l ? l.maxIsl : NaN},
+    {id: "islcnt", p: 1, name: "Islands",      u: "#",   c: "--pu",       ag: "cnt",  kind: "step",  on: false,
+     tip: "Number of distinct connected islands on the layer (native RLE connected components, ignoring sub-0.005 mm² AA specks).",
+     get: (r, l) => l ? l.islCnt : NaN},
     {id: "zones",  p: 1, name: "Zones",        u: "#",   c: "--ambertxt", ag: "cnt",  kind: "step",  on: false,
-     tip: "Number of separate exposed regions (islands / parts) detected on the layer image.",
+     tip: "Number of separate occupied front-to-hinge Y-bands (16-band projection used for rear-hinge multi-part gating).",
      get: (r, l) => l ? l.zones : NaN},
     {id: "chord",  p: 1, name: "Chord",        u: "mm",  c: "--blue",     ag: "mm",   kind: "step",  on: false,
      tip: "Effective peel chord length along the tilt direction in mm (used by Geometry Gate & Auto-Slow).",
@@ -141,7 +148,7 @@
     peel:  ["force", "ppeak", "stress", "area", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
     wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
-    geom:  ["force", "area", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
+    geom:  ["force", "area", "maxisl", "islcnt", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
 
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -196,7 +203,8 @@
           iSep = idx("sep_deg"), iGeo = idx("geom_deg"), iGate = idx("gate_deg"),
           iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
           iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
-          iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms");
+          iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms"),
+          iMi = idx("max_isl_cm2"), iIc = idx("isl_cnt"), iMim = idx("max_isl_ymax");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -221,7 +229,10 @@
         ymax: iYm >= 0 ? num(c[iYm]) : NaN, zones: iZn >= 0 ? num(c[iZn]) : NaN,
         chord: iCh >= 0 ? num(c[iCh]) : NaN, mono: iMo >= 0 ? num(c[iMo]) : NaN,
         startDs: iSds >= 0 ? num(c[iSds]) : NaN, peakMin: iPmin >= 0 ? num(c[iPmin]) : NaN,
-        tMs: iTms >= 0 ? num(c[iTms]) : NaN
+        tMs: iTms >= 0 ? num(c[iTms]) : NaN,
+        maxIsl: iMi >= 0 ? num(c[iMi]) : NaN,
+        islCnt: iIc >= 0 ? num(c[iIc]) : NaN,
+        maxIslYm: iMim >= 0 ? num(c[iMim]) : NaN
       });
     }
     return map;
@@ -317,7 +328,7 @@
           waitS: NaN, waitEnd: "", heatOn: NaN,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
-          cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
+          cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, maxIsl: NaN, islCnt: NaN, maxIslYm: NaN, startDs: NaN, shortened: 0,
           dlPeak: dlPeaks.get(r.layer) ?? NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
@@ -364,6 +375,7 @@
         if (p.kind) l.sepKind = p.kind;
         l.geomDeg = p.geomDeg; l.gateDeg = p.gateDeg; l.stopDeg = p.stopDeg; l.savedDeg = p.savedDeg;
         l.cm2 = p.cm2; l.ymax = p.ymax; l.zones = p.zones; l.chord = p.chord; l.mono = p.mono;
+        l.maxIsl = p.maxIsl; l.islCnt = p.islCnt; l.maxIslYm = p.maxIslYm;
         l.startDs = p.startDs; l.shortened = p.shortened;
         if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
@@ -418,13 +430,19 @@
       if (Number.isFinite(l.relV1)) prevV1 = l.relV1;
 
       if (l.waitEnd === "max") l.flags.push("max_wait");
-      // Only flag No-Peel as an anomaly when exposed area >= 1.5 cm² (small tips/supports below floor are normal "Light Peel")
-      if (l.sepKind === "nopeel" && Number.isFinite(l.cm2) && l.cm2 >= 1.5) l.flags.push("nopeel");
+      // Only flag No-Peel as an anomaly on real solid layers (small tips & dense support forests are normal "Light Peel")
+      if (l.sepKind === "nopeel" && isSolidLayer(l)) l.flags.push("nopeel");
       // Only flag actual speed reductions (algorithm actively braking/cutting), not recovery ramps or deadband holds
       if (l.dlState === "slowing") l.flags.push("slowing");
     }
 
     return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ};
+  }
+
+  function isSolidLayer(l) {
+    if (!Number.isFinite(l.cm2) || l.cm2 < 1.5) return false;
+    const hasMaxIsl = Number.isFinite(l.maxIsl) && l.maxIsl > 0;
+    return hasMaxIsl ? (l.maxIsl >= 1.2 || l.cm2 >= 6.0) : true;
   }
 
   function detectDetachment(ls) {
@@ -441,7 +459,7 @@
     };
     for (const l of ls) {
       let earlyHit = 0;
-      if (Number.isFinite(l.cm2) && l.cm2 >= 1.5) {
+      if (isSolidLayer(l)) {
         const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
         const isBaseFull = Number.isFinite(l.gateDeg) && l.gateDeg >= 139;
         if (!isBaseFull && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
@@ -555,7 +573,10 @@
           rebEnd: p.rebEnd,
           sepDeg: p.sepDeg,
           geomDeg: p.geomDeg,
+          gateDeg: p.gateDeg,
           cm2: p.cm2,
+          maxIsl: p.maxIsl,
+          islCnt: p.islCnt,
           stress: (Number.isFinite(p.peakG) && Number.isFinite(p.cm2) && p.cm2 >= 0.2) ? p.peakG / p.cm2 : NaN
         }));
       const det = detectDetachment(pLayers);
@@ -570,11 +591,16 @@
     TEL.rawPeelText = peelText || "";
     TEL.peelMap = parsePeelCsv(TEL.rawPeelText);
     TEL.hasPeel = TEL.peelMap.size > 0;
+    TEL.hasIslands = false;
+    for (const p of TEL.peelMap.values()) {
+      if (Number.isFinite(p.maxIsl) || Number.isFinite(p.islCnt)) { TEL.hasIslands = true; break; }
+    }
     const parsed = parseSessionCsv(csvText, TEL.peelMap, TEL.mode !== "live");
     TEL.rows = parsed.rows;
     TEL.layers = parsed.layers;
     TEL.layerMap = parsed.layerMap;
     const current = isCurrentJob();
+    if (current && L && L.limg && L.limg.isl > 0) TEL.hasIslands = true;
     TEL.hasHeat = parsed.hasHeat || (current && Number.isFinite(vatTemperature()));
     TEL.hasHeatOn = parsed.hasHeatOn || (current && hasHeater(L.heat) && L.heat.on != null);
     TEL.hasZ = parsed.hasZ;
@@ -857,7 +883,7 @@
     const maxWs = ls.filter(l => l.waitEnd === "max");
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
     const noPs = ls.filter(l => l.flags.includes("nopeel"));
-    if (noPs.length) anoms.push({kind: "pu", label: `No-Peel Alert ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Large cross-section (>= 1.5 cm²) with no peel force above floor — check plate adhesion or supports"});
+    if (noPs.length) anoms.push({kind: "pu", label: `No-Peel Alert ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Solid cross-section (>= 1.5 cm² and max island >= 1.2 cm²) with no peel force above floor — check plate adhesion or supports"});
     const slows = ls.filter(l => l.flags.includes("slowing"));
     if (slows.length) anoms.push({kind: "lo", label: `Slowing ↓ ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers where Dynamic Lift or Auto-Slow actively reduced vat release speed — click repeatedly to cycle"});
     TEL.anoms = anoms;
@@ -874,6 +900,7 @@
   function seriesHasData(s) {
     if (s.id === "tank") return TEL.hasHeat;
     if (s.id === "heater") return TEL.hasHeatOn;
+    if (s.id === "maxisl" || s.id === "islcnt") return TEL.hasIslands;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
         s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
@@ -1860,13 +1887,13 @@
 
     const f1 = (v, u = "") => Number.isFinite(v) ? v.toFixed(1) + u : "–";
     const f2 = (v, u = "") => Number.isFinite(v) ? v.toFixed(2) + u : "–";
-    const isLightPeel = l.sepKind === "nopeel" && (!Number.isFinite(l.cm2) || l.cm2 < 1.5);
+    const isLightPeel = l.sepKind === "nopeel" && !isSolidLayer(l);
     const spBadge = l.sepKind === "sep"
       ? `<span class="dlpill on">SEP</span>`
       : l.sepKind === "nopeel"
         ? (isLightPeel
-            ? `<span class="dlpill" data-tip-t="Light Peel" data-tip-d="Small cross-section (&lt; 1.5 cm²) — peel force stayed below detection floor. Normal for thin tips, text, or supports.">LIGHT PEEL</span>`
-            : `<span class="dlpill red" data-tip-t="No-Peel Alert" data-tip-d="Large cross-section (≥ 1.5 cm²) with no peel force above floor — check plate adhesion or supports.">NO-PEEL</span>`)
+            ? `<span class="dlpill" data-tip-t="Light Peel" data-tip-d="Small cross-section (&lt; 1.5 cm²) or distributed support islands (max island &lt; 1.2 cm²) — peel force stayed below detection floor. Normal for thin tips or supports.">LIGHT PEEL</span>`
+            : `<span class="dlpill red" data-tip-t="No-Peel Alert" data-tip-d="Solid cross-section (≥ 1.5 cm² and max island ≥ 1.2 cm²) with no peel force above floor — check plate adhesion or supports.">NO-PEEL</span>`)
         : l.sepKind ? `<span class="dlpill">${esc(l.sepKind.toUpperCase())}</span>` : "";
     const dwBadge = l.waitEnd ? `<span class="dlpill ${l.waitEnd === "settled" ? "on" : l.waitEnd === "max" ? "red" : ""}">${esc(l.waitEnd)}</span>` : "";
     const dlBadge = l.dlState === "slowing"
@@ -1929,7 +1956,8 @@
         <div class="tel-icard-h"><span class="label">Geometry &amp; Gate</span></div>
         <div class="tel-irows">
           <div class="tel-irow"><span>Exposed area</span><b>${f2(l.cm2, " cm²")}${fmtDeltaPct(l.cm2, prevL && prevL.cm2)}</b></div>
-          <div class="tel-irow"><span>Islands / zones</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
+          <div class="tel-irow" data-tip-t="Max Island &amp; Count" data-tip-d="Largest single connected island area (cm²), total island count, and rear reach (Ymax) of the largest island (0% = front lip, 100% = rear hinge)."><span>Max island / count</span><b>${f2(l.maxIsl, " cm²")} / ${Number.isFinite(l.islCnt) ? l.islCnt : "–"}${Number.isFinite(l.maxIslYm) && l.maxIsl > 0 ? ` (${Math.round(l.maxIslYm * 100)}%)` : ""}</b></div>
+          <div class="tel-irow"><span>Y-bands (zones)</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
           <div class="tel-irow" data-tip-t="Peel Chord &amp; Rear Reach (Ymax)" data-tip-d="Effective peel chord along the tilt axis (mm) and Ymax position across the LCD (0% = front lip, 100% = rear hinge)."><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${ymaxTxt}</b></div>
           <div class="tel-irow" data-tip-t="Area Monotonicity" data-tip-d="Measures how smoothly the layer cross-section grows along the peel direction (0.00 = complex/disjoint islands, 1.00 = single smooth shape). Used by Auto-Slow and Geometry Gate."><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
           <div class="tel-irow" data-tip-t="Geometry Angle vs Active Gate" data-tip-d="Geom = theoretical minimum release angle for this layer's Ymax. Active Gate = enforced minimum stop angle protecting rear-hinge and multi-part prints."><span>Geom / Active Gate</span><b>${f1(l.geomDeg, "°")} / ${f1(l.gateDeg, "°")}</b></div>
@@ -2378,7 +2406,11 @@
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
           cm2: L.limg && L.limg.seq > 0 && L.limg.cm2 > 0 ? L.limg.cm2 : NaN,
-          ymax: NaN, zones: NaN, chord: NaN, mono: NaN, startDs: NaN, shortened: 0,
+          ymax: NaN, zones: NaN, chord: NaN, mono: NaN,
+          maxIsl: L.limg && L.limg.seq > 0 && L.limg.max_isl > 0 ? L.limg.max_isl : NaN,
+          islCnt: L.limg && L.limg.seq > 0 && L.limg.isl > 0 ? L.limg.isl : NaN,
+          maxIslYm: L.limg && L.limg.seq > 0 && L.limg.max_isl > 0 ? L.limg.max_isl_ym : NaN,
+          startDs: NaN, shortened: 0,
           dlPeak: NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: stepDef, zMm: (prevL && Number.isFinite(prevL.zMm) ? prevL.zMm : 0) + stepDef / 1000,
           cycS: 0, tankC, cpu, flags: []
@@ -2536,6 +2568,7 @@
     TEL.layerMap = new Map();
     TEL.peelMap = new Map();
     TEL.hasPeel = false;
+    TEL.hasIslands = false;
     TEL.hasHeat = false;
     TEL.hasHeatOn = false;
     TEL.hasZ = false;

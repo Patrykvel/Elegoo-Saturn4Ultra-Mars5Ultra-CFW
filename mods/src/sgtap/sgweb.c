@@ -130,9 +130,15 @@ static int sgmx_json(char *buf, size_t len);
 static void sgefc_cmd(const char *c, char *res, size_t len);
 static void sgefc_tick(void);
 static int sgefc_json(char *buf, size_t len);
+struct lp_geom {
+    unsigned seq;
+    double cm2, ymin, ymax, chord_mm, mono;
+    int zones;
+    double max_isl_cm2, max_isl_ymin, max_isl_ymax;
+    int isl_cnt;
+};
 static void sglayer_tick(void);
-static int sglayer_geom_ex(unsigned *seq, double *cm2, double *ymin, double *ymax, int *zones,
-                           double *chord_mm, double *mono);
+static int sglayer_geom(struct lp_geom *out);
 static int sglayer_json(char *buf, size_t len);
 static int sgdisp_json(char *buf, size_t len);
 static int u_idle, u_print;

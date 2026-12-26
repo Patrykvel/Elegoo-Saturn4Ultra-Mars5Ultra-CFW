@@ -93,17 +93,21 @@ static double dl_start_ds(const struct dl_ctl *c, double base_ds)
 }
 
 /* Pre-release geometry feed-forward & Auto-Slow on supports -> solid transitions:
- *   - Uses monolith-weighted effective area eff_cm2 = cm2 * (0.25 + 0.75 * mono) and chord_mm
- *     so pure support-forest growth never triggers false slowdowns.
+ *   - Uses exact connected-island effective area eff = max_isl + 0.25 * (cm2 - max_isl) when
+ *     max_island_cm2 is available (falling back to monolith-weighted cm2 * (0.25 + 0.75 * mono))
+ *     so pure support-forest growth never triggers false slowdowns while narrow vertical solid
+ *     ribs and body floors trigger regardless of X/Y orientation.
  *   - Auto-Slow (cfg->auto_slow == 1, layer1 > base_layers): on a real jump (eff delta >= 5 cm^2,
- *     ratio > 1.8x, chord >= 5 mm), surgically lowers ONLY start_ds (~20 deg/s) for up to 3 layers
- *     while keeping Dynamic Lift vfast, Dynamic Tilt early-stop, and full return speed active.
+ *     ratio > 1.8x, solid island >= 2.0 cm^2 or chord >= 5 mm), surgically lowers ONLY start_ds
+ *     (~20 deg/s) for up to 3 layers while keeping vfast, Dynamic Tilt stop, and full return speed.
  *   - Early-exit in dl_ctl_update() immediately cancels the remaining tail if peak_g < 55% of limit. */
 static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
-                        int layer1, int base_layers, double cm2, double chord_mm, double mono)
+                        int layer1, int base_layers, double cm2, double chord_mm, double mono,
+                        double max_island_cm2, int island_count)
 {
     double eff, ref_prev;
-    int handoff = 0;
+    int handoff = 0, solid_ok, precut_ok;
+    (void)island_count;
     if (layer1 > 0 && layer1 == c->prev_layer)
         return;
     /* 1-layer soft-handoff when stage-1 speed jumps up (e.g. L <= N -> L > N or GUI speed increase):
@@ -134,12 +138,21 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
     }
     if (mono < 0.0) mono = 0.0;
     if (mono > 1.0) mono = 1.0;
-    eff = cm2 * (0.25 + 0.75 * mono);
+    if (max_island_cm2 > 0.0) {
+        double max_i = max_island_cm2 > cm2 ? cm2 : max_island_cm2;
+        eff = max_i + 0.25 * (cm2 - max_i);
+        solid_ok = max_i >= 2.0;
+        precut_ok = max_i >= 1.5;
+    } else {
+        eff = cm2 * (0.25 + 0.75 * mono);
+        solid_ok = chord_mm >= 5.0;
+        precut_ok = chord_mm >= 4.0;
+    }
     ref_prev = c->prev_eff > 1.0 ? c->prev_eff : 1.0;
 
     if (cfg && cfg->auto_slow && (layer1 <= 0 || layer1 > base_layers) &&
         c->prev_cm2 >= 0.05 && base_ds > DL_MIN_DS &&
-        (eff - c->prev_eff >= 5.0) && (eff > ref_prev * 1.8) && (chord_mm >= 5.0)) {
+        (eff - c->prev_eff >= 5.0) && (eff > ref_prev * 1.8) && solid_ok) {
         double cur = dl_start_ds(c, base_ds);
         double cur_f = cur / base_ds;
         double tgt_ds = 20.0;
@@ -166,7 +179,7 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
             c->f = 1.0;
         c->mode = 3;
     } else if (c->prev_eff >= 0.5 && eff >= 8.0 && eff > c->prev_eff * 1.8 &&
-               chord_mm >= 4.0 && base_ds > DL_MIN_DS) {
+               precut_ok && base_ds > DL_MIN_DS) {
         double cur = dl_start_ds(c, base_ds);
         double ratio = dl_ctl_sqrt(c->prev_eff / eff);
         if (ratio < DL_DROP_MIN)
@@ -185,10 +198,10 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
         c->prev_layer = layer1;
 }
 
-/* Legacy wrapper for host tests / callers without chord metrics */
+/* Legacy wrapper for host tests / callers without chord or island metrics */
 static void __attribute__((unused)) dl_ctl_area(struct dl_ctl *c, double base_ds, double cm2)
 {
-    dl_ctl_geom(c, NULL, base_ds, 0, 0, cm2, 20.0, 1.0);
+    dl_ctl_geom(c, NULL, base_ds, 0, 0, cm2, 20.0, 1.0, 0.0, 0);
 }
 
 /* Post-release update: peak_g = positive magnitude of negative peel peak (g); nopeel = 1 if force stayed below floor */

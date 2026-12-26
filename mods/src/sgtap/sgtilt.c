@@ -728,21 +728,30 @@ static int dl_watch_ok(void)
     return t_on && t_installed && tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10;
 }
 
-static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono);
+static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono,
+                              double *max_isl, int *isl_cnt);
 
 static int dl_observe(uint32_t speed)      /* the base values of a watched release; 0 = not possible */
 {
-    double raw, cm2 = 0, chord = 0, mono = 0, ds = speed * T_DEG;
+    double raw, cm2 = 0, chord = 0, mono = 0, max_isl = 0, ds = speed * T_DEG;
+    int isl_cnt = 0;
     unsigned pos = sg_hist_pos();
     int layer1 = dl_app_layer() + 1;
     if (ds <= 0 || !sg_hist_mean(sg_gauge_hz() >= 20 ? 6 : 3, &raw))
         return 0;
-    sp_get_layer_geom(layer1, &cm2, &chord, &mono);
+    sp_get_layer_geom(layer1, &cm2, &chord, &mono, &max_isl, &isl_cnt);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
     if (cm2 > 0.05 && (layer1 <= 0 || layer1 != dl_ctl.prev_layer)) {
+        double eff;
+        if (max_isl > 0.0) {
+            double mi = max_isl > cm2 ? cm2 : max_isl;
+            eff = mi + 0.25 * (cm2 - mi);
+        } else {
+            eff = cm2 * (0.25 + 0.75 * (mono < 0.0 ? 0.0 : mono > 1.0 ? 1.0 : mono));
+        }
         dl_ctl.prev_cm2 = cm2;
-        dl_ctl.prev_eff = cm2 * (0.25 + 0.75 * (mono < 0.0 ? 0.0 : mono > 1.0 ? 1.0 : mono));
+        dl_ctl.prev_eff = eff;
         dl_ctl.prev_chord = chord;
         if (layer1 > 0)
             dl_ctl.prev_layer = layer1;
@@ -759,17 +768,18 @@ static int dl_observe(uint32_t speed)      /* the base values of a watched relea
  * Changes *speed to the start speed; *vfast = the speed to switch to (steps/s), 0 = no switch. 0 = not handled */
 static int dl_decide(int kind, uint32_t *speed, uint32_t *vfast)
 {
-    double base, start, cm2 = 0, chord = 0, mono = 0, fast_ds = *speed * T_DEG;
+    double base, start, cm2 = 0, chord = 0, mono = 0, max_isl = 0, fast_ds = *speed * T_DEG;
+    int isl_cnt = 0;
     unsigned pos = sg_hist_pos();
     double raw;
     int layer1 = dl_app_layer() + 1;
     base = kind == 1 ? fast_ds : dl_find_base(fast_ds);
     if (base <= 0 || !sg_hist_mean(sg_gauge_hz() >= 20 ? 6 : 3, &raw))
         return 0;
-    sp_get_layer_geom(layer1, &cm2, &chord, &mono);
+    sp_get_layer_geom(layer1, &cm2, &chord, &mono, &max_isl, &isl_cnt);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
-    dl_ctl_geom(&dl_ctl, &dl_cfg, base, layer1, sp_cfg.base_layers, cm2, chord, mono);
+    dl_ctl_geom(&dl_ctl, &dl_cfg, base, layer1, sp_cfg.base_layers, cm2, chord, mono, max_isl, isl_cnt);
     start = dl_start_ds(&dl_ctl, base);
     pthread_mutex_unlock(&t_lock);
     dl.passive = 0;
@@ -844,9 +854,10 @@ static struct {
 } sp;
 
 struct sp_fin {
-    int on, layer, active, shortened, zones, kind, new_job;
+    int on, layer, active, shortened, zones, kind, new_job, isl_cnt;
     uint64_t t_ms;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
+    double max_isl_cm2, max_isl_ymax;
     double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
     struct sp_cfg cfg;
 };
@@ -878,8 +889,9 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     static const char h[] =
         "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
         "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
-        "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin,t_ms\n";
-    char path[160], prev[168], jpath[272], line[320], tbuf[20];
+        "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin,t_ms,"
+        "max_isl_cm2,isl_cnt,max_isl_ymax\n";
+    char path[160], prev[168], jpath[272], line[384], tbuf[20];
     int n;
     time_t now;
     struct tm tm;
@@ -895,14 +907,14 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
-                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu\n",
+                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu,%.2f,%d,%.2f\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
                  f->cm2, f->ymax, f->zones, f->chord_mm, f->mono, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
                  f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min,
-                 (unsigned long long)f->t_ms);
+                 (unsigned long long)f->t_ms, f->max_isl_cm2, f->isl_cnt, f->max_isl_ymax);
     if (n <= 0 || n >= (int)sizeof line)
         return;
     sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
@@ -917,7 +929,8 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     }
 }
 
-static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono)
+static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mono,
+                              double *max_isl, int *isl_cnt)
 {
     int have = 0;
     pthread_mutex_lock(&t_lock);
@@ -925,30 +938,41 @@ static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mo
         if (cm2) *cm2 = sp_cur_geom.cm2;
         if (chord) *chord = sp_cur_geom.chord_mm;
         if (mono) *mono = sp_cur_geom.mono;
+        if (max_isl) *max_isl = sp_cur_geom.max_island_cm2;
+        if (isl_cnt) *isl_cnt = sp_cur_geom.island_count;
         have = 1;
     }
     pthread_mutex_unlock(&t_lock);
-    if (!have)
-        sglayer_geom_ex(NULL, cm2, NULL, NULL, NULL, chord, mono);
+    if (!have) {
+        struct lp_geom lg;
+        if (sglayer_geom(&lg)) {
+            if (cm2) *cm2 = lg.cm2;
+            if (chord) *chord = lg.chord_mm;
+            if (mono) *mono = lg.mono;
+            if (max_isl) *max_isl = lg.max_isl_cm2;
+            if (isl_cnt) *isl_cnt = lg.isl_cnt;
+        }
+    }
 }
 
 static void sp_latch_geom(int force, int layer1)
 {
-    unsigned seq = 0;
-    double cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
-    int zones = 0;
-    if (!sglayer_geom_ex(&seq, &cm2, &ymin, &ymax, &zones, &chord, &mono))
+    struct lp_geom lg;
+    if (!sglayer_geom(&lg))
         return;
     pthread_mutex_lock(&t_lock);
-    if (force || seq != sp_geom_seq || !sp_cur_geom.valid) {
+    if (force || lg.seq != sp_geom_seq || !sp_cur_geom.valid) {
         sp_cur_geom.valid = 1;
-        sp_cur_geom.cm2 = cm2;
-        sp_cur_geom.ymin = ymin;
-        sp_cur_geom.ymax = ymax;
-        sp_cur_geom.zones = zones;
-        sp_cur_geom.chord_mm = chord;
-        sp_cur_geom.mono = mono;
-        sp_geom_seq = seq;
+        sp_cur_geom.cm2 = lg.cm2;
+        sp_cur_geom.ymin = lg.ymin;
+        sp_cur_geom.ymax = lg.ymax;
+        sp_cur_geom.zones = lg.zones;
+        sp_cur_geom.chord_mm = lg.chord_mm;
+        sp_cur_geom.mono = lg.mono;
+        sp_cur_geom.max_island_cm2 = lg.max_isl_cm2;
+        sp_cur_geom.island_count = lg.isl_cnt;
+        sp_cur_geom.max_island_ymax = lg.max_isl_ymax;
+        sp_geom_seq = lg.seq;
         if (layer1 > 0)
             sp_geom_layer = layer1;
     }
@@ -1086,6 +1110,9 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->ymax = sp.geom.valid ? sp.geom.ymax : 1.0;
     f->chord_mm = sp.geom.valid ? sp.geom.chord_mm : 0.0;
     f->mono = sp.geom.valid ? sp.geom.mono : 0.0;
+    f->max_isl_cm2 = sp.geom.valid ? sp.geom.max_island_cm2 : 0.0;
+    f->isl_cnt = sp.geom.valid ? sp.geom.island_count : 0;
+    f->max_isl_ymax = sp.geom.valid ? sp.geom.max_island_ymax : 0.0;
     f->peak_g = sp.det.layer_min_g < 0.0 ? -sp.det.layer_min_g : 0.0;
     f->peak_deg = sp.det.peak_deg;
     f->reb_end = sp_rebound_pct(&sp.det);

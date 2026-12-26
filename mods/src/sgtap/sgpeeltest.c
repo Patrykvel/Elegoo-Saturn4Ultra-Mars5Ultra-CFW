@@ -9,7 +9,7 @@ static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
     /* Single object stretching near rear hinge (zones == 1, ymax = 0.88):
      * with Geometry gate ON, real force peaks must NOT be delayed by geom_deg,
      * whereas below-floor small rear supports MUST wait past 20 deg / lever before nopeel! */
-    struct sp_geom gm = {1, 14.0, 0.35, 0.88, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 14.0, 0.35, 0.88, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int vf = 0, st = 0;
 
@@ -53,7 +53,7 @@ static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
 static void test_multipart_hinge_protection(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 6.0, 0.10, 0.90, 2, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 6.0, 0.10, 0.90, 2, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0, vfast_ok = 0;
 
@@ -98,7 +98,7 @@ static void test_multipart_hinge_protection(void)
 static void test_invalid_image_fallback(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {0, 0.0, 0.0, 0.0, 0, 0.0, 0.0, 0};
+    struct sp_geom gm = {0, 0.0, 0.0, 0.0, 0, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -116,7 +116,7 @@ static void test_invalid_image_fallback(void)
 static void test_suction_plateau_blocked(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 8.0, 0.20, 0.45, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 8.0, 0.20, 0.45, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0;
 
@@ -147,7 +147,7 @@ static void test_suction_plateau_blocked(void)
 static void test_full_stroke_base_layers(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 1.0, 0.05, 0.15, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 1.0, 0.05, 0.15, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0, vf = 0;
 
@@ -185,7 +185,7 @@ static void test_full_stroke_base_layers(void)
 static void test_16k_5hz_sparse_samples(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 2.0, 0.05, 0.25, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 2.0, 0.05, 0.25, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0;
 
@@ -210,7 +210,7 @@ static void test_16k_5hz_sparse_samples(void)
 static void test_large_flat_rebound_guard(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 16.4, 0.25, 0.72, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 16.4, 0.25, 0.72, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -240,7 +240,7 @@ static void test_large_flat_rebound_guard(void)
 static void test_calibrated_plate_weight_peakmin(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 2.0, 0.20, 0.40, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 2.0, 0.20, 0.40, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     double pm_def, pm_m5u, pm_12k;
 
@@ -277,7 +277,7 @@ static void test_calibrated_plate_weight_peakmin(void)
 static void test_buoyancy_drain_release(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 0.25, 0.50, 0.62, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 0.25, 0.50, 0.62, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0;
 
@@ -314,7 +314,7 @@ static void test_multipart_island_nopeel_relaxed(void)
 {
     struct sp_cfg cfg;
     /* Multi-part thin-support layer (zones=2, mono=0.03 < 0.15, auto_slow=0), matching L208 of calibration log */
-    struct sp_geom gm = {1, 1.39, 0.20, 0.65, 2, 2.5, 0.03, 0};
+    struct sp_geom gm = {1, 1.39, 0.20, 0.65, 2, 2.5, 0.03, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0;
 
@@ -355,7 +355,7 @@ static void test_multipart_island_nopeel_relaxed(void)
 static void test_sec_pull_debounce_and_followthrough(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 8.0, 0.10, 0.70, 1, 0.0, 0.0, 0};
+    struct sp_geom gm = {1, 8.0, 0.10, 0.70, 1, 0.0, 0.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -414,7 +414,7 @@ static void test_sec_pull_debounce_and_followthrough(void)
 static void test_vfast_drag_spike_isolated_from_dl_peak(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0};
+    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -453,7 +453,7 @@ static void test_vfast_drag_spike_isolated_from_dl_peak(void)
 static void test_snap_respects_sec_pull_and_freezes_rebound(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0};
+    struct sp_geom gm = {1, 7.2, 0.25, 0.65, 1, 33.0, 1.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -494,7 +494,7 @@ static void test_multipart_no_double_follow_padding(void)
 {
     struct sp_cfg cfg;
     /* 2-zone layer matching efc_cal_10mm (geom_deg ~ 57.7 deg) */
-    struct sp_geom gm = {1, 6.0, 0.15, 0.72, 2, 10.0, 0.44, 0};
+    struct sp_geom gm = {1, 6.0, 0.15, 0.72, 2, 10.0, 0.44, 0, 0.0, 0, 0.0};
     struct sp_det d;
     int trig = 0;
 
@@ -536,7 +536,7 @@ static void test_multipart_no_double_follow_padding(void)
 static void test_rebound_loss_holds_braking(void)
 {
     struct sp_cfg cfg;
-    struct sp_geom gm = {1, 4.47, 0.40, 0.60, 1, 20.2, 1.0, 0};
+    struct sp_geom gm = {1, 4.47, 0.40, 0.60, 1, 20.2, 1.0, 0, 0.0, 0, 0.0};
     struct sp_det d;
 
     sp_cfg_defaults(&cfg);
@@ -575,6 +575,57 @@ static void test_rebound_loss_holds_braking(void)
     printf("PASS test_rebound_loss_holds_braking: sep=%.1f trig=%.1f\n", d.sep_deg, d.trig_deg);
 }
 
+static void test_island_metrics_suction_and_lever(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1;
+    cfg.base_layers = 15;
+    sp_cfg_clamp(&cfg);
+
+    /* 1. 30 supports totaling 10 cm^2 vs 1 solid 10 cm^2 monolith at same ymax=0.70 */
+    struct sp_geom sup30 = {1, 10.0, 0.20, 0.70, 2, 4.0, 0.11, 0, 0.33, 30, 0.70};
+    struct sp_geom mono1 = {1, 10.0, 0.20, 0.70, 1, 30.0, 1.0, 0, 10.0, 1, 0.70};
+    double g_sup = sp_geom_angle(&sup30);
+    double g_mono = sp_geom_angle(&mono1);
+    assert(g_sup + 6.0 < g_mono);
+
+    /* 2. Front 40 cm^2 monolith (max_isl_ymax=0.40) + tiny 0.2 cm^2 rear support (ymax=0.90)
+     *    saves substantial angle vs 40 cm^2 at rear, while 20+18 cm^2 dual monolith stays protected! */
+    struct sp_geom front_tiny = {1, 40.2, 0.10, 0.90, 2, 50.0, 1.0, 0, 40.0, 2, 0.40};
+    struct sp_geom rear_big   = {1, 40.2, 0.10, 0.90, 2, 50.0, 1.0, 0, 40.0, 2, 0.90};
+    struct sp_geom dual_big   = {1, 38.0, 0.10, 0.90, 2, 40.0, 1.0, 0, 20.0, 2, 0.40};
+    double g_ft = sp_geom_angle(&front_tiny);
+    double g_rb = sp_geom_angle(&rear_big);
+    double g_db = sp_geom_angle(&dual_big);
+    assert(g_ft + 25.0 < g_rb);
+    assert(g_db > g_ft + 15.0);
+
+    /* 2b. Identical front/rear copies + supports: smooth transition (< 1.8 deg) when max_isl_ymax flips */
+    struct sp_geom eq_front = {1, 6.50, 0.02, 0.99, 2, 8.0, 0.35, 0, 2.55, 18, 0.16};
+    struct sp_geom eq_rear  = {1, 6.50, 0.02, 0.99, 2, 8.0, 0.35, 0, 2.55, 18, 0.99};
+    double d_eq = sp_geom_angle(&eq_rear) - sp_geom_angle(&eq_front);
+    assert(d_eq >= 0.0 && d_eq < 1.8);
+
+    /* 3. Staggered multi-part in a single occupied Y-band (zones==1, isl==2, span>=0.25):
+     *    must engage full multi-part vfast_gate & gate_deg! */
+    struct sp_geom stag = {1, 10.0, 0.15, 0.85, 1, 15.0, 0.70, 0, 5.5, 2, 0.45};
+    sp_det_start(&d, &cfg, &stag, 30, 0.0, 1.0);
+    assert(d.vfast_gate == d.geom_deg && d.gate_deg >= d.geom_deg);
+
+    /* 4. Solid 3 cm^2 island hidden inside support forest (mono=0.10 < 0.15):
+     *    must NOT relax vfast_gate to 0.75 * geom_deg! */
+    struct sp_geom mixed = {1, 6.0, 0.15, 0.80, 2, 3.8, 0.10, 0, 3.0, 35, 0.75};
+    sp_det_start(&d, &cfg, &mixed, 30, 0.0, 1.0);
+    assert(d.vfast_gate == d.geom_deg);
+
+    printf("PASS test_island_metrics_suction_and_lever: sup30=%.1f mono1=%.1f ft=%.1f dual=%.1f rb=%.1f\n",
+           g_sup, g_mono, g_ft, g_db, g_rb);
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -592,6 +643,7 @@ int main(void)
     test_snap_respects_sec_pull_and_freezes_rebound();
     test_multipart_no_double_follow_padding();
     test_rebound_loss_holds_braking();
+    test_island_metrics_suction_and_lever();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

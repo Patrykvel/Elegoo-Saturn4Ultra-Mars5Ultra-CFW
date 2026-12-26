@@ -96,11 +96,12 @@ function lpRender() {
   if ($("pvempty")) $("pvempty").hidden = !$("jthumbwrap").hidden;
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
+    const islStr = li.isl > 0 ? ` · ${li.isl} ${li.isl === 1 ? "island" : "islands"} (max ${(li.max_isl || 0).toFixed(1)} cm²)` : "";
     $("jlarea").textContent = areaStr;
     if ($("lpmodal").open) {
       const pi = status && status.PrintInfo, ln = pi && pi.TotalLayer ? `${pi.CurrentLayer} / ${pi.TotalLayer}` : (L && L.job && L.job.layer >= 0 ? String(L.job.layer + 1) : "–");
       $("lpmtitle").textContent = `Current layer ${ln}`;
-      $("lpmarea").textContent = `Lit area: ${areaStr}`;
+      $("lpmarea").textContent = `Lit area: ${areaStr}${islStr}`;
       $("lpmplate").textContent = `${li.mmw.toFixed(1)} × ${li.mmh.toFixed(1)} mm`;
     }
   }

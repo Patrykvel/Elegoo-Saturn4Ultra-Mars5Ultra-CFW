@@ -72,14 +72,17 @@ struct sp_cfg {
 };
 
 struct sp_geom {
-    int valid;         /* 1 = decoded layer image available */
-    double cm2;        /* lit area cm^2 */
-    double ymin;       /* front-most lit row [0..1] */
-    double ymax;       /* rear-most lit row [0..1] (closest to vat hinge) */
-    int zones;         /* distinct front-to-back object bands */
-    double chord_mm;   /* area-weighted contiguous chord width (mm, 0 = legacy/unknown) */
-    double mono;       /* monolith factor [0..1] (0 = thin supports/islands, 1 = solid monolith) */
-    int auto_slow;     /* 1 = Auto-Slow transition active on this layer (extra Geometry Gate guard) */
+    int valid;             /* 1 = decoded layer image available */
+    double cm2;            /* lit area cm^2 */
+    double ymin;           /* front-most lit row [0..1] */
+    double ymax;           /* rear-most lit row [0..1] (closest to vat hinge) */
+    int zones;             /* distinct front-to-back object bands */
+    double chord_mm;       /* area-weighted contiguous chord width (mm, 0 = legacy/unknown) */
+    double mono;           /* monolith factor [0..1] (0 = thin supports/islands, 1 = solid monolith) */
+    int auto_slow;         /* 1 = Auto-Slow transition active on this layer (extra Geometry Gate guard) */
+    double max_island_cm2; /* largest single connected island area (cm^2, 0 = legacy/unknown) */
+    int island_count;      /* number of distinct connected islands (0 = legacy/unknown) */
+    double max_island_ymax;/* rear-most row [0..1] of largest island (0 = legacy/unknown) */
 };
 
 struct sp_det {
@@ -176,39 +179,64 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     c->snap = c->snap ? 1 : 0;
 }
 
-static double sp_hinge_lever(const struct sp_geom *gm)
+static double sp_hinge_lever_y(double ymax)
 {
-    double ymax;
-    if (!gm || !gm->valid || gm->cm2 <= 0.001)
-        return 1.0;
-    ymax = gm->ymax;
     if (ymax < 0.0) ymax = 0.0;
     if (ymax > 1.0) ymax = 1.0;
     return 1.0 - 0.68 * ymax; /* 1.00 at front dropping edge -> 0.32 at rear hinge */
 }
 
+static double sp_hinge_lever(const struct sp_geom *gm)
+{
+    if (!gm || !gm->valid || gm->cm2 <= 0.001)
+        return 1.0;
+    return sp_hinge_lever_y(gm->ymax);
+}
+
+static double sp_d_part(double eff_cm2, double ref_cm2)
+{
+    double area_f = sp_sqrt(eff_cm2 / ref_cm2);
+    if (area_f > 1.0) area_f = 1.0;
+    return 0.08 + 0.18 * area_f;
+}
+
 /* Geometry-based minimum crank angle (deg) from layer image (hinge at ymax = 1.0),
- * normalized to 24% of target LCD area so S4U 12K/16K and Mars 5 Ultra scale identically. */
+ * normalized to 24% of target LCD area so S4U 12K/16K and Mars 5 Ultra scale identically.
+ * Uses exact connected-island metrics (max_island_cm2 + max_island_ymax) when present so
+ * 30 tiny supports are never confused with a solid monolith and a front monolith + tiny rear
+ * support does not over-penalize the rear hinge lever. */
 static double sp_geom_angle(const struct sp_geom *gm)
 {
-    double cm2, ref_cm2, lever, area_f, d_part, d_need, c;
+    double cm2, ref_cm2, d_need, c;
     if (!gm || !gm->valid)
         return 128.0;                  /* conservative fallback when no layer image is available */
     if (gm->cm2 <= 0.001)
         return 45.0;                   /* blank layer */
     cm2 = gm->cm2 < 0.0 ? 0.0 : gm->cm2;
-    if (gm->chord_mm > 0.0) {
-        double m = gm->mono < 0.0 ? 0.0 : gm->mono > 1.0 ? 1.0 : gm->mono;
-        cm2 *= (0.25 + 0.75 * m);      /* islands peel far easier than an equal-area monolith */
-    }
     ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
     if (ref_cm2 < 15.0)
         ref_cm2 = 15.0;
-    lever = sp_hinge_lever(gm);
-    area_f = sp_sqrt(cm2 / ref_cm2);
-    if (area_f > 1.0) area_f = 1.0;
-    d_part = 0.08 + 0.18 * area_f;
-    d_need = d_part / lever;
+    if (gm->max_island_cm2 > 0.0) {
+        double max_i = gm->max_island_cm2 > cm2 ? cm2 : gm->max_island_cm2;
+        double rest = cm2 - max_i;
+        double eff_all = max_i + 0.25 * rest;
+        double lever_all = sp_hinge_lever_y(gm->ymax);
+        if (gm->max_island_ymax > 0.0 && gm->max_island_ymax < gm->ymax - 0.02 && rest > 0.0) {
+            double lever_dom = sp_hinge_lever_y(gm->max_island_ymax);
+            double d_dom = sp_d_part(max_i, ref_cm2) / lever_dom;
+            double rear_cm2 = rest < max_i ? rest : (max_i + 0.25 * (rest - max_i));
+            double d_rear = sp_d_part(rear_cm2, ref_cm2) / lever_all;
+            d_need = d_dom > d_rear ? d_dom : d_rear;
+        } else {
+            d_need = sp_d_part(eff_all, ref_cm2) / lever_all;
+        }
+    } else {
+        if (gm->chord_mm > 0.0) {
+            double m = gm->mono < 0.0 ? 0.0 : gm->mono > 1.0 ? 1.0 : gm->mono;
+            cm2 *= (0.25 + 0.75 * m);  /* legacy fallback when island metrics unavailable */
+        }
+        d_need = sp_d_part(cm2, ref_cm2) / sp_hinge_lever(gm);
+    }
     if (d_need >= 0.96)
         return 128.0;
     c = 1.0 - SP_CRANK_140 * d_need;
@@ -258,13 +286,20 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
 
     gate = (double)cfg->min_deg;
     if (cfg->vis_mode > 0) {
-        multi_or_blind = (!gm || !gm->valid || gm->zones >= 2);
+        int staggered_multi = (gm && gm->valid && gm->zones == 1 && gm->island_count >= 2 &&
+                               gm->max_island_cm2 >= 1.5 && (gm->ymax - gm->ymin) >= 0.25 &&
+                               gm->max_island_ymax > 0.0 && gm->max_island_ymax < gm->ymax - 0.08);
+        multi_or_blind = (!gm || !gm->valid || gm->zones >= 2 || staggered_multi);
         if (multi_or_blind) {
             /* Multi-part or missing image: full geometry gate blocks early front-part false trigger.
-             * On pure thin-support multi-part layers (mono < 0.15, no Auto-Slow jump), relax both
-             * vfast_gate and nopeel_deg to 0.75 * gdeg so supports accelerate and clear nopeel sooner
-             * while keeping full gdeg for the stop angle (avoids nopeel overshooting to gdeg + follow). */
-            if (gm && gm->valid && gm->chord_mm > 0.0 && gm->mono < 0.15 && !gm->auto_slow) {
+             * On pure thin-support multi-part layers (mono < 0.15, no solid island >= 1.5 cm^2,
+             * no Auto-Slow jump), relax both vfast_gate and nopeel_deg to 0.75 * gdeg so supports
+             * accelerate and clear nopeel sooner while keeping full gdeg for the stop angle. */
+            int pure_supports = (gm && gm->valid && !gm->auto_slow &&
+                                 (gm->max_island_cm2 > 0.0
+                                     ? (gm->max_island_cm2 < 1.5 && gm->mono < 0.15)
+                                     : (gm->chord_mm > 0.0 && gm->mono < 0.15)));
+            if (pure_supports) {
                 double vf = gdeg * 0.75;
                 d->vfast_gate = vf > SP_DL_NOPEEL ? vf : SP_DL_NOPEEL;
                 if (d->vfast_gate > npdeg)

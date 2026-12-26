@@ -7,48 +7,62 @@ Related docs: docs/exposure_lcd_pipeline.txt, docs/dynamic_tilt.txt, docs/port_1
 ----------
 sglayer.c passively taps the RLE-compressed layer stream written by chitu to /dev/spidev0.0
 during printing and performs two jobs in a single zero-allocation streaming pass:
-  1. Downsamples the full LCD frame on the fly into a 320x180 8-bit grayscale thumbnail
+  1. Downsamples the full LCD frame on the fly into a 640x360 8-bit grayscale thumbnail
      saved atomically to /tmp/sgweb/layer.pgm (tmpfs RAM -> zero eMMC/NAND wear), displayed
      in the dashboard.
   2. Computes exact per-layer geometry metrics (lit area in cm^2 and %, front/rear Y bounds
-     ymin/ymax, and multi-part zone count) published to live.json and consumed by Dynamic
-     Tilt's Geometry Gate (sgpeel.c).
+     ymin/ymax, X chord_mm / monolith factor, multi-part Y-band zones, and exact full-resolution
+     connected-island metrics via sglayer_cc.h: max_island_cm2, island_count, max_island_ymin/ymax)
+     published to live.json and consumed by Dynamic Tilt (sgpeel.c), Dynamic Lift / Auto-Slow
+     (sgdl.c), and Dynamic Wait (sgwait.c).
 
 2. HARDWARE RESOLUTION & SPI FRAMING
 ------------------------------------
-  Parameter     | 16K (Rev A & Rev B)       | 12K (Rev A & Rev B)
-  --------------+---------------------------+---------------------------
-  LCD pixels    | 15120 x 6230              | 11520 x 5120
-  Half-rows     | 12460 (7560 px each)      | 10240 (5760 px each)
-  Physical area | 211.68 x 118.37 mm        | 218.88 x 122.88 mm
-                | (250.565616 cm^2)         | (268.959744 cm^2)
-  SPI framing   | 0x3c prefix, 0x4c trailer | Raw 4096-byte chunks
-                |                           | (2-byte 0xfe cmds)
+  Parameter     | 16K (Rev A & Rev B)       | 12K (Rev A & Rev B)       | M5U (Rev A & Rev B)
+  --------------+---------------------------+---------------------------+---------------------------
+  LCD pixels    | 15120 x 6230              | 11520 x 5120              | 8520 x 4320
+  Half-rows     | 12460 (7560 px each)      | 10240 (5760 px each)      | 8640 (4260 px each)
+  Physical area | 211.68 x 118.37 mm        | 218.88 x 122.88 mm        | 153.36 x 77.76 mm
+                | (250.565616 cm^2)         | (268.959744 cm^2)         | (119.251200 cm^2)
+  SPI framing   | 0x3c prefix, 0x4c trailer | Raw 4096-byte chunks      | Raw 4096-byte chunks
+                |                           | (2-byte 0xfe cmds)        | (2-byte 0xfe cmds)
 
 Verified physical orientation on both 12K and 16K:
   row 0   = front dropping edge of the vat (peels first)
   row MAX = rear vat hinge (peels last)
 
-3. STREAMING DECODER & MAX-POOLING
-----------------------------------
-- Static BSS footprint: ~115 KB (lp_work[57600] + lp_ready[57600] + counters), zero malloc,
-  fork-safe (protected by lp_lock).
-- Multi Exposure compatibility: ignores SPI writes originating from Multi Exposure's own
-  swap thread (mx_tid) so the preview and geometry always reflect the true layer image.
-- Downsampling uses max-pooling per (320 x 180) output cell so thin resin supports and
+3. STREAMING DECODER, MAX-POOLING & CONNECTED COMPONENTS (sglayer_cc.h)
+-----------------------------------------------------------------------
+- Static BSS footprint: lp_work[230400] + lp_ready[230400] + snap[230400] + lp_cc (~52 KB
+  scanline Union-Find with live-slot recycling), zero malloc, fork-safe (protected by lp_lock).
+- Multi Exposure / EFC compatibility: ignores SPI writes originating from swap threads
+  (mx_tid, efc_tid) so the preview and geometry always reflect the true layer image.
+- Downsampling uses max-pooling per (640 x 360) output cell so thin resin supports and
   delicate features remain crisp instead of averaging out to black.
 - Exact lit pixel count (lp_lit) is accumulated at full native resolution before downsampling:
     pct = 100.0 * lp_lit / (LP_SRC_W * LP_SRC_H)
     cm2 = LP_AREA_CM2 * lp_lit / (LP_SRC_W * LP_SRC_H)
+- Connected-island analysis (sglayer_cc.h): 8-connected scanline run-based Union-Find directly
+  on maximal horizontal lit runs across full native rows (bridging left/right half-rows).
+  Live-slot retirement recycles finished components on every row (O(nprev + ncurr) per row,
+  CC_MAX_ROW_RUNS=1024, CC_MAX_SLOTS=2048), supporting >2048 total islands per layer with
+  zero heap allocation. Physical noise filter CC_MIN_ISLAND_MM2 = 0.005 mm^2 (~11..19 px)
+  ignores 1-px AA specks while counting every real support tip (>= 0.08 mm).
 
-4. GEOMETRY METRICS FOR DYNAMIC TILT
-------------------------------------
+4. GEOMETRY METRICS FOR DYNAMIC TILT, DYNAMIC LIFT & DYNAMIC WAIT
+-----------------------------------------------------------------
 On every completed burst (lp_h == LP_HALFROWS):
   - ymin, ymax: normalized [0.0 .. 1.0] front-most and rear-most rows with any lit pixel.
   - zones:      the Y axis is divided into LP_NBAND = 16 front-to-hinge bands. A band is
                 counted as occupied if lp_band_lit[b] >= 32 lit pixels; contiguous runs of
                 occupied bands increment zones. (zones >= 2 triggers Dynamic Tilt's
                 Multi-part Geometry Gate.)
+  - max_isl_cm2, isl_cnt, max_isl_ymin, max_isl_ymax:
+                exact area (cm^2), island count, and front/rear Y bounds of the largest single
+                connected island. Used to distinguish distributed support forests from solid
+                monoliths in sgpeel.c (two-term hinge lever & staggered multi-part guard),
+                sgdl.c (orientation-independent Auto-Slow), and sgwait.c (squish jump guard &
+                thin-support fast settle bypass). Logged to peel_log.csv and live.json "limg".
   - Previous-layer geometry (lp_prev_*) is retained so sgtilt.c/sgpeel.c always has the
     correct cured layer's metrics even if the next layer streams early.
   - Published to /tmp/sgweb/live.json only after the atomic rename of /tmp/sgweb/layer.pgm

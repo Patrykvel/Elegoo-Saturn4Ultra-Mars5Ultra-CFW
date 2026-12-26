@@ -79,9 +79,9 @@ int main(void)
         double after_cut;
         dl_ctl_reset(&c);
         c.f = 1.0; /* 50 deg/s */
-        dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 15.0, 1.5, 0.0); /* supports: eff = 3.75 */
+        dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 15.0, 1.5, 0.0, 0.0, 0); /* supports: eff = 3.75 */
         CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.05, "supports latch no slow");
-        dl_ctl_geom(&c, &acfg, 50.0, 41, 30, 24.0, 16.0, 0.8); /* solid: eff = 20.4 -> Auto-Slow! */
+        dl_ctl_geom(&c, &acfg, 50.0, 41, 30, 24.0, 16.0, 0.8, 0.0, 0); /* solid: eff = 20.4 -> Auto-Slow! */
         CHECK(c.as_rem == 3 && c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
               "dense supports->solid Auto-Slow: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
         /* Heavy peel (3000 g > 2000 g limit) steps down further and cancels tail recovery */
@@ -90,15 +90,15 @@ int main(void)
         CHECK(c.as_rem == 0 && c.mode == 1 && after_cut < 14.0,
               "heavy peel cancels Auto-Slow tail: rem=%d ds=%.2f", c.as_rem, after_cut);
         /* Next layer must stay at after_cut, NOT jump back up to 0.70 * 50 = 35 deg/s! */
-        dl_ctl_geom(&c, &acfg, 50.0, 42, 30, 24.0, 16.0, 0.8);
+        dl_ctl_geom(&c, &acfg, 50.0, 42, 30, 24.0, 16.0, 0.8, 0.0, 0);
         CHECK(fabs(dl_start_ds(&c, 50.0) - after_cut) < 0.05,
               "no tail jump after over-limit: got %.2f want %.2f", dl_start_ds(&c, 50.0), after_cut);
 
         /* Light peel (< 55% limit) still triggers early-exit and restores saved speed */
         dl_ctl_reset(&c);
         c.f = 1.0;
-        dl_ctl_geom(&c, &acfg, 50.0, 50, 30, 4.0, 1.5, 0.0);
-        dl_ctl_geom(&c, &acfg, 50.0, 51, 30, 20.0, 16.0, 0.9);
+        dl_ctl_geom(&c, &acfg, 50.0, 50, 30, 4.0, 1.5, 0.0, 0.0, 0);
+        dl_ctl_geom(&c, &acfg, 50.0, 51, 30, 20.0, 16.0, 0.9, 0.0, 0);
         CHECK(c.as_rem == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1, "Auto-Slow armed");
         dl_ctl_update(&c, &acfg, 50.0, 800.0, 0);
         CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.1,
@@ -113,9 +113,9 @@ int main(void)
         /* Case A: light / supports */
         dl_ctl_reset(&c);
         c.f = 1.0;
-        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 5.0, 4.0, 0.2);
+        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 5.0, 4.0, 0.2, 0.0, 0);
         CHECK(fabs(dl_start_ds(&c, 20.0) - 20.0) < 0.05, "L30 at 20 deg/s");
-        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 5.0, 4.0, 0.2);
+        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 5.0, 4.0, 0.2, 0.0, 0);
         CHECK(c.as_rem == 1 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05,
               "L31 soft-handoff holds 20 deg/s: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
         dl_ctl_update(&c, &acfg, 50.0, 200.0, 1); /* nopeel / light */
@@ -125,12 +125,33 @@ int main(void)
         /* Case B: heavy layer */
         dl_ctl_reset(&c);
         c.f = 1.0;
-        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 25.0, 18.0, 0.9);
-        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 25.0, 18.0, 0.9);
+        dl_ctl_geom(&c, &acfg, 20.0, 30, 30, 25.0, 18.0, 0.9, 0.0, 0);
+        dl_ctl_geom(&c, &acfg, 50.0, 31, 30, 25.0, 18.0, 0.9, 0.0, 0);
         CHECK(c.as_rem == 1 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05, "L31 heavy probe at 20 deg/s");
         dl_ctl_update(&c, &acfg, 50.0, 1650.0, 0); /* inside deadband [1500..2000] */
         CHECK(c.as_rem == 0 && c.mode == 0 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.05,
               "L32 stays at safe 20 deg/s on heavy peel: %.2f", dl_start_ds(&c, 50.0));
+    }
+
+    /* 10: Island-aware Auto-Slow:
+     *   A) 30 supports growing 4 -> 10 cm^2 (max_isl 0.2 -> 0.33 cm^2) must NOT trigger Auto-Slow
+     *   B) Supports (4 cm^2) -> narrow vertical solid rib (10 cm^2, chord=3 mm, max_isl=9 cm^2) MUST trigger! */
+    {
+        struct dl_cfg acfg = {1, 2000, 1};
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 4.0, 2.0, 0.0, 0.20, 20);
+        dl_ctl_geom(&c, &acfg, 50.0, 41, 30, 10.0, 6.0, 0.22, 0.33, 30);
+        CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.05,
+              "30 supports growth no Auto-Slow: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
+
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 4.0, 2.0, 0.0, 0.20, 20);
+        dl_ctl_geom(&c, &acfg, 50.0, 41, 30, 10.0, 3.0, 0.05, 9.0, 6);
+        CHECK(c.as_rem == 3 && c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
+              "vertical rib triggers Auto-Slow despite chord=3mm: rem=%d ds=%.2f",
+              c.as_rem, dl_start_ds(&c, 50.0));
     }
 
     printf(fails ? "%d FAILED\n" : "all sgdl tests passed\n", fails);

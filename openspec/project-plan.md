@@ -88,3 +88,7 @@ sgwebd.tcl ◄──► mods/src/www/ -> index.html #tiltcard (Validated API + 4
    - First physical print check to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor and `peel_log.csv` tuning on Mars 5 Ultra hardware.
 2. **Dynamic Tilt Telemetry (Optional):**
    - Optional per-layer stop-reason codes (`shortened`, `gate`, `base`, `full`, `slow`, `obs`) in `#sphist` and extra CSV columns for offline analysis.
+3. **Hybrid Suction Cup Detector & RLE+Gauge Print Intelligence (Backlog):**
+   - **Suction Cup Detector:** run parallel scanline Union-Find on unlit (`0`) pixels in `sglayer_cc.h` to detect closed interior cavities not touching LCD borders (`cavity_count`, `max_cavity_cm2`), cross-verified with 40 Hz strain-gauge peel stress (`peak_g / solid_cm2`) and squish decay to ignore vented hollow parts while triggering Auto-Slow / Dynamic Wait protection and Telemetry Studio alerts on real suction cups.
+   - **On-Printer Detachment Guard:** move core island-detachment detection (`max_island_cm2 >= 3 cm²` + sustained peel/squish collapse) into `libsgtap.so` with buzzer alert and optional Auto-Pause.
+   - **Unsupported Island & Squish Viscosity Diagnostics:** flag newly appearing islands with zero overlap against layer `N-1`, and log `squish_g / max_island_cm2` resin-viscosity index for heaterless 12K/M5U printers.

@@ -1,15 +1,18 @@
 /*
- * sglayer.c - live current-layer preview & cross-section area (streaming RLE downsampler),
- * #included by sgtap.c after sgmx.c / sgnoaa.c.
+ * sglayer.c - live current-layer preview & cross-section geometry (streaming RLE downsampler
+ * + full-resolution scanline connected-components), #included by sgtap.c after sglevel.c.
  *
  * Passively taps the compressed layer stream written by chitu to /dev/spidev0.0 during printing
- * and downsamples it on-the-fly into a 320x180 8-bit grayscale thumbnail (max-pooling so thin
- * resin supports stay crisp) while counting exact lit pixels for cross-section area (cm^2 and %).
+ * and downsamples it on-the-fly into a 640x360 8-bit grayscale thumbnail (max-pooling so thin
+ * resin supports stay crisp) while computing exact lit area (cm^2 and %), front/rear Y bounds,
+ * chord/monolith factor, and exact connected-island metrics (max_island_cm2, island_count,
+ * max_island_ymin/ymax via sglayer_cc.h).
  *
- * Zero dynamic allocation (~115 KB static BSS, fork-safe), skips Multi Exposure's own swap writes
- * (mx_tid), and writes atomically to /tmp/sgweb/layer.pgm (tmpfs RAM, zero eMMC/NAND wear).
+ * Zero dynamic allocation (static BSS, fork-safe), skips Multi Exposure / EFC own swap writes
+ * (mx_tid / efc_tid), and writes atomically to /tmp/sgweb/layer.pgm (tmpfs RAM, zero flash wear).
  * Kill switch: /customer/mod/sglayer_disable.
  */
+#include "sglayer_cc.h"
 #define LP_W          640u
 #define LP_H          360u
 #define LP_HW         (LP_W / 2u)
@@ -33,26 +36,31 @@ static int lp_inburst, lp_ok;
 static unsigned lp_h, lp_px, lp_val, lp_row_off;
 static unsigned lp_row_lit, lp_ymin;
 static int lp_ymax;
-static unsigned lp_seg_len, lp_seg_max;
+static unsigned lp_seg_x0, lp_seg_len, lp_seg_max;
 static uint64_t lp_seg_sq;
 static uint32_t lp_band_lit[LP_NBAND];
+static struct lp_cc lp_cc;
 static uint64_t lp_lit, lp_last_us;
 static int lp_dirty;
 static double lp_ready_pct, lp_ready_cm2, lp_ready_ymin, lp_ready_ymax, lp_ready_chord, lp_ready_mono;
+static double lp_ready_max_isl, lp_ready_max_isl_ymin, lp_ready_max_isl_ymax;
 static double lp_prev_cm2, lp_prev_ymin, lp_prev_ymax, lp_prev_chord, lp_prev_mono;
-static int lp_ready_zones, lp_prev_zones;
+static double lp_prev_max_isl, lp_prev_max_isl_ymin, lp_prev_max_isl_ymax;
+static int lp_ready_zones, lp_prev_zones, lp_ready_isl_cnt, lp_prev_isl_cnt;
 static unsigned lp_ready_seq;
 static uint64_t lp_ready_us;
 
 /* published to live.json only after layer.pgm rename succeeds */
 static unsigned lp_pub_seq;
 static double lp_pub_pct, lp_pub_cm2, lp_pub_ymin, lp_pub_ymax, lp_pub_chord, lp_pub_mono;
-static int lp_pub_zones;
+static double lp_pub_max_isl, lp_pub_max_isl_ymax;
+static int lp_pub_zones, lp_pub_isl_cnt;
 
 static void lp_reset_burst(void)       /* lp_lock held */
 {
     memset(lp_work, 0, sizeof lp_work);
     memset(lp_band_lit, 0, sizeof lp_band_lit);
+    cc_reset(&lp_cc);
     lp_inburst = 1;
     lp_ok = 1;
     lp_h = 0;
@@ -62,6 +70,7 @@ static void lp_reset_burst(void)       /* lp_lock held */
     lp_row_lit = 0;
     lp_ymin = LP_SRC_H;
     lp_ymax = -1;
+    lp_seg_x0 = 0;
     lp_seg_len = 0;
     lp_seg_max = 0;
     lp_seg_sq = 0;
@@ -74,7 +83,11 @@ static void lp_finish_burst(void)      /* lp_lock held */
     if (lp_ok && lp_h == LP_HALFROWS) {
         double tot = (double)LP_SRC_W * (double)LP_SRC_H;
         double chord_mm, mono;
+        double max_isl = 0.0, max_isl_ymin = 0.0, max_isl_ymax = 0.0;
+        int isl_cnt = 0;
         int zones = 0, inz = 0;
+        cc_finish(&lp_cc);
+        cc_metrics(&lp_cc, &max_isl, &isl_cnt, &max_isl_ymin, &max_isl_ymax);
         for (unsigned b = 0; b < LP_NBAND; b++) {
             if (lp_band_lit[b] >= 32u) {
                 if (!inz) { zones++; inz = 1; }
@@ -89,6 +102,10 @@ static void lp_finish_burst(void)      /* lp_lock held */
             lp_prev_chord = lp_ready_chord;
             lp_prev_mono = lp_ready_mono;
             lp_prev_zones = lp_ready_zones;
+            lp_prev_max_isl = lp_ready_max_isl;
+            lp_prev_max_isl_ymin = lp_ready_max_isl_ymin;
+            lp_prev_max_isl_ymax = lp_ready_max_isl_ymax;
+            lp_prev_isl_cnt = lp_ready_isl_cnt;
         }
         memcpy(lp_ready, lp_work, sizeof lp_ready);
         lp_ready_pct = 100.0 * (double)lp_lit / tot;
@@ -97,6 +114,10 @@ static void lp_finish_burst(void)      /* lp_lock held */
         mono = chord_mm <= 2.0 ? 0.0 : chord_mm >= 20.0 ? 1.0 : (chord_mm - 2.0) / 18.0;
         lp_ready_chord = chord_mm;
         lp_ready_mono = mono;
+        lp_ready_max_isl = max_isl;
+        lp_ready_max_isl_ymin = max_isl_ymin;
+        lp_ready_max_isl_ymax = max_isl_ymax;
+        lp_ready_isl_cnt = isl_cnt;
         if (lp_lit > 0 && lp_ymax >= 0 && lp_ymin < LP_SRC_H) {
             lp_ready_ymin = (double)lp_ymin / (double)(LP_SRC_H - 1u);
             lp_ready_ymax = (double)lp_ymax / (double)(LP_SRC_H - 1u);
@@ -141,6 +162,8 @@ static void lp_decode_chunk(const uint8_t *p, size_t n) /* lp_lock held */
             unsigned x1 = ((lp_px + run - 1u) * LP_HW) / LP_HALF_W;
             uint8_t pix = (uint8_t)(lp_val >= 124u ? 255u : (lp_val << 1));
             uint8_t *dst = lp_work + lp_row_off;
+            if (lp_seg_len == 0u)
+                lp_seg_x0 = (lp_h & 1u) * LP_HALF_W + lp_px;
             lp_lit += run;
             lp_row_lit += run;
             lp_seg_len += run;
@@ -148,6 +171,7 @@ static void lp_decode_chunk(const uint8_t *p, size_t n) /* lp_lock held */
                 if (pix > dst[x])
                     dst[x] = pix;
         } else if (lp_seg_len) {
+            cc_add_run(&lp_cc, lp_seg_x0, lp_seg_x0 + lp_seg_len);
             lp_seg_sq += (uint64_t)lp_seg_len * (uint64_t)lp_seg_len;
             if (lp_seg_len > lp_seg_max)
                 lp_seg_max = lp_seg_len;
@@ -160,11 +184,13 @@ static void lp_decode_chunk(const uint8_t *p, size_t n) /* lp_lock held */
             if ((lp_h & 1u) == 0u) {   /* full row (both halves) complete: row 0 = front, LP_SRC_H-1 = hinge */
                 unsigned r = (lp_h >> 1) - 1u;
                 if (lp_seg_len) {
+                    cc_add_run(&lp_cc, lp_seg_x0, lp_seg_x0 + lp_seg_len);
                     lp_seg_sq += (uint64_t)lp_seg_len * (uint64_t)lp_seg_len;
                     if (lp_seg_len > lp_seg_max)
                         lp_seg_max = lp_seg_len;
                     lp_seg_len = 0u;
                 }
+                cc_end_row(&lp_cc, r);
                 if (lp_row_lit >= 4u) {
                     if (r < lp_ymin) lp_ymin = r;
                     if ((int)r > lp_ymax) lp_ymax = (int)r;
@@ -225,7 +251,8 @@ static void sglayer_tick(void)
     int write_now = 0;
     unsigned seq = 0;
     double pct = 0, cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
-    int zones = 0;
+    double max_isl = 0, max_isl_ymax = 0;
+    int zones = 0, isl_cnt = 0;
     if (!init_done) {
         init_done = 1;
         lp_en = in_chitu && access("/customer/mod/sglayer_disable", F_OK) != 0;
@@ -245,6 +272,9 @@ static void sglayer_tick(void)
         chord = lp_ready_chord;
         mono = lp_ready_mono;
         zones = lp_ready_zones;
+        max_isl = lp_ready_max_isl;
+        max_isl_ymax = lp_ready_max_isl_ymax;
+        isl_cnt = lp_ready_isl_cnt;
         lp_dirty = 0;
         write_now = 1;
     }
@@ -270,6 +300,9 @@ static void sglayer_tick(void)
                 lp_pub_chord = chord;
                 lp_pub_mono = mono;
                 lp_pub_zones = zones;
+                lp_pub_max_isl = max_isl;
+                lp_pub_max_isl_ymax = max_isl_ymax;
+                lp_pub_isl_cnt = isl_cnt;
                 pthread_mutex_unlock(&lp_lock);
             }
         }
@@ -279,32 +312,38 @@ static void sglayer_tick(void)
 /* Latest decoded layer geometry. If chitu already uploaded layer N+1 right after exposure N ended
  * (< 1.5 s before release N starts), take the conservative envelope of (prev, ready) so an island
  * ending on layer N near the hinge is never underestimated. */
-static int sglayer_geom_ex(unsigned *seq, double *cm2, double *ymin, double *ymax, int *zones,
-                           double *chord_mm, double *mono)
+static int sglayer_geom(struct lp_geom *out)
 {
     int ok = 0;
-    if (!lp_en)
+    if (!lp_en || !out)
         return 0;
     pthread_mutex_lock(&lp_lock);
     if (lp_ready_seq > 0) {
-        double c = lp_ready_cm2, yn = lp_ready_ymin, yx = lp_ready_ymax;
-        double ch = lp_ready_chord, mn = lp_ready_mono;
-        int z = lp_ready_zones;
+        struct lp_geom g;
+        g.seq = lp_ready_seq;
+        g.cm2 = lp_ready_cm2;
+        g.ymin = lp_ready_ymin;
+        g.ymax = lp_ready_ymax;
+        g.chord_mm = lp_ready_chord;
+        g.mono = lp_ready_mono;
+        g.zones = lp_ready_zones;
+        g.max_isl_cm2 = lp_ready_max_isl;
+        g.max_isl_ymin = lp_ready_max_isl_ymin;
+        g.max_isl_ymax = lp_ready_max_isl_ymax;
+        g.isl_cnt = lp_ready_isl_cnt;
         if (lp_ready_seq > 1 && now_us() - lp_ready_us < 1500000u) {
-            if (lp_prev_cm2 > c) c = lp_prev_cm2;
-            if (lp_prev_ymin < yn) yn = lp_prev_ymin;
-            if (lp_prev_ymax > yx) yx = lp_prev_ymax;
-            if (lp_prev_chord > ch) ch = lp_prev_chord;
-            if (lp_prev_mono > mn) mn = lp_prev_mono;
-            if (lp_prev_zones > z) z = lp_prev_zones;
+            if (lp_prev_cm2 > g.cm2) g.cm2 = lp_prev_cm2;
+            if (lp_prev_ymin < g.ymin) g.ymin = lp_prev_ymin;
+            if (lp_prev_ymax > g.ymax) g.ymax = lp_prev_ymax;
+            if (lp_prev_chord > g.chord_mm) g.chord_mm = lp_prev_chord;
+            if (lp_prev_mono > g.mono) g.mono = lp_prev_mono;
+            if (lp_prev_zones > g.zones) g.zones = lp_prev_zones;
+            if (lp_prev_max_isl > g.max_isl_cm2) g.max_isl_cm2 = lp_prev_max_isl;
+            if (lp_prev_max_isl_ymin < g.max_isl_ymin) g.max_isl_ymin = lp_prev_max_isl_ymin;
+            if (lp_prev_max_isl_ymax > g.max_isl_ymax) g.max_isl_ymax = lp_prev_max_isl_ymax;
+            if (lp_prev_isl_cnt > g.isl_cnt) g.isl_cnt = lp_prev_isl_cnt;
         }
-        if (seq) *seq = lp_ready_seq;
-        if (cm2) *cm2 = c;
-        if (ymin) *ymin = yn;
-        if (ymax) *ymax = yx;
-        if (zones) *zones = z;
-        if (chord_mm) *chord_mm = ch;
-        if (mono) *mono = mn;
+        *out = g;
         ok = 1;
     }
     pthread_mutex_unlock(&lp_lock);
@@ -314,8 +353,8 @@ static int sglayer_geom_ex(unsigned *seq, double *cm2, double *ymin, double *yma
 static int sglayer_json(char *buf, size_t len)
 {
     unsigned seq;
-    double pct, cm2, ymin, ymax, chord, mono;
-    int zones;
+    double pct, cm2, ymin, ymax, chord, mono, max_isl, max_isl_ym;
+    int zones, isl_cnt;
     if (!lp_en)
         return 0;
     pthread_mutex_lock(&lp_lock);
@@ -327,9 +366,16 @@ static int sglayer_json(char *buf, size_t len)
     chord = lp_pub_chord;
     mono = lp_pub_mono;
     zones = lp_pub_zones;
+    max_isl = lp_pub_max_isl;
+    max_isl_ym = lp_pub_max_isl_ymax;
+    isl_cnt = lp_pub_isl_cnt;
     pthread_mutex_unlock(&lp_lock);
     if (!seq)
         return 0;
-    return snprintf(buf, len, ",\"limg\":{\"seq\":%u,\"pct\":%.2f,\"cm2\":%.2f,\"w\":%u,\"h\":%u,\"mmw\":%.1f,\"mmh\":%.1f,\"ymin\":%.3f,\"ymax\":%.3f,\"zones\":%d,\"chord\":%.1f,\"mono\":%.2f}",
-                    seq, pct, cm2, LP_W, LP_H, LP_MM_W, LP_MM_H, ymin, ymax, zones, chord, mono);
+    return snprintf(buf, len,
+                    ",\"limg\":{\"seq\":%u,\"pct\":%.2f,\"cm2\":%.2f,\"w\":%u,\"h\":%u,\"mmw\":%.1f,\"mmh\":%.1f,"
+                    "\"ymin\":%.3f,\"ymax\":%.3f,\"zones\":%d,\"chord\":%.1f,\"mono\":%.2f,"
+                    "\"max_isl\":%.2f,\"isl\":%d,\"max_isl_ym\":%.3f}",
+                    seq, pct, cm2, LP_W, LP_H, LP_MM_W, LP_MM_H, ymin, ymax, zones, chord, mono,
+                    max_isl, isl_cnt, max_isl_ym);
 }

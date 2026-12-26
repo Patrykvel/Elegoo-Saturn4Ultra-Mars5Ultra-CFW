@@ -10,6 +10,8 @@
  * Print-start Vat Debris Guard (when enabled via "vatguard 1", persisted in <csvdir>/VATGUARD):
  *   - Calibrate (s_phase_code == 7): refreshes Z_base and captures air tare.
  *   - Probe     (s_phase_code == 8): instant SG_Z_STOP if force >= 600 g (2 ticks) or >= 1200 g spike.
+ *   - Heat      (s_phase_code == 11): instant SG_Z_STOP if force >= 1800 g (0.10 s) above Z_base + 10 mm
+ *                                     or >= 3200 g (0.10 s) above Z_base + 0.85 mm (filters cold-resin drag).
  *   - Level     (s_phase_code == 9): instant SG_Z_STOP if force >= 1500 g sustained (0.70 s, filters
  *                                    cold-resin spikes) or >= 3200 g (0.10 s) while Z > Z_base + 0.85 mm.
  *   - End level (first wait/expo):   alerts if zero_machine > Z_base + 0.35 mm.
@@ -40,6 +42,9 @@
 /* Print-start guard thresholds */
 #define VAT_G_PROBE_G    600.0    /* g sustained during probe (normal median 70 g, max 227 g) */
 #define VAT_G_PROBE_PK   1200.0   /* g single-tick spike during probe */
+#define VAT_G_HEAT_OPEN_DZ 10.0   /* mm above z_base: open resin during 16K pre-heat (no squeeze film) */
+#define VAT_G_HEAT_OPEN_G 1800.0  /* g (0.10 s) impact stop during 16K pre-heat above open-resin DZ */
+#define VAT_G_HEAT_PK    3200.0   /* g (0.10 s) hard-impact stop during 16K pre-heat near bottom (matches level) */
 #define VAT_G_LVL_G      1500.0   /* g sustained (0.70 s) early stop during level if Z is too high */
 #define VAT_G_LVL_PK     3200.0   /* g hard-impact fast stop (0.10 s) during level if Z is too high */
 #define VAT_G_LVL_TICKS  14       /* 0.70 s at 20 Hz: filters viscous cold-resin spikes (~0.15-0.35 s) */
@@ -896,7 +901,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
 
     /* Keep plate safely lifted above the hit point if chitu tries to queue another downward step */
     if (vat.g_job_tripped) {
-        if ((ph == 8 || ph == 9) && zok && !SG_READONLY) {
+        if ((ph == 8 || ph == 9 || ph == 11) && zok && !SG_READONLY) {
             if (vat.g_trip_z <= 0.0) {
                 vat.g_trip_z = vat_safe_lift_z(z, 50.0);
                 vat.g_trip_high_z = z;
@@ -944,9 +949,30 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
             }
         }
     } else if (ph == 11) {
-        /* Phase 11 = pre-print vat heat (plate dips to 8 mm at 5 mm/s into cold resin — viscous drag >600 g is normal) */
-        vat.g_hit_ticks = 0;
-        vat.g_pk_ticks = 0;
+        /* Phase 11 = pre-print vat heat (16K dips to 5-8 mm at 5 mm/s into cold resin):
+         * Viscous drag >600 g is normal, so the 600 g probe threshold is skipped; keep
+         * a 2-tier impact guard so a stuck print or thick debris still stops fast:
+         *   - open resin (Z > Z_base + 10 mm): >= 1800 g (0.10 s) catches >=1 cm stuck prints softly;
+         *   - near-bottom (Z > Z_base + 0.85 mm): >= 3200 g (0.10 s) catches hard impacts faster than stock I206 C. */
+        if (gok && zok && vat.g_job_tare_n >= 5) {
+            double g_rel = g - vat.g_job_tare;
+            double dz = z - vat.z_base;
+            double thr = (dz > VAT_G_HEAT_OPEN_DZ) ? VAT_G_HEAT_OPEN_G : VAT_G_HEAT_PK;
+            if (dz > VAT_G_LVL_DZ && g_rel >= thr) {
+                if (++vat.g_pk_ticks >= 2) {
+                    char msg[96], raw[96];
+                    snprintf(msg, sizeof msg, "Vat Debris Guard: impact during pre-heat at Z=%.2f mm (%.0f g) — inspect vat!", z, g_rel);
+                    snprintf(raw, sizeof raw, "heat z=%.3f base=%.3f dz=+%.3f g=%.0f thr=%.0f", z, vat.z_base, dz, g_rel, thr);
+                    vat_guard_trip(1, z, now_ms, msg, raw);
+                }
+            } else {
+                vat.g_pk_ticks = 0;
+            }
+            vat.g_hit_ticks = 0;
+        } else {
+            vat.g_hit_ticks = 0;
+            vat.g_pk_ticks = 0;
+        }
     } else if (ph == 9) {
         /* Phase 9 = level (0.05 mm steps, ~1 s apart):
          * Cold/viscous resin produces 1500-2500 g hydrodynamic spikes for ~0.15-0.35 s

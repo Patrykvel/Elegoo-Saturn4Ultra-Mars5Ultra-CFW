@@ -605,7 +605,7 @@ $("zmclose").addEventListener("click", () => zmOpen(false));
 // ---------- Camera (sgcam on the printer, port 8091): fragmented MP4 over HTTP -> MediaSource; live view only while the printer is idle ----------
 // The stream starts when the card opens (or the On / Off line is switched on) and ends when the card closes, it is switched off, the page
 // closes or a print starts. Leaving the stream = aborting the fetch = sgcam closes the camera session (TEARDOWN) at once.
-const CAM = {open: false, on: false, ac: null, avail: false, probed: 0};
+const CAM = {open: false, on: false, ac: null, avail: false, probed: 0, tabAuto: false};
 const camBase = () => "http://" + location.hostname + ":8091";
 function camUi(state, msg) {
   const st = $("camstate");
@@ -682,12 +682,79 @@ async function camStart() {
 }
 function camStop() { if (CAM.ac) CAM.ac.abort(); }
 function camOpen(open) {
-  CAM.open = open; $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
+  CAM.open = open; if (!open) { CAM.tabAuto = false; camFsExit(); }
+  $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
   if (open) { camUi("Off", ""); camStart(); } else camStop();
 }
-if ($("camopen")) $("camopen").addEventListener("click", () => camOpen(!CAM.open));
+const CAM_FS = {parent: null, next: null};
+const CAM_FS_ICO_IN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>';
+const CAM_FS_ICO_OUT = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5"/></svg>';
+function camFsIsOn() {
+  const st = $("camstage"), v = $("camvid");
+  const fse = document.fullscreenElement || document.webkitFullscreenElement;
+  return (!!fse && (fse === v || fse === st)) || !!(v && v.webkitDisplayingFullscreen) || !!(st && st.classList.contains("cam-fs"));
+}
+function camFsSync() {
+  const b = $("camfs");
+  if (!b) return;
+  const on = camFsIsOn();
+  b.setAttribute("aria-pressed", String(on));
+  b.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
+  b.innerHTML = on ? CAM_FS_ICO_OUT : CAM_FS_ICO_IN;
+}
+function camFsCss(on) {
+  const st = $("camstage");
+  if (!st) return;
+  if (on && !st.classList.contains("cam-fs")) {
+    CAM_FS.parent = st.parentNode; CAM_FS.next = st.nextSibling;
+    document.body.appendChild(st);
+    st.classList.add("cam-fs");
+    document.body.style.overflow = "hidden";
+  } else if (!on && st.classList.contains("cam-fs")) {
+    st.classList.remove("cam-fs");
+    if (CAM_FS.parent) CAM_FS.parent.insertBefore(st, CAM_FS.next);
+    CAM_FS.parent = CAM_FS.next = null;
+    document.body.style.overflow = "";
+  }
+  camFsSync();
+}
+function camFsExit() {
+  const st = $("camstage"), v = $("camvid");
+  const fse = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fse && (fse === v || fse === st)) {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+  if (v && v.webkitDisplayingFullscreen && typeof v.webkitExitFullscreen === "function") {
+    try { v.webkitExitFullscreen(); } catch (e) {}
+  }
+  if (st && st.classList.contains("cam-fs")) camFsCss(false);
+}
+function camFsToggle() {
+  const st = $("camstage"), v = $("camvid");
+  if (!st || !v) return;
+  if (camFsIsOn()) { camFsExit(); return; }
+  if (typeof v.webkitEnterFullscreen === "function") {
+    try { v.webkitEnterFullscreen(); return; } catch (e) {}
+  }
+  if (typeof v.requestFullscreen === "function") {
+    v.requestFullscreen().catch(() => camFsCss(true));
+    return;
+  }
+  if (typeof st.requestFullscreen === "function") {
+    st.requestFullscreen().catch(() => camFsCss(true));
+    return;
+  }
+  camFsCss(true);
+}
+if ($("camfs")) $("camfs").addEventListener("click", camFsToggle);
+document.addEventListener("fullscreenchange", camFsSync);
+document.addEventListener("webkitfullscreenchange", camFsSync);
+if ($("camvid")) $("camvid").addEventListener("webkitendfullscreen", () => { if (CAM.on) $("camvid").play().catch(() => {}); camFsSync(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("camstage") && $("camstage").classList.contains("cam-fs")) camFsCss(false); });
+if ($("camopen")) $("camopen").addEventListener("click", () => { CAM.tabAuto = false; camOpen(!CAM.open); });
 $("camclose").addEventListener("click", () => camOpen(false));
-$("camsw").addEventListener("change", () => camOpen($("camsw").checked));       // the Status card switch = opens the card and starts the stream / stops it and closes the card
+$("camsw").addEventListener("change", () => { CAM.tabAuto = false; camOpen($("camsw").checked); });       // the Status card switch = opens the card and starts the stream / stops it and closes the card
 { const st = $("camstate"); st.dataset.tg = "1"; st.setAttribute("role", "switch"); st.tabIndex = 0;
   const go = () => { if (CAM.on) camStop(); else camStart(); };
   st.addEventListener("click", go);

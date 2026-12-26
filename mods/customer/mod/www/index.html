@@ -1088,7 +1088,8 @@ try {
     z-index: 55;
     width: min(560px, calc(100vw - 20px));
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 2px;
     padding: 5px;
     background: var(--glass-chrome);
@@ -1140,6 +1141,11 @@ try {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
     letter-spacing: -.1px;
   }
+  @media (max-width: 419px) {
+    .navtabs { gap: 1px; padding: var(--sp-1); }
+    .navtabs button { padding: var(--sp-2) 1px; }
+  }
+  body[data-tab="camera"] #camclose { display: none; }
 
   /* Docked live Status + Preview container (desktop >= 1024px only) */
   .sbdock { display: none; }
@@ -1366,6 +1372,7 @@ try {
     header.app-sidebar .navtabs .nav-ico { width: 19px; height: 19px; }
     header.app-sidebar .nav-lbl { display: inline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     header.app-sidebar .nav-short { display: none; }
+    header.app-sidebar .nav-mob-only { display: none; }
 
     header.app-sidebar .hdrbtns {
       flex: none;
@@ -1454,6 +1461,28 @@ try {
     background: var(--overlay-bg); backdrop-filter: var(--glass-blur-card); -webkit-backdrop-filter: var(--glass-blur-card);
     border: 1px solid var(--overlay-bd); color: var(--overlay-fg); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; display: flex;
     justify-content: space-between; align-items: center; gap: 6px; cursor: pointer; }
+  .camstage { margin-top: var(--sp-md); background: var(--media-bg); border-radius: var(--r-ctl); overflow: hidden; aspect-ratio: 16 / 9; position: relative; }
+  .camstage video { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .camstage .cammsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--sp-md); pointer-events: none; }
+  .camfs-btn { position: absolute; right: var(--sp-sm); bottom: var(--sp-sm); z-index: 2; width: 36px; height: 36px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-ctl);
+    border: 1px solid var(--overlay-bd); background: var(--overlay-bg); backdrop-filter: var(--glass-blur-card); -webkit-backdrop-filter: var(--glass-blur-card);
+    color: var(--overlay-fg); cursor: pointer; touch-action: manipulation;
+    transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+  .camfs-btn:hover { background: var(--overlay-hov); border-color: var(--gfill); }
+  .camfs-btn:active { transform: scale(0.95); }
+  .camfs-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .camfs-btn svg { width: 18px; height: 18px; display: block; }
+  .camstage:fullscreen,
+  .camstage:-webkit-full-screen { margin-top: 0; border-radius: 0; aspect-ratio: auto; width: 100%; height: 100%; }
+  .camstage.cam-fs { position: fixed; inset: 0; z-index: 900; margin-top: 0; border-radius: 0; aspect-ratio: auto; width: 100vw; height: 100dvh; }
+  .camstage.cam-fs .camfs-btn,
+  .camstage:fullscreen .camfs-btn,
+  .camstage:-webkit-full-screen .camfs-btn {
+    top: max(var(--sp-md), env(safe-area-inset-top, 12px));
+    right: max(var(--sp-md), env(safe-area-inset-right, 12px));
+    bottom: auto;
+  }
   dialog.lpmodal { width: min(760px, calc(100vw - 24px)); }
   .lpzoomwrap { border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--line); background: var(--media-bg);
     margin: 10px 0; aspect-ratio: 16 / 9; }
@@ -2278,11 +2307,13 @@ try {
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="telemetry"] .layout,
   body.wide-on[data-tab="calibration"] .layout,
-  body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
+  body.wide-on[data-tab="system"] .layout,
+  body.wide-on[data-tab="camera"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
   body.wide-on[data-tab="tuning"] #wza,
   body.wide-on[data-tab="telemetry"] #wza,
   body.wide-on[data-tab="calibration"] #wza,
-  body.wide-on[data-tab="system"] #wza { display: none; }
+  body.wide-on[data-tab="system"] #wza,
+  body.wide-on[data-tab="camera"] #wza { display: none; }
   body.wide-on[data-tab="telemetry"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
   body.wide-on[data-tab="telemetry"] #wwork > .card { grid-row-end: auto !important; width: 100%; max-width: none; margin-bottom: var(--sp-md); }
   body.wide-on[data-tab="tuning"] #wwork,
@@ -2856,6 +2887,10 @@ try {
         <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.75" y="2.75" width="6" height="6" rx="1.6"/><rect x="11.25" y="2.75" width="6" height="6" rx="1.6"/><rect x="2.75" y="11.25" width="6" height="6" rx="1.6"/><rect x="11.25" y="11.25" width="6" height="6" rx="1.6"/></svg>
         <span class="nav-lbl">Overview</span><span class="nav-short" aria-hidden="true">Overview</span>
       </button>
+      <button type="button" data-tab="camera" id="navcam" class="nav-mob-only">
+        <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="5.25" width="10.75" height="9.5" rx="2"/><path d="M13 8.5l4.75-2.5v8L13 11.5"/></svg>
+        <span class="nav-lbl">Camera</span><span class="nav-short" aria-hidden="true">Camera</span>
+      </button>
       <button type="button" data-tab="telemetry">
         <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 11.5 5.5 11.5 7.5 5.5 10.5 15 13 8.5 14.8 11.5 17.5 11.5"/></svg>
         <span class="nav-lbl">Telemetry</span><span class="nav-short" aria-hidden="true">Charts</span>
@@ -3049,9 +3084,12 @@ try {
       <div class="minw0"><div class="label">Camera</div><div class="status" id="camstate">Off</div><div class="sub" id="camsub">Live view, also while printing</div></div>
       <span class="hbtns"><button class="qbtn" data-q="camcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="camclose" aria-label="Close Camera">×</button></span>
     </div>
-    <div style="margin-top: 12px; background: var(--media-bg); border-radius: var(--r-ctl); overflow: hidden; aspect-ratio: 16 / 9; position: relative">
-      <video id="camvid" muted playsinline style="width: 100%; height: 100%; display: block; object-fit: contain"></video>
-      <div id="cammsg" class="sub" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px"></div>
+    <div class="camstage" id="camstage">
+      <video id="camvid" muted playsinline></video>
+      <div id="cammsg" class="sub cammsg"></div>
+      <button type="button" class="camfs-btn" id="camfs" aria-label="Full screen" aria-pressed="false">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>
+      </button>
     </div>
     <label class="hsw mt-md"><span>Timelapse <span class="sub fw4" id="tlinfo">· one picture per layer, for the next jobs</span></span><input type="checkbox" id="tlsw" role="switch" aria-label="Timelapse"></label>
     <div id="tlwarn" class="sub" style="color: var(--warn); margin-top: 4px" hidden role="alert"></div>
@@ -9192,7 +9230,7 @@ $("zmclose").addEventListener("click", () => zmOpen(false));
 // ---------- Camera (sgcam on the printer, port 8091): fragmented MP4 over HTTP -> MediaSource; live view only while the printer is idle ----------
 // The stream starts when the card opens (or the On / Off line is switched on) and ends when the card closes, it is switched off, the page
 // closes or a print starts. Leaving the stream = aborting the fetch = sgcam closes the camera session (TEARDOWN) at once.
-const CAM = {open: false, on: false, ac: null, avail: false, probed: 0};
+const CAM = {open: false, on: false, ac: null, avail: false, probed: 0, tabAuto: false};
 const camBase = () => "http://" + location.hostname + ":8091";
 function camUi(state, msg) {
   const st = $("camstate");
@@ -9269,12 +9307,79 @@ async function camStart() {
 }
 function camStop() { if (CAM.ac) CAM.ac.abort(); }
 function camOpen(open) {
-  CAM.open = open; $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
+  CAM.open = open; if (!open) { CAM.tabAuto = false; camFsExit(); }
+  $("camcard").hidden = !open; if ($("camopen")) $("camopen").setAttribute("aria-expanded", open);
   if (open) { camUi("Off", ""); camStart(); } else camStop();
 }
-if ($("camopen")) $("camopen").addEventListener("click", () => camOpen(!CAM.open));
+const CAM_FS = {parent: null, next: null};
+const CAM_FS_ICO_IN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>';
+const CAM_FS_ICO_OUT = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5"/></svg>';
+function camFsIsOn() {
+  const st = $("camstage"), v = $("camvid");
+  const fse = document.fullscreenElement || document.webkitFullscreenElement;
+  return (!!fse && (fse === v || fse === st)) || !!(v && v.webkitDisplayingFullscreen) || !!(st && st.classList.contains("cam-fs"));
+}
+function camFsSync() {
+  const b = $("camfs");
+  if (!b) return;
+  const on = camFsIsOn();
+  b.setAttribute("aria-pressed", String(on));
+  b.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
+  b.innerHTML = on ? CAM_FS_ICO_OUT : CAM_FS_ICO_IN;
+}
+function camFsCss(on) {
+  const st = $("camstage");
+  if (!st) return;
+  if (on && !st.classList.contains("cam-fs")) {
+    CAM_FS.parent = st.parentNode; CAM_FS.next = st.nextSibling;
+    document.body.appendChild(st);
+    st.classList.add("cam-fs");
+    document.body.style.overflow = "hidden";
+  } else if (!on && st.classList.contains("cam-fs")) {
+    st.classList.remove("cam-fs");
+    if (CAM_FS.parent) CAM_FS.parent.insertBefore(st, CAM_FS.next);
+    CAM_FS.parent = CAM_FS.next = null;
+    document.body.style.overflow = "";
+  }
+  camFsSync();
+}
+function camFsExit() {
+  const st = $("camstage"), v = $("camvid");
+  const fse = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fse && (fse === v || fse === st)) {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+  if (v && v.webkitDisplayingFullscreen && typeof v.webkitExitFullscreen === "function") {
+    try { v.webkitExitFullscreen(); } catch (e) {}
+  }
+  if (st && st.classList.contains("cam-fs")) camFsCss(false);
+}
+function camFsToggle() {
+  const st = $("camstage"), v = $("camvid");
+  if (!st || !v) return;
+  if (camFsIsOn()) { camFsExit(); return; }
+  if (typeof v.webkitEnterFullscreen === "function") {
+    try { v.webkitEnterFullscreen(); return; } catch (e) {}
+  }
+  if (typeof v.requestFullscreen === "function") {
+    v.requestFullscreen().catch(() => camFsCss(true));
+    return;
+  }
+  if (typeof st.requestFullscreen === "function") {
+    st.requestFullscreen().catch(() => camFsCss(true));
+    return;
+  }
+  camFsCss(true);
+}
+if ($("camfs")) $("camfs").addEventListener("click", camFsToggle);
+document.addEventListener("fullscreenchange", camFsSync);
+document.addEventListener("webkitfullscreenchange", camFsSync);
+if ($("camvid")) $("camvid").addEventListener("webkitendfullscreen", () => { if (CAM.on) $("camvid").play().catch(() => {}); camFsSync(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("camstage") && $("camstage").classList.contains("cam-fs")) camFsCss(false); });
+if ($("camopen")) $("camopen").addEventListener("click", () => { CAM.tabAuto = false; camOpen(!CAM.open); });
 $("camclose").addEventListener("click", () => camOpen(false));
-$("camsw").addEventListener("change", () => camOpen($("camsw").checked));       // the Status card switch = opens the card and starts the stream / stops it and closes the card
+$("camsw").addEventListener("change", () => { CAM.tabAuto = false; camOpen($("camsw").checked); });       // the Status card switch = opens the card and starts the stream / stops it and closes the card
 { const st = $("camstate"); st.dataset.tg = "1"; st.setAttribute("role", "switch"); st.tabIndex = 0;
   const go = () => { if (CAM.on) camStop(); else camStart(); };
   st.addEventListener("click", go);
@@ -10996,7 +11101,8 @@ const TAB_CARDS = {
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
   files:       ["filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
-  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"]
+  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
+  camera:      ["camcard"]
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
@@ -11011,6 +11117,7 @@ const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = (() => {
   try {
     const t = localStorage.getItem("sgTab");
+    if (t === "camera" && WIDE.sbDocked) return "overview";
     return t && TAB_CARDS[t] ? t : "overview";
   } catch (e) { return "overview"; }
 })();
@@ -11092,11 +11199,20 @@ function navPillSync(instant) {
 }
 
 function tabSet(tab, save = true) {
-  if (!TAB_CARDS[tab]) tab = "overview";
+  if (!TAB_CARDS[tab] || (WIDE.sbDocked && tab === "camera")) tab = "overview";
   const prevTab = curTab;
   curTab = tab;
   document.body.dataset.tab = tab;
   if (save) { try { localStorage.setItem("sgTab", tab); } catch (e) {} }
+  if (typeof CAM === "object" && CAM) {
+    if (prevTab === "camera" && tab !== "camera") {
+      if (WIDE.sbDocked) CAM.tabAuto = false;
+      else if (CAM.tabAuto) camOpen(false);
+    } else if (tab === "camera" && !CAM.open) {
+      CAM.tabAuto = true;
+      camOpen(true);
+    }
+  }
   for (const b of $("navtabs").querySelectorAll("button[data-tab]")) {
     const on = b.dataset.tab === tab;
     b.classList.toggle("on", on);
@@ -13523,6 +13639,8 @@ themeSet(curTheme(), false);
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
     cdl:     ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart (synced with Telemetry)."],
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
+    camfs:   ["Camera Full Screen", "Expands the live camera feed to full screen (uses native fullscreen or a full-viewport fallback on iOS/PWA)."],
+    navcam:  ["Camera Live View", "Opens a dedicated full-width camera preview tab on mobile and tablet screens. Starts the stream automatically and stops it when you switch away."],
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
     jlsw:    ["Job Datalogging (CSV)", "Records per-print force sensor, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],

@@ -111,7 +111,8 @@ const TAB_CARDS = {
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
   files:       ["filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
-  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"]
+  system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
+  camera:      ["camcard"]
 };
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
@@ -126,6 +127,7 @@ const ALL_TAB_CARDS = Object.keys(CARD_PRIMARY_TAB);
 let curTab = (() => {
   try {
     const t = localStorage.getItem("sgTab");
+    if (t === "camera" && WIDE.sbDocked) return "overview";
     return t && TAB_CARDS[t] ? t : "overview";
   } catch (e) { return "overview"; }
 })();
@@ -207,11 +209,20 @@ function navPillSync(instant) {
 }
 
 function tabSet(tab, save = true) {
-  if (!TAB_CARDS[tab]) tab = "overview";
+  if (!TAB_CARDS[tab] || (WIDE.sbDocked && tab === "camera")) tab = "overview";
   const prevTab = curTab;
   curTab = tab;
   document.body.dataset.tab = tab;
   if (save) { try { localStorage.setItem("sgTab", tab); } catch (e) {} }
+  if (typeof CAM === "object" && CAM) {
+    if (prevTab === "camera" && tab !== "camera") {
+      if (WIDE.sbDocked) CAM.tabAuto = false;
+      else if (CAM.tabAuto) camOpen(false);
+    } else if (tab === "camera" && !CAM.open) {
+      CAM.tabAuto = true;
+      camOpen(true);
+    }
+  }
   for (const b of $("navtabs").querySelectorAll("button[data-tab]")) {
     const on = b.dataset.tab === tab;
     b.classList.toggle("on", on);

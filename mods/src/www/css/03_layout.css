@@ -45,11 +45,13 @@
   body.wide-on[data-tab="tuning"] .layout,
   body.wide-on[data-tab="telemetry"] .layout,
   body.wide-on[data-tab="calibration"] .layout,
-  body.wide-on[data-tab="system"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
+  body.wide-on[data-tab="system"] .layout,
+  body.wide-on[data-tab="camera"] .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "zb"; }
   body.wide-on[data-tab="tuning"] #wza,
   body.wide-on[data-tab="telemetry"] #wza,
   body.wide-on[data-tab="calibration"] #wza,
-  body.wide-on[data-tab="system"] #wza { display: none; }
+  body.wide-on[data-tab="system"] #wza,
+  body.wide-on[data-tab="camera"] #wza { display: none; }
   body.wide-on[data-tab="telemetry"] #wwork { display: flex; flex-direction: column; align-items: stretch; }
   body.wide-on[data-tab="telemetry"] #wwork > .card { grid-row-end: auto !important; width: 100%; max-width: none; margin-bottom: var(--sp-md); }
   body.wide-on[data-tab="tuning"] #wwork,

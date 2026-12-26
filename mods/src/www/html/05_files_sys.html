@@ -1,4 +1,14 @@
   <div class="col">
+  <section class="card calhub-bar" id="fileshubbar">
+    <div class="calhub-row">
+      <div class="seg" id="fileshubseg" role="tablist" aria-label="Files &amp; Resins sections">
+        <button type="button" role="tab" class="on" data-fsub="filescard" aria-selected="true" data-tip-t="Print Files" data-tip-d="Browse, upload, and start .goo / .ctb files stored on the printer">Files</button>
+        <button type="button" role="tab" data-fsub="histcard" aria-selected="false" data-tip-t="Job History" data-tip-d="View logs, layers, and timelapses from past prints">History</button>
+        <button type="button" role="tab" data-fsub="rpcard" aria-selected="false" data-tip-t="Resin Profiles" data-tip-d="Saved exposure, wait, UV power, EFC, and XY settings per resin"><span class="ttdot" id="fdot-rp"></span>Resins</button>
+        <button type="button" role="tab" data-fsub="excard" aria-selected="false" data-tip-t="Manual Exposure" data-tip-d="Quick one-print cure time override that resets when the print finishes"><span class="ttdot" id="fdot-ex"></span>Exposure</button>
+      </div>
+    </div>
+  </section>
   <section class="card" id="filescard">
     <div class="files-head">
       <div class="minw0">
@@ -989,6 +999,7 @@
           </div>
         </div>
         <button type="button" class="btn sm" id="telrst" disabled>Reset Zoom</button>
+        <button type="button" class="btn sm tel-fs-trig" id="telfs" aria-label="Full screen charts" aria-pressed="false"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
       </div>
     </div>
 
@@ -1014,30 +1025,43 @@
     </div>
     <div class="tel-detach" id="teldetach" hidden></div>
 
-    <div class="tel-pane" id="telp1">
-      <div class="tel-pane-head">
+    <div class="tel-stage" id="telstage">
+      <div class="tel-fsbar" id="telfsbar">
         <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
-        <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
+        <div class="tel-fsbar-r">
+          <button type="button" class="btn sm" id="telfsrst">Reset Zoom</button>
+          <button type="button" class="btn sm primary" id="telfsexit" aria-label="Exit full screen"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5"/></svg> Exit</button>
+        </div>
       </div>
-      <div class="tel-cwrap" id="telc1wrap">
-        <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
-      </div>
-      <div class="tel-leg" id="telleg1"></div>
-    </div>
 
-    <div class="tel-pane" id="telp2">
-      <div class="tel-pane-head">
-        <span class="label">Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift &amp; System</span>
-        <span class="dlpill" id="telp2sub">Synchronized crosshair</span>
+      <div class="tel-pane" id="telp1">
+        <div class="tel-pane-head">
+          <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
+          <span class="tel-pane-r">
+            <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
+            <button type="button" class="btn sm tel-fs-trig" id="telp1fs" aria-label="Full screen chart"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
+          </span>
+        </div>
+        <div class="tel-cwrap" id="telc1wrap">
+          <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
+        </div>
+        <div class="tel-leg" id="telleg1"></div>
       </div>
-      <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
-        <canvas id="telc2" role="img" aria-label="Algorithm speeds, Dynamic Tilt angles, Dynamic Lift and system chart"></canvas>
-      </div>
-      <div class="tel-leg" id="telleg2"></div>
-    </div>
 
-    <div class="tel-miniwrap" id="telminiwrap">
-      <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
+      <div class="tel-pane" id="telp2">
+        <div class="tel-pane-head">
+          <span class="label">Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift &amp; System</span>
+          <span class="dlpill" id="telp2sub">Synchronized crosshair</span>
+        </div>
+        <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
+          <canvas id="telc2" role="img" aria-label="Algorithm speeds, Dynamic Tilt angles, Dynamic Lift and system chart"></canvas>
+        </div>
+        <div class="tel-leg" id="telleg2"></div>
+      </div>
+
+      <div class="tel-miniwrap" id="telminiwrap">
+        <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
+      </div>
     </div>
 
     <details class="tel-pane tel-scat-det" id="telscatpane" hidden>

@@ -182,6 +182,12 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase ${label}">+</button>` +
     `</div></div>`;
 }
+function rpUmStr(t) {
+  const s = (t || "").trim();
+  if (!s) return "";
+  const v = parseDec(s);
+  return isFinite(v) && v > 0 ? String(Math.round(v * 1000)) : "";
+}
 function rpTable() {
   const canDel = RP.rows.length > 1;
   $("rptab").innerHTML = RP.rows.map((r, i) =>
@@ -189,7 +195,7 @@ function rpTable() {
     `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
     `<div class="sg-cap-grid cols-2">` +
-    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "Layer thickness matched to your print file") +
+    rpCap("Layer height", "t", rpUmStr(r.t), "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
     rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % (30–100%, blank = 100%)") +
     rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "Cure time for the first bottom layers") +
     rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "Cure time for normal model layers") +
@@ -210,13 +216,13 @@ function rpCheck() {                                   // -> {err, lines}
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
     const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
-    if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
+    if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 1 to 2000 µm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
     if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
     if (bl !== null && !(bl >= 1 && bl <= 20)) return {err: "bottom layers 1 to 20 (or blank for file)"};
     if (tl !== null && !(tl >= 0 && tl <= 30)) return {err: "transition layers 0 to 30 (or blank for file)"};
-    if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
+    if (seen.has(um)) return {err: `thickness ${um} µm twice`};
     seen.add(um);
     lines.push(bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`);
   }
@@ -247,7 +253,7 @@ function rpRender() {
   const hasNow = !!(act && job && th);
   if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
+  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -293,7 +299,7 @@ function rpRender() {
   }
   const miss = R.miss || [];
   $("rpmiss").hidden = !(act && miss.length);
-  if (miss.length) $("rpmiss").innerHTML = `<b>NO ROW</b>file times used for: ` + miss.map(m => `${(m[0] / 1000).toFixed(3)} mm × ${m[1]}`).join(" · ");
+  if (miss.length) $("rpmiss").innerHTML = `<b>NO ROW</b>file times used for: ` + miss.map(m => `${Math.round(m[0])} µm × ${m[1]}`).join(" · ");
 }
 async function rpDo(fn) { RP.busy = true; rpRender(); try { await fn(); } catch (e) { toast("Resin profile: " + e.message, true); } RP.busy = false; rpRender(); }
 $("rpclose").addEventListener("click", () => rpOpen(false));
@@ -313,7 +319,18 @@ $("rpsel").addEventListener("change", () => {
 });
 $("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
-$("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
+$("rptab").addEventListener("input", e => {
+  const tr = e.target.closest("tr[data-i]");
+  if (!tr || !e.target.dataset.k) return;
+  const k = e.target.dataset.k, raw = e.target.value;
+  if (k === "t") {
+    const s = raw.trim();
+    RP.rows[+tr.dataset.i].t = s === "" ? "" : (parseDec(s) / 1000).toFixed(4);
+  } else {
+    RP.rows[+tr.dataset.i][k] = raw;
+  }
+  RP.dirty = true; rpRender();
+});
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
 $("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });

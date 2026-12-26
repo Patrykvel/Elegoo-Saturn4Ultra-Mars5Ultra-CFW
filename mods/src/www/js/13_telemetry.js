@@ -1013,9 +1013,20 @@
       g.series.push(s);
     }
 
-    const leftN = Math.min(2, groups.length > 0 ? Math.ceil(Math.min(4, groups.length) / 2) : 1);
-    const rightN = Math.min(2, Math.max(0, Math.min(4, groups.length) - leftN));
-    const padL = 10 + leftN * 48, padR = 10 + rightN * 48, padT = 24, padB = 26;
+    const narrow = w < 480;
+    const axW = narrow ? 38 : 48;
+    const maxAxes = narrow ? 2 : 4;
+    const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
+    const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
+    const visGroups = groups.slice(0, maxAxes);
+    if (narrow && (hlSeries || hlAxisAg) && groups.length > 2) {
+      const targetAg = hlSeries ? hlSeries.ag : hlAxisAg;
+      const hi = groups.findIndex(g => g.ag === targetAg);
+      if (hi >= 2) visGroups[1] = groups[hi];
+    }
+    const leftN = Math.min(narrow ? 1 : 2, visGroups.length > 0 ? Math.ceil(visGroups.length / 2) : 1);
+    const rightN = Math.min(narrow ? 1 : 2, Math.max(0, visGroups.length - leftN));
+    const padL = (narrow ? 4 : 10) + leftN * axW, padR = (narrow ? (rightN ? 4 : 10) : 10) + rightN * axW, padT = 24, padB = 26;
     const pw = Math.max(60, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const [vx0, vx1] = TEL.view, vSpan = Math.max(1e-6, vx1 - vx0);
     const x2px = x => padL + ((x - vx0) / vSpan) * pw;
@@ -1178,8 +1189,6 @@
       SGChartFx.drawDlLimit(ctx, plotR, y2px(gGrp, -dlLim), y2px(gGrp, -dlLim * 0.75), dlLim, cWarn, cssVar("--font-mono"), bg);
     }
 
-    const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
-    const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
     const ordered = hlSeries ? [...active.filter(s => s !== hlSeries), hlSeries] : active;
     for (const s of ordered) {
       const g = gMap.get(s.ag);
@@ -1520,18 +1529,23 @@
     }
     ctx.restore();
 
-    // 9. Draw Y axes (up to 2 left + 2 right; skip axes with no data yet)
+    // 9. Draw Y axes (up to 2 left + 2 right, or 1+1 on narrow mobile; skip axes with no data yet)
     const axisBoxes = [];
-    for (let gi = 0; gi < Math.min(4, groups.length); gi++) {
-      const g = groups[gi];
+    const axFont = narrow ? Math.max(9.5, fAx - 1) : fAx;
+    const fmtAxVal = v => {
+      if (narrow && Math.abs(v) >= 1000) return (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + "k";
+      return Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+    };
+    for (let gi = 0; gi < visGroups.length; gi++) {
+      const g = visGroups[gi];
       if (g.empty) continue;
       const isRight = gi >= leftN;
       const slot = isRight ? gi - leftN : gi;
-      const axX = isRight ? padL + pw + slot * 48 : padL - slot * 48;
+      const axX = isRight ? padL + pw + slot * axW : padL - slot * axW;
       const axHl = !!(hlSeries ? g.ag === hlSeries.ag : (hlAxisAg && g.ag === hlAxisAg));
       const axDim = !!(hlSeries ? !axHl : (hlAxisAg && !axHl));
       ctx.save();
-      ctx.font = (axHl ? `bold ${fAx}px ` : `${fAx}px `) + fontMono;
+      ctx.font = (axHl ? `bold ${axFont}px ` : `${axFont}px `) + fontMono;
       ctx.fillStyle = axHl && hlSeries ? cssVar(hlSeries.c) : g.color;
       if (axDim) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
@@ -1541,30 +1555,32 @@
       } else for (let k = 0; k <= 4; k++) {
         const val = g.mx - ((g.mx - g.mn) * k) / 4;
         const y = padT + (ph * k) / 4 + 3;
-        const txt = Math.abs(val) >= 100 ? val.toFixed(0) : Math.abs(val) >= 10 ? val.toFixed(1) : val.toFixed(2);
-        ctx.fillText(txt, isRight ? axX + 4 : axX - 4, y);
+        ctx.fillText(fmtAxVal(val), isRight ? axX + 4 : axX - 4, y);
       }
       ctx.restore();
       axisBoxes.push({
-        x0: isRight ? axX : axX - 48,
-        x1: isRight ? axX + 48 : axX,
+        x0: isRight ? axX : axX - axW,
+        x1: isRight ? axX + axW : axX,
         y0: padT - 20,
         y1: padT + ph + 8,
         ag: g.ag, u: g.u, mn: g.mn, mx: g.mx, series: g.series
       });
     }
-    ctx.font = `${fAx}px ${fontMono}`;
+    ctx.font = `${axFont}px ${fontMono}`;
 
     // 10. Draw X axis ticks + floating crosshair X pill on Pane 1
     ctx.fillStyle = mutedC;
-    ctx.textAlign = "center";
-    const xTicks = Math.max(3, Math.min(10, Math.floor(pw / 95)));
+    const xTicks = Math.max(narrow ? 2 : 3, Math.min(10, Math.floor(pw / (narrow ? 68 : 95))));
+    const shortClk = narrow && vx1 < 3600;
     for (let k = 0; k <= xTicks; k++) {
       const xv = vx0 + (vSpan * k) / xTicks;
       const px = padL + (pw * k) / xTicks;
-      const lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
+      let lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
+      if (shortClk && TEL.xmode !== "layer" && lbl.startsWith("00:")) lbl = lbl.slice(3);
+      ctx.textAlign = k === 0 ? "left" : (k === xTicks ? "right" : "center");
       ctx.fillText(lbl, px, h - 8);
     }
+    ctx.textAlign = "center";
     if (!opts && paneNum === 1 && TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1 && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
       const hr = rs[TEL.hoverRow];
       const cx = Math.max(padL + 44, Math.min(padL + pw - 44, x2px(TEL.hoverX)));
@@ -3301,7 +3317,66 @@
     $("telp1").scrollIntoView({behavior: "smooth", block: "nearest"});
   });
 
-  window.addEventListener("resize", () => { if (curTab === "telemetry") drawAll(); });
+  // ---------- Full-screen Top Telemetry Chart (native Fullscreen API + iOS/PWA viewport fallback) ----------
+  const TEL_FS = {parent: null, next: null};
+  function telFsIsOn() {
+    const st = $("telstage");
+    const fse = document.fullscreenElement || document.webkitFullscreenElement;
+    return !!st && (fse === st || st.classList.contains("tel-fs"));
+  }
+  function telFsRedraw() {
+    requestAnimationFrame(() => { drawAll(); setTimeout(drawAll, 140); });
+  }
+  function telFsSync() {
+    const on = telFsIsOn();
+    for (const id of ["telfs", "telp1fs"]) {
+      const b = $(id);
+      if (b) b.setAttribute("aria-pressed", String(on));
+    }
+    if (on && $("telfsrst") && $("telrst")) $("telfsrst").disabled = $("telrst").disabled;
+    telFsRedraw();
+  }
+  function telFsCss(on) {
+    const st = $("telstage");
+    if (!st) return;
+    if (on && !st.classList.contains("tel-fs")) {
+      TEL_FS.parent = st.parentNode; TEL_FS.next = st.nextSibling;
+      document.body.appendChild(st);
+      st.classList.add("tel-fs");
+      document.body.style.overflow = "hidden";
+    } else if (!on && st.classList.contains("tel-fs")) {
+      st.classList.remove("tel-fs");
+      if (TEL_FS.parent) TEL_FS.parent.insertBefore(st, TEL_FS.next);
+      TEL_FS.parent = TEL_FS.next = null;
+      document.body.style.overflow = "";
+    }
+    telFsSync();
+  }
+  function telFsExit() {
+    const st = $("telstage");
+    const fse = document.fullscreenElement || document.webkitFullscreenElement;
+    if (st && fse === st) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+    if (st && st.classList.contains("tel-fs")) telFsCss(false);
+  }
+  function telFsEnter() {
+    const st = $("telstage");
+    if (!st) return;
+    if (typeof st.requestFullscreen === "function") st.requestFullscreen().catch(() => telFsCss(true));
+    else if (typeof st.webkitRequestFullscreen === "function") { try { st.webkitRequestFullscreen(); } catch (e) { telFsCss(true); } }
+    else telFsCss(true);
+  }
+  function telFsToggle() { if (telFsIsOn()) telFsExit(); else telFsEnter(); }
+  for (const id of ["telfs", "telp1fs"]) { if ($(id)) $(id).addEventListener("click", telFsToggle); }
+  if ($("telfsexit")) $("telfsexit").addEventListener("click", telFsExit);
+  if ($("telfsrst")) $("telfsrst").addEventListener("click", () => { if ($("telrst")) $("telrst").click(); });
+  document.addEventListener("fullscreenchange", () => { if ($("telstage")) telFsSync(); });
+  document.addEventListener("webkitfullscreenchange", () => { if ($("telstage")) telFsSync(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("telstage") && $("telstage").classList.contains("tel-fs")) telFsCss(false); });
+
+  window.addEventListener("resize", () => { if (curTab === "telemetry" || telFsIsOn()) drawAll(); });
   // Re-render charts immediately when user switches theme
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 

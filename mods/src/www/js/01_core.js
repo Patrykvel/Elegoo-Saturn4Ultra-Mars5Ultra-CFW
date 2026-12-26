@@ -359,7 +359,9 @@ function render() {
     }
     if (Math.abs(dispG) < 0.2) dispG = 0;
   }
-  $("g").textContent = dispG !== null ? fmtG(dispG) : "–";
+  const gTxt = dispG !== null ? fmtG(dispG) : "–";
+  $("g").textContent = gTxt;
+  if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   $("raw").innerHTML = last ? `raw ${last[2].toLocaleString("en-US")}<br>${clock(last[1])}` : "";
   const jobCsv = L && L.job.csv;
   const jobR = readings.filter(r => r[5] && r[5] === jobCsv);

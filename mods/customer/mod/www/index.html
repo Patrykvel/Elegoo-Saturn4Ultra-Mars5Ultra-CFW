@@ -1441,6 +1441,54 @@ try {
     header.app-sidebar .loginbtn { padding: 0 9px; font-size: var(--fs-xs); }
   }
 
+  /* Compact Mobile Cockpit (<640px & phone landscape, never active on desktop >=1024px) */
+  body.mob-compact .screen {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) var(--sp-sm) calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+  body.mob-compact.la-vis .screen {
+    padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+  }
+  body.mob-compact header.app-sidebar {
+    padding: 7px 10px;
+    gap: 6px;
+    margin-bottom: var(--sp-sm);
+    flex-wrap: nowrap;
+    border-radius: var(--r-md);
+  }
+  body.mob-compact header.app-sidebar::before { border-radius: var(--r-md); }
+  body.mob-compact .hbrand {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  body.mob-compact .trow { flex-wrap: nowrap; min-width: 0; gap: 5px; }
+  body.mob-compact h1 {
+    font-size: var(--fs-base);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.mob-compact .build,
+  body.mob-compact .chip-lbl,
+  body.mob-compact .pclock { display: none; }
+  body.mob-compact .chips { flex-wrap: nowrap; gap: 5px; flex: none; }
+  body.mob-compact .chip { gap: 0; }
+  body.mob-compact .hdrbtns { flex: 0 0 auto; gap: 4px; flex-wrap: nowrap; }
+  body.mob-compact .sb-foot { flex-wrap: nowrap; gap: 4px; }
+  body.mob-compact .sb-actions { gap: 4px; }
+  body.mob-compact .themebtn,
+  body.mob-compact .loginbtn { height: 32px; min-width: 32px; }
+  body.mob-compact .themebtn { width: 32px; }
+  body.mob-compact .loginbtn { padding: 0 8px; font-size: var(--fs-xs); gap: 4px; }
+  body.mob-compact .hmpill.updpill { padding: 4px 7px; font-size: var(--fs-xs); }
+  body.mob-compact .vonly { padding: 6px 10px; font-size: var(--fs-xs); margin-bottom: var(--sp-sm); }
+  body.mob-compact .card { padding: var(--sp-3) var(--sp-md); margin-bottom: var(--sp-sm); border-radius: var(--r-md); }
+  body.mob-compact .navtabs { bottom: max(8px, env(safe-area-inset-bottom, 8px)); padding: 4px; }
+  body.mob-compact .navtabs button { min-height: 42px; }
+  body.mob-compact .la-pill { bottom: calc(max(8px, env(safe-area-inset-bottom, 8px)) + 56px); }
+
   /* Highlighted card opened from Quick Features */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--glass-card); } }
   .card.fsel { scroll-margin-top: 12px; animation: fselfade 10s ease-out forwards; }
@@ -1497,7 +1545,10 @@ try {
   .lpzoomwrap canvas { width: 100%; height: 100%; display: block; }
   .lpmeta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     font-size: var(--fs-label); color: var(--ink2); font-variant-numeric: tabular-nums; }
-  .jtext { grid-area: text; }
+  .jtext { grid-area: text; min-width: 0; }
+  .job-pv { display: none; }
+  .mob-force-val, .mob-fcopt-btn { display: none; }
+  @media (max-width: 1023px) { #camrow { display: none !important; } }
   .ring { grid-area: ring; position: relative; width: var(--ring); height: var(--ring); }
   .ring svg { width: var(--ring); height: var(--ring); transform: rotate(-90deg); }
   @media (max-width: 560px) {
@@ -2293,6 +2344,250 @@ try {
     border-radius: var(--r-ctl) !important; background: var(--glass-card2); border: 1px solid var(--line) !important; }
   .lvl-screw-hit { cursor: pointer; transition: filter .16s ease; }
   .lvl-screw-hit:hover { filter: drop-shadow(0 0 6px var(--focus-ring)); }
+
+  /* Compact Mobile Cockpit cards (<640px & phone landscape) */
+  body.mob-compact #previewcard { display: none !important; }
+  body.mob-compact .job {
+    --ring: 56px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "ring text pv";
+    gap: var(--sp-sm);
+  }
+  body.mob-compact .ring .pct { font-size: var(--fs-sm) !important; }
+  body.mob-compact .job-pv {
+    grid-area: pv;
+    display: block;
+    width: 78px;
+    flex: none;
+  }
+  body.mob-compact .job-pv:not(:has(#jthumbwrap:not([hidden]))) { display: none; }
+  body.mob-compact .job-pv .jthumbwrap { aspect-ratio: 4 / 3; border-radius: var(--r-ctl); }
+  body.mob-compact .job-pv .jlbar { display: none !important; }
+  body.mob-compact .job-pv .jltog { top: 2px; right: 2px; padding: 1px 5px; font-size: var(--fs-dock); line-height: 1.25; }
+  body.mob-compact #statuscard .status { font-size: var(--fs-title); margin: 0; }
+  body.mob-compact #statuscard .phase { font-size: var(--fs-xs); min-height: 0; line-height: 1.25; }
+  body.mob-compact #statuscard .file {
+    margin-top: var(--sp-2);
+    padding: 4px var(--sp-sm);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: normal;
+  }
+  body.mob-compact #statuscard .meta { gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact #statuscard .meta > div { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #statuscard .meta b { font-size: var(--fs-xs); margin-top: 1px; }
+  body.mob-compact #statuscard .pctl { margin-top: var(--sp-2); gap: var(--sp-2); }
+  body.mob-compact #statuscard .pctl .btn { padding: 6px 10px; min-height: 34px; font-size: var(--fs-xs); }
+  body.mob-compact #statuscard .temps { gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact #statuscard .temps > div { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #statuscard .temps b { font-size: var(--fs-sm); margin-top: 1px; }
+  body.mob-compact #statuscard .filmbar { margin-top: 3px; height: 3px; }
+  body.mob-compact #platecard { margin-top: var(--sp-2); }
+  body.mob-compact #platecard .pc-sum { padding: 6px 9px; min-height: 34px; font-size: var(--fs-xs); }
+  body.mob-compact #statuscard .sys { margin-top: var(--sp-2); padding-top: var(--sp-2); gap: 5px; }
+  body.mob-compact #statuscard .sys .meter,
+  body.mob-compact #statuscard .sys .msub { display: none; }
+  body.mob-compact #statuscard .sys > * {
+    background: var(--glass-pill);
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    padding: 4px 7px;
+  }
+  body.mob-compact #statuscard .sys .mhead { align-items: center; gap: 4px; }
+  body.mob-compact #statuscard .sys .mhead .label { font-size: var(--fs-dock); }
+  body.mob-compact #statuscard .sys .mhead b { font-size: var(--fs-xs); }
+
+  /* Compact Live Force Telemetry */
+  body.mob-compact #forcecard > .cal-head { gap: 5px; }
+  body.mob-compact #forcecard .fc-head-top { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 6px; }
+  body.mob-compact #forcecard .fc-head-top .label { font-size: var(--fs-xs); margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body.mob-compact #forcecard #cmode { flex: none; flex-wrap: nowrap; white-space: nowrap; }
+  body.mob-compact #forcecard #cmode button { white-space: nowrap; }
+  body.mob-compact #forcecard .fc-head-bar {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  body.mob-compact #forcecard .fc-head-bar::-webkit-scrollbar { display: none; }
+  body.mob-compact #forcecard .fc-head-bar > * { flex: none; }
+  body.mob-compact .mob-force-val {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 78px;
+    flex: none;
+    font-size: var(--fs-base);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: var(--glass-card2);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent-bar, var(--gfill));
+    border-radius: var(--r-ctl);
+    padding: 2px 8px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  body.mob-compact .mob-force-val small { font-size: var(--fs-xs); font-weight: 500; color: var(--ink2); }
+  body.mob-compact .mob-fcopt-btn { display: inline-flex; padding: 3px 7px; flex: none; }
+  body.mob-compact #forcecard .fc-head-bar .btn.sm { padding: 3px 7px; }
+  body.mob-compact #forcecard .fc-head-bar .seg button { padding: 3px 6px; }
+  body.mob-compact #forcecard .chart-head { margin: 5px 0 4px; gap: 5px 8px; align-items: center; }
+  body.mob-compact #forcecard .legend { flex: 1 0 100%; gap: 4px 9px; font-size: var(--fs-xs); }
+  body.mob-compact #forcecard .chart { height: 192px; }
+  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); gap: 5px; }
+  body.mob-compact #forcecard .force-hero { display: none; }
+  body.mob-compact #forcecard .stats.fstats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  body.mob-compact #forcecard .stats.fstats .stat { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #forcecard .stats.fstats .stat .label { font-size: var(--fs-dock); letter-spacing: .3px; }
+  body.mob-compact #forcecard .stats.fstats .stat b { font-size: var(--fs-sm); margin-top: 1px; }
+  body.mob-compact #forcecard .clpills { gap: 4px; margin-top: var(--sp-2); }
+  body.mob-compact #forcecard .clpill { flex: 1 1 105px; padding: 4px 8px; font-size: var(--fs-xs); }
+  body.mob-compact #forcecard:not(.fc-opt-open) .stgbar,
+  body.mob-compact #forcecard:not(.fc-opt-open) .force-foot { display: none; }
+  body.mob-compact #forcecard .force-foot { margin-top: var(--sp-sm); padding-top: var(--sp-sm); gap: var(--sp-sm); }
+
+  /* Compact Quick Features (2-col dense grid, scoped strictly to #featcard) */
+  body.mob-compact #featcard .feat { margin-top: var(--sp-sm); }
+  body.mob-compact #featcard .featlist { gap: var(--sp-sm); }
+  body.mob-compact #featcard .fcol { gap: var(--sp-sm); }
+  body.mob-compact #featcard .fgrp { gap: var(--sp-1); }
+  body.mob-compact #featcard .fgrp-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 5px;
+  }
+  body.mob-compact #featcard .fgrp-box:has(.frow .btn) { grid-template-columns: minmax(0, 1fr); }
+  body.mob-compact #featcard .frow {
+    padding: 7px 8px;
+    background: var(--glass-pill);
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+  }
+  body.mob-compact #featcard .frow + .frow { border-top: 1px solid var(--line); }
+  body.mob-compact #featcard .frow:has(.fdrawer),
+  body.mob-compact #featcard .frow:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  body.mob-compact #featcard .frow .ftop { gap: 6px; }
+  body.mob-compact #featcard .fname b { font-size: var(--fs-xs); line-height: 1.2; }
+  body.mob-compact #featcard .fname span {
+    font-size: var(--fs-dock);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  body.mob-compact #featcard .fsw { width: 38px; height: 20px; }
+  body.mob-compact #featcard .fsw i { width: 18px; height: 14px; left: 2px; }
+  body.mob-compact #featcard .fsw.on i { transform: translate(14px, -50%); }
+
+  /* Compact Tuning / Heater / Calibration parameter grids */
+  body.mob-compact .sg-cap-grid { --cap-min: 145px; gap: var(--sp-2); }
+  body.mob-compact .sg-cap { padding: var(--sp-2); }
+  body.mob-compact .sg-cap .sg-step-btn { width: 28px; min-width: 28px; height: 28px; }
+  body.mob-compact .sg-cap .sg-step-val { font-size: var(--fs-sm); padding: 0 2px; gap: 2px; }
+  body.mob-compact .wgrid,
+  body.mob-compact .hrow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  body.mob-compact .tune-studio { gap: var(--sp-sm); }
+  body.mob-compact .tune-prebar { padding: 5px var(--sp-sm); gap: var(--sp-2); }
+  body.mob-compact .tune-row { padding: 7px var(--sp-3); }
+  body.mob-compact .tune-row .sub { font-size: var(--fs-xs); line-height: 1.25; }
+  body.mob-compact .tune-about { padding: 7px var(--sp-3); font-size: var(--fs-xs); line-height: 1.35; }
+  body.mob-compact .tcurve-wrap { padding: var(--sp-2); }
+  body.mob-compact .tcurve-wrap svg { max-height: 165px; }
+
+  /* Compact Hub Sub-Tab Bars (#tunhubbar, #calhubbar, #fileshubbar) */
+  body.wide-on #fileshubbar { display: none !important; }
+  body:not(.wide-on) .mob-fsub-off { display: none !important; }
+  body:not(.wide-on) #fviewseg,
+  body:not(.wide-on) #hviewseg,
+  body:not(.wide-on) #extabs { display: none !important; }
+  #fileshubbar { order: -10; padding: var(--sp-2) var(--sp-3); }
+  #fileshubseg { display: flex; width: 100%; padding: 3px; gap: 3px; }
+  #fileshubseg button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    white-space: nowrap; padding: 6px 6px; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--r-ctl); }
+  body.mob-compact #tunhubbar,
+  body.mob-compact #calhubbar,
+  body.mob-compact #fileshubbar { padding: 5px 6px; margin-bottom: var(--sp-sm); }
+  body.mob-compact .calhub-row { justify-content: stretch; }
+  body.mob-compact #ttabs,
+  body.mob-compact #calhubseg {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    padding: 3px;
+    gap: 3px;
+  }
+  body.mob-compact #ttabs::-webkit-scrollbar,
+  body.mob-compact #calhubseg::-webkit-scrollbar { display: none; }
+  body.mob-compact #ttabs button,
+  body.mob-compact #calhubseg button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: var(--fs-xs);
+  }
+
+  /* One-Screen Step-by-Step Calibration Wizards (#lvlcard, #calforcehub, #calstudio) */
+  body.mob-compact #lvlcard > .cal-head .sub,
+  body.mob-compact #calforcehub > .cal-head .sub { display: none; }
+  body.mob-compact .lvl-modebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: var(--sp-2);
+  }
+  body.mob-compact .lvl-mbtn { padding: 6px 8px; gap: 6px; justify-content: center; text-align: center; border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-mico,
+  body.mob-compact .lvl-mtxt small { display: none; }
+  body.mob-compact .lvl-mtxt b { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.mob-compact .lvl-shell { gap: var(--sp-sm); margin-top: var(--sp-2); }
+  body.mob-compact .lvl-stepper {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: var(--r-ctl);
+  }
+  body.mob-compact .lvl-stepper.cal-stepper { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  body.mob-compact .lvl-step { padding: 4px 2px; gap: 0; border-radius: var(--r-xs); }
+  body.mob-compact .lvl-step-n { width: 22px; height: 22px; font-size: var(--fs-xs); }
+  body.mob-compact .lvl-step-l { display: none; }
+  body.mob-compact .lvl-grid { gap: var(--sp-sm); }
+  body.mob-compact .lvl-grid > .lvl-visual { order: 1; }
+  body.mob-compact .lvl-grid > .lvl-dock { order: 2; }
+  body.mob-compact .lvl-visual { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-vtag { font-size: var(--fs-xs); letter-spacing: .5px; }
+  body.mob-compact .lvl-svgwrap { padding: 0; }
+  body.mob-compact .lvl-svgwrap svg,
+  body.mob-compact .lvl-visual .tcurve-wrap svg { max-height: 145px; }
+  body.mob-compact .lvl-visual .tune-about { display: none; }
+  body.mob-compact .lvl-dock { padding: var(--sp-3); gap: var(--sp-sm); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-h3 { font-size: var(--fs-base); line-height: 1.2; }
+  body.mob-compact .lvl-info { margin-top: var(--sp-1); font-size: var(--fs-xs); line-height: 1.32; }
+  body.mob-compact .lvl-panel { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-puckico { width: 36px; height: 36px; }
+  body.mob-compact .lvl-kpis { gap: 5px; }
+  body.mob-compact .lvl-dockfoot { gap: var(--sp-2); padding-top: var(--sp-2); }
+  body.mob-compact .lvl-navrow { flex-wrap: nowrap; gap: var(--sp-2); }
+  body.mob-compact .lvl-navrow .btn,
+  body.mob-compact .lvl-btnrow .btn { flex: 1 1 0; justify-content: center; padding: 7px 10px; min-height: 36px; font-size: var(--fs-sm); }
+
+  /* Compact System Profile footer & Device tiles */
+  body.mob-compact .set-foot { margin-top: var(--sp-sm); padding-top: var(--sp-sm); gap: 6px; }
+  body.mob-compact .set-foot-grp { width: 100%; gap: 5px; }
+  body.mob-compact .set-foot-grp .btn { flex: 1 1 auto; padding: 6px 8px; font-size: var(--fs-xs); text-align: center; justify-content: center; }
+  body.mob-compact .devgrid { gap: 6px; margin-top: var(--sp-sm); }
+  body.mob-compact .devtile { padding: 7px 9px; }
   /* Two columns: from 900 px the cards are moved by script into a left column (Status, Files list, Job history, Slow layers list) and a right one (Force, the opened cards, Tilt speed, Settings); the .col boxes stay empty */
   .fbtnrow { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
@@ -2458,6 +2753,83 @@ try {
   .tel-sw { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; flex: none; box-sizing: border-box; }
   .tel-lbtn:not(.off) .tel-sw { background: currentColor; }
   .tel-lv { display: inline-block; color: var(--ink2); font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 4ch; flex: none; text-align: left; white-space: nowrap; }
+  .tel-pane-r { display: inline-flex; align-items: center; gap: 6px; }
+  .tel-fs-trig { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 7px; }
+  .tel-stage { display: block; }
+  .tel-fsbar { display: none; }
+  .tel-fsbar-r { display: inline-flex; align-items: center; gap: 6px; }
+  .tel-stage:fullscreen,
+  .tel-stage:-webkit-full-screen,
+  .tel-stage.tel-fs {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    width: 100vw;
+    height: 100dvh;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: max(var(--sp-sm), env(safe-area-inset-top, 8px)) max(var(--sp-sm), env(safe-area-inset-right, 8px)) max(var(--sp-sm), env(safe-area-inset-bottom, 8px)) max(var(--sp-sm), env(safe-area-inset-left, 8px));
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  .tel-stage:fullscreen .tel-fsbar,
+  .tel-stage:-webkit-full-screen .tel-fsbar,
+  .tel-stage.tel-fs .tel-fsbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-sm);
+    flex: none;
+  }
+  .tel-stage:fullscreen #telp1fs,
+  .tel-stage:-webkit-full-screen #telp1fs,
+  .tel-stage.tel-fs #telp1fs,
+  .tel-stage:fullscreen #telp1 > .tel-pane-head,
+  .tel-stage:-webkit-full-screen #telp1 > .tel-pane-head,
+  .tel-stage.tel-fs #telp1 > .tel-pane-head,
+  .tel-stage:fullscreen #telp2,
+  .tel-stage:-webkit-full-screen #telp2,
+  .tel-stage.tel-fs #telp2,
+  .tel-stage:fullscreen #telminiwrap,
+  .tel-stage:-webkit-full-screen #telminiwrap,
+  .tel-stage.tel-fs #telminiwrap { display: none; }
+  .tel-stage:fullscreen #telp1,
+  .tel-stage:-webkit-full-screen #telp1,
+  .tel-stage.tel-fs #telp1 {
+    margin-top: 0;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--sp-2);
+  }
+  .tel-stage:fullscreen #telc1wrap,
+  .tel-stage:-webkit-full-screen #telc1wrap,
+  .tel-stage.tel-fs #telc1wrap {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+  }
+  .tel-stage:fullscreen .tel-leg,
+  .tel-stage:-webkit-full-screen .tel-leg,
+  .tel-stage.tel-fs .tel-leg {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    margin-top: var(--sp-1);
+    gap: 4px;
+    flex: none;
+  }
+  .tel-stage:fullscreen .tel-leg::-webkit-scrollbar,
+  .tel-stage:-webkit-full-screen .tel-leg::-webkit-scrollbar,
+  .tel-stage.tel-fs .tel-leg::-webkit-scrollbar { display: none; }
+  .tel-stage:fullscreen .tel-lbtn,
+  .tel-stage:-webkit-full-screen .tel-lbtn,
+  .tel-stage.tel-fs .tel-lbtn { flex: none; padding: 3px 7px; font-size: var(--fs-xs); gap: 4px; }
+
   .tel-miniwrap { margin-top: var(--sp-sm); height: 54px; width: 100%; background: var(--canvas-bg); border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; user-select: none; touch-action: none; }
   .tel-miniwrap canvas { width: 100%; height: 100%; display: block; cursor: grab; }
   .tel-miniwrap canvas:active { cursor: grabbing; }
@@ -2505,6 +2877,162 @@ try {
     .tel-cwrap-sm { height: 200px; }
     .tel-sel { min-width: 0; max-width: 100%; flex: 1 1 180px; }
     #telpre button, #teltblfilt button { flex: 1 1 auto; text-align: center; }
+  }
+  body.mob-compact .tel-srcbar,
+  body.mob-compact .tel-bar { padding: 6px var(--sp-sm); gap: 5px; display: flex; flex-wrap: wrap; align-items: center; }
+  body.mob-compact .tel-srcbar > .tel-bar-grp,
+  body.mob-compact .tel-bar > .tel-bar-grp { display: contents; }
+  body.mob-compact #telsrc { order: 1; flex: none; flex-wrap: nowrap; }
+  body.mob-compact #telsrc button { padding: 4px 8px; font-size: var(--fs-xs); white-space: nowrap; }
+  body.mob-compact #teljob { order: 2; flex: 1 1 calc(100% - 175px); min-width: 100px; height: 30px; font-size: var(--fs-xs); }
+  body.mob-compact #telrel { order: 3; flex: none; padding: 4px 8px; }
+  body.mob-compact #telcmpsel { order: 4; flex: 1 0 100%; height: 30px; font-size: var(--fs-xs); }
+  body.mob-compact #telcmpbtn,
+  body.mob-compact #telopenlbl,
+  body.mob-compact .tel-srcbar .tel-popwrap,
+  body.mob-compact #teldel {
+    order: 5;
+    flex: 1 1 22%;
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+    margin-left: 0;
+  }
+  body.mob-compact #telcmpbtn,
+  body.mob-compact #telopenlbl,
+  body.mob-compact #telexpbtn,
+  body.mob-compact #teldel { padding: 5px 6px; font-size: var(--fs-xs); }
+  body.mob-compact #telexpbtn { width: 100%; }
+  body.mob-compact #telxmode { order: 1; flex: none; flex-wrap: nowrap; }
+  body.mob-compact #telxmode button { padding: 4px 8px; font-size: var(--fs-xs); white-space: nowrap; }
+  body.mob-compact #telfollowwrap { order: 2; flex: none; font-size: var(--fs-xs); padding: 3px 6px 3px 8px; }
+  body.mob-compact .tel-bar .tel-popwrap { order: 3; margin-left: auto; flex: none; }
+  body.mob-compact #telovbtn,
+  body.mob-compact #telrst,
+  body.mob-compact #telfs { padding: 5px 8px; font-size: var(--fs-xs); white-space: nowrap; }
+  body.mob-compact #telrst { order: 4; flex: none; }
+  body.mob-compact #telfs { order: 4; flex: none; padding: 5px 7px; }
+  body.mob-compact #telpre {
+    order: 5;
+    flex: 1 0 100%;
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.mob-compact #telpre::-webkit-scrollbar { display: none; }
+  body.mob-compact #telpre button { flex: 0 0 auto; white-space: nowrap; padding: 4px 9px; font-size: var(--fs-xs); }
+  body.mob-compact .tel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  body.mob-compact .tel-kpis .stat { padding: 5px 8px; border-radius: var(--r-ctl); }
+  body.mob-compact .tel-kpis .stat .label { font-size: var(--fs-dock); letter-spacing: .3px; }
+  body.mob-compact .tel-kpis .stat b { font-size: var(--fs-sm); margin-top: 1px; }
+  body.mob-compact .tel-lbtn { padding: 3px 7px; font-size: var(--fs-xs); gap: 4px; }
+  body.mob-compact .tel-summary { gap: 6px; margin-top: var(--sp-2); }
+  body.mob-compact .tel-tsplit { padding: 6px 8px; gap: 4px 10px; font-size: var(--fs-xs); }
+  body.mob-compact .tel-apill { padding: 2px 7px; }
+  body.mob-compact .tel-cwrap { height: 220px; }
+  body.mob-compact .tel-cwrap-sm { height: 185px; }
+  body.mob-compact .tel-icard { padding: 8px 10px; }
+
+  /* Compact Files, Job History, Resins, System rows & Wizard lists on mobile */
+  body.mob-compact .files-head { align-items: center; gap: var(--sp-2); }
+  body.mob-compact .files-act { width: auto; justify-content: flex-end; gap: 5px; }
+  body.mob-compact .files-act .seg button { padding: 5px 10px; font-size: var(--fs-xs); }
+  body.mob-compact .files-act .btn { padding: 6px 10px; font-size: var(--fs-xs); }
+  body.mob-compact .ftools { flex-wrap: nowrap; gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact .fsearch-wrap { flex: 1 1 100px; }
+  body.mob-compact .fsearch { padding: 6px 9px !important; font-size: var(--fs-xs) !important; }
+  body.mob-compact #fsort { padding: 2px; }
+  body.mob-compact #fsort button { padding: 5px 7px; font-size: var(--fs-xs); }
+  body.mob-compact .flist { margin-top: var(--sp-2); gap: 5px; }
+  body.mob-compact .hlist li { grid-template-columns: 20px 46px minmax(0, 1fr) auto; gap: 6px; }
+  body.mob-compact .hlist .th { width: 46px; height: 35px; }
+  body.mob-compact .hbar { padding: 6px 8px; gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact .hbar .btn { padding: 5px 8px; font-size: var(--fs-xs); }
+  body.mob-compact #extabs { margin-bottom: var(--sp-sm); }
+  body.mob-compact #extabs .seg { display: flex; width: 100%; }
+  body.mob-compact #extabs .seg button { flex: 1 1 0; padding: 6px 8px; font-size: var(--fs-xs); }
+  body.mob-compact .fgrp-box .msrow { padding: 8px 10px; gap: 6px 10px; }
+  body.mob-compact .fgrp-box > .hsw,
+  body.mob-compact .fgrp-box #ffx > .hsw { padding: 8px 10px !important; }
+  body.mob-compact .msrow .sub { font-size: var(--fs-xs); line-height: 1.3; }
+  body.mob-compact .cal-wiz-list { gap: var(--sp-1); margin-bottom: var(--sp-2); }
+  body.mob-compact .cal-wiz-list li { grid-template-columns: 18px minmax(0, 1fr); gap: 6px; font-size: var(--fs-xs); line-height: 1.32; }
+  body.mob-compact .cal-wiz-list li::before { width: 18px; height: 18px; font-size: var(--fs-dock); }
+  body.mob-compact .cal-wiz-weights { --cap-min: 98px; gap: 5px; }
+  body.mob-compact .cal-wiz-weights .sg-cap { padding: 5px 6px; gap: 3px; }
+  body.mob-compact .cal-wiz-weights .sg-cap-name { font-size: var(--fs-xs); }
+  body.mob-compact .cal-wiz-weights .sg-step-btn { width: 24px; min-width: 24px; height: 24px; }
+  body.mob-compact .cal-wiz-weights .sg-step-val { font-size: var(--fs-sm); padding: 0 2px; }
+  body.mob-compact .cal-wiz-live { padding: 6px 9px; margin-bottom: var(--sp-2); }
+  body.mob-compact .cal-wiz-verdict { padding: 7px 9px; margin-bottom: var(--sp-2); font-size: var(--fs-xs); }
+  body.mob-compact .cal-wiz-kpis { gap: 5px; margin-bottom: var(--sp-2); }
+  body.mob-compact .cal-wiz-kpis .stat { padding: 5px 8px; }
+  body.mob-compact .cal-wiz-kpis .stat b { font-size: var(--fs-base); }
+  body.mob-compact .cal-wiz-foot { margin-top: var(--sp-sm); padding-top: var(--sp-sm); gap: 6px; }
+  body.mob-compact .cal-wiz-footl,
+  body.mob-compact .cal-wiz-footr { width: 100%; gap: 6px; }
+  body.mob-compact .cal-wiz-foot .btn { flex: 1 1 0; justify-content: center; padding: 7px 8px; font-size: var(--fs-sm); }
+
+  /* Mobile (<900px) Overview card order: Status -> Live Force Telemetry -> Quick Features -> Heater */
+  body:not(.wide-on)[data-tab="overview"] #statuscard { order: 1; }
+  body:not(.wide-on)[data-tab="overview"] #previewcard { order: 2; }
+  body:not(.wide-on)[data-tab="overview"] #camcard { order: 3; }
+  body:not(.wide-on)[data-tab="overview"] #forcecard { order: 4; }
+  body:not(.wide-on)[data-tab="overview"] #featcard { order: 5; }
+  body:not(.wide-on)[data-tab="overview"] #heatcard { order: 6; }
+
+  /* Mobile (<900px) Files tab order: Files / History (col 2) above Resin Profiles / Manual Exposure (col 1) */
+  body:not(.wide-on)[data-tab="files"] .layout > .col:first-child { order: 2; }
+  body:not(.wide-on)[data-tab="files"] .layout > .col:last-child { order: 1; }
+
+  /* Landscape Phone Cockpit (2-column Overview without scrolling) */
+  @media (max-width: 932px) and (max-height: 500px) and (orientation: landscape) {
+    body.mob-compact .screen {
+      max-width: none;
+      padding: 6px max(var(--sp-sm), env(safe-area-inset-right, 8px)) calc(54px + env(safe-area-inset-bottom, 0px)) max(var(--sp-sm), env(safe-area-inset-left, 8px));
+    }
+    body.mob-compact.la-vis .screen {
+      padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+    }
+    body.mob-compact header.app-sidebar { padding: 4px 10px; margin-bottom: 6px; }
+    body.mob-compact .navtabs {
+      bottom: max(6px, env(safe-area-inset-bottom, 6px));
+      padding: 3px;
+      width: min(520px, calc(100vw - 16px));
+    }
+    body.mob-compact .navtabs button { flex-direction: row; gap: 4px; min-height: 34px; padding: 4px 6px; }
+    body.mob-compact .nav-ico { width: 15px; height: 15px; }
+    body.mob-compact .la-pill { bottom: calc(max(6px, env(safe-area-inset-bottom, 6px)) + 44px); padding: 4px 10px 4px 6px; }
+    body.mob-compact:not(.wide-on)[data-tab="overview"] .layout > .col {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: 0 var(--sp-sm);
+      align-items: start;
+    }
+    body.mob-compact:not(.wide-on)[data-tab="overview"] #statuscard { grid-column: 1; grid-row: 1; }
+    body.mob-compact:not(.wide-on)[data-tab="overview"] #forcecard { grid-column: 2; grid-row: 1; }
+    body.mob-compact:not(.wide-on)[data-tab="overview"] #featcard,
+    body.mob-compact:not(.wide-on)[data-tab="overview"] #heatcard,
+    body.mob-compact:not(.wide-on)[data-tab="overview"] #camcard { grid-column: 1 / -1; }
+    body.mob-compact.wide-on[data-tab="overview"] .layout {
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: 0 var(--sp-sm);
+    }
+    body.mob-compact #forcecard .chart { height: clamp(136px, 44dvh, 210px); }
+    body.mob-compact[data-tab="camera"] .camstage {
+      aspect-ratio: auto;
+      height: calc(100dvh - 155px);
+      min-height: 150px;
+    }
+    body.mob-compact .lvl-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    body.mob-compact .lvl-grid > .lvl-dock { order: 1; }
+    body.mob-compact .lvl-grid > .lvl-visual { order: 2; }
+    body.mob-compact .lvl-svgwrap svg,
+    body.mob-compact .lvl-visual .tcurve-wrap svg { max-height: calc(100dvh - 185px); }
   }
   .calgrid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .95fr); gap: 18px; align-items: start; margin-top: 12px; }
   @media (max-width: 960px) { .calgrid { grid-template-columns: 1fr; } }
@@ -2909,9 +3437,9 @@ try {
     <div class="hbrand">
       <div class="trow"><h1 id="name">Saturn 4 Ultra 16K</h1><span class="build" id="build"></span></div>
       <div class="chips">
-        <span class="chip"><span class="dot" id="d-sdcp"></span>Printer</span>
-        <span class="chip"><span class="dot" id="d-sensor"></span>Force sensor</span>
-        <span class="chip" data-tip-t="Controls Helper" data-tip-d="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span>Controls</span>
+        <span class="chip" data-tip-t="Printer (SDCP)" data-tip-d="Live connection to the printer's SDCP controller"><span class="dot" id="d-sdcp"></span><span class="chip-lbl">Printer</span></span>
+        <span class="chip" data-tip-t="Force Sensor" data-tip-d="Live stream from the strain-gauge force sensor (libsgtap)"><span class="dot" id="d-sensor"></span><span class="chip-lbl">Force sensor</span></span>
+        <span class="chip" data-tip-t="Controls Helper" data-tip-d="Tare, auto-tare and calibration (sgwebd, port 8080)"><span class="dot" id="d-helper"></span><span class="chip-lbl">Controls</span></span>
       </div>
     </div>
     <nav class="navtabs" id="navtabs" aria-label="Dashboard sections">
@@ -2933,8 +3461,8 @@ try {
         <span class="nav-lbl">Print Tuning</span><span class="nav-short" aria-hidden="true">Tuning</span>
       </button>
       <button type="button" data-tab="files">
-        <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.75 6.25a2 2 0 0 1 2-2h3.4l1.6 1.8h5.5a2 2 0 0 1 2 2v6.7a2 2 0 0 1-2 2H4.75a2 2 0 0 1-2-2z"/></svg>
-        <span class="nav-lbl">Files &amp; Resins</span><span class="nav-short" aria-hidden="true">Files</span>
+        <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.2 15.75H4.75a2 2 0 0 1-2-2V6.25a2 2 0 0 1 2-2h3.1l1.5 1.65h5.4a2 2 0 0 1 2 2v1.6"/><path d="M14.75 10.25c1.6 2.15 2.5 3.3 2.5 4.4a2.5 2.5 0 0 1-5 0c0-1.1.9-2.25 2.5-4.4z"/></svg>
+        <span class="nav-lbl">Files &amp; Resins</span><span class="nav-short" aria-hidden="true">Library</span>
       </button>
       <button type="button" data-tab="calibration">
         <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="5.5"/><circle cx="10" cy="10" r="1.5"/><line x1="10" y1="2.25" x2="10" y2="4.5"/><line x1="10" y1="15.5" x2="10" y2="17.75"/><line x1="2.25" y1="10" x2="4.5" y2="10"/><line x1="15.5" y1="10" x2="17.75" y2="10"/></svg>
@@ -3001,6 +3529,7 @@ try {
         <div class="phase" id="phase"></div>
         <div class="phase" id="zpos" style="min-height: 0"></div>
       </div>
+      <div class="job-pv" id="mobpvslot"></div>
     </div>
     <div class="clpills mt-2" id="mxbadgewrap" hidden>
       <span class="dlpill on lg" id="mxbadge" hidden></span>
@@ -3405,13 +3934,14 @@ try {
 
   <section class="card" id="forcecard">
     <div class="cal-head">
-      <div class="chart-ctl">
+      <div class="chart-ctl fc-head-top">
         <div class="label">Live Force Telemetry</div>
         <span class="seg" id="cmode">
           <button type="button" data-m="live" class="on">Live</button><button type="button" data-m="layer">Per Layer</button>
         </span>
+        <button type="button" class="btn sm mob-fcopt-btn" id="fcoptbtn" aria-expanded="false" aria-label="Chart options">⚙</button>
       </div>
-      <div class="chart-ctl">
+      <div class="chart-ctl fc-head-bar">
         <button type="button" class="btn sm" id="czoom" data-tip-t="Wait Zoom" data-tip-d="Zoom Y-axis to ±150 g to inspect resin settling during Wait">Wait Zoom</button>
         <button type="button" class="btn sm" id="cpause" data-tip-t="Pause Chart" data-tip-d="Freeze chart to inspect peel peaks">⏸ Pause</button>
         <span class="seg" id="win">
@@ -3433,6 +3963,7 @@ try {
         <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
         <span id="lg-tt" hidden><i class="lg-tt"></i>Target</span>
       </span>
+      <span class="mob-force-val" id="gmob" aria-hidden="true">–<small>g</small></span>
       <span class="dlpill" id="gpill" hidden>–</span>
     </div>
     <div class="chart" id="chartbox">
@@ -3925,6 +4456,16 @@ try {
   </div>
 
   <div class="col">
+  <section class="card calhub-bar" id="fileshubbar">
+    <div class="calhub-row">
+      <div class="seg" id="fileshubseg" role="tablist" aria-label="Files &amp; Resins sections">
+        <button type="button" role="tab" class="on" data-fsub="filescard" aria-selected="true" data-tip-t="Print Files" data-tip-d="Browse, upload, and start .goo / .ctb files stored on the printer">Files</button>
+        <button type="button" role="tab" data-fsub="histcard" aria-selected="false" data-tip-t="Job History" data-tip-d="View logs, layers, and timelapses from past prints">History</button>
+        <button type="button" role="tab" data-fsub="rpcard" aria-selected="false" data-tip-t="Resin Profiles" data-tip-d="Saved exposure, wait, UV power, EFC, and XY settings per resin"><span class="ttdot" id="fdot-rp"></span>Resins</button>
+        <button type="button" role="tab" data-fsub="excard" aria-selected="false" data-tip-t="Manual Exposure" data-tip-d="Quick one-print cure time override that resets when the print finishes"><span class="ttdot" id="fdot-ex"></span>Exposure</button>
+      </div>
+    </div>
+  </section>
   <section class="card" id="filescard">
     <div class="files-head">
       <div class="minw0">
@@ -4915,6 +5456,7 @@ try {
           </div>
         </div>
         <button type="button" class="btn sm" id="telrst" disabled>Reset Zoom</button>
+        <button type="button" class="btn sm tel-fs-trig" id="telfs" aria-label="Full screen charts" aria-pressed="false"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
       </div>
     </div>
 
@@ -4940,30 +5482,43 @@ try {
     </div>
     <div class="tel-detach" id="teldetach" hidden></div>
 
-    <div class="tel-pane" id="telp1">
-      <div class="tel-pane-head">
+    <div class="tel-stage" id="telstage">
+      <div class="tel-fsbar" id="telfsbar">
         <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
-        <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
+        <div class="tel-fsbar-r">
+          <button type="button" class="btn sm" id="telfsrst">Reset Zoom</button>
+          <button type="button" class="btn sm primary" id="telfsexit" aria-label="Exit full screen"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5"/></svg> Exit</button>
+        </div>
       </div>
-      <div class="tel-cwrap" id="telc1wrap">
-        <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
-      </div>
-      <div class="tel-leg" id="telleg1"></div>
-    </div>
 
-    <div class="tel-pane" id="telp2">
-      <div class="tel-pane-head">
-        <span class="label">Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift &amp; System</span>
-        <span class="dlpill" id="telp2sub">Synchronized crosshair</span>
+      <div class="tel-pane" id="telp1">
+        <div class="tel-pane-head">
+          <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
+          <span class="tel-pane-r">
+            <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
+            <button type="button" class="btn sm tel-fs-trig" id="telp1fs" aria-label="Full screen chart"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
+          </span>
+        </div>
+        <div class="tel-cwrap" id="telc1wrap">
+          <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
+        </div>
+        <div class="tel-leg" id="telleg1"></div>
       </div>
-      <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
-        <canvas id="telc2" role="img" aria-label="Algorithm speeds, Dynamic Tilt angles, Dynamic Lift and system chart"></canvas>
-      </div>
-      <div class="tel-leg" id="telleg2"></div>
-    </div>
 
-    <div class="tel-miniwrap" id="telminiwrap">
-      <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
+      <div class="tel-pane" id="telp2">
+        <div class="tel-pane-head">
+          <span class="label">Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift &amp; System</span>
+          <span class="dlpill" id="telp2sub">Synchronized crosshair</span>
+        </div>
+        <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
+          <canvas id="telc2" role="img" aria-label="Algorithm speeds, Dynamic Tilt angles, Dynamic Lift and system chart"></canvas>
+        </div>
+        <div class="tel-leg" id="telleg2"></div>
+      </div>
+
+      <div class="tel-miniwrap" id="telminiwrap">
+        <canvas id="telmini" role="img" aria-label="Full print force overview minimap"></canvas>
+      </div>
     </div>
 
     <details class="tel-pane tel-scat-det" id="telscatpane" hidden>
@@ -5670,7 +6225,9 @@ function render() {
     }
     if (Math.abs(dispG) < 0.2) dispG = 0;
   }
-  $("g").textContent = dispG !== null ? fmtG(dispG) : "–";
+  const gTxt = dispG !== null ? fmtG(dispG) : "–";
+  $("g").textContent = gTxt;
+  if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   $("raw").innerHTML = last ? `raw ${last[2].toLocaleString("en-US")}<br>${clock(last[1])}` : "";
   const jobCsv = L && L.job.csv;
   const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
@@ -10216,6 +10773,12 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase ${label}">+</button>` +
     `</div></div>`;
 }
+function rpUmStr(t) {
+  const s = (t || "").trim();
+  if (!s) return "";
+  const v = parseDec(s);
+  return isFinite(v) && v > 0 ? String(Math.round(v * 1000)) : "";
+}
 function rpTable() {
   const canDel = RP.rows.length > 1;
   $("rptab").innerHTML = RP.rows.map((r, i) =>
@@ -10223,7 +10786,7 @@ function rpTable() {
     `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
     `<div class="sg-cap-grid cols-2">` +
-    rpCap("Layer height", "t", r.t, "0.005", "0.005", "0.200", "mm", "0.050", "0.050", "Layer thickness matched to your print file") +
+    rpCap("Layer height", "t", rpUmStr(r.t), "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
     rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % (30–100%, blank = 100%)") +
     rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "Cure time for the first bottom layers") +
     rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "Cure time for normal model layers") +
@@ -10244,13 +10807,13 @@ function rpCheck() {                                   // -> {err, lines}
     const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
     const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
-    if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 0.001 to 2 mm"};
+    if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 1 to 2000 µm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
     if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
     if (bl !== null && !(bl >= 1 && bl <= 20)) return {err: "bottom layers 1 to 20 (or blank for file)"};
     if (tl !== null && !(tl >= 0 && tl <= 30)) return {err: "transition layers 0 to 30 (or blank for file)"};
-    if (seen.has(um)) return {err: `thickness ${(um / 1000).toFixed(3)} mm twice`};
+    if (seen.has(um)) return {err: `thickness ${um} µm twice`};
     seen.add(um);
     lines.push(bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`);
   }
@@ -10281,7 +10844,7 @@ function rpRender() {
   const hasNow = !!(act && job && th);
   if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${(th / 1000).toFixed(3)} mm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
+  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -10327,7 +10890,7 @@ function rpRender() {
   }
   const miss = R.miss || [];
   $("rpmiss").hidden = !(act && miss.length);
-  if (miss.length) $("rpmiss").innerHTML = `<b>NO ROW</b>file times used for: ` + miss.map(m => `${(m[0] / 1000).toFixed(3)} mm × ${m[1]}`).join(" · ");
+  if (miss.length) $("rpmiss").innerHTML = `<b>NO ROW</b>file times used for: ` + miss.map(m => `${Math.round(m[0])} µm × ${m[1]}`).join(" · ");
 }
 async function rpDo(fn) { RP.busy = true; rpRender(); try { await fn(); } catch (e) { toast("Resin profile: " + e.message, true); } RP.busy = false; rpRender(); }
 $("rpclose").addEventListener("click", () => rpOpen(false));
@@ -10347,7 +10910,18 @@ $("rpsel").addEventListener("change", () => {
 });
 $("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
-$("rptab").addEventListener("input", e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.k) return; RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value; RP.dirty = true; rpRender(); });
+$("rptab").addEventListener("input", e => {
+  const tr = e.target.closest("tr[data-i]");
+  if (!tr || !e.target.dataset.k) return;
+  const k = e.target.dataset.k, raw = e.target.value;
+  if (k === "t") {
+    const s = raw.trim();
+    RP.rows[+tr.dataset.i].t = s === "" ? "" : (parseDec(s) / 1000).toFixed(4);
+  } else {
+    RP.rows[+tr.dataset.i][k] = raw;
+  }
+  RP.dirty = true; rpRender();
+});
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
 $("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
@@ -11587,14 +12161,38 @@ WIDE.sbDockApply = () => {
 };
 WIDE.mq.addEventListener("change", wideApply);
 WIDE.sbMq.addEventListener("change", WIDE.sbDockApply);
+WIDE.mobMq = window.matchMedia("(max-width: 639px), (max-width: 932px) and (max-height: 500px) and (orientation: landscape)");
+WIDE.mobCompact = false;
+WIDE.mobApply = () => {
+  const want = WIDE.mobMq.matches && !WIDE.sbMq.matches;
+  const wrap = $("jthumbwrap"), slot = $("mobpvslot"), stage = $("previewcard") && $("previewcard").querySelector(".pv-stage"), emp = $("pvempty");
+  if (wrap && slot && stage) {
+    if (want && wrap.parentNode !== slot) slot.appendChild(wrap);
+    else if (!want && wrap.parentNode !== stage) stage.insertBefore(wrap, emp || null);
+  }
+  const changed = WIDE.mobCompact !== want;
+  WIDE.mobCompact = want;
+  document.body.classList.toggle("mob-compact", want);
+  if (changed) requestAnimationFrame(() => { if (typeof drawChart === "function") drawChart(); });
+};
+WIDE.mobMq.addEventListener("change", WIDE.mobApply);
+WIDE.sbMq.addEventListener("change", WIDE.mobApply);
+if ($("fcoptbtn")) $("fcoptbtn").addEventListener("click", () => {
+  const fc = $("forcecard"), b = $("fcoptbtn");
+  if (!fc || !b) return;
+  const on = fc.classList.toggle("fc-opt-open");
+  b.setAttribute("aria-expanded", String(on));
+  b.classList.toggle("active", on);
+});
 wideApply();
+WIDE.mobApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
-  files:       ["filescard", "histcard", "excard", "rpcard"],
+  files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
   camera:      ["camcard"]
@@ -11603,7 +12201,7 @@ const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
   tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
-  filescard: "files", histcard: "files", excard: "files", rpcard: "files",
+  fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
   calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system"
@@ -11626,6 +12224,7 @@ function tabAutoOpen(tab) {
     if (L.expo && !EX.open) exOpen(true);
     if (L.expo && L.expo.rp && !RP.open) rpOpen(true);
     exStudioSet(curExTab);
+    if (!WIDE.active) filesSubSet(curFilesSub, false);
   } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
     telOnTabOpen();
   }
@@ -11675,9 +12274,59 @@ function exStudioSet(id) {
 }
 function exStudioSyncDots() {
   const E = L && L.expo, rpOn = !!(E && E.rp && E.rp.name), exOn = !!(E && (E.bon || E.non));
-  const dr = $("exdot-rp"), de = $("exdot-ex");
-  if (dr) dr.classList.toggle("live", rpOn);
-  if (de) de.classList.toggle("live", exOn);
+  for (const id of ["exdot-rp", "fdot-rp"]) { const d = $(id); if (d) d.classList.toggle("live", rpOn); }
+  for (const id of ["exdot-ex", "fdot-ex"]) { const d = $(id); if (d) d.classList.toggle("live", exOn); }
+}
+
+// Mobile (<900px) unified Files & Resins sub-tab bar: Files | History | Resins | Exposure
+const FILES_SUB_IDS = ["filescard", "histcard", "rpcard", "excard"];
+let curFilesSub = (() => {
+  try { const s = localStorage.getItem("sgFilesSub"); return FILES_SUB_IDS.includes(s) ? s : "filescard"; }
+  catch (e) { return "filescard"; }
+})();
+function filesSubPaint() {
+  for (const cid of FILES_SUB_IDS) {
+    const el = $(cid);
+    if (el) el.classList.toggle("mob-fsub-off", cid !== curFilesSub);
+  }
+  const seg = $("fileshubseg");
+  if (seg) {
+    for (const b of seg.querySelectorAll("button[data-fsub]")) {
+      const on = b.dataset.fsub === curFilesSub;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+}
+function filesSubSet(id, save = true) {
+  if (!FILES_SUB_IDS.includes(id)) id = "filescard";
+  curFilesSub = id;
+  if (save) { try { localStorage.setItem("sgFilesSub", id); } catch (e) {} }
+  if (id === "histcard") {
+    if (typeof hOpen === "function") hOpen(true, true);
+  } else if (id === "filescard") {
+    if (typeof hOpen === "function") hOpen(false, true);
+  } else if (id === "rpcard") {
+    if (L && L.expo && L.expo.rp && !RP.open && typeof rpOpen === "function") rpOpen(true);
+    exStudioSet("rpcard");
+  } else if (id === "excard") {
+    if (L && L.expo && !EX.open && typeof exOpen === "function") exOpen(true);
+    exStudioSet("excard");
+  }
+  filesSubPaint();
+  exStudioSyncDots();
+}
+window.filesSubSync = id => {
+  if (!FILES_SUB_IDS.includes(id)) return;
+  curFilesSub = id;
+  try { localStorage.setItem("sgFilesSub", id); } catch (e) {}
+  filesSubPaint();
+};
+if ($("fileshubseg")) {
+  $("fileshubseg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-fsub]");
+    if (b) filesSubSet(b.dataset.fsub);
+  });
 }
 
 function navPillSync(instant) {
@@ -11733,7 +12382,11 @@ function tabSet(tab, save = true) {
   if (typeof wakeSyncAuto === "function") wakeSyncAuto();
   exStudioMount();
   exStudioBar.hidden = tab !== "files";
-  if (tab === "files") exStudioSet(curExTab);
+  if (tab === "files") {
+    exStudioSet(curExTab);
+    if (!WIDE.active) filesSubSet(curFilesSub, false);
+    else filesSubPaint();
+  }
   if (tab === "calibration") {
     if (typeof calSubApply === "function") calSubApply();
   } else if (typeof window.calIsOpen === "function" && window.calIsOpen()) {
@@ -11757,6 +12410,7 @@ function tabSet(tab, save = true) {
 function tabEnsureCard(id) {
   if (!id || !CARD_PRIMARY_TAB[id]) return;
   if (EX_STUDIO_IDS.includes(id)) exStudioSet(id);
+  if (FILES_SUB_IDS.includes(id)) filesSubSet(id);
   const allow = TAB_CARDS[curTab] || [];
   if (!allow.includes(id)) tabSet(CARD_PRIMARY_TAB[id]);
 }
@@ -13317,7 +13971,7 @@ $("hall").addEventListener("change", e => {
 $("hmore").addEventListener("click", () => { HIST.shown += 8; renderHistory(); });
 $("hrefresh").addEventListener("click", loadHistory);
 // Segmented Files | History view switcher (replaces card in-place without stacking)
-function hOpen(open) {
+function hOpen(open, fromSub) {
   $("histcard").hidden = !open;
   $("filescard").classList.toggle("ex-tab-off", !!open);
   $("hopen").setAttribute("aria-expanded", open ? "true" : "false");
@@ -13329,6 +13983,7 @@ function hOpen(open) {
       b.setAttribute("aria-selected", on ? "true" : "false");
     }
   }
+  if (!fromSub && typeof window.filesSubSync === "function") window.filesSubSync(open ? "histcard" : "filescard");
   if (open) loadHistory();
 }
 for (const seg of [$("fviewseg"), $("hviewseg")]) {
@@ -14162,6 +14817,8 @@ themeSet(curTheme(), false);
     teldl:   ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband on the live force chart (synced with Overview)."],
     telenv:  ["40 Hz Min/Max Envelope", "Draws the true min–max force range captured at full 40 Hz (or 5 Hz on 16K) inside every 0.5 s log row so narrow peel spikes are never hidden by downsampling."],
     telanomon:["Anomaly Markers", "Shows color-coded event ticks along the top edge of both charts (hover any tick to see its exact label): Blue = Speed Cut (DL / Auto-Slow slowing down), Amber = Max Wait, Purple = No-Peel Alert (area ≥ 1.5 cm² with no peel force; tiny tips stay unflagged as Light Peel)."],
+    telfs:   ["Full Screen Chart", "Expands the main force, geometry, and timing chart to full screen for maximum readability."],
+    telp1fs: ["Full Screen Chart", "Expands the main force, geometry, and timing chart to full screen."],
     telfollow:["Auto-Follow (Live)", "Keeps your zoomed viewport anchored to the newest incoming samples during a live print. Turn off to inspect earlier layers without the chart scrolling away."],
     telrst:  ["Reset Zoom", "Zoom both synchronized charts back out to 100% of the print (same as double-clicking on either chart or pressing Esc / 0)."],
     telscatbtn:["Peel vs Area Scatter", "Toggles a correlation scatter plot of Peel Peak (g) vs Solid Area (cm²) with an average stress trendline to spot suction cups (above line) and delamination/no-peel (below line)."],
@@ -14195,6 +14852,7 @@ themeSet(curTheme(), false);
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
     cdl:     ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart (synced with Telemetry)."],
+    fcoptbtn:["Chart Options", "Show or hide chart overlays (Stages, Force Fill, Peel Limit), Auto-tare, and Force Sensor calibration shortcuts."],
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
     camfs:   ["Camera Full Screen", "Expands the live camera feed to full screen (uses native fullscreen or a full-viewport fallback on iOS/PWA)."],
     navcam:  ["Camera Live View", "Opens a dedicated full-width camera preview tab on mobile and tablet screens. Starts the stream automatically and stops it when you switch away."],
@@ -14277,7 +14935,16 @@ themeSet(curTheme(), false);
   tipEl.hidden = true;
   document.documentElement.appendChild(tipEl);
 
-  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
+  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0, tipTouchUntil = 0, tipLastTap = null;
+  const tipIsCoarse = () => Date.now() < tipTouchUntil || (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+  const tipIsControl = el => !!(el && el.closest && el.closest("button, a, input, select, textarea, label, [role=\"button\"], [role=\"tab\"], [role=\"switch\"]"));
+
+  document.addEventListener("touchstart", () => { tipTouchUntil = Date.now() + 1000; }, {passive: true, capture: true});
+  document.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch") tipTouchUntil = Date.now() + 1000;
+    tipLastTap = (!tipEl.hidden && tipTarget) ? tipTarget : null;
+    if (!tipEl.contains(e.target)) tipHideNow();
+  }, true);
 
   function tipHtml(t, d) {
     return d ? `<div class="sgt-t">${t}</div><div class="sgt-d">${d}</div>` : `<div class="sgt-t" style="margin:0">${t}</div>`;
@@ -14335,6 +15002,7 @@ themeSet(curTheme(), false);
     host.dataset.sgtip = id;
     if (host.hasAttribute("title")) host.removeAttribute("title");
     host.addEventListener("mouseenter", e => {
+      if (tipIsCoarse()) return;
       clearTimeout(tipTimer); clearTimeout(tipHideTimer);
       tipTarget = host; tipX = e.clientX; tipY = e.clientY;
       tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(FEATURE_TIPS[id] || info, tipX, tipY); }, 180);
@@ -14347,10 +15015,13 @@ themeSet(curTheme(), false);
       tipScheduleHide();
     });
     host.addEventListener("mousedown", tipHideNow);
+    host.addEventListener("click", tipHideNow);
     if (focusEl) {
       focusEl.addEventListener("focus", () => {
+        if (tipIsCoarse()) return;
+        try { if (!focusEl.matches(":focus-visible")) return; } catch (e) { return; }
         const r = host.getBoundingClientRect();
-        tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+        tipTarget = host; tipShow(FEATURE_TIPS[id] || info, r.left + r.width / 2, r.bottom);
       });
       focusEl.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
     }
@@ -14381,6 +15052,7 @@ themeSet(curTheme(), false);
 
   // Delegated #sgtip support for dynamically rendered elements with data-tip-t / data-tip-d (e.g. Telemetry legend buttons)
   document.addEventListener("mouseover", e => {
+    if (tipIsCoarse()) return;
     const h = e.target.closest("[data-tip-t]");
     if (!h || h === tipTarget) return;
     clearTimeout(tipTimer); clearTimeout(tipHideTimer);
@@ -14393,6 +15065,18 @@ themeSet(curTheme(), false);
   document.addEventListener("mouseout", e => {
     const h = e.target.closest("[data-tip-t]");
     if (h && tipTarget === h && !h.contains(e.relatedTarget)) { tipTarget = null; tipScheduleHide(); }
+  });
+  document.addEventListener("click", e => {
+    const h = e.target.closest("[data-tip-t], [data-sgtip]");
+    if (!h) return;
+    if (tipIsCoarse() && !tipIsControl(h)) {
+      if (h === tipLastTap) { tipLastTap = null; return; }
+      const r = h.getBoundingClientRect();
+      const info = h.dataset.tipT ? [h.dataset.tipT, h.dataset.tipD || ""] : FEATURE_TIPS[h.dataset.sgtip];
+      if (info) { tipTarget = h; tipShow(info, r.left + r.width / 2, r.bottom); }
+      return;
+    }
+    tipHideNow();
   });
 
   /* Generic delegated +/- handler for Design System .sg-step capsules */
@@ -18257,9 +18941,20 @@ themeSet(curTheme(), false);
       g.series.push(s);
     }
 
-    const leftN = Math.min(2, groups.length > 0 ? Math.ceil(Math.min(4, groups.length) / 2) : 1);
-    const rightN = Math.min(2, Math.max(0, Math.min(4, groups.length) - leftN));
-    const padL = 10 + leftN * 48, padR = 10 + rightN * 48, padT = 24, padB = 26;
+    const narrow = w < 480;
+    const axW = narrow ? 38 : 48;
+    const maxAxes = narrow ? 2 : 4;
+    const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
+    const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
+    const visGroups = groups.slice(0, maxAxes);
+    if (narrow && (hlSeries || hlAxisAg) && groups.length > 2) {
+      const targetAg = hlSeries ? hlSeries.ag : hlAxisAg;
+      const hi = groups.findIndex(g => g.ag === targetAg);
+      if (hi >= 2) visGroups[1] = groups[hi];
+    }
+    const leftN = Math.min(narrow ? 1 : 2, visGroups.length > 0 ? Math.ceil(visGroups.length / 2) : 1);
+    const rightN = Math.min(narrow ? 1 : 2, Math.max(0, visGroups.length - leftN));
+    const padL = (narrow ? 4 : 10) + leftN * axW, padR = (narrow ? (rightN ? 4 : 10) : 10) + rightN * axW, padT = 24, padB = 26;
     const pw = Math.max(60, w - padL - padR), ph = Math.max(40, h - padT - padB);
     const [vx0, vx1] = TEL.view, vSpan = Math.max(1e-6, vx1 - vx0);
     const x2px = x => padL + ((x - vx0) / vSpan) * pw;
@@ -18422,8 +19117,6 @@ themeSet(curTheme(), false);
       SGChartFx.drawDlLimit(ctx, plotR, y2px(gGrp, -dlLim), y2px(gGrp, -dlLim * 0.75), dlLim, cWarn, cssVar("--font-mono"), bg);
     }
 
-    const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
-    const hlSeries = !opts && TEL.hoverSeries ? active.find(s => s.id === TEL.hoverSeries) : null;
     const ordered = hlSeries ? [...active.filter(s => s !== hlSeries), hlSeries] : active;
     for (const s of ordered) {
       const g = gMap.get(s.ag);
@@ -18764,18 +19457,23 @@ themeSet(curTheme(), false);
     }
     ctx.restore();
 
-    // 9. Draw Y axes (up to 2 left + 2 right; skip axes with no data yet)
+    // 9. Draw Y axes (up to 2 left + 2 right, or 1+1 on narrow mobile; skip axes with no data yet)
     const axisBoxes = [];
-    for (let gi = 0; gi < Math.min(4, groups.length); gi++) {
-      const g = groups[gi];
+    const axFont = narrow ? Math.max(9.5, fAx - 1) : fAx;
+    const fmtAxVal = v => {
+      if (narrow && Math.abs(v) >= 1000) return (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + "k";
+      return Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
+    };
+    for (let gi = 0; gi < visGroups.length; gi++) {
+      const g = visGroups[gi];
       if (g.empty) continue;
       const isRight = gi >= leftN;
       const slot = isRight ? gi - leftN : gi;
-      const axX = isRight ? padL + pw + slot * 48 : padL - slot * 48;
+      const axX = isRight ? padL + pw + slot * axW : padL - slot * axW;
       const axHl = !!(hlSeries ? g.ag === hlSeries.ag : (hlAxisAg && g.ag === hlAxisAg));
       const axDim = !!(hlSeries ? !axHl : (hlAxisAg && !axHl));
       ctx.save();
-      ctx.font = (axHl ? `bold ${fAx}px ` : `${fAx}px `) + fontMono;
+      ctx.font = (axHl ? `bold ${axFont}px ` : `${axFont}px `) + fontMono;
       ctx.fillStyle = axHl && hlSeries ? cssVar(hlSeries.c) : g.color;
       if (axDim) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
@@ -18785,30 +19483,32 @@ themeSet(curTheme(), false);
       } else for (let k = 0; k <= 4; k++) {
         const val = g.mx - ((g.mx - g.mn) * k) / 4;
         const y = padT + (ph * k) / 4 + 3;
-        const txt = Math.abs(val) >= 100 ? val.toFixed(0) : Math.abs(val) >= 10 ? val.toFixed(1) : val.toFixed(2);
-        ctx.fillText(txt, isRight ? axX + 4 : axX - 4, y);
+        ctx.fillText(fmtAxVal(val), isRight ? axX + 4 : axX - 4, y);
       }
       ctx.restore();
       axisBoxes.push({
-        x0: isRight ? axX : axX - 48,
-        x1: isRight ? axX + 48 : axX,
+        x0: isRight ? axX : axX - axW,
+        x1: isRight ? axX + axW : axX,
         y0: padT - 20,
         y1: padT + ph + 8,
         ag: g.ag, u: g.u, mn: g.mn, mx: g.mx, series: g.series
       });
     }
-    ctx.font = `${fAx}px ${fontMono}`;
+    ctx.font = `${axFont}px ${fontMono}`;
 
     // 10. Draw X axis ticks + floating crosshair X pill on Pane 1
     ctx.fillStyle = mutedC;
-    ctx.textAlign = "center";
-    const xTicks = Math.max(3, Math.min(10, Math.floor(pw / 95)));
+    const xTicks = Math.max(narrow ? 2 : 3, Math.min(10, Math.floor(pw / (narrow ? 68 : 95))));
+    const shortClk = narrow && vx1 < 3600;
     for (let k = 0; k <= xTicks; k++) {
       const xv = vx0 + (vSpan * k) / xTicks;
       const px = padL + (pw * k) / xTicks;
-      const lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
+      let lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
+      if (shortClk && TEL.xmode !== "layer" && lbl.startsWith("00:")) lbl = lbl.slice(3);
+      ctx.textAlign = k === 0 ? "left" : (k === xTicks ? "right" : "center");
       ctx.fillText(lbl, px, h - 8);
     }
+    ctx.textAlign = "center";
     if (!opts && paneNum === 1 && TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1 && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
       const hr = rs[TEL.hoverRow];
       const cx = Math.max(padL + 44, Math.min(padL + pw - 44, x2px(TEL.hoverX)));
@@ -20545,7 +21245,66 @@ themeSet(curTheme(), false);
     $("telp1").scrollIntoView({behavior: "smooth", block: "nearest"});
   });
 
-  window.addEventListener("resize", () => { if (curTab === "telemetry") drawAll(); });
+  // ---------- Full-screen Top Telemetry Chart (native Fullscreen API + iOS/PWA viewport fallback) ----------
+  const TEL_FS = {parent: null, next: null};
+  function telFsIsOn() {
+    const st = $("telstage");
+    const fse = document.fullscreenElement || document.webkitFullscreenElement;
+    return !!st && (fse === st || st.classList.contains("tel-fs"));
+  }
+  function telFsRedraw() {
+    requestAnimationFrame(() => { drawAll(); setTimeout(drawAll, 140); });
+  }
+  function telFsSync() {
+    const on = telFsIsOn();
+    for (const id of ["telfs", "telp1fs"]) {
+      const b = $(id);
+      if (b) b.setAttribute("aria-pressed", String(on));
+    }
+    if (on && $("telfsrst") && $("telrst")) $("telfsrst").disabled = $("telrst").disabled;
+    telFsRedraw();
+  }
+  function telFsCss(on) {
+    const st = $("telstage");
+    if (!st) return;
+    if (on && !st.classList.contains("tel-fs")) {
+      TEL_FS.parent = st.parentNode; TEL_FS.next = st.nextSibling;
+      document.body.appendChild(st);
+      st.classList.add("tel-fs");
+      document.body.style.overflow = "hidden";
+    } else if (!on && st.classList.contains("tel-fs")) {
+      st.classList.remove("tel-fs");
+      if (TEL_FS.parent) TEL_FS.parent.insertBefore(st, TEL_FS.next);
+      TEL_FS.parent = TEL_FS.next = null;
+      document.body.style.overflow = "";
+    }
+    telFsSync();
+  }
+  function telFsExit() {
+    const st = $("telstage");
+    const fse = document.fullscreenElement || document.webkitFullscreenElement;
+    if (st && fse === st) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+    if (st && st.classList.contains("tel-fs")) telFsCss(false);
+  }
+  function telFsEnter() {
+    const st = $("telstage");
+    if (!st) return;
+    if (typeof st.requestFullscreen === "function") st.requestFullscreen().catch(() => telFsCss(true));
+    else if (typeof st.webkitRequestFullscreen === "function") { try { st.webkitRequestFullscreen(); } catch (e) { telFsCss(true); } }
+    else telFsCss(true);
+  }
+  function telFsToggle() { if (telFsIsOn()) telFsExit(); else telFsEnter(); }
+  for (const id of ["telfs", "telp1fs"]) { if ($(id)) $(id).addEventListener("click", telFsToggle); }
+  if ($("telfsexit")) $("telfsexit").addEventListener("click", telFsExit);
+  if ($("telfsrst")) $("telfsrst").addEventListener("click", () => { if ($("telrst")) $("telrst").click(); });
+  document.addEventListener("fullscreenchange", () => { if ($("telstage")) telFsSync(); });
+  document.addEventListener("webkitfullscreenchange", () => { if ($("telstage")) telFsSync(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("telstage") && $("telstage").classList.contains("tel-fs")) telFsCss(false); });
+
+  window.addEventListener("resize", () => { if (curTab === "telemetry" || telFsIsOn()) drawAll(); });
   // Re-render charts immediately when user switches theme
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 

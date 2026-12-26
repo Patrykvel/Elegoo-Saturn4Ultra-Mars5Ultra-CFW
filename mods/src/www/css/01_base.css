@@ -517,6 +517,54 @@
     header.app-sidebar .loginbtn { padding: 0 9px; font-size: var(--fs-xs); }
   }
 
+  /* Compact Mobile Cockpit (<640px & phone landscape, never active on desktop >=1024px) */
+  body.mob-compact .screen {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) var(--sp-sm) calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+  body.mob-compact.la-vis .screen {
+    padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+  }
+  body.mob-compact header.app-sidebar {
+    padding: 7px 10px;
+    gap: 6px;
+    margin-bottom: var(--sp-sm);
+    flex-wrap: nowrap;
+    border-radius: var(--r-md);
+  }
+  body.mob-compact header.app-sidebar::before { border-radius: var(--r-md); }
+  body.mob-compact .hbrand {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  body.mob-compact .trow { flex-wrap: nowrap; min-width: 0; gap: 5px; }
+  body.mob-compact h1 {
+    font-size: var(--fs-base);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.mob-compact .build,
+  body.mob-compact .chip-lbl,
+  body.mob-compact .pclock { display: none; }
+  body.mob-compact .chips { flex-wrap: nowrap; gap: 5px; flex: none; }
+  body.mob-compact .chip { gap: 0; }
+  body.mob-compact .hdrbtns { flex: 0 0 auto; gap: 4px; flex-wrap: nowrap; }
+  body.mob-compact .sb-foot { flex-wrap: nowrap; gap: 4px; }
+  body.mob-compact .sb-actions { gap: 4px; }
+  body.mob-compact .themebtn,
+  body.mob-compact .loginbtn { height: 32px; min-width: 32px; }
+  body.mob-compact .themebtn { width: 32px; }
+  body.mob-compact .loginbtn { padding: 0 8px; font-size: var(--fs-xs); gap: 4px; }
+  body.mob-compact .hmpill.updpill { padding: 4px 7px; font-size: var(--fs-xs); }
+  body.mob-compact .vonly { padding: 6px 10px; font-size: var(--fs-xs); margin-bottom: var(--sp-sm); }
+  body.mob-compact .card { padding: var(--sp-3) var(--sp-md); margin-bottom: var(--sp-sm); border-radius: var(--r-md); }
+  body.mob-compact .navtabs { bottom: max(8px, env(safe-area-inset-bottom, 8px)); padding: 4px; }
+  body.mob-compact .navtabs button { min-height: 42px; }
+  body.mob-compact .la-pill { bottom: calc(max(8px, env(safe-area-inset-bottom, 8px)) + 56px); }
+
   /* Highlighted card opened from Quick Features */
   @keyframes fselfade { from { background: var(--onbg); } to { background: var(--glass-card); } }
   .card.fsel { scroll-margin-top: 12px; animation: fselfade 10s ease-out forwards; }

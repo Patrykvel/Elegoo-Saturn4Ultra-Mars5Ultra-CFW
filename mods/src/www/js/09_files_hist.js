@@ -490,7 +490,7 @@ $("hall").addEventListener("change", e => {
 $("hmore").addEventListener("click", () => { HIST.shown += 8; renderHistory(); });
 $("hrefresh").addEventListener("click", loadHistory);
 // Segmented Files | History view switcher (replaces card in-place without stacking)
-function hOpen(open) {
+function hOpen(open, fromSub) {
   $("histcard").hidden = !open;
   $("filescard").classList.toggle("ex-tab-off", !!open);
   $("hopen").setAttribute("aria-expanded", open ? "true" : "false");
@@ -502,6 +502,7 @@ function hOpen(open) {
       b.setAttribute("aria-selected", on ? "true" : "false");
     }
   }
+  if (!fromSub && typeof window.filesSubSync === "function") window.filesSubSync(open ? "histcard" : "filescard");
   if (open) loadHistory();
 }
 for (const seg of [$("fviewseg"), $("hviewseg")]) {

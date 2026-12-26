@@ -102,14 +102,38 @@ WIDE.sbDockApply = () => {
 };
 WIDE.mq.addEventListener("change", wideApply);
 WIDE.sbMq.addEventListener("change", WIDE.sbDockApply);
+WIDE.mobMq = window.matchMedia("(max-width: 639px), (max-width: 932px) and (max-height: 500px) and (orientation: landscape)");
+WIDE.mobCompact = false;
+WIDE.mobApply = () => {
+  const want = WIDE.mobMq.matches && !WIDE.sbMq.matches;
+  const wrap = $("jthumbwrap"), slot = $("mobpvslot"), stage = $("previewcard") && $("previewcard").querySelector(".pv-stage"), emp = $("pvempty");
+  if (wrap && slot && stage) {
+    if (want && wrap.parentNode !== slot) slot.appendChild(wrap);
+    else if (!want && wrap.parentNode !== stage) stage.insertBefore(wrap, emp || null);
+  }
+  const changed = WIDE.mobCompact !== want;
+  WIDE.mobCompact = want;
+  document.body.classList.toggle("mob-compact", want);
+  if (changed) requestAnimationFrame(() => { if (typeof drawChart === "function") drawChart(); });
+};
+WIDE.mobMq.addEventListener("change", WIDE.mobApply);
+WIDE.sbMq.addEventListener("change", WIDE.mobApply);
+if ($("fcoptbtn")) $("fcoptbtn").addEventListener("click", () => {
+  const fc = $("forcecard"), b = $("fcoptbtn");
+  if (!fc || !b) return;
+  const on = fc.classList.toggle("fc-opt-open");
+  b.setAttribute("aria-expanded", String(on));
+  b.classList.toggle("active", on);
+});
 wideApply();
+WIDE.mobApply();
 
 // ---------- Top-level tab navigation (Overview | Print Tuning | Files & Exposure | System) ----------
 const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
-  files:       ["filescard", "histcard", "excard", "rpcard"],
+  files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
   camera:      ["camcard"]
@@ -118,7 +142,7 @@ const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
   tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
-  filescard: "files", histcard: "files", excard: "files", rpcard: "files",
+  fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
   calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system"
@@ -141,6 +165,7 @@ function tabAutoOpen(tab) {
     if (L.expo && !EX.open) exOpen(true);
     if (L.expo && L.expo.rp && !RP.open) rpOpen(true);
     exStudioSet(curExTab);
+    if (!WIDE.active) filesSubSet(curFilesSub, false);
   } else if (tab === "telemetry" && typeof telOnTabOpen === "function") {
     telOnTabOpen();
   }
@@ -190,9 +215,59 @@ function exStudioSet(id) {
 }
 function exStudioSyncDots() {
   const E = L && L.expo, rpOn = !!(E && E.rp && E.rp.name), exOn = !!(E && (E.bon || E.non));
-  const dr = $("exdot-rp"), de = $("exdot-ex");
-  if (dr) dr.classList.toggle("live", rpOn);
-  if (de) de.classList.toggle("live", exOn);
+  for (const id of ["exdot-rp", "fdot-rp"]) { const d = $(id); if (d) d.classList.toggle("live", rpOn); }
+  for (const id of ["exdot-ex", "fdot-ex"]) { const d = $(id); if (d) d.classList.toggle("live", exOn); }
+}
+
+// Mobile (<900px) unified Files & Resins sub-tab bar: Files | History | Resins | Exposure
+const FILES_SUB_IDS = ["filescard", "histcard", "rpcard", "excard"];
+let curFilesSub = (() => {
+  try { const s = localStorage.getItem("sgFilesSub"); return FILES_SUB_IDS.includes(s) ? s : "filescard"; }
+  catch (e) { return "filescard"; }
+})();
+function filesSubPaint() {
+  for (const cid of FILES_SUB_IDS) {
+    const el = $(cid);
+    if (el) el.classList.toggle("mob-fsub-off", cid !== curFilesSub);
+  }
+  const seg = $("fileshubseg");
+  if (seg) {
+    for (const b of seg.querySelectorAll("button[data-fsub]")) {
+      const on = b.dataset.fsub === curFilesSub;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+}
+function filesSubSet(id, save = true) {
+  if (!FILES_SUB_IDS.includes(id)) id = "filescard";
+  curFilesSub = id;
+  if (save) { try { localStorage.setItem("sgFilesSub", id); } catch (e) {} }
+  if (id === "histcard") {
+    if (typeof hOpen === "function") hOpen(true, true);
+  } else if (id === "filescard") {
+    if (typeof hOpen === "function") hOpen(false, true);
+  } else if (id === "rpcard") {
+    if (L && L.expo && L.expo.rp && !RP.open && typeof rpOpen === "function") rpOpen(true);
+    exStudioSet("rpcard");
+  } else if (id === "excard") {
+    if (L && L.expo && !EX.open && typeof exOpen === "function") exOpen(true);
+    exStudioSet("excard");
+  }
+  filesSubPaint();
+  exStudioSyncDots();
+}
+window.filesSubSync = id => {
+  if (!FILES_SUB_IDS.includes(id)) return;
+  curFilesSub = id;
+  try { localStorage.setItem("sgFilesSub", id); } catch (e) {}
+  filesSubPaint();
+};
+if ($("fileshubseg")) {
+  $("fileshubseg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-fsub]");
+    if (b) filesSubSet(b.dataset.fsub);
+  });
 }
 
 function navPillSync(instant) {
@@ -248,7 +323,11 @@ function tabSet(tab, save = true) {
   if (typeof wakeSyncAuto === "function") wakeSyncAuto();
   exStudioMount();
   exStudioBar.hidden = tab !== "files";
-  if (tab === "files") exStudioSet(curExTab);
+  if (tab === "files") {
+    exStudioSet(curExTab);
+    if (!WIDE.active) filesSubSet(curFilesSub, false);
+    else filesSubPaint();
+  }
   if (tab === "calibration") {
     if (typeof calSubApply === "function") calSubApply();
   } else if (typeof window.calIsOpen === "function" && window.calIsOpen()) {
@@ -272,6 +351,7 @@ function tabSet(tab, save = true) {
 function tabEnsureCard(id) {
   if (!id || !CARD_PRIMARY_TAB[id]) return;
   if (EX_STUDIO_IDS.includes(id)) exStudioSet(id);
+  if (FILES_SUB_IDS.includes(id)) filesSubSet(id);
   const allow = TAB_CARDS[curTab] || [];
   if (!allow.includes(id)) tabSet(CARD_PRIMARY_TAB[id]);
 }

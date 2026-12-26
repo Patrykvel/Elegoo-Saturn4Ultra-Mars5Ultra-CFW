@@ -131,6 +131,8 @@
     teldl:   ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband on the live force chart (synced with Overview)."],
     telenv:  ["40 Hz Min/Max Envelope", "Draws the true min–max force range captured at full 40 Hz (or 5 Hz on 16K) inside every 0.5 s log row so narrow peel spikes are never hidden by downsampling."],
     telanomon:["Anomaly Markers", "Shows color-coded event ticks along the top edge of both charts (hover any tick to see its exact label): Blue = Speed Cut (DL / Auto-Slow slowing down), Amber = Max Wait, Purple = No-Peel Alert (area ≥ 1.5 cm² with no peel force; tiny tips stay unflagged as Light Peel)."],
+    telfs:   ["Full Screen Chart", "Expands the main force, geometry, and timing chart to full screen for maximum readability."],
+    telp1fs: ["Full Screen Chart", "Expands the main force, geometry, and timing chart to full screen."],
     telfollow:["Auto-Follow (Live)", "Keeps your zoomed viewport anchored to the newest incoming samples during a live print. Turn off to inspect earlier layers without the chart scrolling away."],
     telrst:  ["Reset Zoom", "Zoom both synchronized charts back out to 100% of the print (same as double-clicking on either chart or pressing Esc / 0)."],
     telscatbtn:["Peel vs Area Scatter", "Toggles a correlation scatter plot of Peel Peak (g) vs Solid Area (cm²) with an average stress trendline to spot suction cups (above line) and delamination/no-peel (below line)."],
@@ -164,6 +166,7 @@
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
     cdl:     ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart (synced with Telemetry)."],
+    fcoptbtn:["Chart Options", "Show or hide chart overlays (Stages, Force Fill, Peel Limit), Auto-tare, and Force Sensor calibration shortcuts."],
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
     camfs:   ["Camera Full Screen", "Expands the live camera feed to full screen (uses native fullscreen or a full-viewport fallback on iOS/PWA)."],
     navcam:  ["Camera Live View", "Opens a dedicated full-width camera preview tab on mobile and tablet screens. Starts the stream automatically and stops it when you switch away."],
@@ -246,7 +249,16 @@
   tipEl.hidden = true;
   document.documentElement.appendChild(tipEl);
 
-  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0;
+  let tipTimer = 0, tipHideTimer = 0, tipTarget = null, tipOver = false, tipX = 0, tipY = 0, tipTouchUntil = 0, tipLastTap = null;
+  const tipIsCoarse = () => Date.now() < tipTouchUntil || (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+  const tipIsControl = el => !!(el && el.closest && el.closest("button, a, input, select, textarea, label, [role=\"button\"], [role=\"tab\"], [role=\"switch\"]"));
+
+  document.addEventListener("touchstart", () => { tipTouchUntil = Date.now() + 1000; }, {passive: true, capture: true});
+  document.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch") tipTouchUntil = Date.now() + 1000;
+    tipLastTap = (!tipEl.hidden && tipTarget) ? tipTarget : null;
+    if (!tipEl.contains(e.target)) tipHideNow();
+  }, true);
 
   function tipHtml(t, d) {
     return d ? `<div class="sgt-t">${t}</div><div class="sgt-d">${d}</div>` : `<div class="sgt-t" style="margin:0">${t}</div>`;
@@ -304,6 +316,7 @@
     host.dataset.sgtip = id;
     if (host.hasAttribute("title")) host.removeAttribute("title");
     host.addEventListener("mouseenter", e => {
+      if (tipIsCoarse()) return;
       clearTimeout(tipTimer); clearTimeout(tipHideTimer);
       tipTarget = host; tipX = e.clientX; tipY = e.clientY;
       tipTimer = setTimeout(() => { if (tipTarget === host) tipShow(FEATURE_TIPS[id] || info, tipX, tipY); }, 180);
@@ -316,10 +329,13 @@
       tipScheduleHide();
     });
     host.addEventListener("mousedown", tipHideNow);
+    host.addEventListener("click", tipHideNow);
     if (focusEl) {
       focusEl.addEventListener("focus", () => {
+        if (tipIsCoarse()) return;
+        try { if (!focusEl.matches(":focus-visible")) return; } catch (e) { return; }
         const r = host.getBoundingClientRect();
-        tipTarget = host; tipShow(info, r.left + r.width / 2, r.bottom);
+        tipTarget = host; tipShow(FEATURE_TIPS[id] || info, r.left + r.width / 2, r.bottom);
       });
       focusEl.addEventListener("blur", () => { if (tipTarget === host) tipTarget = null; tipScheduleHide(); });
     }
@@ -350,6 +366,7 @@
 
   // Delegated #sgtip support for dynamically rendered elements with data-tip-t / data-tip-d (e.g. Telemetry legend buttons)
   document.addEventListener("mouseover", e => {
+    if (tipIsCoarse()) return;
     const h = e.target.closest("[data-tip-t]");
     if (!h || h === tipTarget) return;
     clearTimeout(tipTimer); clearTimeout(tipHideTimer);
@@ -362,6 +379,18 @@
   document.addEventListener("mouseout", e => {
     const h = e.target.closest("[data-tip-t]");
     if (h && tipTarget === h && !h.contains(e.relatedTarget)) { tipTarget = null; tipScheduleHide(); }
+  });
+  document.addEventListener("click", e => {
+    const h = e.target.closest("[data-tip-t], [data-sgtip]");
+    if (!h) return;
+    if (tipIsCoarse() && !tipIsControl(h)) {
+      if (h === tipLastTap) { tipLastTap = null; return; }
+      const r = h.getBoundingClientRect();
+      const info = h.dataset.tipT ? [h.dataset.tipT, h.dataset.tipD || ""] : FEATURE_TIPS[h.dataset.sgtip];
+      if (info) { tipTarget = h; tipShow(info, r.left + r.width / 2, r.bottom); }
+      return;
+    }
+    tipHideNow();
   });
 
   /* Generic delegated +/- handler for Design System .sg-step capsules */

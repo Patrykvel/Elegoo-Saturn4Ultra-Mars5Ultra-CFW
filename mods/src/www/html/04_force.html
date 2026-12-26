@@ -1,12 +1,13 @@
   <section class="card" id="forcecard">
     <div class="cal-head">
-      <div class="chart-ctl">
+      <div class="chart-ctl fc-head-top">
         <div class="label">Live Force Telemetry</div>
         <span class="seg" id="cmode">
           <button type="button" data-m="live" class="on">Live</button><button type="button" data-m="layer">Per Layer</button>
         </span>
+        <button type="button" class="btn sm mob-fcopt-btn" id="fcoptbtn" aria-expanded="false" aria-label="Chart options">⚙</button>
       </div>
-      <div class="chart-ctl">
+      <div class="chart-ctl fc-head-bar">
         <button type="button" class="btn sm" id="czoom" data-tip-t="Wait Zoom" data-tip-d="Zoom Y-axis to ±150 g to inspect resin settling during Wait">Wait Zoom</button>
         <button type="button" class="btn sm" id="cpause" data-tip-t="Pause Chart" data-tip-d="Freeze chart to inspect peel peaks">⏸ Pause</button>
         <span class="seg" id="win">
@@ -28,6 +29,7 @@
         <span id="lg-t" hidden><i class="lg-t"></i>Vat, °C (right)</span>
         <span id="lg-tt" hidden><i class="lg-tt"></i>Target</span>
       </span>
+      <span class="mob-force-val" id="gmob" aria-hidden="true">–<small>g</small></span>
       <span class="dlpill" id="gpill" hidden>–</span>
     </div>
     <div class="chart" id="chartbox">

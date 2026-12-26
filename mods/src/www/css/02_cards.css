@@ -47,7 +47,10 @@
   .lpzoomwrap canvas { width: 100%; height: 100%; display: block; }
   .lpmeta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     font-size: var(--fs-label); color: var(--ink2); font-variant-numeric: tabular-nums; }
-  .jtext { grid-area: text; }
+  .jtext { grid-area: text; min-width: 0; }
+  .job-pv { display: none; }
+  .mob-force-val, .mob-fcopt-btn { display: none; }
+  @media (max-width: 1023px) { #camrow { display: none !important; } }
   .ring { grid-area: ring; position: relative; width: var(--ring); height: var(--ring); }
   .ring svg { width: var(--ring); height: var(--ring); transform: rotate(-90deg); }
   @media (max-width: 560px) {
@@ -843,3 +846,247 @@
     border-radius: var(--r-ctl) !important; background: var(--glass-card2); border: 1px solid var(--line) !important; }
   .lvl-screw-hit { cursor: pointer; transition: filter .16s ease; }
   .lvl-screw-hit:hover { filter: drop-shadow(0 0 6px var(--focus-ring)); }
+
+  /* Compact Mobile Cockpit cards (<640px & phone landscape) */
+  body.mob-compact #previewcard { display: none !important; }
+  body.mob-compact .job {
+    --ring: 56px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "ring text pv";
+    gap: var(--sp-sm);
+  }
+  body.mob-compact .ring .pct { font-size: var(--fs-sm) !important; }
+  body.mob-compact .job-pv {
+    grid-area: pv;
+    display: block;
+    width: 78px;
+    flex: none;
+  }
+  body.mob-compact .job-pv:not(:has(#jthumbwrap:not([hidden]))) { display: none; }
+  body.mob-compact .job-pv .jthumbwrap { aspect-ratio: 4 / 3; border-radius: var(--r-ctl); }
+  body.mob-compact .job-pv .jlbar { display: none !important; }
+  body.mob-compact .job-pv .jltog { top: 2px; right: 2px; padding: 1px 5px; font-size: var(--fs-dock); line-height: 1.25; }
+  body.mob-compact #statuscard .status { font-size: var(--fs-title); margin: 0; }
+  body.mob-compact #statuscard .phase { font-size: var(--fs-xs); min-height: 0; line-height: 1.25; }
+  body.mob-compact #statuscard .file {
+    margin-top: var(--sp-2);
+    padding: 4px var(--sp-sm);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: normal;
+  }
+  body.mob-compact #statuscard .meta { gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact #statuscard .meta > div { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #statuscard .meta b { font-size: var(--fs-xs); margin-top: 1px; }
+  body.mob-compact #statuscard .pctl { margin-top: var(--sp-2); gap: var(--sp-2); }
+  body.mob-compact #statuscard .pctl .btn { padding: 6px 10px; min-height: 34px; font-size: var(--fs-xs); }
+  body.mob-compact #statuscard .temps { gap: 5px; margin-top: var(--sp-2); }
+  body.mob-compact #statuscard .temps > div { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #statuscard .temps b { font-size: var(--fs-sm); margin-top: 1px; }
+  body.mob-compact #statuscard .filmbar { margin-top: 3px; height: 3px; }
+  body.mob-compact #platecard { margin-top: var(--sp-2); }
+  body.mob-compact #platecard .pc-sum { padding: 6px 9px; min-height: 34px; font-size: var(--fs-xs); }
+  body.mob-compact #statuscard .sys { margin-top: var(--sp-2); padding-top: var(--sp-2); gap: 5px; }
+  body.mob-compact #statuscard .sys .meter,
+  body.mob-compact #statuscard .sys .msub { display: none; }
+  body.mob-compact #statuscard .sys > * {
+    background: var(--glass-pill);
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    padding: 4px 7px;
+  }
+  body.mob-compact #statuscard .sys .mhead { align-items: center; gap: 4px; }
+  body.mob-compact #statuscard .sys .mhead .label { font-size: var(--fs-dock); }
+  body.mob-compact #statuscard .sys .mhead b { font-size: var(--fs-xs); }
+
+  /* Compact Live Force Telemetry */
+  body.mob-compact #forcecard > .cal-head { gap: 5px; }
+  body.mob-compact #forcecard .fc-head-top { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 6px; }
+  body.mob-compact #forcecard .fc-head-top .label { font-size: var(--fs-xs); margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body.mob-compact #forcecard #cmode { flex: none; flex-wrap: nowrap; white-space: nowrap; }
+  body.mob-compact #forcecard #cmode button { white-space: nowrap; }
+  body.mob-compact #forcecard .fc-head-bar {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  body.mob-compact #forcecard .fc-head-bar::-webkit-scrollbar { display: none; }
+  body.mob-compact #forcecard .fc-head-bar > * { flex: none; }
+  body.mob-compact .mob-force-val {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 78px;
+    flex: none;
+    font-size: var(--fs-base);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: var(--glass-card2);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent-bar, var(--gfill));
+    border-radius: var(--r-ctl);
+    padding: 2px 8px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  body.mob-compact .mob-force-val small { font-size: var(--fs-xs); font-weight: 500; color: var(--ink2); }
+  body.mob-compact .mob-fcopt-btn { display: inline-flex; padding: 3px 7px; flex: none; }
+  body.mob-compact #forcecard .fc-head-bar .btn.sm { padding: 3px 7px; }
+  body.mob-compact #forcecard .fc-head-bar .seg button { padding: 3px 6px; }
+  body.mob-compact #forcecard .chart-head { margin: 5px 0 4px; gap: 5px 8px; align-items: center; }
+  body.mob-compact #forcecard .legend { flex: 1 0 100%; gap: 4px 9px; font-size: var(--fs-xs); }
+  body.mob-compact #forcecard .chart { height: 192px; }
+  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); gap: 5px; }
+  body.mob-compact #forcecard .force-hero { display: none; }
+  body.mob-compact #forcecard .stats.fstats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  body.mob-compact #forcecard .stats.fstats .stat { padding: 5px 7px; border-radius: var(--r-ctl); }
+  body.mob-compact #forcecard .stats.fstats .stat .label { font-size: var(--fs-dock); letter-spacing: .3px; }
+  body.mob-compact #forcecard .stats.fstats .stat b { font-size: var(--fs-sm); margin-top: 1px; }
+  body.mob-compact #forcecard .clpills { gap: 4px; margin-top: var(--sp-2); }
+  body.mob-compact #forcecard .clpill { flex: 1 1 105px; padding: 4px 8px; font-size: var(--fs-xs); }
+  body.mob-compact #forcecard:not(.fc-opt-open) .stgbar,
+  body.mob-compact #forcecard:not(.fc-opt-open) .force-foot { display: none; }
+  body.mob-compact #forcecard .force-foot { margin-top: var(--sp-sm); padding-top: var(--sp-sm); gap: var(--sp-sm); }
+
+  /* Compact Quick Features (2-col dense grid, scoped strictly to #featcard) */
+  body.mob-compact #featcard .feat { margin-top: var(--sp-sm); }
+  body.mob-compact #featcard .featlist { gap: var(--sp-sm); }
+  body.mob-compact #featcard .fcol { gap: var(--sp-sm); }
+  body.mob-compact #featcard .fgrp { gap: var(--sp-1); }
+  body.mob-compact #featcard .fgrp-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 5px;
+  }
+  body.mob-compact #featcard .fgrp-box:has(.frow .btn) { grid-template-columns: minmax(0, 1fr); }
+  body.mob-compact #featcard .frow {
+    padding: 7px 8px;
+    background: var(--glass-pill);
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+  }
+  body.mob-compact #featcard .frow + .frow { border-top: 1px solid var(--line); }
+  body.mob-compact #featcard .frow:has(.fdrawer),
+  body.mob-compact #featcard .frow:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  body.mob-compact #featcard .frow .ftop { gap: 6px; }
+  body.mob-compact #featcard .fname b { font-size: var(--fs-xs); line-height: 1.2; }
+  body.mob-compact #featcard .fname span {
+    font-size: var(--fs-dock);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  body.mob-compact #featcard .fsw { width: 38px; height: 20px; }
+  body.mob-compact #featcard .fsw i { width: 18px; height: 14px; left: 2px; }
+  body.mob-compact #featcard .fsw.on i { transform: translate(14px, -50%); }
+
+  /* Compact Tuning / Heater / Calibration parameter grids */
+  body.mob-compact .sg-cap-grid { --cap-min: 145px; gap: var(--sp-2); }
+  body.mob-compact .sg-cap { padding: var(--sp-2); }
+  body.mob-compact .sg-cap .sg-step-btn { width: 28px; min-width: 28px; height: 28px; }
+  body.mob-compact .sg-cap .sg-step-val { font-size: var(--fs-sm); padding: 0 2px; gap: 2px; }
+  body.mob-compact .wgrid,
+  body.mob-compact .hrow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  body.mob-compact .tune-studio { gap: var(--sp-sm); }
+  body.mob-compact .tune-prebar { padding: 5px var(--sp-sm); gap: var(--sp-2); }
+  body.mob-compact .tune-row { padding: 7px var(--sp-3); }
+  body.mob-compact .tune-row .sub { font-size: var(--fs-xs); line-height: 1.25; }
+  body.mob-compact .tune-about { padding: 7px var(--sp-3); font-size: var(--fs-xs); line-height: 1.35; }
+  body.mob-compact .tcurve-wrap { padding: var(--sp-2); }
+  body.mob-compact .tcurve-wrap svg { max-height: 165px; }
+
+  /* Compact Hub Sub-Tab Bars (#tunhubbar, #calhubbar, #fileshubbar) */
+  body.wide-on #fileshubbar { display: none !important; }
+  body:not(.wide-on) .mob-fsub-off { display: none !important; }
+  body:not(.wide-on) #fviewseg,
+  body:not(.wide-on) #hviewseg,
+  body:not(.wide-on) #extabs { display: none !important; }
+  #fileshubbar { order: -10; padding: var(--sp-2) var(--sp-3); }
+  #fileshubseg { display: flex; width: 100%; padding: 3px; gap: 3px; }
+  #fileshubseg button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    white-space: nowrap; padding: 6px 6px; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--r-ctl); }
+  body.mob-compact #tunhubbar,
+  body.mob-compact #calhubbar,
+  body.mob-compact #fileshubbar { padding: 5px 6px; margin-bottom: var(--sp-sm); }
+  body.mob-compact .calhub-row { justify-content: stretch; }
+  body.mob-compact #ttabs,
+  body.mob-compact #calhubseg {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    padding: 3px;
+    gap: 3px;
+  }
+  body.mob-compact #ttabs::-webkit-scrollbar,
+  body.mob-compact #calhubseg::-webkit-scrollbar { display: none; }
+  body.mob-compact #ttabs button,
+  body.mob-compact #calhubseg button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: var(--fs-xs);
+  }
+
+  /* One-Screen Step-by-Step Calibration Wizards (#lvlcard, #calforcehub, #calstudio) */
+  body.mob-compact #lvlcard > .cal-head .sub,
+  body.mob-compact #calforcehub > .cal-head .sub { display: none; }
+  body.mob-compact .lvl-modebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: var(--sp-2);
+  }
+  body.mob-compact .lvl-mbtn { padding: 6px 8px; gap: 6px; justify-content: center; text-align: center; border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-mico,
+  body.mob-compact .lvl-mtxt small { display: none; }
+  body.mob-compact .lvl-mtxt b { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.mob-compact .lvl-shell { gap: var(--sp-sm); margin-top: var(--sp-2); }
+  body.mob-compact .lvl-stepper {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: var(--r-ctl);
+  }
+  body.mob-compact .lvl-stepper.cal-stepper { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  body.mob-compact .lvl-step { padding: 4px 2px; gap: 0; border-radius: var(--r-xs); }
+  body.mob-compact .lvl-step-n { width: 22px; height: 22px; font-size: var(--fs-xs); }
+  body.mob-compact .lvl-step-l { display: none; }
+  body.mob-compact .lvl-grid { gap: var(--sp-sm); }
+  body.mob-compact .lvl-grid > .lvl-visual { order: 1; }
+  body.mob-compact .lvl-grid > .lvl-dock { order: 2; }
+  body.mob-compact .lvl-visual { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-vtag { font-size: var(--fs-xs); letter-spacing: .5px; }
+  body.mob-compact .lvl-svgwrap { padding: 0; }
+  body.mob-compact .lvl-svgwrap svg,
+  body.mob-compact .lvl-visual .tcurve-wrap svg { max-height: 145px; }
+  body.mob-compact .lvl-visual .tune-about { display: none; }
+  body.mob-compact .lvl-dock { padding: var(--sp-3); gap: var(--sp-sm); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-h3 { font-size: var(--fs-base); line-height: 1.2; }
+  body.mob-compact .lvl-info { margin-top: var(--sp-1); font-size: var(--fs-xs); line-height: 1.32; }
+  body.mob-compact .lvl-panel { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); border-radius: var(--r-ctl); }
+  body.mob-compact .lvl-puckico { width: 36px; height: 36px; }
+  body.mob-compact .lvl-kpis { gap: 5px; }
+  body.mob-compact .lvl-dockfoot { gap: var(--sp-2); padding-top: var(--sp-2); }
+  body.mob-compact .lvl-navrow { flex-wrap: nowrap; gap: var(--sp-2); }
+  body.mob-compact .lvl-navrow .btn,
+  body.mob-compact .lvl-btnrow .btn { flex: 1 1 0; justify-content: center; padding: 7px 10px; min-height: 36px; font-size: var(--fs-sm); }
+
+  /* Compact System Profile footer & Device tiles */
+  body.mob-compact .set-foot { margin-top: var(--sp-sm); padding-top: var(--sp-sm); gap: 6px; }
+  body.mob-compact .set-foot-grp { width: 100%; gap: 5px; }
+  body.mob-compact .set-foot-grp .btn { flex: 1 1 auto; padding: 6px 8px; font-size: var(--fs-xs); text-align: center; justify-content: center; }
+  body.mob-compact .devgrid { gap: 6px; margin-top: var(--sp-sm); }
+  body.mob-compact .devtile { padding: 7px 9px; }

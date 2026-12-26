@@ -52,7 +52,9 @@ WWW_SRC = "mods/src/www"
 SGTAP_SRC = "mods/src/sgtap"
 CUST_ROOT = "mods/customer"
 WWW_OUT = "mods/customer/mod/www/index.html"
-WWW_MIN_OUT = "build/www/index.min.html"
+WWW_GZ_DIR = "build/www"
+WWW_GZ_OUT = "build/www/app.gz.bin"
+WWW_STUB_OUT = "build/www/index.html"
 SGTAP_OUT = "build/sgtap/libsgtap.stripped.so"
 SGCAM_OUT = "build/sgcam/sgcam.stripped"
 
@@ -319,14 +321,25 @@ def build_and_collect(
     env["WORK"] = work
     env["AA"] = aa
 
-    if "www" in comps:
+    def _collect_www(rebuild_src: bool) -> None:
         if dry_run:
-            log_line(f"PLAN  build www -> {WWW_OUT} -> {WWW_MIN_OUT}")
-            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
-        else:
+            if rebuild_src:
+                log_line(f"PLAN  build www -> {WWW_OUT} -> {WWW_GZ_OUT} + {WWW_STUB_OUT}")
+            else:
+                log_line(f"PLAN  package www -> {WWW_GZ_OUT} + {WWW_STUB_OUT}")
+            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_STUB_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
+            items.append({"name": "app.gz.bin", "local": os.path.join(REPO_ROOT, WWW_GZ_OUT), "remote": "/customer/mod/www/app.gz.bin", "mode": "644"})
+            return
+        if rebuild_src:
             run_build("www", [sys.executable, "tools/build_www.py"], env, WWW_OUT, verbose)
-            digest = run_build("www-min", [sys.executable, "tools/minify_www.py", WWW_OUT, WWW_MIN_OUT], env, WWW_MIN_OUT, verbose)
-            items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": digest})
+        gz_md5 = run_build("www-gz", [sys.executable, "tools/minify_www.py", "--gz-stub", WWW_OUT, WWW_GZ_DIR], env, WWW_GZ_OUT, verbose)
+        stub_md5 = md5_file(os.path.join(REPO_ROOT, WWW_STUB_OUT))
+        # Stage tiny redirect stub FIRST so replacing any legacy 900 KB index.html frees /customer flash before uploading app.gz.bin
+        items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_STUB_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": stub_md5})
+        items.append({"name": "app.gz.bin", "local": os.path.join(REPO_ROOT, WWW_GZ_OUT), "remote": "/customer/mod/www/app.gz.bin", "mode": "644", "md5": gz_md5})
+
+    if "www" in comps:
+        _collect_www(rebuild_src=True)
 
     if "sgtap" in comps:
         if not os.path.isdir(os.path.join(REPO_ROOT, work, "fs", "rootfs", "lib")):
@@ -350,12 +363,7 @@ def build_and_collect(
 
     for rel in sorted(files):
         if rel == WWW_OUT:
-            if dry_run:
-                log_line(f"PLAN  minify {WWW_OUT} -> {WWW_MIN_OUT}")
-                items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644"})
-            else:
-                digest = run_build("www-min", [sys.executable, "tools/minify_www.py", WWW_OUT, WWW_MIN_OUT], env, WWW_MIN_OUT, verbose)
-                items.append({"name": "index.html", "local": os.path.join(REPO_ROOT, WWW_MIN_OUT), "remote": "/customer/mod/www/index.html", "mode": "644", "md5": digest})
+            _collect_www(rebuild_src=False)
             continue
         mapped = customer_to_remote(rel)
         if not mapped:
@@ -411,7 +419,8 @@ class TelnetSession:
     def upload_file(self, local_path: str, remote_path: str) -> None:
         with open(local_path, "rb") as fh:
             payload = fh.read()
-        b64 = base64.b64encode(gzip.compress(payload, compresslevel=9)).decode("ascii")
+        already_gz = local_path.endswith((".gz", ".gz.bin"))
+        b64 = base64.b64encode(payload if already_gz else gzip.compress(payload, compresslevel=9)).decode("ascii")
         qdst = shlex.quote(remote_path)
         tmp_b64 = f"/tmp/.dlup_{os.getpid()}_{self.seq}.b64"
         qb64 = shlex.quote(tmp_b64)
@@ -427,8 +436,9 @@ class TelnetSession:
                 if f"__S{i}__".encode() not in ack:
                     self.run(f"rm -f {qb64} {qdst}", timeout=10)
                     raise RuntimeError(f"Upload stalled on {remote_path} (chunk {i}/{len(lines)})")
+        decode_cmd = f"base64 -d {qb64} > {qdst}" if already_gz else f"base64 -d {qb64} | gunzip > {qdst}"
         self.sock.sendall(
-            f"(base64 -d {qb64} | gunzip > {qdst}) && echo __U''P_OK__ || (rm -f {qdst}; echo __U''P_ERR__); rm -f {qb64}\r\n".encode()
+            f"({decode_cmd}) && echo __U''P_OK__ || (rm -f {qdst}; echo __U''P_ERR__); rm -f {qb64}\r\n".encode()
         )
         ack = read_until(self.sock, [b"__UP_OK__", b"__UP_ERR__"], 45)
         if b"__UP_OK__" not in ack:
@@ -524,6 +534,16 @@ def deploy_items(
             bk_cmds.append(f"[ ! -f {qrem} ] || [ -e {qdst} ] || cp -p {qrem} {qdst}")
         sess.run("; ".join(bk_cmds))
 
+        # 2.5) If deploying app.gz.bin, confirm printer's sgwebd.tcl supports it (or is being deployed now)
+        todo_remotes = {it["remote"] for it in todo}
+        if "/customer/mod/www/app.gz.bin" in todo_remotes and "/customer/mod/sgwebd.tcl" not in todo_remotes:
+            chk = sess.run("grep -q 'app\\.gz\\.bin' /customer/mod/sgwebd.tcl 2>/dev/null && printf '%s%s\\n' '@@GZ' '_OK' || printf '%s%s\\n' '@@GZ' '_OLD'")
+            if "@@GZ_OK" not in chk:
+                raise RuntimeError(
+                    "Printer's /customer/mod/sgwebd.tcl does not support app.gz.bin yet; run: "
+                    "python3 tools/deploy_live.py sgwebd.tcl www"
+                )
+
         # 3) Clean stale .new staging files, then upload, verify MD5, and swap one file at a time
         #    so peak /customer flash overhead is max(file_size) instead of sum(all_files).
         sess.run("rm -f /customer/mod/*.new /customer/mod/www/*.new")
@@ -541,6 +561,12 @@ def deploy_items(
                 raise RuntimeError(f"Remote MD5 verification or swap failed on {host} ({it['name']}); live file untouched")
             size = os.path.getsize(it["local"])
             log_line(f"SEND  {it['name']} -> {it['remote']} ({size}B, md5={it['md5']})")
+        if "/customer/mod/www/app.gz.bin" in todo_remotes:
+            sess.run(
+                "mkdir -p /tmp/sgweb && gzip -dc /customer/mod/www/app.gz.bin > /tmp/sgweb/index.html.tmp "
+                "&& chmod 644 /tmp/sgweb/index.html.tmp && mv -f /tmp/sgweb/index.html.tmp /tmp/sgweb/index.html",
+                timeout=30,
+            )
         sess.run("sync", timeout=30)
 
         # 5) Activate / restart hints
@@ -578,7 +604,7 @@ def deploy_items(
 
         if "/customer/mod/libsgtap.so" in names:
             notes.append("POWER CYCLE REQUIRED for libsgtap.so (do NOT soft reboot)")
-        elif names == {"/customer/mod/www/index.html"}:
+        elif names <= {"/customer/mod/www/index.html", "/customer/mod/www/app.gz.bin"}:
             notes.append(f"reload browser http://{host}:3030")
 
         suffix = f" | {'; '.join(notes)}" if notes else ""

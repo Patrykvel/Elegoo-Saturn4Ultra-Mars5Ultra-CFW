@@ -829,7 +829,7 @@
   .mt-3 { margin-top: var(--sp-3); }
   .mt-md { margin-top: var(--sp-md); }
   .mt-lg { margin-top: var(--sp-lg); }
-  .hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
+  .hsw.hsw-bare { min-height: 0; border: 0; padding: 0; margin: 0; }
   .sep-actions { justify-content: flex-end; margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
 
   /* 8. Modern Glass Toggle Switch (optical gradient track + elongated glass capsule thumb) */

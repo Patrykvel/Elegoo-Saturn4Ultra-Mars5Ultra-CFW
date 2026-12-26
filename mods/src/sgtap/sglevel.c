@@ -27,12 +27,12 @@
 #define LVL_MIN_FORCE_G   100.0
 #define LVL_MAX_FORCE_G   600.0
 #define LVL_HARD_CAP_G    800.0
-#define LVL_FAST_SPD      5.0f
-#define LVL_SLOW_SPD      2.5f    /* 50% speed calm final-centimeter approach (+10 mm -> +1.5 mm) before 0.10 mm/s probe */
-#define LVL_PROBE_SPD     0.10f   /* ultra-gentle final 1.5 mm approach (~5 um/tick, repeatable peak ~220-260 g) */
-#define LVL_LIFT_SPD      5.0f
-#define LVL_TARE_TICKS    20      /* 1.0 s tare in air at 20 Hz */
-#define LVL_HOLD_TICKS    8       /* 0.4 s settle hold after SG_Z_STOP */
+#define LVL_FAST_SPD      7.0f    /* fast free-air approach down to +8..15 mm above contact */
+#define LVL_SLOW_SPD      3.0f    /* calm final-centimeter approach before gentle probe */
+#define LVL_PROBE_SPD     0.15f   /* gentle final approach (~7.5 um/tick, repeatable peak below spring preload) */
+#define LVL_LIFT_SPD      7.0f    /* fast return lift back to clearance height */
+#define LVL_TARE_TICKS    10      /* 0.5 s tare in air at 20 Hz */
+#define LVL_HOLD_TICKS    5       /* 0.25 s settle hold after SG_Z_STOP */
 #define LVL_LIFT_TARGET_MM 100.0  /* clearance height after corner/center probe so hand can move puck */
 #define LVL_BLINK_MAX_MS  900000ull /* 15 min safety timeout for no-UV LCD blink */
 
@@ -168,7 +168,7 @@ static int lvl_save_file(void)
     snprintf(p, sizeof p, "%s/%s", sg_csvdir, LVL_FILE);
     int n = snprintf(buf, sizeof buf, "#sglvl 1 %ld %.4f %.4f %.4f %.4f %.4f %.0f\n",
                      ts, zc, k0, k1, k2, k3, fg);
-    return write_small(p, buf, n);
+    return write_small(p, buf, n) ? 0 : -2;
 }
 
 static void sglevel_init(void)
@@ -489,8 +489,11 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
         return;
     }
     if (strncmp(c, "save", 4) == 0) {
-        if (lvl_save_file() == 0)
+        int rc = lvl_save_file();
+        if (rc == 0)
             snprintf(res, len, "ok: leveling result saved");
+        else if (rc == -2)
+            snprintf(res, len, "error: failed to write %s", LVL_FILE);
         else
             snprintf(res, len, "error: measure all 4 corners first");
         return;
@@ -717,8 +720,8 @@ static void sglevel_idle(uint64_t now_ms)
                 fast_tgt = lvl.z_base + 10.0;
                 slow_tgt = lvl.z_base + 1.5;
             } else if (lvl.mode >= LVL_M_FL && lvl.mode <= LVL_M_BR && lvl.has_c) {
-                fast_tgt = lvl.z_c + 10.0;
-                slow_tgt = lvl.z_c + 1.5;
+                fast_tgt = lvl.z_c + 8.0;
+                slow_tgt = lvl.z_c + 0.8;
             } else {
                 fast_tgt = lvl.z_base + 15.0;
                 slow_tgt = lvl.z_base + 7.0;

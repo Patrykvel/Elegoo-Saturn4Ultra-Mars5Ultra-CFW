@@ -150,8 +150,6 @@
   .hbrand { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; letter-spacing: -.3px; line-height: 1.18; }
   .trow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-  .pclock { color: var(--ink2); font-size: var(--fs-label); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pclock.unset { color: var(--warn); }
   .build {
     color: var(--ink2); font-size: var(--fs-xs); font-weight: 600;
     background: var(--glass-pill); border: 1px solid var(--line);
@@ -470,32 +468,36 @@
     }
     header.app-sidebar .hmpill.updpill { width: 100%; padding: 8px 10px; }
     header.app-sidebar .hdrmeters {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-1);
       width: 100%;
+      background: var(--glass-pill);
+      border: 1px solid var(--line);
+      border-radius: var(--r-ctl);
+      padding: 3px 6px;
     }
     header.app-sidebar .hdrmeters .hmpill {
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      padding: 6px 4px;
+      flex-direction: row;
+      align-items: baseline;
+      gap: 4px;
+      padding: 3px 6px;
+      background: transparent;
+      border-color: transparent;
+      border-radius: var(--r-xs);
       font-size: var(--fs-label);
-      line-height: 1.15;
+      line-height: 1.2;
+      white-space: nowrap;
     }
-    header.app-sidebar .hdrmeters .hmpill b { font-size: var(--fs-sm); }
+    header.app-sidebar .hdrmeters span.hmpill { cursor: default; }
+    header.app-sidebar .hdrmeters span.hmpill:hover { background: transparent; border-color: transparent; color: var(--muted); }
+    header.app-sidebar .hdrmeters button.hmpill:hover { background: var(--glass-btn-hov); border-color: var(--line); color: var(--ink2); }
+    header.app-sidebar .hdrmeters .hmpill b { font-size: var(--fs-label); }
     header.app-sidebar .sb-foot {
       flex-direction: column;
       align-items: stretch;
       gap: var(--sp-2);
-    }
-    header.app-sidebar .pclock {
-      text-align: center;
-      padding: 4px 8px;
-      border-radius: var(--r-xs);
-      background: var(--glass-pill);
-      border: 1px solid var(--line);
-      font-size: var(--fs-label);
     }
     header.app-sidebar .sb-actions { width: 100%; gap: var(--sp-2); }
     header.app-sidebar .loginbtn { flex: 1 1 auto; justify-content: center; }
@@ -513,7 +515,6 @@
     .hero { font-size: var(--fs-hero) !important; }
     h1 { font-size: calc(var(--fs-title) - 1px); }
     .trow { gap: var(--sp-1) var(--sp-2); }
-    .pclock { display: none; }
     header.app-sidebar .loginbtn { padding: 0 9px; font-size: var(--fs-xs); }
   }
 

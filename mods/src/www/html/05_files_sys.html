@@ -339,17 +339,23 @@
           <span class="label">Elephant Foot Compensation</span>
           <span class="dlpill" id="efcpill">OFF</span>
         </div>
-        <div class="sub" id="efcstate">Off · Bottom &amp; transition layer edge compensation · works with any slicer</div>
+        <div class="sub" id="efcstate">Off · Stops the first layers from flaring out · works with any slicer</div>
       </div>
     </div>
 
     <div class="fgrp-box mt-3">
-      <label class="hsw tune-row"><span>Enable Elephant Foot Compensation <span class="sub sub-xs">Prevents bottom-layer flare on any sliced file</span></span><input type="checkbox" id="efcsw" role="switch"></label>
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="efcsw">Enable Elephant Foot Compensation</label>
+          <div class="sub">Automatically fixes bottom-layer flare on any sliced file</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="efcsw" role="switch"></label>
+      </div>
     </div>
     <div class="mxban" id="efcrpban" hidden></div>
 
     <div class="lvl-modebar" id="efcviewbar" role="tablist" aria-label="Elephant foot workspace">
-      <button type="button" role="tab" class="lvl-mbtn on" data-ev="tune" aria-selected="true" data-tip-t="Compensation Settings" data-tip-d="Configure compensation mode, inset width, edge exposure or dimming, transition taper, and compensated layer count.">
+      <button type="button" role="tab" class="lvl-mbtn on" data-ev="tune" aria-selected="true" data-tip-t="Compensation Settings" data-tip-d="Choose compensation mode, inset width, edge exposure or dimming, transition taper, and how many layers are compensated.">
         <span class="lvl-mico" aria-hidden="true">
           <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
             <rect x="4" y="18" width="20" height="5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
@@ -359,7 +365,7 @@
         </span>
         <span class="lvl-mtxt">
           <b>Compensation Settings</b>
-          <small>Mode, inset width, taper &amp; Resin Profile sync</small>
+          <small>Mode, inset width, edge dose &amp; Resin Profile sync</small>
         </span>
       </button>
       <button type="button" role="tab" class="lvl-mbtn" data-ev="cal" aria-selected="false" data-tip-t="6-Zone Calibration Print" data-tip-d="Generate and print six labeled 10×10×5 mm test cubes with different inset widths across the 3×2 build plate zones in a single run.">
@@ -375,7 +381,7 @@
         </span>
         <span class="lvl-mtxt">
           <b>6-Zone Calibration Print</b>
-          <small>Test 6 inset widths (0.00–0.50 mm) on 10 mm cubes in one run</small>
+          <small>Test 6 inset widths on 10 mm cubes in one quick print</small>
         </span>
       </button>
     </div>
@@ -386,89 +392,92 @@
         <div class="lvl-visual">
           <div class="lvl-vbar">
             <span class="lvl-vtag" id="efcvtag">2-Stage · Core + Edge</span>
-            <span class="dlpill" id="efcvbadge">Inset 0.15 mm</span>
+            <span class="dlpill" id="efcvbadge">Inset 0.15 mm · Edge 100%</span>
           </div>
-          <div class="lvl-svgwrap" id="efcsvglive"></div>
-          <div class="tune-about" id="efcguide"></div>
+          <div class="tcurve-wrap"><svg id="efcdiag" viewBox="0 0 620 278" role="img" aria-label="Visual comparison of elephant foot compensation"></svg></div>
+          <div class="dw-steps" id="efcsteps" data-for="efcdiag"></div>
         </div>
 
         <div class="lvl-dock">
           <div class="sg-stack">
-            <h3 class="lvl-h3">Compensation Parameters</h3>
-            <div>
-              <div class="label mb-1">1. Compensation Mode</div>
-              <div class="seg" id="efcmode" role="group" aria-label="Elephant foot compensation mode">
-                <button type="button" data-m="0" class="on">2-Stage (Core+Edge)</button>
-                <button type="button" data-m="1">Erosion</button>
-                <button type="button" data-m="2">Edge Dim</button>
+            <h3 class="lvl-h3">Compensation Settings</h3>
+
+            <div class="lvl-panel">
+              <div>
+                <div class="label mb-1">Mode</div>
+                <div class="seg full" id="efcmode" role="group" aria-label="Elephant foot compensation mode">
+                  <button type="button" data-m="0" class="on">2-Stage (Core + Edge)</button>
+                  <button type="button" data-m="1">Erosion</button>
+                  <button type="button" data-m="2">Edge Dim</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <span class="sg-cap-name">Inset width</span>
+                  <span class="sg-cap-sub">How far inward from the outer edge to compensate (0.00–1.00 mm)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" id="efcinsetm" aria-label="Decrease inset width">−</button>
+                  <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="1.00" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
+                  <button type="button" class="sg-step-btn" id="efcinsetp" aria-label="Increase inset width">+</button>
+                </div>
+              </div>
+              <div class="sg-cap-row" id="efcedgerow">
+                <div class="sg-cap-label">
+                  <span class="sg-cap-name">Edge exposure time</span>
+                  <span class="sg-cap-sub">Stage 2 full-layer flash vs normal layer time (100% = same as normal)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" id="efcedgem" aria-label="Decrease edge time">−</button>
+                  <span class="sg-step-val"><input id="efcedge" type="number" min="50" max="150" step="1" value="100" inputmode="numeric"><em>%</em></span>
+                  <button type="button" class="sg-step-btn" id="efcedgep" aria-label="Increase edge time">+</button>
+                </div>
+              </div>
+              <div class="sg-cap-row" id="efcdimrow" hidden>
+                <div class="sg-cap-label">
+                  <span class="sg-cap-name">Edge brightness</span>
+                  <span class="sg-cap-sub">LCD brightness on the outer border (30–60% works best)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" id="efcdimm" aria-label="Decrease edge brightness">−</button>
+                  <span class="sg-step-val"><input id="efcdim" type="number" min="10" max="90" step="1" value="40" inputmode="numeric"><em>%</em></span>
+                  <button type="button" class="sg-step-btn" id="efcdimp" aria-label="Increase edge brightness">+</button>
+                </div>
+              </div>
+              <div id="efctaperrow" hidden>
+                <div class="label mb-1">Transition fade</div>
+                <div class="seg full" id="efctaper" role="group" aria-label="Transition layer fade">
+                  <button type="button" data-t="0" class="on">Auto (match exposure)</button>
+                  <button type="button" data-t="1">Linear</button>
+                  <button type="button" data-t="2">Flat</button>
+                </div>
+              </div>
+              <div>
+                <div class="label mb-1">Layers to compensate</div>
+                <div class="seg full" id="efclaymode" role="group" aria-label="Compensated layer count">
+                  <button type="button" data-l="0" class="on">Auto (Bottom + Transition)</button>
+                  <button type="button" data-l="1">Custom layer count</button>
+                </div>
+              </div>
+              <div class="sg-cap-row" id="efclayrow" hidden>
+                <div class="sg-cap-label">
+                  <span class="sg-cap-name">Layer count</span>
+                  <span class="sg-cap-sub">Compensate this many layers from the bottom (1–30)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" id="efclaym" aria-label="Decrease layer count">−</button>
+                  <span class="sg-step-val"><input id="efclay" type="number" min="1" max="30" step="1" value="8" inputmode="numeric"><em>L</em></span>
+                  <button type="button" class="sg-step-btn" id="efclayp" aria-label="Increase layer count">+</button>
+                </div>
               </div>
             </div>
 
-            <div class="lvl-panel">
-            <div class="sg-cap-row">
-              <div class="sg-cap-label">
-                <span class="sg-cap-name">Inset width</span>
-                <span class="sg-cap-sub">Outer contour border width (0.00–1.00 mm)</span>
-              </div>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" id="efcinsetm" aria-label="Decrease inset width">−</button>
-                <span class="sg-step-val"><input id="efcinset" type="number" min="0" max="1.00" step="0.01" value="0.15" inputmode="decimal"><em>mm</em></span>
-                <button type="button" class="sg-step-btn" id="efcinsetp" aria-label="Increase inset width">+</button>
-              </div>
-            </div>
-            <div class="sg-cap-row" id="efcedgerow">
-              <div class="sg-cap-label">
-                <span class="sg-cap-name">Edge exposure time</span>
-                <span class="sg-cap-sub">Normal layer time on outer border (100% = exact normal time)</span>
-              </div>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" id="efcedgem" aria-label="Decrease edge time">−</button>
-                <span class="sg-step-val"><input id="efcedge" type="number" min="50" max="150" step="1" value="100" inputmode="numeric"><em>%</em></span>
-                <button type="button" class="sg-step-btn" id="efcedgep" aria-label="Increase edge time">+</button>
-              </div>
-            </div>
-            <div class="sg-cap-row" id="efcdimrow" hidden>
-              <div class="sg-cap-label">
-                <span class="sg-cap-name">Edge brightness</span>
-                <span class="sg-cap-sub">LCD gray level on outer border (30–60% typical)</span>
-              </div>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" id="efcdimm" aria-label="Decrease edge brightness">−</button>
-                <span class="sg-step-val"><input id="efcdim" type="number" min="10" max="90" step="1" value="40" inputmode="numeric"><em>%</em></span>
-                <button type="button" class="sg-step-btn" id="efcdimp" aria-label="Increase edge brightness">+</button>
-              </div>
-            </div>
-            <div id="efctaperrow" hidden>
-              <div class="label mb-1">Transition taper</div>
-              <div class="seg" id="efctaper" role="group" aria-label="Transition layer taper">
-                <button type="button" data-t="0" class="on">Auto (follow exposure)</button>
-                <button type="button" data-t="1">Linear</button>
-                <button type="button" data-t="2">Flat</button>
-              </div>
-            </div>
-            <div>
-              <div class="label mb-1">Compensated layers</div>
-              <div class="seg" id="efclaymode" role="group" aria-label="Compensated layer count">
-                <button type="button" data-l="0" class="on">Auto (Bottom + Transition)</button>
-                <button type="button" data-l="1">Custom N</button>
-              </div>
-            </div>
-            <div class="sg-cap-row" id="efclayrow" hidden>
-              <div class="sg-cap-label">
-                <span class="sg-cap-name">Layer count</span>
-                <span class="sg-cap-sub">Apply compensation to layers 1..N (1–30)</span>
-              </div>
-              <div class="sg-step">
-                <button type="button" class="sg-step-btn" id="efclaym" aria-label="Decrease layer count">−</button>
-                <span class="sg-step-val"><input id="efclay" type="number" min="1" max="30" step="1" value="8" inputmode="numeric"><em>L</em></span>
-                <button type="button" class="sg-step-btn" id="efclayp" aria-label="Increase layer count">+</button>
-              </div>
-            </div>
-          </div>
+            <div class="tune-about" id="efcguide"></div>
           </div>
 
           <div class="lvl-dockfoot">
-            <div class="lvl-statusline" id="efcstat">Off: layer images pass through unmodified.</div>
+            <div class="lvl-statusline" id="efcstat">Off: prints use the original sliced layers untouched.</div>
             <div class="err-line" id="efcerr" hidden></div>
             <div class="lvl-btnrow">
               <button class="btn primary lvl-grow" type="button" id="efcapply">Apply</button>
@@ -485,28 +494,36 @@
         <div class="lvl-visual">
           <div class="lvl-vbar">
             <span class="lvl-vtag" id="efccalvtag">Build Plate · 6-Zone Preview (3×2)</span>
-            <span class="dlpill" id="efccalbadge">6 × 10 mm Cubes</span>
+            <span class="dlpill" id="efccalbadge">2-Stage · 6 × 10 mm</span>
           </div>
-          <div class="lvl-svgwrap" id="efccalsvg"></div>
-          <div class="tnote">Generates six labeled 10×10×5 mm cubes placed in the 3×2 zones using your active Resin Profile, arms 6-zone calibration, uploads <code>_cfw_efc_cal_10mm.goo</code>, and starts printing. Measure the bottom edge with calipers and enter the winning Inset in <b>Compensation Settings</b>. Auto-disables after the job.</div>
+          <div class="tcurve-wrap"><svg id="efccalsvg" viewBox="0 0 620 340" role="img" aria-label="6-zone build plate inset preview"></svg></div>
+          <div class="tune-about">
+            <b>How 6-zone calibration works</b>
+            Prints six numbered 10×10×5 mm cubes in one run — each zone tests a different inset width using your active Resin Profile. Measure the bottom edge of each cube with calipers, pick the cleanest flush wall, and enter that value in <b>Compensation Settings</b>. Calibration turns itself off automatically when the print finishes.
+          </div>
         </div>
 
         <div class="lvl-dock">
           <div class="sg-stack">
-            <h3 class="lvl-h3">6-Zone Inset Calibration</h3>
-            <label class="hsw"><span>Arm 6-Zone Calibration <span class="sub fw4">· auto-clears after job</span></span><input type="checkbox" id="efccalsw" role="switch"></label>
+            <h3 class="lvl-h3">6-Zone Test Print</h3>
 
             <div class="lvl-panel">
-              <div class="label">1. Per-Zone Inset Width (mm)</div>
-              <div class="sg-cap-grid cols-3" id="efccalgrid">
-                <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="0" type="number" min="0" max="1.00" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span></div></div>
-                <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="1" type="number" min="0" max="1.00" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span></div></div>
-                <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="2" type="number" min="0" max="1.00" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span></div></div>
-                <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="3" type="number" min="0" max="1.00" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span></div></div>
-                <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="4" type="number" min="0" max="1.00" step="0.01" value="0.40" inputmode="decimal"><em>mm</em></span></div></div>
-                <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step compact"><span class="sg-step-val"><input class="efccz" data-z="5" type="number" min="0" max="1.00" step="0.01" value="0.50" inputmode="decimal"><em>mm</em></span></div></div>
+              <div class="lvl-ctlrow">
+                <div class="label">Per-zone inset width</div>
+                <div class="lvl-btnrow" id="efccalpre">
+                  <button type="button" class="btn sm" data-pre="0,0.05,0.10,0.15,0.20,0.25" data-tip-t="Fine range (0.00–0.25 mm)" data-tip-d="Fill zones 1–6 in 0.05 mm steps for dialing in small elephant foot">Fine 0–0.25</button>
+                  <button type="button" class="btn sm" data-pre="0,0.10,0.20,0.30,0.40,0.50" data-tip-t="Wide range (0.00–0.50 mm)" data-tip-d="Fill zones 1–6 in 0.10 mm steps for a broad first test">Wide 0–0.50</button>
+                </div>
               </div>
-              <div class="label">2. Calibration File Layers</div>
+              <div class="sg-cap-grid cols-3" id="efccalgrid">
+                <div class="sg-cap"><span class="sg-cap-name">Rear Left (1)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 1">−</button><span class="sg-step-val"><input class="efccz" data-z="0" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.00" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 1">+</button></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Rear Mid (2)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 2">−</button><span class="sg-step-val"><input class="efccz" data-z="1" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.10" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 2">+</button></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Rear Right (3)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 3">−</button><span class="sg-step-val"><input class="efccz" data-z="2" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.20" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 3">+</button></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Left (4)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 4">−</button><span class="sg-step-val"><input class="efccz" data-z="3" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.30" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 4">+</button></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Mid (5)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 5">−</button><span class="sg-step-val"><input class="efccz" data-z="4" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.40" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 5">+</button></div></div>
+                <div class="sg-cap"><span class="sg-cap-name">Front Right (6)</span><div class="sg-step compact"><button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease Zone 6">−</button><span class="sg-step-val"><input class="efccz" data-z="5" data-step="0.05" type="number" min="0" max="1.00" step="0.01" value="0.50" inputmode="decimal"><em>mm</em></span><button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase Zone 6">+</button></div></div>
+              </div>
+              <div class="label">Test print layers</div>
               <div class="sg-cap-grid" id="efccallaygrid">
                 <div class="sg-cap">
                   <span class="sg-cap-name">Bottom layers</span>
@@ -530,7 +547,7 @@
           </div>
 
           <div class="lvl-dockfoot">
-            <div class="lvl-statusline" id="efccalprog">Ready — uses active mode &amp; Resin Profile exposure.</div>
+            <div class="lvl-statusline" id="efccalprog">Ready — uses your active mode &amp; Resin Profile exposure.</div>
             <div class="lvl-btnrow">
               <button class="btn primary lvl-grow" type="button" id="efcgencal">Generate &amp; Print 10mm Cubes</button>
               <button class="btn" type="button" id="efcdlcal">Download .goo</button>
@@ -549,13 +566,13 @@
           <span class="dlpill" id="lvlpill">Ready</span>
           <span class="dlpill" id="lvllastpill" hidden></span>
         </div>
-        <div class="sub">Low-force leveling below spring preload — choose guided 4-corner puck calibration or 4-paper verification</div>
+        <div class="sub">Measures your build plate gently below spring preload — run the 7-step puck wizard or a quick 4-paper check</div>
       </div>
     </div>
 
     <!-- Clean 2-card mode selector directly under header -->
     <div class="lvl-modebar" id="lvlmode" role="tablist" aria-label="Bed leveling mode">
-      <button type="button" role="tab" class="lvl-mbtn on" data-lm="wizard" aria-selected="true" data-tip-t="7-Step Puck Wizard" data-tip-d="Probes Center and all 4 corners at low force below spring preload, then computes exact screw turn angles in degrees.">
+      <button type="button" role="tab" class="lvl-mbtn on" data-lm="wizard" aria-selected="true" data-tip-t="7-Step Puck Wizard" data-tip-d="Probes Center and all 4 corners at low force below spring preload, then shows exact screw turns for each corner.">
         <span class="lvl-mico" aria-hidden="true">
           <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
             <circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.8"/>
@@ -564,10 +581,10 @@
         </span>
         <span class="lvl-mtxt">
           <b>7-Step Puck Wizard</b>
-          <small>Measures 4 corners in mm &amp; exact screw turn angles</small>
+          <small>Measures all 4 corners &amp; shows exact screw turns</small>
         </span>
       </button>
-      <button type="button" role="tab" class="lvl-mbtn" data-lm="paper" aria-selected="false" data-tip-t="Low-Force 4-Paper Check" data-tip-d="Lowers the build plate gently onto 4 corner paper strips and stops immediately at first contact without flexing the leveling springs.">
+      <button type="button" role="tab" class="lvl-mbtn" data-lm="paper" aria-selected="false" data-tip-t="Low-Force 4-Paper Check" data-tip-d="Lowers the build plate gently onto 4 corner paper strips and stops immediately at first touch without compressing the leveling springs.">
         <span class="lvl-mico" aria-hidden="true">
           <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
             <rect x="4" y="5" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
@@ -578,7 +595,7 @@
         </span>
         <span class="lvl-mtxt">
           <b>Low-Force 4-Paper Check</b>
-          <small>Gentle first-contact stop without flexing springs</small>
+          <small>Gentle first-touch stop without flexing the springs</small>
         </span>
       </button>
     </div>
@@ -588,13 +605,13 @@
       <div class="lvl-stepper" id="lvlrail" role="tablist" aria-label="Bed leveling steps"></div>
 
       <div class="lvl-grid">
-        <!-- Left: Hero Visual Stage -->
+        <!-- Hero Visual Stage -->
         <div class="lvl-visual">
           <div class="lvl-vbar">
             <span class="lvl-vtag" id="lvlkicker">Step 1 of 7</span>
             <span class="dlpill" id="lvlvbadge">UV: OFF</span>
           </div>
-          <div class="lvl-svgwrap" id="lvlsvg"></div>
+          <div class="tcurve-wrap" id="lvlsvg"></div>
         </div>
 
         <!-- Focused Step Action Dock -->
@@ -605,71 +622,86 @@
               <div class="lvl-info" id="lvlinfo"></div>
             </div>
 
-            <!-- Step 1 only: Plate Prep (Home Z / Lift) + Calibration Puck Generator -->
-          <div class="lvl-panel" id="lvlpuckbox">
-            <div class="lvl-ctlrow">
-              <span class="sub">Z axis prep</span>
-              <div class="lvl-btnrow">
-                <button type="button" class="btn" id="lvlhome">Home Z</button>
-                <button type="button" class="btn" id="lvllift40">Lift to 100 mm</button>
+            <!-- Step 1 only: Plate Prep + Calibration Puck Generator -->
+            <div class="sg-stack" id="lvlpuckbox">
+              <div class="lvl-panel">
+                <div class="lvl-ctlrow">
+                  <div class="minw0">
+                    <div class="lvl-ptitle">Z axis preparation</div>
+                    <div class="sub">Home first, then lift to 100 mm for comfortable hand clearance</div>
+                  </div>
+                  <div class="lvl-btnrow">
+                    <button type="button" class="btn" id="lvlhome">Home Z</button>
+                    <button type="button" class="btn" id="lvllift40">Lift to 100 mm</button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="lvl-puckhead lvl-jogwrap">
-              <div class="lvl-puckico" aria-hidden="true">
-                <svg viewBox="0 0 44 44" width="38" height="38" fill="none">
-                  <path d="M6 25 V31 A16 5 0 0 0 38 31 V25" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
-                  <ellipse cx="22" cy="25" rx="16" ry="5" fill="var(--cbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-                  <path d="M12 24 C12 13, 32 13, 32 24" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.8"/>
-                  <path d="M20 30 L22 27 L24 30" stroke="var(--ambertxt)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </div>
-              <div class="minw0">
-                <div class="lvl-ptitle">Domed Calibration Puck (Ø24 × 5.5 mm)</div>
-                <div class="sub" id="lvlpuckmsg">Spherical dome top + front rim notch · uses active Resin Profile.</div>
-              </div>
-            </div>
-            <div class="lvl-sprow">
-              <label class="hsw lvl-spopt" id="lvlpuckspwrap"><span>Include 6× 3mm spacers <span class="sub sub-xs">Ø8.0/6.25 mm · 0 min extra</span></span><input type="checkbox" id="lvlpucksp" role="switch"></label>
-              <button type="button" class="btn sm" id="lvlspstl">Spacer .stl</button>
-            </div>
-            <div class="sub"><b>Why 3 mm spacers?</b> Adds +3 mm upward travel on the 4 leveling posts so springs don't bottom out. Install 4 (2 spares), tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down range.</div>
-            <div class="lvl-btnrow">
-              <button type="button" class="btn" id="lvlpuckdl">Download .goo</button>
-              <button type="button" class="btn primary" id="lvlpuckpr">Upload &amp; Print</button>
-            </div>
-          </div>
 
-          <!-- Steps 2-6 only: Live Telemetry + LCD Targets + Probe Control -->
-          <div class="lvl-panel" id="lvllive" hidden>
-            <div class="lvl-kpis">
-              <div class="stat"><div class="label">Live Force</div><b id="lvlg">–</b></div>
-              <div class="stat"><div class="label">Z Position</div><b id="lvlz">–</b></div>
-            </div>
-            <div class="lvl-ctlrow">
-              <span class="sub">LCD 2 Hz guides (UV off)</span>
-              <button type="button" class="btn" id="lvlblinkbtn" data-tip-t="2 Hz No-UV LCD Targets" data-tip-d="Blinks 5 puck placement targets on the LCD at 2 Hz with UV completely OFF (0%) so you can place the puck accurately">LCD Targets: Off</button>
-            </div>
-            <div class="sub lvl-statusline" id="lvlst">Idle</div>
-          </div>
-
-          <!-- Step 7 only: Flatness KPIs + Reference -->
-          <div class="lvl-panel" id="lvlpitchbox" hidden>
-            <div class="lvl-kpis">
-              <div class="stat"><div class="label">4-Corner Spread</div><b id="lvlspread">–</b></div>
-              <div class="stat"><div class="label">Center Flatness</div><b id="lvlflat">–</b></div>
-            </div>
-            <div class="sub" id="lvlreflbl">Reference: Auto minimal-turns (click any corner to override)</div>
-            <div class="lvl-ctlrow" id="lvlre1row">
-              <span class="sub">Re-probe one corner</span>
-              <div class="lvl-btnrow">
-                <button type="button" class="btn sm" data-re1="0">FL</button>
-                <button type="button" class="btn sm" data-re1="1">FR</button>
-                <button type="button" class="btn sm" data-re1="2">BL</button>
-                <button type="button" class="btn sm" data-re1="3">BR</button>
+              <div class="lvl-panel">
+                <div class="lvl-puckhead">
+                  <div class="lvl-puckico" aria-hidden="true">
+                    <svg viewBox="0 0 44 44" width="38" height="38" fill="none">
+                      <path d="M6 25 V31 A16 5 0 0 0 38 31 V25" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+                      <ellipse cx="22" cy="25" rx="16" ry="5" fill="var(--cbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+                      <path d="M12 24 C12 13, 32 13, 32 24" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.8"/>
+                      <path d="M20 30 L22 27 L24 30" stroke="var(--ambertxt)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                  <div class="minw0">
+                    <div class="lvl-ptitle">Domed Calibration Puck (Ø24 × 5.5 mm)</div>
+                    <div class="sub" id="lvlpuckmsg">Rounded top eliminates tilt error · uses your active Resin Profile</div>
+                  </div>
+                </div>
+                <div class="lvl-sprow">
+                  <div class="fgrp-box lvl-grow" id="lvlpuckspwrap">
+                    <div class="tune-row">
+                      <div class="minw0">
+                        <label class="tune-title" for="lvlpucksp">Include 6× 3mm spacers</label>
+                        <div class="sub">Adds +3 mm travel on leveling posts · 0 min extra</div>
+                      </div>
+                      <label class="hsw hsw-bare"><input type="checkbox" id="lvlpucksp" role="switch"></label>
+                    </div>
+                  </div>
+                  <button type="button" class="btn sm" id="lvlspstl">Spacer .stl</button>
+                </div>
+                <div class="lvl-btnrow">
+                  <button type="button" class="btn" id="lvlpuckdl">Download .goo</button>
+                  <button type="button" class="btn primary lvl-grow" id="lvlpuckpr">Upload &amp; Print</button>
+                </div>
               </div>
             </div>
-            <div class="sub" id="lvllastmeta"></div>
-          </div>
+
+            <!-- Steps 2-6 only: Live Telemetry + LCD Targets + Probe Control -->
+            <div class="lvl-panel" id="lvllive" hidden>
+              <div class="lvl-kpis">
+                <div class="stat"><div class="label">Live Force</div><b id="lvlg">–</b></div>
+                <div class="stat"><div class="label">Z Position</div><b id="lvlz">–</b></div>
+              </div>
+              <div class="lvl-ctlrow">
+                <span class="sub">LCD placement rings (UV off)</span>
+                <button type="button" class="btn" id="lvlblinkbtn" data-tip-t="2 Hz No-UV LCD Targets" data-tip-d="Blinks 5 puck placement targets on the LCD at 2 Hz with UV completely OFF (0%) so you can position the puck accurately">LCD Targets: Off</button>
+              </div>
+              <div class="sub lvl-statusline" id="lvlst">Idle</div>
+            </div>
+
+            <!-- Step 7 only: Flatness KPIs + Reference -->
+            <div class="lvl-panel" id="lvlpitchbox" hidden>
+              <div class="lvl-kpis">
+                <div class="stat"><div class="label">4-Corner Spread</div><b id="lvlspread">–</b></div>
+                <div class="stat"><div class="label">Center Flatness</div><b id="lvlflat">–</b></div>
+              </div>
+              <div class="sub" id="lvlreflbl">Reference corner: Auto (fewest turns · click any corner on the map to change)</div>
+              <div class="lvl-ctlrow" id="lvlre1row">
+                <span class="sub">Re-measure one corner</span>
+                <div class="lvl-btnrow">
+                  <button type="button" class="btn sm" data-re1="0">FL</button>
+                  <button type="button" class="btn sm" data-re1="1">FR</button>
+                  <button type="button" class="btn sm" data-re1="2">BL</button>
+                  <button type="button" class="btn sm" data-re1="3">BR</button>
+                </div>
+              </div>
+              <div class="sub" id="lvllastmeta"></div>
+            </div>
           </div>
 
           <!-- Dock Footer Actions -->
@@ -694,56 +726,49 @@
     <!-- MODE 2: MODERN LOW-FORCE 4-PAPER CHECK (MATCHES WIZARD HERO STAGE + ACTION DOCK) -->
     <div id="lvlpaper" class="lvl-shell" hidden>
       <div class="lvl-grid">
-        <!-- Left: Hero Visual Stage -->
+        <!-- Hero Visual Stage -->
         <div class="lvl-visual">
           <div class="lvl-vbar">
             <span class="lvl-vtag">Low-Force 4-Paper Verification</span>
-            <span class="dlpill" id="lvlpvbadge">Stops @ 250 g · No Spring Flex</span>
+            <span class="dlpill" id="lvlpvbadge">Stops @ 150 g · No Spring Flex</span>
           </div>
-          <div class="lvl-svgwrap" id="lvlpsvg">
-            <svg viewBox="0 0 640 250" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <text x="215" y="17" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK (Z COLUMN)</text>
+          <div class="tcurve-wrap" id="lvlpsvg">
+            <svg viewBox="0 0 620 264" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="lp-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".10"/></linearGradient>
+                <linearGradient id="lp-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".06"/></linearGradient>
+              </defs>
+              <text x="310" y="18" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>
               <!-- LCD glass frame -->
-              <rect x="44" y="25" width="342" height="190" rx="10" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.8"/>
-              <rect x="56" y="35" width="318" height="170" rx="5" fill="var(--input)" stroke="var(--line)" stroke-width="1.2"/>
+              <rect x="96" y="28" width="428" height="206" rx="12" fill="var(--card2)" fill-opacity=".42" stroke="var(--bd3)" stroke-width="1.5"/>
+              <rect x="110" y="40" width="400" height="182" rx="7" fill="none" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3"/>
               <!-- 4 paper strips extending past corners with tug arrows -->
-              <rect x="26" y="43" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-              <text x="86" y="76" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BL</text>
-              <path d="M22 72 H8 M13 67 L7 72 L13 77" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="74" y="50" width="128" height="62" rx="5" fill="url(#lp-a)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="142" y="85" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BL</text>
+              <path d="M68 81 H48 M54 76 L47 81 L54 86" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 
-              <rect x="294" y="43" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-              <text x="344" y="76" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BR</text>
-              <path d="M408 72 H422 M417 67 L423 72 L417 77" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="418" y="50" width="128" height="62" rx="5" fill="url(#lp-a)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="478" y="85" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">BR</text>
+              <path d="M552 81 H572 M566 76 L573 81 L566 86" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 
-              <rect x="26" y="139" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-              <text x="86" y="172" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FL</text>
-              <path d="M22 168 H8 M13 163 L7 168 L13 173" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="74" y="150" width="128" height="62" rx="5" fill="url(#lp-a)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="142" y="185" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FL</text>
+              <path d="M68 181 H48 M54 176 L47 181 L54 186" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 
-              <rect x="294" y="139" width="110" height="58" rx="3" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-              <text x="344" y="172" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FR</text>
-              <path d="M408 168 H422 M417 163 L423 168 L417 173" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="418" y="150" width="128" height="62" rx="5" fill="url(#lp-a)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+              <text x="478" y="185" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">FR</text>
+              <path d="M552 181 H572 M566 176 L573 181 L566 186" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 
               <!-- Build plate outline resting gently on the 4 papers -->
-              <rect x="74" y="51" width="282" height="138" rx="8" fill="var(--onbg)" fill-opacity="0.35" stroke="var(--gfill)" stroke-width="1.8" stroke-dasharray="5 3"/>
-              <text x="215" y="117" text-anchor="middle" fill="var(--gtxt)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Build plate rests gently</text>
-              <text x="215" y="135" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">at first contact (stays down)</text>
-              <text x="215" y="236" text-anchor="middle" fill="var(--ink)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER ▲</text>
-
-              <!-- Right comparison callout -->
-              <g transform="translate(436, 25)">
-                <rect x="0" y="0" width="192" height="88" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
-                <text x="12" y="22" fill="var(--errtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✗ Stock Leveling (~5 kg)</text>
-                <text x="12" y="42" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">High force compresses the</text>
-                <text x="12" y="57" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">4 springs, hiding tilt until</text>
-                <text x="12" y="72" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">all 4 papers grip.</text>
-
-                <rect x="0" y="102" width="192" height="88" rx="8" fill="var(--onbg)" stroke="var(--gbd)" stroke-width="1.2"/>
-                <text x="12" y="124" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">✓ CFW First Touch (150 g)</text>
-                <text x="12" y="144" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Stops immediately before</text>
-                <text x="12" y="159" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">springs deflect — reveals</text>
-                <text x="12" y="174" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">true unloaded flatness.</text>
-              </g>
+              <rect x="134" y="60" width="352" height="142" rx="9" fill="url(#lp-g)" stroke="var(--gfill)" stroke-width="1.8" stroke-dasharray="5 3"/>
+              <text x="310" y="126" text-anchor="middle" fill="var(--gtxt)" font-size="13" font-weight="700" font-family="var(--font-sans)">Build plate stops gently at first touch</text>
+              <text x="310" y="146" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Tug each corner strip to check equal resistance</text>
+              <text x="310" y="253" text-anchor="middle" fill="var(--ink2)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>
             </svg>
+          </div>
+          <div class="tune-about">
+            <b>Why low-force touch beats stock leveling</b>
+            Stock leveling pushes down with ~5 kg, compressing all 4 springs until every paper grips — hiding real bed tilt. CFW stops immediately at 150 g before the springs flex, revealing true unloaded flatness across all 4 corners.
           </div>
         </div>
 
@@ -751,7 +776,7 @@
         <div class="lvl-dock">
           <div class="sg-stack">
             <div>
-              <h3 class="lvl-h3">Verify equal paper drag at first contact</h3>
+              <h3 class="lvl-h3">Verify equal paper drag at first touch</h3>
               <div class="lvl-info">
                 <ol class="cal-wiz-list">
                   <li><span>Remove the vat, wipe the LCD clean, and place <b>4 paper strips</b> at the 4 corners.</span></li>
@@ -779,10 +804,10 @@
             <div>
               <div class="label mb-1">Micro-Jog Z (at contact)</div>
               <div class="lvl-btnrow">
-                <button type="button" class="btn lvl-grow" data-jog="-0.05">−0.05 mm</button>
-                <button type="button" class="btn lvl-grow" data-jog="-0.02">−0.02 mm</button>
-                <button type="button" class="btn lvl-grow" data-jog="+0.02">+0.02 mm</button>
-                <button type="button" class="btn lvl-grow" data-jog="+0.05">+0.05 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="-0.05" data-tip-t="Lower Z by 0.05 mm" data-tip-d="Nudges the build plate down 0.05 mm to slightly increase paper drag">−0.05 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="-0.02" data-tip-t="Lower Z by 0.02 mm" data-tip-d="Fine-nudges the build plate down 0.02 mm at contact">−0.02 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="+0.02" data-tip-t="Raise Z by 0.02 mm" data-tip-d="Fine-nudges the build plate up 0.02 mm to lighten paper drag">+0.02 mm</button>
+                <button type="button" class="btn lvl-grow" data-jog="+0.05" data-tip-t="Raise Z by 0.05 mm" data-tip-d="Nudges the build plate up 0.05 mm to release paper grip">+0.05 mm</button>
               </div>
             </div>
           </div>
@@ -798,7 +823,7 @@
           <span class="label">Force Sensor Calibration</span>
           <span class="dlpill" id="calwpill">Setup</span>
         </div>
-        <div class="sub" id="calcur">Calibrate load-cell sensitivity (raw/g), build-plate weight, and Dynamic Lift / Tilt peel floor</div>
+        <div class="sub" id="calcur">Calibrate sensor sensitivity and build-plate weight for accurate live force, Dynamic Wait, Lift, and Tilt</div>
       </div>
     </div>
 
@@ -806,13 +831,17 @@
       <div class="lvl-stepper cal-stepper" id="calrail" role="tablist" aria-label="Calibration steps"></div>
 
       <div class="lvl-grid">
-        <!-- Left: Hero Visual Stage -->
+        <!-- Hero Visual Stage -->
         <div class="lvl-visual">
           <div class="lvl-vbar">
             <span class="lvl-vtag" id="calvtag">Setup · 5 Steps</span>
             <span class="dlpill" id="calvbadge">~2 min · Linear Fit</span>
           </div>
-          <div class="lvl-svgwrap" id="calart" aria-hidden="true"></div>
+          <div class="tcurve-wrap" id="calart" aria-hidden="true"></div>
+          <div class="tune-about">
+            <b>Why calibrate the force sensor?</b>
+            Measures your sensor's exact sensitivity and dry build-plate weight in 5 quick steps so live force readings (g), Dynamic Wait settling, Dynamic Lift limits, and Dynamic Tilt peel detection all match your printer.
+          </div>
         </div>
 
         <!-- Focused Action Dock -->
@@ -820,7 +849,7 @@
           <div class="sg-stack">
             <div>
               <h3 class="lvl-h3" id="caltitle">Before you start</h3>
-              <div class="instr cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the force sensor and weighs your build plate so live force readings and the Dynamic Lift / Tilt peel floor match your printer.</div>
+              <div class="mxban cal-wiz-first" id="calfirst" hidden><b>First-time setup:</b> this quick 5-step wizard calibrates the force sensor and weighs your build plate so live force readings and peel detection match your printer.</div>
               <div class="cal-wiz-saved" id="calsaved" hidden></div>
             </div>
 
@@ -858,7 +887,7 @@
                       </div>
                     </div>
                   </div>
-                  <div class="instr cal-wiz-hint" id="calwhint"></div>
+                  <div class="mxban cal-wiz-hint" id="calwhint"></div>
                 </div>
               </section>
 
@@ -886,9 +915,12 @@
               <button class="btn" type="button" id="calback">← Back</button>
               <button class="btn" type="button" id="calwedit" hidden>Edit weights</button>
               <button class="btn" type="button" id="calskip" hidden>Skip for now</button>
+              <button class="btn" type="button" id="calbackres" hidden>Re-measure Step 5</button>
+              <button class="btn" type="button" id="calredo" hidden>Start over</button>
               <span class="sp"></span>
               <button class="btn primary" type="button" id="calstart">Start 5 steps</button>
               <button class="btn primary" type="button" id="calgo" hidden>Measure</button>
+              <button class="btn primary" type="button" id="calapply" hidden>Apply on the printer</button>
             </div>
           </div>
         </div>
@@ -967,7 +999,7 @@
         <div class="stat" id="tk-cyc-card"><span class="label">Avg Layer</span><b id="tk-cyc">–</b></div>
         <div class="stat" id="tk-peak-card"><span class="label">Max Peel Force</span><b id="tk-peak">–</b></div>
         <div class="stat" id="tk-dw-card"><span class="label">Dynamic Wait</span><b id="tk-dw">–</b></div>
-        <div class="stat" id="tk-sp-card"><span class="label">Smart Peel Saved</span><b id="tk-sp">–</b></div>
+        <div class="stat" id="tk-sp-card"><span class="label">Dynamic Tilt Saved</span><b id="tk-sp">–</b></div>
         <div class="stat" id="tk-dl-card"><span class="label">DL / Auto-Slow</span><b id="tk-dl">–</b></div>
         <div class="stat" id="tk-stress-card"><span class="label">Peel Stress</span><b id="tk-stress">–</b></div>
       </div>
@@ -985,7 +1017,7 @@
     <div class="tel-pane" id="telp1">
       <div class="tel-pane-head">
         <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
-        <span class="sub" id="telwinlbl">Drag on chart to zoom · Shift+drag to pan · Click to pin layer</span>
+        <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
       </div>
       <div class="tel-cwrap" id="telc1wrap">
         <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
@@ -995,11 +1027,11 @@
 
     <div class="tel-pane" id="telp2">
       <div class="tel-pane-head">
-        <span class="label">Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift &amp; System</span>
-        <span class="sub" id="telp2sub">Synchronized timeline &amp; crosshair</span>
+        <span class="label">Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift &amp; System</span>
+        <span class="dlpill" id="telp2sub">Synchronized crosshair</span>
       </div>
       <div class="tel-cwrap tel-cwrap-sm" id="telc2wrap">
-        <canvas id="telc2" role="img" aria-label="Algorithm speeds, Smart Peel angles, Dynamic Lift and system chart"></canvas>
+        <canvas id="telc2" role="img" aria-label="Algorithm speeds, Dynamic Tilt angles, Dynamic Lift and system chart"></canvas>
       </div>
       <div class="tel-leg" id="telleg2"></div>
     </div>

@@ -116,16 +116,16 @@ function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
         sw +
         tCtrl("Stage 2 · Fast finish", "Faster tilt once the layer breaks free", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
     }
-    return tCtrl("Release speed", "One constant speed for the whole peel", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
-      tCtrl("2nd stage angle", "Set to 60° or higher for slow-then-fast", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
+    return tCtrl("Release speed", "One steady speed for the whole peel", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
+      tCtrl("Speed-up angle", "Set to 60° or higher to start slow and finish fast", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
   }
   if (two) {
     return tCtrl("Stage 1 · Fast return", "Quickly lifts the vat back up", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
-      tCtrl("Slow down at", "Angle where the vat slows before landing", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
+      tCtrl("Slow down at", "Angle where the vat slows down before landing", "", ia, a, "°", `${what} stage angle, ${blk}`, attr) +
       tCtrl("Stage 2 · Soft landing", "Gentle finish so resin settles cleanly", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
   }
   return tCtrl("Return speed", "Speed for lifting the vat back flat", "s1", i1, D[i1], "°/s", `${what} speed, ${blk}`, attr) +
-    tCtrl("Soft landing angle", "Optional slow finish before reaching flat", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
+    tCtrl("Soft landing angle", "Slow down near flat so resin doesn't splash (0 = off)", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
 }
 function tBlockSet(blk) {
   TL.blk = blk ? 1 : 0;
@@ -149,52 +149,87 @@ function tCurveDraw() {
   const auto = !!(L && L.dl && L.dl.on);
   const rAng = auto ? 55 : D[rAngI], rTwo = rAng > 0;
   const rS1 = D[rS1I], rS2 = D[rS2I], tS1 = D[tS1I], tAng = D[tAngI], tS2 = D[tS2I];
+  const dkey = `${b}|${D[0]}|${auto ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tS1}|${tAng}|${tS2}`;
+  if (svg.dataset.dkey === dkey) return;
+  svg.dataset.dkey = dkey;
   const lbl = $("tcurvelbl"), badge = $("tcurvebadge");
   if (lbl) lbl.textContent = b === 0
-    ? (D[0] > 0 ? `Release & Return Curve · Early (1–${D[0]})` : "Release & Return Curve · Base (off)")
-    : `Release & Return Curve · Normal (> ${D[0]})`;
-  if (badge) badge.textContent = auto ? "Auto switch · Dyn. Lift" : (rTwo ? `Switch @ ${rAng}°` : "Single stage");
+    ? (D[0] > 0 ? `Tilt motion preview · First layers (1–${D[0]})` : "Tilt motion preview · First layers (off)")
+    : `Tilt motion preview · Rest of print (> ${D[0]})`;
 
   // Compute proportional horizontal durations so faster speeds visibly look steeper
+  // Return moves 140° -> tAng° at tS1 (fast), then tAng° -> 0° at tS2 (soft landing)
   const y0 = 128, y140 = 32;
   const yOf = deg => y0 - (Math.max(0, Math.min(140, deg)) / 140) * (y0 - y140);
   const rDur1 = rTwo ? (rAng / Math.max(10, rS1)) : 0;
   const rDur2 = rTwo ? ((140 - rAng) / Math.max(10, rS2)) : (140 / Math.max(10, rS2));
-  const tDur = tAng > 0 ? (tAng / Math.max(10, tS1) + (140 - tAng) / Math.max(10, tS2)) : (140 / Math.max(10, tS1));
-  const tot = Math.max(0.5, rDur1 + rDur2 + tDur + 0.6);
+  const tTwo = tAng > 0;
+  const tDur1 = tTwo ? ((140 - tAng) / Math.max(10, tS1)) : (140 / Math.max(10, tS1));
+  const tDur2 = tTwo ? (tAng / Math.max(10, tS2)) : 0;
+  const tCycle = rDur1 + rDur2 + tDur1 + tDur2;
+  const stSpd = b === 0 ? TSTOCK[4] : TSTOCK[10];
+  const tStock = 280 / stSpd;
+  const pct = Math.round(((tCycle - tStock) / tStock) * 100);
+  const pctTxt = Math.abs(pct) < 2 ? "stock speed" : pct < 0 ? `−${Math.abs(pct)}% vs stock` : `+${pct}% vs stock`;
+  if (badge) badge.textContent = `~${tCycle.toFixed(1)} s/cycle · ${pctTxt}`;
+
+  const pauseDur = Math.max(0.25, tCycle * 0.08);
+  const tot = Math.max(0.5, tCycle + pauseDur);
   const xL = 18, xR = 342, span = xR - xL;
   const xSw = xL + span * (rDur1 / tot);
   const xPeak1 = xL + span * ((rDur1 + rDur2) / tot);
-  const xPeak2 = xPeak1 + span * (0.45 / tot);
+  const xPeak2 = xPeak1 + span * (pauseDur / tot);
+  const xRetSw = xPeak2 + span * (tDur1 / tot);
   const xEnd = xR;
   const ySw = yOf(rAng);
+  const yRetSw = yOf(tAng);
+
+  // Smooth ramped linear paths so slope steepness directly reflects °/s
+  const dS1 = `M${xL.toFixed(1)},${y0} Q${(xL + (xSw - xL) * 0.25).toFixed(1)},${(y0 - (y0 - ySw) * 0.14).toFixed(1)} ${xSw.toFixed(1)},${ySw.toFixed(1)}`;
+  const dS2 = `M${xSw.toFixed(1)},${ySw.toFixed(1)} Q${(xSw + (xPeak1 - xSw) * 0.72).toFixed(1)},${(y140 + (ySw - y140) * 0.14).toFixed(1)} ${xPeak1.toFixed(1)},${y140}`;
+  const dSingle = `M${xL.toFixed(1)},${y0} C${(xL + (xPeak1 - xL) * 0.22).toFixed(1)},${y0} ${(xL + (xPeak1 - xL) * 0.78).toFixed(1)},${y140} ${xPeak1.toFixed(1)},${y140}`;
+  const dRet = tTwo
+    ? `M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} L${xRetSw.toFixed(1)},${yRetSw.toFixed(1)} Q${(xRetSw + (xEnd - xRetSw) * 0.75).toFixed(1)},${(y0 - (y0 - yRetSw) * 0.12).toFixed(1)} ${xEnd.toFixed(1)},${y0}`
+    : `M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} C${(xPeak2 + (xEnd - xPeak2) * 0.22).toFixed(1)},${y140} ${(xPeak2 + (xEnd - xPeak2) * 0.78).toFixed(1)},${y0} ${xEnd.toFixed(1)},${y0}`;
 
   const relSvg = rTwo
     ? `<g class="dg-p" data-p="1">`
-      + `<path class="dg-stroke" d="M${xL.toFixed(1)},${y0} Q${((xL + xSw) / 2).toFixed(1)},${(y0 - (y0 - ySw) * 0.28).toFixed(1)} ${xSw.toFixed(1)},${ySw.toFixed(1)}" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/>`
-      + `<text x="${Math.max(xL + 4, Math.min(xSw - 8, (xL + xSw) / 2)).toFixed(1)}" y="${Math.max(y140 + 18, ySw - 6).toFixed(1)}" text-anchor="middle" fill="var(--lotagtxt)" font-size="10.5" font-weight="600">S1 ${rS1}°/s</text>`
+      + `<path class="dg-zone" d="${dS1} L${xSw.toFixed(1)},${y0} Z" fill="url(#tc-bl)" opacity=".20"/>`
+      + `<path d="${dS1}" fill="none" stroke="var(--blue)" stroke-width="6" stroke-linecap="round" opacity=".12"/>`
+      + `<path class="dg-stroke" d="${dS1}" fill="none" stroke="var(--blue)" stroke-width="2.6" stroke-linecap="round"/>`
+      + `<text x="${Math.max(xL + 16, Math.min(xSw - 8, (xL + xSw) / 2)).toFixed(1)}" y="${Math.max(y140 + 18, ySw - 8).toFixed(1)}" text-anchor="middle" fill="var(--lotagtxt)" font-size="10.2" font-weight="600">S1 ${rS1}°/s</text>`
       + `</g>`
       + `<g class="dg-p" data-p="2">`
-      + `<path class="dg-stroke" d="M${xSw.toFixed(1)},${ySw.toFixed(1)} Q${((xSw + xPeak1) / 2).toFixed(1)},${(y140 + (ySw - y140) * 0.25).toFixed(1)} ${xPeak1.toFixed(1)},${y140}" fill="none" stroke="var(--gfill)" stroke-width="3" stroke-linecap="round"/>`
-      + `<circle cx="${xSw.toFixed(1)}" cy="${ySw.toFixed(1)}" r="4.5" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.8"/>`
-      + `<text x="${Math.min(xPeak1 - 10, Math.max(xSw + 6, (xSw + xPeak1) / 2 - 8)).toFixed(1)}" y="${Math.max(24, (ySw + y140) / 2 - 8).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="10.5" font-weight="600">S2 ${rS2}°/s</text>`
+      + `<path class="dg-zone" d="${dS2} L${xPeak1.toFixed(1)},${y0} L${xSw.toFixed(1)},${y0} Z" fill="url(#tc-g)" opacity=".18"/>`
+      + `<line x1="${xSw.toFixed(1)}" y1="${ySw.toFixed(1)}" x2="${xSw.toFixed(1)}" y2="${y0}" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="2 3" opacity=".5"/>`
+      + `<path d="${dS2}" fill="none" stroke="var(--gfill)" stroke-width="6" stroke-linecap="round" opacity=".12"/>`
+      + `<path class="dg-stroke" d="${dS2}" fill="none" stroke="var(--gfill)" stroke-width="2.6" stroke-linecap="round"/>`
+      + sgDgDot(xSw, ySw, "var(--gfill)")
+      + `<text x="${Math.min(xPeak1 - 10, Math.max(xSw + 8, (xSw + xPeak1) / 2 - 4)).toFixed(1)}" y="${Math.max(24, (ySw + y140) / 2 - 8).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="10.2" font-weight="600">S2 ${rS2}°/s</text>`
       + `</g>`
     : `<g class="dg-p" data-p="1">`
-      + `<path class="dg-stroke" d="M${xL.toFixed(1)},${y0} C${(xL + (xPeak1 - xL) * 0.45).toFixed(1)},${y0} ${(xL + (xPeak1 - xL) * 0.55).toFixed(1)},${y140} ${xPeak1.toFixed(1)},${y140}" fill="none" stroke="var(--gfill)" stroke-width="3" stroke-linecap="round"/>`
-      + `<text x="${((xL + xPeak1) / 2).toFixed(1)}" y="${((y0 + y140) / 2 - 8).toFixed(1)}" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600">Release ${rS2}°/s</text>`
+      + `<path class="dg-zone" d="${dSingle} L${xPeak1.toFixed(1)},${y0} Z" fill="url(#tc-g)" opacity=".18"/>`
+      + `<path d="${dSingle}" fill="none" stroke="var(--gfill)" stroke-width="6" stroke-linecap="round" opacity=".12"/>`
+      + `<path class="dg-stroke" d="${dSingle}" fill="none" stroke="var(--gfill)" stroke-width="2.6" stroke-linecap="round"/>`
+      + `<text x="${((xL + xPeak1) / 2).toFixed(1)}" y="${((y0 + y140) / 2 - 8).toFixed(1)}" text-anchor="middle" fill="var(--gtxt)" font-size="10.2" font-weight="600">Release ${rS2}°/s</text>`
       + `</g>`;
 
   const retSvg = `<g class="dg-p" data-p="3">`
-    + `<path class="dg-stroke" d="M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} C${(xPeak2 + (xEnd - xPeak2) * 0.4).toFixed(1)},${y140} ${(xPeak2 + (xEnd - xPeak2) * 0.6).toFixed(1)},${y0} ${xEnd.toFixed(1)},${y0}" fill="none" stroke="var(--cblue)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 3.5"/>`
-    + `<text x="${(xEnd - 2).toFixed(1)}" y="21" text-anchor="end" fill="var(--cblue)" font-size="10.5" font-weight="600">Return ${tS1}°/s${tAng > 0 ? ` → ${tS2}°/s` : ""}</text>`
+    + `<path class="dg-zone" d="${dRet} L${xPeak1.toFixed(1)},${y0} Z" fill="url(#tc-b)" opacity=".14"/>`
+    + (tTwo ? `<line x1="${xRetSw.toFixed(1)}" y1="${yRetSw.toFixed(1)}" x2="${xRetSw.toFixed(1)}" y2="${y0}" stroke="var(--cblue)" stroke-width="1" stroke-dasharray="2 3" opacity=".5"/>` : "")
+    + `<path d="${dRet}" fill="none" stroke="var(--cblue)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity=".10"/>`
+    + `<path class="dg-stroke" d="${dRet}" fill="none" stroke="var(--cblue)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5"/>`
+    + (tTwo ? sgDgDot(xRetSw, yRetSw, "var(--cblue)") + `<text x="${Math.min(xEnd - 4, xRetSw + 6).toFixed(1)}" y="${Math.max(y140 + 14, yRetSw - 7).toFixed(1)}" fill="var(--cblue)" font-size="9.2" font-weight="600">${tAng}°</text>` : "")
+    + `<text x="${(xEnd - 2).toFixed(1)}" y="21" text-anchor="end" fill="var(--cblue)" font-size="10.2" font-weight="600">Return ${tS1}°/s${tTwo ? ` → ${tS2}°/s` : ""}</text>`
     + `</g>`;
 
   svg.innerHTML =
-    `<line x1="${xL}" y1="${y0}" x2="${xR}" y2="${y0}" stroke="var(--line)" stroke-width="1"/>`
-    + `<line x1="${xL}" y1="${y140}" x2="${xR}" y2="${y140}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3"/>`
+    sgDgDefs("tc", xL, y140, span, y0 - y140)
+    + sgDgGrid(xL, xR, y140, y0)
+    + `<line x1="${xL}" y1="${y140}" x2="${xR}" y2="${y140}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`
     + `<text x="${xL}" y="21" fill="var(--muted)" font-size="9.5">140° tilted</text>`
     + `<text x="${xL}" y="144" fill="var(--muted)" font-size="9.5">0° level</text>`
-    + `<text x="${xR}" y="144" text-anchor="end" fill="var(--muted)" font-size="9.5">Release → Return cycle</text>`
+    + `<text x="${xR}" y="144" text-anchor="end" fill="var(--muted)" font-size="9.5">${auto ? "Auto switch · Dyn. Lift" : rTwo ? `Release switch @ ${rAng}°` : "Single-stage release"} · ~${tCycle.toFixed(1)} s</text>`
     + relSvg + retSvg;
 
   if ($("tsteps")) {
@@ -247,8 +282,8 @@ function tiltRender() {
   $("tnapply").hidden = !TL.nDirty;
   $("tnapply").disabled = TL.busy || SPU.busy;
   $("tnm").disabled = $("tnp").disabled = $("tN").disabled = TL.busy || SPU.busy;
-  if ($("tblk0")) $("tblk0").textContent = D[0] > 0 ? `Early (1–${D[0]})` : "Base (off)";
-  if ($("tblk1")) $("tblk1").textContent = `Normal (> ${D[0]})`;
+  if ($("tblk0")) $("tblk0").textContent = D[0] > 0 ? `First layers (1–${D[0]})` : "First layers (off)";
+  if ($("tblk1")) $("tblk1").textContent = `Rest of print (> ${D[0]})`;
   for (const k of Object.keys(TDIAL)) {
     const html = tmPanel(k);
     if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
@@ -275,7 +310,7 @@ $("tiltcard").addEventListener("click", e => {
 });
 
 // ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
-const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null};
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null, vmode: null, scen: "sweet"};
 const DLB = {lim: [100, 20000, 100]};
 const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
 const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
@@ -308,8 +343,8 @@ function dlDrawChart(D) {
   const svg = $("dlbars");
   if (!svg || !D) return;
   DLS.lastD = D;
-  const w = Math.max(240, svg.clientWidth || 520), h = 128;
-  const padL = 6, padR = 54, top = 14, base = 92, pw = w - padL - padR, ph = base - top;
+  const w = Math.max(240, svg.clientWidth || 520), h = 144;
+  const padL = 6, padR = 66, top = 16, base = 104, pw = w - padL - padR, ph = base - top;
   const low = D.low || dlLow(D.lim), arr = D.h || [];
   const ymax = Math.max(D.lim * 1.25, ...arr.map(e => e[1] * 1.12), 100);
   const yOf = v => Math.max(top, Math.min(base, base - (v / ymax) * ph));
@@ -318,11 +353,11 @@ function dlDrawChart(D) {
   const yLim = yOf(D.lim), yLow = yOf(low), yMid = top + ph / 2;
   // Spread right-axis threshold labels if they are too close vertically so they never collide
   let yLimLbl = yLim, yLowLbl = yLow;
-  const minGap = 14;
+  const minGap = 17;
   if (yLowLbl - yLimLbl < minGap) {
     const mid = (yLimLbl + yLowLbl) / 2;
     yLimLbl = Math.max(top + 3, mid - minGap / 2);
-    yLowLbl = Math.min(base - 11, yLimLbl + minGap);
+    yLowLbl = Math.min(base - 14, yLimLbl + minGap);
     if (yLowLbl - yLimLbl < minGap) yLimLbl = Math.max(top + 3, yLowLbl - minGap);
   }
   let o = `<rect x="${padL}" y="${yLim.toFixed(1)}" width="${pw.toFixed(1)}" height="${Math.max(1, yLow - yLim).toFixed(1)}" fill="var(--cgreen)" fill-opacity="0.08"/>` +
@@ -330,21 +365,21 @@ function dlDrawChart(D) {
     `<line x1="${padL}" y1="${yLim.toFixed(1)}" x2="${padL + pw}" y2="${yLim.toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 3" stroke-width="1.2"/>` +
     `<line x1="${padL}" y1="${yLow.toFixed(1)}" x2="${padL + pw}" y2="${yLow.toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".65" stroke-dasharray="3 3" stroke-width="1.1"/>` +
     `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
-    `<text x="${w - 4}" y="${(yLimLbl + 3.5).toFixed(1)}" fill="var(--orange)" font-size="10.5" font-weight="600" text-anchor="end">${D.lim} g</text>` +
-    `<text x="${w - 4}" y="${(yLowLbl + 3.5).toFixed(1)}" fill="var(--cgreen)" font-size="10.5" font-weight="500" text-anchor="end">${low} g</text>` +
-    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 g</text>`;
+    `<text x="${w - 4}" y="${(yLimLbl + 4).toFixed(1)}" fill="var(--orange)" font-size="12.5" font-weight="600" text-anchor="end">${D.lim} g</text>` +
+    `<text x="${w - 4}" y="${(yLowLbl + 4).toFixed(1)}" fill="var(--cgreen)" font-size="12.5" font-weight="500" text-anchor="end">${low} g</text>` +
+    `<text x="${w - 4}" y="${(base + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="end">0 g</text>`;
   arr.forEach((e, i) => {
     const slot = 14 - arr.length + i, xx = padL + slot * sw + bxOff, yy = yOf(e[1]), bh = Math.max(2, base - yy);
     const isHov = DLS.hov === i;
     o += `<path d="${sgBarPath(xx, yy, bw, bh, 3.5)}" fill="${col(e[1])}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>` +
-      `<text x="${(xx + bw / 2).toFixed(1)}" y="114" fill="${isHov ? "var(--ink)" : "var(--ink2)"}" font-size="10.5" font-weight="${isHov ? "600" : "400"}" text-anchor="middle">${+e[2].toFixed(1)}</text>`;
+      `<text x="${(xx + bw / 2).toFixed(1)}" y="128" fill="${isHov ? "var(--ink)" : "var(--ink2)"}" font-size="12.5" font-weight="${isHov ? "600" : "400"}" text-anchor="middle">${+e[2].toFixed(1)}</text>`;
   });
   if (DLS.hov != null && arr[DLS.hov]) {
     const slot = 14 - arr.length + DLS.hov, cx = padL + slot * sw + sw / 2;
     o += `<line x1="${cx.toFixed(1)}" y1="${top - 4}" x2="${cx.toFixed(1)}" y2="${base}" stroke="var(--ink2)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="2 2"/>`;
   }
-  if (!arr.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
-  o += `<text x="${w - 4}" y="114" fill="var(--muted)" font-size="10" text-anchor="end">°/s</text>`;
+  if (!arr.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 5).toFixed(1)}" fill="var(--muted)" font-size="14" text-anchor="middle">No layers yet this job</text>`;
+  o += `<text x="${w - 4}" y="128" fill="var(--muted)" font-size="12" text-anchor="end">°/s</text>`;
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.innerHTML = o;
   dlTip(D, w, padL, sw);
@@ -352,7 +387,7 @@ function dlDrawChart(D) {
 $("dlstat").addEventListener("pointermove", e => {
   const svg = $("dlbars"), D = DLS.lastD;
   if (!svg || !D || !D.h || !D.h.length) return;
-  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 54;
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 66;
   if (e.clientY < rect.top || e.clientY > rect.bottom) { if (DLS.hov != null) { DLS.hov = null; dlDrawChart(D); } return; }
   const sw = Math.max(1, (w - padL - padR) / 14);
   const slot = Math.floor((e.clientX - rect.left - padL) / sw);
@@ -380,8 +415,9 @@ function dlRender(fix) {
   $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
   box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
   $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
+  dlSyncView(D);
   const st = $("dlstat"); st.hidden = false;
-  if (!st.hidden) {
+  if (!$("dllivepane").hidden) {
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
@@ -403,8 +439,49 @@ function dlRender(fix) {
     const chartKey = JSON.stringify([d.lim, bandLo, D.h, DLS.hov, $("dlbars").clientWidth || 0]);
     if (DLS.html !== chartKey) { dlDrawChart(chartData); DLS.html = chartKey; }
   }
-  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage fix (sglog/TILT2)" : DLS.dirty ? "Changed, not applied" : "";
+  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage tilt mod to run" : DLS.dirty ? "Changed, not applied" : "";
   dlDiagDraw();
+}
+function dlSyncView(D) {
+  const arr = D && D.h ? D.h : [], n = arr.length;
+  const lastE = n ? arr[n - 1] : null;
+  const hasLast = !!(lastE && lastE[1] > 50);
+  if (!hasLast && DLS.scen === "last") DLS.scen = "sweet";
+  const mode = DLS.vmode || (n > 0 ? "live" : "sim");
+  if ($("dlsimpane")) $("dlsimpane").hidden = mode !== "sim";
+  if ($("dllivepane")) $("dllivepane").hidden = mode !== "live";
+  if ($("dlvlivebtn")) $("dlvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
+  for (const b of document.querySelectorAll("#dlvseg button[data-dlv]")) {
+    const on = b.dataset.dlv === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  if ($("dlscenseg")) {
+    $("dlscenseg").hidden = mode !== "sim";
+    if ($("dlsc-last")) {
+      $("dlsc-last").hidden = !hasLast;
+      if (hasLast) $("dlsc-last").textContent = `Last (${Math.round(lastE[1])}g)`;
+    }
+    for (const b of document.querySelectorAll("#dlscenseg button[data-dlsc]")) {
+      const on = b.dataset.dlsc === DLS.scen;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+}
+for (const b of document.querySelectorAll("#dlvseg button[data-dlv]")) {
+  b.addEventListener("click", () => {
+    DLS.vmode = b.dataset.dlv;
+    DLS.html = "";
+    dlRender();
+  });
+}
+for (const b of document.querySelectorAll("#dlscenseg button[data-dlsc]")) {
+  b.addEventListener("click", () => {
+    DLS.scen = b.dataset.dlsc;
+    dlSyncView(L && L.dl);
+    dlDiagDraw();
+  });
 }
 function dlDiagDraw() {
   const svg = $("dldiag");
@@ -419,12 +496,18 @@ function dlDiagDraw() {
   const s1 = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * (D ? D.f : 1)))) : 10;
   const s2 = sp ? Math.round(sp[1]) : 60;
   const lastE = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
-  // Reference peak: last live layer peak if available, otherwise 2600 g so adjusting Max peel force shows all 3 zones
-  const refPeak = lastE && lastE[1] > 50 ? lastE[1] : 2600;
+  const sc = DLS.scen || "sweet";
+  const refPeak = sc === "last" && lastE && lastE[1] > 50 ? lastE[1]
+    : sc === "light" ? Math.max(80, Math.round(lim * 0.52))
+    : sc === "heavy" ? Math.round(lim * 1.18)
+    : Math.round(lim * 0.87);
+  const dkey = `${sc}|${lim}|${bandLo}|${rebPct}|${asOn ? 1 : 0}|${s1}|${s2}|${Math.round(refPeak)}`;
+  if (svg.dataset.dkey === dkey) return;
+  svg.dataset.dkey = dkey;
   const zone = refPeak > lim ? "over" : refPeak < bandLo ? "low" : "steady";
 
   const xL = 46, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
-  const yMax = Math.max(lim * 1.24, refPeak * 1.14, 500);
+  const yMax = Math.max(lim * 1.28, refPeak * 1.14, 500);
   const xOf = deg => xL + (Math.max(0, Math.min(140, deg)) / 140) * plotW;
   const yOf = g => yBot - Math.max(0, Math.min(1, g / yMax)) * plotH;
 
@@ -432,44 +515,48 @@ function dlDiagDraw() {
   const fAt = deg => {
     if (deg <= 8) return refPeak * 0.03 * (deg / 8);
     if (deg <= degPeak) return refPeak * (0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45));
-    return refPeak * Math.exp(-Math.pow((deg - degPeak) / 14, 1.35));
+    return refPeak * Math.exp(-Math.pow((deg - degPeak) / 15, 1.85));
   };
   const rebLevel = 1 - rebPct / 100;
-  const degSep = degPeak + 14 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.35);
+  const degSep = degPeak + 15 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.85);
 
   const xPeak = xOf(degPeak), xSep = xOf(degSep);
   const yLim = yOf(lim), yLo = yOf(bandLo), yPeak = yOf(refPeak), ySep = yOf(refPeak * rebLevel);
   const pts = [];
-  for (let i = 0; i <= 70; i++) {
-    const deg = (i / 70) * 140;
+  for (let i = 0; i <= 96; i++) {
+    const deg = (i / 96) * 140;
     pts.push(`${xOf(deg).toFixed(1)},${yOf(fAt(deg)).toFixed(1)}`);
   }
   const curveD = "M" + pts.join(" L");
+  const areaD = `${curveD} L${xR},${yBot} L${xL},${yBot} Z`;
   const zCol = zone === "over" ? "var(--warn)" : zone === "low" ? "var(--cblue)" : "var(--gfill)";
+  const zTone = zone === "over" ? "w" : zone === "low" ? "b" : "g";
   const zLbl = zone === "over" ? "OVER LIMIT → SLOWS" : zone === "low" ? "BELOW 75% → RAMPS" : `FAST ${s2} °/s`;
-  const pillW = zone === "steady" ? 84 : 124;
+  const pillW = zone === "steady" ? 96 : 138;
   const pillX = Math.max(xL + 2, Math.min(xR - pillW - 2, xSep - pillW / 2));
 
-  const pillSvg = `<rect x="${pillX.toFixed(1)}" y="6" width="${pillW}" height="18" rx="9" fill="${zCol}"/>`
-    + `<text x="${(pillX + pillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${zLbl}</text>`;
+  const pillSvg = sgDgPill(pillX, 4, pillW, zLbl, zTone);
+  const asTag = `<text x="${(xL + 8)}" y="${(yTop + 13)}" fill="${asOn ? "var(--cblue)" : "var(--muted)"}" font-size="8.8" font-weight="${asOn ? "600" : "400"}" opacity="${asOn ? ".9" : ".6"}">Auto-Slow ${asOn ? "ON" : "OFF"}</text>`;
 
   svg.innerHTML =
-    // Axes (always visible context)
-    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
-    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    sgDgDefs("dl", xL, yTop, plotW, plotH)
+    + sgDgGrid(xL, xR, yTop, yBot)
     + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
     + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Tilt release progress →</text>`
     // Part 1: Slow start phase (left of separation)
     + `<g class="dg-p" data-p="1">`
-    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xSep - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".12"/>`
+    + `<rect class="dg-zone" clip-path="url(#dl-clip)" x="${xL}" y="${yTop}" width="${Math.max(4, xSep - xL).toFixed(1)}" height="${plotH}" fill="url(#dl-b)" opacity=".18"/>`
+    + asTag
     + `<text x="${((xL + xSep) / 2).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--cblue)" font-size="9.5" font-weight="600">Slow ${s1} °/s</text>`
     + `</g>`
     // Part 2: Force sweet spot / steady band + limit
     + `<g class="dg-p" data-p="2">`
-    + `<rect class="dg-zone" x="${xL}" y="${yLim.toFixed(1)}" width="${plotW}" height="${Math.max(2, yLo - yLim).toFixed(1)}" fill="var(--gfill)" opacity=".15"/>`
-    + `<line class="dg-stroke" x1="${xL}" y1="${yLim.toFixed(1)}" x2="${xR}" y2="${yLim.toFixed(1)}" stroke="var(--warn)" stroke-width="1.35" stroke-dasharray="4 3" opacity=".9"/>`
-    + `<line class="dg-stroke" x1="${xL}" y1="${yLo.toFixed(1)}" x2="${xR}" y2="${yLo.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.15" stroke-dasharray="3 3" opacity=".78"/>`
-    + `<circle cx="${xPeak.toFixed(1)}" cy="${yPeak.toFixed(1)}" r="4" fill="${zCol}" stroke="var(--card)" stroke-width="1.5"/>`
+    + `<rect class="dg-zone" clip-path="url(#dl-clip)" x="${xL}" y="${yLim.toFixed(1)}" width="${plotW}" height="${Math.max(2, yLo - yLim).toFixed(1)}" fill="url(#dl-band)" opacity=".20"/>`
+    + (zone === "over" ? `<rect class="dg-zone" clip-path="url(#dl-clip)" x="${xL}" y="${yTop}" width="${plotW}" height="${Math.max(2, yLim - yTop).toFixed(1)}" fill="url(#dl-w)" opacity=".16"/>` : "")
+    + `<line class="dg-stroke" x1="${xL}" y1="${yLim.toFixed(1)}" x2="${xR}" y2="${yLim.toFixed(1)}" stroke="var(--warn)" stroke-width="1.3" stroke-dasharray="4 3" opacity=".85"/>`
+    + `<line class="dg-stroke" x1="${xL}" y1="${yLo.toFixed(1)}" x2="${xR}" y2="${yLo.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.15" stroke-dasharray="3 3" opacity=".75"/>`
+    + sgDgDot(xPeak, yPeak, zCol)
+    + `<text x="${(xPeak + 10).toFixed(1)}" y="${Math.max(yTop + 12, yPeak - 4).toFixed(1)}" fill="${zCol}" font-size="9" font-weight="600">${Math.round(refPeak)}g</text>`
     + `<text x="${(xR - 8)}" y="${(yLim - 6).toFixed(1)}" text-anchor="end" fill="var(--warn)" font-size="9.2" font-weight="600">Limit ${lim}g</text>`
     + `<text x="${(xR - 8)}" y="${Math.min(yBot - 6, yLo + 12).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9">Sweet spot ${bandLo}–${lim}g</text>`
     + (yBot - yLim >= 11 ? `<text x="${(xL - 6)}" y="${(yLim + 3).toFixed(1)}" text-anchor="end" fill="var(--warn)" font-size="9" font-weight="600">${lim}g</text>` : "")
@@ -478,21 +565,23 @@ function dlDiagDraw() {
     + `</g>`
     // Part 3: Fast stage 2 after peel
     + `<g class="dg-p" data-p="3">`
-    + `<rect class="dg-zone" x="${xSep.toFixed(1)}" y="${yTop}" width="${Math.max(4, xR - xSep).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".08"/>`
-    + `<line class="dg-stroke" x1="${xSep.toFixed(1)}" y1="${(yTop + 16).toFixed(1)}" x2="${xSep.toFixed(1)}" y2="${yBot}" stroke="var(--gfill)" stroke-width="2"/>`
-    + `<circle cx="${xSep.toFixed(1)}" cy="${ySep.toFixed(1)}" r="4.5" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.8"/>`
+    + `<rect class="dg-zone" clip-path="url(#dl-clip)" x="${xSep.toFixed(1)}" y="${yTop}" width="${Math.max(4, xR - xSep).toFixed(1)}" height="${plotH}" fill="url(#dl-g)" opacity=".14"/>`
+    + `<line class="dg-stroke" x1="${xSep.toFixed(1)}" y1="25" x2="${xSep.toFixed(1)}" y2="${yBot}" stroke="url(#dl-gl)" stroke-width="1.6" stroke-linecap="round"/>`
+    + sgDgDot(xSep, ySep, "var(--gfill)")
     + `<text x="${((xSep + xR) / 2).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--gtxt)" font-size="9.5" font-weight="600">Fast stage 2 · ${s2} °/s →</text>`
     + (zone === "steady" ? pillSvg : "")
     + `</g>`
     // Peel force curve (always crisp foreground)
-    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+    + sgDgCurve(curveD, areaD, "dl");
 
   if ($("dldiagsub")) {
-    $("dldiagsub").textContent = zone === "over"
-      ? `A ${Math.round(refPeak)} g pull is over your ${lim} g limit — next layer starts slower`
+    const el = $("dldiagsub");
+    el.textContent = zone === "over"
+      ? `${Math.round(refPeak)} g > ${lim} g · slows next layer`
       : zone === "low"
-        ? `A ${Math.round(refPeak)} g pull is well below ${bandLo} g — next layer can start faster`
-        : `A ${Math.round(refPeak)} g pull is in the sweet spot (${bandLo}–${lim} g) — keeps speed`;
+        ? `${Math.round(refPeak)} g < ${bandLo} g · speeds up`
+        : `${Math.round(refPeak)} g · sweet spot · keeps speed`;
+    el.className = "dlpill" + (zone === "over" ? " red" : zone === "low" ? " lo" : "");
   }
   if ($("dlsteps")) {
     $("dlsteps").innerHTML =
@@ -554,6 +643,7 @@ $("dlapply").addEventListener("click", async () => {
 $("dlreset").addEventListener("click", () => dlSend("dynlift reset", "Start speed reset to the lowest safe speed"));
 $("dlas").addEventListener("change", () => {
   const on = $("dlas").checked ? 1 : 0;
+  dlDiagDraw();
   dlSend("dynlift autoslow " + on, on ? "Auto-Slow on area jump enabled" : "Auto-Slow on area jump disabled");
 });
 function dlOpen(open) {
@@ -863,8 +953,8 @@ function zlRender() {
   $("zlapply").hidden = !ZL.dirty;
   $("zlapply").disabled = ZL.busy;
   $("zlsub").textContent = Z.n > 0
-    ? `Active · ${Z.n} layer${Z.n === 1 ? "" : "s"} merged (last L${Z.layer}: +${Z.step.toFixed(2)} mm)`
-    : "Merges slow two-step Z lift on layers > 0.05 mm";
+    ? `Active · ${Z.n} layer${Z.n === 1 ? "" : "s"} lifted smoothly (last L${Z.layer}: +${Z.step.toFixed(2)} mm)`
+    : "Smooth 1-step plate lift instead of factory 2-step (layers > 0.05 mm)";
 }
 $("zlon").addEventListener("change", async () => {
   const on = $("zlon").checked ? 1 : 0;

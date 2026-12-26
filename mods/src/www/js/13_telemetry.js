@@ -94,7 +94,7 @@
      tip: "Actual UV exposure time used on the layer (including bottom burn-in and any Manual Exposure Override).",
      get: (r, l) => l ? l.expoUsed : r.expoUsed},
 
-    // Pane 2: Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System
+    // Pane 2: Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift & System
     {id: "relv1",  p: 2, name: "Release V1",   u: "°/s", c: "--gtxt",     ag: "spd",  kind: "step",  on: true,
      tip: "Tilt stage-1 release start speed (°/s). Drops automatically when Dynamic Lift or Auto-Slow slows the start of peel to protect the model.",
      get: (r, l) => l ? l.relV1 : r.relV1},
@@ -105,19 +105,19 @@
      tip: "Tilt return (retract) stage-1 speed (°/s).",
      get: (r, l) => l ? l.retV1 : r.retV1},
     {id: "spstop", p: 2, name: "Stop Angle",   u: "°",   c: "--ambertxt", ag: "deg",  kind: "step",  on: true,
-     tip: "Smart Peel (Dynamic Tilt) actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
+     tip: "Dynamic Tilt actual release stop angle (°). Lower than 140° means travel was shortened and print time was saved.",
      get: (r, l) => l ? l.stopDeg : NaN},
     {id: "spsep",  p: 2, name: "Peel Angle",   u: "°",   c: "--orange",   ag: "deg",  kind: "step",  on: true,
      tip: "Tilt angle (°) where the force sensor confirmed FEP separation (sep_deg).",
      get: (r, l) => l ? l.sepDeg : r.sepDeg},
     {id: "spgate", p: 2, name: "Geom Gate",    u: "°",   c: "--pu",       ag: "deg",  kind: "step",  on: false,
-     tip: "Minimum safe release angle (°) enforced by Geometry Gate to protect rear-hinge and multi-part prints.",
+     tip: "Minimum safe release angle (°) enforced by Back-plate guard to protect rear-hinge and multi-part prints.",
      get: (r, l) => l ? l.gateDeg : NaN},
     {id: "fepstr", p: 2, name: "FEP Stretch",  u: "°",   c: "--cgreen",   ag: "deg",  kind: "step",  on: false,
      tip: "Tilt degrees between peel force peak and confirmed FEP separation (sep_deg − peak_deg). Tracks FEP compliance and tension aging over time.",
      get: (r, l) => l ? l.fepStretch : NaN},
     {id: "spmarg", p: 2, name: "Peel Margin",  u: "°",   c: "--blue",     ag: "deg",  kind: "step",  on: false,
-     tip: "Safety margin between confirmed FEP separation and Smart Peel stop angle (stop_deg − sep_deg). Tiny values mean aggressive shortening; large values mean Geometry Gate or margin floor is holding travel open.",
+     tip: "Safety margin between confirmed FEP separation and Dynamic Tilt stop angle (stop_deg − sep_deg). Tiny values mean aggressive shortening; large values mean Back-plate guard or margin floor is holding travel open.",
      get: (r, l) => l ? l.peelMargin : NaN},
     {id: "dlf",    p: 2, name: "Dynamic Lift Factor", u: "", c: "--green", ag: "fac", kind: "step", on: false,
      tip: "Dynamic Lift adaptive speed factor (dl_f). Values below 1.0 indicate the algorithm is actively slowing release to stay under the peel force ceiling.",
@@ -727,7 +727,7 @@
     $("tk-sp").textContent = spCount
       ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})`)
       : "–";
-    setKpiTip("tk-sp-card", "Smart Peel Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print.",
+    setKpiTip("tk-sp-card", "Dynamic Tilt Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print.",
       spCount ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "") : "");
     $("tk-dl").textContent = !ls.length ? "–"
       : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
@@ -753,7 +753,7 @@
            tipD: "Time spent waiting after retract for resin squeeze-out and force sensor settling before UV exposure starts."},
           {cls: "ts-tilt", pct: pT, s: tiltSum, name: "Tilt & Peel",
            tipT: `Tilt & Peel Motion — ${Math.round(pT)}% (${fmtS(tiltSum)})`,
-           tipD: "Mechanical vat release, FEP peel, Z-axis lift, and return travel time. Shortened by Smart Peel and slowed when Dynamic Lift or Auto-Slow brakes."}
+           tipD: "Mechanical vat release, FEP peel, Z-axis lift, and return travel time. Shortened by Dynamic Tilt and slowed when Dynamic Lift or Auto-Slow brakes."}
         ];
         tsBox.hidden = false;
         $("teltsbar").innerHTML = segs
@@ -1069,16 +1069,19 @@
       if (hrSamples) {
         for (let i = 0; i < hrSamples.length; i++) pushStage(hrSamples[i].ph, x2px(hrSamples[i].t));
       }
-      SGChartFx.drawStages(ctx, plotR, segs, SGChartFx.STAGES.map(s => cssVar("--" + s[1])), cYline, sansFont);
+      SGChartFx.drawStages(ctx, plotR, segs, SGChartFx.STAGES.map(s => cssVar("--" + s[1])), cYline, sansFont, bg);
     }
 
-    // 2. Horizontal grid lines
+    // 2. Subtle dashed horizontal grid lines
+    ctx.save();
     ctx.strokeStyle = gridC;
     ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
     for (let k = 0; k <= 4; k++) {
       const y = Math.round(padT + (ph * k) / 4) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
     }
+    ctx.restore();
 
     // 3. Compute Y min/max per axis group inside visible window
     const envOn = $("telenv").checked;
@@ -1172,7 +1175,7 @@
 
     // Dynamic Lift limit + 75-100% steady deadband (shared SGChartFx)
     if (showDlLine && gGrp && !gGrp.empty) {
-      SGChartFx.drawDlLimit(ctx, plotR, y2px(gGrp, -dlLim), y2px(gGrp, -dlLim * 0.75), dlLim, cWarn, sansFont);
+      SGChartFx.drawDlLimit(ctx, plotR, y2px(gGrp, -dlLim), y2px(gGrp, -dlLim * 0.75), dlLim, cWarn, cssVar("--font-mono"), bg);
     }
 
     const hlAxisAg = !opts && TEL.hoverAxis && TEL.hoverAxis.pane === paneNum ? TEL.hoverAxis.ag : null;
@@ -1324,14 +1327,14 @@
       ctx.restore();
     }
 
-    // 4b. Layer boundary labels (L0, L1, ...) near bottom of plot area in Time mode (shared SGChartFx)
+    // 4b. Layer boundary rounded pills (L0, L1, ...) near bottom of plot area in Time mode (shared SGChartFx)
     if (TEL.xmode === "time" && TEL.layers.length) {
       const bounds = [];
       for (let li = 0; li < TEL.layers.length; li++) {
         const l = TEL.layers[li];
         if (l.t0 >= vx0 && l.t0 <= vx1) bounds.push([x2px(l.t0), l.layer]);
       }
-      SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, sansFont, cardC);
+      SGChartFx.drawLayerBounds(ctx, plotR, bounds, axis2C, mutedC, cssVar("--font-mono"), bg);
     }
 
     // 4c. Per-layer peel peaks are independent of the displayed force samples.
@@ -1348,7 +1351,7 @@
           }
         }
       }
-      SGChartFx.drawExtrema(ctx, plotR, items, cOrange, cBlue, cardC);
+      SGChartFx.drawExtrema(ctx, plotR, items, cOrange, cBlue, bg);
     }
     if (showMarkers && !gGrp.empty && TEL.xmode === "time" && (i1 - i0) < 3200) {
       const dots = [];
@@ -1371,7 +1374,7 @@
           checkSettle(p.t, p.g, p.ph, p.layer);
         }
       }
-      SGChartFx.drawSettleDots(ctx, plotR, dots, cGreen, cardC, vSpan <= 45, sansFont);
+      SGChartFx.drawSettleDots(ctx, plotR, dots, cGreen, bg, vSpan <= 45, cssVar("--font-mono"));
 
     }
 
@@ -1431,69 +1434,85 @@
       ctx.strokeRect(sx0 + 0.5, padT + 0.5, sx1 - sx0, ph - 1);
     }
 
-    // 8. Synchronized crosshair + hovered anomaly tag
+    // 8. Synchronized crosshair + glowing intersection dots + rounded anomaly & detachment popups
+    const fontMono = cssVar("--font-mono");
+    const fAx = SGChartFx.fontPx(-0.5);
     if (!opts && TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1) {
       const cx = Math.round(x2px(TEL.hoverX)) + 0.5;
-      ctx.strokeStyle = axis2C;
+      ctx.strokeStyle = SGChartFx.rgba(axis2C, 0.62);
       ctx.setLineDash([3, 3]);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
       ctx.setLineDash([]);
+
+      // Glowing intersection dots on every visible series on this pane
+      if (TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
+        const hr = rs[TEL.hoverRow];
+        const hlRec = hr.layer >= 0 ? TEL.layerMap.get(hr.layer) : null;
+        let hrPt = null;
+        if (hrSamples && TEL.hoverX >= hrStartT) {
+          let bestD = Infinity;
+          for (let k = 0; k < hrSamples.length; k++) {
+            const d = Math.abs(hrSamples[k].t - TEL.hoverX);
+            if (d < bestD) { bestD = d; hrPt = hrSamples[k]; }
+          }
+        }
+        for (const s of active) {
+          const g = gMap.get(s.ag);
+          if (!g || g.empty) continue;
+          const v = (s.kind === "force" && hrPt) ? hrPt.g : s.get(hr, hlRec);
+          if (!Number.isFinite(v)) continue;
+          const py = y2px(g, v);
+          if (py >= padT - 4 && py <= padT + ph + 4) {
+            SGChartFx.glowDot(ctx, cx, py, cssVar(s.c), 3.7, bg);
+          }
+        }
+      }
+
       if (paneNum === 1 && $("telanomon").checked && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
         const hl = TEL.layerMap.get(rs[TEL.hoverRow].layer);
         if (hl && hl.flags.length) {
           const names = {max_wait: "Max Wait", nopeel: "No-Peel (Check Adhesion)", slowing: "Slowing ↓ (DL / Auto-Slow)"};
           const lbl = `L${hl.layer} · ` + hl.flags.map(f => names[f] || f).join(" · ");
           const tagCol = anomColor(hl.flags);
-          ctx.font = "600 11px " + cssVar("--font-sans");
-          const tw = ctx.measureText(lbl).width + 12;
-          const tx = Math.min(padL + pw - tw - 4, Math.max(padL + 4, cx + 6));
-          const ty = padT + 9;
-          ctx.fillStyle = bg;
-          ctx.globalAlpha = 0.92;
-          ctx.fillRect(tx, ty, tw, 18);
-          ctx.globalAlpha = 1;
-          ctx.strokeStyle = tagCol;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 17);
-          ctx.fillStyle = tagCol;
-          ctx.textAlign = "left";
-          ctx.fillText(lbl, tx + 6, ty + 13);
+          const estW = lbl.length * 6.5 + 16;
+          const align = cx + 8 + estW > padL + pw - 4 ? "right" : "left";
+          const tx = align === "right" ? Math.max(padL + 4 + estW, cx - 8) : Math.min(padL + pw - 4 - estW, cx + 8);
+          SGChartFx.pill(ctx, tx, padT + 18, lbl, tagCol, SGChartFx.rgba(bg, 0.92), SGChartFx.rgba(tagCol, 0.55), align, sansFont, fAx);
         }
       }
-      // Floating mouse-adjacent popup for flagged detachment layers (shows exact detected signal(s))
+      // Floating rounded glass popup for flagged detachment layers (shows exact detected signal(s))
       if (paneNum === TEL.hoverPane && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
         const hlLayer = rs[TEL.hoverRow].layer;
         const detReasons = TEL.detReasonMap.get(hlLayer);
         if (detReasons && detReasons.length) {
           const hdr = `⚠ L${hlLayer} · Detachment signal`;
           const lines = detReasons;
-          ctx.font = "600 11px " + cssVar("--font-sans");
+          ctx.font = `600 ${fAx}px ${sansFont}`;
           let maxW = ctx.measureText(hdr).width;
-          ctx.font = "400 11px " + cssVar("--font-sans");
+          ctx.font = `400 ${fAx}px ${sansFont}`;
           for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
-          const boxW = Math.min(pw - 12, Math.ceil(maxW) + 18);
-          const lineH = 16, boxH = 24 + lines.length * lineH;
+          const boxW = Math.min(pw - 12, Math.ceil(maxW) + 20);
+          const lineH = Math.round(fAx + 5), boxH = 26 + lines.length * lineH;
           let bx = cx + 14;
           if (bx + boxW > padL + pw - 4) bx = Math.max(padL + 4, cx - boxW - 14);
           const rawY = Number.isFinite(TEL.hoverY) ? TEL.hoverY - boxH / 2 : padT + 32;
           const by = Math.max(padT + 30, Math.min(padT + ph - boxH - 4, rawY));
           ctx.save();
-          ctx.fillStyle = bg;
-          ctx.globalAlpha = 0.95;
-          ctx.fillRect(bx, by, boxW, boxH);
-          ctx.globalAlpha = 1;
+          SGChartFx.rrect(ctx, bx, by, boxW, boxH, 9);
+          ctx.fillStyle = SGChartFx.rgba(bg, 0.94);
+          ctx.fill();
           ctx.strokeStyle = cssVar("--bad");
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
           ctx.fillStyle = cssVar("--errtxt");
-          ctx.font = "600 11px " + cssVar("--font-sans");
+          ctx.font = `600 ${fAx}px ${sansFont}`;
           ctx.textAlign = "left";
-          ctx.fillText(hdr, bx + 9, by + 15);
-          ctx.fillStyle = cssVar("--ink");
-          ctx.font = "400 11px " + cssVar("--font-sans");
+          ctx.fillText(hdr, bx + 10, by + 16);
+          ctx.fillStyle = inkC;
+          ctx.font = `400 ${fAx}px ${sansFont}`;
           for (let k = 0; k < lines.length; k++) {
-            ctx.fillText(lines[k], bx + 9, by + 32 + k * lineH);
+            ctx.fillText(lines[k], bx + 10, by + 33 + k * lineH);
           }
           ctx.restore();
         }
@@ -1512,7 +1531,7 @@
       const axHl = !!(hlSeries ? g.ag === hlSeries.ag : (hlAxisAg && g.ag === hlAxisAg));
       const axDim = !!(hlSeries ? !axHl : (hlAxisAg && !axHl));
       ctx.save();
-      ctx.font = (axHl ? "bold 11px " : "11px ") + cssVar("--font-mono");
+      ctx.font = (axHl ? `bold ${fAx}px ` : `${fAx}px `) + fontMono;
       ctx.fillStyle = axHl && hlSeries ? cssVar(hlSeries.c) : g.color;
       if (axDim) ctx.globalAlpha = 0.35;
       ctx.textAlign = isRight ? "left" : "right";
@@ -1534,9 +1553,9 @@
         ag: g.ag, u: g.u, mn: g.mn, mx: g.mx, series: g.series
       });
     }
-    ctx.font = "11px " + cssVar("--font-mono");
+    ctx.font = `${fAx}px ${fontMono}`;
 
-    // 10. Draw X axis ticks
+    // 10. Draw X axis ticks + floating crosshair X pill on Pane 1
     ctx.fillStyle = mutedC;
     ctx.textAlign = "center";
     const xTicks = Math.max(3, Math.min(10, Math.floor(pw / 95)));
@@ -1545,6 +1564,12 @@
       const px = padL + (pw * k) / xTicks;
       const lbl = TEL.xmode === "layer" ? "L" + Math.round(xv) : fmtClk(xv);
       ctx.fillText(lbl, px, h - 8);
+    }
+    if (!opts && paneNum === 1 && TEL.hoverX !== null && TEL.hoverX >= vx0 && TEL.hoverX <= vx1 && TEL.hoverRow >= 0 && rs[TEL.hoverRow]) {
+      const hr = rs[TEL.hoverRow];
+      const cx = Math.max(padL + 44, Math.min(padL + pw - 44, x2px(TEL.hoverX)));
+      const xTxt = TEL.xmode === "layer" ? `Layer ${hr.layer >= 0 ? hr.layer : Math.round(TEL.hoverX)}` : (hr.layer >= 0 ? `L${hr.layer} · ${fmtClk(TEL.hoverX)}` : fmtClk(TEL.hoverX));
+      SGChartFx.pill(ctx, cx, h - 11, xTxt, inkC, cardC, SGChartFx.rgba(axis2C, 0.55), "center", fontMono, fAx - 0.5);
     }
 
     cv._plot = {padL, padR, padT, padB, pw, ph};
@@ -1614,17 +1639,29 @@
       }
     }
 
-    // Viewport window box + left/right resize grips
+    // Viewport window box with dimmed exterior + rounded pill grip handles
     const vx0 = ((TEL.view[0] - fx0) / fSpan) * w, vx1 = ((TEL.view[1] - fx0) / fSpan) * w;
-    const vw = Math.max(8, vx1 - vx0);
-    ctx.fillStyle = cssVar("--area-tint");
-    ctx.fillRect(vx0, 0, vw, h);
-    ctx.strokeStyle = cssVar("--cblue");
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(vx0 + 0.5, 0.5, vw - 1, h - 1);
-    ctx.fillStyle = cssVar("--cblue");
-    ctx.fillRect(vx0, Math.round(h * 0.25), 3, Math.round(h * 0.5));
-    ctx.fillRect(vx0 + vw - 3, Math.round(h * 0.25), 3, Math.round(h * 0.5));
+    const vw = Math.max(10, vx1 - vx0);
+    const dimCol = SGChartFx.rgba(cssVar("--bg"), 0.58);
+    ctx.fillStyle = dimCol;
+    if (vx0 > 0) ctx.fillRect(0, 0, vx0, h);
+    if (vx0 + vw < w) ctx.fillRect(vx0 + vw, 0, w - (vx0 + vw), h);
+
+    SGChartFx.rrect(ctx, vx0 + 0.5, 2, vw - 1, h - 4, 5);
+    ctx.fillStyle = SGChartFx.rgba(cssVar("--cblue"), 0.09);
+    ctx.fill();
+    ctx.strokeStyle = SGChartFx.rgba(cssVar("--cblue"), 0.78);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const gh = Math.round(h * 0.48), gy = Math.round((h - gh) / 2);
+    const handleBg = cssVar("--cblue"), gripInk = cssVar("--canvas-bg");
+    for (const hx of [Math.max(4, vx0), Math.min(w - 4, vx0 + vw)]) {
+      SGChartFx.rrect(ctx, hx - 3.5, gy, 7, gh, 3.5);
+      ctx.fillStyle = handleBg; ctx.fill();
+      ctx.fillStyle = gripInk;
+      ctx.fillRect(hx - 0.8, gy + 5, 1.6, Math.max(4, gh - 10));
+    }
     cv._box = {vx0, vx1: vx0 + vw, w};
   }
 
@@ -1661,9 +1698,11 @@
     const x2p = a => padL + (a / xMax) * pw;
     const y2p = g => padT + ph - (g / yMax) * ph;
 
-    // Grid & axes
-    ctx.strokeStyle = gridC; ctx.lineWidth = 1;
-    ctx.font = "11px " + fontMono; ctx.fillStyle = mutedC;
+    // Grid & axes (dashed subtle grid)
+    const fSc = SGChartFx.fontPx(-0.5);
+    ctx.save();
+    ctx.strokeStyle = gridC; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+    ctx.font = `${fSc}px ${fontMono}`; ctx.fillStyle = mutedC;
     for (let k = 0; k <= 4; k++) {
       const y = Math.round(padT + (ph * k) / 4) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
@@ -1678,27 +1717,27 @@
       ctx.textAlign = "center";
       ctx.fillText(av.toFixed(1) + "cm²", x, h - 8);
     }
+    ctx.restore();
 
-    // Average stress trendline + 1.5x suction outlier line
+    // Average stress trendline + 1.5x suction outlier line with frosted pills
     const avgStress = sumA > 0 ? sumG / sumA : 0;
     if (avgStress > 0) {
       ctx.save();
       ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
-      const drawTrend = (slope, col, dash, lbl) => {
+      const drawTrend = (slope, col, dash, lbl, yOff) => {
         const aEnd = Math.min(xMax, yMax / slope);
         const x1 = x2p(aEnd), y1 = y2p(aEnd * slope);
-        ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.setLineDash(dash);
+        ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.setLineDash(dash);
         ctx.beginPath(); ctx.moveTo(x2p(0), y2p(0)); ctx.lineTo(x1, y1); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = col; ctx.font = "600 10px " + fontMono; ctx.textAlign = "right";
-        ctx.fillText(lbl, Math.max(padL + 60, x1 - 4), Math.max(padT + 12, y1 + 12));
+        SGChartFx.pill(ctx, Math.max(padL + 84, x1 - 6), Math.max(padT + 14, y1 + yOff), lbl, col, SGChartFx.rgba(bg, 0.9), SGChartFx.rgba(col, 0.45), "right", fontMono, fSc - 0.5);
       };
-      drawTrend(avgStress, cGtxt, [4, 4], `avg ${Math.round(avgStress)} g/cm²`);
-      drawTrend(avgStress * 1.5, cBad, [2, 3], `1.5× (${Math.round(avgStress * 1.5)} g/cm²)`);
+      drawTrend(avgStress, cGtxt, [4, 4], `avg ${Math.round(avgStress)} g/cm²`, 12);
+      drawTrend(avgStress * 1.5, cBad, [2, 3], `1.5× (${Math.round(avgStress * 1.5)} g/cm²)`, 12);
       ctx.restore();
     }
 
-    // Dots
+    // Dots with subtle halo on outliers & pinned layer
     let outN = 0;
     for (const l of pts) {
       const px = x2p(l.cm2), py = y2p(l.peakG);
@@ -1706,8 +1745,12 @@
       const isHigh = !isNoPeel && avgStress > 0 && Number.isFinite(l.stress) && l.stress > avgStress * 1.5;
       if (isHigh) outN++;
       const col = isNoPeel ? cPu : isHigh ? cBad : cBlue;
+      if (isHigh || isNoPeel) {
+        ctx.fillStyle = SGChartFx.rgba(col, 0.22);
+        ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = col;
-      ctx.globalAlpha = (TEL.pinLayer === l.layer || (TEL.scatHover && TEL.scatHover.layer === l.layer)) ? 1 : 0.78;
+      ctx.globalAlpha = (TEL.pinLayer === l.layer || (TEL.scatHover && TEL.scatHover.layer === l.layer)) ? 1 : 0.82;
       ctx.beginPath(); ctx.arc(px, py, isHigh || isNoPeel ? 4.2 : 3.4, 0, Math.PI * 2); ctx.fill();
       if (TEL.pinLayer === l.layer) {
         ctx.globalAlpha = 1;
@@ -1722,22 +1765,17 @@
       $("telscatsub").textContent = `${pts.length} layers · avg ${Math.round(avgStress)} g/cm² · ${outN} high-stress outliers (>1.5×) · Click dot to pin & zoom`;
     }
 
-    // Hover tooltip
+    // Rounded frosted hover tooltip
     if (TEL.scatHover) {
       const hl = TEL.scatHover;
       const hx = x2p(hl.cm2), hy = y2p(hl.peakG);
-      ctx.strokeStyle = inkC; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(hx, hy, 6.5, 0, Math.PI * 2); ctx.stroke();
+      SGChartFx.glowDot(ctx, hx, hy, inkC, 4.5, bg);
       const stTxt = Number.isFinite(hl.stress) ? ` · ${Math.round(hl.stress)} g/cm²` : "";
       const txt = `L${hl.layer} · ${hl.cm2.toFixed(2)} cm² · ${Math.round(hl.peakG)} g${stTxt}`;
-      ctx.font = "600 11px " + fontMono;
-      const tw = ctx.measureText(txt).width + 12;
-      const tx = Math.min(padL + pw - tw - 4, Math.max(padL + 4, hx + 10));
-      const ty = Math.max(padT + 4, hy - 24);
-      ctx.fillStyle = bg; ctx.globalAlpha = 0.94; ctx.fillRect(tx, ty, tw, 20); ctx.globalAlpha = 1;
-      ctx.strokeStyle = cBlue; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 19);
-      ctx.fillStyle = inkC; ctx.textAlign = "left";
-      ctx.fillText(txt, tx + 6, ty + 14);
+      const estW = txt.length * 6.5 + 16;
+      const align = hx + 12 + estW > padL + pw - 4 ? "right" : "left";
+      const tx = align === "right" ? hx - 12 : hx + 12;
+      SGChartFx.pill(ctx, tx, Math.max(padT + 14, hy - 14), txt, inkC, SGChartFx.rgba(bg, 0.94), SGChartFx.rgba(cBlue, 0.7), align, fontMono, fSc);
     }
   }
 
@@ -1748,11 +1786,26 @@
     if (TEL.scatOn) drawScatter();
     updateViewportKpis();
     const isZoomed = TEL.view[0] > TEL.full[0] + 0.01 || TEL.view[1] < TEL.full[1] - 0.01;
-    $("telwinlbl").textContent = isZoomed
-      ? (TEL.xmode === "layer"
-          ? `Zoomed: L${Math.floor(TEL.view[0])} – L${Math.ceil(TEL.view[1])} (double-click to reset)`
-          : `Zoomed: ${fmtClk(TEL.view[0])} – ${fmtClk(TEL.view[1])} (${fmtS(TEL.view[1] - TEL.view[0])}) · double-click to reset`)
-      : "Drag on chart to zoom · Shift+drag to pan · Click to pin layer";
+    const wl = $("telwinlbl");
+    if (wl) {
+      if (!TEL.rows.length) {
+        wl.textContent = "No log loaded";
+        wl.className = "dlpill";
+      } else if (isZoomed) {
+        wl.textContent = TEL.xmode === "layer"
+          ? `L${Math.floor(TEL.view[0])}–L${Math.ceil(TEL.view[1])} · ${Math.max(1, Math.ceil(TEL.view[1]) - Math.floor(TEL.view[0]) + 1)}L`
+          : `${fmtClk(TEL.view[0])}–${fmtClk(TEL.view[1])} (${fmtS(TEL.view[1] - TEL.view[0])})`;
+        wl.className = "dlpill lo";
+      } else {
+        wl.textContent = TEL.layers.length ? `All ${TEL.layers.length} layers` : `${fmtS(TEL.full[1] - TEL.full[0])}`;
+        wl.className = "dlpill";
+      }
+    }
+    const p2s = $("telp2sub"), spTxt = $("tk-sp") ? $("tk-sp").textContent : "";
+    if (p2s) {
+      if (spTxt && spTxt !== "–") { p2s.textContent = `Dynamic Tilt · ${spTxt}`; p2s.className = "dlpill on"; }
+      else { p2s.textContent = "Synchronized crosshair"; p2s.className = "dlpill"; }
+    }
     updateLegendReadout();
   }
 
@@ -2749,7 +2802,7 @@
       `Peak: ${$("tk-peak").textContent}`,
       `Avg Layer: ${$("tk-cyc").textContent}`,
       `DW: ${$("tk-dw").textContent}`,
-      `Smart Peel: ${$("tk-sp").textContent}`,
+      `Dynamic Tilt: ${$("tk-sp").textContent}`,
       `DL: ${$("tk-dl").textContent}`,
       `Stress: ${$("tk-stress").textContent}`
     ].filter(s => s && !s.endsWith(": –")).join("   ·   ");
@@ -2826,7 +2879,7 @@
     let curY = pad + hdrH;
     curY = drawCard(curY, "Force Sensor, Geometry & Layer Timing", optFlags, oc1, h1, active1);
     curY += gap;
-    curY = drawCard(curY, "Algorithms — Tilt Speeds, Smart Peel, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
+    curY = drawCard(curY, "Algorithms — Tilt Speeds, Dynamic Tilt, Dynamic Lift & System", "Synchronized timeline", oc2, h2, active2);
 
     // Footer key for Anomalies & Stage Shading
     if (footH) {

@@ -193,7 +193,7 @@ $("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
 $("pcstop").addEventListener("click", () => plateSend("zstop"));
 
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
-const DW = {open: false, busy: false, hov: null, base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
+const DW = {open: false, busy: false, hov: null, vmode: null, diagBlk: "norm", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 const DW_PRESETS = {
   fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 20},
   bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 25},
@@ -261,18 +261,21 @@ function wbTip(W, w, padL, sw) {
 function wbMove(e) {
   const W = wait(), svg = $("wbars");
   if (!W || !W.last || !W.last.length) return;
-  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 44;
+  const rect = svg.getBoundingClientRect(), w = rect.width || 520, padL = 6, padR = 54;
   const sw = Math.max(1, (w - padL - padR) / 30);
   const i = Math.floor((e.clientX - rect.left - padL) / sw);
-  DW.hov = i >= 0 && i < W.last.length ? i : null;
-  waitBars(W);
+  const next = i >= 0 && i < W.last.length ? i : null;
+  if (next !== DW.hov) { DW.hov = next; waitBars(W); }
 }
 $("wbars").parentElement.addEventListener("pointermove", wbMove);
-$("wbars").parentElement.addEventListener("pointerleave", () => { DW.hov = null; const W = wait(); if (W) waitBars(W); });
+$("wbars").parentElement.addEventListener("pointerleave", () => { if (DW.hov != null) { DW.hov = null; const W = wait(); if (W) waitBars(W); } });
 addEventListener("resize", () => { const W = wait(); if (W && !$("dwcard").hidden) waitBars(W); });
 function waitBars(W) {
-  const svg = $("wbars"), w = Math.max(240, svg.clientWidth || 520), h = 114;
-  const padL = 6, padR = 44, top = 14, base = 88, pw = w - padL - padR, ph = base - top;
+  const svg = $("wbars"), w = Math.max(240, svg.clientWidth || 520), h = 132;
+  const bkey = JSON.stringify([w, W.last || [], W.max || 0, !!W.dw, W.en || 0, W.emax || 0, DW.hov]);
+  if (svg.dataset.bkey === bkey) { waitLastInfo(W); return; }
+  svg.dataset.bkey = bkey;
+  const padL = 6, padR = 54, top = 16, base = 100, pw = w - padL - padR, ph = base - top;
   const last = W.last || [], maxBar = last.length ? Math.max(...last.map(x => x[1])) : 0;
   const wMax = W.max || 0;
   const mx = last.length ? Math.max(2, maxBar * 1.2, wMax > 0 && wMax <= maxBar * 1.6 ? wMax * 1.08 : 0) : Math.max(wMax, 1);
@@ -286,21 +289,21 @@ function waitBars(W) {
   const yMid = top + ph / 2;
   const fmtS = v => (v < 10 && Math.abs(v - Math.round(v)) > 0.05 ? v.toFixed(1) : v.toFixed(0)) + " s";
   let o = `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
-  if (Math.abs(yMid - yMax) >= 15 && Math.abs(base - yMid) >= 15) {
-    o += `<text x="${w - 4}" y="${(yMid + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">${fmtS(mx / 2)}</text>`;
+  if (Math.abs(yMid - yMax) >= 18 && Math.abs(base - yMid) >= 18) {
+    o += `<text x="${w - 4}" y="${(yMid + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="end">${fmtS(mx / 2)}</text>`;
   }
   if (hasMixedCeil) {
     const pts = ceils.map((c, i) => `${(padL + i * sw).toFixed(1)},${yOf(c).toFixed(1)} ${(padL + (i + 1) * sw).toFixed(1)},${yOf(c).toFixed(1)}`).join(" ");
-    const cLast = ceils[ceils.length - 1], yC = Math.max(top + 2, Math.min(base - 14, yOf(cLast)));
+    const cLast = ceils[ceils.length - 1], yC = Math.max(top + 2, Math.min(base - 17, yOf(cLast)));
     o += `<polyline points="${pts}" fill="none" stroke="var(--cyellow)" stroke-opacity=".7" stroke-dasharray="4 3" stroke-width="1.2"/>` +
-      `<text x="${w - 4}" y="${(yC + 3.5).toFixed(1)}" fill="var(--cyellow)" font-size="10.5" font-weight="600" text-anchor="end">${fmtS(cLast)}</text>`;
+      `<text x="${w - 4}" y="${(yC + 4).toFixed(1)}" fill="var(--cyellow)" font-size="12.5" font-weight="600" text-anchor="end">${fmtS(cLast)}</text>`;
   } else {
-    const yL = Math.max(top + 2, Math.min(base - 14, yMax));
+    const yL = Math.max(top + 2, Math.min(base - 17, yMax));
     o += `<line x1="${padL}" y1="${yMax.toFixed(1)}" x2="${padL + pw}" y2="${yMax.toFixed(1)}" stroke="${showMax ? "var(--cyellow)" : "var(--grid)"}" stroke-opacity="${showMax ? ".7" : ".9"}" stroke-dasharray="4 3" stroke-width="1.2"/>` +
-      `<text x="${w - 4}" y="${(yL + 3.5).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted)"}" font-size="10.5" font-weight="${showMax ? "600" : "400"}" text-anchor="end">${showMax ? fmtS(wMax) : fmtS(mx)}</text>`;
+      `<text x="${w - 4}" y="${(yL + 4).toFixed(1)}" fill="${showMax ? "var(--cyellow)" : "var(--muted)"}" font-size="12.5" font-weight="${showMax ? "600" : "400"}" text-anchor="end">${showMax ? fmtS(wMax) : fmtS(mx)}</text>`;
   }
   o += `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
-    `<text x="${w - 4}" y="${(base + 3.5).toFixed(1)}" fill="var(--muted)" font-size="10" text-anchor="end">0 s</text>`;
+    `<text x="${w - 4}" y="${(base + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="end">0 s</text>`;
   last.forEach((x, i) => {
     const bh = Math.max(2, (x[1] / mx) * ph), xx = padL + i * sw + bxOff, yy = base - bh;
     const isHov = DW.hov === i;
@@ -315,9 +318,9 @@ function waitBars(W) {
   const ticks = last.length > 2 ? [...new Set([0, last.length >> 1, last.length - 1])] : last.length === 2 ? [0, 1] : last.length === 1 ? [0] : [];
   ticks.forEach(i => {
     const cx = padL + i * sw + sw / 2;
-    o += `<text x="${cx.toFixed(1)}" y="105" fill="var(--ink2)" font-size="10.5" text-anchor="middle">L${last[i][0]}</text>`;
+    o += `<text x="${cx.toFixed(1)}" y="120" fill="var(--ink2)" font-size="12" text-anchor="middle">L${last[i][0]}</text>`;
   });
-  if (!last.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="middle">No layers yet this job</text>`;
+  if (!last.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 5).toFixed(1)}" fill="var(--muted)" font-size="14" text-anchor="middle">No layers yet this job</text>`;
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
   svg.innerHTML = o;
   wbTip(W, w, padL, sw);
@@ -391,13 +394,13 @@ function waitRender() {
   if ($("dwnfwarn")) {
     const nfWarn = !!(W.dw && W.nf >= 0 && W.nf >= W.grad * 0.9 && W.nm >= 2);
     $("dwnfwarn").hidden = !nfWarn;
-    if (nfWarn) $("dwnfwarn").textContent = `Sensor noise floor (~${W.nf.toFixed(2)} g) is near your ${W.grad.toFixed(2)} g threshold (${W.nm} layers hit max wait) — consider raising Force threshold.`;
+    if (nfWarn) $("dwnfwarn").textContent = `Sensor noise (~${W.nf.toFixed(2)} g) is close to your ${W.grad.toFixed(2)} g threshold (${W.nm} layers hit the max wait cap) — try raising Settle threshold.`;
   }
   $("dwstate").textContent = W.dw ? "On" : "Off";
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
-  const botNote = !W.db ? " · bottom layers excluded" : "";
-  const earlyNote = en > 0 ? ` · early L1–${en} (${em.toFixed(1)}–${emx.toFixed(0)} s)` : "";
-  $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} reached max` : `< ${W.grad.toFixed(2)} g / ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
+  const botNote = !W.db ? " · skipping bottom layers" : "";
+  const earlyNote = en > 0 ? ` · first ${en} layers: ${em.toFixed(1)}–${emx.toFixed(0)} s` : "";
+  $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} hit max wait` : `Settle < ${W.grad.toFixed(2)} g for ${W.win.toFixed(1)} s · wait ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
   $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
   const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
@@ -433,7 +436,8 @@ function waitRender() {
   $("dwearlygrid").hidden = earlyOff;
   for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
   document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
-  waitBars(W);
+  dwSyncView(W);
+  if (!$("dwlivepane").hidden) waitBars(W);
   dwDiagDraw();
   if (DW.sent && (!dirtyW || Date.now() > DW.hold)) DW.sent = null;
   const dirty = DW.sent ? dwSig() !== DW.sent : dirtyW;
@@ -441,23 +445,124 @@ function waitRender() {
   $("dwres").textContent = dirty ? "Changed, not applied" : "Applies from the next layer · saved on the printer";
 }
 
+function dwSyncView(W) {
+  const n = W && W.last ? W.last.length : 0;
+  const earlyN = Math.max(0, Math.round(parseDec($("dwen") ? $("dwen").value : "") || 0));
+  if (!earlyN && DW.diagBlk === "early") DW.diagBlk = "norm";
+  const mode = DW.vmode || (n > 0 ? "live" : "sim");
+  if ($("dwsimpane")) $("dwsimpane").hidden = mode !== "sim";
+  if ($("dwlivepane")) $("dwlivepane").hidden = mode !== "live";
+  if ($("dwvlivebtn")) $("dwvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
+  for (const b of document.querySelectorAll("#dwvseg button[data-dwv]")) {
+    const on = b.dataset.dwv === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  if ($("dwblkseg")) {
+    $("dwblkseg").hidden = mode !== "sim" || earlyN <= 0;
+    if ($("dwblkearly")) $("dwblkearly").textContent = `First ${earlyN} layers`;
+    for (const b of document.querySelectorAll("#dwblkseg button[data-dwblk]")) {
+      const on = b.dataset.dwblk === DW.diagBlk;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+}
+for (const b of document.querySelectorAll("#dwvseg button[data-dwv]")) {
+  b.addEventListener("click", () => {
+    DW.vmode = b.dataset.dwv;
+    const W = wait();
+    dwSyncView(W);
+    if (DW.vmode === "live" && W) waitBars(W);
+    else dwDiagDraw();
+  });
+}
+for (const b of document.querySelectorAll("#dwblkseg button[data-dwblk]")) {
+  b.addEventListener("click", () => {
+    DW.diagBlk = b.dataset.dwblk;
+    dwSyncView(wait());
+    dwDiagDraw();
+  });
+}
+
+// Shared SVG telemetry-studio helpers for Print Tuning live preview diagrams
+function sgDgDefs(p, xL, yTop, plotW, plotH) {
+  const g = (id, col, a0, a1) =>
+    `<linearGradient id="${p}-${id}" x1="0" y1="0" x2="0" y2="1">`
+    + `<stop offset="0%" stop-color="${col}" stop-opacity="${a0}"/>`
+    + `<stop offset="100%" stop-color="${col}" stop-opacity="${a1}"/></linearGradient>`;
+  const gl = (id, col, a0, a1) =>
+    `<linearGradient id="${p}-${id}" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="0" y2="${yTop + plotH}">`
+    + `<stop offset="0%" stop-color="${col}" stop-opacity="${a0}"/>`
+    + `<stop offset="100%" stop-color="${col}" stop-opacity="${a1}"/></linearGradient>`;
+  return `<defs>`
+    + `<clipPath id="${p}-clip"><rect x="${xL}" y="${yTop}" width="${plotW}" height="${plotH}" rx="6"/></clipPath>`
+    + g("b", "var(--cblue)", ".95", ".06")
+    + g("bl", "var(--blue)", ".95", ".06")
+    + g("g", "var(--gfill)", ".95", ".06")
+    + g("w", "var(--warn)", ".95", ".06")
+    + g("band", "var(--gfill)", ".85", ".28")
+    + g("area", "var(--ink)", ".13", "0")
+    + gl("gl", "var(--gfill)", ".95", ".35")
+    + gl("wl", "var(--warn)", ".95", ".35")
+    + gl("bll", "var(--cblue)", ".95", ".35")
+    + `</defs>`;
+}
+function sgDgGrid(xL, xR, yTop, yBot) {
+  const h = yBot - yTop;
+  return [0.25, 0.5, 0.75].map(f =>
+    `<line x1="${xL}" y1="${(yTop + h * f).toFixed(1)}" x2="${xR}" y2="${(yTop + h * f).toFixed(1)}" stroke="var(--grid)" stroke-width="1" stroke-dasharray="2 4"/>`
+  ).join("")
+    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--grid)" stroke-width="1"/>`
+    + `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`;
+}
+function sgDgDot(cx, cy, col) {
+  return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${col}" fill-opacity=".22"/>`
+    + `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="${col}" stroke="var(--canvas-bg)" stroke-width="1.6"/>`;
+}
+function sgDgPill(x, y, w, lbl, tone) {
+  const bg = tone === "w" ? "var(--amberbg)" : tone === "b" ? "var(--lobg)" : "var(--onbg)";
+  const bd = tone === "w" ? "var(--amberbd)" : tone === "b" ? "var(--dlo)" : "var(--gbd)";
+  const tx = tone === "w" ? "var(--ambertxt)" : tone === "b" ? "var(--lotagtxt)" : "var(--gtxt)";
+  const dt = tone === "w" ? "var(--warn)" : tone === "b" ? "var(--cblue)" : "var(--gfill)";
+  return `<rect x="${x.toFixed(1)}" y="${y}" width="${w}" height="19" rx="9.5" fill="var(--canvas-bg)" opacity=".78"/>`
+    + `<rect x="${x.toFixed(1)}" y="${y}" width="${w}" height="19" rx="9.5" fill="${bg}" stroke="${bd}" stroke-width="1"/>`
+    + `<circle cx="${(x + 11).toFixed(1)}" cy="${(y + 9.5).toFixed(1)}" r="2.4" fill="${dt}"/>`
+    + `<text x="${(x + w / 2 + 4).toFixed(1)}" y="${(y + 12.6).toFixed(1)}" text-anchor="middle" fill="${tx}" font-size="9.2" font-weight="600" letter-spacing=".3">${lbl}</text>`;
+}
+function sgDgCurve(curveD, areaD, p) {
+  return `<path d="${areaD}" fill="url(#${p}-area)"/>`
+    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity=".09"/>`
+    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".94"/>`;
+}
+
 function dwDiagDraw() {
   const svg = $("dwdiag");
   if (!svg) return;
   const W = wait();
   const num = (id, fb) => { const v = parseDec($(id) ? $(id).value : ""); return Number.isFinite(v) ? v : fb; };
-  const thr = Math.max(0.05, Math.min(20, num("dwg", W ? W.grad : 3.5)));
-  const win = Math.max(0.5, Math.min(30, num("dww", W ? W.win : 0.5)));
-  const minW = Math.max(0.5, Math.min(60, num("dwm", W ? W.min : 0.5)));
-  const maxW = Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 30) : 30)));
   const earlyN = Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
+  const isEarly = earlyN > 0 && DW.diagBlk === "early";
+  const thr = isEarly
+    ? Math.max(0.05, Math.min(20, num("dweg", W ? (W.egrad || 7) : 7)))
+    : Math.max(0.05, Math.min(20, num("dwg", W ? W.grad : 3.5)));
+  const win = Math.max(0.5, Math.min(30, num("dww", W ? W.win : 0.5)));
+  const minW = isEarly
+    ? Math.max(0.5, Math.min(60, num("dwem", W ? (W.emin || 2) : 2)))
+    : Math.max(0.5, Math.min(60, num("dwm", W ? W.min : 0.5)));
+  const maxW = isEarly
+    ? Math.max(2, Math.min(300, num("dwemax", W ? (W.emax || 25) : 25)))
+    : Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 30) : 30)));
+  const dkey = `${isEarly ? "E" : "N"}|${thr}|${win}|${minW}|${maxW}|${earlyN}`;
+  if (svg.dataset.dkey === dkey) return;
+  svg.dataset.dkey = dkey;
 
   // Normalized visual timeline so small Min/Settle and large Max remain readable together
-  const xL = 38, xR = 442, yTop = 26, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
-  const fPeak = 22;  // simulated initial resin squeeze peak (g)
-  const tau = 1.15;  // fast exponential resin relaxation time constant (s)
+  const xL = 44, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
+  const fPeak = isEarly ? 32 : 22;  // simulated initial pressure drift peak (Δg per window)
+  const tau = isEarly ? 1.65 : 1.15; // raft layers relax slower than normal layers
   const fAt = t => fPeak * Math.exp(-t / tau);
-  // Time when squeeze force drops below threshold
+  // Time when pressure drift drops below threshold
   const tCross = Math.max(0, -tau * Math.log(Math.min(0.98, thr / fPeak)));
   const tSettleEnd = Math.max(minW, tCross + win);
   const hitMax = tSettleEnd >= maxW;
@@ -482,67 +587,70 @@ function dwDiagDraw() {
 
   // Build crisp exponential decay polyline (denser sampling near t=0 for a sharp initial drop)
   const pts = [];
-  for (let i = 0; i <= 72; i++) {
-    const t = tMaxPlot * Math.pow(i / 72, 1.72);
+  for (let i = 0; i <= 88; i++) {
+    const t = tMaxPlot * Math.pow(i / 88, 1.72);
     pts.push(`${xOf(t).toFixed(1)},${yOf(fAt(t)).toFixed(1)}`);
   }
   const curveD = "M" + pts.join(" L");
+  const areaD = `${curveD} L${xR},${yBot} L${xL},${yBot} Z`;
   const uvCol = hitMax ? "var(--warn)" : "var(--gfill)";
+  const uvLine = hitMax ? "url(#dw-wl)" : "url(#dw-gl)";
   const uvTxtCol = hitMax ? "var(--warn)" : "var(--gtxt)";
   const uvLbl = hitMax ? `MAX CAP ${maxW.toFixed(0)}s` : `UV ON ~${tUv.toFixed(1)}s`;
   const winX1 = Math.max(xL, Math.min(xUv - 14, xCross));
   const winW = Math.max(12, xUv - winX1);
-  const uvPillW = hitMax ? 88 : 82;
+  const uvPillW = hitMax ? 102 : 96;
   const uvPillX = Math.max(xL + 2, Math.min(xR - uvPillW - 2, xUv - uvPillW / 2));
 
-  const uvTrigSvg = `<line class="dg-stroke" x1="${xUv.toFixed(1)}" y1="${(yTop + 18).toFixed(1)}" x2="${xUv.toFixed(1)}" y2="${yBot}" stroke="${uvCol}" stroke-width="2"/>`
-    + `<circle cx="${xUv.toFixed(1)}" cy="${yOf(fAt(tUv)).toFixed(1)}" r="4.5" fill="${uvCol}" stroke="var(--card)" stroke-width="1.8"/>`
-    + `<rect x="${uvPillX.toFixed(1)}" y="6" width="${uvPillW}" height="18" rx="9" fill="${uvCol}"/>`
-    + `<text x="${(uvPillX + uvPillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${uvLbl}</text>`;
+  const uvTrigSvg = `<line class="dg-stroke" x1="${xUv.toFixed(1)}" y1="25" x2="${xUv.toFixed(1)}" y2="${yBot}" stroke="${uvLine}" stroke-width="1.6" stroke-linecap="round"/>`
+    + sgDgDot(xUv, yOf(fAt(tUv)), uvCol)
+    + sgDgPill(uvPillX, 4, uvPillW, uvLbl, hitMax ? "w" : "g");
 
   svg.innerHTML =
-    // Axes (always visible context)
-    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
-    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
-    + `<text x="${(xL - 6)}" y="${(yTop + 8)}" text-anchor="end" fill="var(--muted)" font-size="9">Force</text>`
-    + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
-    + `<text x="${(xMax - 8).toFixed(1)}" y="${(yTop + 13)}" text-anchor="end" fill="var(--muted)" font-size="9.5">Resin pressure drops after retract</text>`
+    sgDgDefs("dw", xL, yTop, plotW, plotH)
+    + sgDgGrid(xL, xR, yTop, yBot)
+    + `<text x="${(xL - 6)}" y="${(yTop + 8)}" text-anchor="end" fill="var(--muted)" font-size="9">Drift</text>`
+    + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">Calm</text>`
+    + `<text x="${(xMax - 8).toFixed(1)}" y="${(yTop + 13)}" text-anchor="end" fill="var(--muted)" font-size="9.2">${isEarly ? `First ${earlyN} raft layers · ` : ""}Resin movement (shift per ${win.toFixed(1)}s)</text>`
     + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Time after retract →</text>`
     // Part 1: Min wait zone
     + `<g class="dg-p" data-p="1">`
-    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".14"/>`
-    + `<line class="dg-stroke" x1="${xMin.toFixed(1)}" y1="${yTop}" x2="${xMin.toFixed(1)}" y2="${yBot}" stroke="var(--cblue)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".85"/>`
+    + `<rect class="dg-zone" clip-path="url(#dw-clip)" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="url(#dw-b)" opacity=".20"/>`
+    + `<line class="dg-stroke" x1="${xMin.toFixed(1)}" y1="${yTop}" x2="${xMin.toFixed(1)}" y2="${yBot}" stroke="var(--cblue)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".82"/>`
     + `<text x="${Math.min(xR - 6, xMin + 4).toFixed(1)}" y="${(yBot + 15)}" fill="var(--cblue)" font-size="9.5" font-weight="600">Min ${minW.toFixed(1)}s</text>`
     + `</g>`
-    // Part 2: Force threshold + Settle window
+    // Part 2: Drift threshold + Settle window
     + `<g class="dg-p" data-p="2">`
-    + `<rect class="dg-zone" x="${xL}" y="${yThr.toFixed(1)}" width="${plotW}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="var(--gfill)" opacity=".11"/>`
-    + `<line class="dg-stroke" x1="${xL}" y1="${yThr.toFixed(1)}" x2="${xR}" y2="${yThr.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.3" stroke-dasharray="4 3" opacity=".85"/>`
-    + (!hitMax ? `<rect class="dg-zone" x="${winX1.toFixed(1)}" y="${yThr.toFixed(1)}" width="${winW.toFixed(1)}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="var(--gfill)" opacity=".24"/>` : "")
+    + `<rect class="dg-zone" clip-path="url(#dw-clip)" x="${xL}" y="${yThr.toFixed(1)}" width="${plotW}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="url(#dw-band)" opacity=".14"/>`
+    + `<line class="dg-stroke" x1="${xL}" y1="${yThr.toFixed(1)}" x2="${xR}" y2="${yThr.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.25" stroke-dasharray="4 3" opacity=".82"/>`
+    + (!hitMax ? `<rect class="dg-zone" clip-path="url(#dw-clip)" x="${winX1.toFixed(1)}" y="${yThr.toFixed(1)}" width="${winW.toFixed(1)}" height="${Math.max(2, yBot - yThr).toFixed(1)}" fill="url(#dw-g)" opacity=".28"/>` : "")
     + `<text x="${(xL - 6)}" y="${(yThr + 3).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9" font-weight="600">${thr.toFixed(thr < 1 ? 2 : 1)}g</text>`
-    + (!hitMax ? `<text x="${(xUv < xMax - 78 ? xUv + 7 : winX1 - 7).toFixed(1)}" y="${Math.min(yBot - 6, yThr + 14).toFixed(1)}" text-anchor="${xUv < xMax - 78 ? "start" : "end"}" fill="${uvTxtCol}" font-size="9.5" font-weight="600">Settle ${win.toFixed(1)}s</text>` : "")
+    + (!hitMax ? `<text x="${(xUv < xMax - 78 ? xUv + 9 : winX1 - 9).toFixed(1)}" y="${Math.min(yBot - 6, yThr + 14).toFixed(1)}" text-anchor="${xUv < xMax - 78 ? "start" : "end"}" fill="${uvTxtCol}" font-size="9.5" font-weight="600">Settle ${win.toFixed(1)}s</text>` : "")
     + (!hitMax ? uvTrigSvg : "")
     + `</g>`
     // Part 3: Max wait safety limit
     + `<g class="dg-p" data-p="3">`
-    + `<rect class="dg-zone" x="${Math.max(xL, xMax - 18).toFixed(1)}" y="${yTop}" width="${Math.min(18, xMax - xL).toFixed(1)}" height="${plotH}" fill="var(--warn)" opacity=".06"/>`
-    + `<line class="dg-stroke" x1="${xMax.toFixed(1)}" y1="${yTop}" x2="${xMax.toFixed(1)}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".9"/>`
+    + `<rect class="dg-zone" clip-path="url(#dw-clip)" x="${Math.max(xL, xMax - 18).toFixed(1)}" y="${yTop}" width="${Math.min(18, xMax - xL).toFixed(1)}" height="${plotH}" fill="url(#dw-w)" opacity=".14"/>`
+    + `<line class="dg-stroke" x1="${xMax.toFixed(1)}" y1="${yTop}" x2="${xMax.toFixed(1)}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.35" stroke-dasharray="4 3" opacity=".85"/>`
     + `<text x="${Math.min(xR, xMax - 4).toFixed(1)}" y="${(yBot + 15)}" text-anchor="end" fill="var(--warn)" font-size="9.5" font-weight="600">Max ${maxW.toFixed(0)}s</text>`
     + (hitMax ? uvTrigSvg : "")
     + `</g>`
-    // Resin squeeze decay curve (always crisp foreground)
-    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+    // Resin pressure drift curve (always crisp foreground)
+    + sgDgCurve(curveD, areaD, "dw");
 
   if ($("dwdiagsub")) {
-    $("dwdiagsub").textContent = hitMax
-      ? `Hits the ${maxW.toFixed(0)} s safety limit before resin finishes settling`
-      : `UV turns on once pressure stays under ${thr.toFixed(2)} g for ${win.toFixed(1)} s`;
+    const el = $("dwdiagsub");
+    const blkPrefix = isEarly ? `First ${earlyN}L · ` : "";
+    el.textContent = hitMax
+      ? `${blkPrefix}Hits ${maxW.toFixed(0)} s max cap`
+      : `${blkPrefix}Calm < ${thr.toFixed(2)} g · ${win.toFixed(1)} s hold`;
+    el.className = "dlpill" + (hitMax ? " red" : "");
   }
   if ($("dwsteps")) {
     $("dwsteps").innerHTML =
-      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i></i>1. Min wait (${minW.toFixed(1)} s)</div><small>Always pauses briefly while squished resin starts flowing.</small></div>`
-      + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Settled (&lt; ${thr.toFixed(2)} g · ${win.toFixed(1)} s)</div><small>Turns on UV the moment pressure stops shifting.</small></div>`
-      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. Safety limit (${maxW.toFixed(0)} s)</div><small>${earlyN > 0 ? `Never waits longer · layers 1–${earlyN} use raft limits.` : "Never waits longer, even with thick or cold resin."}</small></div>`;
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i></i>1. Minimum wait (${minW.toFixed(1)} s)</div><small>Always pauses briefly while squished resin starts flowing out.</small></div>`
+      + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Settled (&lt; ${thr.toFixed(2)} g for ${win.toFixed(1)} s)</div><small>Turns on UV once pressure stays steady across the hold time.</small></div>`
+      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. Safety cap (${maxW.toFixed(0)} s)</div><small>${isEarly ? `Cap for the first ${earlyN} wide base layers · switch above for Normal.` : earlyN > 0 ? `Never waits longer · first ${earlyN} layers use their own base limits.` : "Never waits longer, even with thick or cold resin."}</small></div>`;
   }
 }
 dwDiagDraw();

@@ -576,20 +576,36 @@ function mxSummary(M) {
   };
 }
 function mxBadgeRender() {
-  const M = L && L.mx, on = !!(M && M.on);
-  const wrap = $("mxbadgewrap"), badge = $("mxbadge");
-  if (wrap && badge) {
-    wrap.hidden = !on;
-    if (on) {
+  const M = L && L.mx, mxOn = !!(M && M.on);
+  const EF = L && L.efc, efcCalOn = !!(EF && EF.cal);
+  const wrap = $("mxbadgewrap"), badge = $("mxbadge"), efcBadge = $("efccalstatus");
+  if (wrap) wrap.hidden = !(mxOn || efcCalOn);
+  if (badge) {
+    badge.hidden = !mxOn;
+    if (mxOn) {
       const info = mxSummary(M);
       badge.textContent = `Multi Exposure · ${info.short}`;
-      badge.setAttribute("data-tip-t", "Multi Exposure Active");
-      badge.setAttribute("data-tip-d", info.tip);
+      if (typeof window.sgSetTip === "function") window.sgSetTip("mxbadge", "Multi Exposure Active", info.tip);
+      else { badge.setAttribute("data-tip-t", "Multi Exposure Active"); badge.setAttribute("data-tip-d", info.tip); }
+    }
+  }
+  if (efcBadge) {
+    efcBadge.hidden = !efcCalOn;
+    if (efcCalOn) {
+      const cz = Array.isArray(EF.cz) && EF.cz.length === 6 ? EF.cz : [0, 100, 200, 300, 400, 500];
+      const lo = (Math.min(...cz) / 1000).toFixed(2), hi = (Math.max(...cz) / 1000).toFixed(2);
+      const mname = ["2-Stage", "Erosion", "Edge Dim"][EF.mode || 0] || "2-Stage";
+      const rng = lo === hi ? `${lo} mm` : `${lo}–${hi} mm`;
+      const tip = "Zones: " + cz.map((v, i) => `Z${i + 1} ${(v / 1000).toFixed(2)} mm`).join(" · ") +
+        `. ${mname} 6-zone Elephant Foot calibration is active for bottom & transition layers; turns off automatically when the print ends.`;
+      efcBadge.textContent = `6-Zone EFC · ${mname} · ${rng}`;
+      if (typeof window.sgSetTip === "function") window.sgSetTip("efccalstatus", "6-Zone Elephant Foot Calibration Active", tip);
+      else { efcBadge.setAttribute("data-tip-t", "6-Zone Elephant Foot Calibration Active"); efcBadge.setAttribute("data-tip-d", tip); }
     }
   }
   const cp = $("calpill");
   if (cp && !($("calprog") && !$("calprog").hidden && cp.textContent === "Working…")) {
-    if (on) {
+    if (mxOn) {
       cp.textContent = `Active · ${mxSummary(M).nz} zones`;
       cp.className = "dlpill on";
     } else if (cp.classList.contains("on")) {
@@ -734,68 +750,74 @@ const sdRawLim = k => Math.min(SD_RAW_MAX, Math.max(SD_RAW_MIN, Math.round(SD_G 
 
 const CAL_SHORT = ["No plate", "Plate", "Weight 1", "Weight 2", "Weight 3"];
 function calArt(st) {
-  // Consistent Saturn 4 Ultra / Mars 5 Ultra side elevation across all 5 steps (Z column back-left, cantilever arm, plate directly below).
+  // Unified 620x240 telemetry-studio elevation across all 5 steps (zero height/font jump vs Intro & Summary)
+  const defs = `<defs>` +
+    `<linearGradient id="cf-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--fill1)" stop-opacity=".9"/><stop offset="100%" stop-color="var(--card2)" stop-opacity=".45"/></linearGradient>` +
+    `<linearGradient id="cf-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".32"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".08"/></linearGradient>` +
+    `<linearGradient id="cf-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".34"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".10"/></linearGradient>` +
+    `</defs>`;
   const chassis =
-    `<line x1="22" y1="140" x2="298" y2="140" stroke="var(--line)" stroke-width="1.2"/>` +
-    `<rect x="28" y="140" width="264" height="5" rx="2" fill="var(--fill1)" opacity="0.6"/>` +
-    `<rect x="40" y="24" width="24" height="116" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.5"/>` +
-    `<rect x="38" y="21" width="28" height="4" rx="1.5" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1"/>` +
-    `<line x1="52" y1="31" x2="52" y2="133" stroke="var(--bd2)" stroke-width="2" stroke-linecap="round"/>` +
-    `<rect x="61" y="44" width="16" height="28" rx="3" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.5"/>` +
-    `<path d="M77 52 H194 V65 H162 V62 H77 Z" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.5" stroke-linejoin="round"/>` +
-    `<rect x="160" y="65" width="36" height="8" rx="2" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1.3"/>` +
-    `<circle cx="193" cy="69" r="1.8" fill="var(--ink2)"/>`;
+    `<line x1="120" y1="194" x2="500" y2="194" stroke="var(--line)" stroke-width="1.3"/>` +
+    `<rect x="130" y="194" width="360" height="6" rx="3" fill="var(--fill1)" opacity=".55"/>` +
+    `<rect x="166" y="34" width="32" height="160" rx="4" fill="url(#cf-s)" stroke="var(--bd3)" stroke-width="1.5"/>` +
+    `<rect x="162" y="29" width="40" height="6" rx="2" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1.1"/>` +
+    `<line x1="182" y1="43" x2="182" y2="185" stroke="var(--bd2)" stroke-width="2.2" stroke-linecap="round"/>` +
+    `<rect x="195" y="64" width="22" height="38" rx="4" fill="var(--card2)" stroke="var(--bd3)" stroke-width="1.5"/>` +
+    `<path d="M217 75 H376 V93 H332 V89 H217 Z" fill="var(--card2)" stroke="var(--bd3)" stroke-width="1.5" stroke-linejoin="round"/>` +
+    `<rect x="330" y="93" width="48" height="11" rx="2.5" fill="var(--bd2)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<circle cx="374" cy="98.5" r="2.2" fill="var(--ink2)"/>`;
 
   const plateShape = (dy, stroke, fill, extra) =>
     `<g transform="translate(0 ${dy})"${extra || ""}>` +
-      `<rect x="166" y="73" width="24" height="17" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>` +
-      `<line x1="173" y1="76" x2="173" y2="87" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>` +
-      `<line x1="183" y1="76" x2="183" y2="87" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>` +
-      `<path d="M106 102 L112 90 H244 L250 102 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/>` +
-      `<line x1="109" y1="99" x2="247" y2="99" stroke="${stroke}" stroke-width="1" opacity="0.65"/>` +
+      `<rect x="338" y="104" width="32" height="22" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>` +
+      `<line x1="348" y1="108" x2="348" y2="122" stroke="${stroke}" stroke-width="1.2" opacity=".65"/>` +
+      `<line x1="360" y1="108" x2="360" y2="122" stroke="${stroke}" stroke-width="1.2" opacity=".65"/>` +
+      `<path d="M256 142 L264 126 H444 L452 142 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/>` +
+      `<line x1="261" y1="138" x2="447" y2="138" stroke="${stroke}" stroke-width="1.1" opacity=".6"/>` +
     `</g>`;
 
   if (st.kind === "noplate") {
     const leverOpen =
-      `<line x1="193" y1="69" x2="211" y2="49" stroke="var(--ambertxt)" stroke-width="2.6" stroke-linecap="round"/>` +
-      `<circle cx="212" cy="48" r="2.6" fill="var(--ambertxt)"/>`;
-    return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverOpen}` +
-      `<rect x="165" y="75" width="26" height="4" rx="1.5" stroke="var(--amberbd)" stroke-width="1.2" stroke-dasharray="3 2"/>` +
-      `<line x1="178" y1="81" x2="178" y2="95" stroke="var(--ambertxt)" stroke-width="2" stroke-linecap="round"/>` +
-      `<path d="M172 90 L178 97 L184 90" stroke="var(--ambertxt)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
-      plateShape(26, "var(--amberbd)", "var(--amberbg)", ` stroke-dasharray="4 3"`) +
-      `<text x="160" y="160" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Unlock lever &amp; slide plate off from under the Z arm</text>` +
+      `<line x1="374" y1="98" x2="399" y2="72" stroke="var(--ambertxt)" stroke-width="2.8" stroke-linecap="round"/>` +
+      `<circle cx="401" cy="70" r="3.2" fill="var(--ambertxt)"/>`;
+    return `<svg viewBox="0 0 620 240" fill="none">${defs}${chassis}${leverOpen}` +
+      `<rect x="336" y="106" width="36" height="5" rx="2" stroke="var(--amberbd)" stroke-width="1.2" stroke-dasharray="3 2"/>` +
+      `<line x1="354" y1="115" x2="354" y2="134" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round"/>` +
+      `<path d="M347 128 L354 136 L361 128" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+      plateShape(34, "var(--ambertxt)", "url(#cf-a)", ` stroke-dasharray="5 3"`) +
+      `<text x="310" y="224" text-anchor="middle" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Unlock lever &amp; slide build plate completely off the Z arm</text>` +
       `</svg>`;
   }
 
   const leverLocked =
-    `<line x1="193" y1="69" x2="218" y2="69" stroke="var(--gtxt)" stroke-width="2.8" stroke-linecap="round"/>` +
-    `<circle cx="219" cy="69" r="2.6" fill="var(--gtxt)"/>`;
+    `<line x1="374" y1="98" x2="408" y2="98" stroke="var(--gtxt)" stroke-width="3" stroke-linecap="round"/>` +
+    `<circle cx="410" cy="98" r="3.2" fill="var(--gtxt)"/>`;
 
   if (st.kind === "plate") {
-    return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverLocked}` +
-      plateShape(0, "var(--gfill)", "var(--onbg)") +
-      `<circle cx="274" cy="86" r="11" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      `<path d="M269 86 L273 90 L280 82" stroke="var(--gtxt)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
-      `<text x="160" y="160" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-sans)">Dry, empty plate mounted under the Z arm &amp; locked</text>` +
+    return `<svg viewBox="0 0 620 240" fill="none">${defs}${chassis}${leverLocked}` +
+      plateShape(0, "var(--gfill)", "url(#cf-g)") +
+      `<circle cx="486" cy="118" r="22" fill="var(--gfill)" opacity=".14"/>` +
+      `<circle cx="486" cy="118" r="15" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.8"/>` +
+      `<path d="M479 118 L484 123 L494 113" stroke="var(--gtxt)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<text x="310" y="224" text-anchor="middle" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Dry, empty build plate mounted under the Z arm &amp; lever locked</text>` +
       `</svg>`;
   }
 
   const wVal = W(st.i), lbl = wVal > 0 ? `${wVal} g` : `W${st.i + 1}`;
   const note = st.i > 0
-    ? `Remove Weight ${st.i} first — place only ${lbl} centered`
+    ? `Remove Weight ${st.i} first — place only ${lbl} centered on the arm end`
     : `Place ${lbl} centered directly on top of the arm end`;
   const noteCol = st.i > 0 ? "var(--ambertxt)" : "var(--ink2)";
   const weight =
-    `<line x1="178" y1="3" x2="178" y2="14" stroke="var(--ambertxt)" stroke-width="1.9" stroke-linecap="round"/>` +
-    `<path d="M173 10 L178 16 L183 10" stroke="var(--ambertxt)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<rect x="169" y="18" width="18" height="6" rx="2.5" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.5"/>` +
-    `<path d="M162 24 H194 L199 52 H157 Z" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<text x="178" y="42" text-anchor="middle" fill="var(--ambertxt)" font-size="10.5" font-weight="600" font-family="var(--font-sans)">${esc(lbl)}</text>`;
-  return `<svg viewBox="0 0 320 168" fill="none">${chassis}${leverLocked}` +
-    plateShape(0, "var(--bd3)", "var(--card)") +
+    `<line x1="354" y1="8" x2="354" y2="24" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round"/>` +
+    `<path d="M347 18 L354 26 L361 18" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<rect x="342" y="29" width="24" height="8" rx="3" fill="url(#cf-a)" stroke="var(--ambertxt)" stroke-width="1.6"/>` +
+    `<path d="M332 37 H376 L383 75 H325 Z" fill="url(#cf-a)" stroke="var(--ambertxt)" stroke-width="1.7" stroke-linejoin="round"/>` +
+    `<text x="354" y="61" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-mono)">${esc(lbl)}</text>`;
+  return `<svg viewBox="0 0 620 240" fill="none">${defs}${chassis}${leverLocked}` +
+    plateShape(0, "var(--bd3)", "url(#cf-s)") +
     weight +
-    `<text x="160" y="160" text-anchor="middle" fill="${noteCol}" font-size="11" font-family="var(--font-sans)">${esc(note)}</text>` +
+    `<text x="310" y="224" text-anchor="middle" fill="${noteCol}" font-size="12" font-family="var(--font-sans)">${esc(note)}</text>` +
     `</svg>`;
 }
 
@@ -885,10 +907,10 @@ function calRender() {
   if (C.result) C.screen = "done";
   const cal = L && L.cal;
   const plInfo = cal && cal.plate >= 50
-    ? ` · plate ${cal.plate.toFixed(0)} g (floor ${cal.pmin.toFixed(0)} g)`
-    : cal && cal.pmin > 0 ? ` · floor ${cal.pmin.toFixed(0)} g (default)` : "";
-  $("calcur").textContent = L ? `${cal && cal.done ? "Current" : "Default (not calibrated yet)"}: ${L.k} raw/g${plInfo}` +
-    (C.last ? ` · last ${C.last} UTC` : "") : "";
+    ? ` · plate ${cal.plate.toFixed(0)} g · peel floor ${cal.pmin.toFixed(0)} g`
+    : cal && cal.pmin > 0 ? ` · default peel floor ${cal.pmin.toFixed(0)} g` : "";
+  $("calcur").textContent = L ? `${cal && cal.done ? "Calibrated" : "Not calibrated yet (factory default)"} · ${L.k} raw/g${plInfo}` +
+    (C.last ? ` · saved ${C.last} UTC` : "") : "";
   const uncal = !!(cal && !cal.done && !cal.skip);
   $("calfirst").hidden = !(C.screen === "intro" && (C.firstRun || uncal));
   $("calsaved").hidden = !C.savedMsg || C.screen !== "step";
@@ -917,12 +939,18 @@ function calRender() {
   $("calintro").hidden = C.screen !== "intro";
   $("calstepbox").hidden = C.screen !== "step";
   $("calres").hidden = C.screen !== "done";
-  $("calbtns").hidden = C.screen === "done";
+  $("calbtns").hidden = false;
   $("calstart").hidden = C.screen !== "intro";
   $("calgo").hidden = C.screen !== "step";
   $("calwedit").hidden = C.screen !== "step" || STEPS[C.step].kind !== "load";
   $("calskip").hidden = C.screen !== "intro" || !(C.firstRun || uncal);
-  $("calback").hidden = C.screen === "intro";
+  $("calback").hidden = C.screen !== "step";
+  if ($("calbackres")) $("calbackres").hidden = C.screen !== "done";
+  if ($("calredo")) $("calredo").hidden = C.screen !== "done";
+  if ($("calapply")) {
+    $("calapply").hidden = C.screen !== "done";
+    $("calapply").disabled = !(C.result && C.result.plateOk && C.result.kValid);
+  }
 
   if (C.screen === "intro") {
     $("calwpill").textContent = "Setup";
@@ -933,55 +961,63 @@ function calRender() {
     const introKey = `intro|${W(0)}|${W(1)}|${W(2)}`;
     if (C._artKey !== introKey) {
       C._artKey = introKey;
-      $("calart").innerHTML = `<svg viewBox="0 0 600 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <g transform="translate(14,20)">
-          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
-          <rect x="64" y="26" width="46" height="18" rx="3" fill="var(--card2)" stroke="var(--ambertxt)" stroke-width="1.6"/>
-          <line x1="110" y1="35" x2="128" y2="20" stroke="var(--ambertxt)" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M52 72 L58 60 H116 L122 72 Z" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4" stroke-dasharray="4 3"/>
-          <text x="87" y="108" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Step 1 · No Plate</text>
-          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Zero reference with</text>
-          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">empty Z carriage arm</text>
+      $("calart").innerHTML = `<svg viewBox="0 0 620 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="ci-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".32"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".08"/></linearGradient>
+          <linearGradient id="ci-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".32"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".08"/></linearGradient>
+        </defs>
+        <line x1="206" y1="20" x2="206" y2="220" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+        <line x1="414" y1="20" x2="414" y2="220" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+
+        <g transform="translate(0, 14)">
+          <rect x="74" y="34" width="58" height="22" rx="4" fill="var(--card2)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+          <line x1="132" y1="45" x2="154" y2="26" stroke="var(--ambertxt)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="155" cy="25" r="2.8" fill="var(--ambertxt)"/>
+          <path d="M58 92 L66 76 H140 L148 92 Z" fill="url(#ci-a)" stroke="var(--amberbd)" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="103" y="142" text-anchor="middle" fill="var(--ambertxt)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Step 1 · Empty Arm</text>
+          <text x="103" y="162" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">Zero reference with</text>
+          <text x="103" y="179" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">build plate removed</text>
         </g>
-        <g transform="translate(213,20)">
-          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
-          <rect x="64" y="26" width="46" height="18" rx="3" fill="var(--card2)" stroke="var(--gfill)" stroke-width="1.6"/>
-          <line x1="110" y1="35" x2="132" y2="35" stroke="var(--gtxt)" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M46 58 L52 46 H122 L128 58 Z" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>
-          <text x="87" y="108" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Step 2 · Dry Plate</text>
-          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Measures plate weight</text>
-          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">&amp; Dynamic Lift peel floor</text>
+
+        <g transform="translate(206, 14)">
+          <rect x="75" y="34" width="58" height="22" rx="4" fill="var(--card2)" stroke="var(--gfill)" stroke-width="1.6"/>
+          <line x1="133" y1="45" x2="160" y2="45" stroke="var(--gtxt)" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="161" cy="45" r="2.8" fill="var(--gtxt)"/>
+          <path d="M54 74 L62 58 H146 L154 74 Z" fill="url(#ci-g)" stroke="var(--gfill)" stroke-width="1.7"/>
+          <text x="104" y="142" text-anchor="middle" fill="var(--gtxt)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Step 2 · Dry Plate</text>
+          <text x="104" y="162" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">Weighs build plate &amp;</text>
+          <text x="104" y="179" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">sets peel detection floor</text>
         </g>
-        <g transform="translate(412,20)">
-          <rect x="0" y="0" width="174" height="160" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.4"/>
-          <rect x="44" y="50" width="24" height="24" rx="4" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4"/>
-          <rect x="75" y="40" width="24" height="34" rx="4" fill="var(--amberbg)" stroke="var(--amberbd)" stroke-width="1.4"/>
-          <rect x="106" y="28" width="24" height="46" rx="4" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
-          <text x="87" y="108" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700" font-family="var(--font-sans)">Steps 3–5 · 3 Weights</text>
-          <text x="87" y="126" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-mono)">${W(0) || "?"}g · ${W(1) || "?"}g · ${W(2) || "?"}g</text>
-          <text x="87" y="142" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Fits exact raw/g slope</text>
+
+        <g transform="translate(414, 14)">
+          <rect x="46" y="64" width="30" height="30" rx="5" fill="url(#ci-a)" stroke="var(--amberbd)" stroke-width="1.5"/>
+          <rect x="88" y="50" width="30" height="44" rx="5" fill="url(#ci-a)" stroke="var(--amberbd)" stroke-width="1.5"/>
+          <rect x="130" y="34" width="30" height="60" rx="5" fill="url(#ci-a)" stroke="var(--ambertxt)" stroke-width="1.7"/>
+          <text x="103" y="142" text-anchor="middle" fill="var(--ink)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Steps 3–5 · 3 Weights</text>
+          <text x="103" y="162" text-anchor="middle" fill="var(--ambertxt)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">${W(0) || "?"} g · ${W(1) || "?"} g · ${W(2) || "?"} g</text>
+          <text x="103" y="179" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">Fits exact sensor slope</text>
         </g>
       </svg>`;
     }
     const h = $("calwhint");
     if (busy) {
       h.textContent = "Printer is busy — wait until it is idle before starting calibration.";
-      h.className = "instr cal-wiz-hint warn";
+      h.className = "mxban cal-wiz-hint warn";
     } else if (!ST.sensor.ok) {
       h.textContent = "Force sensor is not reporting right now. Check the connection and try again.";
-      h.className = "instr cal-wiz-hint warn";
+      h.className = "mxban cal-wiz-hint warn";
     } else if (!ws.allW) {
       h.textContent = "Enter all 3 reference weights in grams above to continue (e.g. 200, 500, 1000).";
-      h.className = "instr cal-wiz-hint";
+      h.className = "mxban cal-wiz-hint";
     } else if (ws.sameW) {
       h.textContent = "All 3 weights must be different — replace the duplicate value above.";
-      h.className = "instr cal-wiz-hint warn";
+      h.className = "mxban cal-wiz-hint warn";
     } else if (!AUTH.in) {
       h.textContent = "Ready! You can start now — you will be asked to log in when measuring.";
-      h.className = "instr cal-wiz-hint";
+      h.className = "mxban cal-wiz-hint";
     } else {
       h.textContent = `Ready to calibrate with ${W(0)} g, ${W(1)} g, and ${W(2)} g.`;
-      h.className = "instr cal-wiz-hint ok";
+      h.className = "mxban cal-wiz-hint ok";
     }
     $("calstart").disabled = busy || !ST.sensor.ok || !ws.ok;
     $("calstart").textContent = C.noplate != null ? "Resume steps" : "Start 5 steps";
@@ -1014,14 +1050,41 @@ function calRender() {
   $("calwpill").className = "dlpill on";
   $("caltitle").textContent = "Review & apply";
   if ($("calvtag")) $("calvtag").textContent = "Calibration Complete";
-  if ($("calvbadge")) $("calvbadge").textContent = "Ready to Apply";
-  if (C._artKey !== "done") {
-    C._artKey = "done";
-    $("calart").innerHTML = `<svg viewBox="0 0 360 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="180" cy="76" r="44" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="2.4"/>
-      <path d="M160 76 L174 90 L202 62" stroke="var(--gtxt)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="180" y="148" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700" font-family="var(--font-sans)">5-Point Linear Fit Complete</text>
-      <text x="180" y="166" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Review sensitivity &amp; plate weight on the left</text>
+  if ($("calvbadge")) $("calvbadge").textContent = C.result ? `Max error ±${C.result.max_err_g.toFixed(1)} g` : "Ready to Apply";
+  const doneKey = C.result ? `done|${C.result.k.toFixed(3)}|${C.result.max_err_g.toFixed(2)}` : "done";
+  if (C._artKey !== doneKey) {
+    C._artKey = doneKey;
+    let plotSvg = "";
+    if (C.result && Array.isArray(C.result.rows) && C.result.rows.length) {
+      const rows = C.result.rows;
+      const maxW = Math.max(...rows.map(r => r.w), 1) * 1.12;
+      const maxD = Math.max(...rows.map(r => Math.abs(r.d)), 1) * 1.12;
+      const pxL = 290, pxR = 576, pyT = 38, pyB = 188;
+      const xOf = w => pxL + (w / maxW) * (pxR - pxL);
+      const yOf = d => pyB - (Math.abs(d) / maxD) * (pyB - pyT);
+      const kAbs = Math.abs(C.result.k);
+      const yFitEnd = yOf(kAbs * maxW);
+      plotSvg =
+        `<line x1="${pxL}" y1="${pyB}" x2="${pxR}" y2="${pyB}" stroke="var(--line)" stroke-width="1.2"/>` +
+        `<line x1="${pxL}" y1="${pyT}" x2="${pxL}" y2="${pyB}" stroke="var(--line)" stroke-width="1.2"/>` +
+        `<line x1="${pxL}" y1="${((pyT + pyB) / 2).toFixed(1)}" x2="${pxR}" y2="${((pyT + pyB) / 2).toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>` +
+        `<line x1="${pxL}" y1="${pyB}" x2="${pxR}" y2="${Math.max(pyT, yFitEnd).toFixed(1)}" stroke="var(--gfill)" stroke-width="2.2" stroke-linecap="round"/>` +
+        rows.map(r => {
+          const cx = xOf(r.w).toFixed(1), cy = yOf(r.d).toFixed(1);
+          return `<circle cx="${cx}" cy="${cy}" r="9" fill="var(--gfill)" opacity=".18"/>` +
+            `<circle cx="${cx}" cy="${cy}" r="4.5" fill="var(--gfill)" stroke="var(--canvas-bg)" stroke-width="1.6"/>` +
+            `<text x="${cx}" y="${(+cy - 11).toFixed(1)}" text-anchor="middle" fill="var(--ink2)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">${r.w} g</text>`;
+        }).join("") +
+        `<text x="${(pxL + pxR) / 2}" y="212" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-sans)">Known weight (g) → linear sensor fit</text>`;
+    }
+    $("calart").innerHTML = `<svg viewBox="0 0 620 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <line x1="252" y1="22" x2="252" y2="216" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+      <circle cx="132" cy="96" r="46" fill="var(--gfill)" opacity=".12"/>
+      <circle cx="132" cy="96" r="34" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="2.2"/>
+      <path d="M116 96 L127 107 L149 85" stroke="var(--gtxt)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="132" y="160" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700" font-family="var(--font-sans)">Linear Fit Ready</text>
+      <text x="132" y="180" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Review values &amp; apply</text>
+      ${plotSvg}
     </svg>`;
   }
 }
@@ -1128,26 +1191,17 @@ function calResult() {
   $("calres").innerHTML =
     `<div class="cal-wiz-verdict ${good ? "ok" : "warn"}">${verdict}</div>` +
     `<div class="cal-wiz-kpis">` +
-      `<div class="stat"><div class="label">Scale factor</div><b>${kDisp}</b><div class="sub">raw/g${deltaTxt}</div></div>` +
+      `<div class="stat"><div class="label">Sensitivity</div><b>${kDisp}</b><div class="sub">raw/g${deltaTxt}</div></div>` +
       `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${Math.round(dPlate).toLocaleString("en-US")} raw</div></div>` +
       `<div class="stat"><div class="label">Peel floor</div><b>${plateOk ? peak_min.toFixed(0) + " g" : "–"}</b><div class="sub">${Math.round(PLATE_BUOY_K * 100)}% of plate</div></div>` +
     `</div>` +
-    `<table class="res"><tr><th>Weight</th><th>Change, raw</th><th>Counts/g</th><th>Reads</th><th>Error</th></tr>` +
+    `<table class="res"><tr><th>Weight</th><th>Sensor change</th><th>Sensitivity</th><th>Measured</th><th>Error</th></tr>` +
     rows.map(r => `<tr><td>${r.w} g</td><td>${Math.round(r.d).toLocaleString("en-US")}</td><td>${r.ki.toFixed(2)}</td>` +
       `<td>${r.reads.toFixed(1)} g</td><td>${(r.err >= 0 ? "+" : "") + r.err.toFixed(1)} g</td></tr>`).join("") + `</table>` +
-    `<div class="sub">Tip: you can remove the last weight from the build plate now.</div>` +
-    `<div class="actions cal-wiz-foot">` +
-      `<div class="cal-wiz-footl">` +
-        `<button class="btn" type="button" id="calbackres">Re-measure Step 5</button>` +
-        `<button class="btn" type="button" id="calredo">Start over</button>` +
-      `</div>` +
-      `<div class="cal-wiz-footr">` +
-        `<button class="btn primary" type="button" id="calapply"${!plateOk || !kValid ? " disabled" : ""}>Apply on the printer</button>` +
-      `</div>` +
-    `</div>`;
-  $("calapply").onclick = calApply;
-  $("calbackres").onclick = () => { C.result = null; C.screen = "step"; C.savedMsg = ""; $("calres").innerHTML = ""; C.step = STEPS.length - 1; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); };
-  $("calredo").onclick = calReset;
+    `<div class="sub mt-2">Tip: you can remove the last weight from the build plate now.</div>`;
+  if ($("calapply")) $("calapply").onclick = calApply;
+  if ($("calbackres")) $("calbackres").onclick = () => { C.result = null; C.screen = "step"; C.savedMsg = ""; $("calres").innerHTML = ""; C.step = STEPS.length - 1; $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender(); };
+  if ($("calredo")) $("calredo").onclick = calReset;
 }
 
 async function calApply() {

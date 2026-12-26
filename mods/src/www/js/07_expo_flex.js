@@ -500,7 +500,8 @@ function tiltTabsSync() {
   $("tdot-dl").classList.toggle("live", !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !!(P && P.on));
   if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !!(W && W.dw));
-  const parts = [`N = ${liveSharedN()}`];
+  const nSlow = liveSharedN();
+  const parts = [nSlow > 0 ? `First ${nSlow} layers slow` : "No slow start"];
   parts.push(T && T.cust ? "Speed: Custom" : "Speed: Stock");
   const lastD = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
   parts.push(D && D.on ? (lastD ? `Lift: ON (${lastD[2].toFixed(0)} °/s)` : "Lift: ON") : "Lift: Off");
@@ -558,17 +559,15 @@ function spRender() {
   const P = L && L.peel, box = $("spcard");
   if (!P || !P.ok) return;
   const vis = P.vis ? 1 : 0, snap = P.snap ? 1 : 0;
-  const visTxt = vis ? "on" : "off", snapTxt = snap ? " · snap on" : "";
+  const visTxt = vis ? "ON" : "OFF", snapTxt = snap ? " · snap ON" : "";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
   $("spstate").textContent = P.on
-    ? (last ? `On · last ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · waiting for print")
-    : (last ? `Off (observe) · would stop ~${last[5].toFixed(0)}°` : "Off (observe only)");
-  const pmin = P.pmin || (L && L.cal && L.cal.pmin) || 0;
-  const pminTxt = pmin > 0 ? ` · floor ${Math.round(pmin)}g` : "";
-  const blTxt = P.bl > 0 ? ` · base 140° (L1–${P.bl})` : "";
+    ? (last ? `On · last stopped at ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · ready for next print")
+    : (last ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
+  const blTxt = P.bl > 0 ? ` · first ${P.bl} layers full 140°` : "";
   $("spsub").textContent = P.on
-    ? `min ${P.min}°${blTxt} · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
-    : `Stock 140° · gate ${visTxt}${snapTxt} · follow +${P.win}° · reb ${P.grad}%${pminTxt}`;
+    ? `Min ${P.min}° · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    : `Using full 140° tilt · min ${P.min}° · +${P.win}° margin · ${P.grad}% drop · guard ${visTxt}${snapTxt}`;
   if (!SPU.dirty || !SPU.d) {
     SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
   }
@@ -596,91 +595,116 @@ function spDiagDraw() {
   const rebPct = Math.max(10, Math.min(80, num("spgrad", d ? d.grad : (P ? P.grad : 35))));
   const gateOn = $("spvis") ? $("spvis").checked : !!(P && P.vis);
   const snapOn = $("spsnap") ? $("spsnap").checked : !!(P && P.snap);
+  const TD = (typeof TL !== "undefined" && TL.d) || (typeof tiltNow === "function" && tiltNow()) || (typeof TSTOCK !== "undefined" ? TSTOCK : [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0]);
+  const rAng = TD[12], rS1 = Math.max(10, TD[9]), rS2 = Math.max(10, TD[10]);
+  const tAng = TD[11], tS1 = Math.max(10, TD[7]), tS2 = Math.max(10, TD[8]);
+  const dkey = `${minA}|${followA}|${rebPct}|${gateOn ? 1 : 0}|${snapOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tAng}|${tS1}|${tS2}`;
+  if (svg.dataset.dkey === dkey) return;
+  svg.dataset.dkey = dkey;
 
   const xL = 38, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
   const xOf = deg => xL + (Math.max(0, Math.min(140, deg)) / 140) * plotW;
   const yOf = norm => yBot - Math.max(0, Math.min(1, norm)) * plotH;
 
-  // Simulated realistic peel force curve (0..1 normalized, peak at 48 deg, crisp detachment snap-off)
+  // Simulated realistic peel force curve (0..1 normalized, smooth crest at 48 deg, crisp detachment snap-off)
   const degPeak = 48;
   const fAt = deg => {
     if (deg <= 8) return 0.03 * (deg / 8);
     if (deg <= degPeak) return 0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45);
-    return Math.exp(-Math.pow((deg - degPeak) / 14, 1.35));
+    return Math.exp(-Math.pow((deg - degPeak) / 15, 1.85));
   };
   const rebLevel = 1 - rebPct / 100;
-  const degReb = degPeak + 14 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.35);
-  const degBase = Math.max(minA, degReb);
+  const degReb = degPeak + 15 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.85);
+  const degGate = gateOn ? Math.max(minA, 58) : minA;
+  const degBase = Math.max(degGate, degReb);
   const degStop = Math.min(140, degBase + followA);
   const saved = Math.max(0, 140 - degStop);
   const fullStroke = saved < 1;
 
-  const xMin = xOf(minA), xReb = xOf(degReb), xBase = xOf(degBase), xStop = xOf(degStop);
+  // Estimate tilt cycle time saved per normal layer using current tilt speeds
+  const relT = a => rAng > 0 ? (a > rAng ? rAng / rS1 + (a - rAng) / rS2 : a / rS1) : a / rS2;
+  const retT = a => tAng > 0 ? (a > tAng ? (a - tAng) / tS1 + tAng / tS2 : a / tS2) : a / tS1;
+  const tFull = relT(140) + retT(140), tShort = relT(degStop) + retT(degStop);
+  const tSaved = Math.max(0, tFull - tShort);
+  const pctSaved = tFull > 0 ? Math.round((tSaved / tFull) * 100) : 0;
+
+  const xMin = xOf(minA), xGate = xOf(degGate), xReb = xOf(degReb), xBase = xOf(degBase), xStop = xOf(degStop);
   const yReb = yOf(rebLevel);
   const pts = [];
-  for (let i = 0; i <= 70; i++) {
-    const deg = (i / 70) * 140;
+  for (let i = 0; i <= 96; i++) {
+    const deg = (i / 96) * 140;
     pts.push(`${xOf(deg).toFixed(1)},${yOf(fAt(deg)).toFixed(1)}`);
   }
   const curveD = "M" + pts.join(" L");
+  const areaD = `${curveD} L${xR},${yBot} L${xL},${yBot} Z`;
   const stopCol = fullStroke ? "var(--warn)" : "var(--gfill)";
+  const stopLine = fullStroke ? "url(#sp-wl)" : "url(#sp-gl)";
   const pillLbl = fullStroke ? "FULL 140°" : `RETURN ~${Math.round(degStop)}°`;
-  const pillW = fullStroke ? 76 : 88;
+  const pillW = fullStroke ? 90 : 102;
   const pillX = Math.max(xL + 2, Math.min(xR - pillW - 2, xStop - pillW / 2));
   const snapDeg1 = Math.max(degBase, degStop - 12);
   const xSnap1 = xOf(snapDeg1);
+  const hasSnap = snapOn && !fullStroke && xStop > xSnap1;
+  const followEndX = hasSnap ? xSnap1 : xStop;
 
-  const stopTrigSvg = `<line class="dg-stroke" x1="${xStop.toFixed(1)}" y1="${(yTop + 16).toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yBot}" stroke="${stopCol}" stroke-width="2"/>`
-    + `<circle cx="${xStop.toFixed(1)}" cy="${yOf(fAt(degStop)).toFixed(1)}" r="4.5" fill="${stopCol}" stroke="var(--card)" stroke-width="1.8"/>`
-    + `<rect x="${pillX.toFixed(1)}" y="6" width="${pillW}" height="18" rx="9" fill="${stopCol}"/>`
-    + `<text x="${(pillX + pillW / 2).toFixed(1)}" y="18.2" text-anchor="middle" fill="var(--on-accent)" font-size="9.5" font-weight="700">${pillLbl}</text>`;
+  const stopTrigSvg = `<line class="dg-stroke" x1="${xStop.toFixed(1)}" y1="25" x2="${xStop.toFixed(1)}" y2="${yBot}" stroke="${stopLine}" stroke-width="1.6" stroke-linecap="round"/>`
+    + sgDgDot(xStop, yOf(fAt(degStop)), stopCol)
+    + sgDgPill(pillX, 4, pillW, pillLbl, fullStroke ? "w" : "g");
 
   svg.innerHTML =
-    // Axes (always visible context)
-    `<line x1="${xL}" y1="${yBot}" x2="${xR}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
-    + `<line x1="${xL}" y1="${yTop}" x2="${xL}" y2="${yBot}" stroke="var(--line)" stroke-width="1"/>`
+    sgDgDefs("sp", xL, yTop, plotW, plotH)
+    + sgDgGrid(xL, xR, yTop, yBot)
     + `<text x="${(xL - 6)}" y="${(yTop + 7)}" text-anchor="end" fill="var(--muted)" font-size="9">Peak</text>`
     + `<text x="${(xL - 6)}" y="${(yBot + 3)}" text-anchor="end" fill="var(--muted)" font-size="9">0g</text>`
     + `<text x="${xL}" y="${(yBot + 15)}" fill="var(--muted)" font-size="9">0°</text>`
     + `<text x="${((xL + xR) / 2).toFixed(1)}" y="193" text-anchor="middle" fill="var(--muted)" font-size="9">Vat tilt angle →</text>`
-    // Part 1: Min angle guard zone
+    // Part 1: Min angle + Geometry gate guard zone
     + `<g class="dg-p" data-p="1">`
-    + `<rect class="dg-zone" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="var(--cblue)" opacity=".14"/>`
+    + `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xL}" y="${yTop}" width="${Math.max(4, xMin - xL).toFixed(1)}" height="${plotH}" fill="url(#sp-b)" opacity=".18"/>`
     + `<line class="dg-stroke" x1="${xMin.toFixed(1)}" y1="${yTop}" x2="${xMin.toFixed(1)}" y2="${yBot}" stroke="var(--cblue)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".82"/>`
+    + (gateOn && xGate > xMin + 4
+      ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xMin.toFixed(1)}" y="${yTop}" width="${(xGate - xMin).toFixed(1)}" height="${plotH}" fill="url(#sp-bl)" opacity=".12"/>`
+        + `<line x1="${xGate.toFixed(1)}" y1="${yTop}" x2="${xGate.toFixed(1)}" y2="${yBot}" stroke="var(--lotagtxt)" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>`
+        + `<text x="${(xL + 8)}" y="${(yTop + 13)}" fill="var(--lotagtxt)" font-size="8.6" font-weight="600" opacity=".88">Back-plate gate ON</text>`
+      : `<text x="${(xL + 8)}" y="${(yTop + 13)}" fill="${gateOn ? "var(--lotagtxt)" : "var(--muted)"}" font-size="8.6" font-weight="${gateOn ? "600" : "400"}" opacity="${gateOn ? ".88" : ".6"}">Back-plate gate ${gateOn ? "ON" : "OFF"}</text>`)
     + `<text x="${Math.min(xR - 58, Math.max(xL + 22, xMin)).toFixed(1)}" y="${(yBot + 15)}" text-anchor="middle" fill="var(--cblue)" font-size="9.5" font-weight="600">Min ${minA.toFixed(0)}°</text>`
     + `</g>`
-    // Part 2: Peel rebound + follow-through (+ snap-off)
+    // Part 2: Peel rebound + follow-through (+ labeled snap-off without overlapping muddy tint)
     + `<g class="dg-p" data-p="2">`
-    + (followA > 0 && xStop > xBase ? `<rect class="dg-zone" x="${xBase.toFixed(1)}" y="${yTop}" width="${Math.max(2, xStop - xBase).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".16"/>` : "")
-    + (snapOn && !fullStroke && xStop > xSnap1 ? `<rect class="dg-zone" x="${xSnap1.toFixed(1)}" y="${yTop}" width="${Math.max(3, xStop - xSnap1).toFixed(1)}" height="${plotH}" fill="var(--warn)" opacity=".22"/>` : "")
-    + `<line class="dg-stroke" x1="${xL}" y1="${yReb.toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yReb.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.25" stroke-dasharray="4 3" opacity=".82"/>`
-    + `<circle cx="${xReb.toFixed(1)}" cy="${yReb.toFixed(1)}" r="3.6" fill="var(--gfill)" stroke="var(--card)" stroke-width="1.5"/>`
+    + (followA > 0 && followEndX > xBase ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xBase.toFixed(1)}" y="${yTop}" width="${Math.max(2, followEndX - xBase).toFixed(1)}" height="${plotH}" fill="url(#sp-g)" opacity=".24"/>` : "")
+    + (hasSnap ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xSnap1.toFixed(1)}" y="${yTop}" width="${Math.max(3, xStop - xSnap1).toFixed(1)}" height="${plotH}" fill="url(#sp-w)" opacity=".24"/>`
+      + `<text x="${((xSnap1 + xStop) / 2).toFixed(1)}" y="${(yTop + 14)}" text-anchor="middle" fill="var(--warn)" font-size="8.6" font-weight="600">Snap</text>` : "")
+    + `<line class="dg-stroke" x1="${xL}" y1="${yReb.toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yReb.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".82"/>`
+    + sgDgDot(xReb, yReb, "var(--gfill)")
     + `<text x="${(xL - 6)}" y="${(yReb + 3).toFixed(1)}" text-anchor="end" fill="var(--gtxt)" font-size="9" font-weight="600">-${rebPct.toFixed(0)}%</text>`
     + (!fullStroke ? stopTrigSvg : "")
     + `</g>`
-    // Part 3: Early return / saved travel vs stock 140°
+    // Part 3: Early return / saved travel & time vs stock 140°
     + `<g class="dg-p" data-p="3">`
-    + (!fullStroke ? `<rect class="dg-zone" x="${xStop.toFixed(1)}" y="${yTop}" width="${Math.max(2, xR - xStop).toFixed(1)}" height="${plotH}" fill="var(--gfill)" opacity=".07"/>` : "")
-    + `<line class="dg-stroke" x1="${xR}" y1="${yTop}" x2="${xR}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".85"/>`
-    + (saved >= 16 ? `<text x="${((xStop + xR) / 2).toFixed(1)}" y="${(yTop + 26)}" text-anchor="middle" fill="var(--gtxt)" font-size="9.5" font-weight="600">Saved ~${Math.round(saved)}°</text>` : "")
+    + (!fullStroke ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xStop.toFixed(1)}" y="${yTop}" width="${Math.max(2, xR - xStop).toFixed(1)}" height="${plotH}" fill="url(#sp-g)" opacity=".12"/>` : "")
+    + `<line class="dg-stroke" x1="${xR}" y1="${yTop}" x2="${xR}" y2="${yBot}" stroke="var(--warn)" stroke-width="1.35" stroke-dasharray="4 3" opacity=".85"/>`
+    + (saved >= 16 ? `<text x="${((xStop + xR) / 2).toFixed(1)}" y="${(yTop + 26)}" text-anchor="middle" fill="var(--gtxt)" font-size="9.6" font-weight="600">Saved ~${Math.round(saved)}°</text>`
+      + `<text x="${((xStop + xR) / 2).toFixed(1)}" y="${(yTop + 39)}" text-anchor="middle" fill="var(--muted)" font-size="8.8">~${tSaved.toFixed(1)} s/layer (−${pctSaved}%)</text>` : "")
     + `<text x="${xR}" y="${(yBot + 15)}" text-anchor="end" fill="var(--warn)" font-size="9.5" font-weight="600">Stock 140°</text>`
     + (fullStroke ? stopTrigSvg : "")
     + `</g>`
     // Peel force curve (always crisp foreground)
-    + `<path d="${curveD}" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round" opacity=".92"/>`;
+    + sgDgCurve(curveD, areaD, "sp");
 
   if ($("spdiagsub")) {
-    $("spdiagsub").textContent = fullStroke
-      ? `Uses the full 140° tilt with these settings (no angle saved)`
-      : `Stops at ~${Math.round(degStop)}° and heads back — skips ~${Math.round(saved)}° of empty travel`;
+    const el = $("spdiagsub");
+    el.textContent = fullStroke
+      ? "Full 140° stroke · no angle saved"
+      : `Stops ~${Math.round(degStop)}° · saves ~${tSaved.toFixed(1)} s/layer (−${pctSaved}%)`;
+    el.className = "dlpill" + (fullStroke ? " red" : "");
   }
   if ($("spsteps")) {
-    const snapTxt = snapOn ? " + fast snap" : "";
+    const snapTxt = snapOn ? " + 12° snap" : "";
     const gateTxt = gateOn ? "back-plate guard ON" : "back-plate guard OFF";
     $("spsteps").innerHTML =
       `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--cblue)"></i>1. Minimum tilt (${minA.toFixed(0)}°)</div><small>Never turns back earlier · ${gateTxt}.</small></div>`
       + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i style="background:var(--gfill)"></i>2. Peel + margin (-${rebPct.toFixed(0)}% +${followA.toFixed(0)}°)</div><small>Waits for force to drop, adds safety margin${snapTxt}.</small></div>`
-      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i style="background:var(--warn)"></i>3. Early return (vs 140°)</div><small>${fullStroke ? "Tilts the full factory 140°." : `Skips ~${Math.round(saved)}° of wasted empty movement.`}</small></div>`;
+      + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i style="background:var(--warn)"></i>3. Early return (vs 140°)</div><small>${fullStroke ? "Tilts the full factory 140°." : `Skips ~${Math.round(saved)}° (~${tSaved.toFixed(1)} s saved per layer).`}</small></div>`;
   }
 }
 $("spcard").addEventListener("click", e => {
@@ -691,18 +715,20 @@ $("spcard").addEventListener("click", e => {
 $("spvis").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
   const want = $("spvis").checked ? 1 : 0;
+  spDiagDraw();
   const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: want, snap: P.snap ? 1 : 0};
   if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
     if (SPU.d) SPU.d.vis = want;
-  } else $("spvis").checked = !want;
+  } else { $("spvis").checked = !want; spDiagDraw(); }
 });
 $("spsnap").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
   const want = $("spsnap").checked ? 1 : 0;
+  spDiagDraw();
   const cur = {min: P.min, bl: P.bl, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0, snap: want};
   if (await spSend(spLine(P.on, cur), want ? "Snap-off finish enabled" : "Snap-off finish disabled")) {
     if (SPU.d) SPU.d.snap = want;
-  } else $("spsnap").checked = !want;
+  } else { $("spsnap").checked = !want; spDiagDraw(); }
 });
 for (const k of ["min", "win", "grad"]) {
   $("sp" + k).addEventListener("input", () => spDiagDraw());
@@ -807,9 +833,9 @@ $("fxon").addEventListener("click", () => fxApply(true));
 
 // ---- Elephant Foot Compensation (Calibration Zone sub-tab #efccard) ----
 const EFC_GUIDES = [
-  "<b>2-Stage · Core + Edge (Recommended)</b>Cures the inner core first for the long bottom time while keeping the outer border dark so excess resin can escape freely, then flashes the full outline for your normal cure time. Keeps strong bed adhesion and crisp edges without over-curing — leave Edge time at 100% and simply tune Inset width.",
-  "<b>Erosion · 1-Stage Shrink</b>Trims the outer Inset border off the bottom layers before UV turns on, gradually tapering back to full size over transition layers. Best when elephant foot comes mainly from plate squish, though very thin walls or tiny supports on Layer 1 may become thinner.",
-  "<b>Edge Dimming · 1-Stage Grayscale</b>Dims the LCD pixels along the outer Inset border during a single exposure to reduce edge cure without a two-stage swap. Keeps full bed contact and thin details intact — test brightness values in the 30–60% range."
+  "<b>About 2-Stage (Recommended)</b>Splits each bottom layer into two UV flashes: Stage 1 cures only the inner core (for most of the bottom time) while the outer border stays dark so squished resin flows away; Stage 2 restores the full unmodified layer image and flashes the entire shape for your normal layer time. The core gets the full bottom cure for strong adhesion, while the outer edge only gets a normal layer cure — sharp walls with no flare.",
+  "<b>About Erosion</b>Trims the outer edge off bottom layers before UV turns on, then fades back to full size over transition layers. Works in a single exposure, though very thin walls or tiny supports on Layer 1 can become thinner.",
+  "<b>About Edge Dimming</b>Lowers LCD brightness along the outer edge during a single exposure so the rim cures less than the center. Keeps full bed contact and thin details intact — start around 30–60% brightness."
 ];
 const EFC = { open: false, dirty: false, busy: false, mode: 0, taper: 0, laymode: 0, view: "tune", svgKey: "", calSvgKey: "" };
 
@@ -834,8 +860,8 @@ function efcSetView(view) {
 }
 
 function efcRenderSvg() {
-  const wrap = $("efcsvglive");
-  if (!wrap) return;
+  const svg = $("efcdiag");
+  if (!svg) return;
   const insetMm = Math.max(0, Math.min(1, parseDec($("efcinset") && $("efcinset").value) || 0));
   const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge") && $("efcedge").value) || 100)));
   const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim") && $("efcdim").value) || 40)));
@@ -845,122 +871,212 @@ function efcRenderSvg() {
   EFC.svgKey = key;
 
   const modeTags = ["2-Stage · Core + Edge", "Erosion · 1-Stage Shrink", "Edge Dim · Grayscale Border"];
-  const taperNames = ["Auto taper", "Linear taper", "Flat taper"];
+  const taperNames = ["Auto fade", "Linear fade", "Flat"];
   if ($("efcvtag")) $("efcvtag").textContent = modeTags[EFC.mode] || modeTags[0];
   if ($("efcvbadge")) {
     const extra = EFC.mode === 0 ? `Edge ${edgePct}%` : EFC.mode === 2 ? `Gray ${dimPct}%` : taperNames[EFC.taper || 0];
     $("efcvbadge").textContent = `Inset ${insetMm.toFixed(2)} mm · ${extra}`;
   }
 
-  // Scaled visual border thickness (6..26 px) proportional to insetMm (0..1 mm)
-  const bw = insetMm <= 0.005 ? 0 : Math.max(6, Math.min(26, Math.round(6 + insetMm * 22)));
-  const layLbl = layN > 0 ? `Layers 1–${layN}` : "Auto (Bot + Trans)";
+  // Scaled visual border thickness (0 or 7..24 px) inside equal 152 px nominal walls
+  const bw = insetMm <= 0.005 ? 0 : Math.max(7, Math.min(24, Math.round(6 + insetMm * 18)));
+  const bvy = Math.min(bw, 17);
+  const layLbl = layN > 0 ? `First ${layN} layers` : "Bottom + transition";
+  const dot = (x, y, col) =>
+    `<circle cx="${x}" cy="${y}" r="8" fill="${col}" opacity=".16"/>` +
+    `<circle cx="${x}" cy="${y}" r="4" fill="${col}" stroke="var(--canvas-bg)" stroke-width="1.5"/>`;
 
-  let rightCross = "";
-  let topMask = "";
+  const dimTop = (0.35 + (dimPct / 100) * 0.65).toFixed(2);
+  const dimBot = (0.12 + (dimPct / 100) * 0.22).toFixed(2);
+  const defs = `<defs>` +
+    `<linearGradient id="ef-surf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--fill1)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--card2)" stop-opacity=".65"/></linearGradient>` +
+    `<linearGradient id="ef-bad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--bad)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--bad)" stop-opacity=".35"/></linearGradient>` +
+    `<linearGradient id="ef-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".32"/></linearGradient>` +
+    `<linearGradient id="ef-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cblue)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--cblue)" stop-opacity=".32"/></linearGradient>` +
+    `<linearGradient id="ef-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".90"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".28"/></linearGradient>` +
+    `<linearGradient id="ef-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pu)" stop-opacity="${dimTop}"/><stop offset="100%" stop-color="var(--pu)" stop-opacity="${dimBot}"/></linearGradient>` +
+    `</defs>`;
+
+  let rightCross = "", topMask = "", stepsHtml = "", maskTitle = "TOP-DOWN LAYER MASK";
   if (EFC.mode === 0) {
-    // 2-Stage: inner core (green) + outer edge (blue) cured at normal time
+    maskTitle = "TOP-DOWN LCD MASKS · STAGE 1 → STAGE 2";
+    const mW = 104, mH = 54, mbw = insetMm <= 0.005 ? 0 : Math.max(5, Math.min(16, Math.round(4 + insetMm * 12)));
+    const mbvy = Math.min(mbw, 13);
     rightCross =
-      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
-      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
-      `<rect x="${378 + bw}" y="100" width="${174 - bw * 2}" height="38" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      (bw > 0
-        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.5"/>` +
-          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.5"/>`
-        : "") +
-      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Stage 1 Core · Bulk</text>` +
-      `<text x="465" y="162" text-anchor="middle" fill="var(--cblue)" font-size="12" font-weight="600" font-family="var(--font-mono)">Stage 2 Edge: ${insetMm.toFixed(2)} mm · ${edgePct}%</text>`;
+      `<g class="dg-p" data-p="1">` +
+        `<rect class="dg-zone" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="465" y="114" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+        `<text x="465" y="128" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">S1 + S2</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        (bw > 0
+          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
+            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.6"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-b)" opacity=".30"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--cblue)" stroke-width="1.6"/>`
+          : "") +
+        `<text x="465" y="158" text-anchor="middle" fill="var(--cblue)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Edge (${insetMm.toFixed(2)} mm) gets S2 only · ${edgePct}%</text>` +
+      `</g>`;
 
     topMask =
-      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.8"/>` +
-      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Core (Stage 1 + 2)</text>` +
-      `<g transform="translate(238, 218)">` +
-        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
-        `<circle cx="16" cy="24" r="5" fill="var(--gfill)"/>` +
-        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Stage 1: Inner core — anchors part, resin escapes</text>` +
-        `<circle cx="16" cy="50" r="5" fill="var(--cblue)"/>` +
-        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Stage 2: Full contour (${edgePct}% normal) · ${layLbl}</text>` +
-      `</g>`;
+      // Stage 1 mini LCD mask: Core only (dark outer rim)
+      `<g class="dg-p" data-p="1">` +
+        `<rect x="24" y="204" width="${mW}" height="${mH}" rx="8" fill="none" stroke="var(--bd3)" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>` +
+        `<rect class="dg-zone" x="${24 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="url(#ef-g)" opacity=".32"/>` +
+        `<rect class="dg-stroke" x="${24 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="${24 + mW / 2}" y="235" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Core only</text>` +
+        `<text x="${24 + mW / 2}" y="271" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">Stage 1</text>` +
+      `</g>` +
+      // Arrow between Stage 1 and Stage 2
+      `<path d="M135 231 H153 M148 226 L154 231 L148 236" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` +
+      // Stage 2 mini LCD mask: Entire full layer lit (core + outer edge together!)
+      `<g class="dg-p" data-p="2">` +
+        `<rect class="dg-zone" x="160" y="204" width="${mW}" height="${mH}" rx="8" fill="url(#ef-b)" opacity=".32"/>` +
+        `<rect class="dg-stroke" x="160" y="204" width="${mW}" height="${mH}" rx="8" fill="none" stroke="var(--cblue)" stroke-width="1.7"/>` +
+        `<rect x="${160 + mbw}" y="${204 + mbvy}" width="${mW - mbw * 2}" height="${mH - mbvy * 2}" rx="5" fill="none" stroke="var(--cblue)" stroke-width="1" stroke-dasharray="2 2" opacity=".55"/>` +
+        `<text x="${160 + mW / 2}" y="235" text-anchor="middle" fill="var(--cblue)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Full layer</text>` +
+        `<text x="${160 + mW / 2}" y="271" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">Stage 2</text>` +
+      `</g>` +
+      // Right legend
+      `<g class="dg-p" data-p="1">` +
+        dot(288, 217, "var(--gfill)") +
+        `<text x="303" y="221" fill="var(--ink)" font-size="11.5" font-weight="600" font-family="var(--font-sans)">Stage 1: Inner core only (bottom − edge time)</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        dot(288, 245, "var(--cblue)") +
+        `<text x="303" y="249" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Stage 2: Full unmodified layer (${edgePct}% normal)</text>` +
+      `</g>` +
+      `<text x="303" y="271" fill="var(--muted)" font-size="10.5" font-family="var(--font-sans)">Result: core gets full bottom cure · edge gets normal cure</text>`;
+
+    stepsHtml =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Stage 1 · Core only</div><small>Cures the shrunken center first (most of bottom time) while excess resin flows out.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="b"></i>2. Stage 2 · Full layer (${edgePct}%)</div><small>Flashes the entire layer at normal time — finishes the core &amp; cures the ${insetMm.toFixed(2)} mm edge.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. ${layLbl}</div><small>Core gets full bottom cure, outer edge gets normal cure only.</small></div>`;
   } else if (EFC.mode === 1) {
-    // Erosion: outer inset border blanked / shrunk
-    const tBot = EFC.taper === 2 ? bw : Math.round(bw * 0.45);
+    const tTop = EFC.taper === 2 ? bw : Math.round(bw * 0.42);
     rightCross =
-      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
-      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
-      `<polygon points="${378 + tBot},100 ${552 - tBot},100 ${552 - bw},138 ${378 + bw},138" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      (bw > 0
-        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.7"/>` +
-          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.7"/>`
-        : "") +
-      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Eroded Core (1-Stage)</text>` +
-      `<text x="465" y="162" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="600" font-family="var(--font-mono)">Inset: ${insetMm.toFixed(2)} mm · ${taperNames[EFC.taper || 0]}</text>`;
+      `<g class="dg-p" data-p="1">` +
+        (bw > 0
+          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
+            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-a)" opacity=".26"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="3 2"/>`
+          : "") +
+        `<text x="465" y="158" text-anchor="middle" fill="var(--ambertxt)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Trimmed ${insetMm.toFixed(2)} mm · ${taperNames[EFC.taper || 0]}</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        `<polygon class="dg-zone" points="${389 + tTop},94 ${541 - tTop},94 ${541 - bw},136 ${389 + bw},136" fill="url(#ef-g)" opacity=".28"/>` +
+        `<polygon class="dg-stroke" points="${389 + tTop},94 ${541 - tTop},94 ${541 - bw},136 ${389 + bw},136" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="465" y="119" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+      `</g>`;
 
     topMask =
-      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6" stroke-dasharray="5 3"/>` +
-      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.7"/>` +
-      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Shrunk Mask</text>` +
-      `<g transform="translate(238, 218)">` +
-        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
-        `<circle cx="16" cy="24" r="5" fill="var(--ambertxt)"/>` +
-        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border blanked before UV</text>` +
-        `<circle cx="16" cy="50" r="5" fill="var(--gfill)"/>` +
-        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<g class="dg-p" data-p="1">` +
+        `<rect class="dg-zone" x="24" y="202" width="176" height="62" rx="10" fill="url(#ef-a)" opacity=".26"/>` +
+        `<rect class="dg-stroke" x="24" y="202" width="176" height="62" rx="10" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="5 3"/>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        `<rect x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="var(--canvas-bg)"/>` +
+        `<rect class="dg-zone" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="url(#ef-g)" opacity=".30"/>` +
+        `<rect class="dg-stroke" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="112" y="237" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="1">` +
+        dot(228, 219, "var(--warn)") +
+        `<text x="244" y="223" fill="var(--ink)" font-size="12" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border blanked before UV turns on</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        dot(228, 249, "var(--gfill)") +
+        `<text x="244" y="253" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
       `</g>`;
+
+    stepsHtml =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="w"></i>1. Trimmed edge (${insetMm.toFixed(2)} mm)</div><small>Blanks the outer rim so light bleed lands right on the true wall.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Single-pass core</div><small>Cures the shrunken core in one pass · ${taperNames[EFC.taper || 0]}.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. ${layLbl}</div><small>Fades back to full size smoothly across transition layers.</small></div>`;
   } else {
-    // Edge Dim: grayscale dimmed border
-    const op = (0.2 + (dimPct / 100) * 0.7).toFixed(2);
+    const op = (0.35 + (dimPct / 100) * 0.65).toFixed(2);
     rightCross =
-      `<rect x="378" y="42" width="174" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>` +
-      `<text x="465" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Normal layers (100%)</text>` +
-      `<rect x="${378 + bw}" y="100" width="${174 - bw * 2}" height="38" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      (bw > 0
-        ? `<rect x="378" y="100" width="${bw}" height="38" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>` +
-          `<rect x="${552 - bw}" y="100" width="${bw}" height="38" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.5" opacity="${op}"/>`
-        : "") +
-      `<text x="465" y="124" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Core 100% + Dim Edge</text>` +
-      `<text x="465" y="162" text-anchor="middle" fill="var(--pu)" font-size="12" font-weight="600" font-family="var(--font-mono)">Border ${insetMm.toFixed(2)} mm @ ${dimPct}%</text>`;
+      `<g class="dg-p" data-p="1">` +
+        (bw > 0
+          ? `<rect class="dg-zone" x="389" y="94" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
+            `<rect class="dg-stroke" x="389" y="94" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.6" opacity="${op}"/>` +
+            `<rect class="dg-zone" x="${541 - bw}" y="94" width="${bw}" height="42" fill="url(#ef-p)" opacity=".28"/>` +
+            `<rect class="dg-stroke" x="${541 - bw}" y="94" width="${bw}" height="42" fill="none" stroke="var(--pu)" stroke-width="1.6" opacity="${op}"/>`
+          : "") +
+        `<text x="465" y="158" text-anchor="middle" fill="var(--pu)" font-size="11.5" font-weight="600" font-family="var(--font-mono)">Border ${insetMm.toFixed(2)} mm @ ${dimPct}% gray</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        `<rect class="dg-zone" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="url(#ef-g)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="${389 + bw}" y="94" width="${152 - bw * 2}" height="42" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="465" y="119" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core 100%</text>` +
+      `</g>`;
 
     topMask =
-      `<rect x="44" y="218" width="176" height="72" rx="10" fill="var(--pubg)" stroke="var(--pu)" stroke-width="1.8" opacity="${op}"/>` +
-      `<rect x="${44 + bw}" y="${218 + Math.min(bw, 22)}" width="${176 - bw * 2}" height="${72 - Math.min(bw, 22) * 2}" rx="6" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>` +
-      `<text x="132" y="258" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">100% Core · ${dimPct}% Edge</text>` +
-      `<g transform="translate(238, 218)">` +
-        `<rect x="0" y="0" width="368" height="72" rx="8" fill="var(--card)" stroke="var(--line)"/>` +
-        `<circle cx="16" cy="24" r="5" fill="var(--pu)"/>` +
-        `<text x="28" y="28.5" fill="var(--ink)" font-size="12.5" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm lit at ${dimPct}% gray level</text>` +
-        `<circle cx="16" cy="50" r="5" fill="var(--gfill)"/>` +
-        `<text x="28" y="54.5" fill="var(--ink2)" font-size="12" font-family="var(--font-sans)">Single exposure · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
+      `<g class="dg-p" data-p="1">` +
+        `<rect class="dg-zone" x="24" y="202" width="176" height="62" rx="10" fill="url(#ef-p)" opacity=".28"/>` +
+        `<rect class="dg-stroke" x="24" y="202" width="176" height="62" rx="10" fill="none" stroke="var(--pu)" stroke-width="1.7" opacity="${op}"/>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        `<rect x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="var(--canvas-bg)"/>` +
+        `<rect class="dg-zone" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="url(#ef-g)" opacity=".30"/>` +
+        `<rect class="dg-stroke" x="${24 + bw}" y="${202 + bvy}" width="${176 - bw * 2}" height="${62 - bvy * 2}" rx="6" fill="none" stroke="var(--gfill)" stroke-width="1.7"/>` +
+        `<text x="112" y="237" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Core</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="1">` +
+        dot(228, 219, "var(--pu)") +
+        `<text x="244" y="223" fill="var(--ink)" font-size="12" font-weight="600" font-family="var(--font-sans)">Outer ${insetMm.toFixed(2)} mm border dimmed to ${dimPct}% LCD gray</text>` +
+      `</g>` +
+      `<g class="dg-p" data-p="2">` +
+        dot(228, 249, "var(--gfill)") +
+        `<text x="244" y="253" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">Full-power core · ${taperNames[EFC.taper || 0]} · ${layLbl}</text>` +
       `</g>`;
+
+    stepsHtml =
+      `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="p"></i>1. Dimmed edge (${dimPct}% gray)</div><small>Reduces UV brightness on the ${insetMm.toFixed(2)} mm border in one pass.</small></div>` +
+      `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Full-power core (100%)</div><small>Keeps strong bed grip and thin details intact.</small></div>` +
+      `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. ${layLbl}</div><small>${taperNames[EFC.taper || 0]} across bottom &amp; transition layers.</small></div>`;
   }
 
-  wrap.innerHTML = `<svg viewBox="0 0 640 306" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <!-- Left: Uncompensated reference -->
-    <rect x="20" y="14" width="286" height="164" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
-    <text x="163" y="33" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">WITHOUT COMPENSATION</text>
-    <rect x="86" y="42" width="154" height="58" rx="3" fill="var(--fill1)" stroke="var(--bd3)" stroke-width="1.4"/>
-    <text x="163" y="75" text-anchor="middle" fill="var(--ink2)" font-size="12.5" font-family="var(--font-sans)">Normal layers</text>
-    <path d="M86 100 H240 L262 138 H64 Z" fill="var(--dangerbg)" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>
-    <text x="163" y="124" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">Over-cured flare</text>
-    <line x1="42" y1="139" x2="284" y2="139" stroke="var(--bd3)" stroke-width="2.5" stroke-linecap="round"/>
-    <text x="163" y="162" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-family="var(--font-sans)">Lip protrudes past nominal wall</text>
+  svg.innerHTML = defs +
+    // Subtle center divider & horizontal mask divider
+    `<line x1="310" y1="14" x2="310" y2="164" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>` +
+    `<line x1="18" y1="176" x2="602" y2="176" stroke="var(--line)" stroke-width="1" opacity=".7"/>` +
 
-    <!-- Right: Active compensated mode -->
-    <rect x="322" y="14" width="298" height="164" rx="10" fill="var(--card)" stroke="var(--gbd)" stroke-width="1.3"/>
-    <text x="471" y="33" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">WITH EFC ACTIVE</text>
-    ${rightCross}
-    <line x1="344" y1="139" x2="598" y2="139" stroke="var(--bd3)" stroke-width="2.5" stroke-linecap="round"/>
+    // Left: Uncompensated reference (exact same 152 px nominal width as right!)
+    `<text x="155" y="24" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITHOUT COMPENSATION</text>` +
+    `<line x1="79" y1="36" x2="79" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<line x1="231" y1="36" x2="231" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<rect x="79" y="38" width="152" height="56" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<text x="155" y="70" text-anchor="middle" fill="var(--ink2)" font-size="12" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
+    `<g class="dg-p" data-p="3">` +
+      `<path class="dg-zone" d="M79 94 H231 L254 136 H56 Z" fill="url(#ef-bad)" opacity=".28"/>` +
+      `<path class="dg-stroke" d="M79 94 H231 L254 136 H56 Z" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>` +
+      `<text x="155" y="119" text-anchor="middle" fill="var(--errtxt)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Over-cured flare</text>` +
+      `<text x="155" y="158" text-anchor="middle" fill="var(--errtxt)" font-size="11" font-family="var(--font-sans)">Base bulges past the true wall</text>` +
+    `</g>` +
+    `<line x1="36" y1="137" x2="274" y2="137" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
 
-    <!-- Bottom: Top-down layer mask -->
-    <rect x="20" y="192" width="600" height="108" rx="10" fill="var(--card2)" stroke="var(--line)" stroke-width="1.2"/>
-    <text x="36" y="210" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">TOP-DOWN LAYER MASK</text>
-    ${topMask}
-  </svg>`;
+    // Right: Active compensation (exact same 152 px nominal width!)
+    `<text x="465" y="24" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITH COMPENSATION</text>` +
+    `<line x1="389" y1="36" x2="389" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<line x1="541" y1="36" x2="541" y2="144" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".85"/>` +
+    `<rect x="389" y="38" width="152" height="56" rx="4" fill="url(#ef-surf)" stroke="var(--bd3)" stroke-width="1.3"/>` +
+    `<text x="465" y="70" text-anchor="middle" fill="var(--ink2)" font-size="12" font-weight="500" font-family="var(--font-sans)">Normal layers</text>` +
+    rightCross +
+    `<line x1="346" y1="137" x2="584" y2="137" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
+
+    // Bottom: Top-down layer mask (clean on canvas, zero nested boxes)
+    `<text x="24" y="193" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">${maskTitle}</text>` +
+    topMask;
+
+  if ($("efcsteps")) $("efcsteps").innerHTML = stepsHtml;
 }
 
 function efcRenderCalSvg() {
-  const wrap = $("efccalsvg");
-  if (!wrap) return;
+  const svg = $("efccalsvg");
+  if (!svg) return;
   const vals = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
   document.querySelectorAll(".efccz").forEach(inp => {
     const z = +inp.dataset.z;
@@ -975,33 +1091,39 @@ function efcRenderCalSvg() {
   if ($("efccalbadge")) $("efccalbadge").textContent = `${mnames[EFC.mode] || "2-Stage"} · 6 × 10 mm`;
 
   const names = ["Rear Left", "Rear Mid", "Rear Right", "Front Left", "Front Mid", "Front Right"];
-  const ringCol = EFC.mode === 0 ? "var(--cblue)" : (EFC.mode === 2 ? "var(--pu)" : "var(--ambertxt)");
-  const ringFill = EFC.mode === 0 ? "var(--bluebg)" : (EFC.mode === 2 ? "var(--pubg)" : "var(--amberbg)");
+  const ringCol = EFC.mode === 0 ? "var(--cblue)" : (EFC.mode === 2 ? "var(--pu)" : "var(--warn)");
+  const ringGrad = EFC.mode === 0 ? "url(#ec-b)" : (EFC.mode === 2 ? "url(#ec-p)" : "url(#ec-a)");
+
+  const defs = `<defs>` +
+    `<linearGradient id="ec-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".10"/></linearGradient>` +
+    `<linearGradient id="ec-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cblue)" stop-opacity=".34"/><stop offset="100%" stop-color="var(--cblue)" stop-opacity=".10"/></linearGradient>` +
+    `<linearGradient id="ec-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".28"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".08"/></linearGradient>` +
+    `<linearGradient id="ec-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pu)" stop-opacity=".32"/><stop offset="100%" stop-color="var(--pu)" stop-opacity=".10"/></linearGradient>` +
+    `</defs>`;
 
   let cells = "";
   for (let i = 0; i < 6; i++) {
     const col = i % 3, row = Math.floor(i / 3);
-    const x = 44 + col * 188, y = 40 + row * 144;
+    const x = 36 + col * 186, y = 38 + row * 136;
     const v = vals[i];
     const bw = v <= 0.005 ? 0 : Math.max(3, Math.min(15, Math.round(3 + v * 20)));
-    const cx = x + 88, cy = y + 66;
-    const cubeSz = 56, half = cubeSz / 2;
+    const cx = x + 86, cy = y + 63;
+    const cubeSz = 54, half = cubeSz / 2;
     cells +=
-      `<rect x="${x}" y="${y}" width="176" height="132" rx="9" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>` +
-      `<text x="${x + 12}" y="${y + 21}" fill="var(--muted)" font-size="11.5" font-weight="700" font-family="var(--font-sans)">Z${i + 1} · ${names[i]}</text>` +
-      `<rect x="${cx - half}" y="${cy - half}" width="${cubeSz}" height="${cubeSz}" rx="5" fill="${bw > 0 ? ringFill : "var(--onbg)"}" stroke="${bw > 0 ? ringCol : "var(--gfill)"}" stroke-width="1.8"${EFC.mode === 1 && bw > 0 ? ' stroke-dasharray="4 2"' : ""}/>` +
-      (bw > 0 ? `<rect x="${cx - half + bw}" y="${cy - half + bw}" width="${cubeSz - bw * 2}" height="${cubeSz - bw * 2}" rx="3" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.4"/>` : "") +
-      `<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="var(--ink)" font-size="13.5" font-weight="700" font-family="var(--font-mono)">${i + 1}</text>` +
-      `<rect x="${cx - 46}" y="${y + 101}" width="92" height="22" rx="11" fill="${v > 0 ? ringFill : "var(--fill1)"}" stroke="${v > 0 ? ringCol : "var(--bd2)"}" stroke-width="1.1"/>` +
-      `<text x="${cx}" y="${y + 116}" text-anchor="middle" fill="${v > 0 ? ringCol : "var(--ink2)"}" font-size="12" font-weight="700" font-family="var(--font-mono)">${v.toFixed(2)} mm</text>`;
+      `<rect x="${x}" y="${y}" width="172" height="124" rx="9" fill="var(--card2)" fill-opacity=".45" stroke="var(--line)" stroke-width="1"/>` +
+      `<text x="${x + 12}" y="${y + 20}" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Z${i + 1} · ${names[i]}</text>` +
+      `<rect x="${cx - half}" y="${cy - half}" width="${cubeSz}" height="${cubeSz}" rx="6" fill="${bw > 0 ? ringGrad : "url(#ec-g)"}" stroke="${bw > 0 ? ringCol : "var(--gfill)"}" stroke-width="1.7"${EFC.mode === 1 && bw > 0 ? ' stroke-dasharray="4 2"' : ""}/>` +
+      (bw > 0 ? `<rect x="${cx - half + bw}" y="${cy - half + bw}" width="${cubeSz - bw * 2}" height="${cubeSz - bw * 2}" rx="3" fill="url(#ec-g)" stroke="var(--gfill)" stroke-width="1.4"/>` : "") +
+      `<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700" font-family="var(--font-mono)">${i + 1}</text>` +
+      `<rect x="${cx - 44}" y="${y + 96}" width="88" height="21" rx="10.5" fill="var(--canvas-bg)" fill-opacity=".86" stroke="${v > 0 ? ringCol : "var(--bd2)"}" stroke-width="1.1"/>` +
+      `<text x="${cx}" y="${y + 110}" text-anchor="middle" fill="${v > 0 ? ringCol : "var(--ink2)"}" font-size="11" font-weight="700" font-family="var(--font-mono)">${v.toFixed(2)} mm</text>`;
   }
 
-  wrap.innerHTML = `<svg viewBox="0 0 640 358" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <text x="320" y="19" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>
-    <rect x="28" y="28" width="584" height="304" rx="14" fill="var(--input)" stroke="var(--bd3)" stroke-width="1.8"/>
-    ${cells}
-    <text x="320" y="350" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>
-  </svg>`;
+  svg.innerHTML = defs +
+    `<text x="310" y="18" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>` +
+    `<rect x="24" y="26" width="572" height="284" rx="13" fill="none" stroke="var(--bd3)" stroke-width="1.4" stroke-dasharray="4 3" opacity=".7"/>` +
+    cells +
+    `<text x="310" y="331" text-anchor="middle" fill="var(--ink2)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>`;
 }
 
 function efcSyncModeUi() {
@@ -1053,10 +1175,10 @@ function efcRender() {
   const effInset = rpOvr ? (EF.rp_inset != null ? EF.rp_inset : 0) : (EF.inset || 0);
   const stEl = $("efcstate");
   if (stEl) stEl.textContent = !EF.on
-    ? "Off · Bottom & transition layer edge compensation · works with any slicer"
+    ? "Off · Stops the first layers from flaring out · works with any slicer"
     : EF.cal
-      ? "Calibration (6-zone) · auto-disables after the calibration job"
-      : `${snames[effMode] || "2-Stage"} · ${(effInset / 1000).toFixed(2)} mm${rpOvr ? " (Resin Profile)" : ""} · bottom & transition layers`;
+      ? "6-zone calibration armed · turns off automatically after the test print"
+      : `${snames[effMode] || "2-Stage"} · ${(effInset / 1000).toFixed(2)} mm${rpOvr ? " (Resin Profile)" : ""} · ${EF.layers > 0 ? `first ${EF.layers} layers` : "bottom & transition layers"}`;
   const pill = $("efcpill");
   if (pill) {
     pill.textContent = !EF.on ? "OFF" : EF.cal ? "CAL 6-ZONE" : `${mnames[effMode] || "2-STAGE"} ${(effInset / 1000).toFixed(2)}mm`;
@@ -1086,7 +1208,6 @@ function efcRender() {
     efcSetVal($("efcedge"), String(rpOvr ? (EF.rp_edge || 100) : EF.edge_pct));
     efcSetVal($("efcdim"), String(rpOvr ? (EF.rp_dim || 40) : EF.dim_pct));
     efcSetVal($("efclay"), String(EF.layers > 0 ? EF.layers : 8));
-    $("efccalsw").checked = !!EF.cal;
     const cz = EF.cal && Array.isArray(EF.cz) ? EF.cz : [0, 100, 200, 300, 400, 500];
     document.querySelectorAll(".efccz").forEach(inp => {
       const z = +inp.dataset.z;
@@ -1098,9 +1219,10 @@ function efcRender() {
   if (st) {
     if (EF.layer > 0) {
       const tstr = EF.mode === 0 && EF.t2 > 0 ? ` · ${EF.t1.toFixed(1)}s + ${EF.t2.toFixed(1)}s` : "";
-      st.textContent = `Last compensated: L${EF.layer}/${EF.nlay || "?"}${tstr} · compute ${EF.ms} ms`;
+      st.textContent = `Last compensated: layer ${EF.layer}/${EF.nlay || "?"}${tstr} · ${EF.ms} ms`;
     } else {
-      st.textContent = EF.on ? "Armed: will compensate layers 1..N on the next print." : "Off: layer images pass through unmodified.";
+      const layTxt = EF.layers > 0 ? `the first ${EF.layers} layers` : "bottom & transition layers";
+      st.textContent = EF.on ? `Ready: will compensate ${layTxt} on the next print.` : "Off: prints use the original sliced layers untouched.";
     }
   }
   const err = $("efcerr");
@@ -1158,27 +1280,18 @@ async function efcApply() {
   const edgePct = Math.max(50, Math.min(150, Math.round(parseDec($("efcedge").value) || 100)));
   const dimPct = Math.max(10, Math.min(90, Math.round(parseDec($("efcdim").value) || 40)));
   const layers = EFC.laymode === 1 ? Math.max(1, Math.min(30, Math.round(parseDec($("efclay").value) || 8))) : 0;
-  const calOn = $("efccalsw").checked;
-  const cz = [];
-  document.querySelectorAll(".efccz").forEach(inp => {
-    cz[+inp.dataset.z] = Math.max(0, Math.min(1000, Math.round((parseDec(inp.value) || 0) * 1000)));
-  });
   EFC.busy = true;
   try {
     await cmd(`efc set ${EFC.mode} ${insetUm} ${edgePct} ${dimPct} ${EFC.taper} ${layers}`);
     let savedRp = "";
     const act = rpAct();
-    if (!calOn && act && L && L.efc && L.efc.rp_ovr) {
+    if (act && L && L.efc && L.efc.rp_ovr) {
       if (await efcSaveToProfile(act, EFC.mode, insetUm, edgePct, dimPct, EFC.taper)) savedRp = act;
     }
-    if (calOn) {
-      await cmd(`efc cal 1 ${cz[0] || 0} ${cz[1] || 0} ${cz[2] || 0} ${cz[3] || 0} ${cz[4] || 0} ${cz[5] || 0}`);
-    } else {
-      await cmd("efc cal 0");
-      await cmd(on ? "efc on" : "efc off");
-    }
+    await cmd("efc cal 0");
+    await cmd(on ? "efc on" : "efc off");
     EFC.dirty = false;
-    toast(calOn ? "Elephant Foot 6-Zone Calibration armed" : savedRp ? `Elephant Foot saved to "${savedRp}" (${(insetUm / 1000).toFixed(2)} mm)` : (on ? `Elephant Foot on (${(insetUm / 1000).toFixed(2)} mm)` : "Elephant Foot off"));
+    toast(savedRp ? `Elephant Foot saved to "${savedRp}" (${(insetUm / 1000).toFixed(2)} mm)` : (on ? `Elephant Foot on (${(insetUm / 1000).toFixed(2)} mm)` : "Elephant Foot off"));
   } catch (e) {
     toast("Elephant Foot: " + e.message, true);
   }
@@ -1207,6 +1320,16 @@ if ($("efccard")) {
     const b = e.target.closest("button[data-l]"); if (!b) return;
     EFC.laymode = +b.dataset.l; EFC.dirty = true; efcSyncModeUi();
   });
+  if ($("efccalpre")) $("efccalpre").addEventListener("click", e => {
+    const b = e.target.closest("button[data-pre]"); if (!b) return;
+    const arr = b.dataset.pre.split(",");
+    document.querySelectorAll(".efccz").forEach(inp => {
+      const z = +inp.dataset.z;
+      if (arr[z] != null) inp.value = (+arr[z]).toFixed(2);
+    });
+    EFC.dirty = true;
+    efcRenderCalSvg();
+  });
   $("efcinsetm").addEventListener("click", () => { efcStep("efcinset", -0.02, 0, 1.0, 2); efcRenderSvg(); });
   $("efcinsetp").addEventListener("click", () => { efcStep("efcinset", 0.02, 0, 1.0, 2); efcRenderSvg(); });
   $("efcedgem").addEventListener("click", () => { efcStep("efcedge", -5, 50, 150, 0); efcRenderSvg(); });
@@ -1224,7 +1347,6 @@ if ($("efccard")) {
   $("efccard").addEventListener("input", () => { EFC.dirty = true; efcRenderSvg(); efcRenderCalSvg(); });
   $("efccard").addEventListener("change", () => { EFC.dirty = true; efcRenderSvg(); efcRenderCalSvg(); });
   $("efcsw").addEventListener("change", () => { efcApply(); });
-  $("efccalsw").addEventListener("change", () => { efcApply(); });
   if ($("efcviewbar")) {
     $("efcviewbar").addEventListener("click", e => {
       const b = e.target.closest("button[data-ev]");
@@ -1289,7 +1411,6 @@ if ($("efccard")) {
         await cmd(`efc set ${EFC.mode} ${insetUm} ${edgePct} ${dimPct} ${EFC.taper} ${layers}`);
         await cmd(`efc cal 1 ${cz[0] || 0} ${cz[1] || 0} ${cz[2] || 0} ${cz[3] || 0} ${cz[4] || 0} ${cz[5] || 0}`);
         armedCal = true;
-        $("efccalsw").checked = true;
         $("efcsw").checked = true;
         EFC.dirty = false;
       }

@@ -90,7 +90,7 @@
   <section class="card" id="dwcard" hidden>
     <div class="cal-head">
       <div class="minw0">
-        <div class="label">Dynamic wait after retract</div>
+        <div class="label">Dynamic Wait</div>
         <div class="status" id="dwstate">–</div>
         <div class="phase" id="dwsub"></div>
       </div>
@@ -109,74 +109,74 @@
         </div>
         <div class="fgrp-box" id="dwset1">
           <div class="tune-row" id="dwgbox">
-            <div class="minw0"><label class="tune-title" for="dwg">Force threshold</label><div class="sub">How calm pressure must get before UV starts (0.05–20 g) <span id="dwgrate"></span></div></div>
+            <div class="minw0"><label class="tune-title" for="dwg">Settle threshold</label><div class="sub">How still the resin must get before UV starts — lower is sharper, higher is faster <span id="dwgrate"></span></div></div>
             <div class="step tune-nstep">
-              <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Force threshold">−</button>
+              <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Settle threshold">−</button>
               <span class="sv g"><input id="dwg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal"><small>g</small></span>
-              <button class="sb" data-w="dwg" data-d="1" data-st="0.1" aria-label="Raise Force threshold">+</button>
+              <button class="sb" data-w="dwg" data-d="1" data-st="0.1" aria-label="Raise Settle threshold">+</button>
             </div>
           </div>
           <div class="tune-row" id="dwwbox">
-            <div class="minw0"><label class="tune-title" for="dww">Settle window</label><div class="sub">How long pressure must stay calm to be sure (0.5–30 s)</div></div>
+            <div class="minw0"><label class="tune-title" for="dww">Settle hold time</label><div class="sub">How long pressure must stay steady before UV turns on (0.5–30 s)</div></div>
             <div class="step tune-nstep">
-              <button class="sb" data-w="dww" data-d="-1" aria-label="Lower Settle window">−</button>
+              <button class="sb" data-w="dww" data-d="-1" aria-label="Lower Settle hold time">−</button>
               <span class="sv g"><input id="dww" type="number" min="0.5" max="30" step="0.1" inputmode="decimal"><small>s</small></span>
-              <button class="sb" data-w="dww" data-d="1" aria-label="Raise Settle window">+</button>
+              <button class="sb" data-w="dww" data-d="1" aria-label="Raise Settle hold time">+</button>
             </div>
           </div>
           <div class="tune-row">
-            <div class="minw0"><label class="tune-title" for="dwm">Min wait</label><div class="sub">Always wait at least this long before UV (0.5–60 s)</div></div>
+            <div class="minw0"><label class="tune-title" for="dwm">Minimum wait</label><div class="sub">Always pause at least this long after the plate lowers (0.5–60 s)</div></div>
             <div class="step tune-nstep">
-              <button class="sb" data-w="dwm" data-d="-1" aria-label="Lower Min wait">−</button>
+              <button class="sb" data-w="dwm" data-d="-1" aria-label="Lower Minimum wait">−</button>
               <span class="sv g"><input id="dwm" type="number" min="0.5" max="60" step="0.1" inputmode="decimal"><small>s</small></span>
-              <button class="sb" data-w="dwm" data-d="1" aria-label="Raise Min wait">+</button>
+              <button class="sb" data-w="dwm" data-d="1" aria-label="Raise Minimum wait">+</button>
             </div>
           </div>
           <div class="tune-row">
-            <div class="minw0"><label class="tune-title" for="dwmaxw">Max wait ceiling</label><div class="sub">Longest allowed wait so printing never stalls (2–300 s)</div></div>
+            <div class="minw0"><label class="tune-title" for="dwmaxw">Maximum wait</label><div class="sub">Safety cap so thick or cold resin never makes a layer wait forever (2–300 s)</div></div>
             <div class="step tune-nstep">
-              <button class="sb" data-w="dwmaxw" data-d="-1" data-st="5" aria-label="Lower Max wait">−</button>
+              <button class="sb" data-w="dwmaxw" data-d="-1" data-st="5" aria-label="Lower Maximum wait">−</button>
               <span class="sv g"><input id="dwmaxw" type="number" min="2" max="300" step="1" inputmode="decimal"><small>s</small></span>
-              <button class="sb" data-w="dwmaxw" data-d="1" data-st="5" aria-label="Raise Max wait">+</button>
+              <button class="sb" data-w="dwmaxw" data-d="1" data-st="5" aria-label="Raise Maximum wait">+</button>
             </div>
           </div>
         </div>
         <div class="fgrp-box">
-          <label class="hsw tune-row"><span>Also on bottom layers <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
+          <label class="hsw tune-row"><span>Wait on bottom layers too <span class="sub fw4" id="dwbotn"></span></span><input type="checkbox" id="dwdb" role="switch"></label>
           <div class="tune-row">
             <div class="minw0">
-              <label class="tune-title" for="dwen">Early layers (1..N) · raft override</label>
-              <div class="sub">Separate wait limits for the first N wide raft layers (0 = off)</div>
+              <label class="tune-title" for="dwen">First layers (raft)</label>
+              <div class="sub">Use gentler wait rules for the first wide base/raft layers (0 = off)</div>
             </div>
             <div class="step tune-nstep">
-              <button class="sb" data-w="dwen" data-d="-1" data-st="5" aria-label="Lower Early layers">−</button>
+              <button class="sb" data-w="dwen" data-d="-1" data-st="5" aria-label="Lower First layers">−</button>
               <span class="sv g"><input id="dwen" type="number" min="0" max="999" step="1" inputmode="numeric" value="20"></span>
-              <button class="sb" data-w="dwen" data-d="1" data-st="5" aria-label="Raise Early layers">+</button>
+              <button class="sb" data-w="dwen" data-d="1" data-st="5" aria-label="Raise First layers">+</button>
             </div>
           </div>
           <div class="tune-early-box" id="dwearlygrid">
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="dweg">Early threshold</label><div class="sub">Pressure limit used on layers 1..N</div></div>
+              <div class="minw0"><label class="tune-title" for="dweg">Base settle threshold</label><div class="sub">More forgiving limit so wide rafts don't wait forever to settle</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-w="dweg" data-d="-1" data-st="0.5" aria-label="Lower Early threshold">−</button>
+                <button class="sb" data-w="dweg" data-d="-1" data-st="0.5" aria-label="Lower Base settle threshold">−</button>
                 <span class="sv g"><input id="dweg" type="number" min="0.05" max="20" step="0.05" inputmode="decimal" value="6.00"><small>g</small></span>
-                <button class="sb" data-w="dweg" data-d="1" data-st="0.5" aria-label="Raise Early threshold">+</button>
+                <button class="sb" data-w="dweg" data-d="1" data-st="0.5" aria-label="Raise Base settle threshold">+</button>
               </div>
             </div>
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="dwem">Early min wait</label><div class="sub">Shortest wait used on layers 1..N</div></div>
+              <div class="minw0"><label class="tune-title" for="dwem">Base minimum wait</label><div class="sub">Extra brief pause on the first layers so squished resin flows out</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-w="dwem" data-d="-1" data-st="0.5" aria-label="Lower Early min wait">−</button>
+                <button class="sb" data-w="dwem" data-d="-1" data-st="0.5" aria-label="Lower Base minimum wait">−</button>
                 <span class="sv g"><input id="dwem" type="number" min="0.5" max="60" step="0.1" inputmode="decimal" value="2.0"><small>s</small></span>
-                <button class="sb" data-w="dwem" data-d="1" data-st="0.5" aria-label="Raise Early min wait">+</button>
+                <button class="sb" data-w="dwem" data-d="1" data-st="0.5" aria-label="Raise Base minimum wait">+</button>
               </div>
             </div>
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="dwemax">Early max wait</label><div class="sub">Longest allowed wait on layers 1..N</div></div>
+              <div class="minw0"><label class="tune-title" for="dwemax">Base maximum wait</label><div class="sub">Time cap for the first layers so wide bases never stall the print</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-w="dwemax" data-d="-1" data-st="5" aria-label="Lower Early max wait">−</button>
+                <button class="sb" data-w="dwemax" data-d="-1" data-st="5" aria-label="Lower Base maximum wait">−</button>
                 <span class="sv g"><input id="dwemax" type="number" min="2" max="300" step="1" inputmode="decimal" value="20"><small>s</small></span>
-                <button class="sb" data-w="dwemax" data-d="1" data-st="5" aria-label="Raise Early max wait">+</button>
+                <button class="sb" data-w="dwemax" data-d="1" data-st="5" aria-label="Raise Base maximum wait">+</button>
               </div>
             </div>
           </div>
@@ -196,22 +196,34 @@
           <div class="meter"><i id="dwlivebar"></i></div>
           <div class="wrow"><span class="sub" id="dwlivegrad"></span><span class="sub" id="dwlivesaved"></span></div>
         </div>
-        <div class="wrow"><span class="label">Wait used, last 30 layers</span>
-          <div class="whead-r"><span class="wlast" id="wlast" hidden></span><span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div></div>
-        <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div></div>
-        <div class="wtiles" id="wtiles" hidden>
-          <div class="wtile"><span class="label">Average</span><b id="wtavg">–</b><div class="sub" id="wtavgs"></div></div>
-          <div class="wtile"><span class="label">Shortest</span><b id="wtmin">–</b><div class="sub" id="wtmins"></div></div>
-          <div class="wtile"><span class="label">Longest settled</span><b id="wtmax">–</b><div class="sub" id="wtmaxs"></div></div>
-          <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
+        <div class="tune-vbar">
+          <div class="seg" id="dwvseg" role="tablist" aria-label="Dynamic Wait chart view">
+            <button type="button" class="on" data-dwv="sim" aria-selected="true" data-tip-t="Interactive simulator" data-tip-d="Preview how your wait threshold, settle window, and limits react to pressure drift">Simulator</button>
+            <button type="button" data-dwv="live" id="dwvlivebtn" aria-selected="false" data-tip-t="Live layer history" data-tip-d="Actual wait times measured on the last 30 printed layers (auto-opens during printing)">Live layers</button>
+          </div>
+          <div class="seg" id="dwblkseg" role="tablist" aria-label="Dynamic Wait layer block preview" hidden>
+            <button type="button" class="on" data-dwblk="norm" aria-selected="true" data-tip-t="Normal layers" data-tip-d="Preview standard layers after the first base/raft layers">Normal</button>
+            <button type="button" data-dwblk="early" id="dwblkearly" aria-selected="false" data-tip-t="First layers (raft)" data-tip-d="Preview wide base/raft layers using your Base threshold, min, and max wait limits">First layers</button>
+          </div>
         </div>
-        <div class="dw-guide">
+        <div class="dw-guide" id="dwsimpane">
           <div class="wrow">
-            <span class="label">How it works · live preview</span>
-            <span class="sub" id="dwdiagsub">UV starts once force stays &lt; 3.50 g for 0.5 s</span>
+            <span class="label">How it works · simulator</span>
+            <span class="dlpill" id="dwdiagsub">Calm &lt; 3.50 g · 0.5 s hold</span>
           </div>
           <div class="tcurve-wrap"><svg id="dwdiag" viewBox="0 0 460 198" role="img" aria-label="Visual explanation of Dynamic Wait parameters"></svg></div>
           <div class="dw-steps" id="dwsteps" data-for="dwdiag"></div>
+        </div>
+        <div class="tune-livepane" id="dwlivepane" hidden>
+          <div class="wrow"><span class="label">Wait used, last 30 layers</span>
+            <div class="whead-r"><span class="wlast" id="wlast" hidden></span><span class="wlegend"><span><i></i>settled</span><span><i class="m"></i>max wait</span><span><i class="o"></i>slicer wait</span><span id="wlgheat"><i class="h"></i>heated</span></span></div></div>
+          <div class="wchart"><svg id="wbars" role="img" aria-label="Wait used per layer"></svg><div class="tip" id="wbtip"></div></div>
+          <div class="wtiles" id="wtiles" hidden>
+            <div class="wtile"><span class="label">Average</span><b id="wtavg">–</b><div class="sub" id="wtavgs"></div></div>
+            <div class="wtile"><span class="label">Shortest</span><b id="wtmin">–</b><div class="sub" id="wtmins"></div></div>
+            <div class="wtile"><span class="label">Longest settled</span><b id="wtmax">–</b><div class="sub" id="wtmaxs"></div></div>
+            <div class="wtile"><span class="label">Reached maximum</span><b id="wtcap">–</b><div class="sub" id="wtcaps"></div></div>
+          </div>
         </div>
       </div>
     </div>
@@ -278,20 +290,20 @@
     <div class="tmotion-bar">
       <div class="hbox tbar-n">
         <div class="minw0">
-          <label class="tune-title" for="tN">Layer switch (N)</label>
-          <div class="sub">First N layers go slow &amp; full tilt · after N go fast</div>
+          <label class="tune-title" for="tN">Slow start layers</label>
+          <div class="sub">How many base layers stay slow &amp; full-tilt before speeding up</div>
         </div>
         <div class="tmotion-ctl">
           <div class="step tune-nstep">
-            <button class="sb" type="button" id="tnm" aria-label="N minus 5">−</button>
+            <button class="sb" type="button" id="tnm" aria-label="Fewer slow start layers">−</button>
             <span class="sv g"><input id="tN" type="number" min="0" max="999" step="1" inputmode="numeric" value="30"></span>
-            <button class="sb" type="button" id="tnp" aria-label="N plus 5">+</button>
+            <button class="sb" type="button" id="tnp" aria-label="More slow start layers">+</button>
           </div>
           <button class="btn primary sm" type="button" id="tnapply" hidden>Apply</button>
         </div>
       </div>
       <label class="hbox hsw tbar-q" id="xmqwrap" hidden>
-        <span>Quiet Tilt PWM <span class="sub sub-xs">Makes the tilt motor much quieter</span></span>
+        <span>Quiet Tilt Motor <span class="sub sub-xs">Makes the tilt motor much quieter</span></span>
         <input type="checkbox" id="xmqsw" role="switch">
       </label>
       <div id="zlrow" class="hbox tbar-z" hidden>
@@ -319,8 +331,8 @@
           <div class="sub">Set how fast the vat tilts down to peel and lifts back flat</div>
         </div>
         <div class="seg" id="tblockseg" role="tablist" aria-label="Layer block">
-          <button type="button" role="tab" class="on" data-tblk="0" aria-selected="true" id="tblk0">Early (1–30)</button>
-          <button type="button" role="tab" data-tblk="1" aria-selected="false" id="tblk1">Normal (&gt;30)</button>
+          <button type="button" role="tab" class="on" data-tblk="0" aria-selected="true" id="tblk0">First layers (1–30)</button>
+          <button type="button" role="tab" data-tblk="1" aria-selected="false" id="tblk1">Rest of print (&gt;30)</button>
         </div>
       </div>
       <label class="hsw mt-1" hidden><span>Custom tilt speeds <span class="sub fw4" id="tcnote"></span></span><input type="checkbox" id="tcon" role="switch"></label>
@@ -359,7 +371,7 @@
           <div class="tcurve-wrap"><svg id="tcurve" viewBox="0 0 360 154" role="img" aria-label="Release and return motion curve"></svg></div>
           <div class="dw-steps" id="tsteps" data-for="tcurve"></div>
           <div class="tfoot">
-            <div class="desc" style="margin-top: 0">Speeds change in steps of 2 (10–144 °/s) · use 60° or higher for a safe 2-stage switch<br><span id="tres"></span></div>
+            <div class="desc" style="margin-top: 0">Speeds adjust in steps of 2 (10–144 °/s) · set a speed-up angle of 60° or higher for safe 2-stage peeling<br><span id="tres"></span></div>
             <div class="fbtns">
               <button class="btn" id="tstock">Stock values</button>
               <button class="btn" id="treload">Reload</button>
@@ -408,14 +420,28 @@
           </div>
         </div>
         <div class="tune-vis">
-          <div class="dlstat" id="dlstat" hidden></div>
-          <div class="dw-guide">
+          <div class="tune-vbar">
+            <div class="seg" id="dlvseg" role="tablist" aria-label="Dynamic Lift chart view">
+              <button type="button" class="on" data-dlv="sim" aria-selected="true" data-tip-t="Interactive simulator" data-tip-d="Test how Dynamic Lift responds to light, sweet-spot, or heavy suction pulls">Simulator</button>
+              <button type="button" data-dlv="live" id="dlvlivebtn" aria-selected="false" data-tip-t="Live layer history" data-tip-d="Measured peel peaks and start speeds from the last 14 printed layers (auto-opens during printing)">Live layers</button>
+            </div>
+            <div class="seg" id="dlscenseg" role="tablist" aria-label="Simulated peel load">
+              <button type="button" data-dlsc="light" aria-selected="false" data-tip-t="Light pull (~52% of limit)" data-tip-d="Low suction well below the 75% floor — next layer gently ramps up start speed">Light</button>
+              <button type="button" class="on" data-dlsc="sweet" aria-selected="true" data-tip-t="Sweet spot (~87% of limit)" data-tip-d="Healthy pull inside the 75–100% band — keeps current start speed steady">Sweet spot</button>
+              <button type="button" data-dlsc="heavy" aria-selected="false" data-tip-t="Heavy pull (~118% of limit)" data-tip-d="Exceeds your Max peel force limit — proportionally slows the next layer to protect supports">Heavy</button>
+              <button type="button" data-dlsc="last" id="dlsc-last" aria-selected="false" hidden data-tip-t="Last measured layer" data-tip-d="Use the real peak peel force measured on the latest layer of this print">Last</button>
+            </div>
+          </div>
+          <div class="dw-guide" id="dlsimpane">
             <div class="wrow">
-              <span class="label">How it works · live preview</span>
-              <span class="sub" id="dldiagsub">Slow start until separation, then jumps to fast stage 2</span>
+              <span class="label">How it works · simulator</span>
+              <span class="dlpill" id="dldiagsub">Sweet spot · keeps speed</span>
             </div>
             <div class="tcurve-wrap"><svg id="dldiag" viewBox="0 0 460 198" role="img" aria-label="Visual explanation of Dynamic Lift parameters"></svg></div>
             <div class="dw-steps" id="dlsteps" data-for="dldiag"></div>
+          </div>
+          <div class="tune-livepane" id="dllivepane" hidden>
+            <div class="dlstat" id="dlstat"></div>
           </div>
         </div>
       </div>
@@ -435,37 +461,37 @@
         <div class="tune-col">
           <div class="fgrp-box">
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="spmin">Min angle</label><div class="sub">Always tilts at least this far before returning (40–130°)</div></div>
+              <div class="minw0"><label class="tune-title" for="spmin">Minimum tilt</label><div class="sub">Always tilts at least this far before turning back (40–130°)</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-sp="min" data-d="-1" aria-label="Lower Min angle">−</button>
+                <button class="sb" data-sp="min" data-d="-1" aria-label="Lower Minimum tilt">−</button>
                 <span class="sv g"><input id="spmin" type="number" min="40" max="130" step="5" inputmode="numeric" value="45"><small>°</small></span>
-                <button class="sb" data-sp="min" data-d="1" aria-label="Raise Min angle">+</button>
+                <button class="sb" data-sp="min" data-d="1" aria-label="Raise Minimum tilt">+</button>
               </div>
             </div>
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="spwin">Follow-through</label><div class="sub">Extra safety tilt after the layer peels off (0–40°)</div></div>
+              <div class="minw0"><label class="tune-title" for="spwin">Safety margin</label><div class="sub">Extra tilt after the layer peels free, just to be sure (0–40°)</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-sp="win" data-d="-1" aria-label="Lower Follow-through">−</button>
+                <button class="sb" data-sp="win" data-d="-1" aria-label="Lower Safety margin">−</button>
                 <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12"><small>°</small></span>
-                <button class="sb" data-sp="win" data-d="1" aria-label="Raise Follow-through">+</button>
+                <button class="sb" data-sp="win" data-d="1" aria-label="Raise Safety margin">+</button>
               </div>
             </div>
             <div class="tune-row">
-              <div class="minw0"><label class="tune-title" for="spgrad">Peel rebound · Lift &amp; Tilt</label><div class="sub">How much force must drop to confirm peel (10–80%)</div></div>
+              <div class="minw0"><label class="tune-title" for="spgrad">Peel detection drop</label><div class="sub">How much force must drop to confirm the layer peeled (10–80%, shared with Dynamic Lift)</div></div>
               <div class="step tune-nstep">
-                <button class="sb" data-sp="grad" data-d="-1" aria-label="Lower Peel rebound">−</button>
+                <button class="sb" data-sp="grad" data-d="-1" aria-label="Lower Peel detection drop">−</button>
                 <span class="sv g"><input id="spgrad" type="number" min="10" max="80" step="5" inputmode="decimal" value="35"><small>%</small></span>
-                <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel rebound">+</button>
+                <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel detection drop">+</button>
               </div>
             </div>
           </div>
           <div class="fgrp-box">
             <label class="hsw tune-row" id="spviswrap">
-              <span>Geometry gate <span class="sub sub-xs">Waits for parts near the back of the plate to peel too</span></span>
+              <span>Back-plate guard <span class="sub sub-xs">Waits until parts near the back of the build plate have peeled too</span></span>
               <input type="checkbox" id="spvis" role="switch" checked>
             </label>
             <label class="hsw tune-row" id="spsnapwrap">
-              <span>Snap-off finish <span class="sub sub-xs">Quick 12° speed burst at the end to break tiny strands</span></span>
+              <span>Snap-off finish <span class="sub sub-xs">Quick 12° flick at the end to break off tiny hanging strands</span></span>
               <input type="checkbox" id="spsnap" role="switch">
             </label>
           </div>
@@ -477,13 +503,13 @@
           </div>
           <div class="tune-about">
             <b>About Dynamic Tilt</b>
-            Normally the printer tilts the vat all the way to 140° on every layer, even when your part peeled off halfway through. Dynamic Tilt watches the force sensor, adds your short safety margin, and brings the vat back early — cutting out wasted motion on every normal layer after layer N.
+            Normally the printer tilts the vat all the way to 140° on every layer, even when your part peeled off halfway through. Dynamic Tilt watches the force sensor, adds your short safety margin, and brings the vat back early — cutting out wasted motion on every layer after your slow start layers.
           </div>
         </div>
         <div class="tune-vis">
           <div class="wrow">
-            <span class="label">How it works · live preview</span>
-            <span class="sub" id="spdiagsub">Returns early once peel drop &amp; follow-through complete</span>
+            <span class="label">How it works · simulator</span>
+            <span class="dlpill" id="spdiagsub">Returns early after peel</span>
           </div>
           <div class="tcurve-wrap"><svg id="spdiag" viewBox="0 0 460 198" role="img" aria-label="Visual explanation of Dynamic Tilt parameters"></svg></div>
           <div class="dw-steps" id="spsteps" data-for="spdiag"></div>

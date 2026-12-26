@@ -116,95 +116,125 @@
     }
   }
 
-  // ---------- SVG Generators (all theme-aware via CSS var(--*)) ----------
-  function svgPrepare() {
-    return `<svg viewBox="0 0 640 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect x="24" y="136" width="236" height="44" rx="7" fill="var(--card)" stroke="var(--bd3)" stroke-width="1.6"/>
-      <rect x="46" y="130" width="192" height="8" rx="2" fill="var(--fill1)" stroke="var(--blue)" stroke-width="1.4"/>
-      <circle cx="68" cy="134" r="2.2" fill="var(--cblue)" class="lvl-blink"/>
-      <circle cx="142" cy="134" r="2.5" fill="var(--ambertxt)" class="lvl-blink"/>
-      <circle cx="216" cy="134" r="2.2" fill="var(--cblue)" class="lvl-blink"/>
-      <text x="142" y="162" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="var(--font-sans)">Clean, dry LCD (UV OFF)</text>
-      <rect x="133" y="14" width="18" height="116" rx="3" fill="var(--btnbg)" stroke="var(--bd3)" stroke-width="1.4"/>
-      <rect x="122" y="32" width="40" height="18" rx="3" fill="var(--card2)" stroke="var(--gfill)" stroke-width="1.5"/>
-      <line x1="162" y1="41" x2="186" y2="41" stroke="var(--gtxt)" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="187" cy="41" r="2.8" fill="var(--gtxt)"/>
-      <path d="M78 66 L85 52 H199 L206 66 Z" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6" stroke-linejoin="round"/>
-      <text x="142" y="84" text-anchor="middle" fill="var(--gtxt)" font-size="11.5" font-weight="600" font-family="var(--font-sans)">Dry build plate mounted &amp; locked</text>
+  // ---------- SVG Generators (telemetry-studio style on var(--canvas-bg)) ----------
+  const lvlAnim = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const svgPulseOp = (dur, hi, lo) => lvlAnim
+    ? `<animate attributeName="opacity" values="${hi};${lo};${hi}" dur="${dur}" repeatCount="indefinite"/>`
+    : "";
 
-      <g transform="translate(284, 20)">
-        <rect x="0" y="0" width="156" height="160" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
-        <path d="M26 90 L34 62 H122 L130 90 Z" fill="var(--dangerbg)" stroke="var(--bad)" stroke-width="1.6" stroke-dasharray="5 3" stroke-linejoin="round"/>
-        <line x1="78" y1="54" x2="78" y2="26" stroke="var(--bad)" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M71 33 L78 24 L85 33" stroke="var(--bad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <text x="78" y="116" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">1. Remove Resin Vat</text>
-        <text x="78" y="134" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">Probe on clean, dry LCD</text>
-        <text x="78" y="149" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">(wipe any resin residue)</text>
+  function svgPrepare() {
+    const dotA = svgPulseOp("1.2s", "1", "0.18");
+    return `<svg viewBox="0 0 620 228" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="lv-bad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--bad)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--bad)" stop-opacity=".08"/></linearGradient>
+        <linearGradient id="lv-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".08"/></linearGradient>
+        <linearGradient id="lv-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".32"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".10"/></linearGradient>
+        <linearGradient id="lv-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--fill1)" stop-opacity=".85"/><stop offset="100%" stop-color="var(--card2)" stop-opacity=".40"/></linearGradient>
+      </defs>
+
+      <!-- Subtle column dividers -->
+      <line x1="206" y1="18" x2="206" y2="210" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+      <line x1="414" y1="18" x2="414" y2="210" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+
+      <!-- Col 1: Remove Vat -->
+      <g transform="translate(0, 8)">
+        <path d="M52 108 L62 76 H144 L154 108 Z" fill="url(#lv-bad)" stroke="var(--bad)" stroke-width="1.6" stroke-dasharray="5 3" stroke-linejoin="round"/>
+        <line x1="103" y1="68" x2="103" y2="34" stroke="var(--bad)" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M96 41 L103 32 L110 41" stroke="var(--bad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="44" y="122" width="118" height="10" rx="3" fill="url(#lv-s)" stroke="var(--bd3)" stroke-width="1.2"/>
+        <text x="103" y="162" text-anchor="middle" fill="var(--errtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">1. Remove Resin Vat</text>
+        <text x="103" y="180" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Wipe LCD glass dry &amp; clean</text>
+        <text x="103" y="196" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">(no resin drops)</text>
       </g>
 
-      <g transform="translate(456, 20)">
-        <rect x="0" y="0" width="164" height="160" rx="8" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
-        <path d="M48 60 V74 A34 10 0 0 0 116 74 V60" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.6"/>
-        <ellipse cx="82" cy="60" rx="34" ry="10" fill="var(--cbg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
-        <path d="M62 59 C62 38, 102 38, 102 59" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="1.8"/>
-        <ellipse cx="82" cy="59" rx="20" ry="5.5" fill="none" stroke="var(--amberbd)" stroke-width="1.1" stroke-dasharray="3 2"/>
-        <path d="M78 70 L82 66 L86 70" stroke="var(--ambertxt)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <line x1="122" y1="43" x2="122" y2="74" stroke="var(--ambertxt)" stroke-width="1.4"/>
-        <text x="126" y="61" fill="var(--ambertxt)" font-size="10.5" font-weight="700" font-family="var(--font-mono)">5.5mm</text>
-        <text x="82" y="116" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">2. Domed Puck</text>
-        <text x="82" y="134" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">Dome + front notch</text>
-        <text x="82" y="149" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-family="var(--font-sans)">zero tilt error</text>
+      <!-- Col 2: Dry Build Plate -->
+      <g transform="translate(206, 8)">
+        <rect x="26" y="124" width="156" height="12" rx="4" fill="url(#lv-s)" stroke="var(--bd3)" stroke-width="1.3"/>
+        <rect x="42" y="119" width="124" height="6" rx="2" fill="var(--fill1)" stroke="var(--cblue)" stroke-width="1.2"/>
+        <circle cx="62" cy="122" r="2.3" fill="var(--cblue)">${dotA}</circle>
+        <circle cx="104" cy="122" r="2.7" fill="var(--ambertxt)">${dotA}</circle>
+        <circle cx="146" cy="122" r="2.3" fill="var(--cblue)">${dotA}</circle>
+        <rect x="96" y="20" width="16" height="99" rx="3" fill="var(--btnbg)" stroke="var(--bd3)" stroke-width="1.3"/>
+        <rect x="86" y="36" width="36" height="16" rx="3" fill="var(--card2)" stroke="var(--gfill)" stroke-width="1.5"/>
+        <line x1="122" y1="44" x2="144" y2="44" stroke="var(--gtxt)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="145" cy="44" r="2.6" fill="var(--gtxt)"/>
+        <path d="M48 70 L55 56 H153 L160 70 Z" fill="url(#lv-g)" stroke="var(--gfill)" stroke-width="1.6" stroke-linejoin="round"/>
+        <text x="104" y="162" text-anchor="middle" fill="var(--gtxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">2. Dry Build Plate</text>
+        <text x="104" y="180" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Mounted, clean &amp; lever locked</text>
+        <text x="104" y="196" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">(UV stays completely off)</text>
+      </g>
+
+      <!-- Col 3: Domed Puck -->
+      <g transform="translate(414, 8)">
+        <path d="M62 76 V92 A41 12 0 0 0 144 92 V76" fill="url(#lv-a)" stroke="var(--ambertxt)" stroke-width="1.6"/>
+        <ellipse cx="103" cy="76" rx="41" ry="12" fill="var(--canvas-bg)" stroke="var(--ambertxt)" stroke-width="1.5"/>
+        <path d="M78 75 C78 48, 128 48, 128 75" fill="url(#lv-a)" stroke="var(--ambertxt)" stroke-width="1.8"/>
+        <ellipse cx="103" cy="75" rx="25" ry="7" fill="none" stroke="var(--amberbd)" stroke-width="1.1" stroke-dasharray="3 2"/>
+        <path d="M98 88 L103 83 L108 88" stroke="var(--ambertxt)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="152" y1="54" x2="152" y2="92" stroke="var(--ambertxt)" stroke-width="1.3"/>
+        <text x="157" y="76" fill="var(--ambertxt)" font-size="10.5" font-weight="700" font-family="var(--font-mono)">5.5mm</text>
+        <text x="103" y="162" text-anchor="middle" fill="var(--ambertxt)" font-size="12" font-weight="700" font-family="var(--font-sans)">3. Domed Puck</text>
+        <text x="103" y="180" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">Dome top + front notch</text>
+        <text x="103" y="196" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="var(--font-sans)">eliminates tilt error</text>
       </g>
     </svg>`;
   }
 
   function svgSpot(spotIdx, d) {
+    // Centered full-width top-down LCD map — instructions live in the left dock (no duplicated text box!)
     // spotIdx: 0=Center, 1=FL, 2=FR, 3=BL, 4=BR
     const pts = [
-      {x: 195, y: 104, lbl: "C",  done: d && d.hc,      val: d && d.hc ? d.zc : null},
-      {x: 86,  y: 146, lbl: "FL", done: d && d.hk[0],   val: d && d.hk[0] ? d.zk[0] : null},
-      {x: 304, y: 146, lbl: "FR", done: d && d.hk[1],   val: d && d.hk[1] ? d.zk[1] : null},
-      {x: 86,  y: 62,  lbl: "BL", done: d && d.hk[2],   val: d && d.hk[2] ? d.zk[2] : null},
-      {x: 304, y: 62,  lbl: "BR", done: d && d.hk[3],   val: d && d.hk[3] ? d.zk[3] : null}
+      {x: 310, y: 126, lbl: "Center", tag: "C",  done: d && d.hc,    val: d && d.hc ? d.zc : null},
+      {x: 162, y: 180, lbl: "FL",     tag: "FL", done: d && d.hk[0], val: d && d.hk[0] ? d.zk[0] : null},
+      {x: 458, y: 180, lbl: "FR",     tag: "FR", done: d && d.hk[1], val: d && d.hk[1] ? d.zk[1] : null},
+      {x: 162, y: 72,  lbl: "BL",     tag: "BL", done: d && d.hk[2], val: d && d.hk[2] ? d.zk[2] : null},
+      {x: 458, y: 72,  lbl: "BR",     tag: "BR", done: d && d.hk[3], val: d && d.hk[3] ? d.zk[3] : null}
     ];
     let dots = "";
     for (let i = 0; i < 5; i++) {
       const p = pts[i];
+      const pillY = p.y < 100 ? p.y + 28 : p.y - 30;
       if (i === spotIdx) {
-        // Active blinking target + puck with arrow pointing DOWN (toward FRONT)
-        dots += `<circle cx="${p.x}" cy="${p.y}" r="24" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="2" stroke-dasharray="4 3" class="lvl-blink"/>`
-          + `<circle cx="${p.x}" cy="${p.y}" r="14" fill="var(--cbg)" stroke="var(--ambertxt)" stroke-width="2"/>`
-          + `<path d="M${p.x} ${p.y - 6} V${p.y + 6} M${p.x - 4} ${p.y + 2} L${p.x} ${p.y + 7} L${p.x + 4} ${p.y + 2}" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+        const sonar = lvlAnim
+          ? `<circle cx="${p.x}" cy="${p.y}" r="22" fill="none" stroke="var(--ambertxt)" stroke-width="2">` +
+            `<animate attributeName="r" values="20;36" dur="1.3s" repeatCount="indefinite"/>` +
+            `<animate attributeName="opacity" values="0.85;0" dur="1.3s" repeatCount="indefinite"/>` +
+            `</circle>`
+          : "";
+        dots +=
+          sonar +
+          `<circle cx="${p.x}" cy="${p.y}" r="24" fill="var(--amberbg)" stroke="var(--ambertxt)" stroke-width="2" stroke-dasharray="4 3">${svgPulseOp("1.3s", "1", "0.42")}</circle>` +
+          `<circle cx="${p.x}" cy="${p.y}" r="14" fill="var(--canvas-bg)" stroke="var(--ambertxt)" stroke-width="2"/>` +
+          `<path d="M${p.x} ${p.y - 6} V${p.y + 6} M${p.x - 4} ${p.y + 2} L${p.x} ${p.y + 7} L${p.x + 4} ${p.y + 2}" stroke="var(--ambertxt)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+        const curTxt = p.done && p.val != null ? `${p.tag} · ${p.val.toFixed(2)} mm ✓` : `Place puck on ${p.lbl}`;
+        const pw = p.done ? 124 : 138;
+        dots +=
+          `<rect x="${p.x - pw / 2}" y="${pillY - 10}" width="${pw}" height="20" rx="10" fill="var(--canvas-bg)" fill-opacity=".92" stroke="${p.done ? "var(--gfill)" : "var(--ambertxt)"}" stroke-width="1.2"/>` +
+          `<text x="${p.x}" y="${pillY + 4}" text-anchor="middle" fill="${p.done ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="10.5" font-weight="700" font-family="var(--font-mono)">${curTxt}</text>`;
       } else if (p.done) {
-        dots += `<circle cx="${p.x}" cy="${p.y}" r="13" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.6"/>`
-          + `<text x="${p.x}" y="${p.y + 3.5}" text-anchor="middle" fill="var(--gtxt)" font-size="10" font-weight="700" font-family="var(--font-mono)">✓</text>`;
+        dots +=
+          `<circle cx="${p.x}" cy="${p.y}" r="18" fill="var(--gfill)" opacity=".14"/>` +
+          `<circle cx="${p.x}" cy="${p.y}" r="13" fill="var(--onbg)" stroke="var(--gfill)" stroke-width="1.7"/>` +
+          `<text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="var(--gtxt)" font-size="11" font-weight="700" font-family="var(--font-mono)">✓</text>`;
+        if (p.val != null) {
+          dots +=
+            `<rect x="${p.x - 46}" y="${pillY - 9}" width="92" height="18" rx="9" fill="var(--canvas-bg)" fill-opacity=".86" stroke="var(--gbd)" stroke-width="1"/>` +
+            `<text x="${p.x}" y="${pillY + 3.5}" text-anchor="middle" fill="var(--gtxt)" font-size="10" font-weight="600" font-family="var(--font-mono)">${p.tag} ${p.val.toFixed(2)}</text>`;
+        }
       } else {
-        dots += `<circle cx="${p.x}" cy="${p.y}" r="13" fill="var(--bluebg)" stroke="var(--cblue)" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.65" class="lvl-blink"/>`
-          + `<text x="${p.x}" y="${p.y + 3.5}" text-anchor="middle" fill="var(--blue)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${p.lbl}</text>`;
+        dots +=
+          `<circle cx="${p.x}" cy="${p.y}" r="14" fill="var(--bluebg)" fill-opacity=".55" stroke="var(--cblue)" stroke-width="1.3" stroke-dasharray="3 2" opacity=".75"/>` +
+          `<text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="var(--cblue)" font-size="10" font-weight="700" font-family="var(--font-mono)">${p.tag}</text>`;
       }
     }
-    const cur = pts[spotIdx];
-    const valStr = cur.done && cur.val != null ? `${cur.val.toFixed(2)} mm ✓` : "Not measured yet";
-    const valCol = cur.done ? "var(--gtxt)" : "var(--muted)";
-    const cStr = d && d.hc ? `Z_center = ${d.zc.toFixed(2)} mm` : "Center not measured yet";
-    return `<svg viewBox="0 0 640 206" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <text x="195" y="16" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK (Z COLUMN)</text>
-      <rect x="38" y="24" width="314" height="162" rx="10" fill="var(--input)" stroke="var(--bd3)" stroke-width="1.8"/>
-      <rect x="50" y="34" width="290" height="142" rx="5" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
+    return `<svg viewBox="0 0 620 264" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <text x="310" y="18" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>
+      <rect x="86" y="28" width="448" height="202" rx="13" fill="var(--card2)" fill-opacity=".42" stroke="var(--bd3)" stroke-width="1.6"/>
+      <rect x="102" y="40" width="416" height="178" rx="7" fill="none" stroke="var(--line)" stroke-width="1"/>
+      <line x1="310" y1="40" x2="310" y2="218" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>
+      <line x1="102" y1="126" x2="518" y2="126" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>
       ${dots}
-      <text x="195" y="202" text-anchor="middle" fill="var(--ink)" font-size="11.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>
-
-      <g transform="translate(370, 24)">
-        <rect x="0" y="0" width="252" height="162" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>
-        <text x="14" y="24" fill="var(--ink)" font-size="12.5" font-weight="700" font-family="var(--font-sans)">Placement &amp; Probe</text>
-        <text x="14" y="46" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">1. Enable 2 Hz LCD Targets (UV OFF)</text>
-        <text x="14" y="66" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">2. Place puck on highlighted ${cur.lbl} ring</text>
-        <text x="14" y="86" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">3. Point puck notch toward FRONT</text>
-        <text x="14" y="106" fill="var(--ink2)" font-size="11.5" font-family="var(--font-sans)">4. Hands off &amp; click Measure (${LV.fg} g)</text>
-        <rect x="14" y="118" width="224" height="34" rx="6" fill="var(--card2)" stroke="var(--line)"/>
-        <text x="126" y="133" text-anchor="middle" fill="${valCol}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">${cur.lbl}: ${valStr}</text>
-        <text x="126" y="147" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">${cStr}</text>
-      </g>
+      <text x="310" y="252" text-anchor="middle" fill="var(--ink2)" font-size="10.5" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) · NOTCH POINTS HERE ▲</text>
     </svg>`;
   }
 
@@ -267,15 +297,14 @@
       return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
     };
 
-    let body = `<text x="320" y="19" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="700" letter-spacing="1.3" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>`
-      + `<text x="320" y="421" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700" letter-spacing="1.3" font-family="var(--font-sans)">▲ FRONT OF PLATE (FACING YOU) ▲</text>`
-      + `<rect x="42" y="30" width="556" height="368" rx="18" fill="var(--card)" stroke="var(--bd3)" stroke-width="2"/>`
-      + `<rect x="56" y="44" width="528" height="340" rx="12" fill="var(--input)" stroke="var(--line)" stroke-width="1.2"/>`
-      + `<rect x="256" y="160" width="128" height="106" rx="10" fill="var(--card2)" stroke="var(--bd3)" stroke-width="1.6"/>`
-      + `<rect x="278" y="178" width="84" height="70" rx="6" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>`
-      + `<text x="320" y="200" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700" font-family="var(--font-sans)">Z CARRIAGE</text>`
-      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.03 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="11.5" font-weight="700" font-family="var(--font-mono)">Δ ${spread.toFixed(2)} mm</text>`
-      + (flatDelta != null ? `<text x="320" y="236" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-mono)">C ${flatDelta >= 0 ? "+" : ""}${flatDelta.toFixed(2)}</text>` : "");
+    let body = `<text x="320" y="19" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>`
+      + `<text x="320" y="421" text-anchor="middle" fill="var(--ink2)" font-size="11.5" font-weight="700" letter-spacing="1.2" font-family="var(--font-sans)">▲ FRONT OF PLATE (FACING YOU) ▲</text>`
+      + `<rect x="42" y="30" width="556" height="368" rx="16" fill="var(--card2)" fill-opacity=".42" stroke="var(--bd3)" stroke-width="1.6"/>`
+      + `<rect x="56" y="44" width="528" height="340" rx="10" fill="none" stroke="var(--line)" stroke-width="1"/>`
+      + `<rect x="256" y="160" width="128" height="106" rx="10" fill="var(--canvas-bg)" fill-opacity=".85" stroke="var(--bd3)" stroke-width="1.4"/>`
+      + `<text x="320" y="196" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing=".8" font-family="var(--font-sans)">Z CARRIAGE</text>`
+      + `<text x="320" y="218" text-anchor="middle" fill="${spread <= 0.03 ? "var(--gtxt)" : "var(--ambertxt)"}" font-size="12" font-weight="700" font-family="var(--font-mono)">Spread ${spread.toFixed(2)} mm</text>`
+      + (flatDelta != null ? `<text x="320" y="238" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="var(--font-mono)">Center ${flatDelta >= 0 ? "+" : ""}${flatDelta.toFixed(2)}</text>` : "");
 
     for (const c of corners) {
       const ok = Math.abs(c.dz) <= LVL_TOL_MM;
@@ -395,7 +424,7 @@
     </ol>`;
     if (idx === 1) return `Place the puck on the blinking <b>Center</b> ring with its rim notch pointing toward the <b>Front</b> of the printer, then click <b>Measure Center</b>.`;
     if (idx >= 2 && idx <= 5) return `Slide the <b>same puck</b> to the highlighted corner ring (keeping its rim notch pointing toward the <b>Front</b>), hands off, and click <b>${LVL_STEPS[idx].btn}</b>.`;
-    return `Turn each <b>2.5 mm Allen screw</b> from the vertical <b>0°</b> dashed line to the solid colored angle ray (<b>amber CW = tighten / raise</b>, <b>blue CCW = loosen / lower</b>). Klipper-style clock value <b>HH:MM</b> = full turns : minutes (1 turn = 60 min, 6° = 1 min; e.g. 00:15 = 90°). Click any corner to set it as 0° reference.`;
+    return `Turn each <b>2.5 mm Allen screw</b> from the vertical dashed line to the solid colored line: <b>amber CW</b> tightens (raises that corner), <b>blue CCW</b> loosens (lowers it). Clock format <b>HH:MM</b> means full turns + minutes (e.g. 00:15 = quarter turn = 90°). Click any corner on the map to use it as the 0° reference.`;
   }
 
   function renderRail(d) {
@@ -569,8 +598,8 @@
     // Sidebar reference label & last saved card
     const refNames = ["Front-Left (FL)", "Front-Right (FR)", "Back-Left (BL)", "Back-Right (BR)"];
     $("lvlreflbl").textContent = LV.refIdx >= 0
-      ? `Reference: ${refNames[LV.refIdx]} (click again or click another corner to change)`
-      : "Reference: Auto minimal-turns (tightens low side only · click any corner to override)";
+      ? `Reference corner: ${refNames[LV.refIdx]} (click it again for Auto, or click another corner)`
+      : "Reference corner: Auto (fewest turns · click any corner on the map to change)";
     renderLastSaved(d);
 
     // Mode 2: Low-Force 4-Paper Check

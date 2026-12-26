@@ -248,26 +248,10 @@ function remainingMs(pi) {
   return {ms: Math.max(0, rate * (tl - c + 1) - inLayer), est};
 }
 
-// Printer clock next to the title. live.json "now" is the printer's wall clock (epoch s); it is shown as the
-// printer's own time (UTC fields: the printer's clock is the router's local time), counted every second in the
-// page and re-aligned at each live.json fetch. Before 2020 = the printer has no time yet.
-let clockOff = null;                                // printer epoch - browser epoch (s)
+// Printer clock offset (live.json "now" vs browser epoch s) — kept for browser clock sync fallback.
+let clockOff = null;
 const pad2 = n => String(n).padStart(2, "0");
-function tickClock() {
-  const el = $("pclock");
-  if (clockOff == null) { el.hidden = true; return; }
-  const t = Date.now() / 1000 + clockOff;
-  el.hidden = false;
-  if (t < 1577836800) {
-    el.textContent = "clock not set"; el.className = "pclock unset";
-    el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "The printer has no time yet. It takes it from the router, else from this browser."; return;
-  }
-  const d = new Date(t * 1000);
-  el.textContent = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} ` +
-    `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
-  el.className = "pclock"; el.dataset.tipT = "Printer Clock"; el.dataset.tipD = "";
-}
-setInterval(tickClock, 1000);
+function tickClock() {}
 
 // Clock fallback: the printer takes its time from the router (hook.sh). If it still has none (before 2020), this page
 // gives it the browser's wall time (no time zone, same convention as the router time); sgwebd only accepts it while

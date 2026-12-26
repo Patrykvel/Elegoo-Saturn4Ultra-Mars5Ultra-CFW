@@ -845,16 +845,58 @@
     }
   }
 
-  function calHexRgb(hex, fb) {
-    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((hex || "").trim());
-    if (!m) return fb;
-    const s = m[1];
-    if (s.length === 3) return [parseInt(s[0] + s[0], 16), parseInt(s[1] + s[1], 16), parseInt(s[2] + s[2], 16)];
-    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+  const CAL_FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif";
+
+  function calStudioPalette() {
+    const dt = document.documentElement.getAttribute("data-theme") || "";
+    const isLight = dt === "glass-light" || dt === "light" || dt === "silver";
+    if (isLight) {
+      return {
+        isLight: true,
+        stageTop: "#f5f5f7", stageBot: "#ebedf2",
+        plateTop: "#e8eaef", plateBot: "#dcdfe7",
+        plateBd: "rgba(0,0,0,.11)", plateSpec: "rgba(255,255,255,.90)", plateShadow: "rgba(15,23,42,.12)",
+        tileBg: "rgba(255,255,255,.62)", tileBd: "rgba(0,0,0,.085)", tileSpec: "rgba(255,255,255,.82)",
+        baseBg: "rgba(0,122,255,.075)", baseBd: "rgba(0,122,255,.52)", baseSpec: "rgba(255,255,255,.85)",
+        baseTxt: "#0066cc", baseAccent: "#007aff",
+        silNorm: [122, 130, 144, 78], silBase: [86, 126, 176, 94],
+        tabNorm: "rgba(29,29,31,.20)", tabBase: "rgba(0,122,255,.68)",
+        pillBg: "rgba(255,255,255,.92)", pillBd: "rgba(0,0,0,.09)", pillBaseBd: "rgba(0,122,255,.42)", pillShadow: "rgba(15,23,42,.10)",
+        ink: "#1d1d1f", ink2: "rgba(29,29,31,.62)", muted: "rgba(29,29,31,.44)",
+        barTrack: "rgba(0,0,0,.08)", barNorm: "rgba(29,29,31,.34)",
+        dotGrid: "rgba(0,0,0,.075)",
+        emptyBg: "rgba(255,255,255,.55)", emptyBd: "rgba(0,0,0,.12)",
+        npTop: "#dcdfe6", npBot: "#cfd4dd", npBd: "rgba(0,0,0,.16)", npSpec: "rgba(255,255,255,.82)", npSeam: "rgba(0,0,0,.20)",
+        npTxtRgb: [29, 29, 31], npTxtShadow: "rgba(255,255,255,.55)",
+        reliefRgb: [128, 134, 144],
+        dimCol: "rgba(29,29,31,.48)", dimAccent: "#0066cc"
+      };
+    }
+    return {
+      isLight: false,
+      stageTop: "#0e1015", stageBot: "#090b0f",
+      plateTop: "#1f222a", plateBot: "#16181f",
+      plateBd: "rgba(255,255,255,.14)", plateSpec: "rgba(255,255,255,.18)", plateShadow: "rgba(0,0,0,.52)",
+      tileBg: "rgba(255,255,255,.034)", tileBd: "rgba(255,255,255,.085)", tileSpec: "rgba(255,255,255,.06)",
+      baseBg: "rgba(10,132,255,.09)", baseBd: "rgba(64,156,255,.60)", baseSpec: "rgba(150,206,255,.26)",
+      baseTxt: "#5cb2ff", baseAccent: "#0a84ff",
+      silNorm: [176, 184, 198, 86], silBase: [212, 224, 242, 108],
+      tabNorm: "rgba(255,255,255,.24)", tabBase: "rgba(92,178,255,.74)",
+      pillBg: "rgba(13,15,20,.88)", pillBd: "rgba(255,255,255,.13)", pillBaseBd: "rgba(64,156,255,.48)", pillShadow: "rgba(0,0,0,.40)",
+      ink: "#f5f5f7", ink2: "rgba(235,235,245,.62)", muted: "rgba(235,235,245,.42)",
+      barTrack: "rgba(255,255,255,.09)", barNorm: "rgba(235,235,245,.44)",
+      dotGrid: "rgba(255,255,255,.07)",
+      emptyBg: "rgba(255,255,255,.03)", emptyBd: "rgba(255,255,255,.12)",
+      npTop: "#2a2e38", npBot: "#1e212a", npBd: "rgba(255,255,255,.20)", npSpec: "rgba(255,255,255,.22)", npSeam: "rgba(255,255,255,.24)",
+      npTxtRgb: [242, 244, 248], npTxtShadow: "rgba(0,0,0,.62)",
+      reliefRgb: [164, 170, 180],
+      dimCol: "rgba(235,235,245,.48)", dimAccent: "#5cb2ff"
+    };
   }
 
-  function calBuildModelRelief(isLight) {
+  function calBuildModelRelief(pal) {
     if (!CAL.mod || !CAL.mod.l0) return null;
+    const isLight = !!(pal && pal.isLight);
     const tgt = calTarget();
     const pxX = tgt.mmW / tgt.lcdW, pxY = tgt.mmH / tgt.lcdH;
     const {tw, th, buf} = CAL.mod.l0;
@@ -907,10 +949,12 @@
           }
         }
       }
-      rel = {rot90: CAL.rot90, tw, th, rw, rh, hmap, maxH: N, cacheLight: null, canvas: null};
+      rel = {rot90: CAL.rot90, tw, th, rw, rh, hmap, maxH: N, cacheKey: null, canvas: null};
       CAL.mod._relief = rel;
     }
-    if (rel.canvas && rel.cacheLight === isLight) return rel.canvas;
+    const [br, bg, bb] = (pal && pal.reliefRgb) || (isLight ? [128, 134, 144] : [164, 170, 180]);
+    const cacheKey = `${isLight ? 1 : 0}:${br},${bg},${bb}`;
+    if (rel.canvas && rel.cacheKey === cacheKey) return rel.canvas;
 
     const {rw, rh, hmap, maxH} = rel;
     const c = rel.canvas || document.createElement("canvas");
@@ -918,8 +962,6 @@
     const cx = c.getContext("2d");
     const im = cx.createImageData(rw, rh);
     const d = im.data;
-    // Theme-matched resin base RGB (cool matte slate on dark, warm stone-slate on light)
-    const br = isLight ? 116 : 140, bg = isLight ? 124 : 154, bb = isLight ? 138 : 174;
     for (let y = 0; y < rh; y++) {
       const row = y * rw;
       for (let x = 0; x < rw; x++) {
@@ -931,10 +973,10 @@
         const hD = y < rh - 1 ? hmap[row + rw + x] : 0;
         const isEdge = !hL || !hR || !hU || !hD;
         const hn = h / maxH;
-        // Directional top-left relief lighting + gentle elevation lift
+        // Directional top-left studio lighting + gentle elevation lift
         const slope = ((hL - hR) * 0.65 + (hU - hD) * 0.75) / maxH;
         let shade = 0.80 + hn * 0.30 + Math.max(-0.34, Math.min(0.42, slope * 1.45));
-        if (isEdge) shade *= isLight ? 0.76 : 0.84;
+        if (isEdge) shade *= isLight ? 0.78 : 0.85;
         const k = (row + x) * 4;
         d[k]     = Math.max(0, Math.min(255, Math.round(br * shade)));
         d[k + 1] = Math.max(0, Math.min(255, Math.round(bg * shade)));
@@ -944,7 +986,7 @@
     }
     cx.putImageData(im, 0, 0);
     rel.canvas = c;
-    rel.cacheLight = isLight;
+    rel.cacheKey = cacheKey;
     return c;
   }
 
@@ -966,7 +1008,7 @@
       ctx.moveTo(x2 - tk, y2); ctx.lineTo(x2 + tk, y2);
     }
     ctx.stroke();
-    ctx.font = "600 10.5px system-ui, sans-serif";
+    ctx.font = `600 10.5px ${CAL_FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (horiz) {
@@ -978,14 +1020,14 @@
     ctx.restore();
   }
 
-  function calBuildSilhouettes(sw, sh) {
+  function calBuildSilhouettes(sw, sh, pal) {
     if (!CAL.mod || !CAL.mod.l0) return null;
-    const {tw, th, buf} = CAL.mod.l0;
+    const {tw, th: lth, buf} = CAL.mod.l0;
     const mkSil = (r, g, b, a) => {
       const c = document.createElement("canvas"); c.width = sw; c.height = sh;
       const cx = c.getContext("2d"), im = cx.createImageData(sw, sh);
       for (let y = 0; y < sh; y++) {
-        const sy = Math.min(th - 1, Math.floor(y * th / sh)) * tw;
+        const sy = Math.min(lth - 1, Math.floor(y * lth / sh)) * tw;
         for (let x = 0; x < sw; x++) {
           const sx = Math.min(tw - 1, Math.floor(x * tw / sw));
           if (buf[sy + sx]) {
@@ -997,43 +1039,17 @@
       cx.putImageData(im, 0, 0);
       return c;
     };
-    return {norm: mkSil(72, 118, 168, 190), base: mkSil(217, 152, 42, 205)};
-  }
-
-  function calTheme() {
-    const cs = getComputedStyle(document.documentElement);
-    const v = (k, fb) => (cs.getPropertyValue(k) || "").trim() || fb;
-    return {
-      input:    v("--input", "#0e1217"),
-      card:     v("--card", "#121721"),
-      card2:    v("--card2", "#181f2c"),
-      fill1:    v("--fill1", "#1b2230"),
-      line:     v("--line", "#232b3b"),
-      bd2:      v("--bd2", "#2a3240"),
-      bd3:      v("--bd3", "#384354"),
-      ink:      v("--ink", "#eef2f6"),
-      ink2:     v("--ink2", "#a9b4c4"),
-      muted:    v("--muted", "#8b96a8"),
-      amberBg:  v("--act-bg", "#0a84ff33"),
-      amberBd:  v("--act-bd", "#5aacff"),
-      amberTxt: v("--act-txt", "#78beff"),
-      blueBg:   v("--bluebg", "#0f2537"),
-      dlo:      v("--dlo", "#1d3a5f"),
-      cblue:    v("--cblue", "#38bdf8"),
-      onBg:     v("--onbg", "#122b1d"),
-      gbd:      v("--gbd", "#4ade8055"),
-      gtxt:     v("--gtxt", "#4ade80"),
-      gfill:    v("--gfill", "#22c55e")
-    };
+    if (!pal) return {norm: mkSil(72, 118, 168, 190), base: mkSil(217, 152, 42, 205)};
+    return {norm: mkSil(...pal.silNorm), base: mkSil(...pal.silBase)};
   }
 
   function calDrawPlateGrid(ctx, px, py, pw, ph, opts) {
     const tgt = calTarget(), lo = LAYOUTS[CAL.n];
     const compact = !!(opts && opts.compact);
-    const th = compact ? null : calTheme();
+    const pal = compact ? null : (opts && opts.pal ? opts.pal : calStudioPalette());
     const mid = Math.floor((CAL.n - 1) / 2);
 
-    // Plate background & beveled 3D rounded frame
+    // Machined anodized build-plate frame
     if (compact) {
       const pg = ctx.createLinearGradient(px, py, px, py + ph);
       pg.addColorStop(0, "#121926");
@@ -1044,31 +1060,31 @@
       ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 6); ctx.fill(); ctx.stroke();
     } else {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,.38)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 6;
+      ctx.shadowColor = pal.plateShadow;
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
       const pg = ctx.createLinearGradient(px, py, px, py + ph);
-      pg.addColorStop(0, th.card2);
-      pg.addColorStop(1, th.card);
+      pg.addColorStop(0, pal.plateTop);
+      pg.addColorStop(1, pal.plateBot);
       ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 14); ctx.fill();
       ctx.restore();
-      ctx.strokeStyle = th.bd3;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.stroke();
-      // Subtle top bevel specular rim
-      ctx.strokeStyle = "rgba(255,255,255,.07)";
+      ctx.strokeStyle = pal.plateBd;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 14); ctx.stroke();
+      // Crisp top specular hairline
+      ctx.strokeStyle = pal.plateSpec;
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(px + 14, py + 1.5); ctx.lineTo(px + pw - 14, py + 1.5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px + 16, py + 1); ctx.lineTo(px + pw - 16, py + 1); ctx.stroke();
     }
 
-    const pad = compact ? 4 : 10;
+    const pad = compact ? 4 : 11;
     const gap = compact ? 3 : 8;
     const innerW = pw - pad * 2, innerH = ph - pad * 2;
     const cw = (innerW - gap * (lo.cols - 1)) / lo.cols;
     const ch = (innerH - gap * (lo.rows - 1)) / lo.rows;
 
-    // Pre-build scaled Layer 0 silhouettes preserving true plate scale
+    // Pre-build scaled Layer 0 silhouettes preserving true plate scale (2x backing on live preview)
     let sil = null;
     const mw = CAL.mod ? (CAL.rot90 ? CAL.mod.dMm : CAL.mod.wMm) : tgt.mmW / lo.cols * 0.62;
     const md = CAL.mod ? (CAL.rot90 ? CAL.mod.wMm : CAL.mod.dMm) : tgt.mmH / lo.rows * 0.62;
@@ -1076,7 +1092,8 @@
     const rw = Math.min(cw - (compact ? 4 : 14), Math.max(compact ? 10 : 26, mw * scaleX));
     const rh = Math.min(ch - (compact ? 4 : 14), Math.max(compact ? 10 : 26, md * scaleY));
     if (CAL.mod && CAL.mod.l0) {
-      sil = calBuildSilhouettes(Math.max(12, Math.round(rw)), Math.max(12, Math.round(rh)));
+      const sMul = compact ? 1 : 2;
+      sil = calBuildSilhouettes(Math.max(12, Math.round(rw * sMul)), Math.max(12, Math.round(rh * sMul)), pal);
     }
     const tabMm = calTabMm();
     const tabSide = CAL.mod && CAL.mod.l0 ? CAL.mod.l0.side : calTabDims(mw, md, tabMm).side;
@@ -1090,76 +1107,63 @@
       const zy = py + pad + row * (ch + gap);
       const isBase = i === mid;
 
-      // Cohesive theme palette: neutral card2 tiles + single warm amber Base anchor (matches Per-Tile table)
       const zBg = compact ? (isBase ? "rgba(245,158,11,.13)" : "rgba(30,41,59,.55)")
-        : (isBase ? th.amberBg : th.card2);
+        : (isBase ? pal.baseBg : pal.tileBg);
       const zBd = compact ? (isBase ? "rgba(245,158,11,.85)" : "rgba(148,163,184,.22)")
-        : (isBase ? th.amberBd : th.line);
+        : (isBase ? pal.baseBd : pal.tileBd);
       const zAcc = compact ? (isBase ? "#fbbf24" : "#94a3b8")
-        : (isBase ? th.amberTxt : th.muted);
+        : (isBase ? pal.baseTxt : pal.muted);
 
-      // Clean dimensional zone tile card
-      if (!compact && isBase) {
-        ctx.save();
-        ctx.shadowColor = th.amberBd;
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = zBg;
-        ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, 9); ctx.fill();
-        ctx.restore();
-      } else {
-        ctx.fillStyle = zBg;
-        ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, compact ? 4 : 9); ctx.fill();
-      }
+      // Clean architectural zone tile (zero neon bloom)
+      ctx.fillStyle = zBg;
+      ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, compact ? 4 : 10); ctx.fill();
       ctx.strokeStyle = zBd;
-      ctx.lineWidth = isBase ? (compact ? 1.5 : 1.8) : 1.1;
-      ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, compact ? 4 : 9); ctx.stroke();
+      ctx.lineWidth = isBase ? (compact ? 1.5 : 1.35) : 1;
+      ctx.beginPath(); ctx.roundRect(zx, zy, cw, ch, compact ? 4 : 10); ctx.stroke();
 
-      // Subtle inner top sheen on non-compact zone tiles
+      // Subtle inner top specular hairline on non-compact tiles
       if (!compact) {
-        ctx.strokeStyle = "rgba(255,255,255,.06)";
+        ctx.strokeStyle = isBase ? pal.baseSpec : pal.tileSpec;
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(zx + 10, zy + 1.5); ctx.lineTo(zx + cw - 10, zy + 1.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(zx + 11, zy + 1); ctx.lineTo(zx + cw - 11, zy + 1); ctx.stroke();
       }
 
       // Model silhouette (or dimensional placeholder) centered in zone
       const rx = zx + (cw - rw) * 0.5, ry = zy + (ch - rh) * 0.5;
       if (sil) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(isBase ? sil.base : sil.norm, rx, ry, rw, rh);
+        ctx.restore();
       } else {
         if (compact) {
           ctx.fillStyle = isBase ? "rgba(245,158,11,.16)" : "rgba(56,189,248,.10)";
           ctx.strokeStyle = isBase ? "rgba(245,158,11,.45)" : "rgba(148,163,184,.20)";
         } else {
-          ctx.fillStyle = th.card;
-          ctx.strokeStyle = isBase ? th.amberBd : th.bd2;
+          ctx.fillStyle = pal.tileBg;
+          ctx.strokeStyle = isBase ? pal.baseBd : pal.tileBd;
         }
-        ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, compact ? 2 : 6); ctx.fill(); ctx.stroke();
-        if (!compact) {
-          ctx.strokeStyle = "rgba(255,255,255,.04)";
-          ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.roundRect(rx + 3, ry + 3, Math.max(4, rw - 6), Math.max(4, rh - 6), 4); ctx.stroke();
-        }
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, compact ? 2 : 7); ctx.fill(); ctx.stroke();
       }
 
-      // Nameplate tab bar indicator on non-compact preview
+      // Subtle nameplate tab bar indicator on non-compact preview
       if (!compact && tabMm > 0 && tabSide !== "none") {
         const tPx = Math.max(5, Math.min(9, tabMm * scaleY));
-        ctx.fillStyle = isBase ? th.amberTxt : th.bd3;
-        ctx.globalAlpha = isBase ? 0.85 : 0.7;
+        ctx.fillStyle = isBase ? pal.tabBase : pal.tabNorm;
         if (tabSide === "bottom") {
-          ctx.beginPath(); ctx.roundRect(rx + rw * 0.14, Math.min(zy + ch - tPx - 8, ry + rh), rw * 0.72, tPx * 0.65, [0, 0, 3, 3]); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(rx + rw * 0.14, Math.min(zy + ch - tPx - 8, ry + rh + 1), rw * 0.72, tPx * 0.62, [0, 0, 3, 3]); ctx.fill();
         } else if (tabSide === "top") {
-          ctx.beginPath(); ctx.roundRect(rx + rw * 0.14, Math.max(zy + 2, ry - tPx * 0.65), rw * 0.72, tPx * 0.65, [3, 3, 0, 0]); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(rx + rw * 0.14, Math.max(zy + 2, ry - tPx * 0.62 - 1), rw * 0.72, tPx * 0.62, [3, 3, 0, 0]); ctx.fill();
         } else if (tabSide === "right") {
-          ctx.beginPath(); ctx.roundRect(Math.min(zx + cw - tPx - 2, rx + rw), ry + rh * 0.14, tPx * 0.65, rh * 0.72, [0, 3, 3, 0]); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(Math.min(zx + cw - tPx - 2, rx + rw + 1), ry + rh * 0.14, tPx * 0.62, rh * 0.72, [0, 3, 3, 0]); ctx.fill();
         } else if (tabSide === "left") {
-          ctx.beginPath(); ctx.roundRect(Math.max(zx + 2, rx - tPx * 0.65), ry + rh * 0.14, tPx * 0.65, rh * 0.72, [3, 0, 0, 3]); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(Math.max(zx + 2, rx - tPx * 0.62 - 1), ry + rh * 0.14, tPx * 0.62, rh * 0.72, [3, 0, 0, 3]); ctx.fill();
         }
-        ctx.globalAlpha = 1;
       }
 
-      // Centered elevated exposure readout pill
+      // Centered elevated frosted exposure readout pill
       const tCur = CAL.times[i] || 2;
       const tVal = fmtExpo(tCur);
       if (compact) {
@@ -1183,32 +1187,32 @@
         const bh = Math.min(ch - 14, narrow ? 44 : 48);
         const bx = zx + (cw - bw) * 0.5, by = zy + (ch - bh) * 0.5 - 2;
         ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,.32)";
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 2;
-        ctx.fillStyle = th.input;
-        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill();
+        ctx.shadowColor = pal.pillShadow;
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = pal.pillBg;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
         ctx.restore();
-        ctx.strokeStyle = isBase ? th.amberBd : th.bd3;
-        ctx.lineWidth = isBase ? 1.6 : 1.1;
-        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.stroke();
+        ctx.strokeStyle = isBase ? pal.pillBaseBd : pal.pillBd;
+        ctx.lineWidth = isBase ? 1.25 : 1;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.stroke();
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillStyle = zAcc;
-        ctx.font = `700 ${narrow ? 10.5 : 11}px system-ui, sans-serif`;
+        ctx.font = `600 ${narrow ? 10 : 10.5}px ${CAL_FONT}`;
         ctx.fillText(isBase ? `#${i + 1} · BASE` : `#${i + 1}`, zx + cw * 0.5, by + bh * 0.30);
-        ctx.fillStyle = isBase ? th.amberTxt : th.ink;
-        ctx.font = `700 ${narrow ? 15 : 16.5}px system-ui, sans-serif`;
+        ctx.fillStyle = pal.ink;
+        ctx.font = `600 ${narrow ? 15 : 16.5}px ${CAL_FONT}`;
         ctx.fillText(`${tCur.toFixed(2)} s`, zx + cw * 0.5, by + bh * 0.70);
 
-        // Subtle proportional exposure progress bar at bottom of zone card
-        const barW = Math.max(16, cw - 20);
+        // Minimalist proportional exposure hairline bar at bottom of zone tile
+        const barW = Math.max(16, cw - 22);
         const barX = zx + (cw - barW) * 0.5;
         const barY = zy + ch - 7;
         const frac = Math.max(0.12, Math.min(1, tCur / maxT));
-        ctx.fillStyle = th.fill1;
-        ctx.beginPath(); ctx.roundRect(barX, barY, barW, 3, 1.5); ctx.fill();
-        ctx.fillStyle = isBase ? th.amberTxt : th.ink2;
-        ctx.beginPath(); ctx.roundRect(barX, barY, barW * frac, 3, 1.5); ctx.fill();
+        ctx.fillStyle = pal.barTrack;
+        ctx.beginPath(); ctx.roundRect(barX, barY, barW, 2.5, 1.25); ctx.fill();
+        ctx.fillStyle = isBase ? pal.baseAccent : pal.barNorm;
+        ctx.beginPath(); ctx.roundRect(barX, barY, barW * frac, 2.5, 1.25); ctx.fill();
       }
     }
   }
@@ -1300,14 +1304,22 @@
 
   function calDrawPreviews() {
     const cv = $("calcv"), ctx = cv.getContext("2d");
-    const W = cv.width, H = cv.height;
-    const tgt = calTarget(), cth = calTheme();
-    ctx.fillStyle = cth.input; ctx.fillRect(0, 0, W, H);
+    const W = 660, H = 370, DPR = 2;
+    if (cv.width !== W * DPR || cv.height !== H * DPR) {
+      cv.width = W * DPR; cv.height = H * DPR;
+    }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const tgt = calTarget(), pal = calStudioPalette();
+    ctx.clearRect(0, 0, W, H);
+    const sbg = ctx.createLinearGradient(0, 0, 0, H);
+    sbg.addColorStop(0, pal.stageTop);
+    sbg.addColorStop(1, pal.stageBot);
+    ctx.fillStyle = sbg; ctx.fillRect(0, 0, W, H);
 
-    // Top orientation caption (matches Bed Leveling & Elephant Foot)
+    // Top orientation caption
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = cth.muted;
-    ctx.font = "700 10.5px system-ui, sans-serif";
+    ctx.fillStyle = pal.muted;
+    ctx.font = `600 10px ${CAL_FONT}`;
     ctx.fillText("BACK OF PLATE (Z COLUMN)", W * 0.5, 13);
 
     // True build-plate aspect ratio centered inside canvas
@@ -1317,49 +1329,51 @@
     let pw = availW, ph = pw / aspect;
     if (ph > availH) { ph = availH; pw = ph * aspect; }
     const px = Math.round((W - pw) * 0.5), py = Math.round(topPad + (availH - ph) * 0.5);
-    calDrawPlateGrid(ctx, px, py, Math.round(pw), Math.round(ph), {compact: false});
+    calDrawPlateGrid(ctx, px, py, Math.round(pw), Math.round(ph), {compact: false, pal});
 
-    // Bottom orientation caption (centered, matching Bed Leveling & Elephant Foot)
+    // Bottom orientation caption
     const legY = H - 14;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = cth.ink2;
-    ctx.font = "700 10.5px system-ui, sans-serif";
+    ctx.fillStyle = pal.ink2;
+    ctx.font = `600 10px ${CAL_FONT}`;
     ctx.fillText("▲ FRONT OF PRINTER (TOUCHSCREEN) ▲", W * 0.5, legY);
 
-    // Side Nameplate Tab top-down preview canvas (HiDPI 2x, true physical mm aspect, 3D relief + anti-aliased tab)
+    // Side Nameplate Tab top-down preview canvas (HiDPI 2x, studio CAD aesthetic)
     const lcv = $("callblcv"), lctx = lcv.getContext("2d");
-    const LW = 660, LH = 210, DPR = 2;
+    const LW = 660, LH = 210;
     if (lcv.width !== LW * DPR || lcv.height !== LH * DPR) {
       lcv.width = LW * DPR; lcv.height = LH * DPR;
     }
     lctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    lctx.fillStyle = cth.input; lctx.fillRect(0, 0, LW, LH);
+    lctx.clearRect(0, 0, LW, LH);
+    const lbg = lctx.createLinearGradient(0, 0, 0, LH);
+    lbg.addColorStop(0, pal.stageTop);
+    lbg.addColorStop(1, pal.stageBot);
+    lctx.fillStyle = lbg; lctx.fillRect(0, 0, LW, LH);
 
     // Subtle technical dot-grid backdrop
     lctx.save();
-    lctx.fillStyle = cth.line;
-    lctx.globalAlpha = 0.65;
+    lctx.fillStyle = pal.dotGrid;
     for (let gy = 14; gy < LH; gy += 18) {
-      for (let gx = 14; gx < LW; gx += 18) lctx.fillRect(gx, gy, 1.2, 1.2);
+      for (let gx = 14; gx < LW; gx += 18) lctx.fillRect(gx, gy, 1.1, 1.1);
     }
     lctx.restore();
 
     if (!CAL.mod || !CAL.mod.l0) {
       const tabOn = !$("callblon") || $("callblon").checked;
-      lctx.fillStyle = cth.card;
-      lctx.strokeStyle = cth.line;
+      lctx.fillStyle = pal.emptyBg;
+      lctx.strokeStyle = pal.emptyBd;
       lctx.setLineDash([5, 4]);
-      lctx.lineWidth = 1.25;
-      lctx.beginPath(); lctx.roundRect(20, 20, LW - 40, LH - 40, 10); lctx.fill(); lctx.stroke();
+      lctx.lineWidth = 1.1;
+      lctx.beginPath(); lctx.roundRect(20, 20, LW - 40, LH - 40, 12); lctx.fill(); lctx.stroke();
       lctx.setLineDash([]);
-      lctx.fillStyle = cth.muted; lctx.font = "600 13px system-ui, sans-serif"; lctx.textAlign = "center"; lctx.textBaseline = "middle";
+      lctx.fillStyle = pal.muted; lctx.font = `500 13px ${CAL_FONT}`; lctx.textAlign = "center"; lctx.textBaseline = "middle";
       lctx.fillText(tabOn ? "Load an .stl or .goo calibration model to preview the attached Side Nameplate Tab" : "Side Nameplate Tab generation is OFF", LW / 2, LH / 2);
       $("callblinfo").textContent = tabOn ? "No model" : "OFF";
       return;
     }
 
-    const inRgb = calHexRgb(cth.input, [14, 18, 23]);
-    const isLight = (inRgb[0] * 0.299 + inRgb[1] * 0.587 + inRgb[2] * 0.114) > 140;
+    const isLight = pal.isLight;
     const {tw, th, side, tabMm, tabPxX, tabPxY} = CAL.mod.l0;
     const pxX = tgt.mmW / tgt.lcdW, pxY = tgt.mmH / tgt.lcdH;
     const modWMm = tw * pxX, modHMm = th * pxY;
@@ -1381,14 +1395,13 @@
 
     // Top-left subtle orientation tag
     lctx.save();
-    lctx.fillStyle = cth.muted;
-    lctx.globalAlpha = 0.8;
-    lctx.font = "700 9.5px system-ui, sans-serif";
+    lctx.fillStyle = pal.muted;
+    lctx.font = `600 9.5px ${CAL_FONT}`;
     lctx.textAlign = "left"; lctx.textBaseline = "top";
     lctx.fillText("TOP-DOWN · ZONE #1", 12, 9);
     lctx.restore();
 
-    // 1) Draw Side Nameplate Tab (rounded corners, gradient surface, clipped anti-aliased embossed text)
+    // 1) Draw Side Nameplate Tab (machined resin plate, subtle specular top rim, crisp embossed text)
     let tabRect = null;
     if (tabMm > 0 && side !== "none") {
       const {seam0, seam1, seamLen} = CAL.mod.l0;
@@ -1421,24 +1434,24 @@
       }
       tabRect = {rx, ry, rw, rh};
 
-      // Soft drop shadow + subtle resin gradient fill
+      // Soft studio shadow + solid machined aluminum/resin gradient
       lctx.save();
-      lctx.shadowColor = isLight ? "rgba(38,33,25,.16)" : "rgba(0,0,0,.45)";
-      lctx.shadowBlur = 10;
+      lctx.shadowColor = isLight ? "rgba(15,23,42,.12)" : "rgba(0,0,0,.48)";
+      lctx.shadowBlur = 12;
       lctx.shadowOffsetY = 3;
       const tg = lctx.createLinearGradient(rx, ry, rx, ry + rh);
-      tg.addColorStop(0, cth.card2);
-      tg.addColorStop(1, cth.fill1);
+      tg.addColorStop(0, pal.npTop);
+      tg.addColorStop(1, pal.npBot);
       lctx.fillStyle = tg;
       lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.fill();
       lctx.restore();
 
-      // Composite raised embossed text via offscreen canvas clipped inside the rounded tab (never overwrites corners!)
+      // Composite raised embossed text via offscreen canvas clipped inside the rounded tab
       const {l1, l2} = calTabInfo(0);
       const isVert = side === "right" || side === "left";
       const tabW = isVert ? tabPxX : seamLen, tabH = isVert ? seamLen : tabPxY;
       const mask = makeTabTextMask(tabW, tabH, tabW * pxX, tabH * pxY, isVert, l1, l2);
-      const txtRgb = calHexRgb(cth.amberTxt, [251, 191, 36]);
+      const txtRgb = pal.npTxtRgb;
       if (!_tabPrevCanvas) _tabPrevCanvas = document.createElement("canvas");
       const tc = _tabPrevCanvas;
       const tScale = Math.min(1, Math.max(rw * DPR / Math.max(1, tabW), rh * DPR / Math.max(1, tabH)) * 1.5);
@@ -1461,23 +1474,26 @@
 
       lctx.save();
       lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.clip();
+      // Subtle top inner specular bevel inside tab
+      lctx.strokeStyle = pal.npSpec;
+      lctx.lineWidth = 1;
+      lctx.beginPath(); lctx.moveTo(rx + 4, ry + 0.8); lctx.lineTo(rx + rw - 4, ry + 0.8); lctx.stroke();
       lctx.imageSmoothingEnabled = true;
       lctx.imageSmoothingQuality = "high";
-      // Subtle emboss drop shadow beneath raised +0.80mm text
-      lctx.shadowColor = isLight ? "rgba(38,33,25,.28)" : "rgba(0,0,0,.65)";
-      lctx.shadowBlur = 1.5;
+      // Delicate physical emboss shadow beneath raised +0.80mm text
+      lctx.shadowColor = pal.npTxtShadow;
+      lctx.shadowBlur = 1.2;
       lctx.shadowOffsetX = 0;
-      lctx.shadowOffsetY = 1;
+      lctx.shadowOffsetY = 0.8;
       lctx.drawImage(tc, rx, ry, rw, rh);
       lctx.restore();
 
-      // Crisp amber border around intact rounded corners + subtle fusion seam indicator
+      // Clean anodized hairline border + subtle fusion seam
       lctx.save();
-      lctx.strokeStyle = cth.amberBd;
-      lctx.lineWidth = 1.25;
+      lctx.strokeStyle = pal.npBd;
+      lctx.lineWidth = 1.1;
       lctx.beginPath(); lctx.roundRect(rx, ry, rw, rh, rad); lctx.stroke();
-      lctx.strokeStyle = cth.amberTxt;
-      lctx.globalAlpha = 0.45;
+      lctx.strokeStyle = pal.npSeam;
       lctx.setLineDash([3, 3]);
       lctx.lineWidth = 1;
       lctx.beginPath();
@@ -1495,11 +1511,11 @@
     }
 
     // 2) Draw shaded 3D top-down model relief with transparent background & smooth anti-aliasing
-    const relCanvas = calBuildModelRelief(isLight);
+    const relCanvas = calBuildModelRelief(pal);
     if (relCanvas) {
       lctx.save();
-      lctx.shadowColor = isLight ? "rgba(38,33,25,.18)" : "rgba(0,0,0,.48)";
-      lctx.shadowBlur = 10;
+      lctx.shadowColor = isLight ? "rgba(15,23,42,.15)" : "rgba(0,0,0,.50)";
+      lctx.shadowBlur = 12;
       lctx.shadowOffsetY = 3;
       lctx.imageSmoothingEnabled = true;
       lctx.imageSmoothingQuality = "high";
@@ -1508,7 +1524,7 @@
     }
 
     // 3) Clean CAD dimension callouts (model W × H + tab width)
-    const dimCol = cth.muted;
+    const dimCol = pal.dimCol;
     const dimGap = 10;
     if (side === "top") {
       calDrawDim(lctx, modDrawX, modDrawY - dimGap, modDrawX + mwPx, modDrawY - dimGap, `${modWMm.toFixed(1)} mm`, dimCol, "top");
@@ -1523,9 +1539,9 @@
     if (tabRect) {
       const {rx, ry, rw, rh} = tabRect;
       if (side === "bottom" || side === "top") {
-        calDrawDim(lctx, rx + rw + dimGap, ry, rx + rw + dimGap, ry + rh, `${tabMm} mm`, cth.amberTxt, "right");
+        calDrawDim(lctx, rx + rw + dimGap, ry, rx + rw + dimGap, ry + rh, `${tabMm} mm`, pal.dimAccent, "right");
       } else {
-        calDrawDim(lctx, rx, ry - dimGap, rx + rw, ry - dimGap, `${tabMm} mm`, cth.amberTxt, "top");
+        calDrawDim(lctx, rx, ry - dimGap, rx + rw, ry - dimGap, `${tabMm} mm`, pal.dimAccent, "top");
       }
     }
   }

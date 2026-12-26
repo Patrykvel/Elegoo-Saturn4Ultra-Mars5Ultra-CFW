@@ -303,7 +303,7 @@
   .plist .fa { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
   .plist .fa .btn { height: 28px; padding: 0 var(--sp-3); font-size: var(--fs-label); }
   .pf-pill { display: inline-flex; align-items: center; padding: 1px var(--sp-sm); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; }
-  .pf-pill.ok { background: var(--act-bg); color: var(--act-txt); border: 1px solid var(--act-bd); }
+  .pf-pill.ok { background: var(--onbg); color: var(--gtxt2); border: 1px solid var(--gbd); }
   .pf-pill.warn { background: var(--warnbg); color: var(--ambertxt); border: 1px solid var(--amberbd); }
   .pf-pill.neu { background: var(--fill1); color: var(--ink2); border: 1px solid var(--line); }
   .pfb { display: inline-block; border-radius: var(--r-pill); padding: 1px 8px; margin: 3px 0 0 6px; font-size: var(--fs-label); font-weight: 500;
@@ -752,7 +752,7 @@
     background: var(--fill1); border: 1px solid var(--bd2); color: var(--ink2); transition: background .15s, border-color .15s, color .15s; }
   .lvl-step-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lvl-step.cur { background: var(--act-bg); border-color: var(--act-bd); color: var(--act-txt); box-shadow: var(--act-sh); opacity: 1; }
-  .lvl-step.cur .lvl-step-n { background: var(--accent-bar); border-color: var(--accent-bar); color: var(--on-danger); }
+  .lvl-step.cur .lvl-step-n { background: var(--ink); border-color: var(--ink); color: var(--bg); }
   .lvl-step.done { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); opacity: 1; }
   .lvl-step.done .lvl-step-n { background: var(--gfill); border-color: var(--gfill); color: var(--on-accent); }
 
@@ -764,7 +764,7 @@
   .lvl-visual { display: flex; flex-direction: column; background: var(--input); border: 1px solid var(--line);
     border-radius: var(--r-md); padding: var(--sp-md); gap: var(--sp-sm); min-width: 0; }
   .lvl-vbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm); }
-  .lvl-vtag { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .7px; color: var(--accent-bar); }
+  .lvl-vtag { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .7px; color: var(--ink2); }
   .lvl-svgwrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--sp-2) 0; min-height: 0; }
   .lvl-svgwrap svg { width: 100%; height: auto; display: block; max-width: var(--svg-max-w); max-height: var(--svg-max-h); }
 

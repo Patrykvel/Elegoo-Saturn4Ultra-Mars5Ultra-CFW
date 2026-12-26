@@ -244,8 +244,9 @@
     .caltbl.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   .calcell.anchor { border-color: var(--act-bd); background: var(--act-bg); box-shadow: var(--act-sh); }
-  .calcell .sg-cap-name em { font-style: normal; color: var(--accent-bar); margin-left: 4px; font-weight: 600; }
-  .calcell.anchor .sg-cap-name, .calcell.anchor .sg-cap-name em { color: var(--act-txt); }
+  .calcell .sg-cap-name em { font-style: normal; color: var(--lotagtxt); margin-left: 4px; font-weight: 600; }
+  .calcell.anchor .sg-cap-name { color: var(--act-txt); }
+  .calcell.anchor .sg-cap-name em { color: var(--lotagtxt); }
   .calban { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-sm); font-size: var(--fs-label); padding: var(--sp-sm) var(--sp-md); border-radius: var(--r-ctl); background: var(--input); color: var(--ink2); border: 1px solid var(--line); }
   .calban code { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink); word-break: break-all; }
   .calcv { width: 100%; height: auto; display: block; border-radius: var(--r-md); background: var(--canvas-bg); border: 1px solid var(--line); }
@@ -409,8 +410,8 @@
   .fa { display: flex; gap: 6px; align-items: center; }
   .ib { width: 34px; height: 34px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--glass-pill); color: var(--ink2);
     display: grid; place-items: center; cursor: pointer; text-decoration: none; transition: background .15s, border-color .15s, color .15s; }
-  .ib.pri { background: var(--act-bg); border-color: var(--act-bd); color: var(--act-txt); }
-  .ib.pri:hover:not(:disabled) { filter: brightness(1.12); }
+  .ib.pri { background: var(--btn-pri-bg); border-color: var(--btn-pri-bd); color: var(--btn-pri-txt); box-shadow: var(--btn-pri-sh); }
+  .ib.pri:hover:not(:disabled) { background: var(--btn-pri-hov); border-color: var(--btn-pri-hov-bd); color: var(--btn-pri-txt); }
   .ib.del { margin-left: 4px; opacity: .72; }
   .ib.del:hover:not(:disabled) { opacity: 1; background: var(--dangerbg); border-color: var(--btn-dan-bd); color: var(--errtxt); }
   .ib:hover { color: var(--ink); background: var(--btnhov); }

@@ -128,10 +128,14 @@
     --dangerbg: rgba(255, 69, 58, 0.17);
     --errbg: rgba(255, 69, 58, 0.13);
 
-    /* Button semantic borders & hovers (theme-aware) */
+    /* Button semantic borders & hovers (consistent primary CTA across all themes) */
     --btn-hov-bd: rgba(255, 255, 255, 0.28);
-    --btn-pri-bd: rgba(10, 132, 255, 0.50);
-    --btn-pri-hov: rgba(10, 132, 255, 0.30);
+    --btn-pri-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 56%), #0a84ff;
+    --btn-pri-hov: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%), #2492ff;
+    --btn-pri-bd: rgba(128, 198, 255, 0.44);
+    --btn-pri-hov-bd: rgba(162, 216, 255, 0.68);
+    --btn-pri-txt: #ffffff;
+    --btn-pri-sh: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 10px rgba(10, 132, 255, 0.30);
     --btn-dan-bd: rgba(255, 69, 58, 0.48);
     --btn-dan-hov: rgba(255, 69, 58, 0.28);
     --btn-stop-bg: #ff453a;
@@ -180,11 +184,11 @@
     --cforce: var(--cgreen);
     --caxis-y: var(--cgreen);
 
-    /* Active selection (luminous System Blue glass capsule) */
-    --act-bg: rgba(10, 132, 255, 0.22);
-    --act-bd: rgba(90, 172, 255, 0.46);
-    --act-txt: #78beff;
-    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 10px rgba(10, 132, 255, 0.18);
+    /* Active selection (neutral elevated frosted glass capsule) */
+    --act-bg: rgba(255, 255, 255, 0.13);
+    --act-bd: rgba(255, 255, 255, 0.24);
+    --act-txt: #ffffff;
+    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 2px 10px rgba(0, 0, 0, 0.28);
     --accent-bar: #0a84ff;
 
     --st0: #0a84ff;
@@ -338,8 +342,12 @@
     --errbg: rgba(215, 0, 21, 0.11);
 
     --btn-hov-bd: rgba(15, 23, 42, 0.28);
-    --btn-pri-bd: rgba(0, 102, 214, 0.44);
-    --btn-pri-hov: rgba(0, 102, 214, 0.24);
+    --btn-pri-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 56%), #007aff;
+    --btn-pri-hov: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%), #0066d6;
+    --btn-pri-bd: rgba(0, 88, 192, 0.38);
+    --btn-pri-hov-bd: rgba(0, 74, 168, 0.56);
+    --btn-pri-txt: #ffffff;
+    --btn-pri-sh: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 8px rgba(0, 122, 255, 0.26);
     --btn-dan-bd: rgba(199, 0, 20, 0.40);
     --btn-dan-hov: rgba(215, 0, 21, 0.22);
     --btn-stop-bg: #d92b24;
@@ -350,10 +358,10 @@
     --on-warn: #261400;
     --on-danger: #ffffff;
 
-    --act-bg: rgba(0, 102, 214, 0.16);
-    --act-bd: rgba(0, 102, 214, 0.42);
-    --act-txt: #0051b3;
-    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 8px rgba(0, 102, 214, 0.14);
+    --act-bg: rgba(255, 255, 255, 0.88);
+    --act-bd: rgba(15, 23, 42, 0.15);
+    --act-txt: #16181d;
+    --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 8px rgba(15, 23, 42, 0.10);
     --accent-bar: #0066d6;
     --focus-ring: #0066d6;
 
@@ -427,9 +435,14 @@
     --la-bg: linear-gradient(135deg, rgba(44, 130, 72, 0.16) 0%, rgba(238, 232, 218, 0.90) 54%, rgba(196, 132, 24, 0.10) 100%);
     --la-bg-paused: linear-gradient(135deg, rgba(196, 132, 24, 0.20) 0%, rgba(238, 232, 218, 0.90) 58%);
     --la-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.80), 0 8px 22px rgba(38, 30, 18, 0.18);
-    --act-bg: rgba(196, 132, 24, 0.22); --act-bd: rgba(170, 106, 16, 0.48); --act-txt: #734000;
-    --act-sh: inset 0 1px 0 rgba(255, 250, 240, 0.60), 0 2px 8px rgba(170, 106, 16, 0.14);
-    --btn-hov-bd: rgba(42, 34, 21, 0.28); --btn-pri-bd: rgba(170, 106, 16, 0.48); --btn-pri-hov: rgba(196, 132, 24, 0.30); --btn-dan-bd: rgba(173, 32, 32, 0.42); --btn-dan-hov: rgba(173, 32, 32, 0.22);
+    --act-bg: rgba(252, 249, 242, 0.88); --act-bd: rgba(42, 34, 21, 0.18); --act-txt: #1e1912;
+    --act-sh: inset 0 1px 0 rgba(255, 253, 248, 0.96), 0 2px 8px rgba(38, 30, 18, 0.11);
+    --btn-hov-bd: rgba(42, 34, 21, 0.28);
+    --btn-pri-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 56%), #007aff;
+    --btn-pri-hov: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%), #0066d6;
+    --btn-pri-bd: rgba(0, 88, 192, 0.38); --btn-pri-hov-bd: rgba(0, 74, 168, 0.56); --btn-pri-txt: #ffffff;
+    --btn-pri-sh: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 8px rgba(0, 122, 255, 0.26);
+    --btn-dan-bd: rgba(173, 32, 32, 0.42); --btn-dan-hov: rgba(173, 32, 32, 0.22);
     --btn-stop-bg: #ad2020; --btn-stop-hov: #8f1818; --btn-stop-bd: #8f1818; --btn-stop-bd-hov: #701212;
     --on-accent: #faf7f0; --on-warn: #261b05; --on-danger: #faf7f0; --accent-bar: #a8640c; --focus-ring: #9a5508;
     --shadow-card: inset 0 1px 0 rgba(255, 250, 240, 0.72), inset 0 -1px 0 rgba(42, 34, 21, 0.07), 0 12px 30px rgba(38, 30, 18, 0.14), 0 2px 6px rgba(38, 30, 18, 0.08);
@@ -463,10 +476,8 @@
     --ink: #f4f4f6; --ink2: #b4b4bd; --ink3: #d6d6dc; --muted: #868691; --muted2: #74747e;
     --btnbg: rgba(255, 255, 255, 0.08); --btnhov: rgba(255, 255, 255, 0.15); --btnbd: rgba(255, 255, 255, 0.13); --swoff: rgba(113, 113, 122, 0.40);
     --amberbg: rgba(245, 158, 11, 0.18); --amberbd: rgba(245, 185, 66, 0.48); --ambertxt: #f6be4f;
-    --act-bg: rgba(245, 158, 11, 0.19); --act-bd: rgba(245, 185, 66, 0.48); --act-txt: #f6be4f;
-    --act-sh: inset 0 1px 0 rgba(255, 232, 175, 0.22), 0 2px 10px rgba(245, 158, 11, 0.16);
     --onbg: rgba(48, 209, 88, 0.14); --onbg2: rgba(48, 209, 88, 0.10); --onbg3: rgba(245, 158, 11, 0.18);
-    --btn-hov-bd: rgba(255, 255, 255, 0.26); --btn-pri-bd: rgba(245, 185, 66, 0.48); --btn-pri-hov: rgba(245, 158, 11, 0.28);
+    --btn-hov-bd: rgba(255, 255, 255, 0.26);
     --accent-bar: #f59e0b; --focus-ring: #f59e0b;
     --grid: rgba(255, 255, 255, 0.065); --axis: #52525b; --axis2: #767680;
     --tip-surface: rgba(24, 24, 28, 0.94); --tip-ink: #f4f4f6; --tip-title: #ffffff; --tip-desc: #b8b8c2;
@@ -475,8 +486,6 @@
     --la-bg: linear-gradient(135deg, rgba(48, 209, 88, 0.15) 0%, rgba(21, 21, 24, 0.86) 54%, rgba(245, 158, 11, 0.10) 100%);
     --la-bg-paused: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(21, 21, 24, 0.88) 58%);
   }
-  :root[data-theme="carbon"] .btn.primary { color: var(--ambertxt); }
-  :root[data-theme="carbon"] .btn.primary:hover:not(:disabled) { border-color: var(--ambertxt); }
 
   /* Space Graphite (obsidian) — soft matte achromatic graphite glass with muted gold accents */
   :root[data-theme="obsidian"] {
@@ -502,8 +511,6 @@
     --green: #5dc478; --green-deep: #2e7d44; --gfill: #3f9e59; --gtxt: #68cc82; --gtxt2: #68cc82; --gbd: rgba(93, 196, 120, 0.36); --cgreen: #5dc478;
     --ringtrack: rgba(63, 158, 89, 0.18); --onbg: rgba(63, 158, 89, 0.15); --onbg2: rgba(38, 38, 42, 0.72); --onbg3: rgba(232, 162, 51, 0.17); --selsub: #8ed9a2; --seltag: #8ed9a2;
     --amberbg: rgba(232, 162, 51, 0.17); --amberbd: rgba(210, 148, 52, 0.45); --ambertxt: #f2be5c;
-    --act-bg: rgba(232, 162, 51, 0.18); --act-bd: rgba(210, 148, 52, 0.46); --act-txt: #f2be5c;
-    --act-sh: inset 0 1px 0 rgba(255, 234, 185, 0.18), 0 2px 10px rgba(232, 162, 51, 0.13);
     --warn: #e8a233; --warnfill: #e8a233; --orange: #e88e4f; --cyellow: #dfb042;
     --yline: rgba(232, 162, 51, 0.52); --yline2: rgba(232, 162, 51, 0.48); --warnbgb: rgba(232, 162, 51, 0.14); --warnbg: rgba(232, 162, 51, 0.14);
     --cbg: rgba(232, 162, 51, 0.18); --cbg2: rgba(232, 162, 51, 0.16); --mbg: rgba(232, 162, 51, 0.15); --exbantxt: #f7dea0; --mnotetxt: #f2ce78;
@@ -511,7 +518,7 @@
     --hibg: rgba(232, 162, 51, 0.15); --dhi: rgba(210, 148, 52, 0.36); --hitag: rgba(232, 162, 51, 0.18); --hitagtxt: #f0b882;
     --pu: #b695d9; --pubg: rgba(182, 149, 217, 0.15); --dpu: rgba(182, 149, 217, 0.34);
     --bad: #e05252; --errtxt: #f59c9c; --dangerbg: rgba(224, 82, 82, 0.16); --errbg: rgba(224, 82, 82, 0.13);
-    --btn-hov-bd: rgba(255, 255, 255, 0.25); --btn-pri-bd: rgba(210, 148, 52, 0.46); --btn-pri-hov: rgba(232, 162, 51, 0.26);
+    --btn-hov-bd: rgba(255, 255, 255, 0.25);
     --btn-dan-bd: rgba(224, 82, 82, 0.42); --btn-dan-hov: rgba(224, 82, 82, 0.24);
     --accent-bar: #e8a233; --focus-ring: #e8a233;
     --grid: rgba(255, 255, 255, 0.06); --axis: #4f4f57; --axis2: #73737c;
@@ -523,8 +530,6 @@
     --la-bg: linear-gradient(135deg, rgba(63, 158, 89, 0.16) 0%, rgba(28, 28, 32, 0.88) 54%, rgba(232, 162, 51, 0.09) 100%);
     --la-bg-paused: linear-gradient(135deg, rgba(232, 162, 51, 0.18) 0%, rgba(28, 28, 32, 0.90) 58%);
   }
-  :root[data-theme="obsidian"] .btn.primary { color: var(--ambertxt); }
-  :root[data-theme="obsidian"] .btn.primary:hover:not(:disabled) { border-color: var(--ambertxt); }
 
   /* Titanium Mist (silver) — neutral warm-stone matte frosted glass (zero blue glare, deep optical separation) */
   :root[data-theme="silver"] {
@@ -557,7 +562,7 @@
     --green: #2c8248; --green-deep: #1f6637; --gfill: #2c8248; --gtxt: #1f6637; --gtxt2: #1f6637; --gbd: rgba(44, 130, 72, 0.42); --cgreen: #24733e;
     --ringtrack: rgba(44, 130, 72, 0.20); --onbg: rgba(44, 130, 72, 0.17); --onbg2: rgba(235, 232, 226, 0.72); --onbg3: #2b2925; --selsub: #1f5e34; --seltag: #1b542e;
     --amberbg: rgba(196, 130, 26, 0.19); --amberbd: rgba(168, 108, 20, 0.48); --ambertxt: #734404;
-    --act-bg: #2b2925; --act-bd: #1d1b18; --act-txt: #f3f1ec; --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(33, 31, 28, 0.22);
+    --act-bg: rgba(252, 251, 248, 0.88); --act-bd: rgba(33, 31, 28, 0.18); --act-txt: #1d1b18; --act-sh: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 8px rgba(33, 31, 28, 0.11);
     --warn: #945508; --warnfill: #cf8a1e; --orange: #ad4812; --cyellow: #8c5a0c;
     --yline: rgba(148, 85, 8, 0.56); --yline2: rgba(148, 85, 8, 0.54); --warnbgb: rgba(196, 130, 26, 0.18); --warnbg: rgba(196, 130, 26, 0.18);
     --cbg: rgba(196, 130, 26, 0.20); --cbg2: rgba(196, 130, 26, 0.20); --mbg: rgba(196, 130, 26, 0.18); --exbantxt: #613804; --mnotetxt: #693e05;
@@ -565,7 +570,11 @@
     --hibg: rgba(196, 130, 26, 0.16); --dhi: rgba(168, 108, 20, 0.36); --hitag: rgba(196, 130, 26, 0.20); --hitagtxt: #7d4008;
     --pu: #6d4396; --pubg: rgba(109, 67, 150, 0.14); --dpu: rgba(109, 67, 150, 0.34);
     --bad: #b52722; --errtxt: #991e1a; --dangerbg: rgba(181, 39, 34, 0.14); --errbg: rgba(181, 39, 34, 0.12);
-    --btn-hov-bd: rgba(33, 31, 28, 0.28); --btn-pri-bd: #1d1b18; --btn-pri-hov: #3d3933;
+    --btn-hov-bd: rgba(33, 31, 28, 0.28);
+    --btn-pri-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 56%), #007aff;
+    --btn-pri-hov: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%), #0066d6;
+    --btn-pri-bd: rgba(0, 88, 192, 0.38); --btn-pri-hov-bd: rgba(0, 74, 168, 0.56); --btn-pri-txt: #ffffff;
+    --btn-pri-sh: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 8px rgba(0, 122, 255, 0.26);
     --btn-dan-bd: rgba(181, 39, 34, 0.42); --btn-dan-hov: rgba(181, 39, 34, 0.22);
     --btn-stop-bg: #b52722; --btn-stop-hov: #961e1a; --btn-stop-bd: #961e1a; --btn-stop-bd-hov: #781613;
     --on-accent: #f3f1ec; --on-warn: #241705; --on-danger: #faf8f4;
@@ -584,8 +593,6 @@
     --bad-tint: rgba(181, 39, 34, 0.14); --bad-bd: rgba(181, 39, 34, 0.52);
     --warn-tint: rgba(196, 130, 26, 0.18); --warn-bd: rgba(168, 108, 20, 0.58); --warn-glow: rgba(196, 130, 26, 0.20);
   }
-  :root[data-theme="silver"] .btn.primary { color: var(--on-accent); }
-  :root[data-theme="silver"] .btn.primary:hover:not(:disabled) { border-color: var(--btn-pri-hov); }
 
   /* 1b. Automatic High-Resolution / 4K Scaling (no CSS zoom — keeps canvas & coordinates exact) */
   @media (min-width: 1600px) {
@@ -670,8 +677,8 @@
   }
   .btn:hover:not(:disabled) { background: var(--btnhov); border-color: var(--btn-hov-bd); }
   .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-  .btn.primary { background: var(--act-bg); color: var(--act-txt); border-color: var(--act-bd); font-weight: 600; }
-  .btn.primary:hover:not(:disabled) { background: var(--btn-pri-hov); border-color: var(--accent-bar); }
+  .btn.primary { background: var(--btn-pri-bg); color: var(--btn-pri-txt); border-color: var(--btn-pri-bd); box-shadow: var(--btn-pri-sh); font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: var(--btn-pri-hov); border-color: var(--btn-pri-hov-bd); }
   .btn.danger { background: var(--dangerbg); color: var(--errtxt); border-color: var(--btn-dan-bd); }
   .btn.danger:hover:not(:disabled) { background: var(--btn-dan-hov); border-color: var(--bad); }
   .btn:disabled { opacity: .42; cursor: default; }

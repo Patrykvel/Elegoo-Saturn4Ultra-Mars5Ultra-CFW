@@ -76,7 +76,7 @@ const SGChartFx = {
     if (!segs.length) return;
     const fSans = font || "Roboto, system-ui, sans-serif";
     const fsz = Math.max(8.5, this.fontPx(-2.5));
-    const pillBg = this.rgba(bgCol || TH.canvasBg || "#090c14", 0.78);
+    const pillBg = this.rgba(bgCol || TH.canvasBg || "#090c14", 0.88);
     c.save();
     c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip();
     c.font = `700 ${fsz}px ${fSans}`;

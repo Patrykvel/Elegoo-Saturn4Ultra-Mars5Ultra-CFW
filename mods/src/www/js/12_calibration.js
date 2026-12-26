@@ -850,27 +850,70 @@
 
   function calStudioPalette() {
     const dt = document.documentElement.getAttribute("data-theme") || "";
-    const isLight = dt === "glass-light" || dt === "light" || dt === "silver";
-    if (isLight) {
+    if (dt === "light") {
       return {
         isLight: true,
-        stageTop: "#f5f5f7", stageBot: "#ebedf2",
-        plateTop: "#e8eaef", plateBot: "#dcdfe7",
-        plateBd: "rgba(0,0,0,.11)", plateSpec: "rgba(255,255,255,.90)", plateShadow: "rgba(15,23,42,.12)",
-        tileBg: "rgba(255,255,255,.62)", tileBd: "rgba(0,0,0,.085)", tileSpec: "rgba(255,255,255,.82)",
-        baseBg: "rgba(0,122,255,.075)", baseBd: "rgba(0,122,255,.52)", baseSpec: "rgba(255,255,255,.85)",
-        baseTxt: "#0066cc", baseAccent: "#007aff",
-        silNorm: [122, 130, 144, 78], silBase: [86, 126, 176, 94],
-        tabNorm: "rgba(29,29,31,.20)", tabBase: "rgba(0,122,255,.68)",
-        pillBg: "rgba(255,255,255,.92)", pillBd: "rgba(0,0,0,.09)", pillBaseBd: "rgba(0,122,255,.42)", pillShadow: "rgba(15,23,42,.10)",
-        ink: "#1d1d1f", ink2: "rgba(29,29,31,.62)", muted: "rgba(29,29,31,.44)",
-        barTrack: "rgba(0,0,0,.08)", barNorm: "rgba(29,29,31,.34)",
-        dotGrid: "rgba(0,0,0,.075)",
-        emptyBg: "rgba(255,255,255,.55)", emptyBd: "rgba(0,0,0,.12)",
-        npTop: "#dcdfe6", npBot: "#cfd4dd", npBd: "rgba(0,0,0,.16)", npSpec: "rgba(255,255,255,.82)", npSeam: "rgba(0,0,0,.20)",
-        npTxtRgb: [29, 29, 31], npTxtShadow: "rgba(255,255,255,.55)",
-        reliefRgb: [128, 134, 144],
-        dimCol: "rgba(29,29,31,.48)", dimAccent: "#0066cc"
+        stageTop: "#fbf8f2", stageBot: "#f0e8da",
+        plateTop: "#ebe2d2", plateBot: "#ded3be",
+        plateBd: "rgba(42,34,21,.12)", plateSpec: "rgba(255,253,247,.90)", plateShadow: "rgba(38,30,18,.11)",
+        tileBg: "rgba(255,253,248,.66)", tileBd: "rgba(42,34,21,.09)", tileSpec: "rgba(255,253,247,.84)",
+        baseBg: "rgba(158,83,8,.085)", baseBd: "rgba(158,83,8,.52)", baseSpec: "rgba(255,253,247,.86)",
+        baseTxt: "#8c4704", baseAccent: "#9e5308",
+        silNorm: [134, 124, 108, 82], silBase: [164, 114, 58, 98],
+        tabNorm: "rgba(30,24,16,.20)", tabBase: "rgba(158,83,8,.70)",
+        pillBg: "rgba(255,253,248,.94)", pillBd: "rgba(42,34,21,.10)", pillBaseBd: "rgba(158,83,8,.42)", pillShadow: "rgba(38,30,18,.10)",
+        ink: "#1e1810", ink2: "rgba(30,24,16,.66)", muted: "rgba(30,24,16,.48)",
+        barTrack: "rgba(42,34,21,.09)", barNorm: "rgba(30,24,16,.36)",
+        dotGrid: "rgba(42,34,21,.075)",
+        emptyBg: "rgba(255,253,248,.58)", emptyBd: "rgba(42,34,21,.13)",
+        npTop: "#e3d9c6", npBot: "#d5c8b2", npBd: "rgba(42,34,21,.16)", npSpec: "rgba(255,253,247,.82)", npSeam: "rgba(42,34,21,.20)",
+        npTxtRgb: [30, 24, 16], npTxtShadow: "rgba(255,253,247,.60)",
+        reliefRgb: [138, 128, 112],
+        dimCol: "rgba(30,24,16,.50)", dimAccent: "#8c4704"
+      };
+    }
+    if (dt === "silver") {
+      return {
+        isLight: true,
+        stageTop: "#fafbfc", stageBot: "#edeff3",
+        plateTop: "#e6e8ed", plateBot: "#d9dde4",
+        plateBd: "rgba(22,25,31,.11)", plateSpec: "rgba(255,255,255,.92)", plateShadow: "rgba(22,25,31,.11)",
+        tileBg: "rgba(255,255,255,.68)", tileBd: "rgba(22,25,31,.085)", tileSpec: "rgba(255,255,255,.86)",
+        baseBg: "rgba(36,93,156,.08)", baseBd: "rgba(36,93,156,.52)", baseSpec: "rgba(255,255,255,.88)",
+        baseTxt: "#1e5087", baseAccent: "#245d9c",
+        silNorm: [120, 126, 136, 80], silBase: [74, 116, 164, 96],
+        tabNorm: "rgba(22,25,31,.20)", tabBase: "rgba(36,93,156,.68)",
+        pillBg: "rgba(255,255,255,.94)", pillBd: "rgba(22,25,31,.09)", pillBaseBd: "rgba(36,93,156,.42)", pillShadow: "rgba(22,25,31,.10)",
+        ink: "#16191f", ink2: "rgba(22,25,31,.64)", muted: "rgba(22,25,31,.46)",
+        barTrack: "rgba(22,25,31,.08)", barNorm: "rgba(22,25,31,.36)",
+        dotGrid: "rgba(22,25,31,.075)",
+        emptyBg: "rgba(255,255,255,.60)", emptyBd: "rgba(22,25,31,.12)",
+        npTop: "#dfe2e8", npBot: "#d1d5de", npBd: "rgba(22,25,31,.16)", npSpec: "rgba(255,255,255,.84)", npSeam: "rgba(22,25,31,.20)",
+        npTxtRgb: [22, 25, 31], npTxtShadow: "rgba(255,255,255,.60)",
+        reliefRgb: [126, 132, 142],
+        dimCol: "rgba(22,25,31,.50)", dimAccent: "#1e5087"
+      };
+    }
+    if (dt === "glass-light") {
+      return {
+        isLight: true,
+        stageTop: "#f8fafe", stageBot: "#ebf1f9",
+        plateTop: "#e5ecf6", plateBot: "#d8e2f0",
+        plateBd: "rgba(15,23,42,.11)", plateSpec: "rgba(255,255,255,.94)", plateShadow: "rgba(15,23,42,.11)",
+        tileBg: "rgba(255,255,255,.70)", tileBd: "rgba(15,23,42,.085)", tileSpec: "rgba(255,255,255,.88)",
+        baseBg: "rgba(0,110,230,.08)", baseBd: "rgba(0,110,230,.52)", baseSpec: "rgba(255,255,255,.90)",
+        baseTxt: "#005ec4", baseAccent: "#006ee6",
+        silNorm: [118, 128, 146, 80], silBase: [78, 124, 180, 96],
+        tabNorm: "rgba(17,22,34,.20)", tabBase: "rgba(0,110,230,.68)",
+        pillBg: "rgba(255,255,255,.95)", pillBd: "rgba(15,23,42,.09)", pillBaseBd: "rgba(0,110,230,.42)", pillShadow: "rgba(15,23,42,.10)",
+        ink: "#111622", ink2: "rgba(17,22,34,.64)", muted: "rgba(17,22,34,.46)",
+        barTrack: "rgba(15,23,42,.08)", barNorm: "rgba(17,22,34,.36)",
+        dotGrid: "rgba(15,23,42,.075)",
+        emptyBg: "rgba(255,255,255,.62)", emptyBd: "rgba(15,23,42,.12)",
+        npTop: "#dce4f0", npBot: "#ced8e8", npBd: "rgba(15,23,42,.16)", npSpec: "rgba(255,255,255,.86)", npSeam: "rgba(15,23,42,.20)",
+        npTxtRgb: [17, 22, 34], npTxtShadow: "rgba(255,255,255,.62)",
+        reliefRgb: [124, 134, 150],
+        dimCol: "rgba(17,22,34,.50)", dimAccent: "#005ec4"
       };
     }
     return {

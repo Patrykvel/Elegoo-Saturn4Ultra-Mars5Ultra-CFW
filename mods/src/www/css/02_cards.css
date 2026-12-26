@@ -124,8 +124,7 @@
   }
   .hsw.stgsw:hover { border-color: var(--bd3); color: var(--ink); }
   .hsw.stgsw:has(input:checked) { border-color: var(--gbd); background: var(--onbg); color: var(--ink); }
-  :root[data-theme="obsidian"] .hsw.stgsw:has(input:checked),
-  :root[data-theme="silver"] .hsw.stgsw:has(input:checked) { background: var(--card2); border-color: var(--bd2); }
+  :root[data-theme="obsidian"] .hsw.stgsw:has(input:checked) { background: var(--card2); border-color: var(--bd2); }
   .stglg { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink2); font-size: var(--fs-label); margin-top: 4px; }
   .stglg span { display: inline-flex; align-items: center; gap: 5px; }
   .stglg i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; opacity: .85; }
@@ -229,8 +228,7 @@
   /* dynamic wait after retract (Force card box + set-up card) and Wait & heat */
   .wbox { margin-top: 10px; background: var(--glass-card2); border: 1px solid var(--line); border-left: 3px solid var(--gfill);
     border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
-  :root[data-theme="obsidian"] .wbox,
-  :root[data-theme="silver"] .wbox { border-left-width: 1px; border-left-color: var(--line); }
+  :root[data-theme="obsidian"] .wbox { border-left-width: 1px; border-left-color: var(--line); }
   .wrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap;
     font-size: var(--fs-label); color: var(--ink2); font-variant-numeric: tabular-nums; }
   .wrow b { color: var(--ink); font-weight: 500; }

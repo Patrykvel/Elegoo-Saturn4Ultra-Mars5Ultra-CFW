@@ -16,42 +16,41 @@
 
 ---
 
-## 1. Color Palette (Midnight = Default, Carbon, Graphite, Warm Paper, Warm Sand)
+## 1. Color Palette & Frosted Glass Material
 
-Always use CSS variables from `00_design_system.css`. Available themes via `:root[data-theme="..."]` (selected from the `#themebtn` popover picker): **Midnight** (default), **Carbon** (`carbon`), **Graphite** (`obsidian`, neutral achromatic soft-dark without green container fills, natural green force curve), **Warm Paper** (`silver`, warm matte alabaster mid-light without green container fills, natural green force curve), and **Warm Sand** (`light`).
+Always use CSS variables from `00_design_system.css`. Available themes via `:root[data-theme="..."]` (selected from `#themebtn`, plus `Auto (System)`): **Midnight Glass** (default frosted dark), **Carbon Amber** (`carbon`), **Space Graphite** (`obsidian`, neutral achromatic dark), **Silver Frost** (`glass-light`, crisp cool frosted glass), **Titanium Mist** (`silver`, neutral brushed-aluminum porcelain glass), and **Sandstone Glass** (`light`, warm eye-care parchment glass).
 
-### Surfaces & Borders
-| Token | Dark (default) | Light (Warm Sand) | Usage |
-|---|---|---|---|
-| `--bg` | `#0b0e14` | `#e6decb` (+ warm sand gradient `160deg, #eee7da -> #dad0bc`) | Page background |
-| `--card` | `#121721` | `#f3ede0` (warm parchment, zero harsh `#fff`) | Card background (`.card`), dialogs, `.navtabs` bar |
-| `--card2` | `#181f2c` | `#e9e1d0` | Nested surface: KPI tiles `.stat`, capsules `.sg-cap`, rows `.frow`, `.seg` track |
-| `--fill1` | `#1b2230` | `#dfd5c2` | Progress/meter tracks (`.meter`, `.prog`), neutral pills |
-| `--input` | `#0e1217` | `#efe8da` | Recessed text/select input background |
-| `--input2` | `#0a0d11` | `#e6dcc9` | Deep input / code / preview surface |
-| `--line` / `--cardbd` | `#232b3b` | `#cfc4ae` | Standard `1px solid` border for cards, tiles, dividers |
-| `--bd2` | `#2a3240` | `#c4b89f` | Inner control border (`.sg-step`, `dialog`) |
-| `--bd3` | `#384354` | `#b2a48a` | Hover / focus border |
+### Surfaces, Frosted Glass & Borders
+| Token | Dark (Midnight) | Usage |
+|---|---|---|
+| `--bg` / `--bg-mesh` | `#080b12` + ambient radial mesh | Page background |
+| `--glass-card` / `--card` | `rgba(26,32,46,0.74)` / `#181d29` | Main cards (`.card`), dialogs, `.calhub-bar` (with `--glass-blur-card` + `--shadow-card`) |
+| `--glass-card2` / `--card2` | `rgba(38,46,65,0.56)` / `#212838` | Nested frosted containers: `.stat`, `.sg-cap`, `.fgrp-box`, `.tune-vis`, `.lvl-visual`, `.lvl-dock`, `.tune-about` (with `--glass-spec-soft`) |
+| `--glass-chrome` | `rgba(22,27,40,0.72)` | Floating desktop sidebar, mobile bottom dock, glass popovers (`.sgsel-pop`, `.tel-pop`, `#sgtip`) |
+| `--glass-pill` | `rgba(255,255,255,0.07)` | Recessed tracks: `.seg`, `.lvl-stepper`, sidebar `.chips` & `.hdrmeters`, `.sgsel-btn`, `.tel-lbtn` |
+| `--canvas-bg` | `rgba(9,12,20,0.86)` | Deep telemetry stage for all live canvases and preview SVGs (`.tcurve-wrap`, `.chart`, `.tel-cwrap`, `.tel-miniwrap`) |
+| `--input` / `--input2` | `#0e131e` / `#0a0e16` | Recessed numeric stepper tracks (`.sg-step`, `.step`), text inputs, code blocks |
+| `--line` / `--bd2` / `--bd3` | `rgba(255,255,255, 0.11 / 0.16 / 0.26)` | Standard card/row dividers, inner control borders, hover/focus borders |
 
 ### Text Hierarchy
-| Token | Dark | Light | Usage |
-|---|---|---|---|
-| `--ink` | `#eef2f6` | `#262119` | Primary text, KPI values, titles, active labels, capsule numbers |
-| `--ink2` | `#a9b4c4` | `#52493b` | Secondary text, card headers `.cal-head .label`, inactive tab labels |
-| `--muted` | `#8b96a8` | `#726756` | Descriptions (`.sub`), small labels (`.label`), capsule units |
+| Token | Dark (Midnight) | Usage |
+|---|---|---|
+| `--ink` | `#f5f7fb` | Primary text, KPI values, titles, active labels, capsule numbers |
+| `--ink2` | `#b4bece` | Secondary text, card headers `.cal-head .label`, `.lvl-vtag`, inactive tab labels |
+| `--muted` | `#8a95a8` | Descriptions (`.sub`), small labels (`.label`), capsule units |
 
 ### Interactive Controls & Semantic Accents
 | Role | Tokens (Dark) | Usage |
 |---|---|---|
-| **Neutral button** | `--btnbg` `#1a2230`, `--btnhov` `#232e42`, `--btnbd` `#2d394e` | Standard `.btn`, `−`/`+` buttons in `.sg-step-btn` |
-| **Active tab / selection** | `--amberbg` `#33240f`, `--amberbd` `#b47418`, `--ambertxt` `#fbbf24` | Active `.navtabs` tab, active `.seg button.on`, active `.pc-step.on` |
-| **ON / Success / Primary** | `--gfill` `#22c55e`, `--gtxt` `#4ade80`, `--onbg` `#122b1d`, `--onbg3` `#153121`, `--gbd` `#4ade8055` | `.btn.primary`, active switches (`--swon`), green `.dot.ok`, progress fills |
-| **Warning / Attention** | `--warn` `#f59e0b`, `--warnbg` `#271f0e`, `--cbg` `#362712` | Warnings, edited states (`EDITED`) |
-| **Error / Stop / Danger** | `--bad` `#ef4444`, `--dangerbg` `#3b181b`, `--errtxt` `#fca5a5` | `.btn.danger`, `.err-line`, `.toast.err`, `.dot.bad` |
-| **Slow / Info section (blue)** | `--blue` `#60a5fa`, `--cblue` `#38bdf8`, `--lobg` `#122238`, `--lotagtxt` `#93c5fd` | `.sg-section-bar.lo`, area/lift telemetry, Tilt Speed Stage 2 |
-| **Fast section (amber)** | `--hibg` `#32200e`, `--dhi` `#553515`, `--hitagtxt` `#fdba74` | `.sg-section-bar.hi` |
-| **Special accent (purple)** | `--pu` `#c084fc`, `--pubg` `#261a38` | Slow Layers / Tilt telemetry |
-| **Switch OFF** | `--swoff` `#334155`, `--knob` `#f8fafc`, `--knobon` `#ffffff` | Disabled / OFF toggle switch |
+| **Neutral button** | `--btnbg` / `--btnhov` / `--btnbd` (`--glass-btn-hov`) | Standard `.btn`, `−`/`+` buttons in `.sg-step-btn` |
+| **Active tab / selection** | `--act-bg`, `--act-bd`, `--act-txt`, `--act-sh` | Active `.navtabs`, `.seg button.on`, `.lvl-mbtn.on`, `.lvl-step.cur` |
+| **Primary CTA** | `--btn-pri-bg`, `--btn-pri-bd`, `--btn-pri-txt` (`#0a84ff`) | `.btn.primary` (`Apply`, `Save Result`, `Generate & Print`) |
+| **ON / Success** | `--gfill` `#30d158`, `--gtxt` `#4ee373`, `--onbg`, `--gbd` | Active switches (`--swon`), `.dlpill.on`, `.lvl-step.done`, green `.dot.ok` |
+| **Warning / Attention** | `--warn` `#ff9f0a`, `--ambertxt` `#ffb340`, `--amberbg`, `--amberbd` | Warnings, `.dlpill.red`, Peel Limit, edited states |
+| **Error / Stop / Danger** | `--bad` `#ff453a`, `--dangerbg`, `--errtxt` `#ff8982` | `.btn.danger`, `.err-line`, `.toast.err`, `.dot.bad` |
+| **Info / Blue** | `--blue` `#0a84ff`, `--cblue` `#64d2ff`, `--lobg`, `--dlo`, `--lotagtxt` | `.dlpill.lo`, area/lift telemetry, Stage 2 / outer edge |
+| **Special accent (purple)** | `--pu` `#bf5af2`, `--pubg`, `--dpu` | Dynamic Wait / Tilt telemetry, Edge Dim mode |
+| **Switch OFF** | `--swoff`, `--knob` `#ffffff`, `--sw-on-bg`, `--sw-off-bg` | Unified pill toggle switches in `00_design_system.css` |
 
 ---
 
@@ -101,7 +100,10 @@ Always use CSS variables from `00_design_system.css`. Available themes via `:roo
   - Tablet / Laptop (`900–1199px`): `max-width: 1440px`, `padding: 18px 24px 32px`, 2-column layout (`var(--grid-2col)` = `repeat(2, minmax(0, 1fr))`).
   - Desktop Wide (`>= 1200px`, `body.wide-on`): full-width `.screen` (`max-width: none; width: 100%`) so the top `header` spans the entire viewport without black side bars; `.layout` stays centered (`max-width: 2100px` / `2600px` @ `2200px` / `3440px` @ `3000px`). Single-card **Calibration Zone** views stay compactly centered (`1520px` / `1840px` @ `2200px` / `2160px` @ `3000px`) so every wizard fits on one screen without vertical scrolling. All 2-column tabs (**Print Tuning**, **System**, and any future 2-column tab) MUST use the shared `var(--grid-2col)` 50/50 split with `var(--sp-lg)` column gap — never per-tab asymmetric ratios.
   - Automatic HiDPI / 2K / 4K scaling (`>= 1600px`, `>= 2200px`, `>= 3000px`, no CSS `zoom` so `<canvas>` coordinates stay exact): scales `--fs-*`, `--ctl-h` (`38px -> 40px -> 44px -> 48px`), `--svg-max-w` (`660px -> 720px -> 800px -> 920px`), and `--svg-max-h` (`460px -> 500px -> 580px -> 680px`).
-  - **No fixed `px` caps on diagrams/SVGs or controls:** SVGs inside `.lvl-svgwrap` MUST use `width: 100%; height: auto; max-width: var(--svg-max-w); max-height: var(--svg-max-h);` so SVG typography stays proportional to `--fs-*` across all DPI breakpoints, and control heights MUST derive from `var(--ctl-h)`.
+  - **Desktop Sidebar & Mobile Bottom Dock (`01_header.html`, `01_base.css`):**
+  - Desktop (`>= 1024px`): fixed floating frosted-glass sidebar (`header.app-sidebar`) with top brand + single-row connection capsule (`.chips`: `Printer · Force sensor · Controls`), vertical tab nav, scrollable live `.sbdock` (docked Status, Print Preview, Plate Control), compact single-row `CPU · RAM · DISK` capsule (`.hdrmeters`, mirroring `.chips`, no `#pclock` bar), and bottom `Logged in` + theme picker actions.
+  - Mobile / Tablet (`< 1024px`): floating glass bottom dock (`.navtabs`) with dedicated `Camera` tab, plus Live Activity pill (`.la-pill`) during prints and PWA Wake Lock button.
+- **No fixed `px` caps on diagrams/SVGs or controls:** SVGs inside `.lvl-svgwrap` and `.lvl-visual .tcurve-wrap` MUST use `width: 100%; height: auto; max-width: var(--svg-max-w); max-height: var(--svg-max-h);` so SVG typography stays proportional to `--fs-*` across all DPI breakpoints, and control heights MUST derive from `var(--ctl-h)`.
   - **Calibration Zone LTR convention:** `.lvl-grid` always places `.lvl-dock` (controls/instructions) on the left and `.lvl-visual` (live SVG/canvas preview) on the right.
 - **Inside cards (always dynamic and reflow-safe):**
   - `.sg-cap-grid` — `grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cap-min, 170px)), 1fr)); gap: var(--sp-sm);`
@@ -185,16 +187,19 @@ All numeric parameters (times, temperatures, speeds, thresholds, percentages, la
 - `.sg-btn-attn-blue` — blue variant of `.sg-btn-attn` for optional/recommended setup actions (e.g., `Calibrate` before force-sensor calibration is saved). Pulses between `var(--lobg)`/`var(--dlo)`/`var(--lotagtxt)` and saturated `var(--blue)`/`var(--lotagtxt)`/`var(--on-danger)` with `var(--area-tint)` glow.
 - `.actions` / `.fbtns` — right-aligned wrapping button row (`flex-wrap: wrap; gap: var(--sp-sm)`)
 
-### E. Switches, Segments, KPI Tiles, Pills, Tables & Dialogs
-- **Inline switch:** `.hsw` (`<label class="hsw"><span>Name</span><input type="checkbox" role="switch"></label>`) or `.frow` + `.fsw` (for feature lists like Quick Features)
-- **Segmented control:** `.seg > button` + `.on` (mode / range / step picker)
+### E. Switches, Segments, KPI Tiles, Pills, Tables, Selects & Dialogs
+- **Clean full-width switch row (preferred standard):** use `.fgrp-box > .tune-row` with `<div class="minw0"><label class="tune-title" for="id">Title</label><div class="sub">Plain description</div></div>` + `<label class="hsw hsw-bare"><input type="checkbox" id="id" role="switch"></label>`. Always use `.hsw.hsw-bare` (not bare `.hsw`, which adds `border-top` and `margin-top: 14px`) and avoid wrapping subtitles inside `<label data-sgtip><span>Title <span class="sub-xs">...</span></span></label>` (which triggers dotted underline across the subtitle).
+- **Segmented control:** `.seg > button` + `.on` (use `.seg.full` inside `.lvl-panel` so segments stretch edge-to-edge cleanly).
+- **Info / explanation card:** `.tune-about` (`<b>Heading</b>Plain-English explanation`) placed below parameters in the left column or below the visual stage — never bare `.tnote` on modern Studio/Calibration views.
+- **Custom glass `<select>`:** all native `<select>` elements are automatically enhanced by `11_cards_ux.js` into `.sgsel-btn` + `.sgsel-pop` (`max-width: min(max(btnW, 640px), 100vw - 16px)`).
 - **KPI tile:** `.stat > .label + b`
-- **Status pill / badge:** `.dlpill` (`.on` green, `.lo` blue, `.red` amber/warning, `.bad` red/danger) or `.ftag` (`.custom` / `.stock`)
+- **Status pill / badge:** `.dlpill` (`.on` green, `.lo` blue, `.red` amber/warning, `.bad` red/danger) or `.ftag` (`.custom` / `.stock`). **All chart & diagram header bars** (`.lvl-vbar`, `.tune-vis > .wrow`, `.dw-guide > .wrow`, `.tel-pane-head`) MUST use `.label` / `.lvl-vtag` on the left and a `.dlpill` summary badge on the right (`align-items: center`).
 - **Colored pill/button hover rule:** hovering any tinted pill or action button must keep its own hue and only intensify its border/surface/text contrast (e.g., amber → stronger amber, green → stronger green, red → stronger red) — never switch hue on hover (watch out for `--onbg3`, which is amber in Carbon).
 - **Progress / usage bars:** `.meter > div` or `.prog > div`
 - **Data tables:** `.fxt` / `.res` (`11–12px` uppercase `--muted` headers, `tabular-nums` cells, `1px solid var(--line)` dividers)
-- **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`
+- **Feedback messages:** `.toast` (`.err`), `.err-line`, `.fxwarn`, `.mxban`
 - **Modals:** native `<dialog>` with `.actions` footer
+- **Plain human-friendly copy:** avoid developer jargon or unexplained acronyms in UI labels (`1..N`, `Bot + Trans`, `Smart Peel`, `EFC` in headings, `raw/g` without context). Use clear English (`Custom layer count`, `Dynamic Tilt`, `First layers (raft)`, etc.).
 
 ### F. Step-by-Step Guided Wizard (Inline Calibration & Tutorial Standard)
 All future multi-step tutorials and calibration wizards MUST follow this inline pattern (reference implementations: `#lvlcard` in `mods/src/www/html/05_files_sys.html` / `14_leveling.js` and `#calforcehub` in `05_files_sys.html` / `08_layout_cal.js`; styles in `mods/src/www/css/02_cards.css`):
@@ -209,10 +214,24 @@ All future multi-step tutorials and calibration wizards MUST follow this inline 
      - Upcoming (default): transparent background/border, muted numbered circle (`var(--fill1)` / `var(--bd2)`), `opacity: .75`.
    - **Non-clickable (sequential flow):** Render rail steps as `<div>` elements (`cursor: default`, no hover box, no click handler) so users cannot jump ahead or skip steps — navigate strictly via Back / Next / step action buttons.
 4. **Hero Visual Stage + Action Dock (`.lvl-grid`):**
-   - Responsive 2-column layout (`1.35fr / 0.95fr`, single column below `880px`).
-   - **Left (`.lvl-visual`):** recessed `var(--input)` canvas with `.lvl-vbar` (`.lvl-vtag` uppercase amber step kicker + right-side `.dlpill` status badge) and `.lvl-svgwrap` containing a dedicated token-colored SVG diagram for every step.
-   - **Right (`.lvl-dock`):** `var(--card2)` panel with `.lvl-h3` step title, `.cal-wiz-list` numbered instructions (**always** wrap each `<li>` body in a single `<span>...</span>` because `.cal-wiz-list li` is a 2-column CSS grid), contextual `.lvl-panel` (live KPIs, parameter capsules, or helper tools), and `.lvl-dockfoot` navigation/action buttons.
-5. **Memoized polling updates:** Never overwrite stepper, SVG, or instruction `innerHTML` unconditionally on 4 Hz `live.json` ticks — guard each DOM update with a state key (`_railKey`, `_artKey`, `lastSvgKey`) to prevent hover/animation flicker.
+   - Responsive 2-column layout (`.lvl-dock` on the left, `.lvl-visual` on the right; single column below `880px`).
+   - **Right (`.lvl-visual`):** frosted `var(--glass-card2)` container with `.lvl-vbar` (`.lvl-vtag` uppercase label + right-side `.dlpill` status badge) and `.tcurve-wrap` (`background: var(--canvas-bg); contain: layout paint;`) containing a token-colored SVG diagram (using a **consistent `viewBox`** across all wizard steps so the stage never jumps in height or font scale).
+   - **Left (`.lvl-dock`):** `var(--glass-card2)` panel with `.lvl-h3` step title, `.cal-wiz-list` numbered instructions (**always** wrap each `<li>` body in a single `<span>...</span>` because `.cal-wiz-list li` is a 2-column CSS grid), contextual `.lvl-panel` (live KPIs, parameter capsules, or helper tools), optional `.tune-about`, and `.lvl-dockfoot` navigation/action buttons (kept visible across all steps, including summary).
+5. **Memoized polling updates & Chromium `backdrop-filter` animation safety:**
+   - Never overwrite stepper, SVG, or instruction `innerHTML` unconditionally on 4 Hz `live.json` ticks — guard each DOM update with a state key (`_railKey`, `_artKey`, `lastSvgKey`, `dataset.dkey`, `dataset.bkey`) to prevent hover/animation flicker.
+   - **Never animate CSS `opacity` on SVG elements inside a `backdrop-filter` card** (causes adjacent glass bars like `#calhubbar` to flicker in Chromium). Use native SVG `<animate>` inside a `contain: layout paint` container (`.lvl-visual .tcurve-wrap`) instead, honoring `prefers-reduced-motion`.
+
+### G. Telemetry-Studio Charts & Live Preview Diagrams (Standard)
+All interactive preview SVGs (Print Tuning, Calibration) and Canvas charts (Overview, Telemetry) share one unified visual language:
+
+1. **SVG Preview Diagrams (`#dwdiag`, `#tcurve`, `#dldiag`, `#spdiag`, `#efcdiag`, `#efccalsvg`, `#lvlsvg`, `#calart`):**
+   - Rendered inside `.tcurve-wrap` (`var(--canvas-bg)`, `1px solid var(--line)`, `--r-md`, `--glass-spec-soft`) — avoid nested card-inside-card boxes inside SVGs.
+   - Use shared SVG helpers in `04_heat_wait.js` (`sgDgDefs`, `sgDgGrid`, `sgDgDot`, `sgDgPill`, `sgDgCurve`) for soft vertical gradients, haloed dots, frosted glass pills, and smooth curves.
+   - **Vertical `<line>` gradients:** always set `gradientUnits="userSpaceOnUse"` on gradients applied to strictly vertical `<line>` elements (`width === 0` makes `objectBoundingBox` gradients invisible).
+   - **Interactive `.dw-steps[data-for="<svgId>"]` tiles:** 3 hover-linked tiles below the diagram. Hovering a tile highlights matching `.dg-p[data-p="1|2|3"]` groups with a **glow only** (`drop-shadow` + `.dg-zone` opacity boost `.28 → .44` + `.dg-stroke` width boost) — **never dim** sibling elements.
+2. **Canvas Telemetry Engine (`SGChartFx` in `02_chart.js`, shared by Overview & Telemetry):**
+   - All canvas colors come from CSS variables via `SGChartFx.rgba(col, alpha)` (works safely with both `#hex` and `rgb()`/`rgba()` across all 6 themes); axis fonts scale via `SGChartFx.fontPx(delta)` from `--fs-label`.
+   - Dashed subtle horizontal grid (`[2, 4]`) with solid `0 g` baseline; gradient stage bands (`drawStages`: vertical fade + `2px` top accent + frosted phase pills); glowing dual-gradient force curve (`drawForceCurve`); frosted rounded pills (`SGChartFx.pill` / `rrect`) for `Peel Limit`, layer bounds (`L42`), anomaly tags, and crosshair axis readouts; haloed `SGChartFx.glowDot` markers on `DW settled`, live head dot, and synchronized crosshair intersections; structured `.tip` tooltip (`.tip-h` + `.tip-r` + `.tip-dot`); minimap with dimmed exterior and rounded drag handles.
 
 ```html
 <div class="lvl-shell">

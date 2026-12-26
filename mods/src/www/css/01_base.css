@@ -297,8 +297,7 @@
   .hmpill.updpill { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); font-weight: 600; white-space: nowrap; }
   .hmpill.updpill:hover { background: var(--onbg3); border-color: var(--gfill); color: var(--ink); }
   :root[data-theme="carbon"] .hmpill.updpill:hover,
-  :root[data-theme="obsidian"] .hmpill.updpill:hover,
-  :root[data-theme="silver"] .hmpill.updpill:hover { background: var(--onbg); border-color: var(--gfill); color: var(--ink); }
+  :root[data-theme="obsidian"] .hmpill.updpill:hover { background: var(--onbg); border-color: var(--gfill); color: var(--ink); }
   .hmpill.updpill.reboot { background: var(--dangerbg); border-color: var(--bad); color: var(--errtxt); font-weight: 700; }
   .hmpill.updpill.reboot:hover { background: var(--errbg); border-color: var(--bad); color: var(--ink); }
 

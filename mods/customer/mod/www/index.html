@@ -5848,6 +5848,7 @@ window.sgSetPwaBrand("Elegoo CFW", "Elegoo CFW");
     <div class="dbody" id="alertbody"></div>
     <div class="actions">
       <button class="btn" value="ok">Close</button>
+      <button class="btn primary" type="button" id="alertinsp" hidden>Inspect Telemetry</button>
       <button class="btn primary" type="button" id="alertdismiss" hidden>Confirm &amp; dismiss on printer</button>
     </div>
   </form>
@@ -5867,7 +5868,7 @@ window.sgSetPwaBrand("Elegoo CFW", "Elegoo CFW");
 
 <dialog id="detachdlg">
   <form method="dialog">
-    <h3 style="color: var(--bad)">⚠ Possible Print Failure</h3>
+    <h3 id="detachtitle" style="color: var(--bad)">⚠ Possible Print Failure</h3>
     <div class="dbody" id="detachbody"></div>
     <div class="actions">
       <button class="btn" type="button" id="detachignore">Ignore for this print</button>
@@ -5962,6 +5963,13 @@ if (location.port !== "3030") {
 }
 const $ = id => document.getElementById(id);
 const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); return /^\d*(?:\.\d+)?$/.test(t) && t !== "" && t !== "." ? Number(t) : NaN; };
+// AbortController-backed fetch timeout so half-open keep-alive sockets on :3030/:8080 never hang polling
+function fetchT(url, opts, ms = 4000) {
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  const ac = new AbortController();
+  const tid = setTimeout(() => ac.abort(), ms);
+  return fetch(url, Object.assign({}, opts, {signal: ac.signal})).finally(() => clearTimeout(tid));
+}
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
 // ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
 const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
@@ -6072,7 +6080,9 @@ const PHASE = {start: "Start", calibrate: "Calibrate", probe: "Probe", level: "L
                exposure: "Exposure", rest: "Rest", lift: "Lift", drop: "Retract", settle: "Settle"};
 // readings: [seq, t, raw, phase, layer, job csv]; L = last live.json
 // highest / lowest reading of each layer (of the readings kept, ~15 min): Map "csv|layer" -> {mx: reading, mn: reading}
+let _lextLen = -1, _lextSeq = -1, _lextMap = new Map();
 function layerExt() {
+  if (_lextLen === readings.length && _lextSeq === lastSeq) return _lextMap;
   const m = new Map();
   for (const r of readings) {
     if (!r[5] || r[4] === "") continue;
@@ -6080,6 +6090,7 @@ function layerExt() {
     if (!e) { e = {layer: r[4], mx: r, mn: r}; m.set(k, e); }
     else { if (r[2] > e.mx[2]) e.mx = r; if (r[2] < e.mn[2]) e.mn = r; }
   }
+  _lextLen = readings.length; _lextSeq = lastSeq; _lextMap = m;
   return m;
 }
 let readings = [], lastSeq = 0, L = null, winS = 120, hover = null;
@@ -6092,16 +6103,38 @@ function fcRestore() {
     const d = JSON.parse(localStorage.getItem(FC_KEY) || "null");
     if (!d || !Array.isArray(d.r) || !d.r.length || !Array.isArray(d.t)) return;
     if (Date.now() / 1000 - d.at > 900) return;                    // saved over 15 min ago (browser clock): nothing worth showing
-    const tMax = d.r.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
-    readings = d.r.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
+    let rows = d.r;
+    if (d.v === 2 && Array.isArray(d.p) && Array.isArray(d.c)) {
+      rows = rows.map(x => [x[0], x[1], x[2], d.p[x[3]] || "", x[4], x[5] >= 0 ? (d.c[x[5]] || null) : null]);
+    }
+    const tMax = rows.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
+    readings = rows.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
     temps = d.t; lastSeq = readings.length ? readings[readings.length - 1][0] : 0;
   } catch (e) {}
 }
 function fcSave(force) {
   const n = Date.now();
-  if (!force && n - fcSaved < 5000) return;
+  if (!force && (document.hidden || n - fcSaved < 15000)) return;
   fcSaved = n;
-  try { localStorage.setItem(FC_KEY, JSON.stringify({at: n / 1000, r: readings, t: temps})); } catch (e) {}   // a full / blocked storage just means no memory
+  try {
+    // Compact v2 format: deduplicate phase/csv strings and keep last 120 s at full rate + older samples thinned 4x (~400 KB vs ~4 MB)
+    const pTab = [], pMap = new Map(), cTab = [], cMap = new Map();
+    const tCut = readings.length ? readings[readings.length - 1][1] - 120 : 0;
+    const out = [];
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i];
+      if (r[1] < tCut && (i & 3) !== 0) continue;
+      let pi = pMap.get(r[3]);
+      if (pi === undefined) { pi = pTab.length; pTab.push(r[3] || ""); pMap.set(r[3], pi); }
+      let ci = -1;
+      if (r[5]) {
+        ci = cMap.get(r[5]);
+        if (ci === undefined) { ci = cTab.length; cTab.push(r[5]); cMap.set(r[5], ci); }
+      }
+      out.push([r[0], Math.round(r[1] * 1000) / 1000, r[2], pi, r[4], ci]);
+    }
+    localStorage.setItem(FC_KEY, JSON.stringify({v: 2, at: n / 1000, p: pTab, c: cTab, r: out, t: temps}));
+  } catch (e) {}   // a full / blocked storage just means no memory
 }
 fcRestore();
 window.addEventListener("pagehide", () => fcSave(true));
@@ -6810,8 +6843,10 @@ let winL = 100;           // Per Layer window: 50, 100, 9999
 const STAGES = SGChartFx.STAGES;
 const STAGE_OF = SGChartFx.STAGE_OF;
 
-// Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings
+// Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings (cached per tick)
+let _ltLen = -1, _ltSeq = -1, _ltCache = null;
 function layerTimings() {
+  if (_ltCache && _ltLen === readings.length && _ltSeq === lastSeq) return _ltCache;
   const expSpan = new Map(), cycles = new Map();
   let last = null, prevCsv = null, prevLayer = null, prevExpStart = null;
   for (let i = 0; i < readings.length; i++) {
@@ -6833,7 +6868,9 @@ function layerTimings() {
       sp.t1 = r[1];
     }
   }
-  return {expSpan, cycles, last};
+  _ltLen = readings.length; _ltSeq = lastSeq;
+  _ltCache = {expSpan, cycles, last};
+  return _ltCache;
 }
 
 function chartModeSync() {
@@ -7320,13 +7357,17 @@ setInterval(() => {
 // ---------- live force: /tmp/sgweb/live.json (libsgtap, 4 Hz / 250 ms) ----------
 const PCODE = ["", "lift", "drop", "settle", "wait", "exposure", "rest", "calibrate", "probe", "level", "start"];
 let liveSame = 0;                                  // polls without a new live.json
-let layerTrend = new Map(), layerTrendCsv = null;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
-function layerTrendSave() {
+let layerTrend = new Map(), layerTrendCsv = null, ltSaved = 0;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
+function layerTrendSave(force) {
+  const n = Date.now();
+  if (!force && n - ltSaved < 5000) return;
+  ltSaved = n;
   try {
     const arr = Array.from(layerTrend.values()).slice(-400);
     sessionStorage.setItem("sgLayerTrend", JSON.stringify({csv: layerTrendCsv, d: arr}));
   } catch (e) {}
 }
+window.addEventListener("pagehide", () => layerTrendSave(true));
 try {
   const lt = JSON.parse(sessionStorage.getItem("sgLayerTrend") || "null");
   if (lt && Array.isArray(lt.d)) {
@@ -7335,9 +7376,17 @@ try {
   }
 } catch (e) {}
 
+let liveTimer = 0, liveAc = null, liveStartMs = 0, liveInFlight = false;
 async function pollLive() {
+  if (liveInFlight) return;
+  liveInFlight = true;
+  if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+  liveStartMs = Date.now();
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  liveAc = ac;
+  const abortTid = ac ? setTimeout(() => ac.abort(), 3500) : 0;
   try {
-    const r = await fetch(LIVE + "?" + Date.now(), {cache: "no-store"});
+    const r = await fetch(LIVE + "?" + Date.now(), ac ? {cache: "no-store", signal: ac.signal} : {cache: "no-store"});
     if (!r.ok) throw new Error(r.status === 404 ? "no live feed (logger not running?)" : "HTTP " + r.status);
     const j = await r.json();
     if (typeof j.now === "number") {
@@ -7413,12 +7462,26 @@ async function pollLive() {
     ST.sensor = liveSame >= 20 ? {ok: false, err: "the logger stopped updating"} :
       !j.have ? {ok: false, err: "no readings from the gauge board yet"} : {ok: true};
   } catch (e) {
-    ST.sensor = {ok: false, err: e.message};
+    ST.sensor = {ok: false, err: e && e.name === "AbortError" ? "live feed timed out, retrying" : (e && e.message) || "fetch error"};
+  } finally {
+    if (abortTid) clearTimeout(abortTid);
+    if (liveAc === ac) liveAc = null;
+    liveInFlight = false;
+    try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
+    try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
+    if (!liveTimer) liveTimer = setTimeout(pollLive, 250);
   }
-  render(); calAutoCheck(); calTick(); calRender();
-  if (typeof telOnLiveTick === "function") telOnLiveTick();
-  setTimeout(pollLive, 250);
 }
+// Wake stalled keep-alive fetches immediately when Chrome brings a backgrounded/throttled tab back to foreground
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (liveInFlight && liveAc && Date.now() - liveStartMs > 1500) {
+    try { liveAc.abort(); } catch (e) {}
+  } else if (!liveInFlight) {
+    if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+    pollLive();
+  }
+});
 
 // ---------- controls: sgwebd.tcl on port 8080 ----------
 // Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
@@ -7494,7 +7557,7 @@ setTimeout(() => {
 }, 0);
 async function pingHelper() {
   try {
-    const r = await fetch(HELPER + "/api/ping", {cache: "no-store"});
+    const r = await fetchT(HELPER + "/api/ping", {cache: "no-store"}, 5000);
     ST.helper = r.ok ? {ok: true} : {ok: false, err: "HTTP " + r.status};
     if (r.ok) {
       const d = await r.json().catch(() => null);
@@ -7543,7 +7606,7 @@ function authUi() {
 let setupPrompted = false;
 async function authPoll() {
   try {
-    const r = await fetch(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}});
+    const r = await fetchT(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}}, 5000);
     const j = await r.json();
     AUTH.ttl = j.ttl;
     AUTH.setup = !!j.setup;
@@ -7560,7 +7623,7 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:ha
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
-  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider"].join(",");
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#detbeep", "#detbeeptest"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
 const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";
@@ -8381,7 +8444,7 @@ $("dwapply").addEventListener("click", async () => {
 const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
   gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
-  fan: [0, 40, 100, 32, 42, 45, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1]};
+  fan: [0, 40, 100, 32, 42, 45, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
@@ -8410,7 +8473,8 @@ function setGroups(x, mask) {
   const safeRows = [];
   if (x.vat) {
     safeRows.push(["Vat Debris Guard", onoff(x.vat[0])]);
-    safeRows.push(["Failed Print Alert", onoff(x.vat[1])]);
+    const dm = ["off", "alert", "auto-pause"][x.vat[1]] || onoff(x.vat[1]);
+    safeRows.push(["Failed Print Guard", dm + (x.vat[2] ? " · buzzer" : "")]);
   }
   if (x.fan) safeRows.push(["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]);
   const sysRows = [];
@@ -8458,7 +8522,7 @@ function setNow() {
     dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low || 1500, 20, 6, L.dl.as ? 1 : 0, L.dl.suc !== 0 ? 1 : 0] : null,
     fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, L.fan.speed, 32, 42, 45, 0] : null,
     peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0, L.peel.snap ? 1 : 0] : null,
-    vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det] : null};
+    vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det, L.vat.det_beep ? 1 : 0] : null};
 }
 const setList = x => "<ul>" + setRows(x).map(r => `<li>${r[0]}: <b>${r[1]}</b></li>`).join("") + "</ul>";
 
@@ -9350,7 +9414,7 @@ function snapParse(text) {                               // v2 "#sgprof 2" key=v
       else if (k === "dl" && v.length >= 5) x.dl = v.length >= 6 ? v.slice(0, 6) : v.slice(0, 5);
       else if (k === "fan" && v.length >= 7) x.fan = v.slice(0, 7);
       else if (k === "peel" && v.length >= 8) x.peel = v.length >= 9 ? v.slice(0, 9) : v.slice(0, 8);
-      else if (k === "vat" && v.length >= 2) x.vat = [v[0], v[1]];
+      else if (k === "vat" && v.length >= 2) x.vat = v.length >= 3 ? [v[0], v[1], v[2]] : [v[0], v[1]];
       // unknown keys & extra trailing values are intentionally ignored for forward compatibility
     }
     return haveW && haveT ? x : null;
@@ -12775,16 +12839,30 @@ function featRows() {
       go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
                          "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
   }
-  const V = L && L.vat;
-  const detOn = (V && V.ok && typeof V.det === "number") ? !!V.det : (typeof telDetachAlertOn === "function" ? telDetachAlertOn() : true);
-  const safRows = [{key: "det", name: "Failed Print Alert", on: detOn,
-    val: detOn ? "live popup + Pause Print" : "Telemetry banner only",
-    open: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
+  const V = L && L.vat, D = L && L.det;
+  const detMode = (V && V.ok && typeof V.det === "number") ? V.det : ((typeof telDetachAlertOn === "function" && telDetachAlertOn()) ? 1 : 0);
+  const detBeep = !!(V && V.ok && V.det_beep);
+  if (detMode > 0) DETU.lastOn = detMode;
+  const detOn = detMode > 0;
+  const detVal = (D && D.ok && D.st === 2)
+    ? `AUTO-PAUSED L${D.pl || D.l}${D.rule ? " · " + D.rule : ""}`
+    : (D && D.ok && D.st === 1)
+      ? `ALERT L${D.l}${D.rule ? " · " + D.rule : ""}`
+      : (D && D.ok && D.st === 3)
+        ? "Ignored for this print"
+        : (detMode === 2
+            ? "Auto-Pause armed" + (detBeep ? " · buzzer" : "")
+            : (detMode === 1 ? "Alert only" + (detBeep ? " · buzzer" : "") : "Off (Telemetry banner only)"));
+  const safRows = [{key: "det", name: "Failed Print Guard", on: detOn,
+    val: detVal, inline: true, expanded: !!DETU.open, detMode, detBeep,
+    act: {label: "View", tipT: "Open Telemetry Studio", tipD: "Jump to Telemetry Studio to inspect live peel force, stress, and detachment markers."},
+    open: () => { DETU.open = !DETU.open; featRender(true); },
+    actGo: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
     go: () => {
-      const next = !detOn;
-      if (typeof telSetDetachAlert === "function") telSetDetachAlert(next);
+      const next = detOn ? 0 : (DETU.lastOn || 1);
+      if (typeof telSetDetachAlert === "function") telSetDetachAlert(next > 0);
       if (V && V.ok) {
-        featSend("Failed Print Alert", [`vatguard det ${next ? 1 : 0}`], "Failed Print Alert " + (next ? "on" : "off"));
+        featSend("Failed Print Guard", [`vatguard det ${next}`], "Failed Print Guard " + (next === 2 ? "Auto-Pause" : next === 1 ? "Alert" : "off"));
       } else {
         toast("Failed Print Alert popup " + (next ? "on" : "off"));
         featRender(true);
@@ -12811,6 +12889,7 @@ function featRows() {
   g.push({t: "Safety", rows: safRows});
   return g;
 }
+const DETU = {open: false, lastOn: 1};
 let vatTripStopped = false;
 function vatRender() {
   const V = L && L.vat;
@@ -12948,7 +13027,7 @@ function featRender(force) {
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
     fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM. Click to expand the inline speed slider (20–100%), or toggle the switch for stock 100% control."],
-    det:  ["Failed Print Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates the print fell off the build plate or stuck to the FEP."],
+    det:  ["Failed Print Guard", "On-printer detachment detector (runs in C even with browser closed). Monitors solid layers (≥ 1.5 cm², island ≥ 1.2 cm²) for consecutive No-Peel, low stress, or bare-plate angle collapse with squish & suction vetoes. Click to choose Off / Alert / Auto-Pause and Buzzer."],
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
   const NOTE_TIPS = {
@@ -12965,10 +13044,20 @@ function featRender(force) {
     const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
-    const drawer = r.inline && r.expanded
-      ? `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
-        + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
-        + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`
+    const drawer = (r.inline && r.expanded)
+      ? (r.key === "det"
+          ? `<div class="fdrawer" id="detdrawer">`
+            + `<div class="seg full" id="detseg">`
+            + `<button type="button" class="${r.detMode === 0 ? "on" : ""}" data-detm="0" data-tip-t="Failed Print Guard Off" data-tip-d="Disables on-printer detachment alerts and auto-pause. Telemetry Studio still highlights detachment layers when reviewing logs.">Off</button>`
+            + `<button type="button" class="${r.detMode === 1 ? "on" : ""}" data-detm="1" data-tip-t="Alert Only" data-tip-d="Detects detachment on the printer (3× No-Peel, 4× Bare-Plate, 4/6 Angle Collapse, or 5× Low Stress), logs an alert, optionally beeps, and shows a popup with a Pause Print button without pausing automatically.">Alert</button>`
+            + `<button type="button" class="${r.detMode === 2 ? "on" : ""}" data-detm="2" data-tip-t="Alert + Auto-Pause" data-tip-d="Triggers a native print pause (and lifts the build plate cleanly) on sustained detachment confirmation (5+ layers or ≥ 2 rules with no active squish/suction veto), at most once per print so Resume never loops.">Auto-Pause</button>`
+            + `</div>`
+            + `<div class="fslider-row mt-2"><label class="fnote" style="flex:1 1 auto;margin-top:0" data-tip-t="Detachment Buzzer" data-tip-d="Sounds the printer's built-in buzzer when detachment is detected (2 short beeps on Alert, 3 beeps on Auto-Pause), even if touchscreen click sounds are muted."><span>Printer buzzer on alert / pause</span><input type="checkbox" role="switch" id="detbeep"${r.detBeep ? " checked" : ""}></label>`
+            + `<button type="button" class="btn sm" id="detbeeptest" data-tip-t="Test Printer Buzzer" data-tip-d="Plays a short double-beep on the printer's built-in buzzer (idle printer only) to verify audio volume and hardware mapping.">Test</button></div>`
+            + `</div>`
+          : `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
+            + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
+            + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`)
       : "";
     const chev = r.inline ? `<svg class="fchev${r.expanded ? " on" : ""}" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 4.25 6 7.75 9.5 4.25"/></svg>` : "";
     return `<div class="frow${r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
@@ -12990,19 +13079,34 @@ $("featlist").addEventListener("change", e => {
   if (e.target && e.target.id === "faninline") {
     FANU.dragging = false;
     fanSetSpeed(e.target.value);
+  } else if (e.target && e.target.id === "detbeep") {
+    const on = e.target.checked ? 1 : 0;
+    featSend("Detachment Buzzer", [`vatguard det beep ${on}`], "Detachment buzzer " + (on ? "on" : "off"));
   }
 });
 $("featlist").addEventListener("click", e => {
+  if (e.target && e.target.id === "detbeeptest") {
+    featSend("Buzzer Test", ["slowbeep test"], "Buzzer test sent");
+    return;
+  }
+  const dm = e.target.closest("[data-detm]");
+  if (dm) {
+    const m = +dm.dataset.detm;
+    if (m > 0) DETU.lastOn = m;
+    if (typeof telSetDetachAlert === "function") telSetDetachAlert(m > 0);
+    featSend("Failed Print Guard", [`vatguard det ${m}`], "Failed Print Guard: " + (m === 2 ? "Auto-Pause" : m === 1 ? "Alert" : "off"));
+    return;
+  }
   const sw = e.target.closest("[data-sw]"), act = e.target.closest("[data-act]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);
   if (sw && !sw.disabled) { const r = row(sw.dataset.sw); if (r) r.go(); }
-  else if (act) { const r = row(act.dataset.act); if (r && r.open) r.open(); }
+  else if (act) { const r = row(act.dataset.act); if (r) { if (r.actGo) r.actGo(); else if (r.open) r.open(); } }
   else if (op) { const r = row(op.dataset.open); if (r && r.open) r.open(); }
 });
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {
@@ -14679,7 +14783,16 @@ function alertsCheck() {
   if (!L || !L.alerts) return;
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
   const fresh = L.alerts.filter(a => alKey(a) > AL.seen);
-  if (fresh.length) alertShow(fresh.map(a => ({key: alKey(a), t: a.t, m: a.m, d: a.d, layer: a.layer})));
+  if (!fresh.length) return;
+  // While printing with live Detachment Guard active, #detachdlg handles "detach" alerts with Pause/Resume/Telemetry actions
+  const detLive = !!(L.job && L.job.active && L.det && L.det.ok);
+  const show = detLive ? fresh.filter(a => a.k !== "detach") : fresh;
+  if (!show.length) {
+    AL.seen = Math.max(AL.seen, ...fresh.map(alKey));
+    lsSet("sgAlertSeen", String(AL.seen));
+    return;
+  }
+  alertShow(show.map(a => ({key: alKey(a), k: a.k || "", t: a.t, m: a.m, d: a.d, layer: a.layer})));
 }
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
@@ -14708,14 +14821,36 @@ function alertShow(items, title) {
   for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
   AL.at = Date.now();
   const file = status && status.PrintInfo && status.PrintInfo.Filename;
-  if ($("alerttitle")) $("alerttitle").textContent = title || "⚠ Print alert";
-  $("alertbody").innerHTML = AL.shown.map(i => `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
-    `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
-    (i.d ? `<div class="sub" style="font-family: monospace; overflow-wrap: anywhere">${esc(i.d)}</div>` : "") + `</div>`).join("");
+  const onlySuction = AL.shown.length > 0 && AL.shown.every(i => i.k === "suction");
+  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
+  const titleEl = $("alerttitle");
+  if (titleEl) {
+    titleEl.textContent = title || (onlySuction ? "⚠ Suction Cup Detected" : "⚠ Print alert");
+    titleEl.style.color = onlySuction ? "var(--warn)" : "var(--bad)";
+  }
+  const readableKinds = new Set(["detach", "suction", "debris"]);
+  const whyHint = i => {
+    if (i.k === "suction") return "Why: An enclosed hollow pocket was found in the slice image and confirmed by elevated vacuum/hydraulic resistance on the force sensor.";
+    if (i.k === "debris") return "Why: The build plate hit resistance earlier than your saved vat floor baseline during downward approach, so Z motion was stopped and lifted to protect the LCD.";
+    if (i.k === "foreign") return "Why: The printer's built-in force limit tripped while lowering the plate — check for cured debris in the vat or an unlocked build plate.";
+    return "";
+  };
+  $("alertbody").innerHTML = AL.shown.map(i => {
+    const hint = whyHint(i);
+    return `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
+      `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
+      (i.d ? `<div class="sub" style="${readableKinds.has(i.k) ? "margin-top:4px;color:var(--ink)" : "font-family: monospace; overflow-wrap: anywhere"}">${esc(i.d)}</div>` : "") +
+      (hint ? `<div class="sub" style="margin-top:4px">${esc(hint)}</div>` : "") + `</div>`;
+  }).join("");
+  if ($("alertinsp")) $("alertinsp").hidden = !hasTel;
   popupRender();
   document.title = "⚠ " + (window.SG_BASE_TITLE || AL.title);
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }
+if ($("alertinsp")) $("alertinsp").addEventListener("click", () => {
+  if ($("alertdlg").open) $("alertdlg").close();
+  if (typeof tabSet === "function") tabSet("telemetry");
+});
 $("alertdlg").addEventListener("close", () => {
   const ks = AL.shown.map(i => i.key).filter(k => k > 0);
   if (ks.length) { AL.seen = Math.max(AL.seen, ...ks); lsSet("sgAlertSeen", String(AL.seen)); }
@@ -15099,7 +15234,7 @@ themeSet(curTheme(), false);
     telcmpsel:["Comparison Job Selector", "Pick a second print log from sglog/ to overlay against the current print on the Layer axis."],
     teltslbl:["Print Time Breakdown", "Shows what share of print time was spent on UV Cure, Dynamic Wait settling, and Tilt & Peel motion (updates live when zoomed). Hover any colored segment for details."],
     telvbadge:["Zoomed Window Active", "KPI tiles and the Time Split bar currently summarize only the zoomed viewport range. Double-click or press Reset Zoom to return to full-print stats."],
-    teldetach:["Failed Print Detector", "Watches every solid layer (≥ 1.5 cm² and largest island ≥ 1.2 cm², ignoring dense support-only layers) with 4 independent checks — click this banner to highlight flagged layers:<br><br><b>1. Bare-Plate Snap (early layers):</b> Separation finishes ≥ 18° earlier than the part's geometry requires with a sharp ≥ 65% force drop (4 layers) — typical of an empty plate lifting off resin instead of peeling a part.<br><b>2. Peel Angle &amp; Stress Collapse:</b> Release happens abnormally early (&lt; 22° and &lt; 45% of expected geometry angle) with weak peel stress (&lt; 240 g/cm²) on at least 4 of 6 layers — part tore off supports or detached.<br><b>3. Sustained Low Peel Stress:</b> Force per unit area stays below 75 g/cm² for 5 consecutive layers, meaning the layer is no longer pulling cleanly against the FEP.<br><b>4. Consecutive No-Peel:</b> 3 layers in a row register zero peel force despite a ≥ 1.5 cm² solid cross-section — cured resin is stuck on the FEP film."],
+    teldetach:["Failed Print Guard", "Watches every layer directly on the printer and in Telemetry Studio — click this banner to highlight flagged layers:<br><br><b>1. Bare-Plate Snap:</b> Solid layer (≥ 1.5 cm², island ≥ 1.2 cm²) releases ≥ 18° earlier than geometry requires with ≥ 65% rebound, bare-plate force (&lt; 1.85× floor), and &lt; 190 g/cm² stress (4L warn / 5L auto-pause).<br><b>2. Peel Angle &amp; Stress Collapse:</b> Solid layer releases abnormally early (&lt; 22° and &lt; 45% of geometry angle) with bare-plate force and &lt; 190 g/cm² stress (4/6 warn / 5/6 auto-pause).<br><b>3. Sustained Low Peel Stress:</b> Specific peel force stays below 75 g/cm² while Dynamic Lift is not throttling and peak &lt; 2200 g (5L warn / 6L auto-pause).<br><b>4. Consecutive No-Peel:</b> Zero peel force above buoyancy floor on solid layers (3L warn / 5L auto-pause).<br><b>5. Dead-Zero Collapse (small/hollow parts ≥ 0.20 cm²):</b> Peel force collapses to &lt; 15 g and &lt; 10% of print baseline with no sustained squish (3L warn / 5L auto-pause).<br><br>Sustained hydraulic squish (+0.5 s hold ≥ 150 g &amp; ≥ 35 g/cm²) and active suction cups veto Auto-Pause."],
     telpng:  ["Export PNG Snapshot", "Combines both synchronized charts and the job header into a single PNG image for sharing or archiving."],
     telprev: ["Previous Layer", "Step the Algorithm Inspector and chart zoom back by one layer (keyboard: ←)."],
     telnext: ["Next Layer", "Step the Algorithm Inspector and chart zoom forward by one layer (keyboard: →)."],
@@ -18260,6 +18395,7 @@ themeSet(curTheme(), false);
     cmp: null,
     detachAlertOn: (() => { try { return localStorage.getItem("sgDetachAlert") !== "0"; } catch (e) { return true; } })(),
     detachDismissedJob: "",
+    detachDismissedSt: 0,
     detachCheckedLayer: -1,
     detachBusy: false,
     detachLastLayer: null,
@@ -18280,10 +18416,10 @@ themeSet(curTheme(), false);
      tip: "Per-layer peel force magnitude from the release detector, Dynamic Lift, or the recorded lift-window minimum.",
      get: (r, l) => l ? l.peakG : r.dlPeak},
     {id: "stress", p: 1, name: "Peel Stress",  u: "g/cm²", c: "--bad",    ag: "stress", kind: "step", on: false,
-     tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
+     tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Blank on tiny tips/supports (< 0.2 cm²); base spikes above chart scale are marked along the top edge — zoom into base layers to expand.",
      get: (r, l) => l ? l.stress : NaN},
     {id: "squish", p: 1, name: "Squish Stress", u: "g/cm²", c: "--cyellow", ag: "stress", kind: "step", on: false,
-     tip: "Specific hydraulic retract pressure (squish_g / max_island_cm², layers ≥ 0.2 cm²). Tracks resin viscosity and cold-vat squeeze resistance on heaterless printers, and spikes on unvented suction cups.",
+     tip: "Specific hydraulic retract pressure (squish_g / max_island_cm², layers ≥ 0.2 cm²). Blank on tiny tips/supports (< 0.2 cm²); base spikes above chart scale are marked along the top edge.",
      get: (r, l) => l ? l.squishStress : NaN},
     {id: "lht",    p: 1, name: "Layer Height", u: "mm",  c: "--warn",     ag: "mm",   kind: "line",  on: true,
      tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
@@ -18421,7 +18557,7 @@ themeSet(curTheme(), false);
           iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms"),
           iMi = idx("max_isl_cm2"), iIc = idx("isl_cnt"), iMim = idx("max_isl_ymax"),
           iMc = idx("max_cav_cm2"), iCc = idx("cav_cnt"), iMcm = idx("max_cav_ymax"),
-          iSuc = idx("suction"), iSq = idx("squish_g");
+          iSuc = idx("suction"), iSq = idx("squish_g"), iDst = idx("det_st");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -18454,7 +18590,8 @@ themeSet(curTheme(), false);
         cavCnt: iCc >= 0 ? num(c[iCc]) : NaN,
         maxCavYm: iMcm >= 0 ? num(c[iMcm]) : NaN,
         suction: iSuc >= 0 ? num(c[iSuc]) : NaN,
-        squishG: iSq >= 0 ? num(c[iSq]) : NaN
+        squishG: iSq >= 0 ? num(c[iSq]) : NaN,
+        detSt: iDst >= 0 ? num(c[iDst]) : NaN
       });
     }
     return map;
@@ -18676,9 +18813,10 @@ themeSet(curTheme(), false);
   }
 
   function detectDetachment(ls) {
-    let earlyReb = null, early = null, lowStress = null, nopeel3 = null;
+    let earlyReb = null, early = null, lowStress = null, nopeel3 = null, zeroDrop = null;
     const win = [0, 0, 0, 0, 0, 0];
-    let wi = 0, rebRun = 0, loRun = 0, npRun = 0;
+    let wi = 0, rebRun = 0, loRun = 0, npRun = 0, zeroRun = 0;
+    let emaPeak = 0, emaPeakN = 0;
     const badSet = new Set();
     const reasonMap = new Map();
     const addReason = (layer, msg) => {
@@ -18689,6 +18827,22 @@ themeSet(curTheme(), false);
     };
     for (const l of ls) {
       let earlyHit = 0;
+      const cm2Ok = Number.isFinite(l.cm2) && l.cm2 >= 0.20;
+      if (l.layer >= 20 && cm2Ok && Number.isFinite(l.peakG) && l.peakG >= 60) {
+        emaPeak = emaPeakN === 0 ? l.peakG : (0.85 * emaPeak + 0.15 * l.peakG);
+        emaPeakN++;
+      }
+      const sqVal = Number.isFinite(l.squishG) ? l.squishG : 0;
+      if (l.layer >= 20 && cm2Ok && emaPeakN >= 10 && emaPeak >= 60 &&
+          Number.isFinite(l.peakG) && l.peakG < 15 && l.peakG < emaPeak * 0.10 && sqVal < 25) {
+        zeroRun++;
+        if (zeroRun >= 3) addReason(l.layer, `Peel force collapsed to zero (${l.peakG.toFixed(1)} g vs ${Math.round(emaPeak)} g baseline on ${l.cm2.toFixed(2)} cm²)`);
+      } else {
+        zeroRun = 0;
+      }
+      if (zeroRun === 3 && !zeroDrop) {
+        zeroDrop = {kind: "zeroDrop", layer: l.layer, detail: `Peel force collapsed to near zero from L${l.layer} (${l.peakG.toFixed(1)} g vs ${Math.round(emaPeak)} g baseline on ${l.cm2.toFixed(2)} cm²)`};
+      }
       if (isSolidLayer(l)) {
         const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
         const isBaseFull = Number.isFinite(l.gateDeg) && l.gateDeg >= 139;
@@ -18696,7 +18850,8 @@ themeSet(curTheme(), false);
         // never 1500-6800 g like a healthy flat bridge or solid monolith peeling cleanly at 18-20 deg.
         const bareForce = Number.isFinite(l.peakG) &&
           ((Number.isFinite(l.peakMin) && l.peakMin > 0) ? (l.peakG < l.peakMin * 1.85) : (l.peakG < 900));
-        if (!isBaseFull && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+        const noSuction = l.suction !== 2;
+        if (!isBaseFull && noSuction && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && (l.geomDeg - l.sepDeg) >= 18 &&
             Number.isFinite(l.rebEnd) && l.rebEnd >= 65 &&
             bareForce && Number.isFinite(st) && st < 190) {
@@ -18708,12 +18863,13 @@ themeSet(curTheme(), false);
         if (rebRun === 4 && !earlyReb) {
           earlyReb = {kind: "earlyReb", layer: l.layer, detail: `Early bare-plate signature at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%, ${Math.round(st)} g/cm²)`};
         }
-        if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+        if (!isBaseFull && noSuction && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && l.sepDeg < 22 && l.sepDeg < l.geomDeg * 0.45 &&
             bareForce && Number.isFinite(st) && st < 190) {
           earlyHit = 1;
         }
-        if (l.layer > 20 && Number.isFinite(st) && st < 75) {
+        const dlThrottle = Number.isFinite(l.dlF) && l.dlF < 0.90;
+        if (l.layer > 20 && Number.isFinite(st) && st < 75 && !dlThrottle && Number.isFinite(l.peakG) && l.peakG < 2200) {
           loRun++;
           if (loRun >= 5) addReason(l.layer, `Low peel stress (${Math.round(st)} g/cm² < 75 g/cm², ${Math.round(l.peakG)} g / ${l.cm2.toFixed(2)} cm²)`);
         } else {
@@ -18745,7 +18901,7 @@ themeSet(curTheme(), false);
         }
       }
     }
-    const hits = [earlyReb, early, lowStress, nopeel3].filter(Boolean).sort((a, b) => a.layer - b.layer);
+    const hits = [earlyReb, early, lowStress, nopeel3, zeroDrop].filter(Boolean).sort((a, b) => a.layer - b.layer);
     if (!hits.length) return {detected: false, first: null, originLayer: null, hits: [], layers: [], reasonMap};
     const layers = Array.from(badSet).sort((a, b) => a - b);
     // Trace backwards from first confirmation to estimate where peel angle / adhesion first started slipping
@@ -18758,8 +18914,10 @@ themeSet(curTheme(), false);
         const pst = Number.isFinite(pl.stress) ? pl.stress : (Number.isFinite(pl.peakG) && Number.isFinite(pl.cm2) && pl.cm2 > 0 ? pl.peakG / pl.cm2 : NaN);
         const plBare = Number.isFinite(pl.peakG) &&
           ((Number.isFinite(pl.peakMin) && pl.peakMin > 0) ? (pl.peakG < pl.peakMin * 1.85) : (pl.peakG < 900));
-        const abnormal = !plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
-          (plBare && Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 190)));
+        const abnormal = hits[0].kind === "zeroDrop"
+          ? (Number.isFinite(pl.peakG) && pl.peakG < 15 && Number.isFinite(pl.cm2) && pl.cm2 >= 0.20)
+          : (!plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
+            (plBare && Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 190))));
         if (abnormal) originLayer = pl.layer;
         else break;
       }
@@ -18767,27 +18925,79 @@ themeSet(curTheme(), false);
     return {detected: true, first: hits[0], originLayer, hits, layers, reasonMap};
   }
 
-  function showDetachPopup(det, jobCsv) {
+  function showDetachPopup(det, jobCsv, isAutoPaused) {
     const dlg = $("detachdlg");
-    if (!dlg || dlg.open || !det || !det.detected) return;
-    if (TEL.detachDismissedJob === jobCsv) return;
+    if (!dlg || !det || !det.detected) return;
+    const stLv = isAutoPaused ? 2 : 1;
+    if (TEL.detachDismissedJob === jobCsv && TEL.detachDismissedSt >= stLv) return;
+    if (dlg.open && Number(dlg.dataset.st || 0) >= stLv) return;
+    dlg.dataset.st = String(stLv);
     TEL.detachLastLayer = det.first.layer;
     const orig = (det.originLayer !== null && det.originLayer < det.first.layer)
-      ? ` (decline started ~L${det.originLayer})` : "";
+      ? ` (first signs at L${det.originLayer})` : "";
     const details = det.hits.map(h => `<li>${esc(h.detail)}</li>`).join("");
+    const metricsHtml = det.metrics && det.metrics.length
+      ? `<div class="sub" style="margin:6px 0 8px"><b>Why this alert appeared:</b> ${det.metrics.map(m => esc(m)).join(" · ")}</div>`
+      : "";
+    const titleEl = $("detachtitle");
+    if (titleEl) titleEl.textContent = isAutoPaused ? "⏸ Print Auto-Paused" : "⚠ Possible Print Detachment";
     $("detachbody").innerHTML =
-      `<p><b>Confirmed at layer L${det.first.layer}${orig}.</b></p>` +
+      `<p><b>${isAutoPaused
+        ? `The printer was automatically paused at layer L${det.first.layer}${orig}.`
+        : `Possible print detachment detected at layer L${det.first.layer}${orig}.`}</b></p>` +
       `<ul style="margin:6px 0 8px 18px;padding:0">${details}</ul>` +
-      `<p class="sub">Pause the print to inspect the build plate and FEP before wasting resin or risking FEP damage.</p>`;
+      metricsHtml +
+      `<p class="sub">${isAutoPaused
+        ? "Inspect the build plate and FEP film. Click Resume if the model is still firmly attached, or Stop the job from Overview or the touchscreen."
+        : "Pause the print to check the build plate and FEP film before wasting resin or risking film damage."}</p>`;
     const pb = $("detachpause");
-    if (pb) { pb.disabled = false; pb.textContent = "Pause Print"; }
-    dlg.showModal();
+    if (pb) {
+      pb.disabled = false;
+      pb.dataset.act = isAutoPaused ? "resume" : "pause";
+      pb.textContent = isAutoPaused ? "Resume Print" : "Pause Print";
+      pb.className = isAutoPaused ? "btn primary" : "btn danger";
+    }
+    const ib = $("detachignore");
+    if (ib) ib.textContent = isAutoPaused ? "Close" : "Ignore for this print";
+    if (!dlg.open) dlg.showModal();
   }
 
   async function checkLiveDetach() {
-    if (!(L && L.vat && L.vat.ok && typeof L.vat.det === "number" ? !!L.vat.det : TEL.detachAlertOn) || document.hidden || TEL.detachBusy) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) { TEL.detachCheckedLayer = -1; return; }
+    // Prefer on-printer C Detachment Guard state from live.json (zero extra HTTP fetches, works even after late browser open)
+    if (L && L.det && L.det.ok) {
+      const D = L.det;
+      if (D.mode <= 0 || D.st === 0 || D.st === 3 || document.hidden) return;
+      const isPaused = D.st === 2 || !!D.paused;
+      const ly = Math.max(1, (isPaused && D.pl ? D.pl : D.l) || 1);
+      const pk = Math.round(D.pk || 0), area = (D.cm2 || 0).toFixed(2), st = Math.round(D.st_g || 0);
+      const emaSt = Math.round(D.ema_st || 0), emaPk = Math.round(D.ema_pk || 0), pmin = Math.round(D.pmin || 0);
+      const rDesc = {
+        nopeel: `No peel resistance detected on solid layers (${pk} g across ${area} cm²) — the cured layer likely stayed on the FEP film.`,
+        zeroDrop: `Peel force collapsed to near zero (${pk} g across ${area} cm²) — the model has likely detached completely from the supports or plate.`,
+        lowStress: `Peel force dropped far below normal for this layer size (${st} g/cm² — ${pk} g across ${area} cm²).`,
+        earlyReb: `Peel released unusually early with very low force (${pk} g across ${area} cm²), suggesting the build plate is pulling bare.`,
+        early: `Peel released too early with collapsed force (${pk} g across ${area} cm²), suggesting the part detached from the plate.`
+      };
+      const metrics = [];
+      if (D.rule === "nopeel" && pmin > 0) metrics.push(`Peak ${pk} g < ${pmin} g buoyancy floor`);
+      else if (D.rule === "zeroDrop" && emaPk > 0) metrics.push(`Peak ${pk} g vs ${emaPk} g print baseline`);
+      else if (D.rule === "lowStress") metrics.push(`Stress ${st} g/cm² < 75 g/cm²` + (emaSt > 0 ? ` (print avg ${emaSt} g/cm²)` : ""));
+      else if ((D.rule === "early" || D.rule === "earlyReb") && D.geom > 0) metrics.push(`Release ${Number(D.sep || 0).toFixed(1)}° vs ${Number(D.geom).toFixed(1)}° expected (rebound ${Math.round(D.reb || 0)}%)`);
+      if (isPaused && D.l > 0 && D.pl > D.l) metrics.push(`Warning L${D.l} → confirmed pause L${D.pl}`);
+      const detail = rDesc[D.rule] || `Abnormal drop in peel force (${pk} g across ${area} cm²).`;
+      const det = {
+        detected: true,
+        first: {kind: D.rule || "det", layer: ly, detail},
+        originLayer: D.l > 0 ? D.l : ly,
+        hits: [{kind: D.rule || "det", layer: ly, detail}],
+        metrics
+      };
+      showDetachPopup(det, activeCsv, isPaused);
+      return;
+    }
+    if (!(L && L.vat && L.vat.ok && typeof L.vat.det === "number" ? !!L.vat.det : TEL.detachAlertOn) || document.hidden || TEL.detachBusy) return;
     if (TEL.detachDismissedJob === activeCsv) return;
     const curL = typeof L.job.layer === "number" ? L.job.layer : -1;
     if (curL < 5 || curL === TEL.detachCheckedLayer) return;
@@ -18817,7 +19027,7 @@ themeSet(curTheme(), false);
           stress: (Number.isFinite(p.peakG) && Number.isFinite(p.cm2) && p.cm2 >= 0.2) ? p.peakG / p.cm2 : NaN
         }));
       const det = detectDetachment(pLayers);
-      if (det.detected) showDetachPopup(det, activeCsv);
+      if (det.detected) showDetachPopup(det, activeCsv, false);
     } catch (e) { /* ignore transient fetch error */ }
     finally { TEL.detachBusy = false; }
   }
@@ -19196,7 +19406,9 @@ themeSet(curTheme(), false);
       if (s.id === "tank" && Number.isFinite(liveTemp)) v = liveTemp;
       if (current && s.id === "heater" && hasHeater(L.heat) && L.heat.on != null) v = num(L.heat.on);
       // Carry forward last known value for per-layer step metrics so in-progress/brief layers never blank to "–"
-      if (!Number.isFinite(v) && s.kind === "step" && TEL.layers.length) {
+      // (skip gap-sensitive derived metrics like stress/squish/ppeak so NaN layers never display stale raft values)
+      const noHoldStep = s.id === "ppeak" || s.id === "stress" || s.id === "squish" || s.id === "fepstr" || s.id === "spmarg";
+      if (!Number.isFinite(v) && s.kind === "step" && !noHoldStep && TEL.layers.length) {
         const refL = l ? l.layer : (r && r.layer >= 0 ? r.layer : TEL.layers[TEL.layers.length - 1].layer);
         for (let k = TEL.layers.length - 1; k >= 0; k--) {
           const pl = TEL.layers[k];
@@ -19205,7 +19417,11 @@ themeSet(curTheme(), false);
           if (Number.isFinite(pv)) { v = pv; break; }
         }
       }
-      el.textContent = fmtVal(s, v);
+      if (!Number.isFinite(v) && (s.id === "stress" || s.id === "squish") && l && Number.isFinite(l.cm2) && l.cm2 < 0.2) {
+        el.textContent = "<0.2cm²";
+      } else {
+        el.textContent = fmtVal(s, v);
+      }
     }
   }
 
@@ -19381,6 +19597,7 @@ themeSet(curTheme(), false);
                   L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
     let showDlLine = false;
     for (const g of groups) {
+      let normMn = Infinity, normMx = -Infinity;
       for (const s of g.series) {
         if (s.kind === "force") {
           for (let i = i0; i <= i1; i++) {
@@ -19398,18 +19615,32 @@ themeSet(curTheme(), false);
             }
           }
         } else if (s.kind === "step") {
+          // For Peel/Squish Stress, auto-scale to normal layers (L >= 20, non-base) when present so
+          // near-bed raft/support squeeze spikes (e.g. 30,000 g/cm² at L15) don't crush the entire chart.
           for (const l of TEL.layers) {
             const lx = TEL.xmode === "layer" ? l.layer : l.t0;
             const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
             if (lx1 < vx0 || lx > vx1) continue;
             const v = s.get(rs[l.i0] || {}, l);
-            if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+            if (!Number.isFinite(v)) continue;
+            if (v < g.mn) g.mn = v;
+            if (v > g.mx) g.mx = v;
+            if (g.ag === "stress" && l.layer >= 20 && !l.isBase) {
+              if (v < normMn) normMn = v;
+              if (v > normMx) normMx = v;
+            }
           }
           if (TEL.cmp && TEL.xmode === "layer") {
             for (const l of TEL.cmp.layers) {
               if (l.layer + 1 < vx0 || l.layer > vx1) continue;
               const v = s.get(TEL.cmp.rows[l.i0] || {}, l);
-              if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+              if (!Number.isFinite(v)) continue;
+              if (v < g.mn) g.mn = v;
+              if (v > g.mx) g.mx = v;
+              if (g.ag === "stress" && l.layer >= 20 && !l.isBase) {
+                if (v < normMn) normMn = v;
+                if (v > normMx) normMx = v;
+              }
             }
           }
         } else {
@@ -19419,6 +19650,10 @@ themeSet(curTheme(), false);
             if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
           }
         }
+      }
+      if (g.ag === "stress" && Number.isFinite(normMx) && normMx > 0) {
+        g.mn = Math.min(0, normMn);
+        g.mx = normMx;
       }
       if (g.ag === "g") {
         for (const peak of peelMarkers) {
@@ -19542,6 +19777,8 @@ themeSet(curTheme(), false);
           fill: typeof CFILL_ON === "undefined" || CFILL_ON
         });
       } else if (s.kind === "step") {
+        const breakOnNaN = s.id === "ppeak" || s.id === "stress" || s.id === "squish" || s.id === "fepstr" || s.id === "spmarg";
+        const clippedSegs = [];
         ctx.strokeStyle = col;
         ctx.lineWidth = isHl ? 2.8 : 1.6;
         ctx.beginPath();
@@ -19551,17 +19788,32 @@ themeSet(curTheme(), false);
           const l = TEL.layers[li];
           const rawV = s.get(rs[l.i0] || {}, l);
           if (Number.isFinite(rawV)) holdVal = rawV;
-          else if (s.id === "ppeak") { started = false; continue; }
+          else if (breakOnNaN) { started = false; holdVal = NaN; continue; }
           if (!Number.isFinite(holdVal)) continue;
           const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
           const nextL = li + 1 < TEL.layers.length ? TEL.layers[li + 1] : null;
           const lx1 = TEL.xmode === "layer" ? l.layer + 1 : (nextL ? nextL.t0 : Math.max(l.t1, endT));
           if (lx1 < vx0 || lx0 > vx1) continue;
           const xA = x2px(lx0), xB = x2px(lx1), y = y2px(g, holdVal);
+          if (holdVal > g.mx) clippedSegs.push([Math.max(padL, xA), Math.min(padL + pw, xB)]);
           if (!started) { ctx.moveTo(xA, y); started = true; } else ctx.lineTo(xA, y);
           ctx.lineTo(xB, y);
         }
         ctx.stroke();
+        if (clippedSegs.length) {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = dim ? 0.18 : 0.72;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          const yTop = Math.round(padT) + 2.5;
+          for (const [xa, xb] of clippedSegs) {
+            if (xb > xa) { ctx.moveTo(xa, yTop); ctx.lineTo(xb, yTop); }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
         if (TEL.cmp && TEL.xmode === "layer" && TEL.cmp.layers.length) {
           ctx.save();
           ctx.strokeStyle = col;
@@ -19574,7 +19826,7 @@ themeSet(curTheme(), false);
             const cl = TEL.cmp.layers[li];
             const rawV = s.get(TEL.cmp.rows[cl.i0] || {}, cl);
             if (Number.isFinite(rawV)) cHold = rawV;
-            else if (s.id === "ppeak") { cStarted = false; continue; }
+            else if (breakOnNaN) { cStarted = false; cHold = NaN; continue; }
             if (!Number.isFinite(cHold)) continue;
             if (cl.layer + 1 < vx0 || cl.layer > vx1) continue;
             const xA = x2px(cl.layer), xB = x2px(cl.layer + 1), y = y2px(g, cHold);
@@ -20221,7 +20473,7 @@ themeSet(curTheme(), false);
         <div class="tel-irows">
           ${detRow}
           <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}${fmtDeltaG(l.peakG, prevL && prevL.peakG)}</b></div>
-          <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : "–"}</b></div>
+          <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : (Number.isFinite(l.cm2) && l.cm2 < 0.2 ? "n/a (<0.2 cm²)" : "–")}</b></div>
           <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
           <div class="tel-irow" data-tip-t="Peak Angle &amp; Rebound %" data-tip-d="Tilt angle where peak peel force occurred, and percentage force drop (rebound) measured at the end of release (≥ 30% confirms clean FEP snap)."><span>Peak angle / Rebound</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "%")}</b></div>
           <div class="tel-irow"><span>Peel / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
@@ -20493,6 +20745,22 @@ themeSet(curTheme(), false);
   })();
 
   // ---------- Data Loading (Server Jobs, Live Range Poll, Local CSV Drop) ----------
+  async function fetchTextT(url, opts, ms = 8000) {
+    if (typeof AbortController === "undefined") {
+      const r = await fetch(url, opts);
+      return {ok: r.ok, status: r.status, text: r.ok || r.status === 206 ? await r.text() : ""};
+    }
+    const ac = new AbortController();
+    const tid = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(url, Object.assign({}, opts, {signal: ac.signal}));
+      const text = r.ok || r.status === 206 ? await r.text() : "";
+      return {ok: r.ok, status: r.status, text};
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
   async function loadJobByName(name, isLive = false) {
     if (!name || TEL.loading) return;
     TEL.loading = true;
@@ -20500,15 +20768,15 @@ themeSet(curTheme(), false);
     TEL.local = false;
     $("telst").textContent = "Loading " + name + "…";
     try {
-      const resp = await fetch(SGLOG + encodeURIComponent(name), {cache: "no-store"});
+      const resp = await fetchTextT(SGLOG + encodeURIComponent(name), {cache: "no-store"}, 15000);
       if (!resp.ok) throw new Error("HTTP " + resp.status);
-      const csvText = await resp.text();
+      const csvText = resp.text;
       TEL.liveOff = new TextEncoder().encode(csvText).length;
       let peelText = TEL.liveActiveJob === name ? TEL.rawPeelText : "";
       const peelUrl = SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv"));
       try {
-        const pr = await fetch(peelUrl, {cache: "no-store"});
-        if (pr.ok) peelText = (await pr.text()) || peelText;
+        const pr = await fetchTextT(peelUrl, {cache: "no-store"}, 10000);
+        if (pr.ok) peelText = pr.text || peelText;
       } catch (e) { /* optional */ }
       applyDataset(csvText, peelText, (isLive ? "LIVE · " : "") + name.replace(/\.csv$/, ""));
       TEL.liveActiveJob = isLive ? name : "";
@@ -20556,11 +20824,11 @@ themeSet(curTheme(), false);
     TEL.livePolling = true;
     try {
       let csvChanged = false, peelChanged = false;
-      const resp = await fetch(SGLOG + encodeURIComponent(activeCsv), {
+      const resp = await fetchTextT(SGLOG + encodeURIComponent(activeCsv), {
         headers: {Range: `bytes=${TEL.liveOff}-`}, cache: "no-store"
-      });
+      }, 8000);
       if (resp.status === 206) {
-        const chunk = await resp.text();
+        const chunk = resp.text;
         if (TEL.mode !== "live" || TEL.job !== activeCsv) return;
         if (chunk.length) {
           TEL.liveOff += new TextEncoder().encode(chunk).length;
@@ -20573,9 +20841,9 @@ themeSet(curTheme(), false);
       if (forcePeel || curL !== TEL.livePeelLayer || TEL.peelMap.size < TEL.layers.length) {
         TEL.livePeelLayer = curL;
         try {
-          const pr = await fetch(SGLOG + encodeURIComponent(activeCsv.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
+          const pr = await fetchTextT(SGLOG + encodeURIComponent(activeCsv.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"}, 8000);
           if (pr.ok) {
-            const pt = await pr.text();
+            const pt = pr.text;
             if (pt && pt !== TEL.rawPeelText) { peelText = pt; peelChanged = true; }
           }
         } catch (e) {}
@@ -20647,6 +20915,8 @@ themeSet(curTheme(), false);
     }
     if (!cnt) return;
     TEL.liveSeq = readings[readings.length - 1][0];
+    // If many samples were skipped (tab was backgrounded or another dashboard tab was active), pull full CSV tail immediately
+    if (cnt > 40 && !TEL.livePolling) { pollLive(true); return; }
 
     const prevT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : -0.25;
     const t = Math.max(prevT + 0.05, Number.isFinite(tsLast) && TEL.liveT0 ? tsLast - TEL.liveT0 : prevT + 0.25);
@@ -21901,20 +22171,27 @@ themeSet(curTheme(), false);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("telstage") && $("telstage").classList.contains("tel-fs")) telFsCss(false); });
 
   window.addEventListener("resize", () => { if (curTab === "telemetry" || telFsIsOn()) drawAll(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && TEL.mode === "live" && curTab === "telemetry") pollLive(true);
+  });
   // Re-render charts immediately when user switches theme
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 
   if ($("detachignore")) {
     $("detachignore").addEventListener("click", () => {
       const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      const wasPaused = !!(L && L.det && (L.det.st === 2 || L.det.paused));
+      if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
+      if (!wasPaused && L && L.det && L.det.ok && typeof cmd === "function" && typeof AUTH !== "undefined" && AUTH.in) {
+        cmd("vatguard det ignore").catch(() => {});
+      }
       if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
     });
   }
   if ($("detachinsp")) {
     $("detachinsp").addEventListener("click", () => {
       const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
       if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
       tabSet("telemetry");
       TEL.mode = "live";
@@ -21925,16 +22202,17 @@ themeSet(curTheme(), false);
   if ($("detachpause")) {
     $("detachpause").addEventListener("click", async () => {
       const b = $("detachpause");
-      b.disabled = true; b.textContent = "Pausing…";
+      const isResume = b.dataset.act === "resume";
+      b.disabled = true; b.textContent = isResume ? "Resuming…" : "Pausing…";
       try {
-        await sdcpAck(129);
+        await sdcpAck(isResume ? 131 : 129);
         const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-        if (activeCsv) TEL.detachDismissedJob = activeCsv;
-        toast("Pausing print to check plate adhesion…");
+        if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
+        toast(isResume ? "Resuming print…" : "Pausing print to check plate adhesion…");
         if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
       } catch (e) {
-        toast("Pause failed: " + e.message, true);
-        b.disabled = false; b.textContent = "Pause Print";
+        toast((isResume ? "Resume" : "Pause") + " failed: " + e.message, true);
+        b.disabled = false; b.textContent = isResume ? "Resume Print" : "Pause Print";
       }
     });
   }

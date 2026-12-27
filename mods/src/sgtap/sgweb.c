@@ -84,6 +84,7 @@ static void sgtilt_xmove_cmd(const char *c, char *res, size_t len);
 static void sgtilt_quiet_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_get(double v[9]);
+static void sgtilt_det_ignore(void);
 static void sgwtest_cmd(const char *c, char *res, size_t len);
 static int sgwtest_json(char *buf, size_t len);
 /* sgfan.c */

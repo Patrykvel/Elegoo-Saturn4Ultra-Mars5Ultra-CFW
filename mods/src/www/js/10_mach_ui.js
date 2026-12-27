@@ -478,7 +478,16 @@ function alertsCheck() {
   if (!L || !L.alerts) return;
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
   const fresh = L.alerts.filter(a => alKey(a) > AL.seen);
-  if (fresh.length) alertShow(fresh.map(a => ({key: alKey(a), t: a.t, m: a.m, d: a.d, layer: a.layer})));
+  if (!fresh.length) return;
+  // While printing with live Detachment Guard active, #detachdlg handles "detach" alerts with Pause/Resume/Telemetry actions
+  const detLive = !!(L.job && L.job.active && L.det && L.det.ok);
+  const show = detLive ? fresh.filter(a => a.k !== "detach") : fresh;
+  if (!show.length) {
+    AL.seen = Math.max(AL.seen, ...fresh.map(alKey));
+    lsSet("sgAlertSeen", String(AL.seen));
+    return;
+  }
+  alertShow(show.map(a => ({key: alKey(a), k: a.k || "", t: a.t, m: a.m, d: a.d, layer: a.layer})));
 }
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
@@ -507,14 +516,36 @@ function alertShow(items, title) {
   for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
   AL.at = Date.now();
   const file = status && status.PrintInfo && status.PrintInfo.Filename;
-  if ($("alerttitle")) $("alerttitle").textContent = title || "⚠ Print alert";
-  $("alertbody").innerHTML = AL.shown.map(i => `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
-    `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
-    (i.d ? `<div class="sub" style="font-family: monospace; overflow-wrap: anywhere">${esc(i.d)}</div>` : "") + `</div>`).join("");
+  const onlySuction = AL.shown.length > 0 && AL.shown.every(i => i.k === "suction");
+  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
+  const titleEl = $("alerttitle");
+  if (titleEl) {
+    titleEl.textContent = title || (onlySuction ? "⚠ Suction Cup Detected" : "⚠ Print alert");
+    titleEl.style.color = onlySuction ? "var(--warn)" : "var(--bad)";
+  }
+  const readableKinds = new Set(["detach", "suction", "debris"]);
+  const whyHint = i => {
+    if (i.k === "suction") return "Why: An enclosed hollow pocket was found in the slice image and confirmed by elevated vacuum/hydraulic resistance on the force sensor.";
+    if (i.k === "debris") return "Why: The build plate hit resistance earlier than your saved vat floor baseline during downward approach, so Z motion was stopped and lifted to protect the LCD.";
+    if (i.k === "foreign") return "Why: The printer's built-in force limit tripped while lowering the plate — check for cured debris in the vat or an unlocked build plate.";
+    return "";
+  };
+  $("alertbody").innerHTML = AL.shown.map(i => {
+    const hint = whyHint(i);
+    return `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
+      `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
+      (i.d ? `<div class="sub" style="${readableKinds.has(i.k) ? "margin-top:4px;color:var(--ink)" : "font-family: monospace; overflow-wrap: anywhere"}">${esc(i.d)}</div>` : "") +
+      (hint ? `<div class="sub" style="margin-top:4px">${esc(hint)}</div>` : "") + `</div>`;
+  }).join("");
+  if ($("alertinsp")) $("alertinsp").hidden = !hasTel;
   popupRender();
   document.title = "⚠ " + (window.SG_BASE_TITLE || AL.title);
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }
+if ($("alertinsp")) $("alertinsp").addEventListener("click", () => {
+  if ($("alertdlg").open) $("alertdlg").close();
+  if (typeof tabSet === "function") tabSet("telemetry");
+});
 $("alertdlg").addEventListener("close", () => {
   const ks = AL.shown.map(i => i.key).filter(k => k > 0);
   if (ks.length) { AL.seen = Math.max(AL.seen, ...ks); lsSet("sgAlertSeen", String(AL.seen)); }

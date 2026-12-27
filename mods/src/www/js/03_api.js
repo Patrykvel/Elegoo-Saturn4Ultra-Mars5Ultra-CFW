@@ -54,13 +54,17 @@ setInterval(() => {
 // ---------- live force: /tmp/sgweb/live.json (libsgtap, 4 Hz / 250 ms) ----------
 const PCODE = ["", "lift", "drop", "settle", "wait", "exposure", "rest", "calibrate", "probe", "level", "start"];
 let liveSame = 0;                                  // polls without a new live.json
-let layerTrend = new Map(), layerTrendCsv = null;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
-function layerTrendSave() {
+let layerTrend = new Map(), layerTrendCsv = null, ltSaved = 0;  // per-layer summary for Per Layer chart: layer -> {layer, peak, min, cm2, wait}
+function layerTrendSave(force) {
+  const n = Date.now();
+  if (!force && n - ltSaved < 5000) return;
+  ltSaved = n;
   try {
     const arr = Array.from(layerTrend.values()).slice(-400);
     sessionStorage.setItem("sgLayerTrend", JSON.stringify({csv: layerTrendCsv, d: arr}));
   } catch (e) {}
 }
+window.addEventListener("pagehide", () => layerTrendSave(true));
 try {
   const lt = JSON.parse(sessionStorage.getItem("sgLayerTrend") || "null");
   if (lt && Array.isArray(lt.d)) {
@@ -69,9 +73,17 @@ try {
   }
 } catch (e) {}
 
+let liveTimer = 0, liveAc = null, liveStartMs = 0, liveInFlight = false;
 async function pollLive() {
+  if (liveInFlight) return;
+  liveInFlight = true;
+  if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+  liveStartMs = Date.now();
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  liveAc = ac;
+  const abortTid = ac ? setTimeout(() => ac.abort(), 3500) : 0;
   try {
-    const r = await fetch(LIVE + "?" + Date.now(), {cache: "no-store"});
+    const r = await fetch(LIVE + "?" + Date.now(), ac ? {cache: "no-store", signal: ac.signal} : {cache: "no-store"});
     if (!r.ok) throw new Error(r.status === 404 ? "no live feed (logger not running?)" : "HTTP " + r.status);
     const j = await r.json();
     if (typeof j.now === "number") {
@@ -147,12 +159,26 @@ async function pollLive() {
     ST.sensor = liveSame >= 20 ? {ok: false, err: "the logger stopped updating"} :
       !j.have ? {ok: false, err: "no readings from the gauge board yet"} : {ok: true};
   } catch (e) {
-    ST.sensor = {ok: false, err: e.message};
+    ST.sensor = {ok: false, err: e && e.name === "AbortError" ? "live feed timed out, retrying" : (e && e.message) || "fetch error"};
+  } finally {
+    if (abortTid) clearTimeout(abortTid);
+    if (liveAc === ac) liveAc = null;
+    liveInFlight = false;
+    try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
+    try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
+    if (!liveTimer) liveTimer = setTimeout(pollLive, 250);
   }
-  render(); calAutoCheck(); calTick(); calRender();
-  if (typeof telOnLiveTick === "function") telOnLiveTick();
-  setTimeout(pollLive, 250);
 }
+// Wake stalled keep-alive fetches immediately when Chrome brings a backgrounded/throttled tab back to foreground
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (liveInFlight && liveAc && Date.now() - liveStartMs > 1500) {
+    try { liveAc.abort(); } catch (e) {}
+  } else if (!liveInFlight) {
+    if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+    pollLive();
+  }
+});
 
 // ---------- controls: sgwebd.tcl on port 8080 ----------
 // Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
@@ -228,7 +254,7 @@ setTimeout(() => {
 }, 0);
 async function pingHelper() {
   try {
-    const r = await fetch(HELPER + "/api/ping", {cache: "no-store"});
+    const r = await fetchT(HELPER + "/api/ping", {cache: "no-store"}, 5000);
     ST.helper = r.ok ? {ok: true} : {ok: false, err: "HTTP " + r.status};
     if (r.ok) {
       const d = await r.json().catch(() => null);
@@ -277,7 +303,7 @@ function authUi() {
 let setupPrompted = false;
 async function authPoll() {
   try {
-    const r = await fetch(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}});
+    const r = await fetchT(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}}, 5000);
     const j = await r.json();
     AUTH.ttl = j.ttl;
     AUTH.setup = !!j.setup;
@@ -294,7 +320,7 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:ha
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
-  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider"].join(",");
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#detbeep", "#detbeeptest"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
 const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";

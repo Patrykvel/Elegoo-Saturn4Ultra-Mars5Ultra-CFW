@@ -547,16 +547,30 @@ function featRows() {
       go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
                          "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
   }
-  const V = L && L.vat;
-  const detOn = (V && V.ok && typeof V.det === "number") ? !!V.det : (typeof telDetachAlertOn === "function" ? telDetachAlertOn() : true);
-  const safRows = [{key: "det", name: "Failed Print Alert", on: detOn,
-    val: detOn ? "live popup + Pause Print" : "Telemetry banner only",
-    open: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
+  const V = L && L.vat, D = L && L.det;
+  const detMode = (V && V.ok && typeof V.det === "number") ? V.det : ((typeof telDetachAlertOn === "function" && telDetachAlertOn()) ? 1 : 0);
+  const detBeep = !!(V && V.ok && V.det_beep);
+  if (detMode > 0) DETU.lastOn = detMode;
+  const detOn = detMode > 0;
+  const detVal = (D && D.ok && D.st === 2)
+    ? `AUTO-PAUSED L${D.pl || D.l}${D.rule ? " · " + D.rule : ""}`
+    : (D && D.ok && D.st === 1)
+      ? `ALERT L${D.l}${D.rule ? " · " + D.rule : ""}`
+      : (D && D.ok && D.st === 3)
+        ? "Ignored for this print"
+        : (detMode === 2
+            ? "Auto-Pause armed" + (detBeep ? " · buzzer" : "")
+            : (detMode === 1 ? "Alert only" + (detBeep ? " · buzzer" : "") : "Off (Telemetry banner only)"));
+  const safRows = [{key: "det", name: "Failed Print Guard", on: detOn,
+    val: detVal, inline: true, expanded: !!DETU.open, detMode, detBeep,
+    act: {label: "View", tipT: "Open Telemetry Studio", tipD: "Jump to Telemetry Studio to inspect live peel force, stress, and detachment markers."},
+    open: () => { DETU.open = !DETU.open; featRender(true); },
+    actGo: () => { if (typeof tabSet === "function") tabSet("telemetry"); },
     go: () => {
-      const next = !detOn;
-      if (typeof telSetDetachAlert === "function") telSetDetachAlert(next);
+      const next = detOn ? 0 : (DETU.lastOn || 1);
+      if (typeof telSetDetachAlert === "function") telSetDetachAlert(next > 0);
       if (V && V.ok) {
-        featSend("Failed Print Alert", [`vatguard det ${next ? 1 : 0}`], "Failed Print Alert " + (next ? "on" : "off"));
+        featSend("Failed Print Guard", [`vatguard det ${next}`], "Failed Print Guard " + (next === 2 ? "Auto-Pause" : next === 1 ? "Alert" : "off"));
       } else {
         toast("Failed Print Alert popup " + (next ? "on" : "off"));
         featRender(true);
@@ -583,6 +597,7 @@ function featRows() {
   g.push({t: "Safety", rows: safRows});
   return g;
 }
+const DETU = {open: false, lastOn: 1};
 let vatTripStopped = false;
 function vatRender() {
   const V = L && L.vat;
@@ -720,7 +735,7 @@ function featRender(force) {
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
     fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM. Click to expand the inline speed slider (20–100%), or toggle the switch for stock 100% control."],
-    det:  ["Failed Print Alert", "Monitors live peel telemetry during a print and shows an immediate popup with a Pause Print button if early angle collapse, low stress, or consecutive No-Peel indicates the print fell off the build plate or stuck to the FEP."],
+    det:  ["Failed Print Guard", "On-printer detachment detector (runs in C even with browser closed). Monitors solid layers (≥ 1.5 cm², island ≥ 1.2 cm²) for consecutive No-Peel, low stress, or bare-plate angle collapse with squish & suction vetoes. Click to choose Off / Alert / Auto-Pause and Buzzer."],
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
   const NOTE_TIPS = {
@@ -737,10 +752,20 @@ function featRender(force) {
     const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
-    const drawer = r.inline && r.expanded
-      ? `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
-        + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
-        + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`
+    const drawer = (r.inline && r.expanded)
+      ? (r.key === "det"
+          ? `<div class="fdrawer" id="detdrawer">`
+            + `<div class="seg full" id="detseg">`
+            + `<button type="button" class="${r.detMode === 0 ? "on" : ""}" data-detm="0" data-tip-t="Failed Print Guard Off" data-tip-d="Disables on-printer detachment alerts and auto-pause. Telemetry Studio still highlights detachment layers when reviewing logs.">Off</button>`
+            + `<button type="button" class="${r.detMode === 1 ? "on" : ""}" data-detm="1" data-tip-t="Alert Only" data-tip-d="Detects detachment on the printer (3× No-Peel, 4× Bare-Plate, 4/6 Angle Collapse, or 5× Low Stress), logs an alert, optionally beeps, and shows a popup with a Pause Print button without pausing automatically.">Alert</button>`
+            + `<button type="button" class="${r.detMode === 2 ? "on" : ""}" data-detm="2" data-tip-t="Alert + Auto-Pause" data-tip-d="Triggers a native print pause (and lifts the build plate cleanly) on sustained detachment confirmation (5+ layers or ≥ 2 rules with no active squish/suction veto), at most once per print so Resume never loops.">Auto-Pause</button>`
+            + `</div>`
+            + `<div class="fslider-row mt-2"><label class="fnote" style="flex:1 1 auto;margin-top:0" data-tip-t="Detachment Buzzer" data-tip-d="Sounds the printer's built-in buzzer when detachment is detected (2 short beeps on Alert, 3 beeps on Auto-Pause), even if touchscreen click sounds are muted."><span>Printer buzzer on alert / pause</span><input type="checkbox" role="switch" id="detbeep"${r.detBeep ? " checked" : ""}></label>`
+            + `<button type="button" class="btn sm" id="detbeeptest" data-tip-t="Test Printer Buzzer" data-tip-d="Plays a short double-beep on the printer's built-in buzzer (idle printer only) to verify audio volume and hardware mapping.">Test</button></div>`
+            + `</div>`
+          : `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
+            + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
+            + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`)
       : "";
     const chev = r.inline ? `<svg class="fchev${r.expanded ? " on" : ""}" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 4.25 6 7.75 9.5 4.25"/></svg>` : "";
     return `<div class="frow${r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
@@ -762,19 +787,34 @@ $("featlist").addEventListener("change", e => {
   if (e.target && e.target.id === "faninline") {
     FANU.dragging = false;
     fanSetSpeed(e.target.value);
+  } else if (e.target && e.target.id === "detbeep") {
+    const on = e.target.checked ? 1 : 0;
+    featSend("Detachment Buzzer", [`vatguard det beep ${on}`], "Detachment buzzer " + (on ? "on" : "off"));
   }
 });
 $("featlist").addEventListener("click", e => {
+  if (e.target && e.target.id === "detbeeptest") {
+    featSend("Buzzer Test", ["slowbeep test"], "Buzzer test sent");
+    return;
+  }
+  const dm = e.target.closest("[data-detm]");
+  if (dm) {
+    const m = +dm.dataset.detm;
+    if (m > 0) DETU.lastOn = m;
+    if (typeof telSetDetachAlert === "function") telSetDetachAlert(m > 0);
+    featSend("Failed Print Guard", [`vatguard det ${m}`], "Failed Print Guard: " + (m === 2 ? "Auto-Pause" : m === 1 ? "Alert" : "off"));
+    return;
+  }
   const sw = e.target.closest("[data-sw]"), act = e.target.closest("[data-act]"), op = e.target.closest("[data-open]");
   const row = k => (FEAT.rows || []).find(r => r.key === k);
   if (sw && !sw.disabled) { const r = row(sw.dataset.sw); if (r) r.go(); }
-  else if (act) { const r = row(act.dataset.act); if (r && r.open) r.open(); }
+  else if (act) { const r = row(act.dataset.act); if (r) { if (r.actGo) r.actGo(); else if (r.open) r.open(); } }
   else if (op) { const r = row(op.dataset.open); if (r && r.open) r.open(); }
 });
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", det: "telstudio", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {

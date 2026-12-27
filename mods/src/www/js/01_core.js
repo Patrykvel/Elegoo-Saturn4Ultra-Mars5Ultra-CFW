@@ -22,6 +22,13 @@ if (location.port !== "3030") {
 }
 const $ = id => document.getElementById(id);
 const parseDec = s => { const t = String(s ?? "").trim().replace(",", "."); return /^\d*(?:\.\d+)?$/.test(t) && t !== "" && t !== "." ? Number(t) : NaN; };
+// AbortController-backed fetch timeout so half-open keep-alive sockets on :3030/:8080 never hang polling
+function fetchT(url, opts, ms = 4000) {
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  const ac = new AbortController();
+  const tid = setTimeout(() => ac.abort(), ms);
+  return fetch(url, Object.assign({}, opts, {signal: ac.signal})).finally(() => clearTimeout(tid));
+}
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
 // ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
 const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
@@ -132,7 +139,9 @@ const PHASE = {start: "Start", calibrate: "Calibrate", probe: "Probe", level: "L
                exposure: "Exposure", rest: "Rest", lift: "Lift", drop: "Retract", settle: "Settle"};
 // readings: [seq, t, raw, phase, layer, job csv]; L = last live.json
 // highest / lowest reading of each layer (of the readings kept, ~15 min): Map "csv|layer" -> {mx: reading, mn: reading}
+let _lextLen = -1, _lextSeq = -1, _lextMap = new Map();
 function layerExt() {
+  if (_lextLen === readings.length && _lextSeq === lastSeq) return _lextMap;
   const m = new Map();
   for (const r of readings) {
     if (!r[5] || r[4] === "") continue;
@@ -140,6 +149,7 @@ function layerExt() {
     if (!e) { e = {layer: r[4], mx: r, mn: r}; m.set(k, e); }
     else { if (r[2] > e.mx[2]) e.mx = r; if (r[2] < e.mn[2]) e.mn = r; }
   }
+  _lextLen = readings.length; _lextSeq = lastSeq; _lextMap = m;
   return m;
 }
 let readings = [], lastSeq = 0, L = null, winS = 120, hover = null;
@@ -152,16 +162,38 @@ function fcRestore() {
     const d = JSON.parse(localStorage.getItem(FC_KEY) || "null");
     if (!d || !Array.isArray(d.r) || !d.r.length || !Array.isArray(d.t)) return;
     if (Date.now() / 1000 - d.at > 900) return;                    // saved over 15 min ago (browser clock): nothing worth showing
-    const tMax = d.r.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
-    readings = d.r.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
+    let rows = d.r;
+    if (d.v === 2 && Array.isArray(d.p) && Array.isArray(d.c)) {
+      rows = rows.map(x => [x[0], x[1], x[2], d.p[x[3]] || "", x[4], x[5] >= 0 ? (d.c[x[5]] || null) : null]);
+    }
+    const tMax = rows.reduce((m, x) => (typeof x[1] === "number" && x[1] > m && x[1] < 4e9 ? x[1] : m), 0);
+    readings = rows.filter(x => typeof x[1] === "number" && x[1] >= tMax - 900 && x[1] <= tMax + 5);
     temps = d.t; lastSeq = readings.length ? readings[readings.length - 1][0] : 0;
   } catch (e) {}
 }
 function fcSave(force) {
   const n = Date.now();
-  if (!force && n - fcSaved < 5000) return;
+  if (!force && (document.hidden || n - fcSaved < 15000)) return;
   fcSaved = n;
-  try { localStorage.setItem(FC_KEY, JSON.stringify({at: n / 1000, r: readings, t: temps})); } catch (e) {}   // a full / blocked storage just means no memory
+  try {
+    // Compact v2 format: deduplicate phase/csv strings and keep last 120 s at full rate + older samples thinned 4x (~400 KB vs ~4 MB)
+    const pTab = [], pMap = new Map(), cTab = [], cMap = new Map();
+    const tCut = readings.length ? readings[readings.length - 1][1] - 120 : 0;
+    const out = [];
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i];
+      if (r[1] < tCut && (i & 3) !== 0) continue;
+      let pi = pMap.get(r[3]);
+      if (pi === undefined) { pi = pTab.length; pTab.push(r[3] || ""); pMap.set(r[3], pi); }
+      let ci = -1;
+      if (r[5]) {
+        ci = cMap.get(r[5]);
+        if (ci === undefined) { ci = cTab.length; cTab.push(r[5]); cMap.set(r[5], ci); }
+      }
+      out.push([r[0], Math.round(r[1] * 1000) / 1000, r[2], pi, r[4], ci]);
+    }
+    localStorage.setItem(FC_KEY, JSON.stringify({v: 2, at: n / 1000, p: pTab, c: cTab, r: out, t: temps}));
+  } catch (e) {}   // a full / blocked storage just means no memory
 }
 fcRestore();
 window.addEventListener("pagehide", () => fcSave(true));

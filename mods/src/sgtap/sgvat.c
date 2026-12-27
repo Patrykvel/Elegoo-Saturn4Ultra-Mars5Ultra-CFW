@@ -361,7 +361,8 @@ static int vat_ok;
 static int vat_cfg_loaded;
 static uint64_t vat_base_try_ms;
 static volatile int vat_guard_on = 1;
-static volatile int vat_det_on = 1;
+static volatile int vat_det_on = 1;    /* 0 = off, 1 = alert only, 2 = alert + auto-pause */
+static volatile int vat_det_beep = 0;  /* 0 = silent, 1 = printer buzzer on detachment */
 static pthread_mutex_t vat_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static struct {
@@ -477,37 +478,48 @@ static void vat_save_cfg(void)
     int n;
     if (!sg_csvdir[0])
         return;
-    n = snprintf(line, sizeof line, "%d %d\n", vat_guard_on ? 1 : 0, vat_det_on ? 1 : 0);
+    n = snprintf(line, sizeof line, "%d %d %d\n",
+                 vat_guard_on ? 1 : 0,
+                 vat_det_on < 0 ? 0 : (vat_det_on > 2 ? 2 : (int)vat_det_on),
+                 vat_det_beep ? 1 : 0);
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, VAT_FILE);
     write_small(path, line, n);
 }
 
-static void vat_load_cfg(void)
+static int vat_load_cfg(void)
 {
     char path[160], buf[32];
-    double v[2];
+    double v[3];
     int n;
-    if (!sg_csvdir[0])
-        return;
+    if (!sg_csvdir[0] || access(sg_csvdir, F_OK) != 0)
+        return 0; /* storage not mounted yet: retry on later idle ticks */
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, VAT_FILE);
-    if (read_small(path, buf, sizeof buf) > 0 && (n = parse_nums(buf, v, 2)) >= 1) {
+    if (read_small(path, buf, sizeof buf) > 0 && (n = parse_nums(buf, v, 3)) >= 1) {
         if (v[0] == 0.0 || v[0] == 1.0)
             vat_guard_on = (int)v[0];
-        if (n >= 2 && (v[1] == 0.0 || v[1] == 1.0))
+        if (n >= 2 && (v[1] == 0.0 || v[1] == 1.0 || v[1] == 2.0))
             vat_det_on = (int)v[1];
+        if (n >= 3 && (v[2] == 0.0 || v[2] == 1.0))
+            vat_det_beep = (int)v[2];
     }
+    return 1;
 }
 
-static void sgvat_get_cfg(int *on, int *det)
+static void sgvat_get_cfg(int *on, int *det, int *beep)
 {
     *on = vat_guard_on ? 1 : 0;
-    *det = vat_det_on ? 1 : 0;
+    *det = vat_det_on < 0 ? 0 : (vat_det_on > 2 ? 2 : (int)vat_det_on);
+    if (beep)
+        *beep = vat_det_beep ? 1 : 0;
 }
 
-static void sgvat_set_cfg(int on, int det)
+static void sgvat_set_cfg(int on, int det, int beep)
 {
     vat_guard_on = on ? 1 : 0;
-    vat_det_on = det ? 1 : 0;
+    vat_det_on = det < 0 ? 0 : (det > 2 ? 2 : det);
+    if (beep >= 0)
+        vat_det_beep = beep ? 1 : 0;
+    vat_cfg_loaded = 1;
     vat_save_cfg();
 }
 
@@ -711,13 +723,34 @@ static void sgvat_guard_cmd(const char *c, char *res, size_t len)
         const char *p = c + 4;
         while (*p == ' ')
             p++;
-        if (*p != '0' && *p != '1') {
-            snprintf(res, len, "error: use vatguard det 0|1");
+        if (strncmp(p, "ignore", 6) == 0) {
+            sgtilt_det_ignore();
+            snprintf(res, len, "ok: detachment guard ignored for this print");
             return;
         }
-        vat_det_on = (*p == '1') ? 1 : 0;
+        if (strncmp(p, "beep ", 5) == 0) {
+            const char *q = p + 5;
+            while (*q == ' ')
+                q++;
+            if (*q != '0' && *q != '1') {
+                snprintf(res, len, "error: use vatguard det beep 0|1");
+                return;
+            }
+            vat_det_beep = (*q == '1') ? 1 : 0;
+            vat_cfg_loaded = 1;
+            vat_save_cfg();
+            snprintf(res, len, "ok: detachment buzzer %s", vat_det_beep ? "on" : "off");
+            return;
+        }
+        if (*p != '0' && *p != '1' && *p != '2') {
+            snprintf(res, len, "error: use vatguard det 0|1|2");
+            return;
+        }
+        vat_det_on = *p - '0';
+        vat_cfg_loaded = 1;
         vat_save_cfg();
-        snprintf(res, len, "ok: failed print alert %s", vat_det_on ? "on" : "off");
+        snprintf(res, len, "ok: failed print guard %s",
+                 vat_det_on == 2 ? "auto-pause" : (vat_det_on == 1 ? "alert" : "off"));
         return;
     }
     if (*c != '0' && *c != '1') {
@@ -725,6 +758,7 @@ static void sgvat_guard_cmd(const char *c, char *res, size_t len)
         return;
     }
     vat_guard_on = (*c == '1') ? 1 : 0;
+    vat_cfg_loaded = 1;
     vat_save_cfg();
     double zb = 0.0;
     int nb = 0;
@@ -940,9 +974,14 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         if (gok && vat.g_job_tare_n >= 5) {
             double g_rel = g - vat.g_job_tare;
             if (g_rel >= VAT_G_PROBE_PK || (g_rel >= VAT_G_PROBE_G && ++vat.g_hit_ticks >= 2)) {
-                char msg[96], raw[96];
-                snprintf(msg, sizeof msg, "Vat Debris Guard: impact during probe (%.0f g) — inspect vat!", g_rel);
-                snprintf(raw, sizeof raw, "probe g_rel=%.0f z=%.2f base=%.2f", g_rel, zok ? z : 0.0, vat.z_base);
+                char msg[96], raw[104];
+                if (zok && z > 20.0) {
+                    snprintf(msg, sizeof msg, "Vat Debris Guard: hit at Z=%.1f mm (%.0f g) — check plate lock & vat!", z, g_rel);
+                    snprintf(raw, sizeof raw, "Unexpected %.0f g force at Z=%.1f mm (expected bottom %.2f mm). Make sure the plate lever is locked.", g_rel, z, vat.z_base);
+                } else {
+                    snprintf(msg, sizeof msg, "Vat Debris Guard: impact during probe (%.0f g) — inspect vat!", g_rel);
+                    snprintf(raw, sizeof raw, "Unexpected %.0f g contact at Z=%.2f mm (expected bottom %.2f mm). Check FEP for cured debris.", g_rel, zok ? z : 0.0, vat.z_base);
+                }
                 vat_guard_trip(zok, z, now_ms, msg, raw);
             } else if (g_rel < VAT_G_PROBE_G) {
                 vat.g_hit_ticks = 0;
@@ -960,9 +999,14 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
             double thr = (dz > VAT_G_HEAT_OPEN_DZ) ? VAT_G_HEAT_OPEN_G : VAT_G_HEAT_PK;
             if (dz > VAT_G_LVL_DZ && g_rel >= thr) {
                 if (++vat.g_pk_ticks >= 2) {
-                    char msg[96], raw[96];
-                    snprintf(msg, sizeof msg, "Vat Debris Guard: impact during pre-heat at Z=%.2f mm (%.0f g) — inspect vat!", z, g_rel);
-                    snprintf(raw, sizeof raw, "heat z=%.3f base=%.3f dz=+%.3f g=%.0f thr=%.0f", z, vat.z_base, dz, g_rel, thr);
+                    char msg[96], raw[104];
+                    if (z > 20.0) {
+                        snprintf(msg, sizeof msg, "Vat Debris Guard: pre-heat hit Z=%.1f mm (%.0f g) — check plate lock & vat!", z, g_rel);
+                        snprintf(raw, sizeof raw, "Unexpected %.0f g force during pre-heat at Z=%.1f mm (bottom %.2f mm). Check plate lock & vat.", g_rel, z, vat.z_base);
+                    } else {
+                        snprintf(msg, sizeof msg, "Vat Debris Guard: impact during pre-heat at Z=%.2f mm (%.0f g) — inspect vat!", z, g_rel);
+                        snprintf(raw, sizeof raw, "Hit %.0f g (+%.2f mm above bottom %.2f mm, limit %.0f g). Inspect vat for debris or stuck print.", g_rel, dz, vat.z_base, thr);
+                    }
                     vat_guard_trip(1, z, now_ms, msg, raw);
                 }
             } else {
@@ -989,9 +1033,9 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
                 else
                     vat.g_pk_ticks = 0;
                 if (vat.g_hit_ticks >= VAT_G_LVL_TICKS || vat.g_pk_ticks >= 2) {
-                    char msg[96], raw[96];
+                    char msg[96], raw[104];
                     snprintf(msg, sizeof msg, "Vat Debris Guard: early hit at Z=%.2f mm (+%.2f mm, %.0f g) — inspect vat!", z, dz, g_rel);
-                    snprintf(raw, sizeof raw, "level z=%.3f base=%.3f dz=+%.3f g=%.0f t=%d", z, vat.z_base, dz, g_rel, vat.g_hit_ticks);
+                    snprintf(raw, sizeof raw, "Sustained %.0f g resistance +%.2f mm above expected bottom (%.2f mm). Inspect FEP for debris.", g_rel, dz, vat.z_base);
                     vat_guard_trip(1, z, now_ms, msg, raw);
                 }
             } else {
@@ -1006,9 +1050,9 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         if (zm_zero_mm(&z0)) {
             double dz = z0 - vat.z_base;
             if (dz > VAT_G_FINAL_DZ) {
-                char msg[96], raw[96];
+                char msg[96], raw[104];
                 snprintf(msg, sizeof msg, "Vat Debris Guard: plate stopped +%.2f mm too high (Z=%.2f vs %.2f) — inspect vat!", dz, z0, vat.z_base);
-                snprintf(raw, sizeof raw, "zero_machine=%.3f base=%.3f dz=+%.3f", z0, vat.z_base, dz);
+                snprintf(raw, sizeof raw, "Leveling finished +%.2f mm higher than expected (Z=%.2f vs %.2f mm). Check FEP for a flat cured layer.", dz, z0, vat.z_base);
                 vat_guard_trip(1, zok ? z : z0, now_ms, msg, raw);
             }
         }
@@ -1022,12 +1066,13 @@ static void sgvat_idle(uint64_t now_ms)
     if (!vat_ok)
         return;
 
-    /* Lazy-load VATGUARD and LEVELS.csv once sg_csvdir is ready after boot */
-    if (sg_csvdir[0] && (!vat_cfg_loaded || (vat.n_base == 0 && now_ms - vat_base_try_ms > 5000ull))) {
+    /* Lazy-load VATGUARD and LEVELS.csv once /media/mmcblk0p2/sglog is mounted after boot */
+    if (sg_csvdir[0] && ((!vat_cfg_loaded && now_ms - vat_base_try_ms > 1000ull) ||
+                         (vat.n_base == 0 && now_ms - vat_base_try_ms > 5000ull))) {
         vat_base_try_ms = now_ms;
         if (!vat_cfg_loaded) {
-            vat_load_cfg();
-            vat_cfg_loaded = 1;
+            if (vat_load_cfg())
+                vat_cfg_loaded = 1;
         }
         double zb = 0.0;
         int nb = 0;
@@ -1222,12 +1267,13 @@ static int sgvat_json(char *buf, size_t len)
     if (!vat_ok)
         return snprintf(buf, len, ",\"vat\":null");
     char msg[160], verd[24], tmsg[160];
-    int st, nb, hr, hk, gon, gdet, gtrip;
+    int st, nb, hr, hk, gon, gdet, gbeep, gtrip;
     double zb, zn, gn, zh, dz, gp, gs, rm;
     pthread_mutex_lock(&vat_lock);
     st = vat.st;
     gon = vat_guard_on ? 1 : 0;
-    gdet = vat_det_on ? 1 : 0;
+    gdet = vat_det_on < 0 ? 0 : (vat_det_on > 2 ? 2 : (int)vat_det_on);
+    gbeep = vat_det_beep ? 1 : 0;
     gtrip = vat.g_job_tripped ? 1 : 0;
     zb = vat.z_base;
     nb = vat.n_base;
@@ -1245,8 +1291,8 @@ static int sgvat_json(char *buf, size_t len)
     js(tmsg, sizeof tmsg, vat.g_trip_msg);
     pthread_mutex_unlock(&vat_lock);
     return snprintf(buf, len,
-        ",\"vat\":{\"ok\":1,\"on\":%d,\"det\":%d,\"trip\":%d,\"tmsg\":\"%s\",\"st\":%d,\"z_base\":%.3f,\"n_base\":%d,"
+        ",\"vat\":{\"ok\":1,\"on\":%d,\"det\":%d,\"det_beep\":%d,\"trip\":%d,\"tmsg\":\"%s\",\"st\":%d,\"z_base\":%.3f,\"n_base\":%d,"
         "\"z_now\":%.2f,\"g_now\":%.0f,\"has_res\":%d,\"kind\":%d,\"verdict\":\"%s\","
         "\"z_hit\":%.3f,\"dz\":%.3f,\"g_peak\":%.0f,\"g_set\":%.0f,\"ramp\":%.3f,\"msg\":\"%s\"}",
-        gon, gdet, gtrip, tmsg, st, zb, nb, zn, gn, hr, hk, verd, zh, dz, gp, gs, rm, msg);
+        gon, gdet, gbeep, gtrip, tmsg, st, zb, nb, zn, gn, hr, hk, verd, zh, dz, gp, gs, rm, msg);
 }

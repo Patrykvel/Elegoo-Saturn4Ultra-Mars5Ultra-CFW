@@ -1507,7 +1507,7 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
-            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
+            } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "vatguard det 2" || $cmd eq "vatguard det beep 0" || $cmd eq "vatguard det beep 1" || $cmd eq "vatguard det ignore" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
             } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^lvlprobe jog [+-]0\.(0[1-9]|10)$} $cmd]} {
@@ -1964,10 +1964,117 @@ proc accept {srv} {
     set tmr($c) [after 10000 [list drop $c]]
 }
 
+# Local headless SDCP v3 WebSocket client (127.0.0.1:3030) for on-printer Auto-Pause (Cmd 129) / Stop (Cmd 130).
+# Uses RFC 6455 client-masked text frames with 7-bit-safe mask bytes (0x37 0x5a 0x2c 0x61) so ASCII JSON stays single-byte.
+proc ws_pack_text {msg} {
+    set n [string bytelength $msg]
+    set hdr ""
+    pack hdr 0x81 -intbe 8 0
+    if {$n < 126} {
+        pack hdr [expr {0x80 | $n}] -intbe 8 8
+        pack hdr 0x375a2c61 -intbe 32 16
+    } else {
+        pack hdr 0xfe -intbe 8 8
+        pack hdr $n -intbe 16 16
+        pack hdr 0x375a2c61 -intbe 32 32
+    }
+    set mk {55 90 44 97}
+    set body ""
+    for {set i 0} {$i < $n} {incr i} {
+        scan [string index $msg $i] %c ch
+        append body [format %c [expr {$ch ^ [lindex $mk [expr {$i & 3}]]}]]
+    }
+    return "${hdr}${body}"
+}
+
+proc sdcp_local_cmd {cmd_num} {
+    set sdcp_port [env SGWEBD_SDCP_PORT 3030]
+    set ok 0
+    set err ""
+    if {[catch {
+        set s [socket stream 127.0.0.1:$sdcp_port]
+        fconfigure $s -translation binary -buffering none
+        $s ndelay 1
+        set req "GET /websocket HTTP/1.1\r\nHost: 127.0.0.1:$sdcp_port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: c2d3ZWJkYXV0b3BhdXNl==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        $s puts -nonewline $req
+        set buf ""
+        for {set t 0} {$t < 40} {incr t} {
+            set d ""
+            catch { set d [$s read] }
+            if {$d ne ""} { append buf $d }
+            if {[string first "\r\n\r\n" $buf] >= 0} break
+            after 25
+        }
+        if {[string first " 101 " $buf] < 0} {
+            error "ws upgrade failed"
+        }
+        set ts [clock seconds]
+        set q0 "{\"Id\":\"\",\"Data\":{\"Cmd\":0,\"Data\":{},\"RequestID\":\"sg000000000000000000000000000001\",\"MainboardID\":\"\",\"TimeStamp\":$ts,\"From\":0},\"Topic\":\"sdcp/request/\"}"
+        $s puts -nonewline [ws_pack_text $q0]
+        set mb ""
+        set rbuf ""
+        for {set t 0} {$t < 60} {incr t} {
+            set d ""
+            catch { set d [$s read] }
+            if {$d ne ""} { append rbuf $d }
+            # Strip NUL bytes from 16-bit WS frame headers (\x81\x7e\x00\xNN) so Jim regexp scans the JSON payload
+            set rtxt [string map [list "\x00" ""] $rbuf]
+            if {[regexp {"MainboardID"\s*:\s*"([A-Za-z0-9_-]+)"} $rtxt -> mb]} break
+            after 25
+        }
+        if {$mb eq ""} {
+            error "MainboardID timeout"
+        }
+        set ts [clock seconds]
+        set q1 "{\"Id\":\"\",\"Data\":{\"Cmd\":$cmd_num,\"Data\":{},\"RequestID\":\"sg000000000000000000000000000002\",\"MainboardID\":\"$mb\",\"TimeStamp\":$ts,\"From\":0},\"Topic\":\"sdcp/request/$mb\"}"
+        $s puts -nonewline [ws_pack_text $q1]
+        set abuf ""
+        for {set t 0} {$t < 40} {incr t} {
+            set d ""
+            catch { set d [$s read] }
+            if {$d ne ""} { append abuf $d }
+            set atxt [string map [list "\x00" ""] $abuf]
+            if {[string first "sg000000000000000000000000000002" $atxt] >= 0} break
+            after 25
+        }
+        catch {$s close}
+        set ok 1
+    } err]} {
+        catch {$s close}
+        log "sdcp_local_cmd $cmd_num failed: $err"
+        return 0
+    }
+    log "sdcp_local_cmd $cmd_num sent (ok=$ok)"
+    return $ok
+}
+
+proc sdcp_action_poll {} {
+    global livedir
+    set reqf [file join $livedir sdcp_action.req]
+    if {[file isfile $reqf]} {
+        set txt ""
+        catch {
+            set f [open $reqf r]
+            set txt [string trim [read $f]]
+            close $f
+        }
+        catch { file delete $reqf }
+        if {[regexp {^pause ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?$} $txt -> ly - rn]} {
+            log "detachment auto-pause requested at L$ly ($rn)"
+            sdcp_local_cmd 129
+        } elseif {[regexp {^stop ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?$} $txt -> ly - rn]} {
+            log "guard auto-stop requested at L$ly ($rn)"
+            sdcp_local_cmd 130
+        }
+    }
+    after 1000 sdcp_action_poll
+}
+
 ensure_www 1
 foreach port $ports {
     set srv [socket stream.server 0.0.0.0:$port]
     $srv readable [list accept $srv]
     log "sgwebd listening on $port"
 }
+after 1000 sdcp_action_poll
 vwait forever

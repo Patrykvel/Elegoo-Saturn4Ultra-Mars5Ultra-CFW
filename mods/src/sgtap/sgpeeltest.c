@@ -651,6 +651,7 @@ static void test_hybrid_suction_cup_classifier_and_gate(void)
     assert(st == 1); /* 1st hit: hysteresis waits for 2nd layer */
     st = sp_suc_update(&s, 57, 30, 2.2, 2.2, 4.9, 4.9, 1450.0, 350.0, 950.0, 5.0, 1.5, 0);
     assert(st == 2); /* 2nd consecutive hit: confirmed suction cup! */
+    assert(s.trigger_kind == 3 && s.first_layer == 57 && s.first_cav > 4.8 && s.first_sq > 900.0);
     /* Even if Auto-Slow lowers peak_g to 500 g (normal peel stress), hydraulic squish (900 g / 2.2 = 409 g/cm^2, 5.0 s) keeps suction == 2! */
     for (int l = 58; l <= 61; l++) {
         st = sp_suc_update(&s, l, 30, 2.2, 2.2, 4.9, 4.9, 500.0, 350.0, 900.0, 5.0, 5.0, 0);
@@ -705,6 +706,149 @@ static void test_dead_sensor_no_early_stop(void)
     printf("PASS test_dead_sensor_no_early_stop: zero-sample & mid-drop fail safe to 140 deg\n");
 }
 
+static void test_detachment_guard_2tier_and_vetoes(void)
+{
+    struct sp_det_fail d;
+    int ev;
+
+    /* 1. Healthy flat bridge (suction_test_tower L258: 7.12 cm^2, 1509 g, 19.4 deg, 56.2 geom, 212 g/cm^2)
+     *    and active suction cup (suction == 2, sep = 9.3 deg) must produce ZERO alerts/pauses. */
+    sp_det_fail_reset(&d);
+    for (int l = 30; l <= 45; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 0, 1509.0, 500.0, 19.4, 56.2, 45.0, 82.0, 7.12, 7.12, 0, 0, 50.0, 15.0);
+        assert(ev == 0 && d.state == 0);
+    }
+    for (int l = 46; l <= 60; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 0, 1380.0, 470.0, 9.3, 56.2, 45.0, 90.0, 2.27, 2.27, 2, 0, 930.0, 260.0);
+        assert(ev == 0 && d.state == 0);
+    }
+    assert(d.ema_n >= 10 && d.ema_stress > 200.0);
+
+    /* 2. Support-only forest (cm2 = 3.0, max_isl = 0.35 < 1.2) -> ignored completely */
+    sp_det_fail_reset(&d);
+    for (int l = 30; l <= 40; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 120.0, 350.0, 32.0, 45.0, 45.0, 20.0, 3.0, 0.35, 0, 0, 20.0, 2.0);
+        assert(ev == 0 && d.state == 0);
+    }
+
+    /* 3. Old-driver 3-layer nopeel glitch WITH intact sustained hydraulic squish (+0.5 s hold = 240 g):
+     *    triggers WARN on 3rd layer, NEVER triggers Auto-Pause (both <5 layers and sustained squish veto). */
+    sp_det_fail_reset(&d);
+    for (int l = 506; l <= 508; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 260.0, 321.0, 46.2, 58.2, 45.0, 100.0, 5.51, 5.51, 0, 0, 340.0, 240.0);
+        if (l < 508) assert(ev == 0);
+        else assert(ev == SP_DET_EV_WARN && d.state == 1 && !d.auto_paused);
+    }
+    /* Even 5 consecutive nopeel with sustained +0.5 s squish (240 g / 5.51 = 43.6 g/cm^2 >= 35) stays WARN */
+    for (int l = 509; l <= 510; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 260.0, 321.0, 46.2, 58.2, 45.0, 100.0, 5.51, 5.51, 0, 0, 400.0, 240.0);
+        assert((ev & SP_DET_EV_PAUSE) == 0 && !d.auto_paused);
+    }
+
+    /* 4. Real total detachment (5.31 cm^2 cylinder, nopeel, low squish):
+     *    WARN at 3rd layer, AUTO-PAUSE at 5th layer, and NEVER re-pauses after Resume (L76+). */
+    sp_det_fail_reset(&d);
+    assert(sp_det_fail_update(&d, 2, 71, 5, 1, 220.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 25.0, 2.0) == 0);
+    assert(sp_det_fail_update(&d, 2, 72, 5, 1, 190.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 25.0, 2.0) == 0);
+    ev = sp_det_fail_update(&d, 2, 73, 5, 1, 160.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 25.0, 2.0);
+    assert(ev == SP_DET_EV_WARN && d.state == 1 && d.first_layer == 73);
+    assert(strcmp(sp_det_rule_name(d.first_rule), "nopeel") == 0);
+    assert(strstr(sp_det_rule_human(d.first_rule), "No peel") != NULL);
+    assert(sp_det_fail_update(&d, 2, 74, 5, 1, 130.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 20.0, 2.0) == 0);
+    ev = sp_det_fail_update(&d, 2, 75, 5, 1, 100.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 15.0, 1.5);
+    assert(ev == SP_DET_EV_PAUSE && d.state == 2 && d.pause_layer == 75 && d.auto_paused == 1);
+    /* Subsequent layers after user Resumes must NOT re-trigger Auto-Pause */
+    for (int l = 76; l <= 85; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 50.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 10.0, 1.0);
+        assert(ev == 0 && d.auto_paused == 1);
+    }
+
+    /* 5. Mode 1 (Alert only) fires WARN at 3rd layer and NEVER fires PAUSE */
+    sp_det_fail_reset(&d);
+    for (int l = 71; l <= 80; l++) {
+        ev = sp_det_fail_update(&d, 1, l, 5, 1, 120.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 15.0, 1.5);
+        assert((ev & SP_DET_EV_PAUSE) == 0);
+    }
+    assert(d.state == 1 && !d.auto_paused);
+
+    /* 6. Early bare-plate snap (R1 earlyReb): WARN at 4th layer, AUTO-PAUSE at 5th */
+    sp_det_fail_reset(&d);
+    for (int i = 0; i < 5; i++) {
+        ev = sp_det_fail_update(&d, 2, 40 + i, 5, 0, 480.0, 350.0, 20.0, 56.0, 45.0, 82.0, 5.0, 5.0, 0, 0, 40.0, 5.0);
+        if (i < 3) assert(ev == 0);
+        else if (i == 3) assert(ev == SP_DET_EV_WARN);
+        else assert(ev == SP_DET_EV_PAUSE && d.pause_layer == 44);
+    }
+
+    /* 7. User ignore suppresses further events */
+    sp_det_fail_reset(&d);
+    d.ignored = 1;
+    for (int l = 71; l <= 78; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 80.0, 350.0, 32.0, 52.0, 45.0, 10.0, 5.31, 5.31, 0, 0, 10.0, 1.0);
+        assert(ev == 0 && d.state == 3);
+    }
+
+    /* 8. Low-Z bare-plate return splash (live 12K Test 1 L86-L90: peak squish_g ~1080 g decays to
+     *    squish_hold_g ~2 g by +0.5 s): must NOT veto Auto-Pause regardless of min_wait / Dynamic Wait! */
+    sp_det_fail_reset(&d);
+    for (int l = 86; l <= 90; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 340.0 - (l - 86) * 9.0, 516.0, 34.1, 52.8, 45.0, 25.0,
+                                5.31, 5.31, 0, 0, 1080.0, 2.0);
+        if (l < 88) assert(ev == 0);
+        else if (l == 88) assert(ev == SP_DET_EV_WARN);
+        else if (l == 89) assert(ev == 0);
+        else assert(ev == SP_DET_EV_PAUSE && d.pause_layer == 90);
+    }
+
+    /* 9. Hollow small-wall cone tear-off (live suction_peel_test L500-L516: cm2 = 0.38 cm^2 < 1.5 cm^2,
+     *    peak_g = 240 g -> 0.6 g at L512): R5 zeroDrop fires WARN at L514 and AUTO-PAUSE at L516! */
+    sp_det_fail_reset(&d);
+    for (int l = 490; l <= 511; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 240.0, 332.0, 32.0, 42.6, 45.0, 100.0,
+                                0.38, 0.38, 0, 0, 35.0, 10.0);
+        assert(ev == 0 && d.state == 0);
+    }
+    for (int l = 512; l <= 516; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 1, 0.6, 333.0, 32.1, 42.6, 45.0, 100.0,
+                                0.38, 0.38, 0, 0, 450.0, 1.5); /* even with low-Z 450 g return splash! */
+        if (l < 514) assert(ev == 0);
+        else if (l == 514) assert(ev == SP_DET_EV_WARN && strcmp(sp_det_rule_name(d.first_rule), "zeroDrop") == 0);
+        else if (l == 515) assert(ev == 0);
+        else assert(ev == SP_DET_EV_PAUSE && d.pause_layer == 516);
+    }
+
+    /* 10. Audit regression: large healthy print (40 cm^2) with Dynamic Lift actively capping force
+     *     at 2000 g (50 g/cm^2 < 75 g/cm^2, dl_throttling = 1) must NEVER trigger R3 lowStress! */
+    sp_det_fail_reset(&d);
+    for (int l = 25; l <= 40; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 0, 2000.0, 350.0, 28.0, 62.0, 45.0, 85.0,
+                                40.0, 40.0, 0, 1, 800.0, 200.0);
+        assert(ev == 0 && d.state == 0);
+    }
+
+    /* 11. Audit regression: huge healthy slab (80 cm^2) with DL OFF pulling 3200 g (40 g/cm^2 < 75 g/cm^2)
+     *     must NEVER trigger R3 lowStress because absolute peel force >= 2200 g proves firm adhesion! */
+    sp_det_fail_reset(&d);
+    for (int l = 25; l <= 40; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 0, 3200.0, 350.0, 32.0, 68.0, 45.0, 85.0,
+                                80.0, 80.0, 0, 0, 1200.0, 400.0);
+        assert(ev == 0 && d.state == 0);
+    }
+
+    /* 12. Audit regression: multi5 L235-L240 (85% detached: 1136 g on 17.18 cm^2 = 66 g/cm^2,
+     *     DL at full speed dl_throttling = 0, peak < 2200 g) STILL triggers WARN L239 & PAUSE L240! */
+    sp_det_fail_reset(&d);
+    for (int l = 235; l <= 240; l++) {
+        ev = sp_det_fail_update(&d, 2, l, 5, 0, 1150.0, 321.0, 16.7, 70.2, 45.0, 65.0,
+                                17.18, 6.16, 0, 0, 473.0, 80.0);
+        if (l < 239) assert(ev == 0);
+        else if (l == 239) assert(ev == SP_DET_EV_WARN && strcmp(sp_det_rule_name(d.first_rule), "lowStress") == 0);
+        else assert(ev == SP_DET_EV_PAUSE && d.pause_layer == 240 && strcmp(sp_det_rule_name(d.pause_rule), "lowStress") == 0);
+    }
+
+    printf("PASS test_detachment_guard_2tier_and_vetoes\n");
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -725,6 +869,7 @@ int main(void)
     test_island_metrics_suction_and_lever();
     test_hybrid_suction_cup_classifier_and_gate();
     test_dead_sensor_no_early_stop();
+    test_detachment_guard_2tier_and_vetoes();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

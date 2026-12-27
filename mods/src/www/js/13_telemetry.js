@@ -53,6 +53,7 @@
     cmp: null,
     detachAlertOn: (() => { try { return localStorage.getItem("sgDetachAlert") !== "0"; } catch (e) { return true; } })(),
     detachDismissedJob: "",
+    detachDismissedSt: 0,
     detachCheckedLayer: -1,
     detachBusy: false,
     detachLastLayer: null,
@@ -73,10 +74,10 @@
      tip: "Per-layer peel force magnitude from the release detector, Dynamic Lift, or the recorded lift-window minimum.",
      get: (r, l) => l ? l.peakG : r.dlPeak},
     {id: "stress", p: 1, name: "Peel Stress",  u: "g/cm²", c: "--bad",    ag: "stress", kind: "step", on: false,
-     tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
+     tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Blank on tiny tips/supports (< 0.2 cm²); base spikes above chart scale are marked along the top edge — zoom into base layers to expand.",
      get: (r, l) => l ? l.stress : NaN},
     {id: "squish", p: 1, name: "Squish Stress", u: "g/cm²", c: "--cyellow", ag: "stress", kind: "step", on: false,
-     tip: "Specific hydraulic retract pressure (squish_g / max_island_cm², layers ≥ 0.2 cm²). Tracks resin viscosity and cold-vat squeeze resistance on heaterless printers, and spikes on unvented suction cups.",
+     tip: "Specific hydraulic retract pressure (squish_g / max_island_cm², layers ≥ 0.2 cm²). Blank on tiny tips/supports (< 0.2 cm²); base spikes above chart scale are marked along the top edge.",
      get: (r, l) => l ? l.squishStress : NaN},
     {id: "lht",    p: 1, name: "Layer Height", u: "mm",  c: "--warn",     ag: "mm",   kind: "line",  on: true,
      tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
@@ -214,7 +215,7 @@
           iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms"),
           iMi = idx("max_isl_cm2"), iIc = idx("isl_cnt"), iMim = idx("max_isl_ymax"),
           iMc = idx("max_cav_cm2"), iCc = idx("cav_cnt"), iMcm = idx("max_cav_ymax"),
-          iSuc = idx("suction"), iSq = idx("squish_g");
+          iSuc = idx("suction"), iSq = idx("squish_g"), iDst = idx("det_st");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -247,7 +248,8 @@
         cavCnt: iCc >= 0 ? num(c[iCc]) : NaN,
         maxCavYm: iMcm >= 0 ? num(c[iMcm]) : NaN,
         suction: iSuc >= 0 ? num(c[iSuc]) : NaN,
-        squishG: iSq >= 0 ? num(c[iSq]) : NaN
+        squishG: iSq >= 0 ? num(c[iSq]) : NaN,
+        detSt: iDst >= 0 ? num(c[iDst]) : NaN
       });
     }
     return map;
@@ -469,9 +471,10 @@
   }
 
   function detectDetachment(ls) {
-    let earlyReb = null, early = null, lowStress = null, nopeel3 = null;
+    let earlyReb = null, early = null, lowStress = null, nopeel3 = null, zeroDrop = null;
     const win = [0, 0, 0, 0, 0, 0];
-    let wi = 0, rebRun = 0, loRun = 0, npRun = 0;
+    let wi = 0, rebRun = 0, loRun = 0, npRun = 0, zeroRun = 0;
+    let emaPeak = 0, emaPeakN = 0;
     const badSet = new Set();
     const reasonMap = new Map();
     const addReason = (layer, msg) => {
@@ -482,6 +485,22 @@
     };
     for (const l of ls) {
       let earlyHit = 0;
+      const cm2Ok = Number.isFinite(l.cm2) && l.cm2 >= 0.20;
+      if (l.layer >= 20 && cm2Ok && Number.isFinite(l.peakG) && l.peakG >= 60) {
+        emaPeak = emaPeakN === 0 ? l.peakG : (0.85 * emaPeak + 0.15 * l.peakG);
+        emaPeakN++;
+      }
+      const sqVal = Number.isFinite(l.squishG) ? l.squishG : 0;
+      if (l.layer >= 20 && cm2Ok && emaPeakN >= 10 && emaPeak >= 60 &&
+          Number.isFinite(l.peakG) && l.peakG < 15 && l.peakG < emaPeak * 0.10 && sqVal < 25) {
+        zeroRun++;
+        if (zeroRun >= 3) addReason(l.layer, `Peel force collapsed to zero (${l.peakG.toFixed(1)} g vs ${Math.round(emaPeak)} g baseline on ${l.cm2.toFixed(2)} cm²)`);
+      } else {
+        zeroRun = 0;
+      }
+      if (zeroRun === 3 && !zeroDrop) {
+        zeroDrop = {kind: "zeroDrop", layer: l.layer, detail: `Peel force collapsed to near zero from L${l.layer} (${l.peakG.toFixed(1)} g vs ${Math.round(emaPeak)} g baseline on ${l.cm2.toFixed(2)} cm²)`};
+      }
       if (isSolidLayer(l)) {
         const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
         const isBaseFull = Number.isFinite(l.gateDeg) && l.gateDeg >= 139;
@@ -489,7 +508,8 @@
         // never 1500-6800 g like a healthy flat bridge or solid monolith peeling cleanly at 18-20 deg.
         const bareForce = Number.isFinite(l.peakG) &&
           ((Number.isFinite(l.peakMin) && l.peakMin > 0) ? (l.peakG < l.peakMin * 1.85) : (l.peakG < 900));
-        if (!isBaseFull && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+        const noSuction = l.suction !== 2;
+        if (!isBaseFull && noSuction && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && (l.geomDeg - l.sepDeg) >= 18 &&
             Number.isFinite(l.rebEnd) && l.rebEnd >= 65 &&
             bareForce && Number.isFinite(st) && st < 190) {
@@ -501,12 +521,13 @@
         if (rebRun === 4 && !earlyReb) {
           earlyReb = {kind: "earlyReb", layer: l.layer, detail: `Early bare-plate signature at L${l.layer} (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%, ${Math.round(st)} g/cm²)`};
         }
-        if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
+        if (!isBaseFull && noSuction && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && l.sepDeg < 22 && l.sepDeg < l.geomDeg * 0.45 &&
             bareForce && Number.isFinite(st) && st < 190) {
           earlyHit = 1;
         }
-        if (l.layer > 20 && Number.isFinite(st) && st < 75) {
+        const dlThrottle = Number.isFinite(l.dlF) && l.dlF < 0.90;
+        if (l.layer > 20 && Number.isFinite(st) && st < 75 && !dlThrottle && Number.isFinite(l.peakG) && l.peakG < 2200) {
           loRun++;
           if (loRun >= 5) addReason(l.layer, `Low peel stress (${Math.round(st)} g/cm² < 75 g/cm², ${Math.round(l.peakG)} g / ${l.cm2.toFixed(2)} cm²)`);
         } else {
@@ -538,7 +559,7 @@
         }
       }
     }
-    const hits = [earlyReb, early, lowStress, nopeel3].filter(Boolean).sort((a, b) => a.layer - b.layer);
+    const hits = [earlyReb, early, lowStress, nopeel3, zeroDrop].filter(Boolean).sort((a, b) => a.layer - b.layer);
     if (!hits.length) return {detected: false, first: null, originLayer: null, hits: [], layers: [], reasonMap};
     const layers = Array.from(badSet).sort((a, b) => a - b);
     // Trace backwards from first confirmation to estimate where peel angle / adhesion first started slipping
@@ -551,8 +572,10 @@
         const pst = Number.isFinite(pl.stress) ? pl.stress : (Number.isFinite(pl.peakG) && Number.isFinite(pl.cm2) && pl.cm2 > 0 ? pl.peakG / pl.cm2 : NaN);
         const plBare = Number.isFinite(pl.peakG) &&
           ((Number.isFinite(pl.peakMin) && pl.peakMin > 0) ? (pl.peakG < pl.peakMin * 1.85) : (pl.peakG < 900));
-        const abnormal = !plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
-          (plBare && Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 190)));
+        const abnormal = hits[0].kind === "zeroDrop"
+          ? (Number.isFinite(pl.peakG) && pl.peakG < 15 && Number.isFinite(pl.cm2) && pl.cm2 >= 0.20)
+          : (!plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
+            (plBare && Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 190))));
         if (abnormal) originLayer = pl.layer;
         else break;
       }
@@ -560,27 +583,79 @@
     return {detected: true, first: hits[0], originLayer, hits, layers, reasonMap};
   }
 
-  function showDetachPopup(det, jobCsv) {
+  function showDetachPopup(det, jobCsv, isAutoPaused) {
     const dlg = $("detachdlg");
-    if (!dlg || dlg.open || !det || !det.detected) return;
-    if (TEL.detachDismissedJob === jobCsv) return;
+    if (!dlg || !det || !det.detected) return;
+    const stLv = isAutoPaused ? 2 : 1;
+    if (TEL.detachDismissedJob === jobCsv && TEL.detachDismissedSt >= stLv) return;
+    if (dlg.open && Number(dlg.dataset.st || 0) >= stLv) return;
+    dlg.dataset.st = String(stLv);
     TEL.detachLastLayer = det.first.layer;
     const orig = (det.originLayer !== null && det.originLayer < det.first.layer)
-      ? ` (decline started ~L${det.originLayer})` : "";
+      ? ` (first signs at L${det.originLayer})` : "";
     const details = det.hits.map(h => `<li>${esc(h.detail)}</li>`).join("");
+    const metricsHtml = det.metrics && det.metrics.length
+      ? `<div class="sub" style="margin:6px 0 8px"><b>Why this alert appeared:</b> ${det.metrics.map(m => esc(m)).join(" · ")}</div>`
+      : "";
+    const titleEl = $("detachtitle");
+    if (titleEl) titleEl.textContent = isAutoPaused ? "⏸ Print Auto-Paused" : "⚠ Possible Print Detachment";
     $("detachbody").innerHTML =
-      `<p><b>Confirmed at layer L${det.first.layer}${orig}.</b></p>` +
+      `<p><b>${isAutoPaused
+        ? `The printer was automatically paused at layer L${det.first.layer}${orig}.`
+        : `Possible print detachment detected at layer L${det.first.layer}${orig}.`}</b></p>` +
       `<ul style="margin:6px 0 8px 18px;padding:0">${details}</ul>` +
-      `<p class="sub">Pause the print to inspect the build plate and FEP before wasting resin or risking FEP damage.</p>`;
+      metricsHtml +
+      `<p class="sub">${isAutoPaused
+        ? "Inspect the build plate and FEP film. Click Resume if the model is still firmly attached, or Stop the job from Overview or the touchscreen."
+        : "Pause the print to check the build plate and FEP film before wasting resin or risking film damage."}</p>`;
     const pb = $("detachpause");
-    if (pb) { pb.disabled = false; pb.textContent = "Pause Print"; }
-    dlg.showModal();
+    if (pb) {
+      pb.disabled = false;
+      pb.dataset.act = isAutoPaused ? "resume" : "pause";
+      pb.textContent = isAutoPaused ? "Resume Print" : "Pause Print";
+      pb.className = isAutoPaused ? "btn primary" : "btn danger";
+    }
+    const ib = $("detachignore");
+    if (ib) ib.textContent = isAutoPaused ? "Close" : "Ignore for this print";
+    if (!dlg.open) dlg.showModal();
   }
 
   async function checkLiveDetach() {
-    if (!(L && L.vat && L.vat.ok && typeof L.vat.det === "number" ? !!L.vat.det : TEL.detachAlertOn) || document.hidden || TEL.detachBusy) return;
     const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : "";
     if (!activeCsv) { TEL.detachCheckedLayer = -1; return; }
+    // Prefer on-printer C Detachment Guard state from live.json (zero extra HTTP fetches, works even after late browser open)
+    if (L && L.det && L.det.ok) {
+      const D = L.det;
+      if (D.mode <= 0 || D.st === 0 || D.st === 3 || document.hidden) return;
+      const isPaused = D.st === 2 || !!D.paused;
+      const ly = Math.max(1, (isPaused && D.pl ? D.pl : D.l) || 1);
+      const pk = Math.round(D.pk || 0), area = (D.cm2 || 0).toFixed(2), st = Math.round(D.st_g || 0);
+      const emaSt = Math.round(D.ema_st || 0), emaPk = Math.round(D.ema_pk || 0), pmin = Math.round(D.pmin || 0);
+      const rDesc = {
+        nopeel: `No peel resistance detected on solid layers (${pk} g across ${area} cm²) — the cured layer likely stayed on the FEP film.`,
+        zeroDrop: `Peel force collapsed to near zero (${pk} g across ${area} cm²) — the model has likely detached completely from the supports or plate.`,
+        lowStress: `Peel force dropped far below normal for this layer size (${st} g/cm² — ${pk} g across ${area} cm²).`,
+        earlyReb: `Peel released unusually early with very low force (${pk} g across ${area} cm²), suggesting the build plate is pulling bare.`,
+        early: `Peel released too early with collapsed force (${pk} g across ${area} cm²), suggesting the part detached from the plate.`
+      };
+      const metrics = [];
+      if (D.rule === "nopeel" && pmin > 0) metrics.push(`Peak ${pk} g < ${pmin} g buoyancy floor`);
+      else if (D.rule === "zeroDrop" && emaPk > 0) metrics.push(`Peak ${pk} g vs ${emaPk} g print baseline`);
+      else if (D.rule === "lowStress") metrics.push(`Stress ${st} g/cm² < 75 g/cm²` + (emaSt > 0 ? ` (print avg ${emaSt} g/cm²)` : ""));
+      else if ((D.rule === "early" || D.rule === "earlyReb") && D.geom > 0) metrics.push(`Release ${Number(D.sep || 0).toFixed(1)}° vs ${Number(D.geom).toFixed(1)}° expected (rebound ${Math.round(D.reb || 0)}%)`);
+      if (isPaused && D.l > 0 && D.pl > D.l) metrics.push(`Warning L${D.l} → confirmed pause L${D.pl}`);
+      const detail = rDesc[D.rule] || `Abnormal drop in peel force (${pk} g across ${area} cm²).`;
+      const det = {
+        detected: true,
+        first: {kind: D.rule || "det", layer: ly, detail},
+        originLayer: D.l > 0 ? D.l : ly,
+        hits: [{kind: D.rule || "det", layer: ly, detail}],
+        metrics
+      };
+      showDetachPopup(det, activeCsv, isPaused);
+      return;
+    }
+    if (!(L && L.vat && L.vat.ok && typeof L.vat.det === "number" ? !!L.vat.det : TEL.detachAlertOn) || document.hidden || TEL.detachBusy) return;
     if (TEL.detachDismissedJob === activeCsv) return;
     const curL = typeof L.job.layer === "number" ? L.job.layer : -1;
     if (curL < 5 || curL === TEL.detachCheckedLayer) return;
@@ -610,7 +685,7 @@
           stress: (Number.isFinite(p.peakG) && Number.isFinite(p.cm2) && p.cm2 >= 0.2) ? p.peakG / p.cm2 : NaN
         }));
       const det = detectDetachment(pLayers);
-      if (det.detected) showDetachPopup(det, activeCsv);
+      if (det.detected) showDetachPopup(det, activeCsv, false);
     } catch (e) { /* ignore transient fetch error */ }
     finally { TEL.detachBusy = false; }
   }
@@ -989,7 +1064,9 @@
       if (s.id === "tank" && Number.isFinite(liveTemp)) v = liveTemp;
       if (current && s.id === "heater" && hasHeater(L.heat) && L.heat.on != null) v = num(L.heat.on);
       // Carry forward last known value for per-layer step metrics so in-progress/brief layers never blank to "–"
-      if (!Number.isFinite(v) && s.kind === "step" && TEL.layers.length) {
+      // (skip gap-sensitive derived metrics like stress/squish/ppeak so NaN layers never display stale raft values)
+      const noHoldStep = s.id === "ppeak" || s.id === "stress" || s.id === "squish" || s.id === "fepstr" || s.id === "spmarg";
+      if (!Number.isFinite(v) && s.kind === "step" && !noHoldStep && TEL.layers.length) {
         const refL = l ? l.layer : (r && r.layer >= 0 ? r.layer : TEL.layers[TEL.layers.length - 1].layer);
         for (let k = TEL.layers.length - 1; k >= 0; k--) {
           const pl = TEL.layers[k];
@@ -998,7 +1075,11 @@
           if (Number.isFinite(pv)) { v = pv; break; }
         }
       }
-      el.textContent = fmtVal(s, v);
+      if (!Number.isFinite(v) && (s.id === "stress" || s.id === "squish") && l && Number.isFinite(l.cm2) && l.cm2 < 0.2) {
+        el.textContent = "<0.2cm²";
+      } else {
+        el.textContent = fmtVal(s, v);
+      }
     }
   }
 
@@ -1174,6 +1255,7 @@
                   L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
     let showDlLine = false;
     for (const g of groups) {
+      let normMn = Infinity, normMx = -Infinity;
       for (const s of g.series) {
         if (s.kind === "force") {
           for (let i = i0; i <= i1; i++) {
@@ -1191,18 +1273,32 @@
             }
           }
         } else if (s.kind === "step") {
+          // For Peel/Squish Stress, auto-scale to normal layers (L >= 20, non-base) when present so
+          // near-bed raft/support squeeze spikes (e.g. 30,000 g/cm² at L15) don't crush the entire chart.
           for (const l of TEL.layers) {
             const lx = TEL.xmode === "layer" ? l.layer : l.t0;
             const lx1 = TEL.xmode === "layer" ? l.layer + 1 : l.t1;
             if (lx1 < vx0 || lx > vx1) continue;
             const v = s.get(rs[l.i0] || {}, l);
-            if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+            if (!Number.isFinite(v)) continue;
+            if (v < g.mn) g.mn = v;
+            if (v > g.mx) g.mx = v;
+            if (g.ag === "stress" && l.layer >= 20 && !l.isBase) {
+              if (v < normMn) normMn = v;
+              if (v > normMx) normMx = v;
+            }
           }
           if (TEL.cmp && TEL.xmode === "layer") {
             for (const l of TEL.cmp.layers) {
               if (l.layer + 1 < vx0 || l.layer > vx1) continue;
               const v = s.get(TEL.cmp.rows[l.i0] || {}, l);
-              if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
+              if (!Number.isFinite(v)) continue;
+              if (v < g.mn) g.mn = v;
+              if (v > g.mx) g.mx = v;
+              if (g.ag === "stress" && l.layer >= 20 && !l.isBase) {
+                if (v < normMn) normMn = v;
+                if (v > normMx) normMx = v;
+              }
             }
           }
         } else {
@@ -1212,6 +1308,10 @@
             if (Number.isFinite(v)) { if (v < g.mn) g.mn = v; if (v > g.mx) g.mx = v; }
           }
         }
+      }
+      if (g.ag === "stress" && Number.isFinite(normMx) && normMx > 0) {
+        g.mn = Math.min(0, normMn);
+        g.mx = normMx;
       }
       if (g.ag === "g") {
         for (const peak of peelMarkers) {
@@ -1335,6 +1435,8 @@
           fill: typeof CFILL_ON === "undefined" || CFILL_ON
         });
       } else if (s.kind === "step") {
+        const breakOnNaN = s.id === "ppeak" || s.id === "stress" || s.id === "squish" || s.id === "fepstr" || s.id === "spmarg";
+        const clippedSegs = [];
         ctx.strokeStyle = col;
         ctx.lineWidth = isHl ? 2.8 : 1.6;
         ctx.beginPath();
@@ -1344,17 +1446,32 @@
           const l = TEL.layers[li];
           const rawV = s.get(rs[l.i0] || {}, l);
           if (Number.isFinite(rawV)) holdVal = rawV;
-          else if (s.id === "ppeak") { started = false; continue; }
+          else if (breakOnNaN) { started = false; holdVal = NaN; continue; }
           if (!Number.isFinite(holdVal)) continue;
           const lx0 = TEL.xmode === "layer" ? l.layer : l.t0;
           const nextL = li + 1 < TEL.layers.length ? TEL.layers[li + 1] : null;
           const lx1 = TEL.xmode === "layer" ? l.layer + 1 : (nextL ? nextL.t0 : Math.max(l.t1, endT));
           if (lx1 < vx0 || lx0 > vx1) continue;
           const xA = x2px(lx0), xB = x2px(lx1), y = y2px(g, holdVal);
+          if (holdVal > g.mx) clippedSegs.push([Math.max(padL, xA), Math.min(padL + pw, xB)]);
           if (!started) { ctx.moveTo(xA, y); started = true; } else ctx.lineTo(xA, y);
           ctx.lineTo(xB, y);
         }
         ctx.stroke();
+        if (clippedSegs.length) {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = dim ? 0.18 : 0.72;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          const yTop = Math.round(padT) + 2.5;
+          for (const [xa, xb] of clippedSegs) {
+            if (xb > xa) { ctx.moveTo(xa, yTop); ctx.lineTo(xb, yTop); }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
         if (TEL.cmp && TEL.xmode === "layer" && TEL.cmp.layers.length) {
           ctx.save();
           ctx.strokeStyle = col;
@@ -1367,7 +1484,7 @@
             const cl = TEL.cmp.layers[li];
             const rawV = s.get(TEL.cmp.rows[cl.i0] || {}, cl);
             if (Number.isFinite(rawV)) cHold = rawV;
-            else if (s.id === "ppeak") { cStarted = false; continue; }
+            else if (breakOnNaN) { cStarted = false; cHold = NaN; continue; }
             if (!Number.isFinite(cHold)) continue;
             if (cl.layer + 1 < vx0 || cl.layer > vx1) continue;
             const xA = x2px(cl.layer), xB = x2px(cl.layer + 1), y = y2px(g, cHold);
@@ -2014,7 +2131,7 @@
         <div class="tel-irows">
           ${detRow}
           <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}${fmtDeltaG(l.peakG, prevL && prevL.peakG)}</b></div>
-          <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : "–"}</b></div>
+          <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : (Number.isFinite(l.cm2) && l.cm2 < 0.2 ? "n/a (<0.2 cm²)" : "–")}</b></div>
           <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
           <div class="tel-irow" data-tip-t="Peak Angle &amp; Rebound %" data-tip-d="Tilt angle where peak peel force occurred, and percentage force drop (rebound) measured at the end of release (≥ 30% confirms clean FEP snap)."><span>Peak angle / Rebound</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "%")}</b></div>
           <div class="tel-irow"><span>Peel / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
@@ -2286,6 +2403,22 @@
   })();
 
   // ---------- Data Loading (Server Jobs, Live Range Poll, Local CSV Drop) ----------
+  async function fetchTextT(url, opts, ms = 8000) {
+    if (typeof AbortController === "undefined") {
+      const r = await fetch(url, opts);
+      return {ok: r.ok, status: r.status, text: r.ok || r.status === 206 ? await r.text() : ""};
+    }
+    const ac = new AbortController();
+    const tid = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(url, Object.assign({}, opts, {signal: ac.signal}));
+      const text = r.ok || r.status === 206 ? await r.text() : "";
+      return {ok: r.ok, status: r.status, text};
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
   async function loadJobByName(name, isLive = false) {
     if (!name || TEL.loading) return;
     TEL.loading = true;
@@ -2293,15 +2426,15 @@
     TEL.local = false;
     $("telst").textContent = "Loading " + name + "…";
     try {
-      const resp = await fetch(SGLOG + encodeURIComponent(name), {cache: "no-store"});
+      const resp = await fetchTextT(SGLOG + encodeURIComponent(name), {cache: "no-store"}, 15000);
       if (!resp.ok) throw new Error("HTTP " + resp.status);
-      const csvText = await resp.text();
+      const csvText = resp.text;
       TEL.liveOff = new TextEncoder().encode(csvText).length;
       let peelText = TEL.liveActiveJob === name ? TEL.rawPeelText : "";
       const peelUrl = SGLOG + encodeURIComponent(name.replace(/\.csv$/, ".peel.csv"));
       try {
-        const pr = await fetch(peelUrl, {cache: "no-store"});
-        if (pr.ok) peelText = (await pr.text()) || peelText;
+        const pr = await fetchTextT(peelUrl, {cache: "no-store"}, 10000);
+        if (pr.ok) peelText = pr.text || peelText;
       } catch (e) { /* optional */ }
       applyDataset(csvText, peelText, (isLive ? "LIVE · " : "") + name.replace(/\.csv$/, ""));
       TEL.liveActiveJob = isLive ? name : "";
@@ -2349,11 +2482,11 @@
     TEL.livePolling = true;
     try {
       let csvChanged = false, peelChanged = false;
-      const resp = await fetch(SGLOG + encodeURIComponent(activeCsv), {
+      const resp = await fetchTextT(SGLOG + encodeURIComponent(activeCsv), {
         headers: {Range: `bytes=${TEL.liveOff}-`}, cache: "no-store"
-      });
+      }, 8000);
       if (resp.status === 206) {
-        const chunk = await resp.text();
+        const chunk = resp.text;
         if (TEL.mode !== "live" || TEL.job !== activeCsv) return;
         if (chunk.length) {
           TEL.liveOff += new TextEncoder().encode(chunk).length;
@@ -2366,9 +2499,9 @@
       if (forcePeel || curL !== TEL.livePeelLayer || TEL.peelMap.size < TEL.layers.length) {
         TEL.livePeelLayer = curL;
         try {
-          const pr = await fetch(SGLOG + encodeURIComponent(activeCsv.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"});
+          const pr = await fetchTextT(SGLOG + encodeURIComponent(activeCsv.replace(/\.csv$/, ".peel.csv")), {cache: "no-store"}, 8000);
           if (pr.ok) {
-            const pt = await pr.text();
+            const pt = pr.text;
             if (pt && pt !== TEL.rawPeelText) { peelText = pt; peelChanged = true; }
           }
         } catch (e) {}
@@ -2440,6 +2573,8 @@
     }
     if (!cnt) return;
     TEL.liveSeq = readings[readings.length - 1][0];
+    // If many samples were skipped (tab was backgrounded or another dashboard tab was active), pull full CSV tail immediately
+    if (cnt > 40 && !TEL.livePolling) { pollLive(true); return; }
 
     const prevT = TEL.rows.length ? TEL.rows[TEL.rows.length - 1].t : -0.25;
     const t = Math.max(prevT + 0.05, Number.isFinite(tsLast) && TEL.liveT0 ? tsLast - TEL.liveT0 : prevT + 0.25);
@@ -3694,20 +3829,27 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("telstage") && $("telstage").classList.contains("tel-fs")) telFsCss(false); });
 
   window.addEventListener("resize", () => { if (curTab === "telemetry" || telFsIsOn()) drawAll(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && TEL.mode === "live" && curTab === "telemetry") pollLive(true);
+  });
   // Re-render charts immediately when user switches theme
   new MutationObserver(() => { if (curTab === "telemetry") drawAll(); }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 
   if ($("detachignore")) {
     $("detachignore").addEventListener("click", () => {
       const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      const wasPaused = !!(L && L.det && (L.det.st === 2 || L.det.paused));
+      if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
+      if (!wasPaused && L && L.det && L.det.ok && typeof cmd === "function" && typeof AUTH !== "undefined" && AUTH.in) {
+        cmd("vatguard det ignore").catch(() => {});
+      }
       if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
     });
   }
   if ($("detachinsp")) {
     $("detachinsp").addEventListener("click", () => {
       const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-      if (activeCsv) TEL.detachDismissedJob = activeCsv;
+      if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
       if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
       tabSet("telemetry");
       TEL.mode = "live";
@@ -3718,16 +3860,17 @@
   if ($("detachpause")) {
     $("detachpause").addEventListener("click", async () => {
       const b = $("detachpause");
-      b.disabled = true; b.textContent = "Pausing…";
+      const isResume = b.dataset.act === "resume";
+      b.disabled = true; b.textContent = isResume ? "Resuming…" : "Pausing…";
       try {
-        await sdcpAck(129);
+        await sdcpAck(isResume ? 131 : 129);
         const activeCsv = L && L.job && L.job.active && L.job.csv ? L.job.csv : TEL.job;
-        if (activeCsv) TEL.detachDismissedJob = activeCsv;
-        toast("Pausing print to check plate adhesion…");
+        if (activeCsv) { TEL.detachDismissedJob = activeCsv; TEL.detachDismissedSt = 2; }
+        toast(isResume ? "Resuming print…" : "Pausing print to check plate adhesion…");
         if ($("detachdlg") && $("detachdlg").open) $("detachdlg").close();
       } catch (e) {
-        toast("Pause failed: " + e.message, true);
-        b.disabled = false; b.textContent = "Pause Print";
+        toast((isResume ? "Resume" : "Pause") + " failed: " + e.message, true);
+        b.disabled = false; b.textContent = isResume ? "Resume Print" : "Pause Print";
       }
     });
   }

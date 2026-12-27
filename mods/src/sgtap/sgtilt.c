@@ -96,10 +96,21 @@ static struct {
 
 static int sgbeep(int on_ms, int off_ms, int count)
 {
-    int32_t msg[5] = {on_ms, off_ms, count, (int32_t)HI(B_VOL), (int32_t)HI(B_FREQ)};
+    int32_t vol = (int32_t)HI(B_VOL);
+    int32_t freq = (int32_t)HI(B_FREQ);
+    int32_t msg[5];
     int (*send)(uint32_t, void *, int) = (int (*)(uint32_t, void *, int))(uintptr_t)B_QSEND;
-    if (!tp_ok || !HW(B_QUEUE) || msg[3] <= 0 || msg[4] <= 0)
+    if (!tp_ok || !HW(B_QUEUE))
         return 0;
+    if (vol <= 0 || vol > 100)
+        vol = 100;
+    if (freq < 200 || freq > 10000)
+        freq = 3000;
+    msg[0] = on_ms;
+    msg[1] = off_ms;
+    msg[2] = count;
+    msg[3] = vol;
+    msg[4] = freq;
     send(HW(B_QUEUE), msg, 1);
     return 1;
 }
@@ -209,6 +220,7 @@ static void t_write(int reg, int32_t v)
 static struct dl_cfg dl_cfg = {0, 2000, 1, 1};   /* Dynamic lift settings (auto_slow & suction ON by default); the auto search pauses while it is on */
 static struct sp_cfg sp_cfg;                  /* defined below in Smart Peel section */
 static struct sp_suc sp_suc;                  /* hybrid suction cup state, under t_lock */
+static struct sp_det_fail sp_df;              /* on-printer detachment guard state, under t_lock */
 #define GS_FILE  "GSYNC"
 #define GS_NOFF  8
 static struct {
@@ -865,6 +877,7 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
 /* ---- Smart Peel (Vision + Force dynamic tilt angle, sgpeel.c) ---- */
 #define SP_FILE "SMARTPEEL"
 #define SP_DIS  "/customer/mod/sgpeel_disable"
+#define DET_DIS "/customer/mod/sgdet_disable"
 #define SP_HIST 14
 
 static uint32_t xm_axis(double *dps);
@@ -887,7 +900,7 @@ static struct {
 } sp;
 
 struct sp_fin {
-    int on, layer, active, shortened, zones, kind, new_job, isl_cnt, cav_cnt, suction;
+    int on, layer, active, shortened, zones, kind, new_job, isl_cnt, cav_cnt, suction, det_st;
     uint64_t t_ms;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
     double max_isl_cm2, max_isl_ymax;
@@ -924,8 +937,8 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
         "ts,layer,active,shortened,kind,peak_g,peak_deg,reb_end,sep_deg,"
         "geom_deg,gate_deg,stop_deg,saved_deg,cm2,ymax,zones,chord_mm,mono,start_ds,"
         "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin,t_ms,"
-        "max_isl_cm2,isl_cnt,max_isl_ymax,max_cav_cm2,cav_cnt,max_cav_ymax,suction,squish_g\n";
-    char path[160], prev[168], jpath[272], line[448], tbuf[20];
+        "max_isl_cm2,isl_cnt,max_isl_ymax,max_cav_cm2,cav_cnt,max_cav_ymax,suction,squish_g,det_st\n";
+    char path[160], prev[168], jpath[272], line[464], tbuf[20];
     int n;
     time_t now;
     struct tm tm;
@@ -941,7 +954,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     strftime(tbuf, sizeof tbuf, "%H:%M:%S", &tm);
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
-                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu,%.2f,%d,%.2f,%.2f,%d,%.2f,%d,%.1f\n",
+                 "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu,%.2f,%d,%.2f,%.2f,%d,%.2f,%d,%.1f,%d\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
@@ -949,7 +962,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
                  f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min,
                  (unsigned long long)f->t_ms, f->max_isl_cm2, f->isl_cnt, f->max_isl_ymax,
-                 f->max_cav_cm2, f->cav_cnt, f->max_cav_ymax, f->suction, f->squish_g);
+                 f->max_cav_cm2, f->cav_cnt, f->max_cav_ymax, f->suction, f->squish_g, f->det_st);
     if (n <= 0 || n >= (int)sizeof line)
         return;
     sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
@@ -1088,6 +1101,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         sp_saved_n = 0;
         sp_saved_sum = 0.0;
         sp_suc_reset(&sp_suc);
+        sp_det_fail_reset(&sp_df);
         new_job = 1;
     }
     cfg = sp_cfg;
@@ -1346,17 +1360,79 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     return 1;
 }
 
+static void sgtilt_det_ignore(void)
+{
+    pthread_mutex_lock(&t_lock);
+    sp_df.ignored = 1;
+    sp_df.state = 3;
+    pthread_mutex_unlock(&t_lock);
+}
+
+static void det_req_pause(int layer1, const char *rule)
+{
+    char path[168], tmp[176], line[64];
+    int fd, n;
+    if (SG_READONLY)
+        return;
+    mkdir(sg_livedir, 0755);
+    snprintf(path, sizeof path, "%s/sdcp_action.req", sg_livedir);
+    snprintf(tmp, sizeof tmp, "%s/.sdcp_action.tmp", sg_livedir);
+    n = snprintf(line, sizeof line, "pause %d %s\n", layer1, (rule && *rule) ? rule : "detach");
+    fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    if (real_write(fd, line, (size_t)n) == n) {
+        real_close(fd);
+        rename(tmp, path);
+    } else {
+        real_close(fd);
+        unlink(tmp);
+    }
+}
+
 static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
 {
     struct sp_fin fo = *f;
-    double squish_g = 0.0, wait_s = 0.0, ema_s = 0.0;
-    int wait_max = 0;
-    sgwait_last_squish(fo.layer, &squish_g, &wait_s, &ema_s, &wait_max);
+    double squish_g = 0.0, squish_hold_g = -1.0, wait_s = 0.0, ema_s = 0.0;
+    int wait_max = 0, vat_on_tmp = 1, det_mode = 1, det_beep = 0, det_ev = 0, bot_layers = 5;
+    int df_wrule = 0, df_prule = 0, dl_throttling = 0;
+    int suc_alert = 0, suc_tk = 0, suc_prot = 1;
+    double suc_cav = 0.0, suc_st = 0.0, suc_sq = 0.0, suc_w = 0.0;
+    sgwait_last_squish(fo.layer, &squish_g, &squish_hold_g, &wait_s, &ema_s, &wait_max);
     fo.squish_g = squish_g;
+    sgvat_get_cfg(&vat_on_tmp, &det_mode, &det_beep);
+    if (access(DET_DIS, F_OK) == 0)
+        det_mode = 0;
+    if (w_ok) {
+        uintptr_t P = HW(SG_PPTR);
+        if (P && !(P & 3)) {
+            int bl = (int)HW(P + SG_PO_BOT);
+            if (bl >= 1 && bl <= 50)
+                bot_layers = bl;
+        }
+    }
     pthread_mutex_lock(&t_lock);
+    dl_throttling = (dl_cfg.on && (dl_ctl.f < 0.90 || (dl_cfg.limit > 0 && fo.peak_g >= 0.65 * (double)dl_cfg.limit))) ? 1 : 0;
     fo.suction = sp_suc_update(&sp_suc, fo.layer, fo.cfg.base_layers,
                                fo.cm2, fo.max_isl_cm2, fo.max_cav_cm2, fo.tot_cav_cm2,
                                fo.peak_g, fo.peak_min, squish_g, wait_s, ema_s, wait_max);
+    if (fo.suction == 2 && !sp_suc.alerted) {
+        sp_suc.alerted = 1;
+        suc_alert = 1;
+        suc_tk = sp_suc.trigger_kind;
+        suc_prot = dl_cfg.suction ? 1 : 0;
+        suc_cav = sp_suc.first_cav;
+        suc_st = sp_suc.first_stress;
+        suc_sq = sp_suc.first_sq;
+        suc_w = sp_suc.first_wait;
+    }
+    det_ev = sp_det_fail_update(&sp_df, det_mode, fo.layer, bot_layers, fo.kind,
+                                fo.peak_g, fo.peak_min, fo.sep_deg, fo.geom_deg,
+                                fo.gate_deg, fo.reb_end, fo.cm2, fo.max_isl_cm2,
+                                fo.suction, dl_throttling, squish_g, squish_hold_g);
+    fo.det_st = sp_df.state;
+    df_wrule = sp_df.first_rule;
+    df_prule = sp_df.pause_rule ? sp_df.pause_rule : sp_df.first_rule;
     if (sp_nh == SP_HIST) {
         memmove(sp_hist, sp_hist + 1, (SP_HIST - 1) * sizeof sp_hist[0]);
         sp_nh = SP_HIST - 1;
@@ -1379,6 +1455,42 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
         sp_saved_n++;
     }
     pthread_mutex_unlock(&t_lock);
+    if (suc_alert) {
+        char msg[96], raw[104];
+        snprintf(msg, sizeof msg, "Suction cup detected at layer %d (%.1f cm2 closed cavity)", fo.layer, suc_cav);
+        if (suc_tk == 3)
+            snprintf(raw, sizeof raw, "High peel stress (%.0f g/cm2) & squish (%.0f g, %.1fs). %s",
+                     suc_st, suc_sq, suc_w, suc_prot ? "Protection slowing peel." : "Protection is OFF.");
+        else if (suc_tk == 2)
+            snprintf(raw, sizeof raw, "High hydraulic squish (%.0f g, %.1fs settle). %s",
+                     suc_sq, suc_w, suc_prot ? "Protection slowing peel." : "Protection is OFF.");
+        else
+            snprintf(raw, sizeof raw, "Elevated peel stress (%.0f g/cm2). %s",
+                     suc_st, suc_prot ? "Protection slowing peel." : "Protection is OFF.");
+        alert_add(10, "suction", msg, raw);
+    }
+    if (det_ev) {
+        char msg[96], raw[104];
+        if (det_ev & SP_DET_EV_PAUSE) {
+            const char *rn = sp_det_rule_name(df_prule);
+            const char *rh = sp_det_rule_human(df_prule);
+            snprintf(msg, sizeof msg, "Print auto-paused — possible detachment at layer %d", fo.layer);
+            snprintf(raw, sizeof raw, "%s (%.0f g on %.1f cm2). Inspect the build plate and FEP film.",
+                     rh, fo.peak_g, fo.cm2);
+            alert_add(9, "detach", msg, raw);
+            if (det_beep)
+                sgbeep(250, 150, 3);
+            det_req_pause(fo.layer, rn);
+        } else if (det_ev & SP_DET_EV_WARN) {
+            const char *rh = sp_det_rule_human(df_wrule);
+            snprintf(msg, sizeof msg, "Print may have detached at layer %d", fo.layer);
+            snprintf(raw, sizeof raw, "%s (%.0f g on %.1f cm2). Check the build plate and FEP film.",
+                     rh, fo.peak_g, fo.cm2);
+            alert_add(8, "detach", msg, raw);
+            if (det_beep)
+                sgbeep(120, 120, 2);
+        }
+    }
     sp_log_csv(&fo);
 }
 
@@ -2564,7 +2676,9 @@ static void sgtilt_beep_cmd(const char *c, char *res, size_t len)
         if (HW(H_PSTATE) == 10 || s_active)
             snprintf(res, len, "error: not while a print job is running");
         else if (!sgbeep(150, 150, 2))
-            snprintf(res, len, "error: the buzzer is not available (volume or frequency 0, or no beeper queue)");
+            snprintf(res, len, "error: buzzer queue unavailable (tp_ok=%d q=%u)", tp_ok, (unsigned)HW(B_QUEUE));
+        else
+            snprintf(res, len, "ok: beep sent (vol=%d freq=%d Hz)", (int)HI(B_VOL), (int)HI(B_FREQ));
     } else {
         snprintf(res, len, "error: bad slowbeep command");
     }
@@ -3014,6 +3128,7 @@ static void sgtilt_tick(int reload)
         sp_cur_geom.valid = 0;
         sp_geom_layer = 0;
         sp_suc_reset(&sp_suc);
+        sp_det_fail_reset(&sp_df);
         pthread_mutex_unlock(&t_lock);
         sp_short_pend = 0;
     } else if (tp_ok && h_ok && HW(H_PSTATE) == 10 && s_active && strcmp(s_phase, "exposure") == 0) {
@@ -3105,6 +3220,23 @@ static int sgtilt_json(char *buf, size_t len)
         n += sgtilt_dl_json(buf + n, len - (size_t)n);
     if (n < (int)len && h_ok)
         n += sgtilt_peel_json(buf + n, len - (size_t)n);
+    if (n < (int)len && h_ok) {
+        int von = 1, dm = 1, db = 0, dis = access(DET_DIS, F_OK) == 0;
+        struct sp_det_fail df;
+        sgvat_get_cfg(&von, &dm, &db);
+        pthread_mutex_lock(&t_lock);
+        df = sp_df;
+        pthread_mutex_unlock(&t_lock);
+        int rule_eff = (df.state == 2 && df.pause_rule) ? df.pause_rule : df.first_rule;
+        n += snprintf(buf + n, len - (size_t)n,
+                      ",\"det\":{\"ok\":%d,\"mode\":%d,\"beep\":%d,\"st\":%d,\"l\":%d,\"pl\":%d,"
+                      "\"rule\":\"%s\",\"hits\":%d,\"paused\":%d,\"ign\":%d,\"ema_st\":%.0f,\"ema_pk\":%.0f,\"pmin\":%.0f,"
+                      "\"pk\":%.0f,\"cm2\":%.2f,\"st_g\":%.0f,\"sep\":%.1f,\"geom\":%.1f,\"reb\":%.0f,\"sq\":%.0f}",
+                      dis ? 0 : 1, dis ? 0 : dm, db, df.state, df.first_layer, df.pause_layer,
+                      sp_det_rule_name(rule_eff), df.hits_mask, df.auto_paused, df.ignored,
+                      df.ema_stress, df.ema_peak_g, df.last_peak_min, df.last_peak_g, df.last_cm2, df.last_stress,
+                      df.last_sep_deg, df.last_geom_deg, df.last_reb_end, df.last_squish_g);
+    }
     if (n < (int)len && h_ok)
         n += sgtilt_xm_json(buf + n, len - (size_t)n);
     return n;

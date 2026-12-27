@@ -1072,7 +1072,7 @@ static void set_phase(const char *p)
 #define AL_N 8
 static struct { unsigned n; long t; int layer; char kind[12]; char msg[96]; char raw[104]; } al_ring[AL_N];
 static unsigned al_seq;
-static long al_kind_t[8];
+static long al_kind_t[12];
 static pthread_mutex_t al_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void alert_add(int ki, const char *kind, const char *msg, const char *raw)
@@ -1080,7 +1080,7 @@ static void alert_add(int ki, const char *kind, const char *msg, const char *raw
     struct timespec rt;
     unsigned i;
     clock_gettime(CLOCK_REALTIME, &rt);
-    if (ki >= 0 && ki < 8) {
+    if (ki >= 0 && ki < 12) {
         if (al_kind_t[ki] && rt.tv_sec - al_kind_t[ki] < 15)
             return;
         al_kind_t[ki] = rt.tv_sec;

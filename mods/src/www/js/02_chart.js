@@ -288,8 +288,10 @@ let winL = 100;           // Per Layer window: 50, 100, 9999
 const STAGES = SGChartFx.STAGES;
 const STAGE_OF = SGChartFx.STAGE_OF;
 
-// Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings
+// Exposure segment spans and exposure-to-exposure layer cycle durations computed from readings (cached per tick)
+let _ltLen = -1, _ltSeq = -1, _ltCache = null;
 function layerTimings() {
+  if (_ltCache && _ltLen === readings.length && _ltSeq === lastSeq) return _ltCache;
   const expSpan = new Map(), cycles = new Map();
   let last = null, prevCsv = null, prevLayer = null, prevExpStart = null;
   for (let i = 0; i < readings.length; i++) {
@@ -311,7 +313,9 @@ function layerTimings() {
       sp.t1 = r[1];
     }
   }
-  return {expSpan, cycles, last};
+  _ltLen = readings.length; _ltSeq = lastSeq;
+  _ltCache = {expSpan, cycles, last};
+  return _ltCache;
 }
 
 function chartModeSync() {

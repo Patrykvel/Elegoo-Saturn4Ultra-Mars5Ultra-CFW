@@ -107,6 +107,13 @@ struct sp_suc {
     int hit_run;           /* consecutive layers with cavity + physical suction signal */
     int clear_run;         /* consecutive cavity layers with normal physical readings */
     int state;             /* 0 = none, 1 = vented, 2 = confirmed suction cup */
+    int alerted;           /* 1 = once-per-print suction cup alert already emitted */
+    int trigger_kind;      /* 1 = peel stress, 2 = hydraulic squish/wait, 3 = both */
+    int first_layer;       /* 1-based layer where state first reached 2 */
+    double first_cav;      /* cavity area (cm^2) at confirmation */
+    double first_stress;   /* peel stress (g/cm^2) at confirmation */
+    double first_sq;       /* retract squish (g) at confirmation */
+    double first_wait;     /* wait duration (s) at confirmation */
 };
 
 static void sp_suc_reset(struct sp_suc *s)
@@ -173,10 +180,21 @@ static int sp_suc_update(struct sp_suc *s, int layer1, int base_layers,
         if (phys_hit) {
             s->hit_run++;
             s->clear_run = 0;
-            if (s->hit_run >= 2)
+            if (s->hit_run >= 2) {
+                if (s->state != 2) {
+                    s->trigger_kind = (peel_sig ? 1 : 0) | (wait_sig ? 2 : 0);
+                    if (!s->first_layer) {
+                        s->first_layer = layer1;
+                        s->first_cav = eff_cav;
+                        s->first_stress = stress;
+                        s->first_sq = squish_g;
+                        s->first_wait = wait_s;
+                    }
+                }
                 s->state = 2;
-            else if (s->state == 0)
+            } else if (s->state == 0) {
                 s->state = 1;
+            }
         } else {
             s->hit_run = 0;
             if (s->state == 2) {
@@ -191,6 +209,246 @@ static int sp_suc_update(struct sp_suc *s, int layer1, int base_layers,
         }
     }
     return s->state;
+}
+
+/* On-printer Detachment Guard (2-tier: WARN alert vs AUTO-PAUSE, pure C, host-testable).
+ * Mirrors Telemetry Studio's 4 independent checks with squish & suction vetoes for Auto-Pause
+ * so brief glitches (e.g. missed 40 Hz sample with intact ~300 g retract squish) or active
+ * suction cups never falsely pause a healthy print. */
+#define SP_DET_EV_WARN    1
+#define SP_DET_EV_PAUSE   2
+
+#define SP_DET_R_EARLYREB  1
+#define SP_DET_R_EARLY     2
+#define SP_DET_R_LOWSTRESS 4
+#define SP_DET_R_NOPEEL    8
+#define SP_DET_R_ZERO      16
+
+struct sp_det_fail {
+    int state;              /* 0 = ok, 1 = warn, 2 = auto-paused, 3 = ignored */
+    int reb_run;            /* consecutive R1 early bare-plate layers */
+    int lo_run;             /* consecutive R3 low peel stress (<75 g/cm^2) layers */
+    int np_run;             /* consecutive R4 solid no-peel layers */
+    int zero_run;           /* consecutive R5 dead-zero collapse layers */
+    uint8_t early_win[6];   /* sliding 6-layer window for R2 early angle + stress collapse */
+    int early_wi;
+    int hits_mask;          /* SP_DET_R_* bitmask triggered at WARN level */
+    int pause_mask;         /* SP_DET_R_* bitmask triggered at PAUSE level */
+    int first_layer;        /* 1-based layer of first WARN */
+    int pause_layer;        /* 1-based layer of AUTO-PAUSE */
+    int first_rule;         /* first SP_DET_R_* bit that fired at WARN */
+    int pause_rule;         /* first SP_DET_R_* bit that fired at PAUSE */
+    int auto_paused;        /* 1 = already auto-paused once this job (never re-pause after Resume) */
+    int ignored;            /* 1 = dismissed for this job */
+    double ema_stress;      /* running EMA of healthy solid peel stress (g/cm^2) */
+    int ema_n;
+    double ema_peak_g;      /* running EMA of healthy peel peak (g) for R5 small/hollow cliff drop */
+    int ema_peak_n;
+    double last_peak_g;
+    double last_peak_min;
+    double last_cm2;
+    double last_stress;
+    double last_sep_deg;
+    double last_geom_deg;
+    double last_reb_end;
+    double last_squish_g;
+};
+
+static void sp_det_fail_reset(struct sp_det_fail *d)
+{
+    memset(d, 0, sizeof *d);
+}
+
+static const char *sp_det_rule_name(int r)
+{
+    if (r & SP_DET_R_NOPEEL)    return "nopeel";
+    if (r & SP_DET_R_ZERO)      return "zeroDrop";
+    if (r & SP_DET_R_LOWSTRESS) return "lowStress";
+    if (r & SP_DET_R_EARLYREB)  return "earlyReb";
+    if (r & SP_DET_R_EARLY)     return "early";
+    return "";
+}
+
+static int sp_det_first_bit(int mask)
+{
+    if (mask & SP_DET_R_NOPEEL)    return SP_DET_R_NOPEEL;
+    if (mask & SP_DET_R_ZERO)      return SP_DET_R_ZERO;
+    if (mask & SP_DET_R_LOWSTRESS) return SP_DET_R_LOWSTRESS;
+    if (mask & SP_DET_R_EARLYREB)  return SP_DET_R_EARLYREB;
+    if (mask & SP_DET_R_EARLY)     return SP_DET_R_EARLY;
+    return 0;
+}
+
+/* Count distinct physical failure families (angular early-peel {R1|R2}, low-stress R3, no-peel R4, zero-drop R5)
+ * so correlated R1+R2 angular hits never double-count as 2 independent confirmations. */
+static int sp_det_families(int m)
+{
+    int c = 0;
+    if (m & (SP_DET_R_EARLYREB | SP_DET_R_EARLY)) c++;
+    if (m & SP_DET_R_LOWSTRESS) c++;
+    if (m & SP_DET_R_NOPEEL)    c++;
+    if (m & SP_DET_R_ZERO)      c++;
+    return c;
+}
+
+static const char *sp_det_rule_human(int rule)
+{
+    if (rule == SP_DET_R_NOPEEL)    return "No peel resistance on solid layers";
+    if (rule == SP_DET_R_ZERO)      return "Peel force collapsed to zero";
+    if (rule == SP_DET_R_LOWSTRESS) return "Peel force far below normal";
+    if (rule == SP_DET_R_EARLYREB)  return "Early bare-plate peel release";
+    if (rule == SP_DET_R_EARLY)     return "Early peel with very low force";
+    return "Possible detachment detected";
+}
+
+/* Feed one finished layer. mode: 0 = off, 1 = alert only, 2 = alert + auto-pause.
+ * kind: 0 = sep, 1 = nopeel, 2 = none.
+ * dl_throttling: 1 if Dynamic Lift is actively slowing tilt or capping peel force near its limit
+ *   (suppresses R3 lowStress so large healthy prints capped at e.g. 2000 g on 40 cm^2 never false-alarm).
+ * squish_g: peak retract squish (g), squish_hold_g: sustained hydraulic squish +0.45..0.75 s after peak
+ *   (g, or < 0 if wait finished before +450 ms).
+ * Returns bitmask of newly-fired events (SP_DET_EV_WARN | SP_DET_EV_PAUSE). */
+static int sp_det_fail_update(struct sp_det_fail *d, int mode,
+                              int layer1, int bot_layers, int kind,
+                              double peak_g, double peak_min,
+                              double sep_deg, double geom_deg, double gate_deg, double reb_end,
+                              double cm2, double max_isl_cm2,
+                              int suction_state, int dl_throttling,
+                              double squish_g, double squish_hold_g)
+{
+    int ev = 0, solid, is_base_full, bare_force, suction_veto, squish_veto;
+    int early_hit = 0, early_sum = 0, w_now = 0, p_now = 0, np_min_layer;
+    double stress, sq_area, sq_hold_stress, sq_zero;
+
+    if (mode <= 0)
+        return 0;
+    if (d->ignored) {
+        d->state = 3;
+        return 0;
+    }
+
+    solid = (cm2 >= 1.5) && (max_isl_cm2 > 0.0 ? (max_isl_cm2 >= 1.2 || cm2 >= 6.0) : 1);
+    stress = (cm2 >= 0.2 && peak_g >= 0.0) ? (peak_g / cm2) : 0.0;
+    sq_area = max_isl_cm2 >= 0.2 ? max_isl_cm2 : (cm2 >= 0.2 ? cm2 : 0.0);
+    sq_hold_stress = (sq_area > 0.0 && squish_hold_g > 0.0) ? (squish_hold_g / sq_area) : 0.0;
+    is_base_full = (gate_deg >= 139.0);
+    suction_veto = (suction_state == 2);
+    /* Physical veto for Auto-Pause: sustained hydraulic squish (+0.45..0.75 s after return peak)
+     * proves a solid part is still displacing resin (filters sensor glitches while ignoring <0.25 s
+     * bare-plate return splashes at low Z, completely independent of min_wait or Dynamic Wait). */
+    squish_veto = (squish_hold_g >= 150.0 && sq_hold_stress >= 35.0);
+    sq_zero = (squish_hold_g >= 0.0) ? squish_hold_g : squish_g;
+    bare_force = (peak_min > 0.0) ? (peak_g < peak_min * 1.85) : (peak_g < 900.0);
+    np_min_layer = bot_layers > 5 ? bot_layers : 5;
+
+    if (solid && layer1 > 20 && !is_base_full && kind == 0 && peak_g >= peak_min && !suction_veto && stress >= 120.0) {
+        d->ema_stress = (d->ema_n == 0) ? stress : (0.85 * d->ema_stress + 0.15 * stress);
+        d->ema_n++;
+    }
+    if (layer1 > 20 && cm2 >= 0.20 && peak_g >= 60.0) {
+        d->ema_peak_g = (d->ema_peak_n == 0) ? peak_g : (0.85 * d->ema_peak_g + 0.15 * peak_g);
+        d->ema_peak_n++;
+    }
+
+    /* R5 (Dead-Zero Collapse): catches small/hollow parts (cm2 >= 0.20 cm^2, even < 1.5 cm^2)
+     * whose peel force drops to dead zero (< 15 g and < 10% of healthy baseline) with no sustained squish. */
+    if (layer1 > 20 && cm2 >= 0.20 && d->ema_peak_n >= 10 && d->ema_peak_g >= 60.0 &&
+        peak_g < 15.0 && peak_g < d->ema_peak_g * 0.10 && sq_zero < 25.0) {
+        d->zero_run++;
+    } else {
+        d->zero_run = 0;
+    }
+
+    if (solid) {
+        if (!is_base_full && kind == 0 && !suction_veto &&
+            geom_deg >= 40.0 && (geom_deg - sep_deg) >= 18.0 &&
+            reb_end >= 65.0 && bare_force && stress < 190.0) {
+            d->reb_run++;
+        } else {
+            d->reb_run = 0;
+        }
+        if (!is_base_full && kind == 0 && !suction_veto &&
+            geom_deg >= 40.0 && sep_deg < 22.0 && sep_deg < geom_deg * 0.45 &&
+            bare_force && stress < 190.0) {
+            early_hit = 1;
+        }
+        /* R3 (Low Peel Stress): ignore when Dynamic Lift is actively capping peel force
+         * or absolute peel force is still heavy (>= 2200 g on a huge flat slab). */
+        if (layer1 > 20 && stress < 75.0 && !dl_throttling && peak_g < 2200.0)
+            d->lo_run++;
+        else
+            d->lo_run = 0;
+        if (layer1 > np_min_layer && kind == 1)
+            d->np_run++;
+        else
+            d->np_run = 0;
+    } else {
+        d->reb_run = 0;
+        d->lo_run = 0;
+        d->np_run = 0;
+    }
+
+    d->early_win[d->early_wi % 6] = (uint8_t)early_hit;
+    d->early_wi++;
+    for (int i = 0; i < 6; i++)
+        early_sum += (int)d->early_win[i];
+
+    if (d->reb_run >= 4)  w_now |= SP_DET_R_EARLYREB;
+    if (early_sum >= 4)   w_now |= SP_DET_R_EARLY;
+    if (d->lo_run >= 5)   w_now |= SP_DET_R_LOWSTRESS;
+    if (d->np_run >= 3)   w_now |= SP_DET_R_NOPEEL;
+    if (d->zero_run >= 3) w_now |= SP_DET_R_ZERO;
+
+    if (!squish_veto && !suction_veto) {
+        if (d->reb_run >= 5)  p_now |= SP_DET_R_EARLYREB;
+        if (early_sum >= 5)   p_now |= SP_DET_R_EARLY;
+        if (d->lo_run >= 6)   p_now |= SP_DET_R_LOWSTRESS;
+        if (d->np_run >= 5)   p_now |= SP_DET_R_NOPEEL;
+        if (d->zero_run >= 5) p_now |= SP_DET_R_ZERO;
+        if (w_now && sp_det_families(d->hits_mask | w_now) >= 2)
+            p_now |= w_now;
+    }
+
+    if (w_now) {
+        d->hits_mask |= w_now;
+        if (d->state == 0) {
+            d->state = 1;
+            d->first_layer = layer1;
+            d->first_rule = sp_det_first_bit(w_now);
+            d->last_peak_g = peak_g;
+            d->last_peak_min = peak_min;
+            d->last_cm2 = cm2;
+            d->last_stress = stress;
+            d->last_sep_deg = sep_deg;
+            d->last_geom_deg = geom_deg;
+            d->last_reb_end = reb_end;
+            d->last_squish_g = squish_g;
+            ev |= SP_DET_EV_WARN;
+        }
+    }
+
+    if (mode >= 2 && !d->auto_paused && p_now) {
+        d->pause_mask |= p_now;
+        d->auto_paused = 1;
+        d->state = 2;
+        d->pause_layer = layer1;
+        d->pause_rule = sp_det_first_bit(p_now);
+        if (!d->first_layer) {
+            d->first_layer = layer1;
+            d->first_rule = d->pause_rule;
+        }
+        d->last_peak_g = peak_g;
+        d->last_peak_min = peak_min;
+        d->last_cm2 = cm2;
+        d->last_stress = stress;
+        d->last_sep_deg = sep_deg;
+        d->last_geom_deg = geom_deg;
+        d->last_reb_end = reb_end;
+        d->last_squish_g = squish_g;
+        ev |= SP_DET_EV_PAUSE;
+    }
+
+    return ev;
 }
 
 struct sp_det {

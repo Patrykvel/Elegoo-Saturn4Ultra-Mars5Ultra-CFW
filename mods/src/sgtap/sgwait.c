@@ -406,7 +406,7 @@ static void load_snap_kv(char *buf, wsnap_t *o)
                             o->dl_suc = (int)v[6];
                     }
                 } else if (strcmp(k, "fan") == 0) {
-                    if (parse_nums_pfx(val, v, 7) >= 7 && is01(v[0])) {
+                    if (parse_nums_pfx(val, v, 7) >= 7 && v[0] >= 0 && v[0] <= 2 && v[0] == (int)v[0]) {
                         o->has_fan = 1;
                         for (int i = 0; i < 7; i++)
                             o->fan[i] = (int)v[i];
@@ -506,7 +506,7 @@ static void load_snap(const char *path, wsnap_t *o)
             o->dl[i] = (int)v[42 + i];
     o->ext4 = o->ext3 && n >= 48 && is01(v[47]);       /* + custom tilt speeds switch (the tilt values are the custom profile) */
     o->tcon = o->ext4 ? (int)v[47] : 0;
-    int ext5 = o->ext4 && n >= 63 && is01(v[48]) && is01(v[55]);  /* + Smart UV Fan (7) + Dynamic Tilt (8) */
+    int ext5 = o->ext4 && n >= 63 && (v[48] == 0 || v[48] == 1 || v[48] == 2) && is01(v[55]);  /* + Smart UV Fan (7) + Dynamic Tilt (8) */
     if (ext5) {
         o->has_fan = 1;
         o->has_peel = 1;
@@ -802,7 +802,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 2000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
-    int has_fan = 0, has_peel = 0, peel_snap = -1, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
+    int has_fan = 0, has_peel = 0, peel_snap = -1, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
     double egrad = 7.0, emin = 2.0, emax = 25.0;
     if (!w_ok) {

@@ -1,31 +1,54 @@
 /*
- * sgfan.c - Manual cooling fan PWM speed controller (#included by sgtap.c).
+ * sgfan.c - Smart Auto / Manual UV cooling fan PWM controller (#included by sgtap.c).
  *
- * Drives the printer's hardware PWM cooling fan (12K: SoC PWM1 ch 2; 16K: FPGA SPI PWM ch 3)
- * at a user-selected manual speed (20..100%) using 25 kHz ultrasonic PWM to avoid 200 Hz
- * coil whine, and mirrors the duty (0..255) into live RAM SG_MACH + SG_MS_FAN_PWM (never
- * saved to flash) so chitu's per-layer fan_ctrl() calls never fight our speed setting.
+ * Drives the printer's hardware PWM cooling fan (12K/M5U: SoC PWM1 ch 2; 16K: FPGA SPI PWM ch 3)
+ * using 25 kHz ultrasonic PWM (where SG_DSP_PWM_FREQ != 0) to eliminate 200 Hz coil whine, and
+ * mirrors the duty (0..255) into live RAM SG_MACH + SG_MS_FAN_PWM (never saved to flash) so
+ * chitu's per-layer fan_ctrl() calls never fight our speed setting.
  *
  * OFF by default. Disabled completely if /customer/mod/sgfan_disable exists or if any
  * machine-code signature word in fan_sig_target[] differs from the running chitu binary.
  *
- * Behavior:
- *   - OFF (default): stock chitu fan control (100% during print, 0% idle). Turning manual
- *     mode OFF cleanly restores SG_MACH + SG_MS_FAN_PWM, stock PWM frequency, and stock
- *     duty via 0 -> period -> duty so the PWM hardware never glitches or whines.
- *   - ON (manual): runs at fan_speed (20..100%) while printing, 0% while idle.
- *   - Kickstart: drives 100% for 1 tick (0.5 s) when spinning up from 0% to < 60%.
- *   - Idle test: 10 s auto-off manual test while not printing.
+ * Modes (fan_en):
+ *   - 0 (OFF / stock): stock chitu fan control (100% during print, 0% idle). Switching OFF
+ *     cleanly restores SG_MACH + SG_MS_FAN_PWM, stock PWM frequency, and stock duty via
+ *     0 -> period -> duty so the PWM hardware never glitches or whines.
+ *   - 1 (Manual): fixed fan_speed (35..100%) while printing, 0% while idle, plus hard
+ *     40 C thermal safety override (raw temp >= 40 C for 2 s -> 100% until <= 36 C) and
+ *     sensor fail-safe (< 5 C, > 95 C, or NaN -> 100%).
+ *   - 2 (Auto): fixed 30..40 C temperature curve (35% at <= 30 C linearly to 100% at >= 40 C)
+ *     driven by a symmetric EMA (tau = 25 s, +/-3% deadband) on SG_UV_TEMP, plus hard
+ *     40 C thermal safety override, sensor fail-safe, and post-print cool-down
+ *     (if > 33 C at print end, runs at 40% until <= 30 C or 60 s max).
+ *
+ * Kickstart: drives 100% for 1 tick (0.5 s) when spinning up from 0% to < 60%.
+ * Idle test: 10 s auto-off manual test while not printing.
  */
 
-#define FAN_DIS        "/customer/mod/sgfan_disable"
-#define FAN_PWM_HZ     25000                  /* 25 kHz ultrasonic PWM: eliminates 200 Hz coil whine */
-#define FAN_STOCK_MACH 255                    /* stock SG_MACH + SG_MS_FAN_PWM = 255 (100%) */
-#define FAN_TEST_US    (10ULL * 1000000ULL)   /* 10 s auto-off idle fan test */
+#define FAN_DIS          "/customer/mod/sgfan_disable"
+#define FAN_PWM_HZ       25000                  /* 25 kHz ultrasonic PWM: eliminates 200 Hz coil whine */
+#define FAN_STOCK_MACH   255                    /* stock SG_MACH + SG_MS_FAN_PWM = 255 (100%) */
+#define FAN_TEST_US      (10ULL * 1000000ULL)   /* 10 s auto-off idle fan test */
+#define FAN_COOL_US      (60ULL * 1000000ULL)   /* 60 s max post-print cool-down in Auto mode */
+
+#define FAN_MIN_PCT      35                     /* minimum fan duty % (guarantees reliable startup) */
+#define FAN_AUTO_TLOW    30.0f                  /* Auto curve start temp (C -> 35%) */
+#define FAN_AUTO_THIGH   40.0f                  /* Auto curve full-speed temp (C -> 100%) */
+
+#define FAN_T_CRIT       40.0f                  /* hard thermal safety override -> 100% (C) */
+#define FAN_T_SAFE       36.0f                  /* hysteresis release for thermal override (C) */
+#define FAN_HOT_TICKS    4                      /* 4 x 0.5 s = 2.0 s confirm before tripping hot */
+#define FAN_T_MIN_OK     5.0f                   /* sensor sanity low bound (C) */
+#define FAN_T_MAX_OK     95.0f                  /* sensor sanity high bound (C) */
+#define FAN_COOL_START   33.0f                  /* start post-print cool-down if UV > 33 C */
+#define FAN_COOL_STOP    30.0f                  /* stop post-print cool-down when UV <= 30 C */
+#define FAN_COOL_PCT     40                     /* post-print cool-down duty % */
+#define FAN_EMA_ALPHA    0.02f                  /* symmetric EMA: dt=0.5s / tau=25s */
+#define FAN_DEADBAND     3                      /* +/-3% PWM deadband in Auto mode */
 
 static int fan_ok = -1;            /* -1 unchecked, 0 disabled/mismatch, 1 ready */
-static int fan_en = 0;             /* 0 = OFF (stock default), 1 = Manual speed ON */
-static int fan_speed = 60;         /* manual speed % while printing (20..100) */
+static int fan_en = 0;             /* 0 = OFF (stock), 1 = Manual, 2 = Auto (30..40 C curve) */
+static int fan_speed = 60;         /* manual speed % (35..100) */
 
 #if SG_DSP_PWM_FREQ
 static int fan_orig_hz = -1;       /* saved stock fan PWM frequency Hz (typically 200) */
@@ -39,6 +62,12 @@ static int fan_cur_pct = 0;        /* live PWM % read from pwm_get() */
 static int fan_kick_ticks = 0;     /* remaining kickstart ticks at 100% */
 static int fan_test_pct = 0;       /* idle test PWM % (0 = inactive) */
 static uint64_t fan_test_until = 0;/* monotonic us deadline for idle test */
+static int fan_prev_printing = 0;  /* previous tick printing state (edge detect for cool-down) */
+static uint64_t fan_cool_until = 0;/* monotonic us deadline for post-print cool-down */
+static float fan_ema = 0.0f;       /* symmetric EMA filtered UV LED temperature (C) */
+static int fan_ema_valid = 0;      /* 1 = fan_ema initialized with valid sensor reading */
+static int fan_hot = 0;            /* 1 = hard thermal safety override active */
+static int fan_hot_cnt = 0;        /* consecutive ticks >= FAN_T_CRIT */
 static const char *fan_state = "off";
 
 static int fan_check_sig(void)
@@ -86,9 +115,19 @@ static int fan_parse_int(const char **sp, int *out)
 
 static void fan_clamp_cfg(void)
 {
-    if (fan_en != 0) fan_en = 1;
-    if (fan_speed < 20) fan_speed = 20;
+    if (fan_en < 0) fan_en = 0;
+    if (fan_en > 2) fan_en = 2;
+    if (fan_speed < FAN_MIN_PCT) fan_speed = FAN_MIN_PCT;
     if (fan_speed > 100) fan_speed = 100;
+}
+
+static int fan_read_uv_temp(float *out)
+{
+    float t = *(const volatile float *)(uintptr_t)SG_UV_TEMP;
+    if (!(t == t) || t < FAN_T_MIN_OK || t > FAN_T_MAX_OK)
+        return 0;
+    *out = t;
+    return 1;
 }
 
 static void fan_load_cfg(void)
@@ -100,7 +139,7 @@ static void fan_load_cfg(void)
     if (read_small(path, buf, sizeof buf) < 0)
         return;
     p = buf;
-    /* Reads both new "en speed" and legacy 7-int "en min max ..." files */
+    /* Reads both "en speed" and legacy multi-int FAN files */
     if (!fan_parse_int(&p, &en) || !fan_parse_int(&p, &spd))
         return;
     fan_en = en;
@@ -308,6 +347,10 @@ static void sgfan_tick(void)
 
     if (!fan_en) {
         fan_state = "off";
+        fan_hot = 0;
+        fan_hot_cnt = 0;
+        fan_cool_until = 0;
+        fan_prev_printing = printing;
         if (fan_mach_dirty || fan_we_drove || fan_hz_set) {
             fan_restore_stock(printing);
         } else if (!fan_healed && !SG_READONLY) {
@@ -325,17 +368,86 @@ static void sgfan_tick(void)
         return;
     }
 
-    /* Manual mode active */
+    /* Read UV LED temperature, update symmetric EMA and hard 40 C thermal safety latch */
+    float uv_t = 0.0f;
+    int t_ok = fan_read_uv_temp(&uv_t);
+    if (t_ok) {
+        if (!fan_ema_valid) {
+            fan_ema = uv_t;
+            fan_ema_valid = 1;
+        } else {
+            fan_ema += FAN_EMA_ALPHA * (uv_t - fan_ema);
+        }
+        if (uv_t >= FAN_T_CRIT) {
+            if (fan_hot_cnt < FAN_HOT_TICKS)
+                fan_hot_cnt++;
+            if (fan_hot_cnt >= FAN_HOT_TICKS)
+                fan_hot = 1;
+        } else {
+            fan_hot_cnt = 0;
+            if (fan_hot && uv_t <= FAN_T_SAFE)
+                fan_hot = 0;
+        }
+    } else {
+        /* Sensor fault: fail-safe to 100% while printing */
+        fan_ema_valid = 0;
+        fan_hot = printing ? 1 : 0;
+        fan_hot_cnt = 0;
+    }
+
+    /* Post-print cool-down (Auto mode only): triggered on printing 1 -> 0 edge if UV LED is warm */
+    if (fan_en != 2 || printing) {
+        fan_cool_until = 0;
+    } else {
+        if (fan_prev_printing && (!t_ok || uv_t > FAN_COOL_START))
+            fan_cool_until = now + FAN_COOL_US;
+        if (fan_cool_until && (now >= fan_cool_until || (t_ok && uv_t <= FAN_COOL_STOP && !fan_hot)))
+            fan_cool_until = 0;
+    }
+    fan_prev_printing = printing;
+
+    /* Compute target duty % */
     if (printing) {
-        tgt = fan_speed;
-        fan_state = "manual";
+        if (fan_hot || !t_ok) {
+            tgt = 100;
+            fan_state = "hot";
+        } else if (fan_en == 1) {
+            tgt = fan_speed;
+            fan_state = "manual";
+        } else {
+            if (fan_ema <= FAN_AUTO_TLOW) {
+                tgt = FAN_MIN_PCT;
+            } else if (fan_ema >= FAN_AUTO_THIGH) {
+                tgt = 100;
+            } else {
+                float frac = (fan_ema - FAN_AUTO_TLOW) / (FAN_AUTO_THIGH - FAN_AUTO_TLOW);
+                tgt = FAN_MIN_PCT + (int)(frac * (float)(100 - FAN_MIN_PCT) + 0.5f);
+            }
+            /* +/-3% deadband to prevent 1% chatter; allow exact endpoints (35% / 100%) */
+            if (fan_applied >= FAN_MIN_PCT && fan_applied <= 100 &&
+                tgt > FAN_MIN_PCT && tgt < 100) {
+                int diff = tgt - fan_applied;
+                if (diff < 0) diff = -diff;
+                if (diff < FAN_DEADBAND)
+                    tgt = fan_applied;
+            }
+            fan_state = "auto";
+        }
+    } else if (fan_cool_until) {
+        if (fan_hot || !t_ok) {
+            tgt = 100;
+            fan_state = "hot";
+        } else {
+            tgt = FAN_COOL_PCT;
+            fan_state = "cool";
+        }
     } else {
         tgt = 0;
         fan_state = "idle";
     }
 
     /* Keep SG_MACH + SG_MS_FAN_PWM synced while enabled so chitu's layer hooks never spike to 100% */
-    fan_mach_set(fan_speed);
+    fan_mach_set(tgt > 0 ? tgt : (fan_en == 2 ? FAN_MIN_PCT : fan_speed));
 
     if (tgt == 0) {
         fan_kick_ticks = 0;
@@ -375,9 +487,9 @@ static void sgfan_cmd(const char *arg, char *res, size_t rlen)
     if (strncmp(arg, "set ", 4) == 0) {
         const char *p = arg + 4;
         int en, spd;
-        /* Accepts both "fan set <en> <speed>" and legacy 7-int "fan set <en> <min> ..." */
+        /* Accepts "fan set <0|1|2> <35..100>" and legacy multi-int snapshot format */
         if (!fan_parse_int(&p, &en) || !fan_parse_int(&p, &spd)) {
-            snprintf(res, rlen, "error: fan set <0|1> <20..100>");
+            snprintf(res, rlen, "error: fan set <0|1|2> <35..100>");
             return;
         }
         fan_en = en;
@@ -386,11 +498,21 @@ static void sgfan_cmd(const char *arg, char *res, size_t rlen)
         fan_loaded = 1;
         fan_save_cfg();
         if (!fan_en) {
-            fan_restore_stock(s_active);
+            fan_hot = 0;
+            fan_hot_cnt = 0;
+            fan_cool_until = 0;
+            fan_restore_stock(s_active && !lg_print_done);
         } else {
+            if (fan_en != 2)
+                fan_cool_until = 0;
             fan_applied = -1;
         }
-        snprintf(res, rlen, "ok: fan %s (%d%%)", fan_en ? "manual" : "off", fan_speed);
+        if (fan_en == 2)
+            snprintf(res, rlen, "ok: fan auto (35..100%%, 30..40C)");
+        else if (fan_en == 1)
+            snprintf(res, rlen, "ok: fan manual (%d%%)", fan_speed);
+        else
+            snprintf(res, rlen, "ok: fan off (stock)");
     } else if (strncmp(arg, "test ", 5) == 0) {
         const char *p = arg + 5;
         int pct = 0;
@@ -430,11 +552,11 @@ static void sgfan_get(int v[7])
 {
     v[0] = fan_en;
     v[1] = fan_speed;
-    v[2] = fan_speed;
-    v[3] = 32;
-    v[4] = 42;
-    v[5] = 45;
-    v[6] = 0;
+    v[2] = 100;
+    v[3] = (int)FAN_AUTO_TLOW;
+    v[4] = (int)FAN_AUTO_THIGH;
+    v[5] = (int)FAN_T_CRIT;
+    v[6] = fan_en == 2 ? 1 : 0;
 }
 
 static int sgfan_json(char *buf, size_t len)
@@ -446,6 +568,8 @@ static int sgfan_json(char *buf, size_t len)
             test_rem = (int)((fan_test_until - now + 999999ULL) / 1000000ULL);
     }
     return snprintf(buf, len,
-                    ",\"fan\":{\"ok\":%d,\"en\":%d,\"pct\":%d,\"speed\":%d,\"state\":\"%s\",\"test\":%d}",
-                    fan_ok == 1 ? 1 : 0, fan_en, fan_cur_pct, fan_speed, fan_state, test_rem);
+                    ",\"fan\":{\"ok\":%d,\"en\":%d,\"pct\":%d,\"speed\":%d,\"ema\":%.1f,\"hot\":%d,\"state\":\"%s\",\"test\":%d}",
+                    fan_ok == 1 ? 1 : 0, fan_en, fan_cur_pct, fan_speed,
+                    fan_ema_valid ? (double)fan_ema : 0.0,
+                    fan_hot, fan_state, test_rem);
 }

@@ -2,7 +2,7 @@
 const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
   gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
-  fan: [0, 40, 100, 32, 42, 45, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
+  fan: [0, 60, 100, 30, 40, 40, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
@@ -34,7 +34,7 @@ function setGroups(x, mask) {
     const dm = ["off", "alert", "auto-pause"][x.vat[1]] || onoff(x.vat[1]);
     safeRows.push(["Failed Print Guard", dm + (x.vat[2] ? " · buzzer" : "")]);
   }
-  if (x.fan) safeRows.push(["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]);
+  if (x.fan) safeRows.push(["Cooling Fan", x.fan[0] === 2 ? "auto (35→100%, 30–40 °C)" : x.fan[0] === 1 ? `manual · ${x.fan[1]}%` : "off (stock)"]);
   const sysRows = [];
   if (x.ui) sysRows.push(["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]);
   if (x.jl !== undefined && x.jl !== null) sysRows.push(["Job logging", onoff(x.jl)]);
@@ -78,7 +78,7 @@ function setNow() {
     gs: L.gsync ? [L.gsync.on, L.gsync.auto, L.gsync.off] : null, beep: L.slow && L.slow.beep !== undefined ? L.slow.beep : null,
     zo: H && H.zopt !== undefined ? H.zopt : null, tcs: L.tilt && L.tilt.cust !== undefined ? L.tilt.cust : null, sen: L.slow ? L.slow.en : null, jl: L.job ? L.job.log : null,
     dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low || 1500, 20, 6, L.dl.as ? 1 : 0, L.dl.suc !== 0 ? 1 : 0] : null,
-    fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, L.fan.speed, 32, 42, 45, 0] : null,
+    fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, 100, 30, 40, 40, L.fan.en === 2 ? 1 : 0] : null,
     peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0, L.peel.snap ? 1 : 0] : null,
     vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det, L.vat.det_beep ? 1 : 0] : null};
 }

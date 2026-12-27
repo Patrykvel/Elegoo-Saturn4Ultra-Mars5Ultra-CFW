@@ -424,7 +424,7 @@ function fxClass(F) {
 }
 function fxIdle() { const H = heat(); return !(L && L.job && L.job.active) && !(H && H.printing); }
 const FXPILL = [["OFF · standard plate", ""], ["ON · flex plate", " on"], ["CUSTOM · matches neither", " red"]];
-const FANU = {open: false, dragging: false, val: 60, busy: false};
+const FANU = {open: false, dragging: false, val: 60, lastMode: 2, busy: false};
 function fanOpen(open) {
   FANU.open = !!open;
   if (typeof featRender === "function") featRender(true);
@@ -432,8 +432,14 @@ function fanOpen(open) {
 function fanRender() {
   const F = L && L.fan;
   const tf = $("tuvfan");
-  if (tf) tf.textContent = F && F.ok && F.pct > 0 ? `· fan ${F.pct}%` : "";
+  if (tf) {
+    if (F && F.ok && F.state === "hot") tf.textContent = "· fan 100% (HOT)";
+    else if (F && F.ok && F.state === "cool") tf.textContent = `· fan ${F.pct}% (cool)`;
+    else if (F && F.ok && F.pct > 0) tf.textContent = `· fan ${F.pct}%${F.en === 2 ? " (auto)" : ""}`;
+    else tf.textContent = "";
+  }
   if (!F || !F.ok) return;
+  if (F.en > 0) FANU.lastMode = F.en;
   if (!FANU.dragging && !FANU.busy) {
     FANU.val = F.speed;
     const sl = $("faninline"), sv = $("faninlinev");
@@ -441,13 +447,15 @@ function fanRender() {
     if (sv) sv.textContent = F.speed + "%";
   }
 }
-async function fanSetSpeed(spd) {
-  const v = Math.max(20, Math.min(100, Math.round(+spd || 60)));
+async function fanSetCfg(mode, spd) {
+  const m = mode === 0 || mode === 1 || mode === 2 ? mode : (FANU.lastMode || 2);
+  const v = Math.max(35, Math.min(100, Math.round(+spd || FANU.val || 60)));
+  if (m > 0) FANU.lastMode = m;
   FANU.val = v;
   FANU.busy = true;
   try {
-    await cmd(`fan set 1 ${v}`);
-    toast(`Cooling Fan: ${v}%`);
+    await cmd(`fan set ${m} ${v}`);
+    toast(m === 2 ? "Cooling Fan: auto (35→100%, 30–40 °C)" : m === 1 ? `Cooling Fan: manual ${v}%` : "Cooling Fan: stock 100%");
   } catch (e) {
     toast("Cooling Fan: " + e.message, true);
   } finally {

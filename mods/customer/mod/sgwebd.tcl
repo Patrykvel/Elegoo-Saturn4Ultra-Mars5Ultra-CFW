@@ -1673,8 +1673,8 @@ proc handle {c method path query host body origin} {
             } elseif {$cmd eq "bldump"} {
             } elseif {[regexp {^uisleep ([1-9][0-9]{0,2}) ([1-9][0-9]{0,2})$} $cmd -> ui up]} {
                 if {$ui < 5 || $ui > 500 || $up < 5 || $up > 500} { return [err $c 400 "uisleep out of range (5..500)"] }
-            } elseif {[regexp {^fan set ([01]) ([0-9]{1,3})$} $cmd -> fe fpct]} {
-                if {$fpct < 20 || $fpct > 100} { return [err $c 400 "fan duty out of range (20..100%)"] }
+            } elseif {[regexp {^fan set ([012]) ([0-9]{1,3})$} $cmd -> fe fpct]} {
+                if {$fpct < 20 || $fpct > 100} { return [err $c 400 "fan duty out of range (35..100%)"] }
             } elseif {[regexp {^fan test ([0-9]{1,3})$} $cmd -> fpct]} {
                 if {$fpct < 0 || $fpct > 100} { return [err $c 400 "fan test duty out of range (0..100%)"] }
             } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])( ([01]))?$} $cmd -> pon pmin_deg pbl pwin - pgrad - pvis - psnap]} {

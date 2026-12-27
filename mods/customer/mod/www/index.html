@@ -8473,7 +8473,7 @@ $("dwapply").addEventListener("click", async () => {
 const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
   gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
-  fan: [0, 40, 100, 32, 42, 45, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
+  fan: [0, 60, 100, 30, 40, 40, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
@@ -8505,7 +8505,7 @@ function setGroups(x, mask) {
     const dm = ["off", "alert", "auto-pause"][x.vat[1]] || onoff(x.vat[1]);
     safeRows.push(["Failed Print Guard", dm + (x.vat[2] ? " · buzzer" : "")]);
   }
-  if (x.fan) safeRows.push(["Cooling Fan", `${onoff(x.fan[0])} · ${x.fan[1]} %`]);
+  if (x.fan) safeRows.push(["Cooling Fan", x.fan[0] === 2 ? "auto (35→100%, 30–40 °C)" : x.fan[0] === 1 ? `manual · ${x.fan[1]}%` : "off (stock)"]);
   const sysRows = [];
   if (x.ui) sysRows.push(["UI loop sleep", `${x.ui[0]} ms idle · ${x.ui[1]} ms printing`]);
   if (x.jl !== undefined && x.jl !== null) sysRows.push(["Job logging", onoff(x.jl)]);
@@ -8549,7 +8549,7 @@ function setNow() {
     gs: L.gsync ? [L.gsync.on, L.gsync.auto, L.gsync.off] : null, beep: L.slow && L.slow.beep !== undefined ? L.slow.beep : null,
     zo: H && H.zopt !== undefined ? H.zopt : null, tcs: L.tilt && L.tilt.cust !== undefined ? L.tilt.cust : null, sen: L.slow ? L.slow.en : null, jl: L.job ? L.job.log : null,
     dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low || 1500, 20, 6, L.dl.as ? 1 : 0, L.dl.suc !== 0 ? 1 : 0] : null,
-    fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, L.fan.speed, 32, 42, 45, 0] : null,
+    fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, 100, 30, 40, 40, L.fan.en === 2 ? 1 : 0] : null,
     peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0, L.peel.snap ? 1 : 0] : null,
     vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det, L.vat.det_beep ? 1 : 0] : null};
 }
@@ -11251,7 +11251,7 @@ function fxClass(F) {
 }
 function fxIdle() { const H = heat(); return !(L && L.job && L.job.active) && !(H && H.printing); }
 const FXPILL = [["OFF · standard plate", ""], ["ON · flex plate", " on"], ["CUSTOM · matches neither", " red"]];
-const FANU = {open: false, dragging: false, val: 60, busy: false};
+const FANU = {open: false, dragging: false, val: 60, lastMode: 2, busy: false};
 function fanOpen(open) {
   FANU.open = !!open;
   if (typeof featRender === "function") featRender(true);
@@ -11259,8 +11259,14 @@ function fanOpen(open) {
 function fanRender() {
   const F = L && L.fan;
   const tf = $("tuvfan");
-  if (tf) tf.textContent = F && F.ok && F.pct > 0 ? `· fan ${F.pct}%` : "";
+  if (tf) {
+    if (F && F.ok && F.state === "hot") tf.textContent = "· fan 100% (HOT)";
+    else if (F && F.ok && F.state === "cool") tf.textContent = `· fan ${F.pct}% (cool)`;
+    else if (F && F.ok && F.pct > 0) tf.textContent = `· fan ${F.pct}%${F.en === 2 ? " (auto)" : ""}`;
+    else tf.textContent = "";
+  }
   if (!F || !F.ok) return;
+  if (F.en > 0) FANU.lastMode = F.en;
   if (!FANU.dragging && !FANU.busy) {
     FANU.val = F.speed;
     const sl = $("faninline"), sv = $("faninlinev");
@@ -11268,13 +11274,15 @@ function fanRender() {
     if (sv) sv.textContent = F.speed + "%";
   }
 }
-async function fanSetSpeed(spd) {
-  const v = Math.max(20, Math.min(100, Math.round(+spd || 60)));
+async function fanSetCfg(mode, spd) {
+  const m = mode === 0 || mode === 1 || mode === 2 ? mode : (FANU.lastMode || 2);
+  const v = Math.max(35, Math.min(100, Math.round(+spd || FANU.val || 60)));
+  if (m > 0) FANU.lastMode = m;
   FANU.val = v;
   FANU.busy = true;
   try {
-    await cmd(`fan set 1 ${v}`);
-    toast(`Cooling Fan: ${v}%`);
+    await cmd(`fan set ${m} ${v}`);
+    toast(m === 2 ? "Cooling Fan: auto (35→100%, 30–40 °C)" : m === 1 ? `Cooling Fan: manual ${v}%` : "Cooling Fan: stock 100%");
   } catch (e) {
     toast("Cooling Fan: " + e.message, true);
   } finally {
@@ -12888,13 +12896,20 @@ function featRows() {
   if (exrows.length) g.push({t: "Exposure", rows: exrows});
   const FN = L && L.fan;
   if (FN && FN.ok) {
-    const fval = FN.en
-      ? `manual ${FN.speed}%` + (FN.pct > 0 ? ` · now ${FN.pct}%` : "")
-      : `stock 100%` + (FN.pct > 0 ? ` · now ${FN.pct}%` : "");
-    g.push({t: "Cooling", rows: [{key: "fan", name: "Cooling Fan", on: !!FN.en, val: fval, inline: true, expanded: !!FANU.open, speed: FN.speed,
+    const fnow = FN.state === "hot" ? " · HOT 100%"
+      : FN.state === "cool" ? ` · cool ${FN.pct}%`
+      : FN.pct > 0 ? ` · now ${FN.pct}%` : "";
+    const fval = FN.en === 2
+      ? `auto 35→100% (30–40 °C)${fnow}`
+      : FN.en === 1
+        ? `manual ${FN.speed}%${fnow}`
+        : `stock 100%${fnow}`;
+    const nextM = FN.en > 0 ? 0 : (FANU.lastMode || 2);
+    g.push({t: "Cooling", rows: [{key: "fan", name: "Cooling Fan", on: FN.en > 0, val: fval, inline: true, expanded: !!FANU.open, fanMode: FN.en, speed: FN.speed,
       open: () => fanOpen(!FANU.open),
-      go: () => featSend("Cooling Fan", [`fan set ${FN.en ? 0 : 1} ${FN.speed}`],
-                         "Cooling Fan " + (FN.en ? "off (stock)" : `manual ${FN.speed}%`))}]});
+      go: () => featSend("Cooling Fan", [`fan set ${nextM} ${FN.speed}`],
+                         nextM === 2 ? "Cooling Fan auto (35→100%, 30–40 °C)"
+                         : nextM === 1 ? `Cooling Fan manual ${FN.speed}%` : "Cooling Fan off (stock)")}]});
   }
   const V = L && L.vat, D = L && L.det;
   const detMode = (V && V.ok && typeof V.det === "number") ? V.det : ((typeof telDetachAlertOn === "function" && telDetachAlertOn()) ? 1 : 0);
@@ -13083,7 +13098,7 @@ function featRender(force) {
     mex:  ["Manual Exposure", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
     rpr:  ["Resin profile", "Automatically matches each layer's exact thickness to your saved exposure time, max wait ceiling, and UV Power % PWM."],
     efc:  ["Elephant Foot", "Automatically compensates bottom and transition layers to eliminate bottom flare/over-exposure while preserving bed adhesion."],
-    fan:  ["Cooling Fan", "Drives the UV cooling fan with silent 25 kHz PWM. Click to expand the inline speed slider (20–100%), or toggle the switch for stock 100% control."],
+    fan:  ["Cooling Fan", "Silent 25 kHz UV fan controller with Off (stock 100%), Auto (smooth 25 s temperature curve + 60 s cool-down), and Manual modes — both protected by a hard 40 °C thermal safety override to 100%. Click to choose mode and tune settings."],
     det:  ["Failed Print Guard", "On-printer detachment detector (runs in C even with browser closed). Monitors solid layers (≥ 1.5 cm², island ≥ 1.2 cm²) for consecutive No-Peel, low stress, or bare-plate angle collapse with squish & suction vetoes. Click to choose Off / Alert / Auto-Pause and Buzzer."],
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
@@ -13112,9 +13127,22 @@ function featRender(force) {
             + `<div class="fslider-row mt-2"><label class="fnote" style="flex:1 1 auto;margin-top:0" data-tip-t="Detachment Buzzer" data-tip-d="Sounds the printer's built-in buzzer when detachment is detected (2 short beeps on Alert, 3 beeps on Auto-Pause), even if touchscreen click sounds are muted."><span>Printer buzzer on alert / pause</span><input type="checkbox" role="switch" id="detbeep"${r.detBeep ? " checked" : ""}></label>`
             + `<button type="button" class="btn sm" id="detbeeptest" data-tip-t="Test Printer Buzzer" data-tip-d="Plays a short double-beep on the printer's built-in buzzer (idle printer only) to verify audio volume and hardware mapping.">Test</button></div>`
             + `</div>`
-          : `<div class="fdrawer" id="fandrawer"><div class="fslider-row">`
-            + `<input id="faninline" class="fslider" type="range" min="20" max="100" step="1" value="${r.speed}" aria-label="Cooling fan speed">`
-            + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div></div>`)
+          : `<div class="fdrawer" id="fandrawer">`
+            + `<div class="seg full" id="fanseg">`
+            + `<button type="button" class="${r.fanMode === 0 ? "on" : ""}" data-fanm="0" data-tip-t="Stock Fan Control" data-tip-d="Restores stock firmware fan control (100% during print, 0% idle).">Off (Stock)</button>`
+            + `<button type="button" class="${r.fanMode === 2 ? "on" : ""}" data-fanm="2" data-tip-t="Auto Temperature Curve" data-tip-d="Scales fan speed smoothly from 35% (≤ 30 °C) to 100% (40 °C) using a symmetric 25 s UV LED temperature average (no per-layer pulsing), with 40 °C safety override and 60 s post-print cool-down.">Auto</button>`
+            + `<button type="button" class="${r.fanMode === 1 ? "on" : ""}" data-fanm="1" data-tip-t="Manual Fixed Speed" data-tip-d="Runs at your chosen fixed 25 kHz PWM % (35–100%) during print, while still overriding to 100% if UV LED temperature hits 40 °C.">Manual</button>`
+            + `</div>`
+            + (r.fanMode === 2
+                ? `<div class="sub mt-2">35→100% over 30–40 °C · 40 °C safety · 60 s cool-down</div>`
+                : r.fanMode === 1
+                  ? `<div class="fslider-row mt-2" data-tip-t="Manual Fan Speed" data-tip-d="Fixed 25 kHz PWM % (35–100%) during print. Hard thermal safety still forces 100% if UV LED temperature reaches 40 °C.">`
+                    + `<span class="sub">Speed</span>`
+                    + `<input id="faninline" class="fslider" type="range" min="35" max="100" step="1" value="${r.speed}" aria-label="Manual cooling fan speed">`
+                    + `<b class="fslider-val" id="faninlinev">${r.speed}%</b></div>`
+                    + `<div class="sub mt-2">Fixed during print · Safety 100% at 40 °C</div>`
+                  : `<div class="sub mt-2">Stock firmware control (100% during print, 0% idle).</div>`)
+            + `</div>`)
       : "";
     const chev = r.inline ? `<svg class="fchev${r.expanded ? " on" : ""}" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 4.25 6 7.75 9.5 4.25"/></svg>` : "";
     return `<div class="frow${r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
@@ -13135,13 +13163,18 @@ $("featlist").addEventListener("input", e => {
 $("featlist").addEventListener("change", e => {
   if (e.target && e.target.id === "faninline") {
     FANU.dragging = false;
-    fanSetSpeed(e.target.value);
+    fanSetCfg(1, e.target.value);
   } else if (e.target && e.target.id === "detbeep") {
     const on = e.target.checked ? 1 : 0;
     featSend("Detachment Buzzer", [`vatguard det beep ${on}`], "Detachment buzzer " + (on ? "on" : "off"));
   }
 });
 $("featlist").addEventListener("click", e => {
+  const fm = e.target.closest("[data-fanm]");
+  if (fm) {
+    fanSetCfg(+fm.dataset.fanm, FANU.val);
+    return;
+  }
   if (e.target && e.target.id === "detbeeptest") {
     featSend("Buzzer Test", ["slowbeep test"], "Buzzer test sent");
     return;
@@ -15244,8 +15277,8 @@ themeSet(curTheme(), false);
     dwem:    ["Base Minimum Wait (s)", "Shortest pause on the first raft layers so thick squished resin always gets a moment to escape."],
     dwemax:  ["Base Maximum Wait (s)", "Safety time cap for the first raft layers so wide bases never hold up the start of a print."],
     dwdb:    ["Wait on Bottom Layers Too", "Uses Dynamic Wait on the first bottom burn-in layers too. Turn this off if you want bottom layers to use the fixed wait time from your slicer."],
-    fanstate:["Smart UV Fan Control", "Drives the UV cooling fan with ultrasonic 25 kHz PWM (silent) and scales fan speed dynamically instead of running full blast at all times."],
-    fanen:   ["Manual Fan Speed", "Overrides automatic cooling fan control with your chosen fixed PWM percentage while enabled."],
+    fanstate:["Smart Auto UV Fan Control", "Drives the UV cooling fan with silent 25 kHz PWM on a smooth temperature curve (symmetric 25 s average), with a hard 40 °C thermal safety override to 100% and 60 s post-print cool-down."],
+    fanen:   ["Auto Fan Minimum Speed", "Baseline PWM percentage used while the averaged UV LED temperature is at or below the ramp start temperature."],
     vatgo:   ["Run Test", "Runs a gentle 0.6 mm/s descent that stops at ~0.9 kg, compares detected Z against your saved baseline, and lifts back up."],
     vatstop: ["Stop Test", "Immediately halts the Z axis and aborts the active Vat Debris Test."],
     calstart:["Start Calibration", "Opens Step 1 of 5 after verifying that your 3 reference weights are filled in, different, and the printer is idle."],

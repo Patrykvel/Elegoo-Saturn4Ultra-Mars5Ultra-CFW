@@ -1,6 +1,6 @@
 # Plan implementacji trybu **Full Auto Tilt Control**
 
-**Status:** Zaplanowane *(gotowe do realizacji — Hybrid Suction Cup Detector wdrożony w `9fffbb2`)*  
+**Status:** Zaplanowane *(gotowe do realizacji — Hybrid Suction Cup Detector wdrożony w `9fffbb2`, rozszerzony o popupy i On-Printer Detachment Guard z veto przyssawki w `673d30d`)*  
 **Punkt wyjścia:** CFW `V1.5.3+` (wszystkie 6 targetów: Saturn 4 Ultra 16K Rev A/B, Saturn 4 Ultra 12K Rev A/B, Mars 5 Ultra Rev A/B)  
 **Powiązane moduły:** `sglayer.c`, `sgpeel.c`, `sgdl.c`, `sgtilt.c`, `sgwait.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/` (`04_force.html`, `06_sys_tilt.js`, `07_expo_flex.js`, `11_cards_ux.js`, `13_telemetry.js`)
 
@@ -61,7 +61,7 @@ W drukarce tilt-vat fala odrywania idzie od przodu (`y = 0`) do zawiasu (`y = 1`
 | **`win_deg` (follow-through)** (`0–40°`) | **Kompensacja dźwigni zawiasu + adaptacja FEP:** docelowy luz w mm przeliczany przez `1 / sp_hinge_lever_y(max_island_ymax)` (mniejszy kąt z przodu, większy przy zawiasie); powtarzające się `reb_lost` / `sec_pull` automatycznie dodają `+4..6°` na bieżący wydruk (rozciągnięty FEP) | `max_island_ymax`, licznik `reb_lost` / `sec_pull` w bieżącym wydruku |
 | **Tilt Speed Profile** (12 pól S1/S2/Return) | Wysoki sufit Release S1 (`~80–90 °/s`) regulowany przez `sgdl.c`; Release S2 ograniczane przy wysokim oporze hydrodynamicznym po oderwaniu; **2-stopniowy Return** (`szybko → ~30° → miękkie lądowanie`), gdzie prędkość lądowania zwalnia automatycznie przy dużym piku squish na początku `wait` | `sgdl.c`, faza post-peel w `sgpeel.c`, pik squish z `sgwait.c` |
 | **`auto_slow`** (`0/1`) | Zawsze włączone w tle (ma już zamkniętopętlowy `early-exit` przy `< 55% lim_eff`); docelowe spowolnienie skalowane rozmiarem skoku `max_island_cm2` | `sglayer.c`, `sgdl.c` |
-| **Koordynacja z Suction Cup Detector** | Gdy detektor (Faza 1.2) potwierdzi nieodpowietrzoną komorę ssącą → automatyczne obniżenie `start_ds` + dodatkowy margines `win_deg` / blokada przedwczesnego skrócenia skoku | `sglayer_cc.h` (cavities) + anomalia peel stress |
+| **Koordynacja z Suction Cup Detector** | Gdy wdrożony detektor (`suction == 2` w `sgpeel.c`) potwierdzi nieodpowietrzoną komorę ssącą → automatyczne obniżenie `start_ds` (`≤ 20 °/s`) + dodatkowy margines `win_deg` / blokada przedwczesnego skrócenia skoku | `sglayer_cc.h` (cavities) + anomalia peel stress / squish |
 | **Synergia z Dynamic Wait** *(opcjonalnie)* | Jedna wspólna granica `Auto-N` zamiast osobnych liczników `tN` (`30`) i `dwen` (`20`), oraz automatyczna podłoga szumu `grad_eff = max(target, 2.2 × nfloor)` | `wstat.nfloor`, `Auto-N` |
 
 ---
@@ -92,7 +92,7 @@ W drukarce tilt-vat fala odrywania idzie od przodu (`y = 0`) do zawiasu (`y = 1`
 
 ## 6. Kolejność realizacji i kryteria weryfikacji
 
-### Etap 0 — Dane empiryczne (równolegle z końcówką Suction Cup Detector)
+### Etap 0 — Dane empiryczne
 * Dodać eksport `peak_band_cm2` z istniejącego `lp_band_lit[16]` w `sglayer.c` i dopisać go jako kolumnę w `peel_log.csv`.
 * Zebrać 3 referencyjne wydruki testowe na `s4u12k_revB`:
   1. Pojedyncza mała figurka na delikatnych podporach (`~1–3 cm²`),

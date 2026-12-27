@@ -58,6 +58,12 @@ done
 
 [ -f mods/release/shadow ] || { echo "error: mods/release/shadow missing" >&2; exit 1; }
 [ -f mods/release/shadow_m5u ] || { echo "error: mods/release/shadow_m5u missing" >&2; exit 1; }
+if [ "${ALLOW_DEFAULT_PW:-0}" != 1 ]; then
+    grep -q '^root:!:' mods/release/shadow || { echo "error: mods/release/shadow must lock root ('!') — run: OUT=mods/release/shadow tools/mkshadow.sh --lock work/s4u12k_v154B" >&2; exit 1; }
+    grep -q '^root:!:' mods/release/shadow_m5u || { echo "error: mods/release/shadow_m5u must lock root ('!') — run: OUT=mods/release/shadow_m5u tools/mkshadow.sh --lock work/m5u_v151B" >&2; exit 1; }
+fi
+SIGN_KEY="${CFW_SIGN_KEY:-mods/release/cfw_sign.key}"
+[ -f "$SIGN_KEY" ] || { echo "error: Ed25519 signing key missing ($SIGN_KEY or CFW_SIGN_KEY)" >&2; exit 1; }
 
 # 1. Sync mods/customer/mod/VERSION to target version
 WANT_VER="saturn4-fw RELEASE V${VER} (public source release; the feature list is in README.md and docs/user_manual.html)"
@@ -80,6 +86,8 @@ if [ "$SKIP_CHECKS" = 0 ]; then
     gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest >/dev/null
     gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest >/dev/null
     gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest >/dev/null
+    python3 tools/ed25519.py selftest >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -o /tmp/sgverify mods/src/sgtap/sgverify.c && /tmp/sgverify selftest >/dev/null
     if ! _diag_out="$(python3 -m unittest tools/test_diag_redaction.py 2>&1)"; then
         printf '%s\n' "$_diag_out" >&2
         exit 1

@@ -207,7 +207,7 @@ async function cfwLoadInfo() {
     const r = await fetch(HELPER + "/api/cfw/info", {cache: "no-store"});
     const j = await r.json();
     if (r.ok && j.ok && j.target) {
-      $("cfwinfo").textContent = `Target: ${j.target} (${j.stock_version}, board ${j.board}). Upload cfw_update_${j.target}.tar.gz — checks target, board & MD5s; keeps your password and settings.`;
+      $("cfwinfo").textContent = `Target: ${j.target} (${j.stock_version}, board ${j.board}). Upload cfw_update_${j.target}_v*.tar.gz — checks target, board, Ed25519 signature & checksums; keeps your password and settings.`;
     }
   } catch (e) {}
 }
@@ -455,7 +455,7 @@ async function cfwFetchLatest() {
   const rel = await cfwFetchJson(CFW_GH_LATEST, 8000);
   const assets = {};
   for (const a of (rel.assets || [])) {
-    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$/);
+    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+?)(?:_v[0-9][0-9A-Za-z._-]*)?\.tar\.gz$/);
     if (!m) continue;
     assets[m[1]] = {file: a.name, size: a.size || 0, md5: "", url: "", github_url: a.browser_download_url || ""};
   }
@@ -531,7 +531,7 @@ function cfwOpenUpdateDialog(rel) {
     stat.textContent = "Printer is currently printing — wait until idle before installing an update.";
   } else if (!asset) {
     goBtn.disabled = true;
-    stat.textContent = "No matching cfw_update_" + tid + ".tar.gz package in this release.";
+    stat.textContent = "No matching cfw_update_" + tid + "_v*.tar.gz package in this release.";
   } else if (!asset.url && !asset.pages_url) {
     goBtn.disabled = true;
     stat.textContent = "Auto-download mirror is not published yet for this release — download the file manually above and use Upload… in System.";

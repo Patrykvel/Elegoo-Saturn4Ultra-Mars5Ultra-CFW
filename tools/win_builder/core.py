@@ -36,6 +36,11 @@ for _p in (_HERE, _TOOLS_DIR):
         sys.path.insert(0, _p)
 
 import delta  # noqa: E402
+import ed25519  # noqa: E402
+
+# Pinned Ed25519 release signing public key (matches mods/customer/mod/cfw_pub.key)
+CFW_RELEASE_PUBKEY_HEX = "d3093b113a6d7a56d5f0eccc9b956ec519e97a3053a27bfa86ed015407694632"
+CFW_OTA_NAME_RE = re.compile(r"^cfw_update_([A-Za-z0-9_]+?)(?:_v[0-9][0-9A-Za-z._-]*)?\.tar\.gz$")
 
 HEADER_SIZE = 0x4000
 CRC_LEN = 8
@@ -130,13 +135,25 @@ def user_cache_dir() -> str:
     return os.path.join(base, "elegoo-cfw-builder", "patches_cache")
 
 
-def verify_patches_dir(patches_dir: str) -> dict:
-    """Load manifest.json and verify SHA-256 integrity of every referenced .sgpatch file."""
+def verify_patches_dir(patches_dir: str, allow_unsigned: bool | None = None) -> dict:
+    """Load manifest.json, verify its Ed25519 signature, and check SHA-256 of every .sgpatch file."""
+    if allow_unsigned is None:
+        allow_unsigned = os.environ.get("CFW_ALLOW_UNSIGNED") == "1"
     mpath = os.path.join(patches_dir, "manifest.json")
     if not os.path.isfile(mpath):
         raise FileNotFoundError(f"manifest.json not found in {patches_dir}")
-    with open(mpath, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
+    raw_manifest = open(mpath, "rb").read()
+    sig_path = os.path.join(patches_dir, "manifest.json.sig")
+    if os.path.isfile(sig_path):
+        sig_bytes = ed25519.load_hex_key(sig_path, 64)
+        pub_bytes = bytes.fromhex(CFW_RELEASE_PUBKEY_HEX)
+        if not ed25519.verify(pub_bytes, raw_manifest, sig_bytes):
+            raise ValueError("Patch manifest Ed25519 signature verification FAILED")
+    elif not allow_unsigned:
+        raise ValueError(
+            "Unsigned patch manifest (manifest.json.sig missing; set CFW_ALLOW_UNSIGNED=1 for legacy/dev patches)"
+        )
+    manifest = json.loads(raw_manifest.decode("utf-8"))
     targets = manifest.get("targets")
     if not isinstance(targets, list) or not targets:
         raise ValueError("Invalid manifest.json: no targets defined")
@@ -146,19 +163,20 @@ def verify_patches_dir(patches_dir: str) -> dict:
         psha = spec.get("patch_sha256") or ""
         if not pf or "/" in pf or "\\" in pf or ".." in pf:
             raise ValueError(f"Invalid patch filename in manifest: {pf!r}")
+        if not psha or len(psha) != 64:
+            raise ValueError(f"Missing or invalid patch_sha256 in manifest for {pf!r}")
         pp = os.path.join(patches_dir, pf)
         if not os.path.isfile(pp):
             raise FileNotFoundError(f"Missing patch file: {pf}")
-        if psha:
-            h = hashlib.sha256()
-            with open(pp, "rb") as f:
-                while True:
-                    b = f.read(262144)
-                    if not b:
-                        break
-                    h.update(b)
-            if h.hexdigest() != psha:
-                raise ValueError(f"Patch SHA-256 mismatch for {pf}")
+        h = hashlib.sha256()
+        with open(pp, "rb") as f:
+            while True:
+                b = f.read(262144)
+                if not b:
+                    break
+                h.update(b)
+        if h.hexdigest() != psha:
+            raise ValueError(f"Patch SHA-256 mismatch for {pf}")
 
     for t in targets:
         _check_patch(t)
@@ -287,7 +305,7 @@ def fetch_github_status(timeout: float = 8.0) -> dict:
                 if not out["latest_ota"] or vt > cur_ota_v:
                     ota_assets = {}
                     for fname, ainfo in by_name.items():
-                        m = re.match(r"^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$", fname)
+                        m = CFW_OTA_NAME_RE.match(fname)
                         if m:
                             ota_assets[m.group(1)] = {
                                 "file": fname,
@@ -401,6 +419,13 @@ def download_and_verify_patches(
                 raise ValueError(f"Release {tag} has neither win_patches.zip nor manifest.json")
             mf_path = os.path.join(stage_dir, "manifest.json")
             _download_file(mf_url, mf_path, label=f"Downloading {tag} manifest.json", timeout=timeout)
+            if "manifest.json.sig" in by_name:
+                _download_file(
+                    by_name["manifest.json.sig"]["url"],
+                    os.path.join(stage_dir, "manifest.json.sig"),
+                    label=f"Downloading {tag} manifest.json.sig",
+                    timeout=timeout,
+                )
             with open(mf_path, "r", encoding="utf-8") as f:
                 mf_data = json.load(f)
             needed = []
@@ -426,8 +451,10 @@ def download_and_verify_patches(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def download_ota_bundle(ota_asset: dict, dest_dir: str, timeout: float = 25.0) -> str:
-    """Download a cfw_update_<target>.tar.gz OTA bundle from GitHub Pages/Releases and verify MD5."""
+def download_ota_bundle(ota_asset: dict, dest_dir: str, timeout: float = 25.0, allow_unsigned: bool | None = None) -> str:
+    """Download a cfw_update_<target>_v<X.Y.Z>.tar.gz OTA bundle and verify MD5 + Ed25519 signature."""
+    if allow_unsigned is None:
+        allow_unsigned = os.environ.get("CFW_ALLOW_UNSIGNED") == "1"
     fname = ota_asset.get("file") or ""
     if not fname or "/" in fname or "\\" in fname or ".." in fname:
         raise ValueError(f"Invalid OTA filename: {fname!r}")
@@ -438,6 +465,7 @@ def download_ota_bundle(ota_asset: dict, dest_dir: str, timeout: float = 25.0) -
     dest = os.path.join(dest_dir, fname)
     part = dest + ".part"
     last_err: Exception | None = None
+    pub_bytes = bytes.fromhex(CFW_RELEASE_PUBKEY_HEX)
     for url in urls:
         try:
             _download_file(url, part, timeout=timeout)
@@ -446,6 +474,9 @@ def download_ota_bundle(ota_asset: dict, dest_dir: str, timeout: float = 25.0) -
                 actual_md5 = hash_file(part)["md5"]
                 if actual_md5 != expected_md5:
                     raise ValueError(f"OTA bundle MD5 mismatch ({actual_md5} != {expected_md5})")
+            ok, why = ed25519.verify_ota_tarball(part, pub_bytes, allow_unsigned=allow_unsigned)
+            if not ok:
+                raise ValueError(f"OTA bundle signature check failed: {why}")
             os.replace(part, dest)
             return dest
         except Exception as e:

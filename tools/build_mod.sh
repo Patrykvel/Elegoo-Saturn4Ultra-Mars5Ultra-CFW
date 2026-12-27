@@ -9,8 +9,8 @@
 #                                           release, created by the user) is installed as mod/shadow instead; default 0 = dev image
 #   CPU_PATCH=0 tools/build_mod.sh NAME  -> stock chitu (default 1: tools/patch_cpu.py, 8.21)
 #   CPU_UI_MS=5 tools/build_mod.sh NAME  -> UI loop sleep in the patch (default 50 ms; 28 = 5, 29 = 10)
-#   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
-#   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>.tar.gz + out/NAME/MD5SUMS
+#   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
+#   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + out/NAME/MD5SUMS
 #
 # Steps: copy work/fs/customer under fakeroot (ownership kept), copy the overlay on top
 # (new files root:root), mkfs.ubifs with stock parameters, pack with --only customer,
@@ -132,9 +132,21 @@ else
     cp "$SGCAM_BUILD_DIR/sgcam.stripped" "$EXTRA/mod/sgcam"
 fi
 chmod 755 "$EXTRA/mod/sgcam"
+# Ed25519 + SHA-256 package verifier (sgverify.c): standalone executable used by cfw_update.sh
+if [ -n "${PREBUILT_SGVERIFY:-}" ] && [ -f "$PREBUILT_SGVERIFY" ]; then
+    cp "$PREBUILT_SGVERIFY" "$EXTRA/mod/sgverify"
+else
+    SGVERIFY_BUILD_DIR="$B/sgverify"
+    SGVERIFY_OUT="$SGVERIFY_BUILD_DIR" WORK="$WORK" tools/build_sgverify.sh > "$B/build_sgverify.log"
+    cp "$SGVERIFY_BUILD_DIR/sgverify.stripped" "$EXTRA/mod/sgverify"
+fi
+chmod 755 "$EXTRA/mod/sgverify"
+CFW_VER="${CFW_VER:-$(sed -nE 's/.*RELEASE[[:space:]]+V([0-9][0-9.]*).*/v\1/ip' mods/customer/mod/VERSION | head -n 1)}"
+[ -n "$CFW_VER" ] || CFW_VER="v0.0.0"
+CFW_FNAME="cfw_update_${TARGET_ID}_${CFW_VER}.tar.gz"
 mkdir -p "out/$NAME"
 CFW_PKG="$B/cfw_pkg"
-CFW_OUT="out/$NAME/cfw_update_${TARGET_ID}.tar.gz"
+CFW_OUT="out/$NAME/$CFW_FNAME"
 rm -rf "$CFW_PKG"; mkdir -p "$CFW_PKG/files"
 
 if [ "$BUNDLE_ONLY" = 0 ]; then
@@ -148,7 +160,7 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
         chmod 755 "$2/customer/app0.sh" "$2/customer/mod"
         find "$2/customer/mod" -type f -exec chmod 644 {} +
         find "$2/customer/mod" -type f -name "*.sh" -exec chmod 755 {} +
-        chmod 755 "$2/customer/mod/sgcam"   # executable program started by hook.sh ([ -x ] check); the chmod 644 above would drop it (build 47 bug)
+        chmod 755 "$2/customer/mod/sgcam" "$2/customer/mod/sgverify"   # executable programs; the chmod 644 above would drop +x (build 47 bug)
         chmod 600 "$2/customer/mod/shadow"
         find "$2/customer" -type f -name "*:Zone.Identifier" -delete
         # 8.21: pace the stock busy loops (refuses anything but the stock V1.5.9 chitu)
@@ -194,13 +206,14 @@ else
     chmod 755 "$CFW_PKG/files/app0.sh" "$CFW_PKG/files/mod"
     find "$CFW_PKG/files/mod" -type f -exec chmod 644 {} +
     find "$CFW_PKG/files/mod" -type f -name "*.sh" -exec chmod 755 {} +
-    chmod 755 "$CFW_PKG/files/mod/sgcam"
+    chmod 755 "$CFW_PKG/files/mod/sgcam" "$CFW_PKG/files/mod/sgverify"
     find "$CFW_PKG/files" -type f -name "*:Zone.Identifier" -delete
 fi
 
 # Build lightweight WebGUI CFW update bundle (.tar.gz, mod/* + app0.sh, never includes shadow)
 rm -f "$CFW_PKG/files/mod/shadow" "$CFW_PKG/files/mod/RELEASE" \
-      "$CFW_PKG/files/mod/telnet_enable" "$CFW_PKG/files/mod"/*_disable
+      "$CFW_PKG/files/mod/telnet_enable" "$CFW_PKG/files/mod/cfw_allow_unsigned" \
+      "$CFW_PKG/files/mod"/*_disable
 BUILD_DATE="$(sed -n '2p' "$EXTRA/mod/BUILD")"
 cat > "$CFW_PKG/MANIFEST" <<EOF
 FORMAT=1
@@ -220,20 +233,28 @@ EOF
     fi
     md5=$(md5sum "$rel" | awk '{print $1}')
     case "$rel" in
-        app0.sh|mod/*.sh|mod/sgcam) mode=755 ;;
+        app0.sh|mod/*.sh|mod/sgcam|mod/sgverify) mode=755 ;;
         *) mode=644 ;;
     esac
     printf '%s %s %s\n' "$md5" "$mode" "$rel"
 done) > "$CFW_PKG/FILES.md5"
+SIGN_KEY="${CFW_SIGN_KEY:-mods/release/cfw_sign.key}"
+if [ -f "$SIGN_KEY" ]; then
+    python3 tools/ed25519.py sign-pkg "$SIGN_KEY" "$CFW_PKG"
+    python3 tools/ed25519.py verify-pkg "$CFW_PKG/files/mod/cfw_pub.key" "$CFW_PKG"
+elif [ "$RELEASE" = 1 ] && [ "${ALLOW_UNSIGNED:-0}" != 1 ]; then
+    echo "error: RELEASE=1 requires signing key ($SIGN_KEY or CFW_SIGN_KEY); set ALLOW_UNSIGNED=1 only for unsigned dev builds" >&2
+    exit 1
+fi
 tar --format=ustar --owner=0 --group=0 -C "$CFW_PKG" -cf - MANIFEST FILES.md5 files | gzip -9n > "$CFW_OUT"
 echo "WebGUI update bundle: $CFW_OUT ($(wc -c < "$CFW_OUT") bytes)"
 
 if [ "$BUNDLE_ONLY" = 0 ]; then
-    (cd "out/$NAME" && md5sum ChituUpgrade.bin "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
+    (cd "out/$NAME" && md5sum ChituUpgrade.bin "$CFW_FNAME" > MD5SUMS)
     if [ "${SKIP_GLOBAL_MD5:-0}" != 1 ]; then
         (cd out && md5sum */ChituUpgrade.bin > MD5SUMS)
     fi
 else
-    (cd "out/$NAME" && md5sum "cfw_update_${TARGET_ID}.tar.gz" > MD5SUMS)
+    (cd "out/$NAME" && md5sum "$CFW_FNAME" > MD5SUMS)
 fi
 echo; cat "out/$NAME/MD5SUMS"

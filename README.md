@@ -307,7 +307,7 @@ Download **`Saturn4Ultra-Mars5Ultra-CFW-Builder.exe`** from the dedicated [**`cf
 2. **Download Stock & Build CFW:** Pulls and verifies your printer's own cached stock firmware (saving a backup copy on your PC) and builds a SHA-256/MD5-verified `ChituUpgrade.bin` in seconds. *(Offline builds are also supported via **Local Stock .bin…**.)*
 3. **Copy to FAT32 USB & Verify MD5:** Insert a **FAT32** USB stick, select it, and click **Copy to USB & Verify MD5** — writes `ChituUpgrade.bin` and reads it back from the stick to guarantee an exact checksum match.
 4. **Flash & Full Power Cycle:** Safely eject the USB stick, plug it into the printer to install, unplug the stick, and perform a **full physical power cycle** (rear power switch OFF, wait a few seconds, then ON).
-5. **Open Dashboard:** Browse to `http://<printer-ip>/`. Initial password: `saturn4` (Saturn 4 Ultra) or `mars5` (Mars 5 Ultra) — change it right away under **System → Account**.
+5. **Open Dashboard:** Browse to `http://<printer-ip>/`. Public releases ship with the root account **locked** (no shared default password) — set your own password on first visit before unlocking controls, OTA, or telnet.
 
 > [!IMPORTANT]
 > **Saturn 4 Ultra 16K — 40 Hz Strain Gauge (Recommended):** On 16K printers, a **40 Hz Strain Gauge** option (and **Recover 5 Hz**) appears automatically in the builder. **40 Hz is recommended** for the best Dynamic Wait, Dynamic Lift, and Dynamic Tilt accuracy — and can also be switched `5 Hz ↔ 40 Hz` anytime live in the WebGUI under **System → Diagnostics & Services**.

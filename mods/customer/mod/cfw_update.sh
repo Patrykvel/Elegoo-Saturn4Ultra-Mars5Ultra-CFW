@@ -76,7 +76,7 @@ valid_relpath() {
     case "$p" in
         ""|/*|*..*|*\\*|*" "*|*"	"*) return 1 ;;
         app0.sh) return 0 ;;
-        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/RELEASE|mod/*_disable) return 1 ;;
+        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/RELEASE|mod/cfw_allow_unsigned|mod/*_disable) return 1 ;;
         mod/*)
             # Only allow safe path characters
             bad=$(printf '%s' "$p" | tr -d 'A-Za-z0-9._/-')
@@ -95,6 +95,7 @@ pkg_stock_ver=""
 pkg_build=""
 pkg_date=""
 pkg_variant=""
+pkg_signed=0
 n_total=0
 n_changed=0
 need_power_cycle=0
@@ -203,6 +204,30 @@ verify_pkg_dir() {
 
     [ "$n_total" -gt 0 ] || { echo "package contains no files"; return 1; }
 
+    # Cryptographic signature verification (Ed25519 + SHA-256 over MANIFEST + all files).
+    # Rollout-safe: invalid/tampered signatures ALWAYS fail; unsigned packages fail by default
+    # unless explicit opt-in /customer/mod/cfw_allow_unsigned (or CFW_ALLOW_UNSIGNED=1) is set.
+    pkg_signed=0
+    if [ -x "$mod_dir/sgverify" ] && [ -r "$mod_dir/cfw_pub.key" ]; then
+        set +e
+        "$mod_dir/sgverify" pkg "$mod_dir/cfw_pub.key" "$pkg" >/dev/null 2>&1
+        vrc=$?
+        set -e
+        if [ "$vrc" -eq 0 ]; then
+            pkg_signed=1
+        elif [ "$vrc" -eq 2 ]; then
+            if [ -f "$mod_dir/cfw_allow_unsigned" ] || [ "${CFW_ALLOW_UNSIGNED:-0}" = 1 ]; then
+                pkg_signed=0
+            else
+                echo "unsigned update package (missing SIG_ED25519; create /customer/mod/cfw_allow_unsigned for dev/legacy packages)"
+                return 1
+            fi
+        else
+            echo "package Ed25519 signature verification FAILED"
+            return 1
+        fi
+    fi
+
     # Check free space on /customer (need room for delta + largest atomic temp file + 128 KB margin)
     avail_kb=$(df -k "$customer_dir" 2>/dev/null | awk 'NR==2{print $4}')
     case "$avail_kb" in
@@ -262,8 +287,8 @@ cmd_stage() {
 
     verify_pkg_dir || { rm -rf "$pkg"; return 1; }
 
-    printf 'TARGET=%s\nLABEL=%s\nBOARD=%s\nSTOCK_VERSION=%s\nBUILD=%s\nDATE=%s\nVARIANT=%s\nTOTAL=%s\nCHANGED=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nFILES=%s\n' \
-        "$pkg_target" "$pkg_label" "$pkg_board" "$pkg_stock_ver" "$pkg_build" "$pkg_date" "$pkg_variant" \
+    printf 'TARGET=%s\nLABEL=%s\nBOARD=%s\nSTOCK_VERSION=%s\nBUILD=%s\nDATE=%s\nVARIANT=%s\nSIGNED=%s\nTOTAL=%s\nCHANGED=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nFILES=%s\n' \
+        "$pkg_target" "$pkg_label" "$pkg_board" "$pkg_stock_ver" "$pkg_build" "$pkg_date" "$pkg_variant" "$pkg_signed" \
         "$n_total" "$n_changed" "$need_power_cycle" "$need_sgwebd_restart" "$changed_list"
 }
 
@@ -275,7 +300,7 @@ cmd_apply() {
     # Back up current /customer/app0.sh and /customer/mod (excluding shadow) before changing anything
     mkdir -p "$bak_dir"
     bak_name="mod_$(date '+%Y%m%d_%H%M%S').tar.gz"
-    (cd "$customer_dir" && tar cf - app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh mod/gauge_5hz.bin mod/gauge_40hz.bin 2>/dev/null || true) | gzip -c > "$bak_dir/$bak_name" || true
+    (cd "$customer_dir" && tar cf - app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/cfw_pub.key mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh mod/gauge_5hz.bin mod/gauge_40hz.bin 2>/dev/null || true) | gzip -c > "$bak_dir/$bak_name" || true
     # Keep newest 5 backups (BusyBox head has no negative -n)
     count=$(ls -1 "$bak_dir"/mod_*.tar.gz 2>/dev/null | wc -l | tr -d ' ')
     if [ "$count" -gt 5 ]; then

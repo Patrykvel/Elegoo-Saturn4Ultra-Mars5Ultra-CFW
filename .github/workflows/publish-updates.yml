@@ -111,7 +111,7 @@ jobs:
           assets_map = {}
           for a in rel.get("assets", []):
               fname = a.get("name", "")
-              m = re.match(r"^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$", fname)
+              m = re.match(r"^cfw_update_([A-Za-z0-9_]+?)(?:_v[0-9][0-9A-Za-z._-]*)?\.tar\.gz$", fname)
               if not m:
                   continue
               tid = m.group(1)

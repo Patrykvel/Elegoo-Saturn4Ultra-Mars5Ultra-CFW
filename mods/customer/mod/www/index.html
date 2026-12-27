@@ -5677,7 +5677,7 @@ window.sgSetPwaBrand("Elegoo CFW", "Elegoo CFW");
           <span class="sg-cap-name">Levelling force <small class="no-caps">(I205 E)</small></span>
           <div class="sg-step">
             <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease levelling force">−</button>
-            <span class="sg-step-val"><input type="number" id="mslevinp" min="0" max="100000" step="1" data-step="500" aria-label="Levelling force I205 E"><em>raw</em></span>
+            <span class="sg-step-val"><input type="number" id="mslevinp" min="1000" max="40000" step="1" data-step="500" aria-label="Levelling force I205 E"><em>raw</em></span>
             <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase levelling force">+</button>
           </div>
           <span class="sg-cap-sub" id="mslevsub">Reading current value…</span>
@@ -5686,7 +5686,7 @@ window.sgSetPwaBrand("Elegoo CFW", "Elegoo CFW");
           <span class="sg-cap-name">Foreign matter limit <small class="no-caps">(I206 C)</small></span>
           <div class="sg-step">
             <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease foreign matter limit">−</button>
-            <span class="sg-step-val"><input type="number" id="msforinp" min="0" max="100000" step="1" data-step="500" aria-label="Foreign matter limit I206 C"><em>raw</em></span>
+            <span class="sg-step-val"><input type="number" id="msforinp" min="1500" max="48000" step="1" data-step="500" aria-label="Foreign matter limit I206 C"><em>raw</em></span>
             <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase foreign matter limit">+</button>
           </div>
           <span class="sg-cap-sub" id="msforsub">Reading current value…</span>
@@ -7423,14 +7423,14 @@ async function pollLive() {
 // ---------- controls: sgwebd.tcl on port 8080 ----------
 // Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
 // expired one = 401 and the login dialog opens (the action is not repeated by itself). Reads stay open.
-const AUTH = {tok: "", in: false, left: 0, ttl: 1800};
+const AUTH = {tok: "", in: false, setup: false, left: 0, ttl: 1800};
 const tokGet = () => { try { return sessionStorage.getItem("sgtok") || localStorage.getItem("sgtok") || ""; } catch (e) { return ""; } };
 const tokPut = (t, stay) => {                              // stay = keep it after closing the browser (localStorage), else this tab only
   try { sessionStorage.removeItem("sgtok"); localStorage.removeItem("sgtok"); if (t) (stay ? localStorage : sessionStorage).setItem("sgtok", t); } catch (e) {}
   AUTH.tok = t;
 };
 AUTH.tok = tokGet(); AUTH.in = !!AUTH.tok; AUTH.left = AUTH.ttl;   // until the first session check
-const NOAUTH = ["/api/clock", "/api/login", "/api/logout", "/api/calskip"];
+const NOAUTH = ["/api/clock", "/api/login", "/api/setup_password", "/api/logout", "/api/calskip"];
 async function helper(path, body) {
   if (!AUTH.tok && !NOAUTH.includes(path)) { loginAsk(); throw new Error("log in first"); }
   let r;
@@ -7532,21 +7532,24 @@ setInterval(pingHelper, 10000);
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const ICON_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 function authUi() {
-  const b = $("loginbtn"), t = AUTH.in ? "Login options" : "Log in";
+  const b = $("loginbtn"), t = AUTH.in ? "Login options" : (AUTH.setup ? "Set initial printer password" : "Log in");
   b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.dataset.tipT = t; b.dataset.tipD = ""; b.setAttribute("aria-label", t);
-  b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : "Log in"}</span>`;
+  b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : (AUTH.setup ? "Set password" : "Log in")}</span>`;
   $("vonly").hidden = AUTH.in;
   document.body.classList.toggle("out", !AUTH.in);
-  $("loginfo").textContent = AUTH.in ? "Logged in" : "Logged out (view only)";
+  $("loginfo").textContent = AUTH.in ? "Logged in" : (AUTH.setup ? "Initial password setup required" : "Logged out (view only)");
   if (!AUTH.in && $("accdlg").open) $("accdlg").close();         // the session ended while the dialog was open
 }
+let setupPrompted = false;
 async function authPoll() {
   try {
     const r = await fetch(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}});
     const j = await r.json();
     AUTH.ttl = j.ttl;
+    AUTH.setup = !!j.setup;
     if (j.in) { AUTH.in = true; AUTH.left = j.left; } else { if (AUTH.tok) tokPut(""); AUTH.in = false; AUTH.left = 0; }
     authUi();
+    if (AUTH.setup && !AUTH.in && !setupPrompted) { setupPrompted = true; loginAsk(); }
   } catch (e) {}
 }
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
@@ -7580,6 +7583,32 @@ async function loginAsk() {                                // true = logged in
   loginBusy = true;
   try {
     let msg = "";
+    if (AUTH.setup) {
+      for (;;) {
+        if (!await ask({title: "Set Printer Password", ok: "Save & Log in",
+            body: `<div id="lgq"><p class="sub" style="margin-top:0">This firmware ships with no default password — controls, OTA updates, and telnet stay locked until you choose your own password (at least 4 characters).</p>` +
+              pwBox("spw1", "New printer password", "new-password") +
+              pwBox("spw2", "Confirm password", "new-password") + `<div class="derr" data-err></div>` +
+              `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
+            init: () => { $("spw1").focus(); pwEnter(["spw1", "spw2"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
+            check: () => {
+              const a = $("spw1").value, b = $("spw2").value;
+              if (a.length < 4 || a.length > 64) return "Choose a password with 4 to 64 characters";
+              if (a !== b) return "Passwords do not match";
+              return "";
+            }})) { pwTake("spw1"); pwTake("spw2"); return false; }
+        const pw = pwTake("spw1"); pwTake("spw2");
+        const stay = $("lstay").checked;
+        try {
+          const r = await fetch(HELPER + "/api/setup_password", {method: "POST", headers: {"Content-Type": "text/plain"}, body: pw});
+          let j = {}; try { j = await r.json(); } catch (e) {}
+          if (!r.ok) { msg = j.error || r.statusText; continue; }
+          tokPut(j.token, stay); AUTH.setup = false; AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+          toast("Printer password set — logged in");
+          return true;
+        } catch (e) { msg = "controls not reachable (port 8080)"; }
+      }
+    }
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
           body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
@@ -8557,7 +8586,7 @@ async function cfwLoadInfo() {
     const r = await fetch(HELPER + "/api/cfw/info", {cache: "no-store"});
     const j = await r.json();
     if (r.ok && j.ok && j.target) {
-      $("cfwinfo").textContent = `Target: ${j.target} (${j.stock_version}, board ${j.board}). Upload cfw_update_${j.target}.tar.gz — checks target, board & MD5s; keeps your password and settings.`;
+      $("cfwinfo").textContent = `Target: ${j.target} (${j.stock_version}, board ${j.board}). Upload cfw_update_${j.target}_v*.tar.gz — checks target, board, Ed25519 signature & checksums; keeps your password and settings.`;
     }
   } catch (e) {}
 }
@@ -8805,7 +8834,7 @@ async function cfwFetchLatest() {
   const rel = await cfwFetchJson(CFW_GH_LATEST, 8000);
   const assets = {};
   for (const a of (rel.assets || [])) {
-    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+)\.tar\.gz$/);
+    const m = String(a.name || "").match(/^cfw_update_([A-Za-z0-9_]+?)(?:_v[0-9][0-9A-Za-z._-]*)?\.tar\.gz$/);
     if (!m) continue;
     assets[m[1]] = {file: a.name, size: a.size || 0, md5: "", url: "", github_url: a.browser_download_url || ""};
   }
@@ -8881,7 +8910,7 @@ function cfwOpenUpdateDialog(rel) {
     stat.textContent = "Printer is currently printing — wait until idle before installing an update.";
   } else if (!asset) {
     goBtn.disabled = true;
-    stat.textContent = "No matching cfw_update_" + tid + ".tar.gz package in this release.";
+    stat.textContent = "No matching cfw_update_" + tid + "_v*.tar.gz package in this release.";
   } else if (!asset.url && !asset.pages_url) {
     goBtn.disabled = true;
     stat.textContent = "Auto-download mirror is not published yet for this release — download the file manually above and use Upload… in System.";
@@ -14180,8 +14209,8 @@ const MSET = [
   {g: "6", l: "R", key: "i_change_time", name: "Current change interval (ms)", code: "I6 R", lo: 100, hi: 10000},
   {g: "6", l: "F", key: "z_i_hold", name: "Z hold current", code: "I6 F", lo: 0, hi: 31},
   {g: "6", l: "S", key: "z_i_run", name: "Z run current", code: "I6 S", lo: 0, hi: 31},
-  {g: "205", l: "E", key: "sg_leveing_ths", name: "Levelling force", code: "I205 E", lo: 0, hi: 100000},
-  {g: "206", l: "C", key: "sg_foregin_triger_ths", name: "Foreign matter limit", code: "I206 C", lo: 0, hi: 100000, note: "must stay above the level target"},
+  {g: "205", l: "E", key: "sg_leveing_ths", name: "Levelling force", code: "I205 E", lo: 1000, hi: 40000},
+  {g: "206", l: "C", key: "sg_foregin_triger_ths", name: "Foreign matter limit", code: "I206 C", lo: 1500, hi: 48000, note: "must stay above the level target"},
   {g: "212", l: "A", key: "before_n_layer_x_time_slow_mode", name: "X move time, slow, first N layers (ms)", code: "I212 A", lo: 0, hi: 60000},
   {g: "212", l: "B", key: "after_n_layer_x_time_slow_mode", name: "X move time, slow, after N layers (ms)", code: "I212 B", lo: 0, hi: 60000},
   {g: "212", l: "C", key: "before_n_layer_x_time_fast_mode", name: "X move time, fast, first N layers (ms)", code: "I212 C", lo: 0, hi: 60000},
@@ -14207,10 +14236,24 @@ function msQuickSub(key, val, sv, lv) {
   if (Number.isFinite(val)) parts.push(msKg(val));
   return parts.join(" · ") || "Unavailable";
 }
+function msForceBounds(key) {
+  const lim = L && L.mach && L.mach.lim;
+  if (key === "sg_leveing_ths" && lim && Array.isArray(lim.lev) && lim.lev.length === 2) return lim.lev;
+  if (key === "sg_foregin_triger_ths" && lim && Array.isArray(lim.for) && lim.for.length === 2) return lim.for;
+  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+  const is16k = tid.startsWith("s4u16k_");
+  if (key === "sg_leveing_ths") return is16k ? [1000, 10000] : [4000, 40000];
+  if (key === "sg_foregin_triger_ths") return is16k ? [1500, 12000] : [6000, 48000];
+  return [0, 60000];
+}
 function msQuickRender() {
   if (!MS.open) return;
   const levEl = $("mslevinp"), forEl = $("msforinp");
   if (!levEl || !forEl) return;
+  const [levLo, levHi] = msForceBounds("sg_leveing_ths");
+  const [forLo, forHi] = msForceBounds("sg_foregin_triger_ths");
+  levEl.min = String(levLo); levEl.max = String(levHi);
+  forEl.min = String(forLo); forEl.max = String(forHi);
   const lv = msLive(), sv = MS.saved, idle = fxIdle();
   const baseLev = lv ? lv.sg_leveing_ths : sv ? sv.sg_leveing_ths : NaN;
   const baseFor = lv ? lv.sg_foregin_triger_ths : sv ? sv.sg_foregin_triger_ths : NaN;
@@ -14221,7 +14264,7 @@ function msQuickRender() {
   }
   const levV = levEl.value.trim() === "" ? NaN : +levEl.value;
   const forV = forEl.value.trim() === "" ? NaN : +forEl.value;
-  const valid = Number.isInteger(levV) && levV >= 0 && levV <= 100000 && Number.isInteger(forV) && forV >= 0 && forV <= 100000;
+  const valid = Number.isInteger(levV) && levV >= levLo && levV <= levHi && Number.isInteger(forV) && forV >= forLo && forV <= forHi;
   const diff = hasBase && (levV !== baseLev || forV !== baseFor);
   const dis = !idle || MS.qbusy || !hasBase;
   levEl.disabled = forEl.disabled = dis;
@@ -14238,8 +14281,8 @@ function msQuickRender() {
   if (!idle) warns.push("Locked while printing (or while a stopped-job dialog is still open on the printer).");
   if (!lv && hasBase) warns.push("Live settings unavailable: changes apply after a printer restart.");
   if (Number.isFinite(levV) && Number.isFinite(forV) && forV < levV) warns.push("Foreign matter limit (I206 C) is below the levelling force (I205 E). Usually I206 C should stay above I205 E.");
-  if (Number.isFinite(levV) && levV > 0 && levV < 1500) warns.push("Very low levelling force: thick or cold resin can stop levelling too early and cause poor plate adhesion.");
-  if (!valid && hasBase && MS.qdirty) warns.push("Enter whole numbers between 0 and 100000.");
+  if (Number.isFinite(levV) && levV > 0 && levV < levLo * 1.5) warns.push("Very low levelling force: thick or cold resin can stop levelling too early and cause poor plate adhesion.");
+  if (!valid && hasBase && MS.qdirty) warns.push(`Enter whole numbers: I205 E ${levLo}–${levHi}, I206 C ${forLo}–${forHi}.`);
   $("msqwarn").hidden = !warns.length;
   $("msqwarn").textContent = warns.join(" ");
   $("msqreset").disabled = MS.qbusy || !MS.qdirty;
@@ -14316,7 +14359,8 @@ function msParse(text) {
     o.lines++;
     const [, g, ax, l, vs] = m, v = +vs, d = MSET.find(x => x.g === g && x.l === l && ax === undefined);
     if (d) {
-      if (v !== Math.round(v) || v < d.lo || v > d.hi) o.errors.push(`line ${i + 1}: ${d.code} ${vs} is outside ${d.lo}–${d.hi} (nothing is written)`);
+      const [lo, hi] = (d.key === "sg_leveing_ths" || d.key === "sg_foregin_triger_ths") ? msForceBounds(d.key) : [d.lo, d.hi];
+      if (v !== Math.round(v) || v < lo || v > hi) o.errors.push(`line ${i + 1}: ${d.code} ${vs} is outside ${lo}–${hi} (nothing is written)`);
       else o.set[d.key] = v;
     } else if (g === "200" && ax === undefined && MTILT.includes(l)) o.tilt[l] = v;
     else if (g === "201" && l === "E" && ax === undefined) o.n = v;
@@ -14448,7 +14492,9 @@ if ($("mszsave")) $("mszsave").addEventListener("click", async () => {
 $("msqreset").addEventListener("click", () => { MS.qdirty = false; $("msqmsg").innerHTML = ""; msQuickRender(); });
 $("msqsave").addEventListener("click", async () => {
   const levV = +$("mslevinp").value, forV = +$("msforinp").value, lv = msLive(), sv = MS.saved;
-  if (!Number.isInteger(levV) || levV < 0 || levV > 100000 || !Number.isInteger(forV) || forV < 0 || forV > 100000) return;
+  const [levLo, levHi] = msForceBounds("sg_leveing_ths");
+  const [forLo, forHi] = msForceBounds("sg_foregin_triger_ths");
+  if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
     const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply"});

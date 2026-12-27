@@ -41,6 +41,7 @@ TOOLS_DIR = os.path.join(REPO_ROOT, "tools")
 sys.path.insert(0, TOOLS_DIR)
 
 import delta  # noqa: E402
+import ed25519  # noqa: E402
 import targets  # noqa: E402
 from win_builder import core  # noqa: E402
 
@@ -116,8 +117,10 @@ def main() -> None:
     ap.add_argument("--out-dir", default="build/win_patches", help="Output directory for patches and manifest.json")
     ap.add_argument("--release", type=int, choices=(0, 1), default=1,
                     help="1 = use mods/release/shadow (public release), 0 = use mods/customer/mod/shadow (dev)")
-    ap.add_argument("--default-password-hint", default="Set in public release (change in WebGUI after first login)",
+    ap.add_argument("--default-password-hint", default="Set your own password on first WebGUI visit (root is locked by default)",
                     help="Non-secret note displayed to users in the Windows builder after flashing")
+    ap.add_argument("--sign-key", default=None, help="Ed25519 signing seed file (default: CFW_SIGN_KEY or mods/release/cfw_sign.key)")
+    ap.add_argument("--allow-unsigned", action="store_true", help="Dev-only: allow building without Ed25519 signing key")
     ap.add_argument("--preset", type=int, default=6, help="LZMA compression preset for .sgpatch (0-9, default 6)")
     ap.add_argument("--jobs", "-j", type=int, default=0,
                     help="Parallel build workers (default: auto = min(6, cpu_count); 1 = sequential)")
@@ -150,6 +153,15 @@ def main() -> None:
         sys.exit("No unpacked stock firmware trees found in work/. Run tools/unpack.py first.")
 
     safe_tag = "".join(c if c.isalnum() or c in "._-" else "_" for c in args.release_tag)
+    sign_key_path = args.sign_key or os.environ.get("CFW_SIGN_KEY") or os.path.join(REPO_ROOT, "mods", "release", "cfw_sign.key")
+    sign_seed: bytes | None = None
+    if os.path.isfile(sign_key_path):
+        sign_seed = ed25519.load_hex_key(sign_key_path, 32)
+        pub_hex = ed25519.public_key_from_seed(sign_seed).hex()
+        if pub_hex != core.CFW_RELEASE_PUBKEY_HEX:
+            sys.exit(f"Signing key {sign_key_path} pubkey ({pub_hex}) does not match core.CFW_RELEASE_PUBKEY_HEX ({core.CFW_RELEASE_PUBKEY_HEX})")
+    elif args.release == 1 and not args.allow_unsigned:
+        sys.exit(f"Ed25519 signing key missing ({sign_key_path}). Generate with tools/ed25519.py keygen or pass --allow-unsigned for dev.")
     print_lock = threading.Lock()
     t_total = time.monotonic()
 
@@ -172,7 +184,13 @@ def main() -> None:
                        cwd=REPO_ROOT, env=sgcam_env, check=True, stdout=subprocess.DEVNULL)
         prebuilt_sgcam = os.path.join(prebuilt_sgcam_dir, "sgcam.stripped")
 
-        print(f"Shared WebGUI + sgcam ready in {time.monotonic() - t_total:.1f}s; building {len(found_trees)} targets with jobs={jobs}")
+        prebuilt_sgverify_dir = os.path.join(shared_tmp, "sgverify")
+        sgverify_env = dict(os.environ, WORK=found_trees[0][0], SGVERIFY_OUT=prebuilt_sgverify_dir)
+        subprocess.run(["bash", os.path.join(REPO_ROOT, "tools", "build_sgverify.sh")],
+                       cwd=REPO_ROOT, env=sgverify_env, check=True, stdout=subprocess.DEVNULL)
+        prebuilt_sgverify = os.path.join(prebuilt_sgverify_dir, "sgverify.stripped")
+
+        print(f"Shared WebGUI + sgcam + sgverify ready in {time.monotonic() - t_total:.1f}s; building {len(found_trees)} targets with jobs={jobs}")
 
         def run_build_mod(build_name: str, env: dict) -> str:
             res = subprocess.run(
@@ -197,8 +215,12 @@ def main() -> None:
                 WORK=wrel,
                 VARIANT="normal",
                 RELEASE=str(args.release),
+                CFW_VER=safe_tag,
+                CFW_SIGN_KEY=sign_key_path if sign_seed is not None else "",
+                ALLOW_UNSIGNED="1" if args.allow_unsigned else "0",
                 PREBUILT_WWW_DIR=prebuilt_www,
                 PREBUILT_SGCAM=prebuilt_sgcam,
+                PREBUILT_SGVERIFY=prebuilt_sgverify,
                 SKIP_GLOBAL_MD5="1",
             )
             log_out = run_build_mod(build_name, env)
@@ -206,7 +228,8 @@ def main() -> None:
             stock_cust_path = os.path.join(wpath, "raw", "customer.bin")
             mod_cust_path = os.path.join(REPO_ROOT, "build", "mod", build_name, "customer.ubifs")
             out_bin_path = os.path.join(REPO_ROOT, "out", build_name, "ChituUpgrade.bin")
-            web_tgz_path = os.path.join(REPO_ROOT, "out", build_name, f"cfw_update_{tid}.tar.gz")
+            web_tgz_name = f"cfw_update_{tid}_{safe_tag}.tar.gz"
+            web_tgz_path = os.path.join(REPO_ROOT, "out", build_name, web_tgz_name)
             base_sgtap = os.path.join(REPO_ROOT, "build", "mod", build_name, "extra", "mod", "libsgtap.so")
 
             stock_cust = open(stock_cust_path, "rb").read()
@@ -222,7 +245,7 @@ def main() -> None:
 
             web_tgz_dest = None
             if os.path.isfile(web_tgz_path):
-                web_tgz_dest = f"cfw_update_{tid}.tar.gz"
+                web_tgz_dest = web_tgz_name
                 shutil.copy2(web_tgz_path, os.path.join(out_dir, web_tgz_dest))
 
             stock_bin_path = find_stock_bin(wpath, t["stock_md5"], hint_bin)
@@ -283,9 +306,13 @@ def main() -> None:
                 WORK=wrel,
                 VARIANT="normal",
                 RELEASE=str(args.release),
+                CFW_VER=safe_tag,
+                CFW_SIGN_KEY=sign_key_path if sign_seed is not None else "",
+                ALLOW_UNSIGNED="1" if args.allow_unsigned else "0",
                 GAUGE40=gflag,
                 PREBUILT_WWW_DIR=prebuilt_www,
                 PREBUILT_SGCAM=prebuilt_sgcam,
+                PREBUILT_SGVERIFY=prebuilt_sgverify,
                 PREBUILT_SGTAP=base_sgtap,
                 SKIP_GLOBAL_MD5="1",
             )
@@ -367,9 +394,17 @@ def main() -> None:
         "targets": manifest_targets,
     }
     manifest_path = os.path.join(out_dir, "manifest.json")
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-        f.write("\n")
+    manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    with open(manifest_path, "wb") as f:
+        f.write(manifest_bytes)
+    sig_path = os.path.join(out_dir, "manifest.json.sig")
+    if sign_seed is not None:
+        sig_hex = ed25519.sign(sign_seed, manifest_bytes).hex()
+        with open(sig_path, "w", encoding="utf-8") as sf:
+            sf.write(sig_hex + "\n")
+    elif os.path.exists(sig_path):
+        os.remove(sig_path)
+    core.verify_patches_dir(out_dir, allow_unsigned=(sign_seed is None))
 
     total_patch_kb = sum(e["patch_size"] for e in manifest_targets) / 1024.0
     print(f"\n=== ALL {len(manifest_targets)} TARGETS VERIFIED PASS in {time.monotonic() - t_total:.1f}s ===")

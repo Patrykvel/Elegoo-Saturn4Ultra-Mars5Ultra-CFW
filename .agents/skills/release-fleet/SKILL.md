@@ -1,6 +1,6 @@
 ---
 name: release-fleet
-description: Build, verify, and package 6-target CFW release bundles (cfw_update_<target>.tar.gz + win_patches.zip + MD5SUMS). Use only on explicit release or version-bump requests.
+description: Build, verify, and package 6-target CFW release bundles (cfw_update_<target>_v<X.Y.Z>.tar.gz + signed win_patches.zip + MD5SUMS). Use only on explicit release or version-bump requests.
 ---
 
 # 6-Target Fleet Build & Release
@@ -9,8 +9,8 @@ Run only when the user explicitly asks to cut a release or build fleet packages 
 
 ## Release Policy Constraints
 
-- **Standard public release assets:** `6× cfw_update_<target>.tar.gz` + `win_patches.zip` (consumed automatically by the standalone Windows CFW Builder on GitHub) + `MD5SUMS`. Never upload full `ChituUpgrade.bin` images, and never rebuild the Windows `.exe` or touch the dedicated `cfw-builder` release unless `tools/win_builder/` changed.
-- **No secrets or Elegoo files in git:** never stage `mods/customer/mod/shadow`, `mods/release/shadow*`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin`.
+- **Standard public release assets:** `6× cfw_update_<target>_v<X.Y.Z>.tar.gz` (version suffix mandatory!) + Ed25519-signed `win_patches.zip` (consumed automatically by the standalone Windows CFW Builder on GitHub) + `MD5SUMS`. Never upload full `ChituUpgrade.bin` images, and never rebuild the Windows `.exe` or touch the dedicated `cfw-builder` release unless `tools/win_builder/` changed.
+- **No secrets or Elegoo files in git:** never stage `mods/customer/mod/shadow`, `mods/release/shadow*`, `mods/release/*.key`, `work/`, `build/`, `out/`, or `ChituUpgrade*.bin`.
 - **Customer-volume-only:** keep all `tools/pack.py` protections and UBIFS `fmt_version` 4 checks intact.
 - **Execution:** run `build_www.py --check`, `audit_gui.py`, `check_addrs.py`, and host C/Python tests (`sgdltest`, `sgpeeltest`, `sgefctest`, `sgxytest`, `tools/test_diag_redaction.py`) locally; run `build_release_patches.py` (invokes `build_mod.sh` sequentially for all 6 targets + 16K gauge variants, packs `app.gz.bin` + `cs1237_fix.ko`, and verifies pure-Python round-trip output), `git commit`/`tag`/`push`, and `gh release create` outside the sandbox.
 

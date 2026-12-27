@@ -7,10 +7,12 @@ dist/
 backups/
 Saturn4Ultra_OTA/
 
-# NEVER commit: passwords, Elegoo files
+# NEVER commit: passwords, signing keys, Elegoo files
 mods/customer/mod/shadow
 mods/release/shadow
 mods/release/shadow_*
+mods/release/*.key
+*.priv.key
 *.pyc
 __pycache__/
 *:Zone.Identifier

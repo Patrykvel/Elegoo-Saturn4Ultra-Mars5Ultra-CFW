@@ -1799,7 +1799,7 @@ class CFWBuilderApp(ctk.CTk):
                 "2. Power off the printer, insert the USB stick, and power on.\n"
                 "3. Wait for the update bar to complete.\n"
                 "4. Unplug the USB stick and do a full physical power cycle (switch OFF, then ON).\n"
-                "5. Open http://<printer-ip>/ in your browser and change the default password.",
+                "5. Open http://<printer-ip>/ in your browser to set your own printer password (root is locked by default).",
                 parent=self,
             )
 

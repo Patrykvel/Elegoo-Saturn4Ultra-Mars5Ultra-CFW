@@ -1,18 +1,18 @@
 /**
  * Privacy-preserving CORS proxy for CFW WebGUI OTA updates.
  *
- * Streams `cfw_update_<target>.tar.gz` directly from GitHub Releases so browser
+ * Streams `cfw_update_<target>_v<X.Y.Z>.tar.gz` (and legacy `cfw_update_<target>.tar.gz`) directly from GitHub Releases so browser
  * `fetch()` works with CORS and GitHub's native release `download_count` counts
  * OTA updates per printer model.
  *
  * Privacy guarantees:
  *   - No database, no KV, no logs, no cookies, no analytics.
  *   - Client IP, cookies, Referer, and browser User-Agent are NOT forwarded.
- *   - Only whitelisted `cfw_update_<target>.tar.gz` release assets are served.
+ *   - Only whitelisted `cfw_update_<target>[_v<X.Y.Z>].tar.gz` release assets are served.
  */
 
 const REPO = "Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW";
-const PATH_RE = /^\/(v[0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9._-]+)?)\/(cfw_update_[A-Za-z0-9_]+\.tar\.gz)$/;
+const PATH_RE = /^\/(v[0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9._-]+)?)\/(cfw_update_[A-Za-z0-9_]+(?:_v[0-9][0-9A-Za-z._-]*)?\.tar\.gz)$/;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",

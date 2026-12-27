@@ -376,6 +376,7 @@ proc telnet_set {on} {
     global moddir
     set flag [file join $moddir telnet_enable]
     if {$on} {
+        if {[shadow_is_locked]} { return "set the printer password first before enabling telnet" }
         # Never start telnet unless our bound /etc/shadow is active
         set ok 0
         catch {
@@ -476,6 +477,12 @@ proc shadow_root_hash {} {
         if {[string match "root:*" $l]} { return [lindex [split $l :] 1] }
     }
     return ""
+}
+
+# 1 = root account is locked ("!" / "*") or has no $5$ password yet (first-boot setup required)
+proc shadow_is_locked {} {
+    set h [shadow_root_hash]
+    return [expr {![regexp {^\$5\$[^$]+\$[./0-9A-Za-z]+$} $h]}]
 }
 
 # the hash of pw with the given salt ("" when mkpasswd fails); the password goes in on stdin, never in a command line
@@ -811,17 +818,33 @@ proc popup_tap_confirm {} {
 proc handle {c method path query host body origin} {
     global moddir csvdir page page_rt page_ver mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
-    # every write needs a login, except the login itself, the logout, the browser clock (only while unset), and one-time first-run calskip
-    if {$method eq "POST" && [lsearch {/api/login /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
+    # every write needs a login, except login, first-time setup_password (only when locked), logout, clock, and one-time calskip
+    if {$method eq "POST" && [lsearch {/api/login /api/setup_password /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
         return [err $c 401 "login required"]
     }
     switch -- "$method $path" {
         "GET /api/session" {
             set left [sess_left 0]
-            reply $c 200 "{\"in\":[expr {$left > 0 ? "true" : "false"}],\"left\":$left,\"ttl\":$sess_ttl}"
+            set locked [shadow_is_locked]
+            reply $c 200 "{\"in\":[expr {$left > 0 ? "true" : "false"}],\"left\":$left,\"ttl\":$sess_ttl,\"setup\":[expr {$locked ? "true" : "false"}]}"
+        }
+        "POST /api/setup_password" {
+            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to set the password"] }
+            if {![shadow_is_locked]} { return [err $c 403 "password is already set"] }
+            set nw [string trimright $body "\r\n"]
+            if {[string length $nw] < 4 || [string length $nw] > 64 || [string first "\n" $nw] >= 0 || [string first "\r" $nw] >= 0} {
+                return [err $c 400 "choose a password with 4 to 64 characters"]
+            }
+            set m [pw_set $nw]
+            if {$m ne ""} { log "initial password setup failed: $m"; return [err $c 400 $m] }
+            set tok [sess_new]
+            if {$tok eq ""} { return [err $c 500 "password saved, but could not create session"] }
+            log "initial password configured"
+            reply $c 200 "{\"ok\":true,\"token\":\"$tok\",\"ttl\":$sess_ttl}"
         }
         "POST /api/login" {
             if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to log in"] }
+            if {[shadow_is_locked]} { return [err $c 403 "first-time password setup required"] }
             set m [auth_check [string trimright $body "\r\n"]]
             if {$m ne ""} { return [err $c 403 $m] }
             set tok [sess_new]
@@ -855,7 +878,8 @@ proc handle {c method path query host body origin} {
                 }
                 if {$rb eq ""} { set rb "new CFW" }
             }
-            reply $c 200 "{\"ok\":true,\"www\":\"[json_esc $page_ver]\",\"reboot\":\"[json_esc $rb]\"}"
+            set locked [shadow_is_locked]
+            reply $c 200 "{\"ok\":true,\"www\":\"[json_esc $page_ver]\",\"reboot\":\"[json_esc $rb]\",\"setup\":[expr {$locked ? "true" : "false"}]}"
         }
         "GET /api/popup" {
             set open [popup_open]
@@ -1845,6 +1869,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd $kcmd]\"}"
         }
         "POST /api/calskip" {
+            if {[shadow_is_locked]} { return [err $c 403 "first-time password setup required"] }
             set logged [expr {[sess_left 1] > 0}]
             set v [string trim $body]
             if {$v eq ""} { set v "1" }
@@ -1864,7 +1889,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

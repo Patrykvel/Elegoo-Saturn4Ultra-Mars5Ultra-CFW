@@ -157,14 +157,14 @@ async function pollLive() {
 // ---------- controls: sgwebd.tcl on port 8080 ----------
 // Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
 // expired one = 401 and the login dialog opens (the action is not repeated by itself). Reads stay open.
-const AUTH = {tok: "", in: false, left: 0, ttl: 1800};
+const AUTH = {tok: "", in: false, setup: false, left: 0, ttl: 1800};
 const tokGet = () => { try { return sessionStorage.getItem("sgtok") || localStorage.getItem("sgtok") || ""; } catch (e) { return ""; } };
 const tokPut = (t, stay) => {                              // stay = keep it after closing the browser (localStorage), else this tab only
   try { sessionStorage.removeItem("sgtok"); localStorage.removeItem("sgtok"); if (t) (stay ? localStorage : sessionStorage).setItem("sgtok", t); } catch (e) {}
   AUTH.tok = t;
 };
 AUTH.tok = tokGet(); AUTH.in = !!AUTH.tok; AUTH.left = AUTH.ttl;   // until the first session check
-const NOAUTH = ["/api/clock", "/api/login", "/api/logout", "/api/calskip"];
+const NOAUTH = ["/api/clock", "/api/login", "/api/setup_password", "/api/logout", "/api/calskip"];
 async function helper(path, body) {
   if (!AUTH.tok && !NOAUTH.includes(path)) { loginAsk(); throw new Error("log in first"); }
   let r;
@@ -266,21 +266,24 @@ setInterval(pingHelper, 10000);
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const ICON_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
 function authUi() {
-  const b = $("loginbtn"), t = AUTH.in ? "Login options" : "Log in";
+  const b = $("loginbtn"), t = AUTH.in ? "Login options" : (AUTH.setup ? "Set initial printer password" : "Log in");
   b.className = "loginbtn" + (AUTH.in ? " in" : ""); b.dataset.tipT = t; b.dataset.tipD = ""; b.setAttribute("aria-label", t);
-  b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : "Log in"}</span>`;
+  b.innerHTML = (AUTH.in ? ICON_OPEN : ICON_LOCK) + `<span>${AUTH.in ? "Logged in" : (AUTH.setup ? "Set password" : "Log in")}</span>`;
   $("vonly").hidden = AUTH.in;
   document.body.classList.toggle("out", !AUTH.in);
-  $("loginfo").textContent = AUTH.in ? "Logged in" : "Logged out (view only)";
+  $("loginfo").textContent = AUTH.in ? "Logged in" : (AUTH.setup ? "Initial password setup required" : "Logged out (view only)");
   if (!AUTH.in && $("accdlg").open) $("accdlg").close();         // the session ended while the dialog was open
 }
+let setupPrompted = false;
 async function authPoll() {
   try {
     const r = await fetch(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}});
     const j = await r.json();
     AUTH.ttl = j.ttl;
+    AUTH.setup = !!j.setup;
     if (j.in) { AUTH.in = true; AUTH.left = j.left; } else { if (AUTH.tok) tokPut(""); AUTH.in = false; AUTH.left = 0; }
     authUi();
+    if (AUTH.setup && !AUTH.in && !setupPrompted) { setupPrompted = true; loginAsk(); }
   } catch (e) {}
 }
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
@@ -314,6 +317,32 @@ async function loginAsk() {                                // true = logged in
   loginBusy = true;
   try {
     let msg = "";
+    if (AUTH.setup) {
+      for (;;) {
+        if (!await ask({title: "Set Printer Password", ok: "Save & Log in",
+            body: `<div id="lgq"><p class="sub" style="margin-top:0">This firmware ships with no default password — controls, OTA updates, and telnet stay locked until you choose your own password (at least 4 characters).</p>` +
+              pwBox("spw1", "New printer password", "new-password") +
+              pwBox("spw2", "Confirm password", "new-password") + `<div class="derr" data-err></div>` +
+              `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
+            init: () => { $("spw1").focus(); pwEnter(["spw1", "spw2"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
+            check: () => {
+              const a = $("spw1").value, b = $("spw2").value;
+              if (a.length < 4 || a.length > 64) return "Choose a password with 4 to 64 characters";
+              if (a !== b) return "Passwords do not match";
+              return "";
+            }})) { pwTake("spw1"); pwTake("spw2"); return false; }
+        const pw = pwTake("spw1"); pwTake("spw2");
+        const stay = $("lstay").checked;
+        try {
+          const r = await fetch(HELPER + "/api/setup_password", {method: "POST", headers: {"Content-Type": "text/plain"}, body: pw});
+          let j = {}; try { j = await r.json(); } catch (e) {}
+          if (!r.ok) { msg = j.error || r.statusText; continue; }
+          tokPut(j.token, stay); AUTH.setup = false; AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+          toast("Printer password set — logged in");
+          return true;
+        } catch (e) { msg = "controls not reachable (port 8080)"; }
+      }
+    }
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
           body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>

@@ -22,6 +22,8 @@ import shutil
 from pathlib import Path
 
 GSC_VERIFY_FILE = "google48c3ace8c7bb74d6.html"
+DISCORD_URL = "https://discord.gg/8kWVfcQmP5"
+BUYMEACOFFEE_URL = "https://www.buymeacoffee.com/patrykvel"
 
 DEFAULT_TARGETS = (
     "s4u16k_revA",
@@ -510,6 +512,14 @@ h1{{font-size:clamp(1.75rem,3.4vw,2.65rem);line-height:1.18;margin:0 0 14px;lett
 .btn:hover{{text-decoration:none;border-color:rgba(96,165,250,.55);transform:translateY(-1px)}}
 .btn.primary{{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:#3b82f6}}
 .btn.green{{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#22c55e}}
+.btn.discord{{background:linear-gradient(135deg,#5865F2,#4752C4);border-color:#7289DA}}
+.btn.coffee{{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#fbbf24;color:#0b0f17}}
+.btn.coffee:hover{{border-color:#fde68a;color:#0b0f17}}
+.support-card{{
+  background:var(--card);border:1px solid var(--rim);border-radius:var(--radius);
+  padding:22px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;
+}}
+.support-card p{{margin:6px 0 0;max-width:62ch}}
 .hero-shot{{
   border-radius:16px;overflow:hidden;border:1px solid var(--rim);background:#0f172a;
   box-shadow:0 24px 60px rgba(0,0,0,.45);
@@ -567,6 +577,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <a href="#printers">Printers</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
+      <a href="{DISCORD_URL}" target="_blank" rel="noopener">Discord</a>
       <a href="{repo_url}">GitHub</a>
     </div>
   </div>
@@ -590,6 +601,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div class="cta">
       <a class="btn green" href="{builder_exe_url}">Download Windows CFW Builder (.exe)</a>
       <a class="btn primary" href="{latest_url}">Latest CFW Release ({e_tag})</a>
+      <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
       <a class="btn" href="{repo_url}">GitHub Repository</a>
       {manual_btn}
     </div>
@@ -764,12 +776,27 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <h2>Frequently Asked Questions</h2>
     {faq_html}
   </section>
+
+  <section id="support">
+    <div class="support-card">
+      <div>
+        <h2 style="margin:0 0 4px">Community &amp; Support the Project</h2>
+        <p>This firmware is 100% free and open-source (<code>GPL-3.0-or-later</code>). Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if this CFW improved your prints or saved you hours.</p>
+      </div>
+      <div class="cta" style="margin:0">
+        <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
+        <a class="btn coffee" href="{BUYMEACOFFEE_URL}" target="_blank" rel="noopener">&#9749; Buy Me a Coffee</a>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>
   <div class="wrap">
     <div class="foot-links">
       <a href="{repo_url}">GitHub: {e_repo}</a> ·
+      <a href="{DISCORD_URL}" target="_blank" rel="noopener">Discord Community</a> ·
+      <a href="{BUYMEACOFFEE_URL}" target="_blank" rel="noopener">Buy Me a Coffee</a> ·
       <a href="{releases_url}">All Releases ({e_ver})</a> ·
       <a href="{builder_url}">Windows CFW Builder</a> ·
       <a href="{issues_url}">Issues &amp; Porting</a> ·

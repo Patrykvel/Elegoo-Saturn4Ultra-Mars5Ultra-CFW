@@ -460,9 +460,9 @@ tr:last-child td{border-bottom:none}
       <ol class="steps">
         <li><strong>Download the Builder:</strong> Grab <code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code> from GitHub Releases. Each time you open it, it automatically downloads the latest lightweight CFW delta patches from GitHub.</li>
         <li><strong>Connect to your printer over Wi-Fi:</strong> Enter your printer's IP address (from touchscreen <em>Settings &rarr; Network</em>) or click <strong>Auto-Discover LAN</strong>, then click <strong>Connect &amp; Check</strong>. The builder verifies your exact model, Rev A/B board, and checks for Elegoo's cached stock firmware on the printer.</li>
-        <li><strong>Choose a dashboard password &amp; Build:</strong> Set a password you'll use to log into the WebGUI (stored securely only on your printer). Click <strong>Build</strong> — the builder saves a clean backup of your stock firmware on your PC and generates a verified <code>ChituUpgrade.bin</code>.</li>
+        <li><strong>Build verified CFW:</strong> Click <strong>Build</strong> — the builder saves a clean backup of your stock firmware on your PC and generates a verified <code>ChituUpgrade.bin</code>. (Public releases ship with a locked root account — you will set your own dashboard password on first visit to <code>http://&lt;printer-ip&gt;/</code>.)</li>
         <li><strong>Copy to FAT32 USB &amp; Verify MD5:</strong> Insert a standard <strong>FAT32</strong> USB stick (8&ndash;32 GB works best) and click <strong>Copy to USB &amp; Verify MD5</strong>. Wait for the green MD5 match confirmation.</li>
-        <li><strong>Flash on the printer:</strong> Plug the USB stick into the printer while powered on, confirm the update prompt on the touchscreen, wait until it finishes and restarts, then <strong>unplug the USB stick</strong> and flip the physical rear power switch <strong>OFF (5 seconds) &rarr; ON</strong>.</li>
+        <li><strong>Flash on the printer:</strong> Safely eject the USB stick from Windows. <strong>Power off the printer, insert the USB stick, and power on</strong> — wait for the update bar to complete, then <strong>unplug the USB stick</strong> and flip the physical rear power switch <strong>OFF (5 seconds) &rarr; ON</strong>.</li>
       </ol>
 
       <div class="box warn">

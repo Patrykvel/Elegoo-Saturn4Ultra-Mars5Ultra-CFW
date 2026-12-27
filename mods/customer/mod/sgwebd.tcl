@@ -1580,8 +1580,9 @@ proc handle {c method path query host body origin} {
                 log "stock restore arm: $result"
                 return [err $c 400 [stock_msg $result]]
             }
-            log "stock restore armed: $result; reboot in 2 s"
+            log "stock restore armed: $result; stopping chitu and rebooting in 2 s"
             after 2000 {
+                catch {exec /bin/sh -c {killall -TERM chitu 2>/dev/null || true; sleep 1}}
                 if {[catch {exec /bin/sync; exec /sbin/reboot} rbres]} {
                     # never leave the printer armed without a reboot: the next power-on would flash
                     log "stock restore: reboot failed ($rbres), disarming"

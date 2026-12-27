@@ -178,10 +178,13 @@ $("stockrestore").addEventListener("click", async () => {
     }
     info.textContent = `Stock ${j.version} verified (${j.md5}). No USB or internet needed.`;
     const flexOn = L && L.flex && L.flex.st === 1;
+    const is16k = !!(L && L.heat && L.heat.has_heater);
     if (!await ask({title: "Return to stock firmware?", danger: true, ok: "Install stock and restart",
-      body: `The verified <b>${esc(j.version)}</b> stock image will replace this modified firmware. The printer will restart and flash it from its internal storage. The dashboard and its features will be removed. Saved machine settings and print files stay on their separate storage partitions.` +
-        `<p style="color:var(--warn)"><b>Do not switch the printer off while the update bar is on its screen</b> (several minutes). The stock image also rewrites the boot loader; a power loss during that write cannot be repaired without opening the printer.</p>` +
+      body: `The verified <b>${esc(j.version)}</b> stock image will replace this modified firmware. The printer will stop the print app, restart, and flash Elegoo's full stock image from internal storage. The dashboard and its features will be removed.` +
+        `<p style="color:var(--warn)"><b>Do not switch the printer off while the update bar is on its screen</b> (several minutes). Elegoo's full stock image also rewrites IPL and U-Boot (with U-Boot CRC checking disabled); a power loss during that write requires UART recovery.</p>` +
         `<p style="color:var(--warn)"><b>Manually restart printer after reboot.</b> When the automatic reboot finishes, turn the printer off and back on with its physical power switch. A soft reboot can cause a self-check error.</p>` +
+        `<p class="sub"><b>What stays on separate storage partitions:</b> print files, CFW logs/backups (<code>/media/mmcblk0p2/sglog/</code> and <code>/media/mmcblk0p1/mg/</code>), and saved machine settings (<code>machine_param_ref.bin</code>, including any Machine Settings edits).</p>` +
+        (is16k ? `<p class="sub"><b>16K force sensor note:</b> if 40 Hz mode was ever used, the STM32 gauge header version remains bumped (even after switching back to 5 Hz), so a future Elegoo gauge update with a lower version number may be skipped by the gauge bootloader.</p>` : "") +
         (flexOn ? `<p style="color:var(--warn)"><b>Flex Plate compensation is on.</b> Its Z settings will stay in the machine settings file after stock firmware returns. Keep the flex plate mounted until those values are reset for a standard plate.</p>` : "") +
         pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
       init: () => pwEnter(["dpw"]),

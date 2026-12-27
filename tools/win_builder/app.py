@@ -658,13 +658,13 @@ class CFWBuilderApp(ctk.CTk):
             self._sync_action_buttons()
 
     def _sync_action_buttons(self) -> None:
-        can_build = bool(
-            self._manifest
-            and (
-                (self._probe and self._probe.get("matched_target"))
-                or (self._local_stock and self._local_stock.get("matched_target"))
-            )
+        local_ok = bool(
+            self._local_stock
+            and self._local_stock.get("matched_target")
+            and not self._local_stock.get("probe_mismatch")
         )
+        probe_ok = bool(self._probe and self._probe.get("matched_target"))
+        can_build = bool(self._manifest and (local_ok or (not self._local_stock and probe_ok)))
         self.btn_build.configure(state="normal" if can_build else "disabled")
         self._sync_gauge_ui()
         has_out = bool(self._built and os.path.isfile(self._built["path"]))
@@ -676,10 +676,12 @@ class CFWBuilderApp(ctk.CTk):
         self.dot_usb.configure(text_color=GREEN if has_fat32 else DOT_OFF)
 
     def _active_target(self) -> dict | None:
+        if self._local_stock:
+            if not self._local_stock.get("probe_mismatch") and self._local_stock.get("matched_target"):
+                return self._local_stock["matched_target"]
+            return None
         if self._probe and self._probe.get("matched_target"):
             return self._probe["matched_target"]
-        if self._local_stock and self._local_stock.get("matched_target"):
-            return self._local_stock["matched_target"]
         return None
 
     def _gauge_mode(self) -> str:
@@ -1230,7 +1232,31 @@ class CFWBuilderApp(ctk.CTk):
                 bts = data.get("board_targets") or []
                 mm = data.get("fw_mismatch", "")
 
-                if bt and mm == "older":
+                if data.get("sdcp_fw_mismatch"):
+                    self.lbl_status.configure(
+                        text=(
+                            f"Running firmware ({data['sdcp_fw']}) differs from cached "
+                            f"ChituUpgrade.bin ({data['stock_version']})"
+                        ),
+                        text_color=AMBER_INK,
+                    )
+                    self.lbl_details.configure(
+                        text=(
+                            f"Board: {data['board'] or 'unknown'}   Running (SDCP): {data['sdcp_fw']}   "
+                            f"Cached file: {data['stock_version']} ({sz_mb})\n"
+                            "Automatic patching from the cached file is blocked to prevent version mismatch. "
+                            "Run official Elegoo OTA so the cache matches, or select the matching Local Stock .bin."
+                        ),
+                        text_color=INK,
+                    )
+                    self._show_fw_link_buttons(bt, bts)
+                    self.btn_report.pack(side="left")
+                    self.unsup_bar.pack(fill="x", padx=16, pady=(0, 12))
+                    self._log(
+                        f"Blocked stale cache: SDCP reports {data['sdcp_fw']} while cached "
+                        f"ChituUpgrade.bin is {data['stock_version']}."
+                    )
+                elif bt and mm == "older":
                     fw_url = core.fw_url_for_target(bt)
                     self.lbl_status.configure(
                         text=f"Older stock firmware detected: {data['stock_version'] or '?'} (latest required: {bt['stock_version']})",
@@ -1357,7 +1383,7 @@ class CFWBuilderApp(ctk.CTk):
     def _check_local_stock_path(self, path: str) -> None:
         if not self._manifest:
             return
-        self._probe = None
+        # Keep self._probe intact so we can cross-check the local stock file against a connected printer.
         self._local_stock = None
         self._hide_banners()
         self._log(f"Checking local stock image: {path}")
@@ -1382,6 +1408,22 @@ class CFWBuilderApp(ctk.CTk):
             self._local_stock = data
             t = data.get("matched_target")
             if t:
+                mismatch = core.check_local_stock_against_probe(data, self._probe)
+                if mismatch:
+                    data["probe_mismatch"] = mismatch
+                    self.dot_printer.configure(text_color=BAD)
+                    self.info_box.configure(fg_color=ERR_BG, border_color=ERR_BD)
+                    self.lbl_status.configure(
+                        text="Cross-flash blocked: local stock file does not match connected printer",
+                        text_color=ERR_TXT,
+                    )
+                    self.lbl_details.configure(
+                        text=f"{mismatch}\nPick the matching stock firmware file or disconnect/re-probe the target printer.",
+                        text_color=INK,
+                    )
+                    self._log(f"BLOCKED local stock cross-flash: {mismatch}")
+                    self._sync_action_buttons()
+                    return
                 is_exp = core.is_experimental_target(t)
                 self.dot_printer.configure(text_color=AMBER if is_exp else GREEN)
                 self.info_box.configure(
@@ -1412,7 +1454,31 @@ class CFWBuilderApp(ctk.CTk):
                 bt = data.get("board_target")
                 bts = data.get("board_targets") or []
                 mm = data.get("fw_mismatch", "")
-                if bt and mm == "older":
+                if data.get("sdcp_fw_mismatch"):
+                    self.lbl_status.configure(
+                        text=(
+                            f"Running firmware ({data['sdcp_fw']}) differs from cached "
+                            f"ChituUpgrade.bin ({data['stock_version']})"
+                        ),
+                        text_color=AMBER_INK,
+                    )
+                    self.lbl_details.configure(
+                        text=(
+                            f"Board: {data['board'] or 'unknown'}   Running (SDCP): {data['sdcp_fw']}   "
+                            f"Cached file: {data['stock_version']} ({sz_mb})\n"
+                            "Automatic patching from the cached file is blocked to prevent version mismatch. "
+                            "Run official Elegoo OTA so the cache matches, or select the matching Local Stock .bin."
+                        ),
+                        text_color=INK,
+                    )
+                    self._show_fw_link_buttons(bt, bts)
+                    self.btn_report.pack(side="left")
+                    self.unsup_bar.pack(fill="x", padx=16, pady=(0, 12))
+                    self._log(
+                        f"Blocked stale cache: SDCP reports {data['sdcp_fw']} while cached "
+                        f"ChituUpgrade.bin is {data['stock_version']}."
+                    )
+                elif bt and mm == "older":
                     fw_url = core.fw_url_for_target(bt)
                     self.lbl_status.configure(
                         text=f"Older stock firmware image: {data['stock_version'] or '?'} (latest required: {bt['stock_version']})",
@@ -1559,12 +1625,41 @@ class CFWBuilderApp(ctk.CTk):
     def _on_build(self) -> None:
         if not self._manifest:
             return
-        from_printer = self._probe is not None and self._probe.get("matched_target") is not None
-        from_local = self._local_stock is not None and self._local_stock.get("matched_target") is not None
+        from_local = bool(
+            self._local_stock
+            and self._local_stock.get("matched_target")
+            and not self._local_stock.get("probe_mismatch")
+        )
+        from_printer = bool(not from_local and self._probe and self._probe.get("matched_target"))
         if not (from_printer or from_local):
             return
 
-        target = self._probe["matched_target"] if from_printer else self._local_stock["matched_target"]
+        if from_local:
+            mismatch = core.check_local_stock_against_probe(self._local_stock, self._probe)
+            if mismatch:
+                messagebox.showerror(APP_TITLE, f"Cross-flash blocked:\n\n{mismatch}", parent=self)
+                return
+            target = self._local_stock["matched_target"]
+            if self._probe is None:
+                ok_off = messagebox.askyesno(
+                    APP_TITLE,
+                    f"OFFLINE LOCAL STOCK BUILD — VERIFY PRINTER MODEL\n\n"
+                    f"Target:   {target['label']} ({target['target_id']})\n"
+                    f"Board:    {target['board']}\n"
+                    f"Stock FW: {target['stock_version']}\n\n"
+                    "No printer was checked over LAN. Make sure this EXACT model and Rev A/B "
+                    "revision matches your physical printer.\n"
+                    "• Saturn 4 Ultra 12K and Mars 5 Ultra share mainboards (3ds006/3ds006s) — "
+                    "flashing the wrong model will break LCD/Z travel and lock future OTA updates to the wrong target.\n\n"
+                    "Confirm this matches your printer and continue?",
+                    icon="warning",
+                    parent=self,
+                )
+                if not ok_off:
+                    self._log(f"Build cancelled by user (offline local stock confirmation for {target['target_id']}).")
+                    return
+        else:
+            target = self._probe["matched_target"]
         tid = target["target_id"]
         gauge_mode = self._gauge_mode()
 

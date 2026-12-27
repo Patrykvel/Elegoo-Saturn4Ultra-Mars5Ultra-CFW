@@ -575,6 +575,84 @@ def parse_fw_version(ver: str) -> tuple[int, ...] | None:
     return tuple(int(x) for x in nums) if nums else None
 
 
+def sdcp_matches_stock_version(sdcp_fw: str, stock_ver: str) -> bool:
+    """Return False when SDCP running firmware version clearly differs from cached stock_ver."""
+    if not sdcp_fw or not stock_ver:
+        return True
+    sv = parse_fw_version(sdcp_fw)
+    cv = parse_fw_version(stock_ver)
+    if not sv or not cv:
+        return True
+    n = min(len(sv), len(cv), 3)
+    return sv[:n] == cv[:n]
+
+
+def check_local_stock_against_probe(local_info: dict | None, probe_info: dict | None) -> str:
+    """Cross-check a verified local stock image against the last probed printer.
+
+    Returns an empty string if compatible (or if no printer was probed), or a
+    human-readable mismatch reason blocking cross-flash.
+    """
+    if not local_info or not probe_info:
+        return ""
+    lt = local_info.get("matched_target")
+    if not lt:
+        return ""
+
+    cfw_t = (probe_info.get("cfw_target") or "").strip()
+    if cfw_t and cfw_t != lt.get("target_id"):
+        return (
+            f"Connected printer reports CFW target '{cfw_t}', "
+            f"but selected local file is for '{lt['target_id']}' ({lt['label']})."
+        )
+
+    pt = probe_info.get("matched_target")
+    if pt and pt.get("target_id") != lt.get("target_id"):
+        return (
+            f"Connected printer is '{pt['target_id']}' ({pt['label']}), "
+            f"but selected local file is for '{lt['target_id']}' ({lt['label']})."
+        )
+
+    pboard = (probe_info.get("board") or "").strip()
+    if pboard and lt.get("board") and pboard != lt["board"]:
+        return (
+            f"Connected printer board is '{pboard}', "
+            f"but selected local file is for board '{lt['board']}' ({lt['label']})."
+        )
+
+    nm = (probe_info.get("sdcp_name") or "").lower()
+    if nm:
+        if "mars" in nm and not is_mars_target(lt):
+            return (
+                f"Connected printer reports '{probe_info['sdcp_name']}' (Mars family), "
+                f"but selected local file is for '{lt['label']}'. Refusing cross-flash."
+            )
+        if "saturn" in nm and is_mars_target(lt):
+            return (
+                f"Connected printer reports '{probe_info['sdcp_name']}' (Saturn family), "
+                f"but selected local file is for '{lt['label']}'. Refusing cross-flash."
+            )
+        if "16k" in nm and not is_16k_target(lt):
+            return (
+                f"Connected printer reports '{probe_info['sdcp_name']}' (16K), "
+                f"but selected local file is for '{lt['label']}'. Refusing cross-flash."
+            )
+        if "12k" in nm and is_16k_target(lt):
+            return (
+                f"Connected printer reports '{probe_info['sdcp_name']}' (12K), "
+                f"but selected local file is for '{lt['label']}'. Refusing cross-flash."
+            )
+
+    sdcp_fw = (probe_info.get("sdcp_fw") or "").strip()
+    if sdcp_fw and lt.get("stock_version") and not sdcp_matches_stock_version(sdcp_fw, lt["stock_version"]):
+        return (
+            f"Connected printer is running firmware '{sdcp_fw}', "
+            f"but selected local file is stock '{lt['stock_version']}' ({lt['label']})."
+        )
+
+    return ""
+
+
 def is_mars_target(target: dict | None) -> bool:
     if not target:
         return False
@@ -587,9 +665,7 @@ def is_mars_target(target: dict | None) -> bool:
 def is_experimental_target(target: dict | None) -> bool:
     if not target:
         return False
-    if "experimental" in target:
-        return bool(target["experimental"])
-    return is_mars_target(target)
+    return bool(target.get("experimental", False))
 
 
 def is_16k_target(target: dict | None) -> bool:
@@ -718,6 +794,7 @@ def probe_printer(ip: str, manifest: dict | None = None, timeout: float = 6.0) -
         "fw_mismatch": "",
         "sdcp_name": "",
         "sdcp_fw": "",
+        "sdcp_fw_mismatch": False,
         "error": "",
     }
 
@@ -795,6 +872,13 @@ def probe_printer(ip: str, manifest: dict | None = None, timeout: float = 6.0) -
             info["fw_mismatch"] = classify_fw_mismatch(
                 info["stock_version"], info["board_target"]["stock_version"]
             )
+
+    # Guard against stale cached ChituUpgrade.bin: compare running SDCP firmware version
+    # against the cached file header version when both are present.
+    if info["sdcp_fw"] and info["stock_version"]:
+        if not sdcp_matches_stock_version(info["sdcp_fw"], info["stock_version"]):
+            info["sdcp_fw_mismatch"] = True
+            info["matched_target"] = None
 
     return info
 

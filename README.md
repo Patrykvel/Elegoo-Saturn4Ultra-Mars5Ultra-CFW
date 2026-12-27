@@ -393,7 +393,7 @@ Run the official Wi-Fi OTA update once from the touchscreen so Elegoo's stock im
 <details>
 <summary><b>How do I return to 100% stock firmware?</b></summary>
 
-Click **System → Settings → Return to stock firmware** in the WebGUI, or flash your backed-up stock `ChituUpgrade.bin` from a FAT32 USB stick at any time.
+Click **System → Printer & Firmware → Return to stock firmware** in the WebGUI (note: Elegoo's full stock image also rewrites IPL & U-Boot — never power off during the update bar; logs in `sglog/`, backups in `mg/`, and saved machine settings stay on separate partitions), or flash your backed-up stock `ChituUpgrade.bin` from a FAT32 USB stick at any time.
 
 </details>
 
@@ -406,7 +406,7 @@ Click **System → Settings → Return to stock firmware** in the WebGUI, or fla
 * **No hardware modifications:** Never open the printer or connect UART/JTAG. Standard USB update is the only initial install and recovery path — always keep the stock `ChituUpgrade.bin` backup saved by the Windows Builder.
 * **Always verify USB MD5:** U-Boot does not check CRC on flash; always use **Copy to USB & Verify MD5** (or verify `MD5SUMS` manually on the FAT32 USB stick).
 * **Full power cycle after every update:** Always toggle the rear physical power switch OFF → ON after USB flashing or native Wi-Fi updates.
-* **LAN security & redacted logs:** Telnet (`port 23`) is **OFF by default** (password-protected toggle under *System → Developer*). `/api/diag` automatically redacts Wi-Fi SSIDs/passwords and cloud/RTM user IDs *(still review older bundles before sharing publicly)*.
+* **LAN security & redacted logs:** Telnet (`port 23`) is **OFF by default** (password-protected toggle under *System → Diagnostics & Services*). `/api/diag` automatically redacts Wi-Fi SSIDs/passwords and cloud/RTM user IDs *(still review older bundles before sharing publicly)*.
 
 ---
 

@@ -31,7 +31,7 @@
   <dl class="kv">
     <dt>No time limit</dt><dd>A login never expires by itself: it ends when you log out, when the printer restarts, or when the password is changed (at most 20 logins at a time).</dd>
     <dt>Log out · Log out all browsers</dt><dd>Ends this login, or every login on every device. A restart of the printer also ends all logins.</dd>
-    <dt>Change password…</dt><dd>Needs the current password and the new one twice. Five wrong tries lock the login for 5 minutes. <b>A firmware flash puts back the password of the image</b>; the public release image uses a generic password, so change it after flashing.</dd>
+    <dt>Change password…</dt><dd>Needs the current password and the new one twice. Five wrong tries lock the login for 5 minutes. <b>A firmware flash puts back the password of the image</b>; public release images ship with a locked root account so you set your own password on first visit.</dd>
   </dl>
   <div class="note">Not covered by the login: the printer's own functions on port 3030 (start, pause and stop a print, delete and upload files). They work like on the printer's screen. Restoring the stock firmware asks for the password once more.</div>
 </section>
@@ -481,7 +481,7 @@
     <dt>Clock from the router</dt><dd>The printer takes the router's time (the HTTP Date header of the gateway, no time zone). If the router gives no time, the dashboard sets the clock from the browser once; NTP is a last fallback.</dd>
     <dt>Force logger</dt><dd>Reads the gauge board and writes the live feed and the job logs.</dd>
     <dt>Controls helper</dt><dd>Port 8080 (and port 80, which redirects to the page).</dd>
-    <dt>Root telnet</dt><dd>Port 23, the printer's own telnet service, with a root password set by the mod (the public release has a generic one).</dd>
+    <dt>Root telnet</dt><dd>Port 23, the printer's own telnet service (OFF by default; toggle in System → Diagnostics &amp; Services), using the printer password you set on first visit.</dd>
     <dt>CPU patch</dt><dd>Sleeps added to the app's three busy loops (section 5).</dd>
   </dl>
 </section>
@@ -566,7 +566,7 @@
     </tbody>
   </table></div>
   <h3>Recovery</h3>
-  <p>While the modded dashboard works, open Settings → Return to stock firmware. The printer checks its internal copy of the original V1.5.9 image, requires the printer to be idle and homed, the resin heating off and no USB stick inserted, then restarts and flashes that image. <b>Never switch the printer off while the update bar is on its screen:</b> the stock image also rewrites the boot loader. The restore asks for the printer password (the telnet root password); Settings → Printer password changes it. Five wrong passwords lock the critical actions for five minutes. It needs no USB stick or internet. This replaces the mod; saved machine settings and print files remain on their own partitions. <b>Manually restart printer after reboot:</b> once the automatic reboot finishes, turn the printer off and back on with its physical power switch. A soft reboot can cause a self-check error. If Flex Plate compensation is on, its Z settings remain after the stock flash: keep the flex plate mounted until those values are reset for a standard plate.</p>
+  <p>While the modded dashboard works, open System → Printer &amp; Firmware → Return to stock firmware. The printer checks its internal copy of the original stock image, requires the printer to be idle and homed, the resin heating off and no USB stick inserted, stops the print app, then restarts and flashes that image. <b>Never switch the printer off while the update bar is on its screen:</b> the stock image also rewrites IPL and U-Boot (with CRC checking disabled). The restore asks for the printer password (the telnet root password). Five wrong passwords lock the critical actions for five minutes. It needs no USB stick or internet. This replaces the mod; saved machine settings, CFW logs/backups (<code>sglog/</code>, <code>mg/</code>), and print files remain on their own partitions. <b>Manually restart printer after reboot:</b> once the automatic reboot finishes, turn the printer off and back on with its physical power switch. A soft reboot can cause a self-check error. If Flex Plate compensation is on, its Z settings remain after the stock flash: keep the flex plate mounted until those values are reset for a standard plate.</p>
   <p>If the dashboard cannot run, put a known stock <code>ChituUpgrade.bin</code> on a FAT32 stick and power on; the printer flashes it and restarts. Check the file's md5 on the stick first: the printer does not verify it. A wrong machine setting is undone from Machine settings → Backups.</p>
 </section>
 

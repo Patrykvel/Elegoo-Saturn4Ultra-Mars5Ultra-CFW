@@ -260,7 +260,7 @@ def main() -> None:
                 "label": t["label"],
                 "model": t["model"],
                 "family": "mars" if is_mars else "saturn",
-                "experimental": is_mars,
+                "experimental": False,
                 "fw_url": core.ELEGOO_MARS_FW_URL if is_mars else core.ELEGOO_SATURN_FW_URL,
                 "revision": t["revision"],
                 "board": t["board_name"],

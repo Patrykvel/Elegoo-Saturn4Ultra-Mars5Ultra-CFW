@@ -292,15 +292,76 @@ cmd_stage() {
         "$n_total" "$n_changed" "$need_power_cycle" "$need_sgwebd_restart" "$changed_list"
 }
 
+rollback_from_backup() {
+    bak_file=$1
+    [ -f "$bak_file" ] || return 1
+    # Clean any half-staged temporary files first
+    find "$customer_dir" -maxdepth 4 -name '*.cfwnew' -exec rm -f {} + 2>/dev/null || true
+    gunzip -c "$bak_file" 2>/dev/null | (cd "$customer_dir" && tar xf -) 2>/dev/null || return 1
+    sync
+    return 0
+}
+
 cmd_apply() {
     load_cur_target
     check_idle
     verify_pkg_dir
 
-    # Back up current /customer/app0.sh and /customer/mod (excluding shadow) before changing anything
-    mkdir -p "$bak_dir"
+    pkg=$stage_dir/pkg
+
+    # Back up all current overlay files (all files in FILES.md5 plus known mod files,
+    # including cs1237_fix.ko, hosts, blackhole_*; never shadow or *_disable flags).
+    # Abort before touching /customer if backup creation or gzip integrity check fails.
+    mkdir -p "$bak_dir" || { echo "failed to create backup directory"; return 1; }
     bak_name="mod_$(date '+%Y%m%d_%H%M%S').tar.gz"
-    (cd "$customer_dir" && tar cf - app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/cfw_pub.key mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh mod/gauge_5hz.bin mod/gauge_40hz.bin 2>/dev/null || true) | gzip -c > "$bak_dir/$bak_name" || true
+    bak_path="$bak_dir/$bak_name"
+    bak_tmp="${bak_path}.tmp"
+    bak_list="$stage_dir/backup_files.list"
+    rm -f "$bak_tmp" "$bak_list"
+
+    {
+        for f in app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh \
+                 mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/cfw_pub.key \
+                 mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh \
+                 mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh \
+                 mod/gauge_5hz.bin mod/gauge_40hz.bin mod/cs1237_fix.ko \
+                 mod/hosts mod/blackhole_hosts mod/blackhole_ips; do
+            [ -e "$customer_dir/$f" ] && printf '%s\n' "$f"
+        done
+        while read -r _md5 _mode rel _extra; do
+            [ -n "${rel:-}" ] || continue
+            [ -e "$customer_dir/$rel" ] && printf '%s\n' "$rel"
+        done < "$pkg/FILES.md5"
+    } | sort -u > "$bak_list"
+
+    if [ ! -s "$bak_list" ]; then
+        rm -f "$bak_list"
+        echo "backup failed: no existing files found to back up"
+        return 1
+    fi
+
+    bak_tar="$stage_dir/backup.tar"
+    rm -f "$bak_tar"
+    if ! (cd "$customer_dir" && set -- $(cat "$bak_list") && tar cf "$bak_tar" "$@"); then
+        rm -f "$bak_tar" "$bak_tmp" "$bak_list"
+        echo "backup creation failed; aborting update"
+        return 1
+    fi
+    if ! gzip -c "$bak_tar" > "$bak_tmp"; then
+        rm -f "$bak_tar" "$bak_tmp" "$bak_list"
+        echo "backup compression failed; aborting update"
+        return 1
+    fi
+    rm -f "$bak_tar"
+    if ! gzip -t "$bak_tmp" 2>/dev/null; then
+        rm -f "$bak_tmp" "$bak_list"
+        echo "backup integrity check failed; aborting update"
+        return 1
+    fi
+    mv -f "$bak_tmp" "$bak_path" || { rm -f "$bak_tmp" "$bak_list"; echo "backup rename failed"; return 1; }
+    rm -f "$bak_list"
+    sync
+
     # Keep newest 5 backups (BusyBox head has no negative -n)
     count=$(ls -1 "$bak_dir"/mod_*.tar.gz 2>/dev/null | wc -l | tr -d ' ')
     if [ "$count" -gt 5 ]; then
@@ -310,7 +371,11 @@ cmd_apply() {
         done
     fi
 
-    pkg=$stage_dir/pkg
+    # Build ordered list of changed files (VERSION/BUILD last so metadata flips at the end)
+    chg_list="$stage_dir/changed_files.list"
+    chg_tail="$stage_dir/changed_tail.list"
+    rm -f "$chg_list" "$chg_tail"
+    staged_bytes=0
     while read -r md5 mode rel extra; do
         [ -n "${md5:-}" ] || continue
         src="$pkg/files/$rel"
@@ -319,18 +384,95 @@ cmd_apply() {
             set -- $(md5sum "$dst")
             [ "$1" = "$md5" ] && continue
         fi
-        mkdir -p "$(dirname "$dst")"
-        tmp="${dst}.cfwnew"
-        cp "$src" "$tmp" || { rm -f "$tmp"; echo "write failed for $rel"; return 1; }
-        chmod "$mode" "$tmp" || { rm -f "$tmp"; echo "chmod failed for $rel"; return 1; }
-        set -- $(md5sum "$tmp")
-        if [ "$1" != "$md5" ]; then
-            rm -f "$tmp"
-            echo "readback checksum mismatch for $rel"
-            return 1
-        fi
-        mv -f "$tmp" "$dst" || { rm -f "$tmp"; echo "replace failed for $rel"; return 1; }
+        new_sz=$(wc -c < "$src" | tr -d ' ')
+        staged_bytes=$((staged_bytes + new_sz))
+        case "$rel" in
+            mod/VERSION|mod/BUILD) printf '%s %s %s\n' "$md5" "$mode" "$rel" >> "$chg_tail" ;;
+            *)                     printf '%s %s %s\n' "$md5" "$mode" "$rel" >> "$chg_list" ;;
+        esac
     done < "$pkg/FILES.md5"
+    [ -f "$chg_tail" ] && cat "$chg_tail" >> "$chg_list"
+    rm -f "$chg_tail"
+
+    if [ -s "$chg_list" ]; then
+        # Prefer two-phase staging (stage + verify + sync all .cfwnew, then fast rename)
+        # whenever /customer has enough free space; otherwise fall back to per-file sync + rename.
+        two_phase=0
+        avail_kb=$(df -k "$customer_dir" 2>/dev/null | awk 'NR==2{print $4}')
+        case "$avail_kb" in
+            ''|*[!0-9]*) ;;
+            *)
+                need_all_kb=$(( staged_bytes / 1024 + 128 ))
+                [ "$avail_kb" -ge "$need_all_kb" ] && two_phase=1
+                ;;
+        esac
+
+        if [ "$two_phase" = 1 ]; then
+            # Phase 1: write, chmod, and readback-verify all .cfwnew files before touching live files
+            while read -r md5 mode rel; do
+                src="$pkg/files/$rel"
+                dst="$customer_dir/$rel"
+                mkdir -p "$(dirname "$dst")"
+                tmp="${dst}.cfwnew"
+                if ! cp "$src" "$tmp" || ! chmod "$mode" "$tmp"; then
+                    find "$customer_dir" -maxdepth 4 -name '*.cfwnew' -exec rm -f {} + 2>/dev/null || true
+                    rm -f "$chg_list"
+                    echo "staging failed for $rel"
+                    return 1
+                fi
+                set -- $(md5sum "$tmp")
+                if [ "$1" != "$md5" ]; then
+                    find "$customer_dir" -maxdepth 4 -name '*.cfwnew' -exec rm -f {} + 2>/dev/null || true
+                    rm -f "$chg_list"
+                    echo "readback checksum mismatch for $rel"
+                    return 1
+                fi
+            done < "$chg_list"
+            sync
+
+            # Phase 2: fast rename of all pre-synced files (rollback from backup on error)
+            while read -r md5 mode rel; do
+                dst="$customer_dir/$rel"
+                tmp="${dst}.cfwnew"
+                if ! mv -f "$tmp" "$dst"; then
+                    rollback_from_backup "$bak_path" || true
+                    rm -f "$chg_list"
+                    echo "replace failed for $rel (rolled back)"
+                    return 1
+                fi
+            done < "$chg_list"
+        else
+            # Low-headroom fallback: per-file write + verify + sync + rename with rollback on failure
+            while read -r md5 mode rel; do
+                src="$pkg/files/$rel"
+                dst="$customer_dir/$rel"
+                mkdir -p "$(dirname "$dst")"
+                tmp="${dst}.cfwnew"
+                if ! cp "$src" "$tmp" || ! chmod "$mode" "$tmp"; then
+                    rm -f "$tmp" "$chg_list"
+                    rollback_from_backup "$bak_path" || true
+                    echo "write failed for $rel (rolled back)"
+                    return 1
+                fi
+                set -- $(md5sum "$tmp")
+                if [ "$1" != "$md5" ]; then
+                    rm -f "$tmp" "$chg_list"
+                    rollback_from_backup "$bak_path" || true
+                    echo "readback checksum mismatch for $rel (rolled back)"
+                    return 1
+                fi
+                sync
+                if ! mv -f "$tmp" "$dst"; then
+                    rm -f "$tmp" "$chg_list"
+                    rollback_from_backup "$bak_path" || true
+                    echo "replace failed for $rel (rolled back)"
+                    return 1
+                fi
+                sync
+            done < "$chg_list"
+        fi
+        rm -f "$chg_list"
+    fi
 
     sync
     rm -rf "$stage_dir"

@@ -139,8 +139,8 @@ static uint32_t z_axis(double *mm_step)
     double d;
     if (p < 0x100000u || p > 0x10000000u || (p & 3))
         return 0;
-    d = *(volatile double *)(uintptr_t)(p + 0x18);
-    if (!(d > 1e-4 && d < 1e-2) || HI(p + 0x3c) < 100000 || HI(p + 0x3c) > 2000000)
+    d = *(volatile double *)(uintptr_t)(p + SG_AX_MM_PER_STEP);
+    if (!(d > 1e-4 && d < 1e-2) || HI(p + SG_AX_MAX_STEPS) < 100000 || HI(p + SG_AX_MAX_STEPS) > 2000000)
         return 0;
     *mm_step = d;
     return p;
@@ -162,8 +162,8 @@ static void z_clear_deadlock(const char *why)
         return;
     if (!HW(Z_ARMED))
         return;
-    if ((p = z_axis(&d)) && HB(p + 0x49) == 3 && HB(p + 0x4a)) {
-        double pos = HI(p + 0x50) * d;
+    if ((p = z_axis(&d)) && HB(p + SG_AX_STATE) == 3 && HB(p + SG_AX_HOMED)) {
+        double pos = HI(p + SG_AX_POS_STEPS) * d;
         if (pos >= -1.0 && pos < SG_Z_MAX_MM - 50.0)
             return;
     }
@@ -183,12 +183,12 @@ static const char *z_why_not(int down, double *pos_mm)
         return "a print job is running";
     if (!(p = z_axis(&d)))
         return "Z axis not found";
-    if (HB(p + 0x49) != 3 || !HB(p + 0x4a))
+    if (HB(p + SG_AX_STATE) != 3 || !HB(p + SG_AX_HOMED))
         return "Z is not homed";
     if (down && !HW(Z_ARMED))
         return "the foreign matter guard is not armed yet (about a minute after boot)";
-    *pos_mm = HI(p + 0x50) * d;
-    if (*pos_mm < -1 || *pos_mm > HI(p + 0x3c) * d + 1)
+    *pos_mm = HI(p + SG_AX_POS_STEPS) * d;
+    if (*pos_mm < -1 || *pos_mm > HI(p + SG_AX_MAX_STEPS) * d + 1)
         return "Z position unknown";
     return NULL;
 }
@@ -345,7 +345,7 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: %s", why ? why : "Z axis not found");
         return;
     }
-    if (z_pre_mm() + Z_MIX_SPAN > HI(p + 0x3c) * d - 0.5) {
+    if (z_pre_mm() + Z_MIX_SPAN > HI(p + SG_AX_MAX_STEPS) * d - 0.5) {
         snprintf(res, len, "error: Z high (%.0f mm) is beyond the travel of the Z axis", (double)(z_pre_mm() + Z_MIX_SPAN));
         return;
     }
@@ -407,7 +407,7 @@ static void sgheat_zmove_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: Z axis not found");
         return;
     }
-    max_z = HI(p + 0x3c) * d;
+    max_z = HI(p + SG_AX_MAX_STEPS) * d;
     if (max_z > SG_Z_MAX_MM)
         max_z = SG_Z_MAX_MM;
     if (strncmp(c, "top", 3) == 0 && (unsigned char)c[3] <= ' ') {
@@ -449,7 +449,7 @@ static void sgheat_zmove_cmd(const char *c, char *res, size_t len)
     if (tgt < pos && tgt < 50.0) {
         spd = Z_CHK_SPD;
     } else {
-        float mspd = HF(H_MACH + 0xc4);
+        float mspd = HF(H_MACH + SG_MACH_MIX_SPD);
         spd = (mspd >= 1.0f && mspd <= 12.0f) ? mspd : Z_MIX_SPD;
     }
     z_late = 0;
@@ -519,7 +519,7 @@ static void sgheat_zhome_cmd(char *res, size_t len)
         snprintf(res, len, "error: Z axis not found");
         return;
     }
-    max_z = HI(p + 0x3c) * d;
+    max_z = HI(p + SG_AX_MAX_STEPS) * d;
     if (max_z > SG_Z_MAX_MM)
         max_z = SG_Z_MAX_MM;
     z_home = (float)(max_z * 2.0 + 20.0);
@@ -527,7 +527,7 @@ static void sgheat_zhome_cmd(char *res, size_t len)
     move = (void (*)(int, int, float, float))(uintptr_t)Z_MOVE;
     /* Z axis (0): fast home to max stop using configured home_speed[0], back off 5 mm, slow final home */
     {
-        float hspd = *(volatile float *)(uintptr_t)(p + 0x28);
+        float hspd = *(volatile float *)(uintptr_t)(p + SG_AX_HSPD);
         if (!(hspd >= 2.0f && hspd <= 10.0f))
             hspd = 4.5f;
         move(0, 0xd, z_home, hspd);
@@ -608,8 +608,8 @@ static void sgheat_tick(void)
             double d, td;
             uint32_t zp = z_axis(&d);
             uint32_t tp = home_tilt ? xm_axis(&td) : 0;
-            int z_done = zp && HB(zp + 0x49) == 3 && HB(zp + 0x4a);
-            int t_done = !home_tilt || (tp && HB(tp + 0x49) == 3 && HB(tp + 0x4a));
+            int z_done = zp && HB(zp + SG_AX_STATE) == 3 && HB(zp + SG_AX_HOMED);
+            int t_done = !home_tilt || (tp && HB(tp + SG_AX_STATE) == 3 && HB(tp + SG_AX_HOMED));
             if (z_done && t_done) {
                 if (++home_idle_n >= 3) {      /* ~1.5 s both idle & homed: clears transient gaps between queued Z/tilt moves */
                     snprintf(z_msg, sizeof z_msg, "homed Z%s", home_tilt ? " & tilt" : "");
@@ -662,7 +662,7 @@ static void sgheat_tick(void)
             double d;
             uint32_t p = z_axis(&d);
             if (p) {
-                double z = HI(p + 0x50) * d;
+                double z = HI(p + SG_AX_POS_STEPS) * d;
                 if (z > (double)z_tgt - 0.05 && z < (double)z_tgt + 0.05) {
                     z_late++;
                     z_late_c = lg_z_idle;
@@ -756,8 +756,8 @@ static int sgheat_json(char *buf, size_t len)
                     "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
                     ts, (unsigned)(HW(H_DEV) != 0), (unsigned)HB(H_DEV + 0x118),
                     (unsigned)HW(H_DEV + 0x114), lg_heat_on && HW(H_DEV + 0x114) != 0, HW(H_PSTATE) == 10, (unsigned)HB(H_UI + 0x15),
-                    (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + 0x1a0), (int)HI(H_MACH + 0x198),
-                    (int)HI(H_MACH + 0x194), g_off, mix_ph, mixleft,
+                    (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + SG_MACH_TANK_PRE), (int)HI(H_MACH + SG_MACH_TANK_PRINT),
+                    (int)HI(H_MACH + SG_MACH_TANK_MAX), g_off, mix_ph, mixleft,
                     mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
 }
 
@@ -797,7 +797,7 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: bad heat command");
         return;
     }
-    max = HI(H_MACH + 0x194);
+    max = HI(H_MACH + SG_MACH_TANK_MAX);
     if (tpre < H_TMIN || tpre > H_TPREMAX || tprint < H_TMIN || tprint > H_TPRTMAX ||
         tpre >= max || tprint >= max) {
         snprintf(res, len, "error: temperature out of range (pre-heat %d-%d C, print %d-%d C, "
@@ -824,9 +824,9 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
         }
     }
     /* all checked: apply */
-    if (HI(H_MACH + 0x1a0) != tpre || HI(H_MACH + 0x198) != tprint) {
-        HI(H_MACH + 0x1a0) = tpre;
-        HI(H_MACH + 0x198) = tprint;
+    if (HI(H_MACH + SG_MACH_TANK_PRE) != tpre || HI(H_MACH + SG_MACH_TANK_PRINT) != tprint) {
+        HI(H_MACH + SG_MACH_TANK_PRE) = tpre;
+        HI(H_MACH + SG_MACH_TANK_PRINT) = tprint;
         if (sg_save_mach() != 0)
             snprintf(res, len, "error: targets set, but saving machine_param_ref.bin failed");
     }

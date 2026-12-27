@@ -6181,11 +6181,14 @@ function heatTarget() {
   const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
   const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
   const zMax = +(t.match(/^Z_MAX_MM=(\d+)$/m) || [])[1] || 220;
+  const csM = t.match(/^GAUGE_CS1237=([01])$/m);
+  const cs1237 = csM ? +csM[1] : (/^s4u16k_/i.test(tid) ? 0 : 1);
+  const kDef = +(t.match(/^GAUGE_K_DEF=([0-9.]+)$/m) || [])[1] || (cs1237 ? 400 : 100.33);
   let defName = "", mmW = 218.88, mmH = 122.88, mirx = 1, miry = 1;
   if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
   else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 1; miry = 1; }
-  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
+  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry, cs1237, kDef};
   window.SG_VERSION = rel || "";
   if (defName) {
     if (!attrs || !attrs.MachineName) {
@@ -6198,6 +6201,7 @@ function heatTarget() {
   }
   if (typeof window.cfwAutoCheck === "function") window.cfwAutoCheck();
 })();
+const sgDefaultK = () => (L && L.k_def > 0 ? L.k_def : (window.SG_TARGET && window.SG_TARGET.kDef) || 400);
 const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toString(16)).join("");
 
 function dot(id, st) { $(id).className = "dot " + (st.ok ? "ok" : st.err === "connecting" ? "" : "bad"); }
@@ -10157,7 +10161,7 @@ function dlDiagDraw() {
   const rawLim = parseFloat($("dl-lim") ? $("dl-lim").value : "");
   const lim = Math.max(100, Math.min(20000, Number.isFinite(rawLim) ? rawLim : (d ? d.lim : (D ? D.lim : 3000))));
   const bandLo = dlLow(lim);
-  const rebPct = P && P.ok ? P.grad : 30;
+  const rebPct = P && P.ok ? P.grad : 35;
   const asOn = $("dlas") ? $("dlas").checked : !(D && D.as === 0);
   const sp = dlSpeeds();
   const s1 = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * (D ? D.f : 1)))) : 10;
@@ -10915,7 +10919,7 @@ function rpParse(t) {
     const a = p.slice(0, 6).map(Number);
     const bl = p.length === 8 && p[6] !== "-" && isFinite(+p[6]) && +p[6] >= 1 && +p[6] <= 20 ? Math.round(+p[6]) + "" : "";
     const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
-    rows.push({t: (a[0] / 1000).toFixed(3), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
+    rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
   }
   return {rows, efc, xy};
 }
@@ -10962,7 +10966,7 @@ function rpSyncXyUi() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.dirty = false; RP.isnew = !p;
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.dirty = false; RP.isnew = !p;
   rpSyncEfcUi(); rpSyncXyUi();
 }
 function rpOpen(open) {
@@ -10978,12 +10982,7 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `<button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase ${label}">+</button>` +
     `</div></div>`;
 }
-function rpUmStr(t) {
-  const s = (t || "").trim();
-  if (!s) return "";
-  const v = parseDec(s);
-  return isFinite(v) && v > 0 ? String(Math.round(v * 1000)) : "";
-}
+const rpSecToMs = s => Math.round(parseDec(s) * 1000);
 function rpTable() {
   const canDel = RP.rows.length > 1;
   $("rptab").innerHTML = RP.rows.map((r, i) =>
@@ -10991,7 +10990,7 @@ function rpTable() {
     `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
     `<div class="sg-cap-grid cols-2">` +
-    rpCap("Layer height", "t", rpUmStr(r.t), "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
+    rpCap("Layer height", "um", r.um, "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
     rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % (30–100%, blank = 100%)") +
     rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "Cure time for the first bottom layers") +
     rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "Cure time for normal model layers") +
@@ -11006,10 +11005,10 @@ function rpCheck() {                                   // -> {err, lines}
   if (!/^[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,30}[A-Za-z0-9_.-])?$/.test(name) || /^(off|standard)$/i.test(name)) return {err: "give the resin a name (letters, digits, space, . _ -)"};
   if (!RP.rows.length) return {err: "add a thickness row"};
   for (const r of RP.rows) {
-    const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
+    const um = Math.round(parseDec(r.um)), b = rpSecToMs(r.b), n = rpSecToMs(r.n);
     const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
     const bls = (r.bl || "").trim(), tls = (r.tl || "").trim();
-    const wb = wbs === "" ? 0 : Math.round(parseDec(wbs) * 1000), wn = wns === "" ? 0 : Math.round(parseDec(wns) * 1000);
+    const wb = wbs === "" ? 0 : rpSecToMs(wbs), wn = wns === "" ? 0 : rpSecToMs(wns);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
     const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 1 to 2000 µm"};
@@ -11089,7 +11088,7 @@ function rpRender() {
   $("rpcancel").disabled = !RP.dirty && !RP.isnew;
   $("rpdel").disabled = !!(RP.busy || RP.isnew || !RP.name);
   for (const tr of document.querySelectorAll("#rptab tr[data-i]")) {
-    const i = +tr.dataset.i, um = Math.round(parseDec(RP.rows[i] && RP.rows[i].t) * 1000);
+    const i = +tr.dataset.i, um = Math.round(parseDec(RP.rows[i] && RP.rows[i].um));
     tr.classList.toggle("cur", !!(same && job && th && Math.abs(um - th) < 2));
     tr.querySelector("[data-cn]").textContent = same && job && R.cnt[i] != null ? R.cnt[i] + " layers" : "";
   }
@@ -11113,22 +11112,16 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{t: "0.050", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
   if (!tr || !e.target.dataset.k) return;
-  const k = e.target.dataset.k, raw = e.target.value;
-  if (k === "t") {
-    const s = raw.trim();
-    RP.rows[+tr.dataset.i].t = s === "" ? "" : (parseDec(s) / 1000).toFixed(4);
-  } else {
-    RP.rows[+tr.dataset.i][k] = raw;
-  }
+  RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value;
   RP.dirty = true; rpRender();
 });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({t: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({um: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);
@@ -12109,9 +12102,9 @@ async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
   const prof = act && RP.list.find(p => p.name === act);
   if (!prof) return false;
   const lines = prof.rows.map(r => {
-    const um = Math.round(parseDec(r.t) * 1000), b = Math.round(parseDec(r.b) * 1000), n = Math.round(parseDec(r.n) * 1000);
-    const wb = (r.wb || "").trim() === "" ? 0 : Math.round(parseDec(r.wb) * 1000);
-    const wn = (r.wn || "").trim() === "" ? 0 : Math.round(parseDec(r.wn) * 1000);
+    const um = Math.round(parseDec(r.um)), b = rpSecToMs(r.b), n = rpSecToMs(r.n);
+    const wb = (r.wb || "").trim() === "" ? 0 : rpSecToMs(r.wb);
+    const wn = (r.wn || "").trim() === "" ? 0 : rpSecToMs(r.wn);
     const uv = (r.uv || "").trim() === "" ? 0 : Math.round(parseDec(r.uv));
     const bl = (r.bl || "").trim() === "" ? null : Math.round(parseDec(r.bl));
     const tl = (r.tl || "").trim() === "" ? null : Math.round(parseDec(r.tl));
@@ -13293,7 +13286,7 @@ function calWeightState() {
 function calLiveUpdate() {
   if (!C.open || C.screen !== "step" || !L) return;
   const st = STEPS[C.step];
-  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
+  const k = Math.abs(L.k) || sgDefaultK(), sdLim = sdRawLim(k);
   const raw = readings.length ? readings[readings.length - 1][2] : NaN;
   const last = readings.slice(-STEADY_N).map(r => r[2]);
   const steady = last.length >= 6 && robustStats(last)[1] <= sdLim;
@@ -13537,7 +13530,7 @@ function calTick() {
   if (C.open && C.screen === "step") calLiveUpdate();
   const c = C.cap;
   if (!c || !L) return;
-  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
+  const k = Math.abs(L.k) || sgDefaultK(), sdLim = sdRawLim(k);
   if ((Date.now() - c.t0) / 1000 > TIMEOUT_S) {
     C.cap = null; $("progtxt").innerHTML = `<span class="warn-txt">No steady reading in ${TIMEOUT_S} s. Keep everything still and try again.</span>`;
     return calRender();
@@ -14338,7 +14331,7 @@ const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first 
 const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
 const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false, zdirty: false, zbusy: false, zmode: 1};
 const msKg = v => {
-  const k = Math.abs(L && L.k ? L.k : 100.33);
+  const k = Math.abs(L && L.k ? L.k : sgDefaultK());
   if (!Number.isFinite(v) || !k) return "";
   const cal = L && L.cal && L.cal.done;
   return `≈ ${(v / (10 * k)).toFixed(2)} kg${cal ? "" : " (uncal. k)"}`;
@@ -14355,8 +14348,8 @@ function msForceBounds(key) {
   const lim = L && L.mach && L.mach.lim;
   if (key === "sg_leveing_ths" && lim && Array.isArray(lim.lev) && lim.lev.length === 2) return lim.lev;
   if (key === "sg_foregin_triger_ths" && lim && Array.isArray(lim.for) && lim.for.length === 2) return lim.for;
-  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
-  const is16k = tid.startsWith("s4u16k_");
+  const tgt = window.SG_TARGET;
+  const is16k = tgt && typeof tgt.cs1237 === "number" ? !tgt.cs1237 : ((tgt && tgt.tid) || "").startsWith("s4u16k_");
   if (key === "sg_leveing_ths") return is16k ? [1000, 10000] : [4000, 40000];
   if (key === "sg_foregin_triger_ths") return is16k ? [1500, 12000] : [6000, 48000];
   return [0, 60000];
@@ -15849,12 +15842,12 @@ themeSet(curTheme(), false);
     const sel = $("calprof");
     if (!sel || typeof RP === "undefined") return;
     const act = (L && L.expo && L.expo.rp && L.expo.rp.name) || "";
-    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => `${r.t}/${r.b}/${r.n}/${r.wb}/${r.wn}/${r.uv}/${r.bl}/${r.tl}`).join(",")).join("|") + "#" + act;
+    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => `${r.um}/${r.b}/${r.n}/${r.wb}/${r.wn}/${r.uv}/${r.bl}/${r.tl}`).join(",")).join("|") + "#" + act;
     if (sig === CAL.profListSig) return;
     CAL.profListSig = sig;
     const prev = sel.value;
     sel.innerHTML = '<option value="">Manual / Custom parameters</option>' +
-      RP.list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.rows.map(r => Math.round(+r.t * 1000) + "µm").join(", ")})</option>`).join("");
+      RP.list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.rows.map(r => Math.round(+r.um) + "µm").join(", ")})</option>`).join("");
     if (prev && RP.list.some(p => p.name === prev)) {
       sel.value = prev;
     } else if (!CAL.profUserPicked && act && RP.list.some(p => p.name === act)) {
@@ -15873,16 +15866,16 @@ themeSet(curTheme(), false);
     if (!p || !p.rows.length) return;
     const lhUm = Math.round(parseDec($("callh").value) || 50);
     const locked = CAL.mod && CAL.mod.kind === "goo";
-    let row = p.rows.find(r => Math.round(+r.t * 1000) === lhUm);
+    let row = p.rows.find(r => Math.round(+r.um) === lhUm);
     if (!row) {
-      const avail = p.rows.map(r => Math.round(+r.t * 1000) + " µm").join(", ");
+      const avail = p.rows.map(r => Math.round(+r.um) + " µm").join(", ");
       if (locked) {
         warn.textContent = `Profile "${p.name}" has no ${lhUm} µm entry (available: ${avail}). Using closest row — verify parameters manually.`;
         warn.hidden = false;
-        row = p.rows.reduce((a, b) => Math.abs(+b.t * 1000 - lhUm) < Math.abs(+a.t * 1000 - lhUm) ? b : a);
+        row = p.rows.reduce((a, b) => Math.abs(+b.um - lhUm) < Math.abs(+a.um - lhUm) ? b : a);
       } else if (!fromLhChange) {
         row = p.rows[0];
-        $("callh").value = Math.round(+row.t * 1000);
+        $("callh").value = Math.round(+row.um);
       } else {
         warn.textContent = `Profile "${p.name}" has no ${lhUm} µm row (available: ${avail}). Parameters kept as-is.`;
         warn.hidden = false;
@@ -17837,7 +17830,7 @@ themeSet(curTheme(), false);
       const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
         ? RP.list.find(p => p.name === rpName) : null;
       if (prof && Array.isArray(prof.rows) && prof.rows.length) {
-        const rowUm = r => Math.round((+r.t || 0.05) * 1000);
+        const rowUm = r => Math.round(+r.um || 50);
         const row = prof.rows.slice().sort((a, b) => Math.abs(rowUm(a) - 50) - Math.abs(rowUm(b) - 50))[0];
         const um = rowUm(row);
         if (um > 0) lhUm = um;

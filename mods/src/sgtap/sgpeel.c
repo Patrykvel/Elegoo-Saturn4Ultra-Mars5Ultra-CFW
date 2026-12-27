@@ -18,7 +18,7 @@
  *        - Tracks layer_min_g (most negative force) and peak_deg (angle of peak).
  *        - Separation confirmed (peak_sep = 1) when:
  *            a) -layer_min_g >= peak_min (calibrated 0.27 * plate_g or SG_PEEL_PEAKMIN),
- *            b) SP_DL_NRISE consecutive samples held above rebound_pct (cfg.grad_g, default 35%).
+ *            b) SP_DL_NRISE consecutive samples held above rebound_pct (cfg.rebound_pct, default 35%).
  *        - No-peel confirmed (nopeel = 1) when deg >= nopeel_deg and -layer_min_g < peak_min.
  *        - Dynamic Lift vfast (bit 1) fires once when (peak_sep || nopeel), deg >= vfast_gate,
  *          and !sec_pull (recording vfast_deg = sep_deg).
@@ -64,7 +64,7 @@ struct sp_cfg {
     int base_deg;      /* fixed 140 (full stroke on base layers; kept for 9-field wire compatibility) */
     int base_layers;   /* 1-based layer count running full 140 deg stroke (0..999, synced with Layer switch N) */
     double win_deg;    /* follow-through angle after separation in degrees (0..40, default 12.0) */
-    double grad_g;     /* rebound % from peel peak required for separation (10..80, default 35.0) */
+    double rebound_pct;     /* rebound % from peel peak required for separation (10..80, default 35.0) */
     double band_g;     /* legacy reserved field (0.0) */
     int vis_mode;      /* Geometry gate: 0 = Off, 1 = On (smart hinge protection) */
     int geom_pct;      /* fixed 100 (kept for 9-field wire compatibility) */
@@ -521,7 +521,7 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->base_deg = 140;
     c->base_layers = 30;
     c->win_deg = 12.0;
-    c->grad_g = 35.0;  /* rebound % */
+    c->rebound_pct = 35.0;  /* rebound % */
     c->band_g = 0.0;
     c->vis_mode = 1;   /* Geometry gate ON by default (switchable Off in GUI) */
     c->geom_pct = 100;
@@ -538,8 +538,8 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     if (c->base_layers > 999) c->base_layers = 999;
     if (c->win_deg < 0.0) c->win_deg = 0.0;
     if (c->win_deg > 40.0) c->win_deg = 40.0;
-    if (c->grad_g < 10.0) c->grad_g = 10.0;
-    if (c->grad_g > 80.0) c->grad_g = 80.0;
+    if (c->rebound_pct < 10.0) c->rebound_pct = 10.0;
+    if (c->rebound_pct > 80.0) c->rebound_pct = 80.0;
     c->band_g = 0.0;
     c->vis_mode = c->vis_mode > 0 ? 1 : 0; /* migrate legacy 1|2 -> 1 (On), 0 -> 0 (Off) */
     c->geom_pct = 100;
@@ -806,7 +806,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     if (deg < 0.0)
         return 0;
     g = (raw - d->base_raw) / d->k;
-    reb_frac = cfg->grad_g / 100.0;
+    reb_frac = cfg->rebound_pct / 100.0;
     if (reb_frac < 0.10) reb_frac = 0.10;
     if (reb_frac > 0.80) reb_frac = 0.80;
 

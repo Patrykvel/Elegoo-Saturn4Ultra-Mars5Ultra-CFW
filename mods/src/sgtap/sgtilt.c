@@ -967,7 +967,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
                  f->cm2, f->ymax, f->zones, f->chord_mm, f->mono, f->start_ds,
                  f->cfg.on, f->cfg.min_deg, f->cfg.base_deg, f->cfg.base_layers,
-                 f->cfg.win_deg, f->cfg.grad_g, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min,
+                 f->cfg.win_deg, f->cfg.rebound_pct, f->cfg.vis_mode, f->cfg.geom_pct, f->peak_min,
                  (unsigned long long)f->t_ms, f->max_isl_cm2, f->isl_cnt, f->max_isl_ymax,
                  f->max_cav_cm2, f->cav_cnt, f->max_cav_ymax, f->suction, f->squish_g, f->det_st);
     if (n <= 0 || n >= (int)sizeof line)
@@ -1062,7 +1062,7 @@ static void sp_load(void)
         c.base_deg = (int)v[2];
         c.base_layers = (int)v[3];
         c.win_deg = v[4];
-        c.grad_g = v[5] < 10.0 ? 35.0 : v[5]; /* migrate legacy <10 g slope -> 35% rebound */
+        c.rebound_pct = v[5] < 10.0 ? 35.0 : v[5]; /* migrate legacy <10 g slope -> 35% rebound */
         c.band_g = v[6];
         c.vis_mode = (int)v[7];
         c.geom_pct = n >= 9 ? (int)v[8] : 100;
@@ -1083,7 +1083,7 @@ static void sp_save(const struct sp_cfg *c)
     mkdir(sg_csvdir, 0755);
     n = snprintf(line, sizeof line, "%d %d %d %d %.1f %.1f %.1f %d %d %d\n",
                  c->on, c->min_deg, c->base_deg, c->base_layers,
-                 c->win_deg, c->grad_g, c->band_g, c->vis_mode, c->geom_pct, c->snap);
+                 c->win_deg, c->rebound_pct, c->band_g, c->vis_mode, c->geom_pct, c->snap);
     fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0)
         return;
@@ -1507,7 +1507,7 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
             nc.base_deg = 140;
             nc.base_layers = (int)v[2];
             nc.win_deg = v[3];
-            nc.grad_g = v[4];
+            nc.rebound_pct = v[4];
             nc.band_g = 0.0;
             nc.vis_mode = (int)v[5];
             nc.geom_pct = 100;
@@ -1525,7 +1525,7 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
             nc.base_deg = 140;
             nc.base_layers = (int)v[3];
             nc.win_deg = v[4];
-            nc.grad_g = v[5] < 10.0 ? 35.0 : v[5];
+            nc.rebound_pct = v[5] < 10.0 ? 35.0 : v[5];
             nc.band_g = 0.0;
             nc.vis_mode = (int)v[7];
             nc.geom_pct = 100;
@@ -1544,7 +1544,7 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
         tc_sync_n(nc.base_layers);
         snprintf(res, len, "ok: Dynamic Tilt %s (min %d, base 140 x%d, follow %.0f deg, reb %.0f%%, gate %s, snap %s)",
                  nc.on ? "on" : "off", nc.min_deg, nc.base_layers,
-                 nc.win_deg, nc.grad_g, nc.vis_mode ? "on" : "off", nc.snap ? "on" : "off");
+                 nc.win_deg, nc.rebound_pct, nc.vis_mode ? "on" : "off", nc.snap ? "on" : "off");
     } else {
         snprintf(res, len, "error: unknown peel command");
     }
@@ -1558,7 +1558,7 @@ static void sgtilt_peel_get(double v[9])
     v[2] = sp_cfg.base_deg;
     v[3] = sp_cfg.base_layers;
     v[4] = sp_cfg.win_deg;
-    v[5] = sp_cfg.grad_g;
+    v[5] = sp_cfg.rebound_pct;
     v[6] = sp_cfg.band_g;
     v[7] = sp_cfg.vis_mode;
     v[8] = sp_cfg.snap ? 1 : 0;
@@ -1580,7 +1580,7 @@ static int sgtilt_peel_json(char *buf, size_t len)
                  ",\"peel\":{\"ok\":%d,\"on\":%d,\"min\":%d,\"base\":%d,\"bl\":%d,"
                  "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"snap\":%d,\"gpct\":%d,\"pmin\":%.1f,\"suc\":%d,\"sn\":%d,\"sav\":%.1f,\"h\":[",
                  ok, c.on, c.min_deg, c.base_deg, c.base_layers,
-                 c.win_deg, c.grad_g, c.band_g, c.vis_mode, c.snap, c.geom_pct, sg_peel_peakmin(), sp_suc.state, sn, sn > 0 ? ssum / sn : 0.0);
+                 c.win_deg, c.rebound_pct, c.band_g, c.vis_mode, c.snap, c.geom_pct, sg_peel_peakmin(), sp_suc.state, sn, sn > 0 ? ssum / sn : 0.0);
     for (int i = 0; i < nh && n < (int)len - 96; i++) {
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.1f]",
                       i ? "," : "", sp_hist[i].layer, sp_hist[i].active, sp_hist[i].shortened,
@@ -2123,8 +2123,8 @@ static uint32_t xm_axis(double *dps)   /* the tilt axis struct when it looks rig
     double d;
     if (p < 0x100000u || p > 0x10000000u || (p & 3))
         return 0;
-    d = *(volatile double *)(uintptr_t)(p + 0x18);
-    if (!(d > 0.005 && d < 0.009) || HI(p + 0x3c) < 15000 || HI(p + 0x3c) > 25000)
+    d = *(volatile double *)(uintptr_t)(p + SG_AX_MM_PER_STEP);
+    if (!(d > 0.005 && d < 0.009) || HI(p + SG_AX_MAX_STEPS) < 15000 || HI(p + SG_AX_MAX_STEPS) > 25000)
         return 0;
     *dps = d;
     return p;
@@ -2141,9 +2141,9 @@ static const char *xm_why(double *pos)
         return "the printer is not idle";
     if (!(p = xm_axis(&d)))
         return "tilt axis not found";
-    if (HB(p + 0x49) != 3 || !HB(p + 0x4a))
+    if (HB(p + SG_AX_STATE) != 3 || !HB(p + SG_AX_HOMED))
         return "the tilt axis is not homed";
-    *pos = HI(p + 0x50) * d;
+    *pos = HI(p + SG_AX_POS_STEPS) * d;
     if (*pos < -2 || *pos > 142)
         return "tilt position unknown";
     return NULL;
@@ -2273,7 +2273,7 @@ static int sgtilt_xm_json(char *buf, size_t len)
     why = xm_why(&pos);
     if (!why || xm_axis(&d)) {
         if ((p = xm_axis(&d)))
-            pos = HI(p + 0x50) * d;
+            pos = HI(p + SG_AX_POS_STEPS) * d;
     }
     return snprintf(buf, len, ",\"xm\":{\"pos\":%.1f,\"idle\":%d,\"busy\":%d,\"why\":\"%s\",\"qf\":%d,\"qok\":%d}", pos, why == NULL,
                     xm_busy && now_us() < xm_until, why ? why : "", qt_on, t_ok && tr_ok);

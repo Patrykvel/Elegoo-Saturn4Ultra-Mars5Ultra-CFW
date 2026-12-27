@@ -643,14 +643,15 @@ static void run_cmd(const char *id, char *c)
             have_pl = 1;
             pl = parse_k(p);
         }
-        if (!k_ok(k)) {
+        if (s_active) {
+            snprintf(cmd_res, sizeof cmd_res, "error: cannot change k while printing");
+        } else if (!k_ok(k)) {
             snprintf(cmd_res, sizeof cmd_res, "error: k out of range");
         } else if (have_pl && !plate_ok(pl)) {
             snprintf(cmd_res, sizeof cmd_res, "error: plate weight out of range");
         } else {
             w_k = k;
-            if (!s_active)
-                s_k = k;
+            s_k = k;
             write_k(k);
             w_cal_done = 1;
             set_calskip(0);
@@ -867,8 +868,8 @@ static void write_live(void)
             memcpy(csv + strlen(csv) - 4, ".csv", 4);
     }
     len = snprintf(buf, sizeof buf, "{\"v\":1,\"now\":%.3f,\"seq\":%u,\"boot\":\"%s\",\"have\":%d,\"frames\":%u,"
-                   "\"crc_bad\":%u,\"k\":%.3f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
-                   wall, seq, w_boot, have, frames, bad, w_k, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
+                   "\"crc_bad\":%u,\"k\":%.3f,\"k_def\":%.2f,\"cal\":{\"ready\":%d,\"done\":%d,\"skip\":%d,\"plate\":%.1f,\"pmin\":%.1f},\"r\":[",
+                   wall, seq, w_boot, have, frames, bad, w_k, (double)SG_GAUGE_K_DEFAULT, w_cal_ready, w_cal_done, w_cal_skip, w_plate_g, sg_peel_peakmin());
     for (int i = n - 1; i >= 0; i--) {            /* oldest first: [seq, wall_s, raw, phase_code, layer] */
         double dt = now >= r[i].ts ? (double)(now - r[i].ts) / 1e6 : 0.0;
         len += snprintf(buf + len, sizeof buf - (size_t)len, "[%u,%.3f,%d,%u,%d]%s", r[i].seq,

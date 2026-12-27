@@ -421,7 +421,7 @@ static void test_vfast_drag_spike_isolated_from_dl_peak(void)
     cfg.on = 1;
     cfg.min_deg = 45;
     cfg.base_layers = 15;
-    cfg.grad_g = 30.0;
+    cfg.rebound_pct = 30.0;
     sp_cfg_clamp(&cfg);
 
     /* Case A: Real peel (-1900 g at 10 deg), rebounds at 18..19 deg -> vfast accelerates (vfast_boosted=1).
@@ -460,7 +460,7 @@ static void test_snap_respects_sec_pull_and_freezes_rebound(void)
     cfg.on = 1;
     cfg.min_deg = 45;
     cfg.base_layers = 15;
-    cfg.grad_g = 30.0;
+    cfg.rebound_pct = 30.0;
     cfg.snap = 1;
     sp_cfg_clamp(&cfg);
 
@@ -544,7 +544,7 @@ static void test_rebound_loss_holds_braking(void)
     cfg.min_deg = 45;
     cfg.base_layers = 15;
     cfg.win_deg = 12.0;
-    cfg.grad_g = 30.0;
+    cfg.rebound_pct = 30.0;
     sp_cfg_clamp(&cfg);
 
     /* Case A (real L16 log): Early peel dip at 20..28 deg (-6300 g -> brief 30% rebound at 28.7 deg),

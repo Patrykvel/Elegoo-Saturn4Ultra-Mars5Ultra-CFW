@@ -38,10 +38,10 @@ static double zm_now_mm(int *ok)
     *ok = 0;
     if (!in_chitu || !(p = z_axis(&d)))
         return 0;
-    if (HB(p + 0x49) != 3 || !HB(p + 0x4a))
+    if (HB(p + SG_AX_STATE) != 3 || !HB(p + SG_AX_HOMED))
         return 0;
-    double mm = HI(p + 0x50) * d;
-    if (mm < -1 || mm > HI(p + 0x3c) * d + 1)
+    double mm = HI(p + SG_AX_POS_STEPS) * d;
+    if (mm < -1 || mm > HI(p + SG_AX_MAX_STEPS) * d + 1)
         return 0;
     *ok = 1;
     return mm;
@@ -73,7 +73,7 @@ static void zm_levellog(double zero, int zok, double z, double zt, int ztok)
     if (!in_chitu || !sg_csvdir[0])
         return;
     if ((p = z_axis(&d)))
-        za = (double)HF(p + 0x38);
+        za = (double)HF(p + SG_AX_ZERO_MM);
     clock_gettime(CLOCK_REALTIME, &rt);
     gmtime_r(&rt.tv_sec, &tm);
     if (tm.tm_year + 1900 >= 2020)

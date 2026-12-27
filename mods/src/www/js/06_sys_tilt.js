@@ -491,7 +491,7 @@ function dlDiagDraw() {
   const rawLim = parseFloat($("dl-lim") ? $("dl-lim").value : "");
   const lim = Math.max(100, Math.min(20000, Number.isFinite(rawLim) ? rawLim : (d ? d.lim : (D ? D.lim : 3000))));
   const bandLo = dlLow(lim);
-  const rebPct = P && P.ok ? P.grad : 30;
+  const rebPct = P && P.ok ? P.grad : 35;
   const asOn = $("dlas") ? $("dlas").checked : !(D && D.as === 0);
   const sp = dlSpeeds();
   const s1 = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * (D ? D.f : 1)))) : 10;

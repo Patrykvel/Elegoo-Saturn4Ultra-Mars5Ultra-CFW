@@ -990,7 +990,7 @@ function calWeightState() {
 function calLiveUpdate() {
   if (!C.open || C.screen !== "step" || !L) return;
   const st = STEPS[C.step];
-  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
+  const k = Math.abs(L.k) || sgDefaultK(), sdLim = sdRawLim(k);
   const raw = readings.length ? readings[readings.length - 1][2] : NaN;
   const last = readings.slice(-STEADY_N).map(r => r[2]);
   const steady = last.length >= 6 && robustStats(last)[1] <= sdLim;
@@ -1234,7 +1234,7 @@ function calTick() {
   if (C.open && C.screen === "step") calLiveUpdate();
   const c = C.cap;
   if (!c || !L) return;
-  const k = Math.abs(L.k) || 100.33, sdLim = sdRawLim(k);
+  const k = Math.abs(L.k) || sgDefaultK(), sdLim = sdRawLim(k);
   if ((Date.now() - c.t0) / 1000 > TIMEOUT_S) {
     C.cap = null; $("progtxt").innerHTML = `<span class="warn-txt">No steady reading in ${TIMEOUT_S} s. Keep everything still and try again.</span>`;
     return calRender();

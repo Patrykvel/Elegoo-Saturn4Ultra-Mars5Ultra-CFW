@@ -116,9 +116,9 @@ static int zchk_z_safe(int top_only)
 {
     double d;
     uint32_t p = z_axis(&d);
-    if (!p || HB(p + 0x49) != 3 || !HB(p + 0x4a))
+    if (!p || HB(p + SG_AX_STATE) != 3 || !HB(p + SG_AX_HOMED))
         return 1; /* Z not homed yet (e.g. right after boot) */
-    double pos = HI(p + 0x50) * d;
+    double pos = HI(p + SG_AX_POS_STEPS) * d;
     if (pos < -5.0 || pos > SG_Z_MAX_MM + 5.0)
         return 1;
     return top_only ? (pos >= SG_Z_MAX_MM - 50.0) : (pos >= 25.0);
@@ -484,10 +484,10 @@ static int vat_z_mm(double *mm_out)
     uint32_t p;
     if (!in_chitu || !(p = z_axis(&d)))
         return 0;
-    if (HB(p + 0x49) != 3 || !HB(p + 0x4a))
+    if (HB(p + SG_AX_STATE) != 3 || !HB(p + SG_AX_HOMED))
         return 0;
-    double mm = HI(p + 0x50) * d;
-    double max_z = HI(p + 0x3c) * d;
+    double mm = HI(p + SG_AX_POS_STEPS) * d;
+    double max_z = HI(p + SG_AX_MAX_STEPS) * d;
     if (mm < -5.0 || mm > max_z + 2.0)
         return 0;
     *mm_out = mm;
@@ -885,7 +885,7 @@ static double vat_z_max_mm(void)
     double d;
     uint32_t p = z_axis(&d);
     if (p) {
-        double mz = HI(p + 0x3c) * d;
+        double mz = HI(p + SG_AX_MAX_STEPS) * d;
         if (mz >= 100.0 && mz <= SG_Z_MAX_MM + 5.0)
             return mz;
     }

@@ -12,7 +12,11 @@ catch {
     set _tf [file join [file dirname [info script]] TARGET]
     if {[file exists $_tf]} {
         set _f [open $_tf r]; set _td [read $_f]; close $_f
-        if {[regexp -line {^TARGET_ID=s4u16k_} $_td]} { set _mach_is_16k 1 }
+        if {[regexp -line {^GAUGE_CS1237=([01])$} $_td -> _cs]} {
+            set _mach_is_16k [expr {$_cs == 0}]
+        } elseif {[regexp -line {^TARGET_ID=s4u16k_} $_td]} {
+            set _mach_is_16k 1
+        }
     }
 }
 set _lev_lim [expr {$_mach_is_16k ? {1000 10000} : {4000 40000}}]

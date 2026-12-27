@@ -802,9 +802,13 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             snprintf(res, len, "error: bad mx set command (T1 T2 T3 T4 MIRX MIRY)");
             return;
         }
+/* Multi Exposure per-zone time bounds (s): upper cap matches sgexpo.c E_MAXMS (60 s). */
+#define MX_MIN_S  0.1
+#define MX_MAX_S  60.0
+
         for (int i = 0; i < 4; i++)
-            if (!(v[i] >= 0.1)) {
-                snprintf(res, len, "error: each quadrant time must be at least 0.1 s");
+            if (!(v[i] >= MX_MIN_S && v[i] <= MX_MAX_S)) {
+                snprintf(res, len, "error: each quadrant time must be 0.1-60 s");
                 return;
             }
         for (int i = 0; i < 4; i++)
@@ -823,8 +827,8 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             return;
         }
         for (int i = 0; i < 6; i++)
-            if (!(v[i] >= 0.1)) {
-                snprintf(res, len, "error: each zone time must be at least 0.1 s");
+            if (!(v[i] >= MX_MIN_S && v[i] <= MX_MAX_S)) {
+                snprintf(res, len, "error: each zone time must be 0.1-60 s");
                 return;
             }
         for (int i = 0; i < 6; i++)
@@ -843,8 +847,8 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
             return;
         }
         for (int i = 0; i < 8; i++)
-            if (!(v[i] >= 0.1)) {
-                snprintf(res, len, "error: each zone time must be at least 0.1 s");
+            if (!(v[i] >= MX_MIN_S && v[i] <= MX_MAX_S)) {
+                snprintf(res, len, "error: each zone time must be 0.1-60 s");
                 return;
             }
         for (int i = 0; i < 8; i++)

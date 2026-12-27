@@ -595,6 +595,10 @@ tr:last-child td{border-bottom:none}
       </ul>
 
       <h3>Manual Exposure Override</h3>
+      <figure class="shot">
+        <img src="screenshots/mod_manual_exposure.png" alt="Manual Exposure Override card showing bottom and normal exposure controls queued for the next print" loading="lazy">
+        <figcaption>Manual Exposure Override: tweak bottom or normal exposure on the fly without re-slicing — resets automatically when the print ends.</figcaption>
+      </figure>
       <p>
         Switch to the <strong>Manual Exposure</strong> tab on the right when you want a quick temporary tweak without editing a saved profile. You can override bottom and/or normal exposure time before a print starts — or even <strong>mid-print</strong> if you want to dial exposure up or down on the fly. It resets automatically to the file's defaults as soon as the job finishes.
       </p>
@@ -614,8 +618,8 @@ tr:last-child td{border-bottom:none}
       </div>
 
       <figure class="shot">
-        <img src="screenshots/mod_dynamic_wait.png" alt="Dynamic Wait settings card with Fast/Balanced/Thick presets, settle threshold, and live per-layer settling bar chart" loading="lazy">
-        <figcaption>Dynamic Wait: presets and thresholds on the left; live per-layer settling bar chart (green = settled, amber = hit max wait) on the right.</figcaption>
+        <img src="screenshots/mod_dynamic_wait.png" alt="Dynamic Wait settings card with Fast/Balanced/Thick presets and interactive How It Works Simulator curve" loading="lazy">
+        <figcaption>Dynamic Wait: presets and thresholds on the left; interactive How It Works Simulator curve on the right showing Minimum wait, Settle hold, and Safety cap.</figcaption>
       </figure>
 
       <h3>Every Setting Explained</h3>
@@ -655,8 +659,8 @@ tr:last-child td{border-bottom:none}
       </p>
 
       <figure class="shot">
-        <img src="screenshots/mod_dynamic_tilt.png" alt="Tilt & Motion panel showing Slow start layers, Quiet Tilt Motor, Z Single Rise, and Dynamic Tilt simulator" loading="lazy">
-        <figcaption>Top strip: Slow start layers (N), Quiet Tilt Motor, and Z Single Rise; bottom section: Dynamic Tilt &amp; interactive simulator.</figcaption>
+        <img src="screenshots/mod_tilt_speed.png" alt="Tilt Speed tab showing Slow start layers, Quiet Tilt Motor, Z Single Rise, custom release/return speeds, and Tilt Motion Preview curve" loading="lazy">
+        <figcaption>Tilt Speed tab: Slow start layers (N), Quiet Tilt Motor, Z Single Rise, two-stage release/return speeds, and live Tilt Motion Preview curve.</figcaption>
       </figure>
 
       <ul>
@@ -674,6 +678,11 @@ tr:last-child td{border-bottom:none}
       <div class="box how">
         <strong>How closed-loop peeling works:</strong> Pulling a wide cured layer off the FEP film too fast creates huge suction forces that snap thin supports or tear prints in half. Pulling <em>every</em> layer slowly wastes hours. <strong>Dynamic Lift</strong> reads your actual peel force in grams and adjusts peel speed layer-by-layer automatically — gentle when suction is high, fast when suction is light.
       </div>
+
+      <figure class="shot">
+        <img src="screenshots/mod_dynamic_lift.png" alt="Dynamic Lift tab showing Auto-Slow, Suction Cup Protection, Max peel force ceiling, and interactive How It Works Simulator" loading="lazy">
+        <figcaption>Dynamic Lift tab: Auto-Slow on area jump, Suction Cup Protection, Max peel force sweet spot, and interactive How It Works Simulator curve.</figcaption>
+      </figure>
 
       <h3>The 3 Protections Working Together</h3>
       <ol class="steps">
@@ -700,6 +709,11 @@ tr:last-child td{border-bottom:none}
       <div class="box how">
         <strong>Why full 140&deg; tilting is mostly wasted travel:</strong> Because the vat tilts from a hinge at the front, most layers pop cleanly off the FEP film between <code>45&deg;</code> and <code>75&deg;</code>. Stock firmware blindly keeps tilting all the way down to <code>140&deg;</code> and all the way back up — cutting that empty motion in half saves <strong>30&ndash;50% of peel travel time</strong> and doubles FEP film life!
       </div>
+
+      <figure class="shot">
+        <img src="screenshots/mod_dynamic_tilt.png" alt="Dynamic Tilt tab showing Minimum tilt, Safety margin, Peel detection drop, Back-plate guard, Snap-off finish, and interactive Simulator" loading="lazy">
+        <figcaption>Dynamic Tilt tab: Minimum tilt, Safety margin, Peel detection drop, Back-plate guard, Snap-off finish, and live How It Works Simulator showing saved travel.</figcaption>
+      </figure>
 
       <h3>Every Dynamic Tilt Setting Explained</h3>
       <div class="table-wrap">
@@ -807,6 +821,11 @@ tr:last-child td{border-bottom:none}
       <p>
         Photopolymer resins naturally shrink by <code>0.5%&ndash;2.5%</code> as they cure — and sometimes slightly differently along the X and Y axes of the LCD panel. If you print interlocking parts, enclosures, threaded holes, or miniatures with keyed bases, <strong>Live XY Shrinkage Compensation</strong> fixes dimensional error directly inside the printer's RLE display stream without ever re-slicing a file.
       </p>
+
+      <figure class="shot">
+        <img src="screenshots/mod_xy_shrinkage.png" alt="Resin Profile XY Shrinkage Compensation showing independent X and Y scale percentages and Area AA vs Nearest edge resampling" loading="lazy">
+        <figcaption>Per-Resin XY Shrinkage Compensation: independent live X/Y scale (95&ndash;105%) and Area AA sub-pixel edge resampling.</figcaption>
+      </figure>
 
       <h3>Step-by-Step Calibration Formula</h3>
       <ol class="steps">
@@ -927,6 +946,11 @@ tr:last-child td{border-bottom:none}
       <p>
         Nobody likes coming back 6 hours later to find a blank build plate and a pancake cured onto the FEP film. <strong>Failed Print Guard</strong> watches every solid layer (&ge; <code>1.5 cm&sup2;</code> with largest island &ge; <code>1.2 cm&sup2;</code> — automatically ignoring delicate support forests and tiny tips) directly on the printer using 4 independent physics checks:
       </p>
+
+      <figure class="shot">
+        <img src="screenshots/mod_failed_print.png" alt="Quick Features Cooling Fan slider and Safety drawer showing Failed Print Guard Off/Alert/Auto-Pause, Buzzer toggle, and Vat Debris Guard" loading="lazy">
+        <figcaption>Overview Safety &amp; Cooling drawers: 25 kHz Cooling Fan slider, Failed Print Guard (Off / Alert / Auto-Pause + Buzzer), and Vat Debris Guard.</figcaption>
+      </figure>
       <ol class="steps">
         <li><strong>Early Bare-Plate Snap:</strong> Separation finishes &ge; <code>18&deg;</code> earlier than geometry requires with strong rebound, bare-plate force, and low stress (&lt; <code>190 g/cm&sup2;</code>).</li>
         <li><strong>Peel Angle &amp; Stress Collapse:</strong> Release happens abnormally early (&lt; <code>22&deg;</code> and &lt; <code>45%</code> of the required geometry angle) with bare-plate force.</li>
@@ -942,6 +966,11 @@ tr:last-child td{border-bottom:none}
     <section class="doc-sec" id="ch-19">
       <div class="sec-kicker">Group 5 · Resin Prep &amp; Acoustics</div>
       <h2><span class="num">19</span> Vat Heating (16K), Resin Mixing &amp; 25 kHz Silent UV Fan</h2>
+
+      <figure class="shot">
+        <img src="screenshots/mod_heating_mixing.png" alt="Resin Heating and Mixing card showing Pre-heat temperature, Resin Mixing timer, Heating during print, and Wait &amp; heat" loading="lazy">
+        <figcaption>Resin Heating &amp; Mixing card: Pre-heat temperature (up to 50&deg;C on 16K), hands-free Resin Mixing (all models), Heating during print, and Wait &amp; heat.</figcaption>
+      </figure>
       <ul>
         <li><strong>Resin Mixing (All Models):</strong> Pigment settles at the bottom of the vat overnight, and cold resin is thick. Flip <strong>Resin mixing</strong> ON on Overview to gently cycle the build plate up and down through the vat for your chosen time (e.g. <code>10 min</code>) — hands-free stirring with zero mess.</li>
         <li><strong>Smart Vat Heating (Saturn 4 Ultra 16K):</strong> Unlocks higher target vat temperatures (up to <code>50&deg;C</code>) with three modes:
@@ -1040,6 +1069,10 @@ tr:last-child td{border-bottom:none}
       </ul>
 
       <h3>Flex Plate (+3.0 mm), Z-Axis Motion &amp; Machine Settings</h3>
+      <figure class="shot">
+        <img src="screenshots/mod_machine_zmotion.png" alt="Machine Settings card showing Levelling Force I205 E, Foreign Matter Limit I206 C, and Z-Axis Lift &amp; Homing Control" loading="lazy">
+        <figcaption>Machine Settings: Levelling Force &amp; Foreign Matter thresholds with live kg readouts, plus Z-Axis Post-Print Lift &amp; Homing speed controls.</figcaption>
+      </figure>
       <ul>
         <li><strong>Flex Plate (+3.0 mm Compensation):</strong> Added a magnetic spring-steel build plate? Flip this single switch ON to automatically offset Z leveling, foreign-matter, and resin-level limits without printing physical Z-endstop spacers (creates an automatic backup first; locked while printing).</li>
         <li><strong>Z-Axis Lift &amp; Homing Control (inside <em>Machine settings file &rarr; Configure...</em>):</strong>

@@ -212,10 +212,13 @@ function heatTarget() {
   if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
   else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 1; miry = 1; }
-  window.SG_TARGET = {tid, name: defName || "Saturn 4 Ultra", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
+  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
   window.SG_VERSION = rel || "";
   if (defName) {
-    if (!attrs || !attrs.MachineName) $("name").textContent = defName;
+    if (!attrs || !attrs.MachineName) {
+      $("name").textContent = defName;
+      if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand(defName + " CFW", defName);
+    }
     window.SG_BASE_NAME = defName;
     window.SG_BASE_TITLE = defName + " Force Monitor";
     if (typeof liveActSync === "function") liveActSync(); else document.title = window.SG_BASE_TITLE;
@@ -278,6 +281,7 @@ function render() {
     $("name").textContent = mn;
     window.SG_BASE_NAME = mn;
     window.SG_BASE_TITLE = mn + " Force Monitor";
+    if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand(mn + " CFW", mn);
   }
   $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
   $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :
@@ -494,7 +498,7 @@ function liveActSync(dispG) {
   const fname = pi && pi.Filename ? pi.Filename.split("/").pop() : "";
 
   // Dynamic browser tab title (alert banner always takes precedence)
-  const baseName = window.SG_BASE_NAME || ($("name") ? $("name").textContent : "Saturn 4 Ultra");
+  const baseName = window.SG_BASE_NAME || ($("name") ? $("name").textContent : "Elegoo CFW");
   const baseTitle = window.SG_BASE_TITLE || (baseName + " Force Monitor");
   const hasAlert = typeof window.sgHasAlert === "function" && window.sgHasAlert();
   if (hasAlert) {

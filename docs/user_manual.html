@@ -622,20 +622,21 @@ tr:last-child td{border-bottom:none}
         <figcaption>Dynamic Wait: presets and thresholds on the left; interactive How It Works Simulator curve on the right showing Minimum wait, Settle hold, and Safety cap.</figcaption>
       </figure>
 
-      <h3>Every Setting Explained</h3>
+      <h3>Every Setting Explained (With Firmware Defaults)</h3>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Setting</th><th>Typical Range</th><th>Plain-English Explanation</th></tr>
+            <tr><th>Setting</th><th>Default</th><th>Range</th><th>Plain-English Explanation</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Presets</strong></td><td><code>Fast</code> / <code>Balanced</code> / <code>Thick resin</code></td><td>One-click tested starting values for thin water-washable/fast resin, standard ABS-like resin, or cold/viscous engineering resin. Review and click <strong>Apply</strong>.</td></tr>
-            <tr><td><strong>Settle threshold (g)</strong></td><td><code>1.5&ndash;6.0 g</code> (default <code>3.5 g</code>)</td><td>How still the pressure must become before UV turns on. <strong>Lower</strong> = stricter (glass-smooth walls, slightly longer wait); <strong>Higher</strong> = fires UV sooner (faster prints).</td></tr>
-            <tr><td><strong>Settle hold time (s)</strong></td><td><code>0.5&ndash;1.0 s</code></td><td>How long the force must stay continuously calmer than your threshold before firing UV — prevents tiny vibrations from triggering UV prematurely.</td></tr>
-            <tr><td><strong>Minimum wait (s)</strong></td><td><code>0.5&ndash;1.5 s</code></td><td>Guaranteed shortest pause after the plate finishes lowering, even on tiny layers, so resin always gets a moment to begin flowing out.</td></tr>
-            <tr><td><strong>Maximum wait (s)</strong></td><td><code>15&ndash;45 s</code> (default <code>30 s</code>)</td><td>Safety ceiling so printing never stalls forever on huge solid bases or cold winter resin.</td></tr>
-            <tr><td><strong>Wait on bottom layers too</strong></td><td><code>ON</code> (recommended)</td><td>Uses Dynamic Wait on your bottom burn-in layers too so bases don't bloom or squish unevenly. Turn OFF to let bottom layers use your slicer's fixed wait timer.</td></tr>
-            <tr><td><strong>First layers (raft)</strong></td><td><code>0</code> or <code>10&ndash;25</code> layers</td><td>Wide starting rafts squish lots of resin and take much longer to calm down than supports above them. Set above <code>0</code> to unlock separate, more forgiving <em>Base Settle / Min / Max</em> rules just for the raft so the rest of your print stays ultra-sharp.</td></tr>
+            <tr><td><strong>Dynamic Wait switch</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Master switch. When OFF, the printer uses the fixed wait timer baked into your sliced file.</td></tr>
+            <tr><td><strong>Presets</strong></td><td><code>Balanced</code></td><td><code>Fast</code> / <code>Balanced</code> / <code>Thick</code></td><td>One-click tested bundles (review and click <strong>Apply</strong>):<br>• <strong>Fast:</strong> <code>3.5 g</code> · <code>0.5 s</code> hold · <code>0.5 s</code> min · <code>30 s</code> max · raft <code>15 L</code> (<code>7.0 g</code>, <code>1.5&ndash;20 s</code>)<br>• <strong>Balanced:</strong> <code>3.5 g</code> · <code>1.0 s</code> hold · <code>1.0 s</code> min · <code>45 s</code> max · raft <code>20 L</code> (<code>7.0 g</code>, <code>2.0&ndash;25 s</code>)<br>• <strong>Thick resin:</strong> <code>3.5 g</code> · <code>1.5 s</code> hold · <code>2.0 s</code> min · <code>60 s</code> max · raft <code>25 L</code> (<code>7.5 g</code>, <code>3.0&ndash;35 s</code>)</td></tr>
+            <tr><td><strong>Settle threshold (g)</strong></td><td><code>3.5 g</code></td><td><code>0.05&ndash;20.0 g</code></td><td>How still the pressure must become before UV turns on. <strong>Lower</strong> = stricter (glass-smooth walls, slightly longer wait); <strong>Higher</strong> = fires UV sooner (faster prints).</td></tr>
+            <tr><td><strong>Settle hold time (s)</strong></td><td><code>1.0 s</code></td><td><code>0.5&ndash;30.0 s</code></td><td>How long the force must stay continuously calmer than your threshold before firing UV — prevents tiny vibrations from triggering UV prematurely.</td></tr>
+            <tr><td><strong>Minimum wait (s)</strong></td><td><code>1.0 s</code></td><td><code>0.5&ndash;60.0 s</code></td><td>Guaranteed shortest pause after the plate finishes lowering, even on tiny layers, so resin always gets a moment to begin flowing out.</td></tr>
+            <tr><td><strong>Maximum wait (s)</strong></td><td><code>45 s</code></td><td><code>2&ndash;300 s</code></td><td>Safety ceiling so printing never stalls forever on huge solid bases or cold winter resin.</td></tr>
+            <tr><td><strong>Wait on bottom layers too</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td>Uses Dynamic Wait on your bottom burn-in layers too so bases don't bloom or squish unevenly. Turn OFF to let bottom layers use your slicer's fixed wait timer.</td></tr>
+            <tr><td><strong>First layers (raft)</strong></td><td><code>20 layers</code><br><code>7.0 g</code> · <code>2.0&ndash;25 s</code></td><td><code>0&ndash;999 L</code></td><td>Wide starting rafts squish lots of resin and take much longer to calm down than supports above them. Set to <code>0</code> to use normal rules on all layers, or keep &gt;<code>0</code> for gentler raft rules.</td></tr>
           </tbody>
         </table>
       </div>
@@ -663,12 +664,22 @@ tr:last-child td{border-bottom:none}
         <figcaption>Tilt Speed tab: Slow start layers (N), Quiet Tilt Motor, Z Single Rise, two-stage release/return speeds, and live Tilt Motion Preview curve.</figcaption>
       </figure>
 
-      <ul>
-        <li><strong>Slow start layers (<code>N</code>, e.g. <code>15</code>):</strong> Your bottom and transition layers have the biggest surface area and anchor the entire print to the build plate. Setting <code>N = 15</code> forces layers 1&ndash;15 to always use your slow, gentle starting speeds AND a full <code>140&deg;</code> tilt. From layer 16 onward, fast speeds and Dynamic Tilt engage automatically.</li>
-        <li><strong>Custom Tilt Speeds:</strong> Lets you tune separate <strong>Release</strong> (peeling down) and <strong>Return</strong> (lifting back up) speeds for Slow Start layers (1&ndash;N) vs. Normal layers (after N). Click <strong>Stock Values</strong> anytime to compare against factory speeds.</li>
-        <li><strong>Quiet Tilt Motor:</strong> Switches the tilt stepper driver into ~31 kHz silent PWM mode — removes the harsh singing whine during vat tilting with zero loss of torque.</li>
-        <li><strong>Z Single Rise (<code>0.05&ndash;5.0 mm/s</code>):</strong> On stock firmware, every layer performs two tiny, painfully slow <code>0.05 mm/s</code> Z moves, wasting ~3&ndash;4 seconds per layer (over an hour on a 1,500-layer print!). <strong>Z Single Rise</strong> merges them into one smooth upward lift timed right during vat return. Recommended starter speed: <code>1.0 mm/s</code>.</li>
-      </ul>
+      <h3>Every Setting Explained (CFW Default vs. Stock Elegoo)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>CFW Default</th><th>Stock Elegoo</th><th>Plain-English Explanation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Custom Tilt Speeds</strong></td><td><code>ON</code></td><td><code>OFF</code></td><td>Replaces factory speeds with 2-stage release/return profiles. Click <strong>Stock values</strong> anytime to compare or restore factory speeds.</td></tr>
+            <tr><td><strong>Slow start layers (N)</strong></td><td><code>30 layers</code></td><td><code>50 layers</code></td><td>Forces layers 1&ndash;N to always use gentle slow speeds AND full <code>140&deg;</code> tilt for rock-solid plate adhesion. After layer N, fast speeds and Dynamic Tilt take over.</td></tr>
+            <tr><td><strong>First layers (1&ndash;N) speeds</strong></td><td>Release <code>20 &rarr; 90 &deg;/s</code><br>Return <code>90 &deg;/s</code></td><td>All <code>36 &deg;/s</code></td><td>Gentle starting peel (Stage 1) followed by faster finish (Stage 2) and return on the early layers.</td></tr>
+            <tr><td><strong>Rest of print (&gt; N) speeds</strong></td><td>Release <code>50 &rarr; 144 &deg;/s</code><br>Return <code>144 &deg;/s</code></td><td>All <code>72 &deg;/s</code></td><td>Faster everyday release and return speeds once the print is safely anchored (adjustable in steps of 2 from <code>10&ndash;144 &deg;/s</code>).</td></tr>
+            <tr><td><strong>Quiet Tilt Motor</strong></td><td><code>OFF</code></td><td><code>OFF</code></td><td>Opt-in ~31 kHz silent stepper drive — removes harsh high-pitched motor whine during vat tilting with zero loss of torque.</td></tr>
+            <tr><td><strong>Z Single Rise</strong></td><td><code>ON</code> · <code>1.0 mm/s</code></td><td><code>OFF</code> (2-step <code>0.05 mm/s</code>)</td><td>Replaces stock's two painfully slow Z pauses (~3&ndash;4 s wasted per layer) with one smooth lift during vat return (range <code>0.05&ndash;5.0 mm/s</code>).</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section class="doc-sec" id="ch-10">
@@ -697,8 +708,23 @@ tr:last-child td{border-bottom:none}
         </li>
       </ol>
 
+      <h3>Dynamic Lift Defaults &amp; Parameters</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>Default</th><th>Range</th><th>Plain-English Explanation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Dynamic Lift switch</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Master switch for closed-loop peel speed control.</td></tr>
+            <tr><td><strong>Max peel force (g)</strong></td><td><code>2000 g</code></td><td><code>100&ndash;20000 g</code></td><td>Your comfort ceiling. Steady deadband is <code>75&ndash;100%</code> of this limit (e.g. <code>1500&ndash;2000 g</code> at default, or <code>2250&ndash;3000 g</code> if raised to <code>3000 g</code>). Above the limit, peel slows down; below 75%, speed ramps back up.</td></tr>
+            <tr><td><strong>Auto-Slow on area jump</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td>Looks ahead at the next layer's pixel area and pre-slows before sudden transitions from thin supports to wide flat bases.</td></tr>
+            <tr><td><strong>Suction Cup Protection</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td>Automatically slows peel start, guards Geometry Gate, and holds Dynamic Wait on confirmed unvented cavities. Turn OFF for observe-only telemetry warnings.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <div class="box tip">
-        <strong>Beginner Starter Setup:</strong> Enable <strong>Dynamic Lift</strong> (default <code>3000 g</code> on 12K/16K), <strong>Auto-Slow on Area Jump</strong>, and <strong>Suction Cup Protection</strong>. You can use <strong>Reset Start Speed</strong> anytime to drop immediately back to the gentlest <code>10 &deg;/s</code> start speed.
+        <strong>Beginner Starter Setup:</strong> Turn <strong>Dynamic Lift ON</strong> with default <code>2000 g</code> (or raise to <code>2500&ndash;3000 g</code> on Saturn 4 Ultra 12K/16K once you've calibrated your force sensor), and keep <strong>Auto-Slow</strong> and <strong>Suction Cup Protection</strong> ON. Click <strong>Reset speed</strong> anytime to drop immediately back to the gentlest <code>10 &deg;/s</code> start speed.
       </div>
     </section>
 
@@ -715,18 +741,20 @@ tr:last-child td{border-bottom:none}
         <figcaption>Dynamic Tilt tab: Minimum tilt, Safety margin, Peel detection drop, Back-plate guard, Snap-off finish, and live How It Works Simulator showing saved travel.</figcaption>
       </figure>
 
-      <h3>Every Dynamic Tilt Setting Explained</h3>
+      <h3>Every Dynamic Tilt Setting Explained (With Firmware Defaults)</h3>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Control</th><th>Default</th><th>Plain-English Explanation</th></tr>
+            <tr><th>Control</th><th>Default</th><th>Range</th><th>Plain-English Explanation</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Minimum tilt (&deg;)</strong></td><td><code>45&deg;</code></td><td>The absolute shortest tilt allowed (<code>40&ndash;130&deg;</code>). Even if a tiny tip separates at <code>20&deg;</code>, the vat always tilts at least to <code>45&deg;</code> so fresh resin flows smoothly under the part.</td></tr>
-            <tr><td><strong>Peel detection drop (%)</strong></td><td><code>30%</code></td><td>How far suction force must fall from its peak (<code>10&ndash;80%</code>) before the printer confirms the layer has peeled off the film. <strong>Higher %</strong> waits for a bigger drop (more cautious); <strong>lower %</strong> reacts sooner (faster). Shared with Dynamic Lift.</td></tr>
-            <tr><td><strong>Safety margin (&deg;)</strong></td><td><code>+12&deg;</code></td><td>Extra degrees of tilt added <em>after</em> peel detection so stretchy FEP film or flexible resins pull completely clear before returning.</td></tr>
-            <tr><td><strong>Back-plate guard (Geometry Gate)</strong></td><td><code>ON</code></td><td><strong>Crucial!</strong> Because the hinge is at the front of the printer, parts sitting near the <em>rear</em> of the build plate need a steeper tilt angle to peel than parts near the front. Back-plate guard reads the exact Y-position of your model on the LCD and enforces a safe minimum angle so the vat never reverses early while a rear part is still stuck.</td></tr>
-            <tr><td><strong>Snap-off finish</strong></td><td><code>ON</code></td><td>Performs a quick, crisp <code>12&deg;</code> acceleration flick at the end of the tilt right before returning to cleanly break off any stubborn hanging resin edges.</td></tr>
+            <tr><td><strong>Dynamic Tilt switch</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Master switch. When OFF, every layer tilts the full factory <code>140&deg;</code> stroke.</td></tr>
+            <tr><td><strong>Minimum tilt (&deg;)</strong></td><td><code>45&deg;</code></td><td><code>40&ndash;130&deg;</code></td><td>The absolute shortest tilt allowed. Even if a tiny tip separates at <code>20&deg;</code>, the vat always tilts at least to <code>45&deg;</code> so fresh resin flows smoothly under the part.</td></tr>
+            <tr><td><strong>Safety margin (&deg;)</strong></td><td><code>+12&deg;</code></td><td><code>0&ndash;40&deg;</code></td><td>Extra degrees of tilt added <em>after</em> peel detection so stretchy FEP film or flexible resins pull completely clear before returning.</td></tr>
+            <tr><td><strong>Peel detection drop (%)</strong></td><td><code>35%</code></td><td><code>10&ndash;80%</code></td><td>How far suction force must fall from its peak before the printer confirms the layer has peeled off the film. <strong>Higher %</strong> = more cautious; <strong>lower %</strong> = reacts faster. Shared with Dynamic Lift.</td></tr>
+            <tr><td><strong>Slow-start full-140&deg; layers</strong></td><td><code>30 layers</code></td><td>Follows <code>N</code></td><td>Early layers always tilt the full <code>140&deg;</code> for reliable bed adhesion before Dynamic Tilt activates.</td></tr>
+            <tr><td><strong>Back-plate guard (Geometry Gate)</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td><strong>Crucial!</strong> Because the hinge is at the front of the printer, parts near the <em>rear</em> need a steeper tilt angle to peel than parts near the front. Reads your model's Y-position on the LCD so the vat never reverses early while a rear piece is still stuck.</td></tr>
+            <tr><td><strong>Snap-off finish</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Opt-in quick, crisp <code>12&deg;</code> acceleration flick at the end of the tilt right before returning to cleanly break off any stubborn hanging resin edges.</td></tr>
           </tbody>
         </table>
       </div>
@@ -802,6 +830,24 @@ tr:last-child td{border-bottom:none}
         </table>
       </div>
 
+      <h3>EFC Settings &amp; Firmware Defaults</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>Default</th><th>Range</th><th>What it controls</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Enable EFC</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Master switch (can also be overridden per Resin Profile).</td></tr>
+            <tr><td><strong>Mode</strong></td><td><code>2-Stage (Core + Edge)</code></td><td><code>2-Stage</code> / <code>Erosion</code> / <code>Edge Dim</code></td><td><strong>2-Stage</strong> is recommended for almost all prints; Erosion and Edge Dim are single-pass fallbacks.</td></tr>
+            <tr><td><strong>Inset width</strong></td><td><code>0.15 mm</code> (<code>150 &micro;m</code>)</td><td><code>0.00&ndash;1.00 mm</code></td><td>How far inward from the outer edge to compensate. Start near half your measured flare width.</td></tr>
+            <tr><td><strong>Edge exposure time</strong></td><td><code>100%</code></td><td><code>50&ndash;150%</code></td><td><em>2-Stage only:</em> Stage 2 full-layer flash length as % of your normal layer time (<code>100%</code> = exact normal exposure).</td></tr>
+            <tr><td><strong>Edge brightness</strong></td><td><code>40%</code></td><td><code>10&ndash;90%</code></td><td><em>Edge Dim mode only:</em> LCD brightness on the outer border pixels.</td></tr>
+            <tr><td><strong>Layers to compensate</strong></td><td><code>Auto</code></td><td><code>Auto</code> or <code>1&ndash;30</code></td><td><code>Auto</code> covers all bottom + transition layers from your active Resin Profile or print file.</td></tr>
+            <tr><td><strong>6-Zone Test Insets</strong></td><td><code>0, 100, 200, 300, 400, 500 &micro;m</code></td><td>Customizable</td><td>Six inset widths tested side by side on the built-in 10 mm calibration cubes.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <h3>How to Dial In Your Exact Inset Width in 15 Minutes</h3>
       <ol class="steps">
         <li>Switch to the <strong>6-Zone Calibration Print</strong> tab inside <em>Calibration Zone &rarr; Elephant Foot</em>.</li>
@@ -827,7 +873,19 @@ tr:last-child td{border-bottom:none}
         <figcaption>Per-Resin XY Shrinkage Compensation: independent live X/Y scale (95&ndash;105%) and Area AA sub-pixel edge resampling.</figcaption>
       </figure>
 
-      <h3>Step-by-Step Calibration Formula</h3>
+      <h3>XY Shrinkage Defaults &amp; Calibration Formula</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>Default</th><th>Range</th><th>What it controls</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>XY Shrinkage switch</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Saved independently inside each Resin Profile.</td></tr>
+            <tr><td><strong>X Scale / Y Scale</strong></td><td><code>100.00%</code> / <code>100.00%</code></td><td><code>95.00&ndash;105.00%</code></td><td>Live RLE scaling around the center of the build plate (Z is never scaled).</td></tr>
+            <tr><td><strong>Edge smoothing</strong></td><td><code>Area AA</code></td><td><code>Area AA</code> / <code>Nearest</code></td><td><code>Area AA</code> keeps smooth sub-pixel anti-aliasing gradients; <code>Nearest</code> snaps strictly to whole pixels.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <ol class="steps">
         <li>Set <strong>X Scale</strong> and <strong>Y Scale</strong> to <code>100.00%</code> in your active Resin Profile (under <em>Files &amp; Resins</em>) and turn OFF any XY scaling in your desktop slicer.</li>
         <li>Print a known reference part (for example a <code>50.00 mm</code> calibration cross or <code>20.00 mm</code> cube), wash and cure it normally.</li>
@@ -935,7 +993,7 @@ tr:last-child td{border-bottom:none}
       </figure>
 
       <ul>
-        <li><strong>Automatic Vat Debris Guard:</strong> Automatically learns your printer's exact vat bottom height from recent clean prints. At the start of every new print (and during 16K pre-heat), if the build plate hits abnormal resistance above that baseline, Z halts immediately and retracts safely upward so nothing cracks the LCD or punctures the FEP.</li>
+        <li><strong>Automatic Vat Debris Guard (Default: <code>ON</code>):</strong> Automatically learns your printer's exact vat bottom height from recent clean prints. At the start of every new print (and during 16K pre-heat), if the build plate hits abnormal resistance above that baseline, Z halts immediately and retracts safely upward so nothing cracks the LCD or punctures the FEP.</li>
         <li><strong>Manual Vat Debris Test:</strong> Click <strong>Test</strong> next to <em>Vat Debris Guard</em> on the Overview screen whenever you suspect something fell into the vat. The plate descends gently at <code>0.6 mm/s</code>, stops softly on light contact (~<code>0.9 kg</code>), shows the measured height vs. expected bottom height, and lifts right back up.</li>
       </ul>
     </section>
@@ -959,7 +1017,7 @@ tr:last-child td{border-bottom:none}
       </ol>
       <ul>
         <li><strong>Smart False-Alarm Vetoes:</strong> Active hydraulic squish (&ge; <code>200 g</code> &amp; &ge; <code>60 g/cm&sup2;</code>) and active suction-cup layers automatically veto Auto-Pause so tricky healthy prints aren't interrupted unnecessarily.</li>
-        <li><strong>3 Modes:</strong> Choose <strong>Off</strong>, <strong>Alert</strong> (live dashboard warning banner + optional printer buzzer beep), or <strong>Auto-Pause</strong> (pauses the print cleanly via local SDCP so you can inspect the plate without wasting more resin or time).</li>
+        <li><strong>3 Modes (Default: <code>Alert</code> · Buzzer: <code>OFF</code>):</strong> Choose <strong>Off</strong>, <strong>Alert</strong> (default — live dashboard warning banner + optional printer buzzer beep), or <strong>Auto-Pause</strong> (pauses the print cleanly via local SDCP so you can inspect the plate without wasting more resin or time).</li>
       </ul>
     </section>
 
@@ -972,15 +1030,15 @@ tr:last-child td{border-bottom:none}
         <figcaption>Resin Heating &amp; Mixing card: Pre-heat temperature (up to 50&deg;C on 16K), hands-free Resin Mixing (all models), Heating during print, and Wait &amp; heat.</figcaption>
       </figure>
       <ul>
-        <li><strong>Resin Mixing (All Models):</strong> Pigment settles at the bottom of the vat overnight, and cold resin is thick. Flip <strong>Resin mixing</strong> ON on Overview to gently cycle the build plate up and down through the vat for your chosen time (e.g. <code>10 min</code>) — hands-free stirring with zero mess.</li>
-        <li><strong>Smart Vat Heating (Saturn 4 Ultra 16K):</strong> Unlocks higher target vat temperatures (up to <code>50&deg;C</code>) with three modes:
+        <li><strong>Resin Mixing (All Models — Default: <code>OFF</code>, stroke <code>3.0&ndash;33.0 mm</code>):</strong> Pigment settles at the bottom of the vat overnight, and cold resin is thick. Flip <strong>Resin mixing</strong> ON on Overview to gently cycle the build plate up and down through the vat for your chosen duration (e.g. <code>10 min</code>) — hands-free stirring with zero mess.</li>
+        <li><strong>Smart Vat Heating (Saturn 4 Ultra 16K — Range <code>20&ndash;50&deg;C</code>, Wait &amp; Heat default: <code>OFF</code>):</strong> Unlocks higher target vat temperatures (up to <code>50&deg;C</code>; UI warns above <code>30&deg;C</code> for pre-heat) with three modes:
           <ul>
             <li><strong>Pre-heat Vat:</strong> Warms the vat to target temperature before starting the first layer.</li>
             <li><strong>Heating During Print:</strong> Pulses the built-in heater throughout the job to keep viscosity rock-steady.</li>
             <li><strong>Wait &amp; Heat:</strong> Runs the heater specifically during the wait-after-retract pause and switches it cleanly OFF before UV exposure begins.</li>
           </ul>
         </li>
-        <li><strong>Smart 25 kHz Silent UV Fan (Saturn 4 Ultra 12K &amp; Mars 5 Ultra):</strong> Replaces harsh audible PWM fan whine with ultrasonic <strong>25 kHz PWM</strong>, scales cooling speed dynamically instead of blasting 100% constantly, or lets you lock a custom manual fan speed %.</li>
+        <li><strong>Smart 25 kHz Silent UV Fan (Saturn 4 Ultra 12K &amp; Mars 5 Ultra — Default: <code>OFF</code> / stock auto, manual slider default <code>60%</code>, range <code>20&ndash;100%</code>):</strong> Replaces harsh audible PWM fan whine with ultrasonic <strong>25 kHz PWM</strong> and lets you run a quiet custom manual fan speed while printing (<code>0%</code> while idle).</li>
       </ul>
     </section>
 
@@ -1093,6 +1151,27 @@ tr:last-child td{border-bottom:none}
         <li><strong>Job CSV Logging &amp; Telnet (Port 23):</strong> Keep Job CSV Logging ON so Telemetry Studio records every print; keep Telnet OFF unless you are actively debugging over LAN.</li>
         <li><strong>Diagnostic Logs Bundle (<code>/api/diag</code>):</strong> One-click download of printer logs and telemetry with recognized Wi-Fi credentials and cloud IDs automatically redacted — review before sharing publicly, then attach in <code>#help</code> on Discord.</li>
       </ul>
+
+      <h3>System &amp; Hardware Defaults Summary</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>System Setting</th><th>Default</th><th>Notes / Range</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Flex Plate (+3.0 mm)</strong></td><td><code>OFF</code></td><td>Factory Z/leveling/resin-level values until enabled.</td></tr>
+            <tr><td><strong>Post-Print &amp; Manual Z Speed</strong></td><td>Stock (~<code>2.5&ndash;3 mm/s</code>)</td><td>Configurable <code>1&ndash;12 mm/s</code> (recommended <code>8 mm/s</code>; downward &lt;50 mm stays <code>2.5 mm/s</code>).</td></tr>
+            <tr><td><strong>Post-Print Lift Height / Mode</strong></td><td>Stock <code>Relative +100 mm</code></td><td>Configurable <code>10&ndash;maxZ mm</code> (e.g. <code>200 mm</code>) or <code>Always to Top</code>.</td></tr>
+            <tr><td><strong>Z Homing Speed</strong></td><td>Stock (~<code>4 mm/s</code>)</td><td>Configurable <code>2&ndash;10 mm/s</code> (recommended <code>6&ndash;8 mm/s</code>; final touch stays <code>1.0 mm/s</code>).</td></tr>
+            <tr><td><strong>Elegoo Cloud (Matrix App)</strong></td><td><code>OFF</code> (Blocked)</td><td>Blocks telemetry &amp; forced stock OTA by default; toggleable live anytime.</td></tr>
+            <tr><td><strong>Force Sensor 40 Hz (16K)</strong></td><td>Stock <code>5 Hz</code></td><td>Switch to <code>40 Hz</code> + power cycle for best accuracy; switch back to <code>5 Hz</code> before stock restore.</td></tr>
+            <tr><td><strong>Job CSV Logging</strong></td><td><code>ON</code></td><td>Records <code>sglog/</code> sessions for Telemetry Studio.</td></tr>
+            <tr><td><strong>Auto-check CFW Updates</strong></td><td><code>ON</code></td><td>Browser checks GitHub (5-min cache); printer stays offline.</td></tr>
+            <tr><td><strong>Telnet (Port 23)</strong></td><td><code>OFF</code></td><td>Keep OFF unless actively debugging over local LAN.</td></tr>
+            <tr><td><strong>Color Theme</strong></td><td><code>Auto (System)</code></td><td>3 dark (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) + 3 light (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>).</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h3>Quick Troubleshooting Reference</h3>
       <div class="table-wrap">

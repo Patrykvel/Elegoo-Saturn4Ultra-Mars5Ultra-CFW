@@ -174,11 +174,11 @@ $("frefresh").addEventListener("click", loadFiles);
 const stemOf = n => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(0, i) : n; };
 
 async function probeCalGoo(f) {
-  if (!f || !/\.goo$/i.test(f.name) || prefix(f) !== "/local/") return null;
+  if (!AUTH.tok || !f || !/\.goo$/i.test(f.name) || prefix(f) !== "/local/") return null;
   const ac = typeof AbortController === "function" ? new AbortController() : null;
   const tm = ac ? setTimeout(() => ac.abort(), 1500) : null;
   try {
-    const r = await fetch(`${HELPER}/api/pfile?name=${encodeURIComponent(f.name)}&head=1`, {cache: "no-store", signal: ac ? ac.signal : undefined});
+    const r = await fetch(`${HELPER}/api/pfile?name=${encodeURIComponent(f.name)}&head=1`, {cache: "no-store", headers: {"X-SG-Token": AUTH.tok}, signal: ac ? ac.signal : undefined});
     if (!r.ok) return null;
     const u8 = new Uint8Array(await r.arrayBuffer());
     if (u8.length < 0x44) return null;

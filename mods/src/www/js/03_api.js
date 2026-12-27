@@ -203,6 +203,17 @@ async function helper(path, body) {
   if (AUTH.in && !NOAUTH.includes(path)) { AUTH.left = AUTH.ttl; authUi(); }
   return j;
 }
+async function helperGet(path, opts = {}) {
+  if (!AUTH.tok && !await loginAsk()) throw new Error("log in first");
+  const headers = Object.assign({}, opts.headers || {}, AUTH.tok ? {"X-SG-Token": AUTH.tok} : {});
+  let r;
+  try {
+    r = await fetch(HELPER + path, Object.assign({cache: "no-store"}, opts, {headers}));
+  } catch (e) { throw new Error("controls not reachable (port 8080)"); }
+  if (r.status === 401) { tokPut(""); AUTH.in = false; AUTH.left = 0; authUi(); loginAsk(); throw new Error("log in first"); }
+  if (AUTH.in) { AUTH.left = AUTH.ttl; authUi(); }
+  return r;
+}
 
 // wait until libsgtap has run the command (its result shows up in live.json)
 function waitCmd(id) {
@@ -349,7 +360,7 @@ async function loginAsk() {                                // true = logged in
             body: `<div id="lgq"><p class="sub" style="margin-top:0">This firmware ships with no default password — controls, OTA updates, and telnet stay locked until you choose your own password (at least 4 characters).</p>` +
               pwBox("spw1", "New printer password", "new-password") +
               pwBox("spw2", "Confirm password", "new-password") + `<div class="derr" data-err></div>` +
-              `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
+              `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay"> Stay logged in on this computer</label></div>`,
             init: () => { $("spw1").focus(); pwEnter(["spw1", "spw2"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
             check: () => {
               const a = $("spw1").value, b = $("spw2").value;
@@ -374,7 +385,7 @@ async function loginAsk() {                                // true = logged in
           body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
             <div class="sub qnote" hidden>The printer password is the same as the telnet root password. Five wrong tries lock the login for 5 minutes. "Stay logged in" keeps the login after closing the browser (it ends at the session length); unchecked, it ends when this tab is closed.</div>` +
             pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
-            `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay" checked> Stay logged in on this computer</label></div>`,
+            `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay"> Stay logged in on this computer</label></div>`,
           init: () => { $("lpw").focus(); pwEnter(["lpw"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
           check: () => $("lpw").value ? "" : "Enter the printer password"})) { pwTake("lpw"); return false; }
       const pw = pwTake("lpw"), stay = $("lstay").checked;

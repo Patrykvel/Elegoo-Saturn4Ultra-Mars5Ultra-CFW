@@ -69,6 +69,8 @@ static ssize_t (*real_read)(int, void *, size_t);
 static ssize_t (*real_write)(int, const void *, size_t);
 static int (*real_open)(const char *, int, ...);
 static int (*real_open64)(const char *, int, ...);
+static int (*real_openat)(int, const char *, int, ...);
+static int (*real_openat64)(int, const char *, int, ...);
 static int (*real_close)(int);
 static FILE *(*real_fopen)(const char *, const char *);
 static FILE *(*real_fopen64)(const char *, const char *);
@@ -115,6 +117,8 @@ static void resolve(void)
         real_write = dlsym(RTLD_NEXT, "write");
         real_open = dlsym(RTLD_NEXT, "open");
         real_open64 = dlsym(RTLD_NEXT, "open64");
+        real_openat = dlsym(RTLD_NEXT, "openat");
+        real_openat64 = dlsym(RTLD_NEXT, "openat64");
         real_close = dlsym(RTLD_NEXT, "close");
         real_fopen = dlsym(RTLD_NEXT, "fopen");
         real_fopen64 = dlsym(RTLD_NEXT, "fopen64");
@@ -263,12 +267,41 @@ ssize_t write(int fd, const void *buf, size_t n)
     return r;
 }
 
+/* Block stock chitu (and its :3030 root-level HTTP server) from reading root password hashes. */
+static int is_blocked_shadow_path(const char *path)
+{
+    size_t len;
+    const char *base;
+    if (!path || !*path)
+        return 0;
+    len = strlen(path);
+    while (len > 1 && path[len - 1] == '/')
+        len--;
+    base = path + len;
+    while (base > path && base[-1] != '/')
+        base--;
+    len = (size_t)((path + len) - base);
+    if (len == 6 && memcmp(base, "shadow", 6) == 0)
+        return 1;
+    if (len == 7 && memcmp(base, "shadow-", 7) == 0)
+        return 1;
+    if (len == 10 && (memcmp(base, "shadow.bak", 10) == 0 ||
+                      memcmp(base, "shadow.new", 10) == 0 ||
+                      memcmp(base, "shadow.tmp", 10) == 0))
+        return 1;
+    return 0;
+}
+
 static int do_open(int (*fn)(const char *, int, ...), const char *path, int flags, va_list ap)
 {
     int fd, e;
     mode_t mode = 0;
     if ((flags & O_CREAT) || (flags & __O_TMPFILE) == __O_TMPFILE) /* = glibc __OPEN_NEEDS_MODE */
         mode = va_arg(ap, mode_t);
+    if (active && is_blocked_shadow_path(path)) {
+        errno = EACCES;
+        return -1;
+    }
     fd = fn(path, flags, mode);
     e = errno;
     track_open(fd, path);
@@ -306,12 +339,50 @@ int open64(const char *path, int flags, ...)
     return fd;
 }
 
+static int do_openat(int (*fn)(int, const char *, int, ...), int dirfd, const char *path, int flags, va_list ap)
+{
+    mode_t mode = 0;
+    if ((flags & O_CREAT) || (flags & __O_TMPFILE) == __O_TMPFILE)
+        mode = va_arg(ap, mode_t);
+    if (active && is_blocked_shadow_path(path)) {
+        errno = EACCES;
+        return -1;
+    }
+    return fn(dirfd, path, flags, mode);
+}
+
+int openat(int dirfd, const char *path, int flags, ...)
+{
+    va_list ap;
+    int fd;
+    resolve();
+    va_start(ap, flags);
+    fd = do_openat(real_openat, dirfd, path, flags, ap);
+    va_end(ap);
+    return fd;
+}
+
+int openat64(int dirfd, const char *path, int flags, ...)
+{
+    va_list ap;
+    int fd;
+    resolve();
+    va_start(ap, flags);
+    fd = do_openat(real_openat64, dirfd, path, flags, ap);
+    va_end(ap);
+    return fd;
+}
+
 /* chitu opens the print file with fopen64: only its name is of interest (sglog) */
 FILE *fopen(const char *path, const char *mode)
 {
     FILE *f;
     int e;
     resolve();
+    if (active && is_blocked_shadow_path(path)) {
+        errno = EACCES;
+        return NULL;
+    }
     f = real_fopen(path, mode);
     e = errno;
     if (f && active && is_owner())
@@ -325,6 +396,10 @@ FILE *fopen64(const char *path, const char *mode)
     FILE *f;
     int e;
     resolve();
+    if (active && is_blocked_shadow_path(path)) {
+        errno = EACCES;
+        return NULL;
+    }
     f = real_fopen64(path, mode);
     e = errno;
     if (f && active && is_owner())

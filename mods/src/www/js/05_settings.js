@@ -886,7 +886,7 @@ if ($("bldumpbtn")) $("bldumpbtn").addEventListener("click", async () => {
 });
 if ($("bldlbtn")) $("bldlbtn").addEventListener("click", async () => {
   try {
-    const r = await fetch(HELPER + "/api/stm32_bl.bin", {cache: "no-store"});
+    const r = await helperGet("/api/stm32_bl.bin");
     if (!r.ok) throw new Error("HTTP " + r.status);
     const blob = await r.blob();
     const a = document.createElement("a");
@@ -905,7 +905,7 @@ if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
   const b = $("diagdl"), orig = b.textContent;
   b.disabled = true; b.textContent = "Packing…";
   try {
-    const r = await fetch(HELPER + "/api/diag", {cache: "no-store"});
+    const r = await helperGet("/api/diag");
     if (!r.ok) {
       let msg = "HTTP " + r.status;
       try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
@@ -1084,7 +1084,7 @@ $("cfgbackup").addEventListener("click", async () => {
   const b = $("cfgbackup"), orig = b.textContent;
   b.disabled = true; b.textContent = "Packing…";
   try {
-    const r = await fetch(HELPER + "/api/config/backup", {cache: "no-store"});
+    const r = await helperGet("/api/config/backup");
     if (!r.ok) {
       let msg = "HTTP " + r.status;
       try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}

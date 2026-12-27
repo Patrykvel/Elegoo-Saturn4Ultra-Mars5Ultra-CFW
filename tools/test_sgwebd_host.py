@@ -223,6 +223,111 @@ class SgwebdHostAllowlistTest(unittest.TestCase):
             body = extract_proc(self.src, m.group(1))
             self.assertTrue(body.endswith("}"), m.group(1))
 
+    def test_no_wildcard_cors_and_sensitive_get_auth(self):
+        self.assertNotIn("Access-Control-Allow-Origin: *", self.src)
+        handle_src = extract_proc(self.src, "handle")
+        for ep in ("/api/config/backup", "/api/diag", "/api/pfile", "/api/stm32_bl.bin"):
+            self.assertIn(ep, handle_src)
+        self.assertIn(
+            'if {$method eq "GET" && [lsearch {/api/config/backup /api/diag /api/pfile /api/stm32_bl.bin} $path] >= 0 && ![sess_left 1]}',
+            handle_src,
+        )
+
+    def test_per_ip_lockout_and_shadow_bak_cleanup(self):
+        ac = extract_proc(self.src, "auth_check")
+        self.assertIn("req_ip", ac)
+        self.assertIn("dict exists $auth_until $ip", ac)
+        self.assertIn("dict set auth_until $ip", ac)
+        pw = extract_proc(self.src, "pw_set")
+        self.assertIn("file delete $shadowfile.bak", pw)
+
+    def test_preauth_stage_body_gate_and_clock_and_ttl(self):
+        on_read = extract_proc(self.src, "on_read")
+        self.assertIn("stage_auth", on_read)
+        self.assertIn("early_reject", on_read)
+        handle_src = extract_proc(self.src, "handle")
+        self.assertIn("if {!$unset && !$logged}", handle_src)
+        m = re.search(r"^set sess_ttl (\d+)", self.src, re.M)
+        self.assertIsNotNone(m)
+        self.assertLessEqual(int(m.group(1)), 604800)
+
+
+class SecurityScriptsTest(unittest.TestCase):
+    def test_cfw_update_rejects_tar_symlink_and_hardlink_before_extract(self):
+        import base64
+        import subprocess
+        import tarfile
+        import tempfile
+
+        root = Path(__file__).resolve().parents[1]
+        script = root / "mods/customer/mod/cfw_update.sh"
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            cust = tdp / "customer"
+            mod = cust / "mod"
+            stage = tdp / "stage"
+            outside = tdp / "pwned"
+            mod.mkdir(parents=True)
+            stage.mkdir(parents=True)
+            (mod / "TARGET").write_text(
+                "TARGET_ID=s4u12k_revB\nTARGET_LABEL=12K\nTARGET_BOARD=zhinengpai-3ds006s\nSTOCK_VERSION=V1.5.4B\nHAS_HEATER=0\n"
+            )
+
+            # 1) Symlink escape archive: files/x -> outside, files/x/hook.sh
+            tgz = tdp / "sym.tar.gz"
+            with tarfile.open(tgz, "w:gz") as tf:
+                ti = tarfile.TarInfo("files/x")
+                ti.type = tarfile.SYMTYPE
+                ti.linkname = str(outside)
+                tf.addfile(ti)
+                ti2 = tarfile.TarInfo("files/x/hook.sh")
+                data = b"pwned\n"
+                ti2.size = len(data)
+                import io
+                tf.addfile(ti2, io.BytesIO(data))
+            (stage / "upload.b64").write_bytes(base64.b64encode(tgz.read_bytes()))
+            outside.mkdir()
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "CFW_CUSTOMER": str(cust),
+                "CFW_STAGE": str(stage),
+                "CFW_SKIP_IDLE": "1",
+            }
+            res = subprocess.run(["/bin/sh", str(script), "stage"], env=env, capture_output=True, text=True)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertFalse((outside / "hook.sh").exists(), "symlink escape wrote outside stage!")
+
+            # 2) Hardlink archive
+            tgz2 = tdp / "hard.tar.gz"
+            with tarfile.open(tgz2, "w:gz") as tf:
+                ti = tarfile.TarInfo("files/a")
+                ti.size = 2
+                tf.addfile(ti, io.BytesIO(b"hi"))
+                ti2 = tarfile.TarInfo("files/b")
+                ti2.type = tarfile.LNKTYPE
+                ti2.linkname = "files/a"
+                tf.addfile(ti2)
+            (stage / "upload.b64").write_bytes(base64.b64encode(tgz2.read_bytes()))
+            res2 = subprocess.run(["/bin/sh", str(script), "stage"], env=env, capture_output=True, text=True)
+            self.assertNotEqual(res2.returncode, 0)
+
+    def test_hook_is_public_ip_filters_lan_and_does_not_persist_dns(self):
+        import subprocess
+
+        root = Path(__file__).resolve().parents[1]
+        hook_src = (root / "mods/customer/mod/hook.sh").read_text()
+        self.assertNotIn(">> $M/blackhole_ips", hook_src)
+        m = re.search(r"(is_public_ip\(\) \{.*?\n\})", hook_src, re.S)
+        self.assertIsNotNone(m)
+        fn = m.group(1)
+        for bad in ("0.0.0.1", "10.0.0.1", "100.64.0.1", "100.127.255.1", "127.0.0.1",
+                    "169.254.1.1", "172.16.0.1", "172.31.255.254", "192.168.1.1", "224.0.0.1", "255.255.255.255"):
+            r = subprocess.run(["/bin/sh", "-c", f"{fn}\nis_public_ip {bad}"], capture_output=True)
+            self.assertNotEqual(r.returncode, 0, f"should reject non-public IP {bad}")
+        for good in ("1.1.1.1", "8.8.8.8", "47.88.1.1", "172.32.0.1", "192.169.1.1", "100.63.0.1"):
+            r = subprocess.run(["/bin/sh", "-c", f"{fn}\nis_public_ip {good}"], capture_output=True)
+            self.assertEqual(r.returncode, 0, f"should allow public IP {good}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,29 @@ bind() {  # src dst
 
 # 8.1b: the MQTT lib resolves via 8.8.8.8 itself (ignores /etc/hosts) -> blackhole
 # the cloud IPs. Routes work before the network is up, so the known list goes in first.
+# Reject RFC1918, loopback, link-local, CGNAT, multicast, reserved, and gateway IPs so
+# spoofed DNS responses can never blackhole LAN traffic; newly resolved IPs stay in RAM only.
+is_public_ip() {  # ip -> 0 if globally routable unicast IPv4 and not our gateway
+    gw=$(ip route 2>/dev/null | awk '/default/{print $3; exit}')
+    [ -n "$gw" ] && [ "$1" = "$gw" ] && return 1
+    OLDIFS=$IFS; IFS=.; set -- $1; IFS=$OLDIFS
+    [ "$#" -eq 4 ] || return 1
+    for o in "$1" "$2" "$3" "$4"; do
+        case "$o" in ''|*[!0-9]*) return 1 ;; esac
+        [ "$o" -le 255 ] || return 1
+    done
+    case "$1" in
+        0|10|127) return 1 ;;
+        100) [ "$2" -ge 64 ] && [ "$2" -le 127 ] && return 1 ;;
+        169) [ "$2" -eq 254 ] && return 1 ;;
+        172) [ "$2" -ge 16 ] && [ "$2" -le 31 ] && return 1 ;;
+        192) [ "$2" -eq 168 ] && return 1 ;;
+        *) [ "$1" -ge 224 ] && return 1 ;;
+    esac
+    return 0
+}
 blackhole() {  # ip
+    is_public_ip "$1" || { log "blackhole skip non-public $1"; return 0; }
     ip route add blackhole "$1/32" 2>/dev/null && log "blackhole $1"
 }
 resolve() {  # name -> IPv4 addresses via real DNS (busybox nslookup skips /etc/hosts)
@@ -39,7 +61,6 @@ refresh_blackholes() {
     [ -f $M/cloud_enable ] && return 0
     for h in $(cat $M/blackhole_hosts); do
         for a in $(resolve "$h"); do
-            grep -qx "$a" $M/blackhole_ips || { echo "$a" >> $M/blackhole_ips; log "learned $h $a"; }
             blackhole "$a"
         done
     done

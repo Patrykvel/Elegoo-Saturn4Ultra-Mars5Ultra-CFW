@@ -56,7 +56,7 @@
 #   GET  /api/ping
 #   GET  /api/popup        checks /dev/fb0 for an active single-button touchscreen Confirm modal (e.g. Print stopped/completed)
 #   POST /api/popup/dismiss injects a touch tap on the Confirm button (/dev/input/event0) if the modal is visible
-# Answers carry Access-Control-Allow-Origin: * (the page lives on another port).
+# Answers reflect Access-Control-Allow-Origin only for a validated Origin (http://<allowed-host>:3030), never "*".
 # DNS-rebinding defense: Host must be an IPv4 literal, localhost, the system hostname (or <hostname>.local),
 # or a hostname listed in /customer/mod/allowed_hosts (or SGWEBD_ALLOWED_HOSTS).
 # Env (tests): SGWEBD_PORT (list), SGWEBD_LIVEDIR, SGWEBD_CSVDIR, SGWEBD_MACHFILE, SGWEBD_SHADOW, SGWEBD_ETCSHADOW,
@@ -137,12 +137,15 @@ set etcshadow [env SGWEBD_ETCSHADOW /etc/shadow]
 set allowed_hosts_file [env SGWEBD_ALLOWED_HOSTS_FILE [file join $moddir allowed_hosts]]
 set allowed_hosts_env  [env SGWEBD_ALLOWED_HOSTS ""]
 set hostname_override  [env SGWEBD_HOSTNAME ""]
-set auth_fails 0
-set auth_until 0
+set auth_fails {}
+set auth_until {}
 set seq 0
 set sess {}          ;# login sessions: token -> expiry (seconds of uptime)
-set sess_ttl 315360000   ;# a login has no time limit: its expiry is 10 years of uptime away
+set sess_ttl 604800  ;# sliding login session TTL: 7 days of uptime
 set req_tok ""       ;# the X-SG-Token header of the request being handled
+set req_cors ""      ;# validated Origin header for CORS reflection (never "*")
+set req_ip "unknown" ;# client IP for per-IP login lockout
+set active_conns 0
 source [file join [file dirname [info script]] machlib.tcl]
 
 proc log {msg} {
@@ -150,12 +153,20 @@ proc log {msg} {
     flush stdout
 }
 
+proc cors_hdrs {} {
+    global req_cors
+    if {$req_cors ne ""} {
+        return "Access-Control-Allow-Origin: $req_cors\r\nVary: Origin\r\n"
+    }
+    return "Vary: Origin\r\n"
+}
+
 proc reply {c code body {ctype application/json} {extra {}}} {
     set text [dict get {200 OK 204 {No Content} 302 Found 400 {Bad Request} 401 Unauthorized 403 Forbidden
                         404 {Not Found} 405 {Method Not Allowed} 413 {Payload Too Large}
                         500 {Internal Server Error}} $code]
     $c puts -nonewline "HTTP/1.1 $code $text\r\nContent-Type: $ctype\r\nContent-Length: [string length $body]\r\n"
-    $c puts -nonewline "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+    $c puts -nonewline "[cors_hdrs]Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
     $c puts -nonewline "Access-Control-Allow-Headers: Content-Type, X-SG-Token\r\nCache-Control: no-store\r\nConnection: close\r\n"
     foreach {k v} $extra { $c puts -nonewline "$k: $v\r\n" }
     $c puts -nonewline "\r\n$body"
@@ -497,11 +508,21 @@ proc pw_hash {pw salt} {
     return [string trim $h]
 }
 
-# "" = the password is right, else the message for the page
+# "" = the password is right, else the message for the page (per-IP lockout)
 proc auth_check {pw} {
-    global auth_fails auth_until
+    global auth_fails auth_until req_ip
     set now [clock seconds]
-    if {$now < $auth_until} { return "too many wrong passwords, try again in [expr {($auth_until - $now + 59) / 60}] min" }
+    set ip [expr {$req_ip ne "" ? $req_ip : "unknown"}]
+    # purge expired lockouts so the dicts stay bounded
+    foreach {k u} $auth_until {
+        if {$u <= $now} { dict unset auth_until $k }
+    }
+    if {[dict exists $auth_until $ip]} {
+        set until [dict get $auth_until $ip]
+        if {$now < $until} {
+            return "too many wrong passwords, try again in [expr {($until - $now + 59) / 60}] min"
+        }
+    }
     if {$pw eq ""} { return "password required" }
     set h [shadow_root_hash]
     if {![regexp {^\$5\$([^$]+)\$[./0-9A-Za-z]+$} $h -> salt]} {
@@ -510,12 +531,23 @@ proc auth_check {pw} {
     }
     set got [pw_hash $pw $salt]
     if {$got eq ""} { log "password check unavailable: mkpasswd failed"; return "password check unavailable" }
-    if {$got eq $h} { set auth_fails 0; return "" }
-    incr auth_fails
-    log "wrong password ($auth_fails)"
-    if {$auth_fails >= 5} {
-        set auth_until [expr {$now + 300}]; set auth_fails 0
-        log "5 wrong passwords: critical actions locked for 5 min"
+    if {$got eq $h} {
+        catch {dict unset auth_fails $ip}
+        return ""
+    }
+    if {[dict size $auth_fails] >= 32 && ![dict exists $auth_fails $ip]} {
+        set auth_fails {}
+    }
+    set f [expr {[dict exists $auth_fails $ip] ? [dict get $auth_fails $ip] + 1 : 1}]
+    dict set auth_fails $ip $f
+    log "wrong password from $ip ($f)"
+    if {$f >= 5} {
+        if {[dict size $auth_until] >= 32 && ![dict exists $auth_until $ip]} {
+            set auth_until {}
+        }
+        dict set auth_until $ip [expr {$now + 300}]
+        dict unset auth_fails $ip
+        log "5 wrong passwords from $ip: critical actions locked for 5 min"
     }
     return "wrong password"
 }
@@ -558,6 +590,7 @@ proc pw_set {new} {
     } e]} { catch {file delete $tmp}; return "could not write the shadow file ($e)" }
     if {[shadow_root_hash_of $tmp] ne $h} { catch {file delete $tmp}; return "read-back of the new shadow file failed" }
     if {[catch {exec mv -f $tmp $shadowfile; exec sync} e]} { return "could not replace the shadow file ($e)" }
+    catch {file delete $shadowfile.bak}
     # /etc/shadow is a bind mount of the OLD file (now replaced, so a second bind cannot stack on it): unmount, bind the new one.
     # A power cut here loses nothing: the rename above is atomic and hook.sh binds the file again at the next boot.
     if {![catch {exec grep -q " $etcshadow " /proc/mounts}]} {
@@ -913,6 +946,10 @@ proc handle {c method path query host body origin} {
     if {$method eq "POST" && [lsearch {/api/login /api/setup_password /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
         return [err $c 401 "login required"]
     }
+    # sensitive GET downloads also require a valid login session
+    if {$method eq "GET" && [lsearch {/api/config/backup /api/diag /api/pfile /api/stm32_bl.bin} $path] >= 0 && ![sess_left 1]} {
+        return [err $c 401 "login required"]
+    }
     switch -- "$method $path" {
         "GET /api/session" {
             set left [sess_left 0]
@@ -997,7 +1034,7 @@ proc handle {c method path query host body origin} {
             if {[catch {set fh [open $blf r]}]} {
                 return [err $c 500 "cannot open stm32_bl.bin"]
             }
-            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"stm32_bl.bin\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"stm32_bl.bin\"\r\nContent-Length: $sz\r\n[cors_hdrs]Access-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
             $fh copyto $c
             $fh close
         }
@@ -1144,7 +1181,7 @@ proc handle {c method path query host body origin} {
                 catch {file delete $arch}
                 return [err $c 500 "cannot open diag archive"]
             }
-            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\n[cors_hdrs]Access-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
             while {![eof $fh]} {
                 set ch [$fh read 65536]
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }
@@ -1166,10 +1203,10 @@ proc handle {c method path query host body origin} {
             if {[regexp {(^|&)head=1(&|$)} $query]} {
                 set ch [$fh read 188]
                 $fh close
-                $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: [string length $ch]\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+                $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: [string length $ch]\r\n[cors_hdrs]Cache-Control: no-store\r\nConnection: close\r\n\r\n"
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }
             } else {
-                $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+                $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $sz\r\n[cors_hdrs]Cache-Control: no-store\r\nConnection: close\r\n\r\n"
                 while {![eof $fh]} {
                     set ch [$fh read 65536]
                     if {[string length $ch] > 0} { $c puts -nonewline $ch }
@@ -1290,7 +1327,7 @@ proc handle {c method path query host body origin} {
                 catch {file delete $arch}
                 return [err $c 500 "cannot open config backup"]
             }
-            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Disposition: attachment; filename=\"$fname\"\r\nContent-Length: $sz\r\n[cors_hdrs]Access-Control-Expose-Headers: Content-Disposition\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
             while {![eof $fh]} {
                 set ch [$fh read 65536]
                 if {[string length $ch] > 0} { $c puts -nonewline $ch }
@@ -1316,6 +1353,19 @@ proc handle {c method path query host body origin} {
                 mkdir -p "$pkg"
                 base64 -d "$b64" > "$tgz" 2>/dev/null || { echo "invalid upload encoding"; exit 1; }
                 rm -f "$b64"
+                listing=$(gunzip -c "$tgz" 2>/dev/null | tar tvf - 2>/dev/null) || { echo "not a valid .tar.gz backup"; exit 1; }
+                [ -n "$listing" ] || { echo "empty backup archive"; exit 1; }
+                printf '%s\n' "$listing" | while IFS= read -r l; do
+                    [ -n "$l" ] || continue
+                    case "$l" in
+                        -*|d*)
+                            case "$l" in
+                                *" -> "*|*" link to "*) echo "links are not allowed in backup"; exit 1 ;;
+                            esac
+                            ;;
+                        *) echo "links or special files are not allowed in backup"; exit 1 ;;
+                    esac
+                done
                 entries=$(gunzip -c "$tgz" 2>/dev/null | tar tf - 2>/dev/null) || { echo "not a valid .tar.gz backup"; exit 1; }
                 [ -n "$entries" ] || { echo "empty backup archive"; exit 1; }
                 printf '%s\n' "$entries" | while IFS= read -r raw; do
@@ -1923,13 +1973,19 @@ proc handle {c method path query host body origin} {
             set dt "$y-$mo-$d $h:$mi:$se"
             set cur [clock seconds]
             set unset [expr {$cur < 1577836800}]
+            set logged [expr {[sess_left 1] > 0}]
+            if {!$unset && !$logged} {
+                return [reply $c 200 {{"ok":true,"set":false}}]
+            }
             set tz_changed 0
             if {$tz ne "" && $tz >= -720 && $tz <= 840} {
                 set tzfile "$moddir/tz_min"
-                set oldtz ""
-                catch { set f [open $tzfile r]; set oldtz [string trim [read $f]]; close $f }
-                if {$oldtz ne $tz} {
-                    catch { set f [open $tzfile w]; puts $f $tz; close $f; set tz_changed 1 }
+                if {$logged || ![file exists $tzfile]} {
+                    set oldtz ""
+                    catch { set f [open $tzfile r]; set oldtz [string trim [read $f]]; close $f }
+                    if {$oldtz ne $tz} {
+                        catch { set f [open $tzfile w]; puts $f $tz; close $f; set tz_changed 1 }
+                    }
                 }
             }
             set new_s 0
@@ -1992,7 +2048,11 @@ proc handle {c method path query host body origin} {
 # non-blocking reads (a browser may open a connection and send nothing for a while);
 # a request is handled once its headers and body are complete, then the connection closes
 proc drop {c} {
-    global buf tmr ext
+    global buf tmr ext peer_ip active_conns
+    if {[info exists peer_ip($c)]} {
+        unset peer_ip($c)
+        if {$active_conns > 0} { incr active_conns -1 }
+    }
     catch {if {[info exists tmr($c)]} { after cancel $tmr($c); unset tmr($c) }}
     catch {$c close}
     catch {unset buf($c)}
@@ -2000,7 +2060,7 @@ proc drop {c} {
 }
 
 proc on_read {c} {
-    global buf tmr ext
+    global buf tmr ext peer_ip req_tok req_cors req_ip
     if {[catch {$c read} d] || ($d eq "" && [$c eof])} { return [drop $c] }
     append buf($c) $d
     set r $buf($c)
@@ -2020,8 +2080,9 @@ proc on_read {c} {
     set host_cnt 0
     set origin ""
     set origin_cnt 0
-    global req_tok
     set req_tok ""
+    set req_cors ""
+    set req_ip [expr {[info exists peer_ip($c)] ? $peer_ip($c) : "unknown"}]
     foreach h [lrange $head 1 end] {
         set hl [string trimright $h "\r"]
         regexp -nocase {^x-sg-token: *([0-9a-f]{32})} $hl -> req_tok
@@ -2038,13 +2099,17 @@ proc on_read {c} {
     if {$origin_cnt > 1} { set origin "" }
     set host [expr {$host_cnt == 1 ? [parse_host_hdr $host_raw] : ""}]
     set host_ok [expr {$host ne "" && [valid_host $host]}]
-    set maxlen [expr {$req_ok && $host_ok && $method eq "POST" && ($path eq "/api/cfw/stage" || $path eq "/api/config/stage") ? 4194304 : 8192}]
+    if {$host_ok && [valid_origin $origin $host]} { set req_cors $origin }
+    set is_stage [expr {$req_ok && $method eq "POST" && ($path eq "/api/cfw/stage" || $path eq "/api/config/stage")}]
+    set stage_auth [expr {$is_stage && $host_ok && [valid_origin $origin $host] && [sess_left 0] > 0}]
+    set maxlen [expr {$stage_auth ? 4194304 : 8192}]
     if {$maxlen > 8192 && ![info exists ext($c)]} {
         set ext($c) 1
         catch {if {[info exists tmr($c)]} { after cancel $tmr($c) }}
         set tmr($c) [after 60000 [list drop $c]]
     }
-    if {$req_ok && $host_ok && $len <= $maxlen && [string length $r] < $i + 4 + $len} { return }
+    set early_reject [expr {$is_stage && $host_ok && $len > 8192 && !$stage_auth}]
+    if {!$early_reject && $req_ok && $host_ok && $len <= $maxlen && [string length $r] < $i + 4 + $len} { return }
     $c readable {}
     $c ndelay 0
     if {[catch {
@@ -2055,6 +2120,12 @@ proc on_read {c} {
         } elseif {!$host_ok} {
             log "rejected untrusted Host: $host"
             err $c 403 "untrusted Host header"
+        } elseif {$early_reject} {
+            if {![sess_left 0]} {
+                err $c 401 "login required"
+            } else {
+                err $c 403 "open the printer dashboard to upload"
+            }
         } elseif {$len > $maxlen} {
             err $c 413 "body too large"
         } else {
@@ -2065,8 +2136,20 @@ proc on_read {c} {
 }
 
 proc accept {srv} {
-    global tmr
-    if {[catch {$srv accept} c]} { return }
+    global tmr peer_ip active_conns
+    set peer ""
+    if {[catch {$srv accept peer} c]} {
+        if {[catch {$srv accept} c]} { return }
+        catch {set peer [$c peername]}
+    }
+    if {$active_conns >= 16} {
+        catch {$c close}
+        return
+    }
+    incr active_conns
+    set ip "unknown"
+    if {[regexp {^([^: ]+)} $peer -> p]} { set ip $p }
+    set peer_ip($c) $ip
     $c ndelay 1
     $c readable [list on_read $c]
     set tmr($c) [after 10000 [list drop $c]]

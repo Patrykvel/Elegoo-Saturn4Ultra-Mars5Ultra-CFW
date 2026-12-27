@@ -1959,7 +1959,7 @@
     if (!name) return;
     $("calpill").textContent = "Downloading…";
     try {
-      const r = await fetch(`${HELPER}/api/pfile?name=${encodeURIComponent(name)}`, {cache: "no-store"});
+      const r = await helperGet(`/api/pfile?name=${encodeURIComponent(name)}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       await calLoadBuffer(name, await r.arrayBuffer());
     } catch (err) {

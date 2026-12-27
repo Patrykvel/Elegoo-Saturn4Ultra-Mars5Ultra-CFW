@@ -108,9 +108,13 @@ verify_pkg_dir() {
     [ -f "$pkg/FILES.md5" ] || { echo "invalid package: FILES.md5 missing"; return 1; }
     [ -d "$pkg/files" ] || { echo "invalid package: files directory missing"; return 1; }
 
-    # Reject any symlinks inside package
+    # Reject any symlinks or special files inside package (defense-in-depth)
     if [ -n "$(find "$pkg" -type l 2>/dev/null)" ]; then
         echo "invalid package: symlinks are not allowed"
+        return 1
+    fi
+    if [ -n "$(find "$pkg" ! -type f ! -type d 2>/dev/null)" ]; then
+        echo "invalid package: special files are not allowed"
         return 1
     fi
 
@@ -262,7 +266,27 @@ cmd_stage() {
     base64 -d "$b64" > "$tgz" 2>/dev/null || { rm -rf "$pkg" "$tgz"; echo "invalid upload encoding"; return 1; }
     rm -f "$b64"
 
-    # Inspect tar entries before extracting (block path traversal / absolute paths)
+    # Inspect tar entries before extracting (block symlinks, hardlinks, special files, path traversal)
+    listing=$(gunzip -c "$tgz" 2>/dev/null | tar tvf - 2>/dev/null) || {
+        rm -rf "$pkg" "$tgz"; echo "not a valid .tar.gz update package"; return 1
+    }
+    [ -n "$listing" ] || { rm -rf "$pkg" "$tgz"; echo "empty archive"; return 1; }
+    bad_type=$(printf '%s\n' "$listing" | while IFS= read -r l; do
+        [ -n "$l" ] || continue
+        case "$l" in
+            -*|d*)
+                case "$l" in
+                    *" -> "*|*" link to "*) printf '%s\n' "$l"; break ;;
+                esac
+                ;;
+            *) printf '%s\n' "$l"; break ;;
+        esac
+    done)
+    if [ -n "$bad_type" ]; then
+        rm -rf "$pkg" "$tgz"
+        echo "links or special files are not allowed in archive"
+        return 1
+    fi
     entries=$(gunzip -c "$tgz" 2>/dev/null | tar tf - 2>/dev/null) || {
         rm -rf "$pkg" "$tgz"; echo "not a valid .tar.gz update package"; return 1
     }

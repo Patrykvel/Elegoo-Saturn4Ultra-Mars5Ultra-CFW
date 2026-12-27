@@ -25,47 +25,62 @@ body{
              var(--bg);
   color:var(--ink);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  line-height:1.65;
+  line-height:1.68;
   font-size:16px;
 }
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 code{
-  background:rgba(148,163,184,.14);
+  background:rgba(148,163,184,.15);
   color:#f8fafc;
   padding:2px 6px;
   border-radius:6px;
-  font-size:.9em;
+  font-size:.88em;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 .layout{
-  max-width:1240px;
+  max-width:1280px;
   margin:0 auto;
-  padding:24px 20px 64px;
+  padding:24px 20px 72px;
   display:grid;
-  grid-template-columns:250px minmax(0,1fr);
+  grid-template-columns:280px minmax(0,1fr);
   gap:28px;
   align-items:start;
 }
 aside.toc{
   position:sticky;
-  top:18px;
+  top:16px;
   background:var(--card);
   border:1px solid var(--rim);
   border-radius:var(--radius);
   padding:16px 14px;
   backdrop-filter:blur(10px);
   -webkit-backdrop-filter:blur(10px);
-  max-height:calc(100vh - 36px);
+  max-height:calc(100vh - 32px);
   overflow-y:auto;
 }
-aside.toc .toc-title{
-  font-size:.78rem;
+aside.toc .toc-head{
+  font-size:.76rem;
   font-weight:700;
   text-transform:uppercase;
   letter-spacing:.08em;
   color:var(--muted);
-  margin:0 0 10px 6px;
+  margin:0 0 8px 8px;
+}
+aside.toc .toc-grp{
+  font-size:.72rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.09em;
+  color:#93c5fd;
+  margin:12px 0 4px 8px;
+  padding-top:8px;
+  border-top:1px solid rgba(148,163,184,.12);
+}
+aside.toc .toc-grp:first-of-type{
+  margin-top:4px;
+  padding-top:0;
+  border-top:none;
 }
 aside.toc ol{
   list-style:none;
@@ -73,19 +88,19 @@ aside.toc ol{
   padding:0;
   display:flex;
   flex-direction:column;
-  gap:2px;
+  gap:1px;
 }
 aside.toc a{
   display:block;
-  padding:6px 8px;
-  border-radius:8px;
+  padding:5px 8px;
+  border-radius:7px;
   color:var(--ink2);
-  font-size:.9rem;
-  line-height:1.35;
+  font-size:.85rem;
+  line-height:1.32;
   transition:background .15s,color .15s;
 }
 aside.toc a:hover{
-  background:rgba(96,165,250,.12);
+  background:rgba(96,165,250,.14);
   color:#fff;
   text-decoration:none;
 }
@@ -94,8 +109,8 @@ main{min-width:0}
   background:var(--card);
   border:1px solid var(--rim);
   border-radius:18px;
-  padding:28px 28px 24px;
-  margin-bottom:26px;
+  padding:28px 30px 26px;
+  margin-bottom:28px;
 }
 .hero .eyebrow{
   display:inline-flex;
@@ -116,7 +131,7 @@ main{min-width:0}
 .pill.purple{background:rgba(88,101,242,.18);border-color:rgba(129,140,248,.4);color:#c7d2fe}
 h1{
   margin:0 0 10px;
-  font-size:clamp(1.65rem,3vw,2.35rem);
+  font-size:clamp(1.7rem,3vw,2.4rem);
   line-height:1.2;
   letter-spacing:-.02em;
   color:#f8fafc;
@@ -124,20 +139,52 @@ h1{
 .lead{
   margin:0;
   color:var(--ink2);
-  font-size:1.05rem;
-  max-width:72ch;
+  font-size:1.04rem;
+  max-width:78ch;
+}
+.group-banner{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:34px 0 14px;
+  padding:0 4px;
+}
+.group-banner .g-tag{
+  font-size:.75rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  color:#93c5fd;
+  background:rgba(59,130,246,.14);
+  border:1px solid rgba(96,165,250,.32);
+  padding:4px 10px;
+  border-radius:999px;
+  white-space:nowrap;
+}
+.group-banner .g-line{
+  height:1px;
+  flex:1;
+  background:linear-gradient(90deg, rgba(148,163,184,.28), transparent);
 }
 section.doc-sec{
   background:var(--card);
   border:1px solid var(--rim);
   border-radius:16px;
-  padding:24px 26px;
+  padding:26px 28px;
   margin-bottom:22px;
   scroll-margin-top:16px;
 }
+.sec-kicker{
+  font-size:.74rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.09em;
+  color:var(--muted);
+  margin:0 0 4px;
+}
 h2{
   margin:0 0 12px;
-  font-size:1.4rem;
+  font-size:1.42rem;
   line-height:1.25;
   color:#f8fafc;
   display:flex;
@@ -148,27 +195,28 @@ h2 .num{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  width:28px;
-  height:28px;
+  min-width:29px;
+  height:29px;
+  padding:0 7px;
   border-radius:8px;
   background:rgba(59,130,246,.18);
   border:1px solid rgba(96,165,250,.35);
   color:#93c5fd;
-  font-size:.88rem;
+  font-size:.86rem;
   font-weight:700;
   flex-shrink:0;
 }
 h3{
-  margin:18px 0 8px;
+  margin:20px 0 8px;
   font-size:1.08rem;
   color:#f1f5f9;
 }
 p{margin:0 0 12px;color:var(--ink2)}
 ul,ol.steps{margin:0 0 14px;padding-left:22px;color:var(--ink2)}
-li{margin:6px 0}
+li{margin:7px 0}
 strong{color:#f8fafc}
 figure.shot{
-  margin:16px 0;
+  margin:18px 0;
   background:#090d16;
   border:1px solid var(--rim);
   border-radius:12px;
@@ -187,22 +235,34 @@ figure.shot figcaption{
 }
 .shot-pair{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  grid-template-columns:repeat(auto-fit,minmax(270px,1fr));
   gap:14px;
-  margin:16px 0;
+  margin:18px 0;
 }
 .shot-pair figure.shot{margin:0}
 .shot-pair.phones img{
-  max-height:460px;
+  max-height:470px;
   object-fit:contain;
   background:#090d16;
 }
 .box{
   border-radius:12px;
   padding:14px 16px;
-  margin:14px 0;
+  margin:16px 0;
   font-size:.95rem;
 }
+.box.why{
+  background:rgba(99,102,241,.09);
+  border:1px solid rgba(129,140,248,.32);
+  color:#e0e7ff;
+}
+.box.why strong{color:#c7d2fe}
+.box.how{
+  background:rgba(14,165,233,.08);
+  border:1px solid rgba(56,189,248,.30);
+  color:#e0f2fe;
+}
+.box.how strong{color:#7dd3fc}
 .box.tip{
   background:rgba(16,185,129,.09);
   border:1px solid rgba(52,211,153,.32);
@@ -231,10 +291,10 @@ figure.shot figcaption{
   overflow-x:auto;
   border:1px solid var(--rim);
   border-radius:12px;
-  margin:14px 0;
+  margin:14px 0 18px;
   background:#0d1320;
 }
-table{width:100%;border-collapse:collapse;font-size:.93rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:left;padding:10px 13px;border-bottom:1px solid rgba(148,163,184,.12);vertical-align:top}
 th{background:rgba(15,23,42,.85);color:#f8fafc;font-weight:600}
 tr:last-child td{border-bottom:none}
@@ -259,419 +319,785 @@ tr:last-child td{border-bottom:none}
 .btn:hover{text-decoration:none;border-color:rgba(96,165,250,.55)}
 .btn.discord{background:linear-gradient(135deg,#5865F2,#4752C4);border-color:#7289DA}
 .btn.coffee{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#fbbf24;color:#0b0f17}
-@media (max-width:920px){
+@media (max-width:960px){
   .layout{grid-template-columns:1fr;padding:16px 14px 48px}
   aside.toc{position:static;max-height:none}
-  aside.toc ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:4px}
   section.doc-sec{padding:18px 16px}
 }
 </style>
 
 <div class="layout">
   <aside class="toc" aria-label="Manual sections">
-    <div class="toc-title">On this page</div>
+    <div class="toc-head">Manual Contents</div>
+
+    <div class="toc-grp">1 · Basics &amp; Install</div>
     <ol>
-      <li><a href="#start">1. Quick Start &amp; Safety</a></li>
-      <li><a href="#install">2. Install &amp; Wi-Fi Updates</a></li>
-      <li><a href="#overview">3. Overview Dashboard</a></li>
-      <li><a href="#wait">4. Dynamic Wait</a></li>
-      <li><a href="#tilt">5. Dynamic Lift, Tilt &amp; Z</a></li>
-      <li><a href="#efc">6. Elephant's Foot (EFC)</a></li>
-      <li><a href="#resins">7. Resins, XY &amp; Exposure</a></li>
-      <li><a href="#calibration">8. Calibration Studio</a></li>
-      <li><a href="#leveling">9. Bed Leveling &amp; Force</a></li>
-      <li><a href="#safety">10. Vat Guard &amp; Safety</a></li>
-      <li><a href="#telemetry">11. Telemetry Studio</a></li>
-      <li><a href="#mobile">12. Mobile &amp; Camera</a></li>
-      <li><a href="#system">13. Themes &amp; Troubleshooting</a></li>
+      <li><a href="#ch-1">1. What CFW Does &amp; Targets</a></li>
+      <li><a href="#ch-2">2. First Install (Windows Builder)</a></li>
+      <li><a href="#ch-3">3. Wi-Fi OTA &amp; Stock Recovery</a></li>
+      <li><a href="#ch-4">4. Dashboard Login &amp; Basics</a></li>
+    </ol>
+
+    <div class="toc-grp">2 · Overview &amp; Resins</div>
+    <ol>
+      <li><a href="#ch-5">5. Overview &amp; Reading Force</a></li>
+      <li><a href="#ch-6">6. Files, Uploads &amp; History</a></li>
+      <li><a href="#ch-7">7. Resin Profiles &amp; Exposure</a></li>
+    </ol>
+
+    <div class="toc-grp">3 · Print Tuning (Physics)</div>
+    <ol>
+      <li><a href="#ch-8">8. Dynamic Wait (Settling)</a></li>
+      <li><a href="#ch-9">9. Tilt Speeds, Quiet &amp; Z Rise</a></li>
+      <li><a href="#ch-10">10. Dynamic Lift &amp; Suction Guard</a></li>
+      <li><a href="#ch-11">11. Dynamic Tilt (Early Reversal)</a></li>
+    </ol>
+
+    <div class="toc-grp">4 · Calibration &amp; Accuracy</div>
+    <ol>
+      <li><a href="#ch-12">12. Exposure Calibration Studio</a></li>
+      <li><a href="#ch-13">13. Elephant's Foot (Live EFC)</a></li>
+      <li><a href="#ch-14">14. XY Shrinkage Compensation</a></li>
+      <li><a href="#ch-15">15. Guided Bed Leveling (HH:MM)</a></li>
+      <li><a href="#ch-16">16. Force Sensor Calibration</a></li>
+    </ol>
+
+    <div class="toc-grp">5 · Safety &amp; Diagnostics</div>
+    <ol>
+      <li><a href="#ch-17">17. Vat Debris Guard &amp; Test</a></li>
+      <li><a href="#ch-18">18. Failed Print Guard &amp; Auto-Pause</a></li>
+      <li><a href="#ch-19">19. Heating, Mixing &amp; Silent Fan</a></li>
+      <li><a href="#ch-20">20. Telemetry Studio &amp; 4K Export</a></li>
+      <li><a href="#ch-21">21. Mobile Cockpit &amp; Live Camera</a></li>
+    </ol>
+
+    <div class="toc-grp">6 · System &amp; Recovery</div>
+    <ol>
+      <li><a href="#ch-22">22. System, Flex Plate, Z &amp; Help</a></li>
     </ol>
   </aside>
 
   <main>
     <header class="hero">
       <div class="eyebrow">
-        <span class="pill">User Manual · CFW V1.5.3</span>
-        <span class="pill ok">Beginner-Friendly Guide</span>
-        <span class="pill purple">Saturn 4 Ultra 12K / 16K &amp; Mars 5 Ultra</span>
+        <span class="pill">Complete User Manual · V1.5.3</span>
+        <span class="pill ok">Plain English + Deep Detail</span>
+        <span class="pill purple">6 Groups · 22 Guided Chapters</span>
       </div>
       <h1>Complete User Manual</h1>
       <p class="lead">
-        Everything you need to know to install, set up, and get cleaner, faster prints from your
-        Elegoo Saturn 4 Ultra (12K or 16K) or Mars 5 Ultra — explained in plain English, with no prior firmware experience needed.
-        Click any screenshot to zoom in full-size.
+        Learn not only <em>which button to click</em>, but <strong>how your resin printer actually behaves on every layer</strong> —
+        from squeeze-out physics and suction peel forces to live RLE pixel processing, Klipper-style bed leveling, and 40 Hz diagnostics.
+        Everything is grouped step by step so beginners can start safely in minutes while advanced users can dial in every detail.
+        Click any screenshot to zoom 1:1.
       </p>
     </header>
 
-    <!-- 1. QUICK START -->
-    <section class="doc-sec" id="start">
-      <h2><span class="num">1</span> Quick Start &amp; Golden Safety Rules</h2>
+    <!-- ===================================================== -->
+    <!-- GROUP 1: BASICS & INSTALL                             -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 1 · Basics &amp; Installation</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-1">
+      <div class="sec-kicker">Group 1 · Basics</div>
+      <h2><span class="num">1</span> What This CFW Does &amp; Supported Printers</h2>
+
+      <div class="box why">
+        <strong>Why stock firmware holds your printer back:</strong> Out of the box, Elegoo printers run completely "blind" during a print. Even though your printer already has a high-precision strain-gauge force sensor inside the Z arm, stock firmware ignores it during printing: it waits a fixed slicer timer on every layer (too short on huge bases, way too long on tiny supports) and tilts the vat all the way to <code>140&deg;</code> even when a layer popped free at <code>50&deg;</code>.
+      </div>
+
       <p>
-        Out of the box, Elegoo's stock firmware prints "blind": it waits the exact same fixed number of seconds and tilts the vat all the way to <code>140&deg;</code> on every single layer, whether that layer is a tiny support tip or a huge solid base.
+        This Open Custom Firmware (CFW) runs directly on the printer's Linux board alongside the stock print engine. It reads the force sensor at <strong>40 Hz</strong> (40 measurements per second) and inspects every compressed LCD layer stream (<code>RLE</code>) in real time before UV turns on. That unlocks:
       </p>
-      <p>
-        This Custom Firmware (CFW) reads your printer's built-in <strong>force sensor</strong> (40 times per second) and looks at each layer before exposing it. That lets the printer automatically adapt wait times, peel speeds, tilt angle, and dimensional accuracy — all <strong>100% locally on your home Wi-Fi</strong>, with no cloud required.
-      </p>
+      <ul>
+        <li><strong>Closed-loop settling &amp; peeling:</strong> Dynamic Wait, Dynamic Lift, Auto-Slow, Suction Cup Protection, Dynamic Tilt, and Z Single Rise.</li>
+        <li><strong>Live LCD pixel processing (zero re-slicing):</strong> True 2-Stage Core &rarr; Edge Elephant's Foot Compensation, per-resin XY Shrinkage scaling, Multi-Exposure calibration zones, and live <code>640&times;360</code> layer previews.</li>
+        <li><strong>Precision hardware tools:</strong> 7-step Guided Bed Leveling (<code>HH:MM</code>), 5-step Force Sensor Calibration, Vat Debris Guard, Failed Print Auto-Pause, 16K Smart Heating, and 25 kHz silent UV fan control.</li>
+        <li><strong>100% Local Privacy:</strong> Full frosted-glass web dashboard on your LAN/Wi-Fi with Elegoo Cloud &amp; forced OTA updates blocked by default (toggleable live anytime).</li>
+      </ul>
+
+      <h3>Supported Hardware Targets (All 6 Supported)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Target ID</th><th>Printer &amp; Mainboard Revision</th><th>Stock FW Base</th><th>Hardware Specifics</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>s4u16k_revA</code></td><td><strong>Saturn 4 Ultra 16K (Rev A)</strong></td><td><code>V1.5.9</code></td><td>Built-in vat heater (up to 50&deg;C) + 40 Hz gauge upgrade</td></tr>
+            <tr><td><code>s4u16k_revB</code></td><td><strong>Saturn 4 Ultra 16K (Rev B)</strong></td><td><code>V1.5.7B</code></td><td>Built-in vat heater (up to 50&deg;C) + 40 Hz gauge upgrade</td></tr>
+            <tr><td><code>s4u12k_revA</code></td><td><strong>Saturn 4 Ultra 12K (Rev A)</strong></td><td><code>V1.5.3</code></td><td>Native 40 Hz gauge + 25 kHz ultrasonic silent UV fan</td></tr>
+            <tr><td><code>s4u12k_revB</code></td><td><strong>Saturn 4 Ultra 12K (Rev B)</strong></td><td><code>V1.5.4B</code></td><td>Native 40 Hz gauge + 25 kHz ultrasonic silent UV fan</td></tr>
+            <tr><td><code>m5u_revA</code></td><td><strong>Mars 5 Ultra 9K (Rev A)</strong></td><td><code>V1.4.3</code></td><td>Native 40 Hz gauge + 25 kHz ultrasonic silent UV fan</td></tr>
+            <tr><td><code>m5u_revB</code></td><td><strong>Mars 5 Ultra 9K (Rev B)</strong></td><td><code>V1.5.1B</code></td><td>Native 40 Hz gauge + 25 kHz ultrasonic silent UV fan</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="box danger">
-        <strong>3 Golden Rules (Please Read Once):</strong>
-        <ul style="margin:6px 0 0">
-          <li><strong>Never cross-flash:</strong> Always use the build matching your exact printer model and board revision (<code>Rev A</code> vs. <code>Rev B</code>). The Windows Builder and Wi-Fi Updater check this automatically.</li>
-          <li><strong>Always verify MD5 on your USB stick:</strong> Before flashing from USB, let the Windows Builder verify the file on the stick (or check <code>MD5SUMS</code>).</li>
-          <li><strong>Do a real power cycle after installing/updating:</strong> Flip the physical rear power switch OFF for 5 seconds, then back ON. A soft reboot causes a harmless but annoying false force-sensor warning.</li>
-        </ul>
+        <strong>The 3 Golden Safety Rules (Memorize These):</strong>
+        <ol style="margin:6px 0 0;padding-left:20px">
+          <li><strong>Never cross-flash models or board revisions:</strong> Rev A (<code>V1.x.x</code>) and Rev B (<code>V1.x.xB</code>) use different UV drivers, and S4U 12K vs. Mars 5 Ultra have different LCD sizes and Z travel even though their PCB labels look similar.</li>
+          <li><strong>Always verify MD5 on your USB stick:</strong> The printer's bootloader does not verify file corruption on USB sticks. Always let the Windows Builder verify the MD5 on the stick (or compare against <code>MD5SUMS</code>) before flashing.</li>
+          <li><strong>Do a full physical power cycle after every install/update:</strong> Flip the rear power switch <strong>OFF</strong>, count to 5, and turn it back <strong>ON</strong>. A soft reboot leaves the strain-gauge board unsynced and causes a false self-check error.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="doc-sec" id="ch-2">
+      <div class="sec-kicker">Group 1 · Installation</div>
+      <h2><span class="num">2</span> First-Time Install (Windows CFW Builder)</h2>
+
+      <div class="box how">
+        <strong>How the install stays brick-safe:</strong> Your printer stores its system in separate flash partitions. This CFW replaces <strong>only</strong> the <code>/customer</code> application partition. The bootloader (U-Boot), partition table, Linux kernel, and base OS (<code>rootfs</code>) remain 100% factory stock. You never open the case, and standard USB flashing always works as an emergency safety net.
       </div>
 
-      <h3>Opening the Web Dashboard</h3>
+      <figure class="shot">
+        <img src="screenshots/windows_builder.png" alt="Windows CFW Builder showing automatic LAN printer detection, stock firmware backup, and verified USB image creation" loading="lazy">
+        <figcaption>Windows CFW Builder: auto-discovers your printer on LAN, backs up stock firmware, builds ChituUpgrade.bin, and verifies MD5 on your USB stick.</figcaption>
+      </figure>
+
+      <h3>Step-by-Step First Installation</h3>
       <ol class="steps">
-        <li>Find your printer's IP address on the printer touchscreen (<strong>Settings &rarr; Network</strong>), e.g. <code>192.168.1.42</code>.</li>
-        <li>Open <code>http://192.168.1.42/</code> in any browser on your PC, Mac, tablet, or phone.</li>
-        <li>You can view live status and charts right away. Click <strong>Log in</strong> in the top-left corner and enter the password you chose during installation whenever you want to change settings or start/stop prints.</li>
+        <li><strong>Download the Builder:</strong> Grab <code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code> from GitHub Releases. Each time you open it, it automatically downloads the latest lightweight CFW delta patches from GitHub.</li>
+        <li><strong>Connect to your printer over Wi-Fi:</strong> Enter your printer's IP address (from touchscreen <em>Settings &rarr; Network</em>) or click <strong>Auto-Discover LAN</strong>, then click <strong>Connect &amp; Check</strong>. The builder verifies your exact model, Rev A/B board, and checks for Elegoo's cached stock firmware on the printer.</li>
+        <li><strong>Choose a dashboard password &amp; Build:</strong> Set a password you'll use to log into the WebGUI (stored securely only on your printer). Click <strong>Build</strong> — the builder saves a clean backup of your stock firmware on your PC and generates a verified <code>ChituUpgrade.bin</code>.</li>
+        <li><strong>Copy to FAT32 USB &amp; Verify MD5:</strong> Insert a standard <strong>FAT32</strong> USB stick (8&ndash;32 GB works best) and click <strong>Copy to USB &amp; Verify MD5</strong>. Wait for the green MD5 match confirmation.</li>
+        <li><strong>Flash on the printer:</strong> Plug the USB stick into the printer while powered on, confirm the update prompt on the touchscreen, wait until it finishes and restarts, then <strong>unplug the USB stick</strong> and flip the physical rear power switch <strong>OFF (5 seconds) &rarr; ON</strong>.</li>
+      </ol>
+
+      <div class="box warn">
+        <strong>What if the builder says "no cached stock firmware found"?</strong> On a brand-new printer that has never updated, run Elegoo's official Wi-Fi OTA update once from the touchscreen so the stock file is cached, or select <em>Local Stock .bin</em> in the builder using the exact official stock firmware file for your model and Rev A/B.
+      </div>
+    </section>
+
+    <section class="doc-sec" id="ch-3">
+      <div class="sec-kicker">Group 1 · Updates &amp; Recovery</div>
+      <h2><span class="num">3</span> 1-Click Wi-Fi OTA Updates &amp; Stock Recovery</h2>
+      <p>
+        Once CFW is installed, you never need a USB stick or the Windows Builder again for future CFW updates.
+      </p>
+
+      <figure class="shot">
+        <img src="img/ota_update.png" alt="1-Click WebGUI Wi-Fi OTA Auto-Update modal in Midnight-Glass UI" loading="lazy">
+        <figcaption>1-Click WebGUI Auto-Update modal: checks GitHub via your browser, verifies hardware target &amp; MD5, and updates over Wi-Fi.</figcaption>
+      </figure>
+
+      <h3>How 1-Click Wi-Fi OTA Works</h3>
+      <ul>
+        <li><strong>Your printer stays 100% offline:</strong> Your <em>web browser</em> checks GitHub for a newer release (cached every 5 minutes when <em>Auto-check for CFW updates</em> is ON) and shows a green <strong>Update vX.Y.Z</strong> badge in the header.</li>
+        <li><strong>Safe verification before writing:</strong> Clicking <strong>Download &amp; Install</strong> downloads only the matching <code>cfw_update_&lt;target&gt;.tar.gz</code> bundle, checks your hardware target and board ID, verifies MD5, and installs cleanly over Wi-Fi.</li>
+        <li><strong>Nothing gets wiped:</strong> Your dashboard password, Force Sensor calibration, Resin Profiles, EFC/XY tuning, and Configuration Profiles are all preserved automatically.</li>
+        <li><strong>Offline PC fallback:</strong> You can also download <code>cfw_update_&lt;target&gt;.tar.gz</code> manually from GitHub Releases and upload it via <strong>System &rarr; Update CFW &rarr; Upload...</strong>.</li>
+        <li><strong>After updating:</strong> Always perform a full rear-switch power cycle (OFF 5 s &rarr; ON).</li>
+      </ul>
+
+      <h3>Returning to 100% Stock Elegoo Firmware</h3>
+      <ol class="steps">
+        <li><strong>Saturn 4 Ultra 16K users only:</strong> First switch <strong>Force Sensor Telemetry</strong> back from <code>40 Hz</code> to <code>5 Hz</code> under <em>System &rarr; Diagnostics &amp; Services</em> and power-cycle the printer.</li>
+        <li>With the printer idle and homed, go to <strong>System &rarr; Return to stock firmware</strong> and confirm — <em>or</em> plug in a FAT32 USB stick containing your backed-up stock <code>ChituUpgrade.bin</code> and flash normally.</li>
+      </ol>
+    </section>
+
+    <section class="doc-sec" id="ch-4">
+      <div class="sec-kicker">Group 1 · First Steps</div>
+      <h2><span class="num">4</span> Opening the Dashboard, Login &amp; Navigation</h2>
+      <p>
+        Open <code>http://&lt;your-printer-ip&gt;/</code> (for example <code>http://192.168.1.42/</code>) in Chrome, Edge, Firefox, or Safari on any device on your home network.
+      </p>
+
+      <h3>Understanding the Left Sidebar &amp; Status Dots</h3>
+      <ul>
+        <li><strong>Printer (Green dot):</strong> Live connection to the printer's main print engine (job progress, files, temperatures, pause/stop).</li>
+        <li><strong>Force sensor (Green dot):</strong> Live 40 Hz stream from the strain-gauge board. If red, the printer was soft-rebooted instead of power-cycled, or the logger is stopped.</li>
+        <li><strong>Controls (Green dot):</strong> Connection to the CFW settings &amp; calibration backend.</li>
+        <li><strong>Log in / Logged in:</strong> Reading status and telemetry requires no login. Changing settings, starting prints, or running wizards requires logging in once with your password.</li>
+        <li><strong>Built-in Tooltips:</strong> Hover over almost any switch, label, or number input (or tap its label on mobile) to read a concise explanation right inside the UI.</li>
+        <li><strong>Live Activity Pill:</strong> When you browse another tab while a print is running, a compact floating pill displays live layer progress, remaining time, and force — click it anytime to jump straight back to Overview.</li>
+      </ul>
+
+      <div class="box tip">
+        <strong>Mid-print safety:</strong> Almost every tuning control (Dynamic Wait, Dynamic Lift, Dynamic Tilt, Manual Exposure, Fan Speed, Failed Print Guard) can be toggled or edited <strong>while a print is running</strong>. Changes never interrupt an exposure — they apply cleanly on the next layer boundary.
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- GROUP 2: OVERVIEW, FILES & RESINS                     -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 2 · Daily Printing, Files &amp; Resins</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-5">
+      <div class="sec-kicker">Group 2 · Control Center</div>
+      <h2><span class="num">5</span> Overview Dashboard &amp; How to Read the Live Force Graph</h2>
+      <p>
+        The <strong>Overview</strong> tab is your live cockpit during a print. Learning to read the center <strong>40 Hz Force Graph</strong> takes 60 seconds and will teach you more about resin printing than months of trial-and-error!
+      </p>
+
+      <figure class="shot">
+        <img src="screenshots/overview.png" alt="Overview Dashboard showing live 40 Hz force chart, layer preview, job status, and Quick Features column" loading="lazy">
+        <figcaption>Overview during a live print: status &amp; 640&times;360 layer preview (left), 40 Hz force waveform (center), and Quick Features toggles (right).</figcaption>
+      </figure>
+
+      <div class="box how">
+        <strong>How to Read One Layer on the Force Graph (Left &rarr; Right):</strong>
+        <ol style="margin:6px 0 0;padding-left:20px">
+          <li><strong>Retract / Squish Spike (Tall Green Peak, <code>+g</code>):</strong> The build plate just lowered into the vat and is pushing liquid resin out from underneath. Thick or wide layers create tall positive spikes (often 3,000&ndash;15,000 g).</li>
+          <li><strong>Wait / Settling Tail (Yellow Band):</strong> As resin finishes flowing out, the force curve slopes smoothly downward toward zero. <strong>Dynamic Wait</strong> watches this slope and fires UV the instant it flattens out!</li>
+          <li><strong>UV Exposure (Purple Band):</strong> The line sits calm and flat while the LCD cures the resin.</li>
+          <li><strong>Tilt Peel / Lift (Blue Band, Cyan Dip <code>&minus;g</code>):</strong> The vat tilts down to peel the cured layer off the FEP film. Suction pulls the plate downward (negative grams), then snaps back toward zero the moment the layer lets go!</li>
+        </ol>
+      </div>
+
+      <h3>Key Controls on Overview</h3>
+      <ul>
+        <li><strong>Live vs. Per Layer &amp; Time Windows:</strong> Switch between <code>15 s</code>, <code>30 s</code>, <code>2 min</code>, and <code>10 min</code> live windows, or tap <strong>Per Layer</strong> to see layer-by-layer trends.</li>
+        <li><strong>Chart Overlays:</strong> Toggle <strong>Show stages</strong> (colored phase bands), <strong>Force Fill</strong> (green `+g` / cyan `&minus;g` gradient), and <strong>Peel Limit</strong> (dashed line showing your Dynamic Lift force ceiling).</li>
+        <li><strong>Auto-tare when idle:</strong> Automatically zeroes out small thermal sensor drift whenever the printer is idle so every print starts from a true <code>0 g</code> baseline.</li>
+        <li><strong>Live Print Preview (<code>640&times;360</code>):</strong> Shows the exact real-time pixel mask currently on the LCD, solid cross-section area (<code>cm&sup2;</code>), and plate coverage %, with a <strong>3D</strong> preview toggle and pop-out zoom modal.</li>
+        <li><strong>Plate Control &amp; Remote Dialog Dismiss:</strong> When idle, use <strong>Plate Control</strong> to run <strong>Home (Z + Tilt)</strong> or move Z manually. When a print finishes or stops and leaves a green "Confirm" dialog on the printer touchscreen, click <strong>Dismiss Printer Dialog</strong> to clear it remotely from your desk.</li>
+        <li><strong>Quick Features (Right Column):</strong> Instant ON/OFF toggles with live value summaries for every daily module — including a <strong>FLEX PLATE OFF/ON</strong> status badge at the top.</li>
+      </ul>
+    </section>
+
+    <section class="doc-sec" id="ch-6">
+      <div class="sec-kicker">Group 2 · File Management</div>
+      <h2><span class="num">6</span> Files, &gt;2 GB Wi-Fi Uploads &amp; Print History</h2>
+      <p>
+        Open <strong>Files &amp; Resins</strong> to manage all print files stored on the printer's internal memory over your local Wi-Fi.
+      </p>
+
+      <figure class="shot">
+        <img src="screenshots/mod_resins_xy.png" alt="Files list on the left and Resin Profiles, UV Power %, EFC, and XY Shrinkage on the right" loading="lazy">
+        <figcaption>Files &amp; Resins tab: large Wi-Fi uploads and job history on the left; Resin Profiles, UV Power %, EFC, and XY scaling on the right.</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>Upload &gt;2 GB Files Over Wi-Fi:</strong> Stock firmware breaks on large high-resolution files. CFW streams <code>.goo</code> and <code>.ctb</code> files over 2 GB cleanly without running out of memory.</li>
+        <li><strong>Search, Sort &amp; Actions:</strong> Filter files by name, sort by <em>Newest</em>, <em>Name</em>, or <em>Size</em>, and start prints, download files back to your PC, or delete old files in one click.</li>
+        <li><strong>Start Print Dialog:</strong> Shows the file thumbnail, confirms your active Resin Profile / settings changes before starting, and lets you start printing remotely.</li>
+        <li><strong>History Tab:</strong> Lists past completed print jobs with dates, sizes, and layer counts — click any job to inspect its full 40 Hz recording in Telemetry Studio.</li>
+      </ul>
+    </section>
+
+    <section class="doc-sec" id="ch-7">
+      <div class="sec-kicker">Group 2 · Exposure &amp; Resins</div>
+      <h2><span class="num">7</span> Resin Profiles, UV Power % &amp; Manual Exposure</h2>
+
+      <div class="box why">
+        <strong>Why use Resin Profiles on the printer instead of re-slicing?</strong> Suppose you sliced a favorite miniature last month for gray resin, and today you want to print it in tough ABS-like resin or clear resin. With <strong>Resin Profiles</strong>, you never have to open your slicer again — just select the new resin profile on the printer and hit Print!
+      </div>
+
+      <h3>How Resin Profiles Work</h3>
+      <ul>
+        <li><strong>Multi-Thickness Matching:</strong> Inside a single Resin Profile (e.g. <em>Elegoo 8K ABS-Like 3.0 Clay</em>), click <strong>+ Add layer thickness</strong> to save separate recipes for <code>20 &micro;m</code>, <code>30 &micro;m</code>, <code>35 &micro;m</code>, and <code>50 &micro;m</code>. When a job starts, the printer measures each layer's real Z step — <strong>even on variable-layer-height files</strong> — and applies the exact matching row automatically!</li>
+        <li><strong>UV Power % (<code>30&ndash;100%</code>):</strong> Reduces UV LED brightness via hardware PWM. Lowering UV Power (e.g. to <code>60&ndash;80%</code>) gives wider exposure forgiveness on ultra-fast or clear resins and reduces light bleed on tiny details.</li>
+        <li><strong>Bottom / Normal Exposure &amp; Wait Ceilings:</strong> Overrides the sliced file's bottom exposure, normal exposure, bottom layer count, transition layer count, and wait-before-cure caps.</li>
+        <li><strong>Per-Resin EFC &amp; XY Shrinkage:</strong> Each resin can store its own <strong>Elephant Foot Compensation</strong> settings and <strong>XY Shrinkage %</strong> scale so switching resins switches dimensional accuracy automatically.</li>
+      </ul>
+
+      <h3>Manual Exposure Override</h3>
+      <p>
+        Switch to the <strong>Manual Exposure</strong> tab on the right when you want a quick temporary tweak without editing a saved profile. You can override bottom and/or normal exposure time before a print starts — or even <strong>mid-print</strong> if you want to dial exposure up or down on the fly. It resets automatically to the file's defaults as soon as the job finishes.
+      </p>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- GROUP 3: PRINT TUNING (MOTION & SETTLING PHYSICS)     -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 3 · Print Tuning (Motion &amp; Settling Physics)</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-8">
+      <div class="sec-kicker">Group 3 · Resin Settling</div>
+      <h2><span class="num">8</span> Dynamic Wait (Squeeze-Out Settling Physics)</h2>
+
+      <div class="box why">
+        <strong>What is "blooming" and why does Wait Before Cure matter?</strong> Imagine pressing a flat plate down into cold honey. Even after your hand stops moving, the honey keeps squishing sideways for several seconds. In a resin printer, if the UV light turns on while resin is still squishing out, the moving resin gets half-cured into fuzzy ridges and swollen walls ("blooming"). Fixed slicer waits guess blindly — Dynamic Wait measures the real pressure so UV turns on at the exact right millisecond.
+      </div>
+
+      <figure class="shot">
+        <img src="screenshots/mod_dynamic_wait.png" alt="Dynamic Wait settings card with Fast/Balanced/Thick presets, settle threshold, and live per-layer settling bar chart" loading="lazy">
+        <figcaption>Dynamic Wait: presets and thresholds on the left; live per-layer settling bar chart (green = settled, amber = hit max wait) on the right.</figcaption>
+      </figure>
+
+      <h3>Every Setting Explained</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>Typical Range</th><th>Plain-English Explanation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Presets</strong></td><td><code>Fast</code> / <code>Balanced</code> / <code>Thick resin</code></td><td>One-click tested starting values for thin water-washable/fast resin, standard ABS-like resin, or cold/viscous engineering resin. Review and click <strong>Apply</strong>.</td></tr>
+            <tr><td><strong>Settle threshold (g)</strong></td><td><code>1.5&ndash;6.0 g</code> (default <code>3.5 g</code>)</td><td>How still the pressure must become before UV turns on. <strong>Lower</strong> = stricter (glass-smooth walls, slightly longer wait); <strong>Higher</strong> = fires UV sooner (faster prints).</td></tr>
+            <tr><td><strong>Settle hold time (s)</strong></td><td><code>0.5&ndash;1.0 s</code></td><td>How long the force must stay continuously calmer than your threshold before firing UV — prevents tiny vibrations from triggering UV prematurely.</td></tr>
+            <tr><td><strong>Minimum wait (s)</strong></td><td><code>0.5&ndash;1.5 s</code></td><td>Guaranteed shortest pause after the plate finishes lowering, even on tiny layers, so resin always gets a moment to begin flowing out.</td></tr>
+            <tr><td><strong>Maximum wait (s)</strong></td><td><code>15&ndash;45 s</code> (default <code>30 s</code>)</td><td>Safety ceiling so printing never stalls forever on huge solid bases or cold winter resin.</td></tr>
+            <tr><td><strong>Wait on bottom layers too</strong></td><td><code>ON</code> (recommended)</td><td>Uses Dynamic Wait on your bottom burn-in layers too so bases don't bloom or squish unevenly. Turn OFF to let bottom layers use your slicer's fixed wait timer.</td></tr>
+            <tr><td><strong>First layers (raft)</strong></td><td><code>0</code> or <code>10&ndash;25</code> layers</td><td>Wide starting rafts squish lots of resin and take much longer to calm down than supports above them. Set above <code>0</code> to unlock separate, more forgiving <em>Base Settle / Min / Max</em> rules just for the raft so the rest of your print stays ultra-sharp.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Reading the Live Settling Chart &amp; Running Dry-Run Tests</h3>
+      <ul>
+        <li><strong>Green bars</strong> = resin settled naturally before hitting your cap. <strong>Amber bars</strong> = layer reached <em>Maximum wait</em> (normal on giant flat bases; if <em>most</em> layers are amber, raise <em>Settle threshold</em> slightly or warm your resin).</li>
+        <li><strong>Wait Times Dry-Run Tester:</strong> Lets you dip your build plate into real resin with UV completely OFF so you can measure your exact resin's settling behavior without curing a drop.</li>
+      </ul>
+
+      <div class="box tip">
+        <strong>Beginner Starter Recipe:</strong> Select <strong>Balanced</strong> &rarr; click <strong>Apply</strong>. In your desktop slicer (Chitubox/Lychee), set <em>Wait Before Cure</em> to <code>0.5&ndash;1.0 s</code> (Dynamic Wait automatically extends whenever the resin needs more time).
+      </div>
+    </section>
+
+    <section class="doc-sec" id="ch-9">
+      <div class="sec-kicker">Group 3 · Motion Basics</div>
+      <h2><span class="num">9</span> Custom Tilt Speeds, Slow Start (N), Quiet Tilt &amp; Z Single Rise</h2>
+      <p>
+        Before Dynamic Lift and Dynamic Tilt even kick in, three foundational motion upgrades make your printer smoother, quieter, and faster right away.
+      </p>
+
+      <figure class="shot">
+        <img src="screenshots/mod_dynamic_tilt.png" alt="Tilt & Motion panel showing Slow start layers, Quiet Tilt Motor, Z Single Rise, and Dynamic Tilt simulator" loading="lazy">
+        <figcaption>Top strip: Slow start layers (N), Quiet Tilt Motor, and Z Single Rise; bottom section: Dynamic Tilt &amp; interactive simulator.</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>Slow start layers (<code>N</code>, e.g. <code>15</code>):</strong> Your bottom and transition layers have the biggest surface area and anchor the entire print to the build plate. Setting <code>N = 15</code> forces layers 1&ndash;15 to always use your slow, gentle starting speeds AND a full <code>140&deg;</code> tilt. From layer 16 onward, fast speeds and Dynamic Tilt engage automatically.</li>
+        <li><strong>Custom Tilt Speeds:</strong> Lets you tune separate <strong>Release</strong> (peeling down) and <strong>Return</strong> (lifting back up) speeds for Slow Start layers (1&ndash;N) vs. Normal layers (after N). Click <strong>Stock Values</strong> anytime to compare against factory speeds.</li>
+        <li><strong>Quiet Tilt Motor:</strong> Switches the tilt stepper driver into ~31 kHz silent PWM mode — removes the harsh singing whine during vat tilting with zero loss of torque.</li>
+        <li><strong>Z Single Rise (<code>0.05&ndash;5.0 mm/s</code>):</strong> On stock firmware, every layer performs two tiny, painfully slow <code>0.05 mm/s</code> Z moves, wasting ~3&ndash;4 seconds per layer (over an hour on a 1,500-layer print!). <strong>Z Single Rise</strong> merges them into one smooth upward lift timed right during vat return. Recommended starter speed: <code>1.0 mm/s</code>.</li>
+      </ul>
+    </section>
+
+    <section class="doc-sec" id="ch-10">
+      <div class="sec-kicker">Group 3 · Closed-Loop Peel Speed</div>
+      <h2><span class="num">10</span> Dynamic Lift, Auto-Slow &amp; Suction Cup Protection</h2>
+
+      <div class="box how">
+        <strong>How closed-loop peeling works:</strong> Pulling a wide cured layer off the FEP film too fast creates huge suction forces that snap thin supports or tear prints in half. Pulling <em>every</em> layer slowly wastes hours. <strong>Dynamic Lift</strong> reads your actual peel force in grams and adjusts peel speed layer-by-layer automatically — gentle when suction is high, fast when suction is light.
+      </div>
+
+      <h3>The 3 Protections Working Together</h3>
+      <ol class="steps">
+        <li><strong>Dynamic Lift (Max Peel Force ceiling):</strong> You set a comfortable <strong>Max Peel Force</strong> target (for example <code>3000 g</code>). The printer maintains a steady comfort band (<code>75&ndash;100%</code> of your limit). Whenever suction rises above your ceiling, peel starting speed smoothly drops; as layers get easier, speed ramps back up. The moment a layer snaps free from the film, it jumps straight to fast speed!</li>
+        <li><strong>Auto-Slow on Area Jump:</strong> Dynamic Lift reacts to the previous layer — but what if layer 200 is tiny support tips (0.5 cm&sup2;) and layer 201 is suddenly a huge solid base (40 cm&sup2;)? <strong>Auto-Slow</strong> looks ahead at the <em>upcoming</em> layer's pixel area before peeling begins and pre-slows the peel speed so the sudden jump never snaps your supports!</li>
+        <li><strong>Suction Cup Protection (Smart Cavity Detector):</strong> Hollow models without proper drain holes trap air/resin like a plunger ("suction cups"), causing exploded walls and blown-out layers. The CFW scans every layer's LCD image for enclosed dark cavities and cross-checks them against real peel stress and retract squish:
+          <ul>
+            <li><strong>Properly vented hollow prints</strong> run at full speed with zero false slowdowns.</li>
+            <li><strong>Confirmed unvented suction cups</strong> automatically trigger gentle slow peel starts, extend Back-Plate Guard, and hold Dynamic Wait settling so the walls survive cleanly.</li>
+            <li>Turn the switch OFF if you want observe-only warnings in Telemetry Studio without slowing the print.</li>
+          </ul>
+        </li>
       </ol>
 
       <div class="box tip">
-        <strong>Good to know:</strong> Every feature can be turned ON or OFF individually — even <strong>in the middle of a print</strong>. Any change you make waits safely and applies between layers.
+        <strong>Beginner Starter Setup:</strong> Enable <strong>Dynamic Lift</strong> (default <code>3000 g</code> on 12K/16K), <strong>Auto-Slow on Area Jump</strong>, and <strong>Suction Cup Protection</strong>. You can use <strong>Reset Start Speed</strong> anytime to drop immediately back to the gentlest <code>10 &deg;/s</code> start speed.
       </div>
     </section>
 
-    <!-- 2. INSTALL & UPDATES -->
-    <section class="doc-sec" id="install">
-      <h2><span class="num">2</span> Installing &amp; 1-Click Wi-Fi Updates</h2>
-      <p>
-        This CFW only replaces the printer's application partition (<code>/customer</code>). Your bootloader, kernel, and system partitions stay 100% stock, so you never have to open the printer and you can always return to stock firmware in minutes.
-      </p>
+    <section class="doc-sec" id="ch-11">
+      <div class="sec-kicker">Group 3 · Adaptive Tilt Angle</div>
+      <h2><span class="num">11</span> Dynamic Tilt (Early Reversal &amp; Back-Plate Guard)</h2>
 
-      <div class="shot-pair">
-        <figure class="shot">
-          <img src="screenshots/windows_builder.png" alt="Windows CFW Builder showing automatic LAN discovery and safe USB image creation" loading="lazy">
-          <figcaption>First-time install: Windows CFW Builder auto-detects your printer model and board revision over Wi-Fi.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="img/ota_update.png" alt="1-Click WebGUI Wi-Fi OTA Auto-Update modal" loading="lazy">
-          <figcaption>Future updates: 1-click Wi-Fi OTA directly from the WebGUI — no USB stick needed.</figcaption>
-        </figure>
+      <div class="box how">
+        <strong>Why full 140&deg; tilting is mostly wasted travel:</strong> Because the vat tilts from a hinge at the front, most layers pop cleanly off the FEP film between <code>45&deg;</code> and <code>75&deg;</code>. Stock firmware blindly keeps tilting all the way down to <code>140&deg;</code> and all the way back up — cutting that empty motion in half saves <strong>30&ndash;50% of peel travel time</strong> and doubles FEP film life!
       </div>
 
-      <h3>First-Time Installation (Windows CFW Builder)</h3>
+      <h3>Every Dynamic Tilt Setting Explained</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Control</th><th>Default</th><th>Plain-English Explanation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Minimum tilt (&deg;)</strong></td><td><code>45&deg;</code></td><td>The absolute shortest tilt allowed (<code>40&ndash;130&deg;</code>). Even if a tiny tip separates at <code>20&deg;</code>, the vat always tilts at least to <code>45&deg;</code> so fresh resin flows smoothly under the part.</td></tr>
+            <tr><td><strong>Peel detection drop (%)</strong></td><td><code>30%</code></td><td>How far suction force must fall from its peak (<code>10&ndash;80%</code>) before the printer confirms the layer has peeled off the film. <strong>Higher %</strong> waits for a bigger drop (more cautious); <strong>lower %</strong> reacts sooner (faster). Shared with Dynamic Lift.</td></tr>
+            <tr><td><strong>Safety margin (&deg;)</strong></td><td><code>+12&deg;</code></td><td>Extra degrees of tilt added <em>after</em> peel detection so stretchy FEP film or flexible resins pull completely clear before returning.</td></tr>
+            <tr><td><strong>Back-plate guard (Geometry Gate)</strong></td><td><code>ON</code></td><td><strong>Crucial!</strong> Because the hinge is at the front of the printer, parts sitting near the <em>rear</em> of the build plate need a steeper tilt angle to peel than parts near the front. Back-plate guard reads the exact Y-position of your model on the LCD and enforces a safe minimum angle so the vat never reverses early while a rear part is still stuck.</td></tr>
+            <tr><td><strong>Snap-off finish</strong></td><td><code>ON</code></td><td>Performs a quick, crisp <code>12&deg;</code> acceleration flick at the end of the tilt right before returning to cleanly break off any stubborn hanging resin edges.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Use the interactive <strong>How It Works · Simulator</strong> graph on the right side of the Dynamic Tilt card — as you nudge any slider, the curve immediately updates to show your Back-plate gate angle, Peel drop point, Safety margin, Snap flick, and estimated seconds saved per layer!
+      </p>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- GROUP 4: CALIBRATION & DIMENSIONAL ACCURACY           -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 4 · Calibration &amp; Dimensional Accuracy</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-12">
+      <div class="sec-kicker">Group 4 · Exposure Tuning</div>
+      <h2><span class="num">12</span> Exposure Calibration Studio (Browser STL Slicer)</h2>
+
+      <div class="box why">
+        <strong>Why slice calibration tests in your browser?</strong> Every new resin needs an exposure test, and doing it manually in a desktop slicer is slow and error-prone (and once you drop 6 identical test pieces into your IPA wash station, it's way too easy to forget which piece was <code>1.65 s</code> and which was <code>2.05 s</code>!).
+      </div>
+
+      <figure class="shot">
+        <img src="screenshots/calibration_studio.png" alt="Exposure Calibration Studio in-browser STL slicer with 6 exposure zones and raised 3D nameplate preview" loading="lazy">
+        <figcaption>Calibration Studio: load any .stl/.goo/.ctb, choose 1&ndash;8 zones, preview the build plate &amp; raised 3D nameplate tab, and print in one click.</figcaption>
+      </figure>
+
+      <h3>Step-by-Step Workflow</h3>
       <ol class="steps">
-        <li>Download <code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code> from GitHub Releases. It automatically fetches the latest CFW patches.</li>
-        <li>Enter your printer's IP (or click <strong>Auto-Discover LAN</strong>) and click <strong>Connect &amp; Check</strong>. The app detects your exact model and Rev A/B board.</li>
-        <li>Set a password for your WebGUI and click <strong>Build</strong>. The builder grabs your printer's cached stock firmware, saves a clean stock backup on your PC, and creates a verified <code>ChituUpgrade.bin</code>.</li>
-        <li>Plug in a <strong>FAT32</strong> USB stick and click <strong>Copy to USB &amp; Verify MD5</strong>.</li>
-        <li>Insert the USB stick into your printer, confirm the update on screen, unplug the stick when finished, and flip the rear power switch OFF &rarr; ON.</li>
+        <li><strong>Load a model:</strong> Click <strong>Load .stl / .goo / .ctb</strong> from your computer (or pick a file already on your printer). Works with Cones of Calibration, AmeraLabs Town, Boxes of Calibration, XP2 Validator, or any STL.</li>
+        <li><strong>Pick Tile Count:</strong> Choose <strong>1X, 2X, 3X, 4X, 6X, or 8X</strong> (8-zone <code>4&times;2</code> grid is available on 10-inch Saturn printers; Mars uses up to 6 zones).</li>
+        <li><strong>Set Exposure Range:</strong> Pick your <strong>Resin Profile</strong> (auto-fills layer height, bottom layers, transition layers, and UV %), choose your middle <strong>Base Exposure</strong> (e.g. <code>1.85 s</code>) and <strong>Step &Delta;T</strong> (e.g. <code>0.2 s</code>). You can also fine-tune any individual zone's exposure time directly in the table.</li>
+        <li><strong>Side Nameplate Tab:</strong> Leave ON! It attaches a rounded side tab with <code>+0.80 mm</code> raised 3D text onto every single tile showing zone number, exact exposure seconds, layer height, and UV % (you can pick the edge side or rotate text <code>0&deg; / 180&deg;</code>).</li>
+        <li><strong>Click Generate, Upload &amp; Print:</strong> Your browser slices the STL at native 16K/12K/9K pixel resolution, uploads the <code>.goo</code> file, arms the on-printer Multi-Exposure engine automatically, and starts printing. Multi-Exposure turns itself back OFF cleanly when the test completes.</li>
       </ol>
 
-      <h3>Future Updates (1-Click Wi-Fi OTA)</h3>
-      <p>
-        Once CFW is installed, open <strong>System &rarr; Firmware Update</strong> in the WebGUI. Your browser checks GitHub for a newer release (your printer itself stays offline on your LAN), verifies the target and MD5 checksum, and updates over Wi-Fi while keeping your password, calibration, and resin profiles intact.
-      </p>
-
-      <div class="box plain">
-        <strong>Returning to 100% stock Elegoo firmware:</strong> Open <strong>System &rarr; Settings &rarr; Return to stock firmware</strong>, or simply flash the stock backup <code>ChituUpgrade.bin</code> from a FAT32 USB stick at any time.
-      </div>
-    </section>
-
-    <!-- 3. OVERVIEW DASHBOARD -->
-    <section class="doc-sec" id="overview">
-      <h2><span class="num">3</span> Overview Dashboard (Your Control Center)</h2>
-      <p>
-        The <strong>Overview</strong> tab is where you will spend most of your time. It shows everything happening inside your printer at a glance, updated live while printing.
-      </p>
-
       <figure class="shot">
-        <img src="screenshots/overview.png" alt="Frosted-glass local WebGUI Overview showing live printing, 40 Hz force chart, layer preview, and dynamic mode toggles" loading="lazy">
-        <figcaption>Overview tab during a live print: real-time layer preview, 40 Hz force graph, temperatures, and one-click dynamic mode switches.</figcaption>
+        <img src="img/calibration_print_result.jpg" alt="Real calibration resin print showing crisp raised 3D nameplate tabs with zone number, exposure time, layer height, and UV percentage" loading="lazy">
+        <figcaption>Actual resin result: every test tile comes out permanently labeled in crisp raised 3D lettering so pieces never mix up during washing &amp; curing.</figcaption>
       </figure>
 
+      <h3>Zone Tools Tab (Spot Vat Clean &amp; 6-Zone LCD Test)</h3>
       <ul>
-        <li><strong>Live Layer Preview (640&times;360):</strong> Shows the exact cross-section currently being cured on the LCD, along with layer number, area (<code>cm&sup2;</code>), and remaining time.</li>
-        <li><strong>Live 40 Hz Force Chart:</strong> Shows real-time grams of force on the build plate. Positive spikes mean resin squishing down before exposure; negative dips show suction pulling on the FEP film during peel.</li>
-        <li><strong>Quick Dynamic Mode Toggles:</strong> Turn <em>Dynamic Wait</em>, <em>Dynamic Lift</em>, <em>Dynamic Tilt</em>, or <em>Vat Guard</em> ON/OFF right from the home screen without digging through menus.</li>
-        <li><strong>Printer Health &amp; Temps:</strong> UV LED temperature, vat temperature (on 16K), CPU/RAM usage, release film counter, and instant Pause/Stop controls.</li>
+        <li><strong>Spot Vat Clean:</strong> Had a small support fail in just one corner of the vat? Expose only that specific zone to peel up the debris without curing and wasting a full tank-wide sheet of resin.</li>
+        <li><strong>6-Zone LCD Screen Test:</strong> Resin-free dry diagnostic that lights up individual zones on your LCD so you can inspect screen uniformity, dead pixels, and masking accuracy.</li>
       </ul>
     </section>
 
-    <!-- 4. DYNAMIC WAIT -->
-    <section class="doc-sec" id="wait">
-      <h2><span class="num">4</span> Dynamic Wait (No More Blind Waiting)</h2>
-      <p>
-        When the build plate lowers into thick resin, the resin needs a moment to squish out from underneath before the UV light turns on. If UV fires too early, you get blurry walls ("blooming") and weak layers. If you set a huge fixed wait time in your slicer (like 4&ndash;5 seconds), you waste hours on tiny support layers that settled in less than a second.
-      </p>
+    <section class="doc-sec" id="ch-13">
+      <div class="sec-kicker">Group 4 · Crisp Bottom Edges</div>
+      <h2><span class="num">13</span> Elephant's Foot Compensation (Live 2-Stage RLE EFC)</h2>
 
-      <figure class="shot">
-        <img src="screenshots/mod_dynamic_wait.png" alt="Dynamic Wait settings panel with stability window, min/max wait times, and per-layer settling bars" loading="lazy">
-        <figcaption>Dynamic Wait watches the force sensor and fires UV the exact moment resin stops moving.</figcaption>
-      </figure>
-
-      <h3>How It Works (In Plain English)</h3>
-      <p>
-        Instead of guessing a wait time, <strong>Dynamic Wait</strong> watches the force sensor while the plate presses into the resin. As soon as the force stops dropping (meaning the resin has finished flowing out), it immediately triggers UV exposure — as fast as <code>0.6 s</code> on light layers, and automatically longer on big solid layers.
-      </p>
-
-      <ul>
-        <li><strong>Stability Window (g):</strong> How still the force needs to be before firing UV. Smaller = stricter (smoother walls, slightly longer wait). Default works great for most resins.</li>
-        <li><strong>Min / Max Wait (s):</strong> Safety guardrails. Even if resin settles instantly, it waits at least <em>Min</em>; even if resin is freezing cold, it never waits longer than <em>Max</em>.</li>
-        <li><strong>Bottom &amp; Transition Layers:</strong> Separate, stricter rules for the first few layers so your print sticks firmly with zero elephant's foot blooming.</li>
-        <li><strong>Wait Times Dry-Run Tester:</strong> A built-in no-UV test tool that dips your plate without curing resin so you can see how fast your specific resin actually settles.</li>
-      </ul>
-
-      <div class="box tip">
-        <strong>Beginner Tip:</strong> Turn <strong>Dynamic Wait ON</strong> and set your slicer's "Wait Before Cure" to <code>0 s</code> (or leave it low — Dynamic Wait takes over automatically). Watch the live settling bars on the first print to see how much time it saves!
+      <div class="box why">
+        <strong>Why bottom layers bulge ("elephant's foot"):</strong> Bottom burn-in layers receive 6&ndash;12&times; more UV light than normal layers so the print sticks to the build plate. All that extra light bleeds sideways into the surrounding resin while the plate squishes liquid outward — creating a thick flared lip around the base. Slicer "bottom tolerance" simply shrinks bottom layers, which erases fine text, bevels, and skinny support bases.
       </div>
-    </section>
-
-    <!-- 5. DYNAMIC LIFT, TILT & Z -->
-    <section class="doc-sec" id="tilt">
-      <h2><span class="num">5</span> Dynamic Lift, Auto-Slow, Dynamic Tilt &amp; Z Single Rise</h2>
-      <p>
-        This tab controls how gently and quickly your printer peels each cured layer off the FEP film. Think of it like automatic cruise control for your vat tilt motor.
-      </p>
 
       <figure class="shot">
-        <img src="screenshots/mod_dynamic_tilt.png" alt="Print Tuning panel showing Dynamic Lift, Auto-Slow, Dynamic Tilt, Z Single Rise, and Quiet Tilt controls" loading="lazy">
-        <figcaption>Print Tuning: closed-loop peel speed, early tilt reversal, continuous Z lift, and silent stepper drive.</figcaption>
+        <img src="screenshots/mod_efc.png" alt="Elephant Foot Compensation panel illustrating 2-Stage Core + Edge curing and 6-Zone Calibration Print" loading="lazy">
+        <figcaption>Live 2-Stage EFC modifies bottom layers in real time inside the printer's compressed RLE stream — works with every slicer and USB/Wi-Fi print.</figcaption>
       </figure>
 
-      <ul>
-        <li><strong>Dynamic Lift (Smart Peel Speed):</strong> You set a comfortable <em>Max Peel Force</em> ceiling (in grams). On small layers, the printer peels fast to save time. When a big layer creates heavy suction approaching your limit, the printer smoothly slows down to protect your supports and FEP film.</li>
-        <li><strong>Auto-Slow on Area Jump:</strong> Looks ahead at the next layer's geometry. If your model suddenly jumps from tiny supports to a huge flat floor, the printer slows down <em>before</em> the suction spike even happens.</li>
-        <li><strong>Dynamic Tilt (Early Reversal):</strong> Stock firmware always tilts the vat all the way to <code>140&deg;</code> even if the layer popped off the film at <code>55&deg;</code>. Dynamic Tilt detects the exact angle where the layer separates (<code>Sep&deg;</code>) and smoothly reverses early (down to <code>45&deg;</code>), cutting print time and film wear dramatically.</li>
-        <li><strong>Z Single Rise:</strong> Stock firmware makes two slow Z-axis micro-moves on every layer, wasting 3&ndash;4 seconds per layer. Z Single Rise replaces them with one smooth continuous Z lift while the vat returns.</li>
-        <li><strong>Quiet Tilt (Optional):</strong> Switches the tilt stepper driver to ~31 kHz silent drive so the printer sounds noticeably quieter.</li>
-      </ul>
-
-      <div class="box tip">
-        <strong>Recommended Starting Setup:</strong> Enable <strong>Dynamic Lift</strong>, <strong>Auto-Slow</strong>, <strong>Dynamic Tilt</strong>, and <strong>Z Single Rise</strong> with their default settings. Use <em>Normal</em> mode for detailed miniatures/large flat parts, or <em>Fast</em> mode for everyday prints.
+      <h3>The 3 Modes Compared</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Mode</th><th>How it works</th><th>When to use</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>2-Stage (Core + Edge)</strong></td><td>Splits every bottom layer into two flashes: <strong>Stage 1</strong> cures only the shrunken inner core (full bottom time minus normal time) while excess resin escapes freely; <strong>Stage 2</strong> flashes the full unmodified outer silhouette for normal layer time (<code>100%</code>).</td><td><strong>Recommended for almost everyone.</strong> Zero bulge, full plate adhesion, preserves thin supports &amp; fine engravings.</td></tr>
+            <tr><td><strong>Erosion</strong></td><td>Single-pass inward shrink of the bottom perimeter by your <em>Inset width</em>, fading smoothly across transition layers (<em>Auto</em>, <em>Linear</em>, or <em>Flat</em> taper).</td><td>Only if you specifically want a smaller bottom footprint or single-flash compatibility.</td></tr>
+            <tr><td><strong>Edge Dim</strong></td><td>Single-pass mode that reduces LCD brightness (<code>30&ndash;60%</code>) on just the outer border pixels while keeping the core at 100%.</td><td>Fast alternative when printing simple geometric shapes on dark/opaque resins.</td></tr>
+          </tbody>
+        </table>
       </div>
-    </section>
 
-    <!-- 6. ELEPHANT'S FOOT COMPENSATION -->
-    <section class="doc-sec" id="efc">
-      <h2><span class="num">6</span> Elephant's Foot Compensation (Live 2-Stage EFC)</h2>
-      <p>
-        When you print directly on the build plate (without supports), the bright bottom layers over-expose the outer rim and create a thick ridge around the base — called <strong>elephant's foot</strong>. Traditional slicer fixes shrink the bottom layers statically, which often erases fine text or crisp bevels.
-      </p>
-
-      <figure class="shot">
-        <img src="screenshots/mod_efc.png" alt="True 2-Stage Elephant's Foot Compensation panel with Core to Edge controls and 6-zone test" loading="lazy">
-        <figcaption>Live 2-Stage EFC splits bottom layers in real time into Core Curing followed by Edge Curing — no re-slicing needed.</figcaption>
-      </figure>
-
-      <h3>How Live 2-Stage EFC Solves It</h3>
-      <p>
-        The printer modifies the layer live right before sending it to the LCD:
-      </p>
+      <h3>How to Dial In Your Exact Inset Width in 15 Minutes</h3>
       <ol class="steps">
-        <li><strong>Stage 1 — Core Curing:</strong> Exposes the inner core of the layer first (shrunk inward by your chosen width in &micro;m) so the part anchors firmly to the plate while excess resin escapes freely.</li>
-        <li><strong>Stage 2 — Edge Curing:</strong> Briefly exposes the full crisp outer edge at normal-layer intensity, keeping tiny details razor sharp with zero bottom flare.</li>
+        <li>Switch to the <strong>6-Zone Calibration Print</strong> tab inside <em>Calibration Zone &rarr; Elephant Foot</em>.</li>
+        <li>Click <strong>Generate &amp; Print 10mm Cubes</strong> (builds <code>_cfw_efc_cal_10mm.goo</code> with six labeled <code>10&times;10&times;5 mm</code> cubes using your active Resin Profile, testing 6 inset widths in one shot).</li>
+        <li>Inspect the bottom edges of all 6 cubes (or measure base vs. top width with calipers). Pick the cube with a perfectly flush, vertical wall (typically <code>0.12&ndash;0.25 mm</code> on most resins).</li>
+        <li>Enter that <strong>Inset width</strong> in <em>Compensation Settings</em>, leave <strong>Layers to compensate</strong> on <strong>Auto (Bottom + Transition)</strong>, and click <strong>Save to active Resin Profile</strong>.</li>
       </ol>
 
-      <div class="box tip">
-        <strong>How to Dial It In (1 Print):</strong> Click the built-in <strong>6-Zone EFC Test</strong> button. It prints 6 small test coupons with different inset widths (&micro;m) in a single run — just pick the cleanest edge and enter that number.
+      <div class="box warn">
+        <strong>Avoid double compensation:</strong> Turn OFF bottom-tolerance / elephant-foot compensation inside Chitubox or Lychee whenever CFW EFC is enabled.
       </div>
     </section>
 
-    <!-- 7. RESINS, XY & EXPOSURE -->
-    <section class="doc-sec" id="resins">
-      <h2><span class="num">7</span> Resin Profiles, XY Shrinkage &amp; Manual Exposure</h2>
+    <section class="doc-sec" id="ch-14">
+      <div class="sec-kicker">Group 4 · Mechanical Fit</div>
+      <h2><span class="num">14</span> Live XY Shrinkage Compensation (95.00%&ndash;105.00%)</h2>
       <p>
-        Different resins shrink slightly differently when cured (typically 0.5%&ndash;2%). If you print mechanical parts, miniatures with peg-and-socket joints, or enclosures, you can now fix dimensional accuracy right on the printer without ever going back to your desktop slicer.
+        Photopolymer resins naturally shrink by <code>0.5%&ndash;2.5%</code> as they cure — and sometimes slightly differently along the X and Y axes of the LCD panel. If you print interlocking parts, enclosures, threaded holes, or miniatures with keyed bases, <strong>Live XY Shrinkage Compensation</strong> fixes dimensional error directly inside the printer's RLE display stream without ever re-slicing a file.
       </p>
 
-      <figure class="shot">
-        <img src="screenshots/mod_resins_xy.png" alt="Resin Profiles, UV Power percentage, live XY Shrinkage Compensation, and Manual Exposure controls" loading="lazy">
-        <figcaption>Resin Profiles store exposure, UV Power %, Dynamic Wait, EFC, and XY scaling for every resin you own.</figcaption>
-      </figure>
-
-      <ul>
-        <li><strong>Live XY Shrinkage Compensation (<code>95.00%&ndash;105.00%</code>):</strong> Independently scales X and Y live in the printer's display stream while preserving Anti-Aliasing. If a 20.0 mm test cube measures 19.8 mm, simply set XY scale to <code>101.0%</code>.</li>
-        <li><strong>UV Power % (<code>30%&ndash;100%</code>):</strong> Lower UV intensity for crystal-clear resins, very fast resins, or ultra-fine detail without losing control over exposure times.</li>
-        <li><strong>Manual Exposure Override:</strong> Adjust bottom or normal layer exposure time before starting a job — or even <strong>mid-print</strong> if you want to test a tweak immediately.</li>
-        <li><strong>Resin Profiles:</strong> Save all of the above (exposure, UV %, Dynamic Wait, EFC, XY scale) per resin and per layer height. Next time you switch bottles, just pick the profile in one click.</li>
-      </ul>
+      <h3>Step-by-Step Calibration Formula</h3>
+      <ol class="steps">
+        <li>Set <strong>X Scale</strong> and <strong>Y Scale</strong> to <code>100.00%</code> in your active Resin Profile (under <em>Files &amp; Resins</em>) and turn OFF any XY scaling in your desktop slicer.</li>
+        <li>Print a known reference part (for example a <code>50.00 mm</code> calibration cross or <code>20.00 mm</code> cube), wash and cure it normally.</li>
+        <li>Measure the finished X and Y lengths with digital calipers and calculate:
+          <br><code>New Scale % = (Target Size &divide; Measured Size) &times; 100</code>
+          <br><em>Example:</em> Target = <code>50.00 mm</code>, Measured X = <code>49.65 mm</code> &rarr; <code>50.00 &divide; 49.65 &times; 100 = 100.70%</code>.
+        </li>
+        <li>Enter your X and Y percentages (<code>95.00%&ndash;105.00%</code>), choose <strong>Area AA</strong> edge resampling (recommended — uses sub-pixel box filtering so anti-aliasing gradients stay silky smooth; choose <strong>Nearest</strong> only if you want hard pixel-snapped edges), and click <strong>Save profile</strong>.</li>
+      </ol>
     </section>
 
-    <!-- 8. CALIBRATION STUDIO -->
-    <section class="doc-sec" id="calibration">
-      <h2><span class="num">8</span> Exposure Calibration Studio (Browser STL Slicer)</h2>
-      <p>
-        Finding the perfect exposure time for a new resin used to mean duplicating models in a desktop slicer, guessing which piece was which after washing, and running multiple prints. The built-in <strong>Calibration Studio</strong> does all of it right inside your browser in seconds.
-      </p>
+    <section class="doc-sec" id="ch-15">
+      <div class="sec-kicker">Group 4 · Perfect First Layers</div>
+      <h2><span class="num">15</span> Guided Bed Leveling (7-Step Puck &amp; Klipper HH:MM)</h2>
 
-      <div class="shot-pair">
-        <figure class="shot">
-          <img src="screenshots/calibration_studio.png" alt="Exposure Calibration Studio in-browser STL slicer with 1 to 8 exposure zones and 3D nameplate preview" loading="lazy">
-          <figcaption>Drop any .stl, .goo, or .ctb file, pick 1&ndash;8 exposure zones, and send straight to the printer.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="img/calibration_print_result.jpg" alt="Real resin calibration print showing crisp raised 3D nameplate tabs with zone number, exposure time, layer height, and UV percentage" loading="lazy">
-          <figcaption>Every test tile automatically gets a raised 3D nameplate tab so pieces never mix up during wash &amp; cure.</figcaption>
-        </figure>
+      <div class="box why">
+        <strong>Why normal "4-paper" leveling often fails on Saturn 4 Ultra / Mars 5 Ultra:</strong> These printers have a spring-loaded "auto-leveling" build plate. During stock leveling, the plate pushes down with kilograms of force, compressing the springs and hiding a crooked plate until real prints fail on one side. This wizard stops gently at <strong><code>150 g</code></strong> — well <em>below</em> spring preload — measuring the plate's true physical tilt to ~<code>0.01 mm</code>!
       </div>
 
-      <ul>
-        <li><strong>1&ndash;8 Exposure Zones in One Print:</strong> Slice any calibration STL (Cones, Boxes, AmeraLabs, etc.) at your printer's exact native 16K/12K/9K resolution.</li>
-        <li><strong>Automatic 3D Nameplate Tabs:</strong> Fuses a readable 3D label (e.g. <code>#1 1.85s · 35um · UV100%</code>) onto each tile so you always know the exact settings of the winning piece.</li>
-        <li><strong>Spot Vat Clean &amp; LCD Screen Test:</strong> Also includes a targeted Spot Vat Clean tool (clean just a small area instead of wasting a whole sheet of resin) and a resin-free 6-Zone LCD test.</li>
-      </ul>
-    </section>
-
-    <!-- 9. BED LEVELING & FORCE CALIBRATION -->
-    <section class="doc-sec" id="leveling">
-      <h2><span class="num">9</span> Guided Bed Leveling &amp; Force Sensor Calibration</h2>
-      <p>
-        A crooked build plate causes prints to fail on one side and stick like concrete on the other. Instead of guessing with strips of paper, the CFW uses your printer's force sensor to measure all 4 corners accurately.
-      </p>
-
       <div class="shot-pair">
         <figure class="shot">
-          <img src="screenshots/bed_leveling.png" alt="Guided Bed Leveling 7-step wizard overview" loading="lazy">
-          <figcaption>Guided 7-step bed leveling probes the center and 4 corners gently below spring preload.</figcaption>
+          <img src="screenshots/bed_leveling.png" alt="Guided Bed Leveling 7-step wizard setup screen" loading="lazy">
+          <figcaption>Guided Bed Leveling includes a built-in Domed Puck &amp; 3 mm Spacer generator and safe 2 Hz No-UV LCD target rings.</figcaption>
         </figure>
         <figure class="shot">
           <img src="screenshots/bed_leveling_adjust.png" alt="Guided Bed Leveling Step 7 showing exact Klipper HH:MM clock-face screw turn instructions" loading="lazy">
-          <figcaption>Step 7 tells you the exact direction and clock-face turn (HH:MM) for each corner Allen screw.</figcaption>
+          <figcaption>Step 7 outputs exact Klipper HH:MM clock-face turns for each corner screw and supports quick single-corner re-probing.</figcaption>
         </figure>
       </div>
 
-      <h3>Guided Bed Leveling (Klipper <code>HH:MM</code> Style)</h3>
-      <p>
-        Follow the on-screen 7-step wizard (with the vat removed and a clean plate/puck). At the end, the screen tells you exactly which Allen screws to turn and by how much — using a clock face:
-      </p>
+      <h3>Preparation (Built-In Puck &amp; Optional Spacers)</h3>
       <ul>
-        <li><code>01:00 CW</code> = turn clockwise by 1 hour (one-twelfth of a full turn).</li>
-        <li><code>00:30 CCW</code> = turn counter-clockwise by half an hour (15&deg;).</li>
-        <li>Run one quick verification pass after adjusting — most users get all 4 corners within <code>0.02 mm</code> in under 5 minutes.</li>
+        <li><strong>Print the Domed Calibration Puck (<code>_cfw_level_puck_5mm.goo</code>):</strong> Click <strong>Upload &amp; Print Domed Calibration Puck</strong> right in the Bed Leveling tab. Its spherical top guarantees one clean point of contact even on a badly tilted plate.</li>
+        <li><strong>Optional 3 mm Leveling Spacers:</strong> Enable <strong>6&times; 3 mm Leveling Spacers</strong> to include 4 spacers (+ 2 spares) alongside the puck in the exact same print (0 extra minutes) — or download <code>cfw_level_spacer_3mm.stl</code> to print them on an FDM printer in PETG/ABS/ASA. Installing 4 spacers on the corner leveling posts gives you smooth up-and-down adjustment range in both directions (tighten gently to a light stop, then back each screw out 3 turns / 1.5 mm).</li>
       </ul>
 
-      <h3>Force Sensor Calibration</h3>
-      <figure class="shot">
-        <img src="screenshots/force_sensor.png" alt="5-step Force Sensor Calibration Wizard showing raw-to-grams slope calibration" loading="lazy">
-        <figcaption>5-step Force Sensor Calibration Wizard fits your printer's true gram scale for accurate peel readings.</figcaption>
-      </figure>
-      <p>
-        If your force readings seem off (or after installing a heavy magnetic flex plate), run the <strong>5-Step Force Sensor Calibration</strong> with a known household weight (for example a 500 g calibration weight or a weighed bottle of water). The printer calculates its exact <code>raw/g</code> slope and automatically guards against boot-zero glitches.
-      </p>
+      <h3>Running the 7-Step Wizard (~5 Minutes)</h3>
+      <ol class="steps">
+        <li>Remove the resin vat completely, wipe the LCD glass and build plate dry and spotless, click <strong>Home Z Axis</strong>, then <strong>Lift Plate to 100 mm</strong> for plenty of hand room.</li>
+        <li>Turn on <strong>2 Hz No-UV LCD Targets</strong> — safe blinking rings appear directly on the LCD (with UV LEDs completely OFF at <code>0%</code> and fans off) so you know the exact millimeter spot for Center, Front-Left, Front-Right, Back-Left, and Back-Right.</li>
+        <li>Place your domed puck on the blinking ring and click <strong>Measure Active Target</strong>. The plate tares in air, descends gently (<code>7 &rarr; 3 &rarr; 0.15 mm/s</code>), stops cleanly at <code>150 g</code>, records Z, and lifts back to <code>100 mm</code>. (An <strong>Emergency Stop Probe</strong> button is always one tap away.)</li>
+        <li>On <strong>Step 7 (Adjust)</strong>, turn each corner Allen screw exactly like a clock face:
+          <ul>
+            <li><code>01:00 CW</code> = 1 hour clockwise (<code>30&deg;</code>, one-twelfth of a full turn).</li>
+            <li><code>00:30 CCW</code> = half an hour counter-clockwise (<code>15&deg;</code>).</li>
+            <li><code>03:00 CW</code> = quarter turn clockwise (<code>90&deg;</code>).</li>
+          </ul>
+        </li>
+        <li>Tap <strong>Re-Probe Single Corner</strong> (to check just one adjusted corner immediately) or <strong>Re-Probe 4 Corners</strong>. Once all 4 corners are within ~<code>0.02&ndash;0.05 mm</code>, click <strong>Save Leveling Result</strong> so the measurement persists across reboots.</li>
+      </ol>
+
+      <div class="box plain">
+        <strong>Low-Force 4-Paper Check:</strong> Prefer verifying with 4 paper strips? Click <strong>Low-Force Touch Down</strong> — the plate descends gently and stops at first contact (<code>150 g</code>, zero spring flex) so you can feel equal drag on all 4 corners accurately, then click <strong>Lift Plate +15 mm</strong>.
+      </div>
     </section>
 
-    <!-- 10. VAT GUARD & SAFETY -->
-    <section class="doc-sec" id="safety">
-      <h2><span class="num">10</span> Vat Debris Guard, Detachment Protection &amp; Smart Heating</h2>
-      <p>
-        One tiny cured piece left floating in the vat can crack an expensive LCD screen when the build plate homes at the start of a print.
-      </p>
+    <section class="doc-sec" id="ch-16">
+      <div class="sec-kicker">Group 4 · True Gram Accuracy</div>
+      <h2><span class="num">16</span> Force Sensor Calibration (5-Step Linear Fit)</h2>
+
+      <div class="box why">
+        <strong>Why calibrate the force sensor once?</strong> Every strain gauge leaves the factory with slightly different raw sensitivity (<code>raw/g</code>), and adding a heavy magnetic flex plate changes the build plate's mass. Running this 2-minute wizard once makes every gram reading on your dashboard accurate, ensures Dynamic Lift's <em>Max Peel Force</em> means real grams, and sets your true peel buoyancy floor.
+      </div>
 
       <figure class="shot">
-        <img src="screenshots/mod_vat_guard.png" alt="Vat Debris Guard protection settings panel" loading="lazy">
-        <figcaption>Vat Debris Guard watches for abnormal contact force at print start and lifts safely before damaging the LCD.</figcaption>
+        <img src="screenshots/force_sensor.png" alt="5-step Force Sensor Calibration Wizard showing 3 weight inputs and step-by-step diagram" loading="lazy">
+        <figcaption>5-step Force Sensor Calibration Wizard fits your printer's exact raw-to-grams slope and dry build-plate weight in ~2 minutes.</figcaption>
+      </figure>
+
+      <h3>Step-by-Step Guide</h3>
+      <ol class="steps">
+        <li>Ensure the printer is <strong>idle</strong> and the build plate is clean and dry.</li>
+        <li>Weigh <strong>3 different household items</strong> on a kitchen scale — for example a small can (~<code>200 g</code>), a half-full water bottle (~<code>500 g</code>), and a full water bottle (~<code>1000 g</code>) — and enter their exact gram weights into <em>Weight 1, 2, and 3</em>.</li>
+        <li>Click <strong>Start 5 steps</strong> and capture each reading (the wizard automatically waits for stillness, averages 25 readings, and rejects vibration spikes):
+          <ol style="margin:4px 0 0">
+            <li><strong>Step 1 — Empty Arm:</strong> Remove the build plate completely and click Capture.</li>
+            <li><strong>Step 2 — Dry Plate:</strong> Lock the clean, dry build plate back onto the arm and click Capture.</li>
+            <li><strong>Steps 3&ndash;5 — Weights 1, 2 &amp; 3:</strong> Rest each weight smoothly on top of the build plate bracket/arm and click Capture.</li>
+          </ol>
+        </li>
+        <li>Inspect the fitted linear slope (<code>raw/g</code>) and click <strong>Apply on Printer</strong>. If any single reading looks off, click <strong>Previous Step</strong> to re-measure just that step without restarting.</li>
+      </ol>
+
+      <div class="box tip">
+        <strong>Automatic Boot-Zero Recovery:</strong> If something bumped the build plate while the printer was booting and shifted the zero point, the dashboard flags it automatically and offers a one-click <strong>Reset Sensor Zero</strong> button — make sure nothing touches the plate and click it to restore a clean zero immediately.
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- GROUP 5: SAFETY, HARDWARE & DIAGNOSTICS               -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 5 · Safety, Hardware, Telemetry &amp; Mobile</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-17">
+      <div class="sec-kicker">Group 5 · Screen Protection</div>
+      <h2><span class="num">17</span> Vat Debris Guard &amp; Manual Vat Debris Test</h2>
+
+      <div class="box why">
+        <strong>Protecting your most expensive part (the LCD screen):</strong> A single forgotten raft corner or cured support floating in the vat gets crushed directly into the glass LCD when the build plate homes at the start of your next print.
+      </div>
+
+      <figure class="shot">
+        <img src="screenshots/mod_vat_guard.png" alt="Vat Debris Test modal showing expected bottom height and Run Test button" loading="lazy">
+        <figcaption>Vat Debris Test gently lowers the plate at 0.6 mm/s, stops softly at ~0.9 kg, and compares Z against your learned vat bottom baseline.</figcaption>
       </figure>
 
       <ul>
-        <li><strong>Vat Debris Guard:</strong> Watches the force sensor during the first homing approach. If it feels an unexpected hard object before reaching Z=0, it immediately stops and lifts the build plate safely upward to protect your screen.</li>
-        <li><strong>Suction Cup Protection:</strong> Detects hollow cup cavities in the layer geometry and spikes in hydraulic squish/peel force so you get warned before a suction cup rips a model off its supports.</li>
-        <li><strong>16K Smart Vat Heating:</strong> On Saturn 4 Ultra 16K, lets you pre-heat resin up to <code>50&deg;C</code> (higher than stock limits) and hold a steady temperature throughout the print for consistent viscosity.</li>
-        <li><strong>Silent 25 kHz UV Fan (12K &amp; Mars 5 Ultra):</strong> Smooths out harsh fan PWM whine on supported models.</li>
+        <li><strong>Automatic Vat Debris Guard:</strong> Automatically learns your printer's exact vat bottom height from recent clean prints. At the start of every new print (and during 16K pre-heat), if the build plate hits abnormal resistance above that baseline, Z halts immediately and retracts safely upward so nothing cracks the LCD or punctures the FEP.</li>
+        <li><strong>Manual Vat Debris Test:</strong> Click <strong>Test</strong> next to <em>Vat Debris Guard</em> on the Overview screen whenever you suspect something fell into the vat. The plate descends gently at <code>0.6 mm/s</code>, stops softly on light contact (~<code>0.9 kg</code>), shows the measured height vs. expected bottom height, and lifts right back up.</li>
       </ul>
     </section>
 
-    <!-- 11. TELEMETRY STUDIO -->
-    <section class="doc-sec" id="telemetry">
-      <h2><span class="num">11</span> Telemetry Studio &amp; 4K Export</h2>
+    <section class="doc-sec" id="ch-18">
+      <div class="sec-kicker">Group 5 · Failure Detection</div>
+      <h2><span class="num">18</span> Failed Print Guard (Detachment Alert &amp; Auto-Pause)</h2>
       <p>
-        Ever wondered <em>which exact layer</em> caused a print failure, a horizontal shift line, or a long print time? <strong>Telemetry Studio</strong> records the full 40 Hz "health report" of every print and lets you inspect it live or afterwards.
+        Nobody likes coming back 6 hours later to find a blank build plate and a pancake cured onto the FEP film. <strong>Failed Print Guard</strong> watches every solid layer (&ge; <code>1.5 cm&sup2;</code> with largest island &ge; <code>1.2 cm&sup2;</code> — automatically ignoring delicate support forests and tiny tips) directly on the printer using 4 independent physics checks:
       </p>
+      <ol class="steps">
+        <li><strong>Early Bare-Plate Snap:</strong> Separation finishes &ge; <code>18&deg;</code> earlier than geometry requires with strong rebound, bare-plate force, and low stress (&lt; <code>190 g/cm&sup2;</code>).</li>
+        <li><strong>Peel Angle &amp; Stress Collapse:</strong> Release happens abnormally early (&lt; <code>22&deg;</code> and &lt; <code>45%</code> of the required geometry angle) with bare-plate force.</li>
+        <li><strong>Sustained Low Peel Stress:</strong> Specific peel force stays below <code>75 g/cm&sup2;</code> across multiple consecutive solid layers.</li>
+        <li><strong>Consecutive No-Peel:</strong> Zero measurable peel force above the buoyancy floor across multiple consecutive solid layers.</li>
+      </ol>
+      <ul>
+        <li><strong>Smart False-Alarm Vetoes:</strong> Active hydraulic squish (&ge; <code>200 g</code> &amp; &ge; <code>60 g/cm&sup2;</code>) and active suction-cup layers automatically veto Auto-Pause so tricky healthy prints aren't interrupted unnecessarily.</li>
+        <li><strong>3 Modes:</strong> Choose <strong>Off</strong>, <strong>Alert</strong> (live dashboard warning banner + optional printer buzzer beep), or <strong>Auto-Pause</strong> (pauses the print cleanly via local SDCP so you can inspect the plate without wasting more resin or time).</li>
+      </ul>
+    </section>
+
+    <section class="doc-sec" id="ch-19">
+      <div class="sec-kicker">Group 5 · Resin Prep &amp; Acoustics</div>
+      <h2><span class="num">19</span> Vat Heating (16K), Resin Mixing &amp; 25 kHz Silent UV Fan</h2>
+      <ul>
+        <li><strong>Resin Mixing (All Models):</strong> Pigment settles at the bottom of the vat overnight, and cold resin is thick. Flip <strong>Resin mixing</strong> ON on Overview to gently cycle the build plate up and down through the vat for your chosen time (e.g. <code>10 min</code>) — hands-free stirring with zero mess.</li>
+        <li><strong>Smart Vat Heating (Saturn 4 Ultra 16K):</strong> Unlocks higher target vat temperatures (up to <code>50&deg;C</code>) with three modes:
+          <ul>
+            <li><strong>Pre-heat Vat:</strong> Warms the vat to target temperature before starting the first layer.</li>
+            <li><strong>Heating During Print:</strong> Pulses the built-in heater throughout the job to keep viscosity rock-steady.</li>
+            <li><strong>Wait &amp; Heat:</strong> Runs the heater specifically during the wait-after-retract pause and switches it cleanly OFF before UV exposure begins.</li>
+          </ul>
+        </li>
+        <li><strong>Smart 25 kHz Silent UV Fan (Saturn 4 Ultra 12K &amp; Mars 5 Ultra):</strong> Replaces harsh audible PWM fan whine with ultrasonic <strong>25 kHz PWM</strong>, scales cooling speed dynamically instead of blasting 100% constantly, or lets you lock a custom manual fan speed %.</li>
+      </ul>
+    </section>
+
+    <section class="doc-sec" id="ch-20">
+      <div class="sec-kicker">Group 5 · Deep Print Analysis</div>
+      <h2><span class="num">20</span> Telemetry Studio, A/B Comparison &amp; 4K PNG Export</h2>
+
+      <div class="box why">
+        <strong>Your printer's flight data recorder:</strong> Whenever a print shows a horizontal shift line, takes longer than expected, or suffers a support failure, Telemetry Studio lets you zoom into the exact layer and see <em>exactly</em> what happened in force, area, settling time, peel angle, and algorithm decisions.
+      </div>
 
       <div class="shot-pair">
         <figure class="shot">
-          <img src="screenshots/telemetry_studio.png" alt="Telemetry Studio synchronized 40 Hz dual-chart inspector with anomaly jump pills and Algorithm Inspector" loading="lazy">
-          <figcaption>Synchronized 40 Hz dual-chart inspector: drag to zoom, click anomaly pills, or inspect any single layer.</figcaption>
+          <img src="screenshots/telemetry_studio.png" alt="Telemetry Studio synchronized 40 Hz dual-chart inspector with KPI cards, anomaly jump pills, and Algorithm Inspector" loading="lazy">
+          <figcaption>Telemetry Studio: dual synchronized 40 Hz charts, KPI summary tiles, Time Split bar, anomaly pills, and per-layer Algorithm Inspector.</figcaption>
         </figure>
         <figure class="shot">
           <img src="screenshots/telemetry_4k_export.png" alt="1-Click 4K UHD PNG Telemetry Export report" loading="lazy">
-          <figcaption>1-click 4K PNG export — great for sharing print diagnostics on Discord or comparing resins.</figcaption>
+          <figcaption>1-click 3840 px 4K PNG export — automatically styled to your active theme, ideal for sharing in Discord #help.</figcaption>
         </figure>
       </div>
 
+      <h3>How to Use Every Tool in Telemetry Studio</h3>
       <ul>
-        <li><strong>5 Instant View Presets:</strong> Switch between <em>Overview</em>, <em>Peel &amp; Force</em>, <em>Wait &amp; Settle</em>, <em>Speeds &amp; Tilt</em>, and <em>Geometry</em> in one click.</li>
-        <li><strong>Anomaly Jump Pills:</strong> Automatically highlights the Top-3 highest force peaks, longest wait layers, slowed layers, or no-peel events — click a pill to jump straight to that layer.</li>
-        <li><strong>Algorithm Inspector:</strong> Click any layer to see plain-English reasons why Dynamic Wait, Dynamic Lift, or Dynamic Tilt chose its exact speed and angle.</li>
-        <li><strong>1-Click 4K PNG &amp; CSV/ZIP Export:</strong> Export a crisp 3840 px summary chart or raw CSV logs to share when asking for tuning advice.</li>
+        <li><strong>Live vs. Job Replay &amp; Local CSV:</strong> Watch an active print stream in real time (with <em>Auto-Follow</em>), pick any archived job from <code>sglog/</code> (entries marked <code>[+peel]</code> include full geometry &amp; Dynamic Tilt metrics), or drag-and-drop local <code>.csv</code> files straight from your computer.</li>
+        <li><strong>Time vs. Layer X-Axis:</strong> <em>Time</em> plots real elapsed <code>HH:MM:SS</code> (best for inspecting settling waveforms); <em>Layer</em> gives every layer equal horizontal width (best for spotting trends across the whole model).</li>
+        <li><strong>5 One-Click Presets:</strong>
+          <ul>
+            <li><strong>Overview:</strong> Balanced view of force, layer height, solid area, Dynamic Wait, cycle time, release speed, and tilt angles.</li>
+            <li><strong>Peel &amp; Force:</strong> Focuses on separation physics — force waveform, peel peaks, <strong>Specific Peel Stress (<code>g/cm&sup2;</code>)</strong>, zones, FEP stretch, and Dynamic Lift factor.</li>
+            <li><strong>Wait &amp; Settle:</strong> Focuses on settling times, cycle/cure duration, vat temperature &amp; heater ON/OFF state (16K), and CPU load.</li>
+            <li><strong>Speeds &amp; Tilt:</strong> Focuses on Release V1/V2, Return V1, Dynamic Lift factor, and Auto-Slow start speed.</li>
+            <li><strong>Geometry:</strong> Focuses on total solid area (<code>cm&sup2;</code>), largest single island, island count, peel chord (<code>mm</code>), and Back-Plate Guard gate angles.</li>
+          </ul>
+        </li>
+        <li><strong>40 Hz Min/Max Envelope &amp; Specific Peel Stress:</strong> The envelope captures the true 40 Hz min/max inside every log row so sharp peel spikes are never hidden. Dividing peel force by solid area (<code>g/cm&sup2;</code>) removes model size from the equation — making worn FEP, cold resin, or suction cups jump out immediately.</li>
+        <li><strong>Anomaly Jump Pills &amp; Algorithm Inspector:</strong> Click any jump pill (Top-3 Peel Peaks, Max Wait, Slowing, No-Peel, Failed Print Guard) to zoom straight to that layer, then read the bottom <strong>Algorithm Inspector</strong> (step with <code>&larr;</code> / <code>&rarr;</code> keys) to see plain-English reasons for every speed and angle decision.</li>
+        <li><strong>Compare Two Jobs (A/B) &amp; Scatter Plot:</strong> Overlay a second job on the Layer axis as dashed comparison curves with KPI deltas (great for A/B testing resins or a new FEP sheet), or open the <strong>Peel vs. Area Scatter Plot</strong> to spot suction cups above the trendline and delamination below it.</li>
+        <li><strong>Exporting:</strong> Download a <strong>4K PNG Snapshot</strong>, a self-contained <strong>Merged CSV</strong> (re-importable anytime), or an <strong>All Print Logs (.zip)</strong> archive.</li>
       </ul>
     </section>
 
-    <!-- 12. MOBILE & CAMERA -->
-    <section class="doc-sec" id="mobile">
-      <h2><span class="num">12</span> Mobile Cockpit, File Library &amp; Live Camera</h2>
+    <section class="doc-sec" id="ch-21">
+      <div class="sec-kicker">Group 5 · Phone &amp; Tablet</div>
+      <h2><span class="num">21</span> Mobile Cockpit, Live Camera &amp; Timelapse</h2>
       <p>
-        Open <code>http://&lt;printer-ip&gt;/</code> on your phone — the dashboard automatically switches to a thumb-friendly <strong>Mobile Cockpit</strong> with zero app installation required.
+        Open <code>http://&lt;printer-ip&gt;/</code> in your phone's browser — the UI automatically switches to a thumb-friendly <strong>Mobile Cockpit</strong>. Add it to your Home Screen (iOS Safari or Android Chrome) for a native full-screen app feel with zero cloud accounts.
       </p>
 
       <div class="shot-pair phones">
         <figure class="shot">
           <img src="screenshots/mobile_cockpit.png" alt="Mobile Cockpit compact overview with live layer preview and force chart" loading="lazy">
-          <figcaption>Mobile Cockpit: monitor progress, force chart, and layer preview from anywhere on your home Wi-Fi.</figcaption>
+          <figcaption>Mobile Cockpit: live progress, 40 Hz force chart, layer preview, and quick switches from anywhere on your home Wi-Fi.</figcaption>
         </figure>
         <figure class="shot">
           <img src="screenshots/mobile_library.png" alt="Mobile Library showing print files, job history, and resin profiles" loading="lazy">
-          <figcaption>Library tab: upload &gt;2 GB .goo/.ctb files, start prints with a resin profile, or replay past jobs.</figcaption>
+          <figcaption>Mobile Library: upload files, switch resin profiles, start prints, or browse past job history right from your phone.</figcaption>
         </figure>
       </div>
 
       <ul>
-        <li><strong>Live Camera Tab:</strong> On-demand camera stream (including iOS Safari support) that only uses printer CPU while you are actively watching.</li>
-        <li><strong>Large File Uploads (&gt;2 GB):</strong> Upload huge high-res <code>.goo</code> and <code>.ctb</code> files directly over Wi-Fi without hitting stock size limits.</li>
-        <li><strong>Landscape Cockpit:</strong> Rotate your phone sideways for a clean full-screen status monitor.</li>
+        <li><strong>Dedicated Live Camera Tab:</strong> Streams local RTSP-to-MP4 video (full iOS Safari &amp; fullscreen support) on demand — starts automatically when opened and shuts down cleanly when you switch away so printer CPU load returns to <code>0%</code>.</li>
+        <li><strong>Layer Timelapse:</strong> Turn <em>Layer Timelapse</em> ON to capture one camera frame per layer for upcoming prints, saved locally on the printer.</li>
+        <li><strong>Landscape Cockpit &amp; Keep Screen Awake:</strong> Rotate your phone sideways for a widescreen status monitor, and tap <strong>Keep Screen Awake</strong> so your phone never dims during Bed Leveling, Force Calibration, or live camera checks.</li>
       </ul>
     </section>
 
-    <!-- 13. SYSTEM, THEMES & TROUBLESHOOTING -->
-    <section class="doc-sec" id="system">
-      <h2><span class="num">13</span> Themes, Privacy &amp; Quick Troubleshooting</h2>
-      <p>
-        Under the <strong>System</strong> tab you can customize the dashboard appearance, manage privacy/network services, run updates, and export redacted diagnostic bundles.
-      </p>
+    <!-- ===================================================== -->
+    <!-- GROUP 6: SYSTEM, MACHINE SETTINGS & TROUBLESHOOTING   -->
+    <!-- ===================================================== -->
+    <div class="group-banner"><span class="g-tag">Group 6 · System, Machine Settings &amp; Troubleshooting</span><span class="g-line"></span></div>
+
+    <section class="doc-sec" id="ch-22">
+      <div class="sec-kicker">Group 6 · System, Hardware &amp; Recovery</div>
+      <h2><span class="num">22</span> System, Profiles, Backups, Flex Plate, Z-Motion &amp; Troubleshooting</h2>
 
       <figure class="shot">
-        <img src="screenshots/system_themes.png" alt="System tab showing 6 frosted-glass themes, 4K scaling, diagnostics, and service switches" loading="lazy">
-        <figcaption>Pick from 6 frosted-glass themes (dark &amp; warm light), toggle 40 Hz sensor mode (16K), or manage Elegoo Cloud.</figcaption>
+        <img src="screenshots/system_themes.png" alt="System tab showing 6 frosted-glass themes, Configuration Profiles, Full Backup, Flex Plate, OTA update, and Diagnostics & Services" loading="lazy">
+        <figcaption>System tab: Configuration Profiles, Full Backup/Restore, Machine Settings, Flex Plate, OTA updates, Privacy toggles, and 6 frosted-glass themes.</figcaption>
       </figure>
 
-      <h3>Privacy &amp; Hardware Switches</h3>
+      <h3>Configuration Profiles vs. Full Config Backup</h3>
       <ul>
-        <li><strong>Elegoo Cloud &amp; Matrix App:</strong> Blocked by default so your printer stays 100% private and never downloads surprise forced OTA updates. You can flip Elegoo Cloud ON or OFF live anytime without rebooting.</li>
-        <li><strong>5 Hz &harr; 40 Hz Strain Gauge (Saturn 4 Ultra 16K):</strong> Stock 16K firmware throttles the force sensor to 5 Hz. Keep <strong>40 Hz mode ON</strong> for the best Dynamic Wait, Lift, Tilt, and Telemetry accuracy.</li>
-        <li><strong>Settings &amp; Wi-Fi Backup Guard:</strong> Automatically protects against the stock Elegoo bug that wipes Wi-Fi and printer settings after unexpected reboots.</li>
+        <li><strong>Configuration Profiles:</strong> Save complete tuning sets (Dynamic Wait, Tilt Speeds, Dynamic Lift, Dynamic Tilt, Cooling Fan) under friendly names like <em>Standard</em>, <em>Fast Prints</em>, or <em>Gentle Miniatures</em>. Switching profiles never touches your Force Sensor hardware calibration.</li>
+        <li><strong>Full Backup &amp; Restore (<code>.tar.gz</code>):</strong> Downloads one MD5-verified archive containing <em>everything</em> — Force Calibration, Configuration Profiles, Resin Profiles (with per-resin EFC &amp; XY), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Flex Plate, Machine Settings, and system flags (never includes passwords or huge print logs). Restore all or individual sections anytime, with automatic safety backups and cross-model protection.</li>
       </ul>
 
-      <h3>Quick Troubleshooting</h3>
+      <h3>Flex Plate (+3.0 mm), Z-Axis Motion &amp; Machine Settings</h3>
+      <ul>
+        <li><strong>Flex Plate (+3.0 mm Compensation):</strong> Added a magnetic spring-steel build plate? Flip this single switch ON to automatically offset Z leveling, foreign-matter, and resin-level limits without printing physical Z-endstop spacers (creates an automatic backup first; locked while printing).</li>
+        <li><strong>Z-Axis Lift &amp; Homing Control (inside <em>Machine settings file &rarr; Configure...</em>):</strong>
+          <ul>
+            <li><strong>Post-Print Lift Mode &amp; Height:</strong> Choose <strong>Relative +mm</strong> (e.g. <code>200 mm</code> to lift +10 cm higher than stock so you can easily hang the plate to drip) or <strong>Always to Top</strong>.</li>
+            <li><strong>Post-Print &amp; Manual Z Speed (<code>1&ndash;12 mm/s</code>):</strong> Speeds up post-print, pause/stop, and manual Z moves (recommended <code>8 mm/s</code>; downward moves below 50 mm stay at a safe <code>2.5 mm/s</code>).</li>
+            <li><strong>Z Homing Speed (<code>2&ndash;10 mm/s</code>):</strong> Speeds up startup homing, <em>Home Z</em>, and initial top &rarr; 45 mm descent while keeping the final precision touch at a gentle <code>1.0 mm/s</code> (recommended <code>6&ndash;8 mm/s</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Levelling Force (<code>I205 E</code>) &amp; Foreign Matter Limit (<code>I206 C</code>):</strong> Advanced thresholds shown with human-readable <code>&asymp; kg</code> readouts, automatic backups, and optional <em>Apply to running printer now</em> (RAM apply without reboot).</li>
+      </ul>
+
+      <h3>Themes, Privacy, 16K 40 Hz Switch &amp; Diagnostics</h3>
+      <ul>
+        <li><strong>6 Frosted-Glass Themes + Auto (System):</strong> 3 dark themes (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) and 3 light themes (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>) with crisp 4K scaling.</li>
+        <li><strong>Elegoo Cloud (Matrix App):</strong> Blocked by default for 100% local privacy and to prevent official Elegoo OTA updates from accidentally overwriting CFW. Toggle ON/OFF live without rebooting whenever you need the Matrix mobile app.</li>
+        <li><strong>Force Sensor Telemetry 40 Hz (Saturn 4 Ultra 16K):</strong> Upgrades stock <code>5 Hz</code> sampling to crisp IRQ-safe <code>40 Hz</code> (requires a physical power cycle when switching; switch back to <code>5 Hz</code> before restoring stock Elegoo firmware).</li>
+        <li><strong>Job CSV Logging &amp; Telnet (Port 23):</strong> Keep Job CSV Logging ON so Telemetry Studio records every print; keep Telnet OFF unless you are actively debugging over LAN.</li>
+        <li><strong>Diagnostic Logs Bundle (<code>/api/diag</code>):</strong> One-click download of printer logs and telemetry with recognized Wi-Fi credentials and cloud IDs automatically redacted — review before sharing publicly, then attach in <code>#help</code> on Discord.</li>
+      </ul>
+
+      <h3>Quick Troubleshooting Reference</h3>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Symptom</th><th>Quick Fix</th></tr>
+            <tr><th>Symptom</th><th>Cause &amp; Solution</th></tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>False strain-gauge / force error right after updating</strong></td>
-              <td>Flip the rear physical power switch OFF, wait 5 seconds, and turn it back ON. (Soft reboots don't reset the force MCU.)</td>
+              <td><strong>False force-sensor / strain-gauge error right after installing or updating</strong></td>
+              <td>Soft reboots don't reset the strain-gauge MCU. Flip the physical rear power switch <strong>OFF</strong>, wait 5 seconds, and turn it back <strong>ON</strong>.</td>
             </tr>
             <tr>
-              <td><strong>UV light stays dark / blank screen after flashing</strong></td>
-              <td>Wrong board revision (Rev A vs. Rev B). Check your stock version suffix (<code>V1.x.x</code> = Rev A, <code>V1.x.xB</code> = Rev B) and flash the matching target.</td>
+              <td><strong>UV stays dark or exposes blank layers after flashing</strong></td>
+              <td>Wrong board revision (<code>Rev A</code> vs. <code>Rev B</code>). Check whether your stock version ends with <code>B</code> and flash the matching target (or restore your stock USB backup).</td>
             </tr>
             <tr>
-              <td><strong>Need help debugging a failed print</strong></td>
-              <td>Click <strong>Download Diagnostic Bundle</strong> (<code>/api/diag</code>) in System — it automatically strips your Wi-Fi password and secrets so it's safe to share in <code>#help</code> on Discord.</td>
+              <td><strong>Dynamic Wait hits Maximum Wait (amber bars) on most layers</strong></td>
+              <td>Resin is cold/viscous or <em>Settle threshold</em> is too strict. Warm the resin (or run Resin Mixing), increase <em>Settle threshold</em> slightly (e.g. <code>3.5 &rarr; 5.0 g</code>), or configure <em>First layers (raft)</em> for wide bases.</td>
             </tr>
             <tr>
-              <td><strong>Want to undo everything &amp; go back to stock</strong></td>
-              <td>Use <strong>System &rarr; Return to stock firmware</strong> or flash your backed-up stock <code>ChituUpgrade.bin</code> from a FAT32 USB stick.</td>
+              <td><strong>Prints stick way too hard on one side or fail on the opposite side</strong></td>
+              <td>Run <strong>Guided Bed Leveling</strong> (Chapter 15) — takes ~5 minutes with the domed puck and gets all 4 corners flat within ~<code>0.02 mm</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Dimensions are consistently 0.5%&ndash;2% too small or too large</strong></td>
+              <td>Measure a test cube with calipers and set <strong>Live XY Shrinkage %</strong> in your Resin Profile (Chapter 14) — zero re-slicing needed.</td>
+            </tr>
+            <tr>
+              <td><strong>Need help debugging a print or want to share settings</strong></td>
+              <td>Export a <strong>4K PNG</strong> from Telemetry Studio and download <strong>Diagnostic Logs</strong> (<code>/api/diag</code>), then post in <code>#help</code> on Discord with your printer model, Rev A/B, and CFW version.</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div class="box plain">
-        <strong>Need a hand or want to share your prints?</strong> Join our community Discord for friendly help, resin profiles, beta tests, and updates on <strong>RayCraft Slicer</strong>.
+        <strong>Join the Community &amp; Support Development:</strong> Come hang out on Discord for friendly troubleshooting, shared resin profiles, beta builds, and native <strong>RayCraft Slicer</strong> integration updates.
         <div class="cta-row">
           <a class="btn discord" href="https://discord.gg/8kWVfcQmP5" target="_blank" rel="noopener">Join Discord Community</a>
           <a class="btn" href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW" target="_blank" rel="noopener">GitHub Repository</a>

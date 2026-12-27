@@ -60,6 +60,8 @@
 #define ZCHK_WARN_TICKS  4        /* 2.0 s steady at 2 Hz -> show warning */
 #define ZCHK_FIX_TICKS   10       /* 5.0 s steady at 2 Hz -> auto-rezero */
 #define ZCHK_COOLDOWN_MS 30000ull /* min ms between auto-rezeros */
+#define ZCHK_MAX_AUTO_G  6000.0   /* max |diff_g| eligible for automatic re-zero (larger may be a broken load cell) */
+#define VAT_STALE_TICKS  (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
 
 static pthread_mutex_t zchk_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
@@ -67,6 +69,7 @@ static struct {
     int armed;
     int bad_ticks;
     int fixed_n;
+    int over_alerted;      /* 1 = already alerted that |diff_g| > ZCHK_MAX_AUTO_G (cleared when !bad) */
     int32_t chitu_zero;
     int32_t cur_scaled;
     int32_t diff_u;
@@ -166,11 +169,23 @@ static void sgzchk_tick(void)
     zchk.flim = flim;
     zchk.diff_g = diff_g;
     if (bad) {
+        double abs_dg = diff_g < 0.0 ? -diff_g : diff_g;
         zchk.bad_ticks++;
         if (zchk.bad_ticks >= ZCHK_WARN_TICKS && zchk.st != 2)
             zchk.st = 1;
         uint64_t now_ms = mono_raw_ms();
-        if (zchk.bad_ticks >= ZCHK_FIX_TICKS && !SG_READONLY &&
+        if (zchk.bad_ticks >= ZCHK_FIX_TICKS && abs_dg > ZCHK_MAX_AUTO_G) {
+            zchk.st = 1;
+            if (!zchk.over_alerted) {
+                zchk.over_alerted = 1;
+                snprintf(amsg, sizeof amsg,
+                         "Force sensor zero offset too large (%+.1f kg) — auto-fix skipped; check load cell & plate",
+                         diff_g / 1000.0);
+                snprintf(araw, sizeof araw, "boot_zero_cap zero=%d cur=%d (diff %+d, %.0fg > %.0fg)",
+                         (int)cz, (int)cur, (int)diff_u, abs_dg, ZCHK_MAX_AUTO_G);
+                do_alert = 1;
+            }
+        } else if (zchk.bad_ticks >= ZCHK_FIX_TICKS && !SG_READONLY &&
             access("/customer/mod/zguard_disable", F_OK) != 0 &&
             (zchk.last_fix_ms == 0 || now_ms - zchk.last_fix_ms >= ZCHK_COOLDOWN_MS)) {
             HI(ZCHK_ZERO) = (uint32_t)cur;
@@ -185,6 +200,7 @@ static void sgzchk_tick(void)
             zchk.fix_t = (long)time(NULL);
             zchk.last_fix_ms = now_ms;
             zchk.bad_ticks = 0;
+            zchk.over_alerted = 0;
             snprintf(amsg, sizeof amsg,
                      "Force sensor startup zero was off (%+.1f kg) and was fixed automatically — safe to print",
                      diff_g / 1000.0);
@@ -194,6 +210,7 @@ static void sgzchk_tick(void)
         }
     } else {
         zchk.bad_ticks = 0;
+        zchk.over_alerted = 0;
         if (zchk.st == 1)
             zchk.st = 0;
     }
@@ -230,38 +247,50 @@ static void sgzchk_preprint(void)
         return;
 
     uint64_t now_ms = mono_raw_ms();
+    double abs_dg = diff_g < 0.0 ? -diff_g : diff_g;
     int do_alert = 0;
     char amsg[96], araw[104];
     pthread_mutex_lock(&zchk_lock);
     if (zchk.last_fix_ms == 0 || now_ms - zchk.last_fix_ms >= ZCHK_COOLDOWN_MS) {
-        if (sd_g < 25.0) {
-            HI(ZCHK_ZERO) = (uint32_t)cur;
-            zchk.new_zero = cur;
-            zchk.chitu_zero = cur;
+        if (abs_dg > ZCHK_MAX_AUTO_G) {
+            zchk.st = 1;
+            zchk.last_fix_ms = now_ms;
             snprintf(amsg, sizeof amsg,
-                     "Force sensor startup zero was off (%+.1f kg) — fixed automatically before print start",
+                     "Force sensor zero offset too large (%+.1f kg) — auto-fix skipped; check load cell & plate",
                      diff_g / 1000.0);
-            snprintf(araw, sizeof araw, "preprint_zero %d -> %d (diff %+d, lim %d)",
-                     (int)cz, (int)cur, (int)diff_u, (int)flim);
+            snprintf(araw, sizeof araw, "preprint_zero_cap zero=%d cur=%d (diff %+d, %.0fg > %.0fg)",
+                     (int)cz, (int)cur, (int)diff_u, abs_dg, ZCHK_MAX_AUTO_G);
+            do_alert = 1;
         } else {
-            HW(Z_ARMED) = 0;
-            zchk.new_zero = cz;
-            snprintf(amsg, sizeof amsg,
-                     "Force sensor startup zero was off (%+.1f kg) — reset so printer re-zeros before print",
-                     diff_g / 1000.0);
-            snprintf(araw, sizeof araw, "preprint_disarm zero=%d cur=%d (diff %+d, lim %d)",
-                     (int)cz, (int)cur, (int)diff_u, (int)flim);
+            if (sd_g < 25.0) {
+                HI(ZCHK_ZERO) = (uint32_t)cur;
+                zchk.new_zero = cur;
+                zchk.chitu_zero = cur;
+                snprintf(amsg, sizeof amsg,
+                         "Force sensor startup zero was off (%+.1f kg) — fixed automatically before print start",
+                         diff_g / 1000.0);
+                snprintf(araw, sizeof araw, "preprint_zero %d -> %d (diff %+d, lim %d)",
+                         (int)cz, (int)cur, (int)diff_u, (int)flim);
+            } else {
+                HW(Z_ARMED) = 0;
+                zchk.new_zero = cz;
+                snprintf(amsg, sizeof amsg,
+                         "Force sensor startup zero was off (%+.1f kg) — reset so printer re-zeros before print",
+                         diff_g / 1000.0);
+                snprintf(araw, sizeof araw, "preprint_disarm zero=%d cur=%d (diff %+d, lim %d)",
+                         (int)cz, (int)cur, (int)diff_u, (int)flim);
+            }
+            zchk.st = 2;
+            zchk.fixed_n++;
+            zchk.old_zero = cz;
+            zchk.diff_u = 0;
+            zchk.diff_g = 0.0;
+            zchk.fix_diff_g = diff_g;
+            zchk.fix_t = (long)time(NULL);
+            zchk.last_fix_ms = now_ms;
+            zchk.bad_ticks = 0;
+            do_alert = 1;
         }
-        zchk.st = 2;
-        zchk.fixed_n++;
-        zchk.old_zero = cz;
-        zchk.diff_u = 0;
-        zchk.diff_g = 0.0;
-        zchk.fix_diff_g = diff_g;
-        zchk.fix_t = (long)time(NULL);
-        zchk.last_fix_ms = now_ms;
-        zchk.bad_ticks = 0;
-        do_alert = 1;
     }
     pthread_mutex_unlock(&zchk_lock);
     if (do_alert)
@@ -370,6 +399,7 @@ static struct {
     int st;
     int ticks;
     int hit_ticks;
+    int stale_ticks;
     int hit_kind;          /* 0 none, 1 fast-approach impact, 2 probe force stop, 3 floor limit, 4 stock guard, 5 abort */
     uint64_t t0_ms;
     uint64_t stage_ms;
@@ -400,6 +430,8 @@ static struct {
     double g_trip_z;
     double g_trip_high_z;
     uint64_t g_trip_lift_ms;
+    uint64_t g_trip_sdcp_ms;
+    int g_trip_sdcp_n;
     double g_job_tare, g_job_tare_sum;
     int g_job_tare_n;
     char g_trip_msg[128];
@@ -465,8 +497,9 @@ static int vat_z_mm(double *mm_out)
 static int vat_force_g(double *g_out)
 {
     double mean, sd;
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
     uint64_t win = SG_GAUGE_CS1237 ? 80000ull : 250000ull;
-    if (!recent(win, &mean, &sd) || w_k <= 0.1)
+    if (!recent(win, &mean, &sd) || k_abs < 0.1)
         return 0;
     *g_out = mean / w_k;
     return 1;
@@ -881,11 +914,14 @@ static void vat_guard_trip(int zok, double z_now, uint64_t now_ms, const char *m
         ((void (*)(int))(uintptr_t)Z_STOP)(0);
         if (zok && z_safe > z_now + 0.1)
             ((void (*)(int, int, float, float))(uintptr_t)Z_MOVE)(0, 0, (float)z_safe, VAT_LIFT_SPD);
+        sg_sdcp_action("stop", 0, "debris");
     }
     vat.g_job_tripped = 1;
     vat.g_trip_z = z_safe;
     vat.g_trip_high_z = zok ? z_now : 0.0;
     vat.g_trip_lift_ms = now_ms;
+    vat.g_trip_sdcp_ms = now_ms;
+    vat.g_trip_sdcp_n = 1;
     snprintf(vat.g_trip_msg, sizeof vat.g_trip_msg, "%s", msg);
     alert_add(6, "debris", msg, raw);
 }
@@ -922,6 +958,8 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         vat.g_trip_z = 0.0;
         vat.g_trip_high_z = 0.0;
         vat.g_trip_lift_ms = 0;
+        vat.g_trip_sdcp_ms = 0;
+        vat.g_trip_sdcp_n = 0;
         vat.g_job_tare = 0.0;
         vat.g_job_tare_sum = 0.0;
         vat.g_job_tare_n = 0;
@@ -933,8 +971,13 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         return;
     }
 
-    /* Keep plate safely lifted above the hit point if chitu tries to queue another downward step */
+    /* Keep plate safely lifted above the hit point and retry SDCP stop if chitu ignores it during early phases */
     if (vat.g_job_tripped) {
+        if (!SG_READONLY && vat.g_trip_sdcp_n < 5 && now_ms - vat.g_trip_sdcp_ms >= 3000ull) {
+            sg_sdcp_action("stop", 0, "debris");
+            vat.g_trip_sdcp_ms = now_ms;
+            vat.g_trip_sdcp_n++;
+        }
         if ((ph == 8 || ph == 9 || ph == 11) && zok && !SG_READONLY) {
             if (vat.g_trip_z <= 0.0) {
                 vat.g_trip_z = vat_safe_lift_z(z, 50.0);
@@ -1096,6 +1139,8 @@ static void sgvat_idle(uint64_t now_ms)
         vat.g_trip_z = 0.0;
         vat.g_trip_high_z = 0.0;
         vat.g_trip_lift_ms = 0;
+        vat.g_trip_sdcp_ms = 0;
+        vat.g_trip_sdcp_n = 0;
         pthread_mutex_unlock(&vat_lock);
     }
 
@@ -1143,6 +1188,7 @@ static void sgvat_idle(uint64_t now_ms)
             vat.g_now = 0.0;
             vat.ticks = 0;
             vat.hit_ticks = 0;
+            vat.stale_ticks = 0;
             vat.stage_ms = now_ms;
             double fast_tgt = vat.z_base + 12.0;
             if (vat.z_start > fast_tgt + 0.5) {
@@ -1162,6 +1208,26 @@ static void sgvat_idle(uint64_t now_ms)
             }
         }
     } else if (vat.st == VAT_FAST) {
+        if (gok)
+            vat.stale_ticks = 0;
+        else if (++vat.stale_ticks >= VAT_STALE_TICKS) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            vat.z_ret = vat_safe_lift_z(vat.z_now, vat.z_ret);
+            snprintf(vat.verdict, sizeof vat.verdict, "abort");
+            snprintf(vat.msg, sizeof vat.msg, "Aborted: force sensor signal lost");
+            if (vat.z_ret > vat.z_now + 0.1) {
+                vat.st = VAT_LIFT;
+                vat.ticks = 0;
+                vat.idle0 = lg_z_idle;
+                vat.stage_ms = now_ms;
+                move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+            } else {
+                vat.st = VAT_IDLE;
+                vat_busy = 0;
+            }
+            pthread_mutex_unlock(&vat_lock);
+            return;
+        }
         if (lg_z_trig != vat.trig0) {
             vat_begin_hold(now_ms, 4, vat.z_now, g_rel);
         } else if (gok && (g_rel >= VAT_FAST_PEAK_G || (g_rel >= VAT_FAST_G && ++vat.hit_ticks >= 2))) {
@@ -1182,6 +1248,7 @@ static void sgvat_idle(uint64_t now_ms)
                 vat.st = VAT_PROBE;
                 vat.ticks = 0;
                 vat.hit_ticks = 0;
+                vat.stale_ticks = 0;
                 vat.stage_ms = now_ms;
                 snprintf(vat.msg, sizeof vat.msg, "Probing %.1f mm/s...", (double)VAT_PROBE_SPD);
                 move(0, 0, floor_z, VAT_PROBE_SPD);
@@ -1195,6 +1262,26 @@ static void sgvat_idle(uint64_t now_ms)
         }
     } else if (vat.st == VAT_PROBE) {
         vat.ticks++;
+        if (gok)
+            vat.stale_ticks = 0;
+        else if (++vat.stale_ticks >= VAT_STALE_TICKS) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            vat.z_ret = vat_safe_lift_z(vat.z_now, vat.z_ret);
+            snprintf(vat.verdict, sizeof vat.verdict, "abort");
+            snprintf(vat.msg, sizeof vat.msg, "Aborted: force sensor signal lost");
+            if (vat.z_ret > vat.z_now + 0.1) {
+                vat.st = VAT_LIFT;
+                vat.ticks = 0;
+                vat.idle0 = lg_z_idle;
+                vat.stage_ms = now_ms;
+                move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+            } else {
+                vat.st = VAT_IDLE;
+                vat_busy = 0;
+            }
+            pthread_mutex_unlock(&vat_lock);
+            return;
+        }
         if (zok && gok) {
             vat_rec_add(now_ms, VAT_PROBE, z, g_rel);
             if (g_rel > vat.g_peak)
@@ -1256,7 +1343,8 @@ static void sgvat_idle(uint64_t now_ms)
         if ((lg_z_idle != vat.idle0 && now_ms - vat.stage_ms > 1500ull) || now_ms - vat.stage_ms > 20000ull) {
             vat.st = VAT_IDLE;
             vat_busy = 0;
-            snprintf(vat.msg, sizeof vat.msg, "Z=%.2f mm (dZ %+.2f mm)", vat.z_hit, vat.dz);
+            if (strcmp(vat.verdict, "abort") != 0)
+                snprintf(vat.msg, sizeof vat.msg, "Z=%.2f mm (dZ %+.2f mm)", vat.z_hit, vat.dz);
         }
     }
     pthread_mutex_unlock(&vat_lock);

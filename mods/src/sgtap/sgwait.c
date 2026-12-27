@@ -1937,6 +1937,7 @@ static void *wait_thread(void *arg)
             sgzmon_idle(now_ms);
             sgvat_idle(now_ms);
             sglevel_idle(now_ms);
+            sgheat_mix_guard_step();
         } else {
             int st = HB(P + W_STATE);
             uint64_t t0 = read_u64(P + W_START);

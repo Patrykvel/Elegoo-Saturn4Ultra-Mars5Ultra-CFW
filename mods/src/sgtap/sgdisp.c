@@ -61,6 +61,8 @@ static int dsp_test;                    /* tests: no chitu checks, no app mutex 
 
 static int dsp_frame(const void *p, size_t n)
 {
+    if (!dsp_test && SG_READONLY)
+        return -1;
     return write(spi_fd, p, n) == (ssize_t)n ? 0 : -1;
 }
 
@@ -121,7 +123,7 @@ static int dsp_fan_pwm(int pct)
 {
     if (dsp_test)
         return 0;
-    if (!dsp_sig_ok())
+    if (SG_READONLY || !dsp_sig_ok())
         return -1;
     ((int (*)(int, int))(uintptr_t)DSP_PWM)(SG_PWM_FAN_CH, pct);
     return 0;
@@ -139,7 +141,7 @@ static int dsp_uvpwm(int pct)
         }
         return 0;
     }
-    if (!dsp_sig_ok())
+    if (SG_READONLY || !dsp_sig_ok())
         return -1;
     ((int (*)(int, int))(uintptr_t)DSP_PWM)(SG_PWM_UV_CH, pct);
     return 0;
@@ -484,6 +486,10 @@ static void sgdisp_test6(const char *c, char *res, size_t len)
     pthread_t th;
     pthread_attr_t at;
     dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (!dsp_test && SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (uv < 0 || uv > DSP_MAXPCT || ms < 200 || ms > 5000) {
         snprintf(res, len, "error: lcdtest6 UV(0..%d) MS(200..5000)", DSP_MAXPCT);
         return;
@@ -591,6 +597,10 @@ static void sgdisp_clean(const char *c, char *res, size_t len)
     uint8_t *raw;
     size_t cap, raw_len;
     dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (!dsp_test && SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (parse_nums(c, v, 4) != 4) {
         snprintf(res, len, "error: lcdclean NZ MASK UV SECS");
         return;
@@ -704,6 +714,10 @@ static void sgdisp_seq(const char *c, char *res, size_t len)
     pthread_t th;
     pthread_attr_t at;
     dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (!dsp_test && SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (dsp_sqrun || dsp_on) {
         snprintf(res, len, "error: a display is running (lcdoff first)");
         return;
@@ -820,6 +834,10 @@ static void sgdisp_swap(const char *c, char *res, size_t len)
     size_t k = 0, sz;
     unsigned char *img;
     dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (!dsp_test && SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     while (c[k] && c[k] != ' ' && k < sizeof name - 1) {
         name[k] = c[k];
         k++;
@@ -858,6 +876,10 @@ static void sgdisp_cmd(const char *c, char *res, size_t len)
     unsigned char *img;
     int duty, secs, err = 0;
     dsp_test = !in_chitu && getenv("SGTAP_FORCE") != NULL;
+    if (!dsp_test && SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (strcmp(c, "off") == 0) {
         if (dsp_sqrun) {                /* the sequence thread switches everything off itself */
             dsp_sqabort = 1;

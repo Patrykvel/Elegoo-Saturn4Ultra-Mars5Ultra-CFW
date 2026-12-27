@@ -333,13 +333,40 @@ static int recent(uint64_t span_us, double *mean, double *sd)
 static int sg_mix_force(double *g_out, int *valid)
 {
     double mean, sd;
-    if (!recent(400000, &mean, &sd) || w_k <= 0.1) {
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
+    if (!recent(400000, &mean, &sd) || k_abs < 0.1) {
         *valid = 0;
         return 0;
     }
     *g_out = mean / w_k;
     *valid = 1;
     return 1;
+}
+
+/* Request sgwebd.tcl local SDCP action ("pause" -> Cmd 129, "stop" -> Cmd 130) via atomic req file */
+static void sg_sdcp_action(const char *action, int layer1, const char *reason)
+{
+    char path[168], tmp[176], line[64];
+    int fd, n;
+    if (SG_READONLY || !action || !*action)
+        return;
+    mkdir(sg_livedir, 0755);
+    snprintf(path, sizeof path, "%s/sdcp_action.req", sg_livedir);
+    snprintf(tmp, sizeof tmp, "%s/.sdcp_action.tmp", sg_livedir);
+    n = snprintf(line, sizeof line, "%s %d %s\n", action, layer1 < 0 ? 0 : layer1,
+                 (reason && *reason) ? reason : "guard");
+    if (n <= 0 || n >= (int)sizeof line)
+        return;
+    fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    if (real_write(fd, line, (size_t)n) == n) {
+        real_close(fd);
+        rename(tmp, path);
+    } else {
+        real_close(fd);
+        unlink(tmp);
+    }
 }
 
 /* the reference the live grams use: 1 = have one */
@@ -864,9 +891,10 @@ static void write_live(void)
                     csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res, cq_n);
     {
         double ghz = 0.0, guhz = 0.0, gdt = 0.0, gsd = 0.0;
+        double k_abs = w_k < 0.0 ? -w_k : w_k;
         sg_gauge_stats(&ghz, &guhz, &gdt, &gsd);
-        if (w_k > 0.0)
-            gsd /= w_k;
+        if (k_abs >= 0.1)
+            gsd /= k_abs;
         else
             gsd = 0.0;
         if (len < (int)sizeof buf)

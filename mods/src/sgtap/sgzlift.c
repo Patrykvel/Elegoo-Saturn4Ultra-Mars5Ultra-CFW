@@ -78,7 +78,7 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
         int bot = 0, tr = 0;
         sgexpo_eff_layers(P, &bot, &tr);
         int why = 0;
-        if (!zl_on)
+        if (!zl_on || SG_READONLY)
             why = 6;
         else if (layer < bot + tr)
             why = 1;
@@ -143,6 +143,10 @@ static void sgzl_cmd(const char *c, char *res, size_t len)
     double v[2];
     int on = zl_on;
     double sp = zl_speed;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (!zl_ok) {
         snprintf(res, len, "error: Z single rise not available (unknown app version, disabled, or the library is not loaded yet)");
         return;

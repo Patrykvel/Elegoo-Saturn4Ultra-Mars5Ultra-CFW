@@ -57,7 +57,10 @@
 #   GET  /api/popup        checks /dev/fb0 for an active single-button touchscreen Confirm modal (e.g. Print stopped/completed)
 #   POST /api/popup/dismiss injects a touch tap on the Confirm button (/dev/input/event0) if the modal is visible
 # Answers carry Access-Control-Allow-Origin: * (the page lives on another port).
-# Env (tests): SGWEBD_PORT (list), SGWEBD_LIVEDIR, SGWEBD_CSVDIR, SGWEBD_MACHFILE, SGWEBD_SHADOW, SGWEBD_ETCSHADOW.
+# DNS-rebinding defense: Host must be an IPv4 literal, localhost, the system hostname (or <hostname>.local),
+# or a hostname listed in /customer/mod/allowed_hosts (or SGWEBD_ALLOWED_HOSTS).
+# Env (tests): SGWEBD_PORT (list), SGWEBD_LIVEDIR, SGWEBD_CSVDIR, SGWEBD_MACHFILE, SGWEBD_SHADOW, SGWEBD_ETCSHADOW,
+#              SGWEBD_HOSTNAME, SGWEBD_ALLOWED_HOSTS, SGWEBD_ALLOWED_HOSTS_FILE.
 
 set ports   [env SGWEBD_PORT {80 8080}]
 set livedir [env SGWEBD_LIVEDIR /tmp/sgweb]
@@ -131,6 +134,9 @@ if {[file exists $targetfile]} {
 }
 set shadowfile [env SGWEBD_SHADOW [file join [file dirname [info script]] shadow]]
 set etcshadow [env SGWEBD_ETCSHADOW /etc/shadow]
+set allowed_hosts_file [env SGWEBD_ALLOWED_HOSTS_FILE [file join $moddir allowed_hosts]]
+set allowed_hosts_env  [env SGWEBD_ALLOWED_HOSTS ""]
+set hostname_override  [env SGWEBD_HOSTNAME ""]
 set auth_fails 0
 set auth_until 0
 set seq 0
@@ -815,6 +821,91 @@ proc popup_tap_confirm {} {
     after 350
 }
 
+# ---- DNS-rebinding protection: allow only IPv4 literals or configured hostnames in Host ----
+proc valid_ipv4 {h} {
+    if {![regexp {^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$} $h -> a b c d]} {
+        return 0
+    }
+    expr {$a <= 255 && $b <= 255 && $c <= 255 && $d <= 255}
+}
+
+proc valid_hostname_syntax {h} {
+    if {$h eq "" || [string length $h] > 253} { return 0 }
+    regexp {^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$} $h
+}
+
+proc configured_hostnames {} {
+    global allowed_hosts_file allowed_hosts_env hostname_override
+    set out {localhost}
+    set sh $hostname_override
+    if {$sh eq ""} {
+        foreach hf {/proc/sys/kernel/hostname /etc/hostname} {
+            if {[file isfile $hf]} {
+                set v ""
+                catch {
+                    set f [open $hf r]
+                    set v [string trim [read $f]]
+                    close $f
+                }
+                if {$v ne ""} { set sh $v; break }
+            }
+        }
+    }
+    set sh [string tolower [string trim $sh]]
+    if {$sh ne "" && $sh ne "(none)" && [valid_hostname_syntax $sh]} {
+        if {!($sh in $out)} { lappend out $sh }
+        if {$sh ne "localhost" && [string first "." $sh] < 0 && !("$sh.local" in $out)} {
+            lappend out "$sh.local"
+        }
+    }
+    if {$allowed_hosts_env ne ""} {
+        foreach tok [split [string map {, " " \t " " \r " " \n " "} $allowed_hosts_env] " "] {
+            set tok [string tolower [string trim $tok]]
+            if {$tok ne "" && [valid_hostname_syntax $tok] && !($tok in $out)} {
+                lappend out $tok
+            }
+        }
+    }
+    if {[file isfile $allowed_hosts_file]} {
+        catch {
+            set f [open $allowed_hosts_file r]
+            set data [read $f]
+            close $f
+            foreach line [split $data "\n"] {
+                set ci [string first "#" $line]
+                if {$ci == 0} continue
+                if {$ci > 0} { set line [string range $line 0 $ci-1] }
+                foreach tok [split [string map {, " " \t " " \r " "} $line] " "] {
+                    set tok [string tolower [string trim $tok]]
+                    if {$tok ne "" && [valid_hostname_syntax $tok] && !($tok in $out)} {
+                        lappend out $tok
+                    }
+                }
+            }
+        }
+    }
+    return $out
+}
+
+proc parse_host_hdr {raw} {
+    if {![regexp {^([^: ]+)(:([1-9][0-9]{0,4}))?$} $raw -> h - p]} { return "" }
+    if {$p ne "" && $p > 65535} { return "" }
+    set h [string tolower $h]
+    if {![valid_ipv4 $h] && ![valid_hostname_syntax $h]} { return "" }
+    return $h
+}
+
+proc valid_host {h} {
+    if {$h eq ""} { return 0 }
+    if {[valid_ipv4 $h]} { return 1 }
+    if {![valid_hostname_syntax $h]} { return 0 }
+    expr {$h in [configured_hostnames]}
+}
+
+proc valid_origin {origin host} {
+    expr {$host ne "" && [valid_host $host] && [string tolower $origin] eq "http://$host:3030"}
+}
+
 proc handle {c method path query host body origin} {
     global moddir csvdir page page_rt page_ver mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
@@ -829,7 +920,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"in\":[expr {$left > 0 ? "true" : "false"}],\"left\":$left,\"ttl\":$sess_ttl,\"setup\":[expr {$locked ? "true" : "false"}]}"
         }
         "POST /api/setup_password" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to set the password"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to set the password"] }
             if {![shadow_is_locked]} { return [err $c 403 "password is already set"] }
             set nw [string trimright $body "\r\n"]
             if {[string length $nw] < 4 || [string length $nw] > 64 || [string first "\n" $nw] >= 0 || [string first "\r" $nw] >= 0} {
@@ -843,7 +934,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"token\":\"$tok\",\"ttl\":$sess_ttl}"
         }
         "POST /api/login" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to log in"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to log in"] }
             if {[shadow_is_locked]} { return [err $c 403 "first-time password setup required"] }
             set m [auth_check [string trimright $body "\r\n"]]
             if {$m ne ""} { return [err $c 403 $m] }
@@ -1114,7 +1205,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"target\":\"[json_esc [kv_get $d TARGET]]\",\"label\":\"[json_esc [kv_get $d LABEL]]\",\"board\":\"[json_esc [kv_get $d BOARD]]\",\"stock_version\":\"[json_esc [kv_get $d STOCK_VERSION]]\",\"build\":\"[json_esc [kv_get $d BUILD]]\"}"
         }
         "POST /api/cfw/stage" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to update CFW"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to update CFW"] }
             if {[string length $body] < 16} { return [err $c 400 "empty update package"] }
             file mkdir $cfwstage
             set f [open [file join $cfwstage upload.b64] w]
@@ -1135,7 +1226,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"target\":\"[json_esc [kv_get $d TARGET]]\",\"label\":\"[json_esc [kv_get $d LABEL]]\",\"board\":\"[json_esc [kv_get $d BOARD]]\",\"stock_version\":\"[json_esc [kv_get $d STOCK_VERSION]]\",\"build\":\"[json_esc [kv_get $d BUILD]]\",\"date\":\"[json_esc [kv_get $d DATE]]\",\"variant\":\"[json_esc [kv_get $d VARIANT]]\",\"total\":[kv_get $d TOTAL 0],\"changed\":[kv_get $d CHANGED 0],\"need_power_cycle\":[kv_get $d NEED_POWER_CYCLE 0],\"need_sgwebd_restart\":[kv_get $d NEED_SGWEBD_RESTART 0],\"files\":$farr}"
         }
         "POST /api/cfw/apply" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to update CFW"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to update CFW"] }
             set pa [take_auth $body]
             set m [auth_check [lindex $pa 1]]
             if {$m ne ""} { return [err $c 403 $m] }
@@ -1208,7 +1299,7 @@ proc handle {c method path query host body origin} {
             catch {file delete $arch}
         }
         "POST /api/config/stage" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to restore a backup"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to restore a backup"] }
             if {[cfg_is_printing]} { return [err $c 400 "cannot restore while a print is active"] }
             if {[string length $body] < 16} { return [err $c 400 "empty backup file"] }
             file mkdir $cfgstage
@@ -1288,7 +1379,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"target\":\"[json_esc $ptgt]\",\"label\":\"[json_esc [kv_get $md LABEL]]\",\"board\":\"[json_esc [kv_get $md BOARD]]\",\"version\":\"[json_esc [kv_get $md VERSION]]\",\"build\":\"[json_esc [kv_get $md BUILD]]\",\"created\":\"[json_esc [kv_get $md CREATED]]\",\"cur_target\":\"[json_esc $ctgt]\",\"target_match\":$tmatch,\"sglog_count\":[kv_get $st SGLOG 0],\"resins_count\":[kv_get $st RESINS 0],\"profiles_count\":[kv_get $st PROFILES 0],\"mod_count\":[kv_get $st MOD 0],\"has_efc\":[kv_get $st HAS_EFC 0],\"has_cal\":[kv_get $st HAS_CAL 0],\"has_zlift\":[kv_get $st HAS_ZLIFT 0],\"has_settings\":[kv_get $st HAS_SETTINGS 0],\"has_machine\":$has_m,\"machine_crc_ok\":$mcrc}"
         }
         "POST /api/config/apply" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to restore a backup"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to restore a backup"] }
             if {[cfg_is_printing]} { return [err $c 400 "cannot restore while a print is active"] }
             set pa [take_auth $body]
             set m [auth_check [lindex $pa 1]]
@@ -1402,7 +1493,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"supported\":1,\"file_mode\":\"[json_esc [kv_get $d FILE_MODE]]\",\"live_mode\":\"[json_esc [kv_get $d LIVE_MODE]]\",\"live_hz\":[kv_get $d LIVE_HZ 0.0],\"pending_reboot\":[kv_get $d PENDING_REBOOT 0],\"version\":\"[json_esc [kv_get $d FILE_VER]]\",\"date\":\"[json_esc [kv_get $d FILE_DATE]]\",\"next_version\":\"[json_esc [kv_get $d NEXT_VER]]\",\"next_date\":\"[json_esc [kv_get $d NEXT_DATE]]\"}"
         }
         "POST /api/gauge/mode" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to change gauge mode"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to change gauge mode"] }
             set pa [take_auth $body]
             set m [auth_check [lindex $pa 1]]
             if {$m ne ""} { return [err $c 403 $m] }
@@ -1430,7 +1521,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"version\":\"$stock_ver\",\"md5\":\"$result\"}"
         }
         "POST /api/stock/restore" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to restore stock"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to restore stock"] }
             set pa [take_auth $body]
             if {[lindex $pa 0] ne "RESTORE STOCK $stock_ver"} { return [err $c 400 "confirmation text required"] }
             set m [auth_check [lindex $pa 1]]
@@ -1451,7 +1542,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 {{"ok":true,"rebooting":true}}
         }
         "POST /api/password" {
-            if {$origin ne "http://$host:3030"} { return [err $c 403 "open the printer dashboard to change the password"] }
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to change the password"] }
             set pa [take_auth $body]
             set m [auth_check [lindex $pa 1]]
             if {$m ne ""} { return [err $c 403 $m] }
@@ -1925,30 +2016,47 @@ proc on_read {c} {
     set query ""
     set req_ok [regexp {^([A-Z]+) ([^ ?]*)(\?([^ ]*))? HTTP/1\.[01]$} $reqline -> method path - query]
     set len 0
-    set host ""
+    set host_raw ""
+    set host_cnt 0
     set origin ""
+    set origin_cnt 0
     global req_tok
     set req_tok ""
     foreach h [lrange $head 1 end] {
-        regexp -nocase {^x-sg-token: *([0-9a-f]{32})} $h -> req_tok
-        regexp -nocase {^content-length: *([0-9]+)} $h -> len
-        regexp -nocase {^host: *([^:\r]+)} $h -> host
-        regexp -nocase {^origin: *(https?://[^\r ]+)} $h -> origin
+        set hl [string trimright $h "\r"]
+        regexp -nocase {^x-sg-token: *([0-9a-f]{32})} $hl -> req_tok
+        regexp -nocase {^content-length: *([0-9]+)} $hl -> len
+        if {[regexp -nocase {^host:(.*)$} $hl -> rh]} {
+            incr host_cnt
+            set host_raw [string trim $rh]
+        }
+        if {[regexp -nocase {^origin:(.*)$} $hl -> ro]} {
+            incr origin_cnt
+            set origin [string trim $ro]
+        }
     }
-    set maxlen [expr {$req_ok && $method eq "POST" && ($path eq "/api/cfw/stage" || $path eq "/api/config/stage") ? 4194304 : 8192}]
+    if {$origin_cnt > 1} { set origin "" }
+    set host [expr {$host_cnt == 1 ? [parse_host_hdr $host_raw] : ""}]
+    set host_ok [expr {$host ne "" && [valid_host $host]}]
+    set maxlen [expr {$req_ok && $host_ok && $method eq "POST" && ($path eq "/api/cfw/stage" || $path eq "/api/config/stage") ? 4194304 : 8192}]
     if {$maxlen > 8192 && ![info exists ext($c)]} {
         set ext($c) 1
         catch {if {[info exists tmr($c)]} { after cancel $tmr($c) }}
         set tmr($c) [after 60000 [list drop $c]]
     }
-    if {$len <= $maxlen && [string length $r] < $i + 4 + $len} { return }
+    if {$req_ok && $host_ok && $len <= $maxlen && [string length $r] < $i + 4 + $len} { return }
     $c readable {}
     $c ndelay 0
     if {[catch {
-        if {$len > $maxlen} {
-            err $c 413 "body too large"
-        } elseif {!$req_ok} {
+        if {!$req_ok} {
             err $c 400 "bad request"
+        } elseif {$host eq ""} {
+            err $c 400 "bad Host header"
+        } elseif {!$host_ok} {
+            log "rejected untrusted Host: $host"
+            err $c 403 "untrusted Host header"
+        } elseif {$len > $maxlen} {
+            err $c 413 "body too large"
         } else {
             handle $c $method $path $query $host [string range $r $i+4 [expr {$i + 3 + $len}]] $origin
         }

@@ -536,7 +536,11 @@ function featRows() {
     exrows.push({key: "mex", name: "Manual Exposure", on: eon, open: () => exOpen(true),
       val: eon ? [E.bon && !botDone ? `bottom ${exFmt(E.b)}` : "", E.non ? `normal ${exFmt(E.n)}` : ""].filter(Boolean).join(" · ") : E.job ? "times from the file" : "set before or during a print",
       dis: M && M.on ? "Multi Exposure is on: switch it off first" : !E.mode ? "The app is in a different exposure mode here" : (!eon && !effMem && !((EX.bd && !botDone) || EX.nd) ? (botDone ? "Bottom layers already printed: set a normal exposure time in the Manual Exposure card first" : "Type the exposure times in the Manual Exposure card first") : ""),
-      go: () => eon ? featSend("Manual Exposure", ["expo off"], "Manual exposure off: back to the file") : ((EX.bd && !botDone) || EX.nd) ? exApply() : featSend("Manual Exposure", [effMem], "Manual exposure on" + (E.job ? "" : ": from the first layer of the next job"))});
+      go: async () => {
+        if (!await featConfirmMidPrint(eon ? "Turn Manual Exposure off mid-print?" : "Enable Manual Exposure mid-print?",
+            eon ? "Remaining layers will revert to the sliced file's exposure times." : "Manual exposure override will apply to remaining layers.")) return;
+        eon ? featSend("Manual Exposure", ["expo off"], "Manual exposure off: back to the file") : ((EX.bd && !botDone) || EX.nd) ? exApply() : featSend("Manual Exposure", [effMem], "Manual exposure on" + (E.job ? "" : ": from the first layer of the next job"));
+      }});
   }
   if (E && E.rp) {
     const R = E.rp, pick = R.name || (RP.list.some(p => p.name === localStorage.getItem("sgresin")) ? localStorage.getItem("sgresin") : RP.list.length ? RP.list[0].name : "");
@@ -560,7 +564,11 @@ function featRows() {
       if (typeof calSubSet === "function") calSubSet("efc");
     },
       val: evals,
-      go: () => featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on")});
+      go: async () => {
+        if (!await featConfirmMidPrint(EF.on ? "Turn Elephant Foot Compensation off mid-print?" : "Enable Elephant Foot Compensation mid-print?",
+            EF.on ? "Remaining bottom/transition layers will cure without edge compensation." : "Edge compensation will apply to remaining target layers.")) return;
+        featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on");
+      }});
   }
   if (exrows.length) g.push({t: "Exposure", rows: exrows});
   const FN = L && L.fan;

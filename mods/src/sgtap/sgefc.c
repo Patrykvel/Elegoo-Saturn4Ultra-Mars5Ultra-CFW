@@ -580,7 +580,7 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
         snprintf(efc_err, sizeof efc_err, "L%d: Stage 2 swap failed (UV off, paused)", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
-        snprintf(amsg, sizeof amsg, "EFC Stage 2 LCD swap failed on layer %d — print auto-paused", layer + 1);
+        snprintf(amsg, sizeof amsg, "EFC Stage 2 LCD swap failed on layer %d — UV off, pause requested", layer + 1);
         snprintf(araw, sizeof araw, "efc_s2_swap_fail L%d (len=%u)", layer + 1, (unsigned)s2_len);
         alert_add(6, "efc", amsg, araw);
         sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
@@ -729,7 +729,7 @@ static void *efc_thread(void *arg)
                 if (!have)
                     continue;
 
-                int ms = 0, clipped = 0, ok_xy = 0, orig_idx = -1;
+                int ms = 0, clipped = 0, ok_xy = 0, orig_idx = -1, hold_uv = 0;
                 uint32_t orig_len = 0;
                 efc_swapping = 1;
                 float sw = HF(P + W_WAIT), raised = 0.0f;
@@ -749,11 +749,16 @@ static void *efc_thread(void *arg)
                         pthread_mutex_lock(&efc_lock);
                         xy_sk_fail++;
                         snprintf(xy_err, sizeof xy_err, "L%d: XY swap failed (%s)", layer + 1,
-                                 restored ? "restored original" : "restore failed, paused");
+                                 restored ? "restored original" : "restore failed, UV blocked");
                         pthread_mutex_unlock(&efc_lock);
                         if (!restored) {
                             char amsg[96], araw[104];
-                            snprintf(amsg, sizeof amsg, "XY LCD frame swap failed on layer %d — print auto-paused", layer + 1);
+                            hold_uv = 1;
+                            HF(P + E_EXPO) = 0.0f;
+                            if (sw >= 0.0f && sw < 3.6e6f)
+                                HF(P + W_WAIT) = sw + 30000.0f;
+                            __sync_synchronize();
+                            snprintf(amsg, sizeof amsg, "XY LCD frame swap failed on layer %d — UV blocked, pause requested", layer + 1);
                             snprintf(araw, sizeof araw, "xy_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
                             alert_add(6, "efc", amsg, araw);
                             sg_sdcp_action("pause", layer + 1, "xy_swap_fail");
@@ -765,7 +770,7 @@ static void *efc_thread(void *arg)
                     if (efc_busy == orig_idx) efc_busy = -1;
                     pthread_mutex_unlock(&efc_lock);
                 }
-                if (raised > 0.0f && HF(P + W_WAIT) == raised) {
+                if (!hold_uv && raised > 0.0f && HF(P + W_WAIT) == raised) {
                     HF(P + W_WAIT) = sw;
                     __sync_synchronize();
                 }
@@ -794,7 +799,7 @@ static void *efc_thread(void *arg)
                     have = (efc_ready >= 0 && efc_ready_seq != efc_used_seq);
                     pthread_mutex_unlock(&efc_lock);
                     if (have) {
-                        int ms = 0, orig_idx = -1;
+                        int ms = 0, orig_idx = -1, hold_uv = 0;
                         uint32_t orig_len = 0;
                         efc_clear_pre();
                         efc_swapping = 1;
@@ -832,13 +837,18 @@ static void *efc_thread(void *arg)
                                 if (e0) {
                                     efc_sk_fail++;
                                     snprintf(efc_err, sizeof efc_err, "L%d: Core pre-swap failed (%s)", layer + 1,
-                                             restored ? "restored original" : "restore failed, paused");
+                                             restored ? "restored original" : "restore failed, UV blocked");
                                 }
                                 if (efc_busy == orig_idx) efc_busy = -1;
                                 pthread_mutex_unlock(&efc_lock);
                                 if (e0 && !restored) {
                                     char amsg[96], araw[104];
-                                    snprintf(amsg, sizeof amsg, "EFC core LCD swap failed on layer %d — print auto-paused", layer + 1);
+                                    hold_uv = 1;
+                                    HF(P + E_EXPO) = 0.0f;
+                                    if (sw >= 0.0f && sw < 3.6e6f)
+                                        HF(P + W_WAIT) = sw + 30000.0f;
+                                    __sync_synchronize();
+                                    snprintf(amsg, sizeof amsg, "EFC core LCD swap failed on layer %d — UV blocked, pause requested", layer + 1);
                                     snprintf(araw, sizeof araw, "efc_pre_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
                                     alert_add(6, "efc", amsg, araw);
                                     sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
@@ -853,7 +863,7 @@ static void *efc_thread(void *arg)
                             if (efc_busy == orig_idx) efc_busy = -1;
                             pthread_mutex_unlock(&efc_lock);
                         }
-                        if (raised > 0.0f && HF(P + W_WAIT) == raised) {
+                        if (!hold_uv && raised > 0.0f && HF(P + W_WAIT) == raised) {
                             HF(P + W_WAIT) = sw;
                             __sync_synchronize();
                         }
@@ -889,6 +899,13 @@ static void *efc_thread(void *arg)
                     continue;
 
                 efc_swapping = 1;
+                float sw = HF(P + W_WAIT), raised = 0.0f;
+                int hold_uv = 0;
+                if (sw >= 0.0f && sw < 3.6e6f) {
+                    raised = sw + 5000.0f;
+                    HF(P + W_WAIT) = raised;
+                    __sync_synchronize();
+                }
                 pthread_mutex_lock(&efc_lock);
                 efc_st = 1;
                 efc_cur_layer = layer + 1;
@@ -908,11 +925,16 @@ static void *efc_thread(void *arg)
                         pthread_mutex_lock(&efc_lock);
                         efc_sk_fail++;
                         snprintf(efc_err, sizeof efc_err, "L%d: 1-stage swap failed (%s)", layer + 1,
-                                 restored ? "restored original" : "restore failed, paused");
+                                 restored ? "restored original" : "restore failed, UV blocked");
                         pthread_mutex_unlock(&efc_lock);
                         if (!restored) {
                             char amsg[96], araw[104];
-                            snprintf(amsg, sizeof amsg, "EFC 1-stage LCD swap failed on layer %d — print auto-paused", layer + 1);
+                            hold_uv = 1;
+                            HF(P + E_EXPO) = 0.0f;
+                            if (sw >= 0.0f && sw < 3.6e6f)
+                                HF(P + W_WAIT) = sw + 30000.0f;
+                            __sync_synchronize();
+                            snprintf(amsg, sizeof amsg, "EFC 1-stage LCD swap failed on layer %d — UV blocked, pause requested", layer + 1);
                             snprintf(araw, sizeof araw, "efc_1st_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
                             alert_add(6, "efc", amsg, araw);
                             sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
@@ -925,6 +947,10 @@ static void *efc_thread(void *arg)
                     pthread_mutex_lock(&efc_lock);
                     if (efc_busy == orig_idx) efc_busy = -1;
                     pthread_mutex_unlock(&efc_lock);
+                }
+                if (!hold_uv && raised > 0.0f && HF(P + W_WAIT) == raised) {
+                    HF(P + W_WAIT) = sw;
+                    __sync_synchronize();
                 }
 
                 pthread_mutex_lock(&efc_lock);

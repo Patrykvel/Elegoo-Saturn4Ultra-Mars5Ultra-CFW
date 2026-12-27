@@ -477,7 +477,7 @@ def deploy_items(
         out = sess.run(
             "printf '%s%s\\n' '@@T' \"ARGET_START\"; cat /customer/mod/TARGET 2>/dev/null; "
             "printf '%s%s\\n' '@@T' \"ARGET_END\"; "
-            "printf '%s%s\\n' '@@L' \"IVE_START\"; cat /tmp/sg_live.json 2>/dev/null; "
+            "printf '%s%s\\n' '@@L' \"IVE_START\"; cat /tmp/sgweb/live.json 2>/dev/null; "
             "printf '\\n%s%s\\n' '@@L' \"IVE_END\""
         )
         actual_target = ""
@@ -514,10 +514,18 @@ def deploy_items(
                 f"TARGET mismatch on {host}: got '{actual_target or 'unknown'}', expected '{expected_target}'"
             )
 
-        if not allow_printing and live_lines:
-            import json as _json
-            try:
-                live = _json.loads("\n".join(live_lines))
+        if not allow_printing:
+            if not live_lines:
+                log_line(f"WARN  /tmp/sgweb/live.json missing/empty on {host} — cannot verify print state")
+            else:
+                import json as _json
+                try:
+                    live = _json.loads("\n".join(live_lines))
+                except _json.JSONDecodeError as e:
+                    raise RuntimeError(
+                        f"Failed to parse /tmp/sgweb/live.json on {host} ({e}) — refusing live deploy "
+                        "(pass --allow-printing to override)"
+                    )
                 heat = live.get("heat") or {}
                 job = live.get("job") or {}
                 if heat.get("printing") or job.get("active"):
@@ -525,8 +533,6 @@ def deploy_items(
                         f"Printer {host} is currently printing — refusing live deploy "
                         "(pass --allow-printing to override)"
                     )
-            except _json.JSONDecodeError:
-                pass
 
         md5_cmds = []
         for idx, it in enumerate(items):

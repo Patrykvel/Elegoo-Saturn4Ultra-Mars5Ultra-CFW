@@ -111,18 +111,22 @@ static void goo_hdr_tests(void)
     CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 1 && nz == 6 &&
           t[0] == 1.25 && t[3] == 2.0 && t[4] == 2.25 && t[5] == 2.5, "parse mx6");
 
-    /* 8-zone MX with max 5-char numbers (99.95) */
+    /* 8-zone MX with max 5-char numbers (59.95, capped at 60 s) */
     memset(hdr + 0x0c, 0, 56);
     memcpy(hdr + 0x0c, "CFWMX8 10.25 12.50 15.75 20.00", 30);
-    memcpy(hdr + 0x2c, "25.50 30.00 45.25 99.95", 23);
+    memcpy(hdr + 0x2c, "25.50 30.00 45.25 59.95", 23);
     CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 1 && nz == 8 &&
-          t[0] == 10.25 && t[4] == 25.5 && t[7] > 99.94 && t[7] < 99.96, "parse mx8");
+          t[0] == 10.25 && t[4] == 25.5 && t[7] > 59.94 && t[7] < 59.96, "parse mx8");
 
-    /* Invalid MX: out of range (< 0.1) or truncated second field */
+    /* Invalid MX: out of range (< 0.1 or > 60.0) or truncated second field */
     memset(hdr + 0x0c, 0, 56);
     memcpy(hdr + 0x0c, "CFWMX6 0.05 1.50 1.75 2.00", 26);
     memcpy(hdr + 0x2c, "2.25 2.50", 9);
     CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject mx < 0.1");
+    memset(hdr + 0x0c, 0, 56);
+    memcpy(hdr + 0x0c, "CFWMX6 1.25 1.50 1.75 60.50", 27);
+    memcpy(hdr + 0x2c, "2.25 2.50", 9);
+    CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject mx > 60.0");
     memcpy(hdr + 0x0c, "CFWMX8 1.50 1.60 1.70 1.80", 26);
     memcpy(hdr + 0x2c, "1.90 2.00", 9);
     CHECK(mxm_parse_goo_mx(hdr, sizeof hdr, &nz, t) == 0, "reject mx8 missing 2 times");

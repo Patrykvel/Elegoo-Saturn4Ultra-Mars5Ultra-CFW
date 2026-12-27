@@ -1640,7 +1640,16 @@ class CFWBuilderApp(ctk.CTk):
                 messagebox.showerror(APP_TITLE, f"Cross-flash blocked:\n\n{mismatch}", parent=self)
                 return
             target = self._local_stock["matched_target"]
-            if self._probe is None:
+            probe_identified = bool(
+                self._probe
+                and (
+                    self._probe.get("cfw_target")
+                    or self._probe.get("matched_target")
+                    or (self._probe.get("board") or "").strip()
+                    or (self._probe.get("sdcp_name") or "").strip()
+                )
+            )
+            if not probe_identified:
                 ok_off = messagebox.askyesno(
                     APP_TITLE,
                     f"OFFLINE LOCAL STOCK BUILD — VERIFY PRINTER MODEL\n\n"

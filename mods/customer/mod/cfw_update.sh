@@ -459,9 +459,9 @@ cmd_apply() {
                 dst="$customer_dir/$rel"
                 tmp="${dst}.cfwnew"
                 if ! mv -f "$tmp" "$dst"; then
-                    rollback_from_backup "$bak_path" || true
+                    if rollback_from_backup "$bak_path"; then rb_note="rolled back"; else rb_note="ROLLBACK FAILED — restore manually from $bak_name"; fi
                     rm -f "$chg_list"
-                    echo "replace failed for $rel (rolled back)"
+                    echo "replace failed for $rel ($rb_note)"
                     return 1
                 fi
             done < "$chg_list"
@@ -474,22 +474,22 @@ cmd_apply() {
                 tmp="${dst}.cfwnew"
                 if ! cp "$src" "$tmp" || ! chmod "$mode" "$tmp"; then
                     rm -f "$tmp" "$chg_list"
-                    rollback_from_backup "$bak_path" || true
-                    echo "write failed for $rel (rolled back)"
+                    if rollback_from_backup "$bak_path"; then rb_note="rolled back"; else rb_note="ROLLBACK FAILED — restore manually from $bak_name"; fi
+                    echo "write failed for $rel ($rb_note)"
                     return 1
                 fi
                 set -- $(md5sum "$tmp")
                 if [ "$1" != "$md5" ]; then
                     rm -f "$tmp" "$chg_list"
-                    rollback_from_backup "$bak_path" || true
-                    echo "readback checksum mismatch for $rel (rolled back)"
+                    if rollback_from_backup "$bak_path"; then rb_note="rolled back"; else rb_note="ROLLBACK FAILED — restore manually from $bak_name"; fi
+                    echo "readback checksum mismatch for $rel ($rb_note)"
                     return 1
                 fi
                 sync
                 if ! mv -f "$tmp" "$dst"; then
                     rm -f "$tmp" "$chg_list"
-                    rollback_from_backup "$bak_path" || true
-                    echo "replace failed for $rel (rolled back)"
+                    if rollback_from_backup "$bak_path"; then rb_note="rolled back"; else rb_note="ROLLBACK FAILED — restore manually from $bak_name"; fi
+                    echo "replace failed for $rel ($rb_note)"
                     return 1
                 fi
                 sync

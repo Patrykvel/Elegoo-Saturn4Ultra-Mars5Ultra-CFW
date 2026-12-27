@@ -296,7 +296,7 @@ $("msqsave").addEventListener("click", async () => {
   if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
-    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply"});
+    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply", danger: true});
     if (!ok) return;
   }
   const edits = [];

@@ -120,6 +120,7 @@ async function mixConfirm(min, H) {
       "Vat is clear of cured debris and has resin inside",
     ],
     ok: "Start Mixing",
+    danger: true,
   });
 }
 $("mixgo").addEventListener("click", async () => {

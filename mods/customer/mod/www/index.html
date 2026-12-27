@@ -7853,6 +7853,7 @@ async function mixConfirm(min, H) {
       "Vat is clear of cured debris and has resin inside",
     ],
     ok: "Start Mixing",
+    danger: true,
   });
 }
 $("mixgo").addEventListener("click", async () => {
@@ -12867,7 +12868,11 @@ function featRows() {
     exrows.push({key: "mex", name: "Manual Exposure", on: eon, open: () => exOpen(true),
       val: eon ? [E.bon && !botDone ? `bottom ${exFmt(E.b)}` : "", E.non ? `normal ${exFmt(E.n)}` : ""].filter(Boolean).join(" · ") : E.job ? "times from the file" : "set before or during a print",
       dis: M && M.on ? "Multi Exposure is on: switch it off first" : !E.mode ? "The app is in a different exposure mode here" : (!eon && !effMem && !((EX.bd && !botDone) || EX.nd) ? (botDone ? "Bottom layers already printed: set a normal exposure time in the Manual Exposure card first" : "Type the exposure times in the Manual Exposure card first") : ""),
-      go: () => eon ? featSend("Manual Exposure", ["expo off"], "Manual exposure off: back to the file") : ((EX.bd && !botDone) || EX.nd) ? exApply() : featSend("Manual Exposure", [effMem], "Manual exposure on" + (E.job ? "" : ": from the first layer of the next job"))});
+      go: async () => {
+        if (!await featConfirmMidPrint(eon ? "Turn Manual Exposure off mid-print?" : "Enable Manual Exposure mid-print?",
+            eon ? "Remaining layers will revert to the sliced file's exposure times." : "Manual exposure override will apply to remaining layers.")) return;
+        eon ? featSend("Manual Exposure", ["expo off"], "Manual exposure off: back to the file") : ((EX.bd && !botDone) || EX.nd) ? exApply() : featSend("Manual Exposure", [effMem], "Manual exposure on" + (E.job ? "" : ": from the first layer of the next job"));
+      }});
   }
   if (E && E.rp) {
     const R = E.rp, pick = R.name || (RP.list.some(p => p.name === localStorage.getItem("sgresin")) ? localStorage.getItem("sgresin") : RP.list.length ? RP.list[0].name : "");
@@ -12891,7 +12896,11 @@ function featRows() {
       if (typeof calSubSet === "function") calSubSet("efc");
     },
       val: evals,
-      go: () => featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on")});
+      go: async () => {
+        if (!await featConfirmMidPrint(EF.on ? "Turn Elephant Foot Compensation off mid-print?" : "Enable Elephant Foot Compensation mid-print?",
+            EF.on ? "Remaining bottom/transition layers will cure without edge compensation." : "Edge compensation will apply to remaining target layers.")) return;
+        featSend("Elephant Foot", [EF.on ? "efc off" : "efc on"], EF.on ? "Elephant Foot Compensation off" : "Elephant Foot Compensation on");
+      }});
   }
   if (exrows.length) g.push({t: "Exposure", rows: exrows});
   const FN = L && L.fan;
@@ -14691,7 +14700,7 @@ $("msqsave").addEventListener("click", async () => {
   if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
-    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply"});
+    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply", danger: true});
     if (!ok) return;
   }
   const edits = [];
@@ -15901,7 +15910,12 @@ themeSet(curTheme(), false);
   };
 
   $("t6run").addEventListener("click", async () => {
-    if (!confirm("Remove the resin vat before running the 6-zone UV screen test!\n\nContinue? (6 fields 1–6 will light up at 40% UV and fade out every 500 ms)")) return;
+    if (!await ask({
+      title: "Run 6-Zone UV Screen Test?",
+      body: "Remove the resin vat before running the 6-zone UV screen test.<br>6 fields (1–6) will light up at 40% UV and fade out every 500 ms.",
+      ok: "Start UV Test",
+      danger: true,
+    })) return;
     $("t6st").textContent = "Starting 6-zone LCD test…";
     try { await cmd("lcdtest6 40 500"); toast("6-zone LCD test started"); }
     catch (e) { $("t6st").textContent = e.message; toast("6-zone test: " + e.message, true); }
@@ -17886,7 +17900,12 @@ themeSet(curTheme(), false);
     const secs = Math.max(5, Math.min(30, Math.round(parseDec($("calscsec").value) || 15)));
     const sel = [];
     for (let i = 0; i < CAL.n; i++) if ((scMask >> i) & 1) sel.push("#" + (i + 1));
-    if (!confirm(`Spot-clean zone(s) ${sel.join(", ")} at 100% UV for ${secs} s?\n\nTip: place a scrap support in a corner of each selected zone to peel easily.`)) return;
+    if (!await ask({
+      title: `Spot-Clean Vat at 100% UV (${secs} s)?`,
+      body: `Cure zone(s) <b>${esc(sel.join(", "))}</b> at <b>100% UV</b> for <b>${secs} s</b>.<br>Tip: place a scrap support in a corner of each selected zone to peel easily.`,
+      ok: "Start Spot Clean",
+      danger: true,
+    })) return;
     $("calscst").textContent = `Curing zone(s) ${sel.join(", ")} for ${secs} s…`;
     $("calscstop").hidden = false;
     try {

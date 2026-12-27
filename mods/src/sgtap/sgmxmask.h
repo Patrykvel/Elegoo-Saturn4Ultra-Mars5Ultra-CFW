@@ -432,7 +432,7 @@ static inline int mxm_parse_goo_mx(const uint8_t *hdr, size_t len, int *nz_out, 
     if (nz > 4 && mxm_parse_ascii_nums(s2, v + 4, nz - 4) != nz - 4)
         return 0;
     for (int i = 0; i < nz; i++)
-        if (!(v[i] >= 0.1 && v[i] <= 999.9))
+        if (!(v[i] >= 0.1 && v[i] <= 60.0))
             return 0;
     for (int i = 0; i < nz; i++)
         t_out[i] = v[i];

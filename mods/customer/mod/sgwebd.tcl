@@ -175,7 +175,12 @@ proc reply {c code body {ctype application/json} {extra {}}} {
 proc err {c code msg} { reply $c $code "{\"error\":\"[json_esc $msg]\"}" }
 
 proc json_esc {s} {
-    string map {\\ \\\\ \" \\\" \n { } \r {} \t { }} $s
+    string map [list \
+        "\\" "\\\\" "\"" "\\\"" "\n" " " "\r" "" "\t" " " \
+        "\x00" "" "\x01" "" "\x02" "" "\x03" "" "\x04" "" "\x05" "" "\x06" "" "\x07" "" \
+        "\x08" "" "\x0b" "" "\x0c" "" "\x0e" "" "\x0f" "" "\x10" "" "\x11" "" "\x12" "" \
+        "\x13" "" "\x14" "" "\x15" "" "\x16" "" "\x17" "" "\x18" "" "\x19" "" "\x1a" "" \
+        "\x1b" "" "\x1c" "" "\x1d" "" "\x1e" "" "\x1f" ""] $s
 }
 
 proc url_dec {s} {
@@ -2187,7 +2192,7 @@ proc sdcp_local_cmd {cmd_num} {
         set s [socket stream 127.0.0.1:$sdcp_port]
         fconfigure $s -translation binary -buffering none
         $s ndelay 1
-        set req "GET /websocket HTTP/1.1\r\nHost: 127.0.0.1:$sdcp_port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: c2d3ZWJkYXV0b3BhdXNl==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        set req "GET /websocket HTTP/1.1\r\nHost: 127.0.0.1:$sdcp_port\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: c2d3ZWJkYXV0b3BhdXNlMQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
         $s puts -nonewline $req
         set buf ""
         for {set t 0} {$t < 40} {incr t} {
@@ -2221,13 +2226,23 @@ proc sdcp_local_cmd {cmd_num} {
         set q1 "{\"Id\":\"\",\"Data\":{\"Cmd\":$cmd_num,\"Data\":{},\"RequestID\":\"sg000000000000000000000000000002\",\"MainboardID\":\"$mb\",\"TimeStamp\":$ts,\"From\":0},\"Topic\":\"sdcp/request/$mb\"}"
         $s puts -nonewline [ws_pack_text $q1]
         set abuf ""
+        set got_ack 0
         for {set t 0} {$t < 40} {incr t} {
             set d ""
             catch { set d [$s read] }
             if {$d ne ""} { append abuf $d }
             set atxt [string map [list "\x00" ""] $abuf]
-            if {[string first "sg000000000000000000000000000002" $atxt] >= 0} break
+            if {[string first "sg000000000000000000000000000002" $atxt] >= 0} {
+                if {[regexp {"Ack"\s*:\s*([0-9]+)} $atxt -> ack_v] && $ack_v != 0} {
+                    error "SDCP Ack=$ack_v"
+                }
+                set got_ack 1
+                break
+            }
             after 25
+        }
+        if {!$got_ack} {
+            error "SDCP Ack timeout"
         }
         catch {$s close}
         set ok 1
@@ -2240,8 +2255,10 @@ proc sdcp_local_cmd {cmd_num} {
     return $ok
 }
 
+set sdcp_act_last ""
+set sdcp_act_tries 0
 proc sdcp_action_poll {} {
-    global livedir
+    global livedir sdcp_act_last sdcp_act_tries
     set reqf [file join $livedir sdcp_action.req]
     if {[file isfile $reqf]} {
         set txt ""
@@ -2250,14 +2267,39 @@ proc sdcp_action_poll {} {
             set txt [string trim [read $f]]
             close $f
         }
-        catch { file delete $reqf }
-        if {[regexp {^pause ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?$} $txt -> ly - rn]} {
-            log "detachment auto-pause requested at L$ly ($rn)"
-            sdcp_local_cmd 129
-        } elseif {[regexp {^stop ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?$} $txt -> ly - rn]} {
-            log "guard auto-stop requested at L$ly ($rn)"
-            sdcp_local_cmd 130
+        if {$txt ne $sdcp_act_last} {
+            set sdcp_act_last $txt
+            set sdcp_act_tries 0
         }
+        if {[regexp {^(pause|stop) ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?( ([0-9]{1,12}))?$} $txt -> act ly - rn - rts]} {
+            set now [clock seconds]
+            if {$rts ne "" && ($now - $rts > 60 || $rts - $now > 60)} {
+                log "ignoring stale sdcp_action ($act L$ly $rn, age=[expr {$now - $rts}]s)"
+                catch { file delete $reqf }
+                set sdcp_act_last ""
+                set sdcp_act_tries 0
+            } else {
+                set cnum [expr {$act eq "pause" ? 129 : 130}]
+                incr sdcp_act_tries
+                log "$act requested at L$ly ($rn) attempt $sdcp_act_tries/5"
+                set sent [sdcp_local_cmd $cnum]
+                if {$sent || $sdcp_act_tries >= 5} {
+                    if {!$sent} {
+                        log "sdcp_action $act L$ly ($rn) failed after $sdcp_act_tries attempts"
+                    }
+                    catch { file delete $reqf }
+                    set sdcp_act_last ""
+                    set sdcp_act_tries 0
+                }
+            }
+        } else {
+            catch { file delete $reqf }
+            set sdcp_act_last ""
+            set sdcp_act_tries 0
+        }
+    } else {
+        set sdcp_act_last ""
+        set sdcp_act_tries 0
     }
     after 1000 sdcp_action_poll
 }

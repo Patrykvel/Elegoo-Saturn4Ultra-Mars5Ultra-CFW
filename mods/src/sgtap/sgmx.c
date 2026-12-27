@@ -482,7 +482,12 @@ static void mx_run(uintptr_t P)
         if (k + 1 == n)
             break;
         if (mx_swap(mx_out, olen)) {
-            mx_stopped(P, layer, k + 1, got, ref_us, "writing to the display board failed (UV off)");
+            char amsg[96], araw[104];
+            mx_stopped(P, layer, k + 1, got, ref_us, "writing to the display board failed (UV off, pause requested)");
+            snprintf(amsg, sizeof amsg, "Multi Exposure LCD swap failed on layer %d — UV off, pause requested", layer + 1);
+            snprintf(araw, sizeof araw, "mx_swap_fail L%d stage=%d/%d (len=%u)", layer + 1, k + 2, n, (unsigned)olen);
+            alert_add(6, "mx", amsg, araw);
+            sg_sdcp_action("pause", layer + 1, "mx_swap_fail");
             return;
         }
         if (HB(P + E_FLAG) != 1) {

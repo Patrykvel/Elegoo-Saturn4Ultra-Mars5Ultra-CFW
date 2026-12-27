@@ -94,7 +94,12 @@
   };
 
   $("t6run").addEventListener("click", async () => {
-    if (!confirm("Remove the resin vat before running the 6-zone UV screen test!\n\nContinue? (6 fields 1–6 will light up at 40% UV and fade out every 500 ms)")) return;
+    if (!await ask({
+      title: "Run 6-Zone UV Screen Test?",
+      body: "Remove the resin vat before running the 6-zone UV screen test.<br>6 fields (1–6) will light up at 40% UV and fade out every 500 ms.",
+      ok: "Start UV Test",
+      danger: true,
+    })) return;
     $("t6st").textContent = "Starting 6-zone LCD test…";
     try { await cmd("lcdtest6 40 500"); toast("6-zone LCD test started"); }
     catch (e) { $("t6st").textContent = e.message; toast("6-zone test: " + e.message, true); }
@@ -2079,7 +2084,12 @@
     const secs = Math.max(5, Math.min(30, Math.round(parseDec($("calscsec").value) || 15)));
     const sel = [];
     for (let i = 0; i < CAL.n; i++) if ((scMask >> i) & 1) sel.push("#" + (i + 1));
-    if (!confirm(`Spot-clean zone(s) ${sel.join(", ")} at 100% UV for ${secs} s?\n\nTip: place a scrap support in a corner of each selected zone to peel easily.`)) return;
+    if (!await ask({
+      title: `Spot-Clean Vat at 100% UV (${secs} s)?`,
+      body: `Cure zone(s) <b>${esc(sel.join(", "))}</b> at <b>100% UV</b> for <b>${secs} s</b>.<br>Tip: place a scrap support in a corner of each selected zone to peel easily.`,
+      ok: "Start Spot Clean",
+      danger: true,
+    })) return;
     $("calscst").textContent = `Curing zone(s) ${sel.join(", ")} for ${secs} s…`;
     $("calscstop").hidden = false;
     try {

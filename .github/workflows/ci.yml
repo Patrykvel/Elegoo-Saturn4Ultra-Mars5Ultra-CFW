@@ -40,6 +40,8 @@ jobs:
           /tmp/sgefctest
           gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm
           /tmp/sgxytest
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgmxtest mods/src/sgtap/sgmxtest.c
+          /tmp/sgmxtest
           gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm
           /tmp/sglayertest
           gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=15120u -DSG_LCD_H=6230u -DSG_LCD_MM_W=211.68 -DSG_LCD_MM_H=118.37 -DSG_RLE_MAXRUN=72u \

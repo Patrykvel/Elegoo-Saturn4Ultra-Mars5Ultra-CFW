@@ -246,6 +246,26 @@ static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one fresh 
     return 1;
 }
 
+/* 1 = at least one unique (changed) unfiltered reading arrived within win_us (catches dead or frozen ADC) */
+static int sg_hist_changing(uint64_t win_us)
+{
+    uint64_t now = now_us();
+    int ok = 0;
+    pthread_mutex_lock(&glock);
+    for (unsigned k = 0; k < 256 && k < hpos; k++) {
+        unsigned idx = (hpos - 1u - k) % HIST;
+        uint64_t ts = hist[idx].ts;
+        if (!ts || now < ts || now - ts > win_us)
+            break;
+        if (hist[idx].uniq) {
+            ok = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&glock);
+    return ok;
+}
+
 static volatile uint64_t gp_last_us;      /* gauge poll clock for the release sync (sgtilt.c): time of the app's last request */
 static volatile double gp_dt_us = 196700; /* its interval, learned (150-260 ms replies only) */
 static unsigned gp_n;

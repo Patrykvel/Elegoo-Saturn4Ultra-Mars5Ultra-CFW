@@ -353,8 +353,8 @@ static void sg_sdcp_action(const char *action, int layer1, const char *reason)
     mkdir(sg_livedir, 0755);
     snprintf(path, sizeof path, "%s/sdcp_action.req", sg_livedir);
     snprintf(tmp, sizeof tmp, "%s/.sdcp_action.tmp", sg_livedir);
-    n = snprintf(line, sizeof line, "%s %d %s\n", action, layer1 < 0 ? 0 : layer1,
-                 (reason && *reason) ? reason : "guard");
+    n = snprintf(line, sizeof line, "%s %d %s %ld\n", action, layer1 < 0 ? 0 : layer1,
+                 (reason && *reason) ? reason : "guard", (long)time(NULL));
     if (n <= 0 || n >= (int)sizeof line)
         return;
     fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);

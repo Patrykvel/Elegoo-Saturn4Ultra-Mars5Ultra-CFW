@@ -97,17 +97,18 @@ static void wt_guard_restore(void)
     }
     pthread_mutex_unlock(&zlim_lock);
 }
-/* user: the foreign matter detection is active for the first layer only (probe, levelling, the wait of layer 0); once that passed, the limit is set
- * to INT_MAX for the layers 1.. (a dry run presses the plate against the film with only 0.2-0.4 mm of resin: a 0.2 mm run tripped it at 4710 on the
- * return stroke of layer 1). Given back by wt_guard_restore (stop, failure, end). */
+/* user: the foreign matter detection is active for the first layer only (probe, levelling, the wait of layer 0); once that passed, the limit is raised
+ * to the bounded ceiling (SG_MS_FOREIGN_HI, never 0x7fffffff) for layers 1.. (a dry run presses the plate against the film with only 0.2-0.4 mm of resin:
+ * a 0.2 mm run tripped it at 4710 on the return stroke of layer 1). Given back by wt_guard_restore (stop, failure, end). */
 static void wt_guard_off(void)
 {
     pthread_mutex_lock(&zlim_lock);
-    if (wt_graised != 0x7fffffff) {
-        if (!wt_graised)
-            wt_gsave = HI(H_GUARD_LIM);
-        HI(H_GUARD_LIM) = 0x7fffffff;
-        wt_graised = 0x7fffffff;
+    if (!wt_graised)
+        wt_gsave = HI(H_GUARD_LIM);
+    int cap = wt_gsave < SG_MS_FOREIGN_HI ? SG_MS_FOREIGN_HI : wt_gsave;
+    if (wt_graised != cap) {
+        HI(H_GUARD_LIM) = cap;
+        wt_graised = cap;
     }
     pthread_mutex_unlock(&zlim_lock);
 }

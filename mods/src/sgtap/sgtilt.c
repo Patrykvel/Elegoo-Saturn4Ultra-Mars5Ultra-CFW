@@ -896,7 +896,7 @@ static volatile int sp_short_pend;
 static volatile int32_t sp_short_steps;
 
 static struct {
-    int armed, active, braking, brake_still, layer, new_job;
+    int armed, active, braking, brake_still, layer, new_job, sensor_lost;
     uint32_t gen, vmax_restore;
     int32_t x0, target, brake_x;
     uint64_t brake_t0, deadline_us, t0_us, job_t0_us, last_sample_us;
@@ -907,7 +907,7 @@ static struct {
 } sp;
 
 struct sp_fin {
-    int on, layer, active, shortened, zones, kind, new_job, isl_cnt, cav_cnt, suction, det_st;
+    int on, layer, active, shortened, zones, kind, new_job, isl_cnt, cav_cnt, suction, det_st, sensor_ok;
     uint64_t t_ms;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
     double max_isl_cm2, max_isl_ymax;
@@ -920,7 +920,7 @@ static struct {
     int layer, active, shortened, zones;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, peak_g, sep_deg;
 } sp_hist[SP_HIST];
-static int sp_nh, sp_saved_n, sp_idle = 1;
+static int sp_nh, sp_saved_n, sp_idle = 1, sp_sensor_alerted;
 static double sp_saved_sum;
 
 static void sp_log_csv_one(const char *path, int trunc, const char *hdr, size_t hlen,
@@ -1109,6 +1109,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         sp_saved_sum = 0.0;
         sp_suc_reset(&sp_suc);
         sp_det_fail_reset(&sp_df);
+        sp_sensor_alerted = 0;
         new_job = 1;
     }
     cfg = sp_cfg;
@@ -1151,8 +1152,9 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     sp.cfg = cfg;
     {
         double fresh_raw = 0.0;
-        sp.active = cfg.on && !SG_READONLY && !sl.active && access(SP_DIS, F_OK) != 0 &&
-                    sg_hist_mean(1, &fresh_raw);
+        int s_ok = sg_hist_mean(1, &fresh_raw) && sg_hist_changing(2000000u);
+        sp.sensor_lost = !s_ok;
+        sp.active = cfg.on && !SG_READONLY && !sl.active && access(SP_DIS, F_OK) != 0 && s_ok;
     }
     span = (double)(target >= x0 ? target - x0 : x0 - target) * T_DEG;
     v = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
@@ -1181,6 +1183,7 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->active = active;
     f->shortened = shortened;
     f->new_job = sp.new_job;
+    f->sensor_ok = (!sp.sensor_lost && sp.det.n > 0) ? 1 : 0;
     f->t_ms = sp.t0_us >= sp.job_t0_us ? (sp.t0_us - sp.job_t0_us) / 1000u : 0u;
     f->kind = sp.det.peak_sep ? 0 : sp.det.nopeel ? 1 : 2;
     f->zones = sp.geom.valid ? sp.geom.zones : 0;
@@ -1332,34 +1335,38 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     n = sg_hist_since(&sp.pos0, raw, 8);
     if (n > 0)
         sp.last_sample_us = now;
-    else if (sp.active && now > sp.last_sample_us + 1500000u)
-        sp.active = 0;             /* dead / stalled force sensor -> fail safe to full 140 deg stroke */
-    for (int i = 0; i < n; i++) {
-        int ev = sp_det_feed(&sp.det, &cfg, (double)raw[i], deg);
-        if (sp_handle_ev(ev, x, deg, now))
-            return 1;
+    if (!sg_hist_changing(1500000u) || now > sp.last_sample_us + 1500000u) {
+        sp.sensor_lost = 1;
+        sp.active = 0;             /* dead / frozen force sensor -> fail safe to full 140 deg stroke */
     }
-    /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking
-     * (works with Dynamic Lift vfast OR 2-stage release stage-2 speed when Dynamic Lift is off).
-     * Suppressed while a live secondary pull (sec_pull) is active so snap never cancels braking guard. */
-    if (sp.active && !sp.det.full_stroke && cfg.snap && sp.det.vfast_fired && !sp.det.snap_fired &&
-        !sp.braking && !sp_det_sec_pull(&sp.det)) {
-        uint32_t snap_v = (dl.armed && dl.gen == sp.gen && dl.vfast) ? dl.vfast
-                        : (t_sw.pending ? t_sw.v2 : 0);
-        if (snap_v) {
-            double stop_target = sp_det_stop_target(&sp.det, &cfg);
-            if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
-                t_read(R_XTARGET) == sp.target) {
-                sp_det_mark_snap(&sp.det);
-                t_sw.pending = 0;
-                t_write(R_VMAX, (int32_t)snap_v);
-                dl.switched = 1;
-                t_row("SNB", x, sp.target, (long)snap_v);
+    if (!sp.sensor_lost) {
+        for (int i = 0; i < n; i++) {
+            int ev = sp_det_feed(&sp.det, &cfg, (double)raw[i], deg);
+            if (sp_handle_ev(ev, x, deg, now))
+                return 1;
+        }
+        /* Optional final 12 deg high-speed snap-off burst before Dynamic Tilt braking
+         * (works with Dynamic Lift vfast OR 2-stage release stage-2 speed when Dynamic Lift is off).
+         * Suppressed while a live secondary pull (sec_pull) is active so snap never cancels braking guard. */
+        if (sp.active && !sp.det.full_stroke && cfg.snap && sp.det.vfast_fired && !sp.det.snap_fired &&
+            !sp.braking && !sp_det_sec_pull(&sp.det)) {
+            uint32_t snap_v = (dl.armed && dl.gen == sp.gen && dl.vfast) ? dl.vfast
+                            : (t_sw.pending ? t_sw.v2 : 0);
+            if (snap_v) {
+                double stop_target = sp_det_stop_target(&sp.det, &cfg);
+                if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
+                    t_read(R_XTARGET) == sp.target) {
+                    sp_det_mark_snap(&sp.det);
+                    t_sw.pending = 0;
+                    t_write(R_VMAX, (int32_t)snap_v);
+                    dl.switched = 1;
+                    t_row("SNB", x, sp.target, (long)snap_v);
+                }
             }
         }
+        if (sp_handle_ev(sp_det_angle(&sp.det, &cfg, deg), x, deg, now))
+            return 1;
     }
-    if (sp_handle_ev(sp_det_angle(&sp.det, &cfg, deg), x, deg, now))
-        return 1;
 
     if (x == sp.target) {
         sp_fill_fin(f, sp.active, 0, sp.det.triggered ? sp.det.trig_deg : SP_MAX_DEG);
@@ -1389,7 +1396,7 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
     double squish_g = 0.0, squish_hold_g = -1.0, wait_s = 0.0, ema_s = 0.0;
     int wait_max = 0, vat_on_tmp = 1, det_mode = 1, det_beep = 0, det_ev = 0, bot_layers = 5;
     int df_wrule = 0, df_prule = 0, dl_throttling = 0;
-    int suc_alert = 0, suc_tk = 0, suc_prot = 1;
+    int suc_alert = 0, suc_tk = 0, suc_prot = 1, sensor_alert = 0;
     double suc_cav = 0.0, suc_st = 0.0, suc_sq = 0.0, suc_w = 0.0;
     sgwait_last_squish(fo.layer, &squish_g, &squish_hold_g, &wait_s, &ema_s, &wait_max);
     fo.squish_g = squish_g;
@@ -1419,10 +1426,15 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
         suc_sq = sp_suc.first_sq;
         suc_w = sp_suc.first_wait;
     }
-    det_ev = sp_det_fail_update(&sp_df, det_mode, fo.layer, bot_layers, fo.kind,
-                                fo.peak_g, fo.peak_min, fo.sep_deg, fo.geom_deg,
-                                fo.gate_deg, fo.reb_end, fo.cm2, fo.max_isl_cm2,
-                                fo.suction, dl_throttling, squish_g, squish_hold_g);
+    if (fo.sensor_ok) {
+        det_ev = sp_det_fail_update(&sp_df, det_mode, fo.layer, bot_layers, fo.kind,
+                                    fo.peak_g, fo.peak_min, fo.sep_deg, fo.geom_deg,
+                                    fo.gate_deg, fo.reb_end, fo.cm2, fo.max_isl_cm2,
+                                    fo.suction, dl_throttling, squish_g, squish_hold_g);
+    } else if (det_mode > 0 && !sp_sensor_alerted) {
+        sp_sensor_alerted = 1;
+        sensor_alert = 1;
+    }
     fo.det_st = sp_df.state;
     df_wrule = sp_df.first_rule;
     df_prule = sp_df.pause_rule ? sp_df.pause_rule : sp_df.first_rule;
@@ -1462,12 +1474,18 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
                      suc_st, suc_prot ? "Protection slowing peel." : "Protection is OFF.");
         alert_add(10, "suction", msg, raw);
     }
+    if (sensor_alert) {
+        char msg[96], raw[104];
+        snprintf(msg, sizeof msg, "Force sensor signal lost/frozen at layer %d", fo.layer);
+        snprintf(raw, sizeof raw, "Dynamic Tilt fell back to full 140 deg stroke; detachment guard skipped.");
+        alert_add(8, "sensor", msg, raw);
+    }
     if (det_ev) {
         char msg[96], raw[104];
         if (det_ev & SP_DET_EV_PAUSE) {
             const char *rn = sp_det_rule_name(df_prule);
             const char *rh = sp_det_rule_human(df_prule);
-            snprintf(msg, sizeof msg, "Print auto-paused — possible detachment at layer %d", fo.layer);
+            snprintf(msg, sizeof msg, "Auto-pause requested — possible detachment at layer %d", fo.layer);
             snprintf(raw, sizeof raw, "%s (%.0f g on %.1f cm2). Inspect the build plate and FEP film.",
                      rh, fo.peak_g, fo.cm2);
             alert_add(9, "detach", msg, raw);
@@ -3108,16 +3126,17 @@ static void sgtilt_tick(int reload)
         sl.nr = sl.nl = 0;
         pthread_mutex_unlock(&sl_lock);
     }
-    if (sl.active && HW(H_PSTATE) != 10) {     /* print over: own values back */
+    if (sl.active && HW(H_PSTATE) != 10 && !s_active) {     /* print over: own values back */
         pthread_mutex_lock(&sl_lock);
         sl_restore();
         sl.layer = sl.next = 0;
         pthread_mutex_unlock(&sl_lock);
     }
-    if (tp_ok && h_ok && HW(H_PSTATE) != 10) {
+    if (tp_ok && h_ok && HW(H_PSTATE) != 10 && !s_active) {
         dl_idle = 1;
         pthread_mutex_lock(&t_lock);
         sp_idle = 1;
+        sp_sensor_alerted = 0;
         sp_cur_geom.valid = 0;
         sp_geom_layer = 0;
         sp_suc_reset(&sp_suc);

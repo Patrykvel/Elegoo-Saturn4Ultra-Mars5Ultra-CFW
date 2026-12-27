@@ -68,9 +68,9 @@ static void ms_put(int i, int v)
 {
     if (ms_keys[i].off == SG_MS_FOREIGN) {
         pthread_mutex_lock(&zlim_lock);
-        if (g_off && HI(Z_LIMIT) == Z_LIM_OFF)
+        if (g_off && (int)HI(Z_LIMIT) == g_val)
             g_saved = v;
-        else if (wt_graised && HI(Z_LIMIT) == wt_graised)
+        else if (wt_graised && (int)HI(Z_LIMIT) == wt_graised)
             wt_gsave = v;
         else
             HI(Z_LIMIT) = (uint32_t)v;
@@ -112,6 +112,10 @@ static void sgmach_cmd(const char *c, char *res, size_t len)
     }
     if (!ms_check()) {
         snprintf(res, len, "error: live settings not available (other app version or switched off)");
+        return;
+    }
+    if (h_ok && (HW(H_PSTATE) == 10 || s_active)) {
+        snprintf(res, len, "error: cannot change machine settings while printing");
         return;
     }
     if (ms_get(i) != (int)v[0]) {

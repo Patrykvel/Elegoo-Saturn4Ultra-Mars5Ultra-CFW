@@ -580,13 +580,13 @@ def parse_fw_version(ver: str) -> tuple[int, ...] | None:
 
 
 def sdcp_matches_stock_version(sdcp_fw: str, stock_ver: str) -> bool:
-    """Return False when SDCP running firmware version clearly differs from cached stock_ver."""
+    """Return False when SDCP running firmware version clearly differs or is unparseable."""
     if not sdcp_fw or not stock_ver:
         return True
     sv = parse_fw_version(sdcp_fw)
     cv = parse_fw_version(stock_ver)
     if not sv or not cv:
-        return True
+        return False
     n = min(len(sv), len(cv), 3)
     return sv[:n] == cv[:n]
 

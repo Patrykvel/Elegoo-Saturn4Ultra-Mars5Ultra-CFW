@@ -119,7 +119,7 @@ proc save_suspect {src pre} {
 proc snap {} {
     global mfile keep keep1 bootdir p1dir p2ok
     lassign [mach_read $mfile] ok json
-    if {!$ok} { return invalid }
+    if {!$ok || ![mach_sane $json]} { return invalid }
     set r1 [roll_file $mfile $p1dir g $keep1 $json mach_read]
     set r2 same
     if {$p2ok} { set r2 [roll_file $mfile $bootdir b $keep $json mach_read] }
@@ -189,8 +189,8 @@ proc restore_best {} {
     foreach b [lreverse [p1_list]] { lappend cands $b }
     if {$p2ok} { foreach b [lreverse [lsort [glob -nocomplain -directory $bakdir *.bin]]] { lappend cands $b } }
     foreach b $cands {
-        lassign [mach_read $b] bok
-        if {!$bok} { continue }
+        lassign [mach_read $b] bok bjson
+        if {!$bok || ![mach_sane $bjson]} { continue }
         if {[catch {safe_copy $b $mfile 1} e]} { glog "restoring [file tail $b] failed: $e"; return 0 }
         glog "restored machine_param_ref.bin from [file tail $b]"
         return 1
@@ -276,9 +276,9 @@ if {[fsize $mfile] == 0} {
     glog "saved machine settings file is [expr {[file exists $mfile] ? {empty} : {missing}}]"
     restore_best
 } else {
-    lassign [mach_read $mfile] ok
-    if {!$ok} {
-        glog "saved machine settings file is NOT valid ([file size $mfile] bytes)"
+    lassign [mach_read $mfile] ok mjson
+    if {!$ok || ![mach_sane $mjson]} {
+        glog "saved machine settings file is NOT valid ([file size $mfile] bytes, ok=$ok)"
         save_suspect $mfile suspect_
         restore_best
     } else {

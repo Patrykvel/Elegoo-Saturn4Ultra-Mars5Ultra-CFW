@@ -88,35 +88,40 @@ static double wt_zero_raw, wt_z0, wt_prev_settle = -1;
  * first reading above it, so the guard only sees the last step above 4000. It is given back when the press ends, on a stop / failure and in wt_finish. */
 #define H_GUARD_LIM  (H_MACH + SG_MS_FOREIGN)
 #define WT_GUARD_MARGIN 0              /* user: the foreign matter limit (3000) is for detection, the levelling uses its own 4000 */
-static int wt_graised, wt_gsave;
 static void wt_guard_raise(void)
 {
     int want = HI(H_LEVEL_THS) + WT_GUARD_MARGIN;
-    if (wt_graised || HI(H_GUARD_LIM) >= want)
-        return;
-    wt_gsave = HI(H_GUARD_LIM);
-    HI(H_GUARD_LIM) = want;
-    wt_graised = want;
+    pthread_mutex_lock(&zlim_lock);
+    if (!wt_graised && HI(H_GUARD_LIM) < want) {
+        wt_gsave = HI(H_GUARD_LIM);
+        HI(H_GUARD_LIM) = want;
+        wt_graised = want;
+    }
+    pthread_mutex_unlock(&zlim_lock);
 }
 static void wt_guard_restore(void)
 {
-    if (!wt_graised)
-        return;
-    if (HI(H_GUARD_LIM) == wt_graised)                     /* the user may have changed it meanwhile: then leave it */
-        HI(H_GUARD_LIM) = wt_gsave;
-    wt_graised = 0;
+    pthread_mutex_lock(&zlim_lock);
+    if (wt_graised) {
+        if (HI(H_GUARD_LIM) == wt_graised)                 /* the user may have changed it meanwhile: then leave it */
+            HI(H_GUARD_LIM) = wt_gsave;
+        wt_graised = 0;
+    }
+    pthread_mutex_unlock(&zlim_lock);
 }
 /* user: the foreign matter detection is active for the first layer only (probe, levelling, the wait of layer 0); once that passed, the limit is set
  * to INT_MAX for the layers 1.. (a dry run presses the plate against the film with only 0.2-0.4 mm of resin: a 0.2 mm run tripped it at 4710 on the
  * return stroke of layer 1). Given back by wt_guard_restore (stop, failure, end). */
 static void wt_guard_off(void)
 {
-    if (wt_graised == 0x7fffffff)
-        return;
-    if (!wt_graised)
-        wt_gsave = HI(H_GUARD_LIM);
-    HI(H_GUARD_LIM) = 0x7fffffff;
-    wt_graised = 0x7fffffff;
+    pthread_mutex_lock(&zlim_lock);
+    if (wt_graised != 0x7fffffff) {
+        if (!wt_graised)
+            wt_gsave = HI(H_GUARD_LIM);
+        HI(H_GUARD_LIM) = 0x7fffffff;
+        wt_graised = 0x7fffffff;
+    }
+    pthread_mutex_unlock(&zlim_lock);
 }
 static int wt_z0_ok;                                                        /* the contact height of this run is known */
 static float wt_park, wt_det_b, wt_det_spd, wt_lev_a, wt_lev_b, wt_lev_step, wt_lev_spd, wt_zspd;   /* the machine values of this run */

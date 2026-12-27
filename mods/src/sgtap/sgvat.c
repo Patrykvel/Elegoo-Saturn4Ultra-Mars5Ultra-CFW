@@ -86,9 +86,9 @@ static int32_t zchk_round_div100(double raw)
 
 static int32_t zchk_foreign_lim(void)
 {
-    int32_t flim = (int32_t)HI(Z_LIMIT);
-    if (flim < 500 || flim > 100000)
-        flim = SG_GAUGE_CS1237 ? 30000 : 3000;
+    int32_t flim = (int32_t)sg_zlim_real();
+    if (flim < SG_MS_FOREIGN_LO || flim > SG_MS_FOREIGN_HI)
+        flim = SG_MS_FOREIGN_DEF;
     return flim;
 }
 

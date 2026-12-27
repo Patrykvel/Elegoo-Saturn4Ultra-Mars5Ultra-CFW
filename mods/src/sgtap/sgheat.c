@@ -58,6 +58,9 @@ static void z_load(void);
 static int parse_int(const char **p, int *v);
 static int sg_mix_force(double *g_out, int *valid);
 
+#define Z_LIMIT    (H_MACH + SG_MS_FOREIGN) /* int: foreign matter limit (I206 C) the app's guard reads at every check */
+#define Z_LIM_OFF  0x7fffffff  /* the limit while the mixing ignores the guard */
+
 static void sgheat_init(void)
 {
     if (!in_chitu || access("/customer/mod/sgheat_disable", F_OK) == 0)
@@ -68,6 +71,12 @@ static void sgheat_init(void)
     h_ok = 1;
     h_heat = SG_HAS_HEATER;
     z_load();
+    if (!SG_READONLY && HI(Z_LIMIT) == Z_LIM_OFF) {
+        HI(Z_LIMIT) = SG_MS_FOREIGN_DEF;
+        alert_add(6, "debris",
+                  "Foreign matter limit was disabled in flash — auto-restored to safe default",
+                  "sg_foregin_triger_ths was 0x7fffffff at startup; restored to safe default");
+    }
 }
 
 /* ---- plate move with the dashboard's pre-heat ---- */
@@ -77,8 +86,6 @@ static void sgheat_init(void)
 #define Z_ARMED    SG_Z_ARMED  /* int: first sg calibration of the session done = foreign matter guard armed */
 #define Z_MIX_SPD  5.0f        /* mm/s, the whole travel */
 #define Z_CHK_SPD  2.5f        /* mm/s: the first descent to Z low (the foreign matter check), as the resin probe of the print start */
-#define Z_LIMIT    (H_MACH + SG_MS_FOREIGN) /* int: foreign matter limit (I206 C) the app's guard reads at every check */
-#define Z_LIM_OFF  0x7fffffff  /* the limit while the mixing ignores the guard */
 #define Z_END      50.0f       /* mm: where the plate goes when the mixing ends or is stopped */
 #define Z_MIX_SPAN 30.0f       /* mm: Z high = Z low + this */
 #define Z_PRE_FLEX 6.0f        /* mm: plate position while pre-heating (flex plate / not factory values) */
@@ -96,8 +103,10 @@ static volatile int lvl_busy;     /* 1 = a Bed Leveling probe owns the plate (sg
 static void sgvat_abort(const char *why);
 static void sglevel_abort(const char *reason);
 static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: the guard is ignored */
-static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF */
-static int g_saved;            /* the app's limit while g_off */
+static pthread_mutex_t zlim_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF (under zlim_lock) */
+static int g_saved;            /* the app's limit while g_off (under zlim_lock) */
+static int wt_graised, wt_gsave; /* Wait Times Testing temporary foreign-matter limit override (under zlim_lock) */
 static int z_lastdown;         /* the move in progress goes down */
 static int mix_ph;             /* 0 off, 1 first move to Z low, 2 up, 3 down */
 static float mix_hi = Z_PRE_STD + Z_MIX_SPAN; /* adaptive top height (auto-detected resin level + 5 mm, or Z low + Z_MIX_SPAN) */
@@ -200,23 +209,67 @@ static void z_go(float mm, float speed, double from, int st)
     move(0, 0, mm, speed);
 }
 
+/* Real (non-overridden) foreign matter limit, even while mixing or Wait Times Testing overrides live Z_LIMIT */
+static int sg_zlim_real(void)
+{
+    int cur;
+    pthread_mutex_lock(&zlim_lock);
+    cur = (int)HI(Z_LIMIT);
+    if (g_off && cur == Z_LIM_OFF)
+        cur = g_saved;
+    else if (wt_graised && cur == wt_graised)
+        cur = wt_gsave;
+    pthread_mutex_unlock(&zlim_lock);
+    return cur;
+}
+
+/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT override so 0x7fffffff
+ * (disabled foreign-matter guard) can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
+static int sg_save_mach(void)
+{
+    int rc, swapped = 0;
+    int32_t tmp_val = 0, real_val = 0;
+    if (!h_ok)
+        return -1;
+    pthread_mutex_lock(&zlim_lock);
+    tmp_val = HI(Z_LIMIT);
+    if (g_off && tmp_val == Z_LIM_OFF) {
+        real_val = g_saved;
+        HI(Z_LIMIT) = (uint32_t)real_val;
+        swapped = 1;
+    } else if (wt_graised && tmp_val == wt_graised) {
+        real_val = wt_gsave;
+        HI(Z_LIMIT) = (uint32_t)real_val;
+        swapped = 1;
+    }
+    rc = ((int (*)(void))(uintptr_t)H_SAVEMACH)();
+    if (swapped && HI(Z_LIMIT) == real_val)
+        HI(Z_LIMIT) = tmp_val;
+    pthread_mutex_unlock(&zlim_lock);
+    return rc;
+}
+
 /* ignore the foreign matter guard (only after a clean slow descent) / give the app's limit back */
 static void guard_off(void)
 {
-    if (g_off)
-        return;
-    g_saved = (int)HI(Z_LIMIT);
-    HI(Z_LIMIT) = Z_LIM_OFF;
-    g_off = 1;
+    pthread_mutex_lock(&zlim_lock);
+    if (!g_off) {
+        g_saved = (int)HI(Z_LIMIT);
+        HI(Z_LIMIT) = Z_LIM_OFF;
+        g_off = 1;
+    }
+    pthread_mutex_unlock(&zlim_lock);
 }
 
 static void guard_restore(void)
 {
-    if (!g_off)
-        return;
-    if (HI(Z_LIMIT) == Z_LIM_OFF)             /* the user may have changed it meanwhile: then leave it */
-        HI(Z_LIMIT) = (uint32_t)g_saved;
-    g_off = 0;
+    pthread_mutex_lock(&zlim_lock);
+    if (g_off) {
+        if (HI(Z_LIMIT) == Z_LIM_OFF)         /* the user may have changed it meanwhile: then leave it */
+            HI(Z_LIMIT) = (uint32_t)g_saved;
+        g_off = 0;
+    }
+    pthread_mutex_unlock(&zlim_lock);
 }
 
 /* stop the mixing (or any plate move of ours) at once and send the plate up to Z_END */
@@ -677,7 +730,6 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
     int pre, tpre, hp, tprint, max, cur_pre, zopt = -1;
     double t;
     void (*set_state)(int) = (void (*)(int))(uintptr_t)H_SETSTATE;
-    int (*save_mach)(void) = (int (*)(void))(uintptr_t)H_SAVEMACH;
     int (*save_ui)(void) = (int (*)(void))(uintptr_t)H_SAVEUI;
     int save_u = 0;
 
@@ -724,7 +776,7 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
     if (HI(H_MACH + 0x1a0) != tpre || HI(H_MACH + 0x198) != tprint) {
         HI(H_MACH + 0x1a0) = tpre;
         HI(H_MACH + 0x198) = tprint;
-        if (save_mach() != 0)
+        if (sg_save_mach() != 0)
             snprintf(res, len, "error: targets set, but saving machine_param_ref.bin failed");
     }
     if (HB(H_UI + 0x14) != hp) {

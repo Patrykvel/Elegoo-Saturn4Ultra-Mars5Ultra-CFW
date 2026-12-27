@@ -1053,6 +1053,14 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 };
 #endif
 
+/* Safe hardware bounds for levelling force (I205 E) and foreign-matter limit (I206 C):
+ * ~1.0..10.0 kg (level) and ~1.5..12.0 kg (foreign) scaled to each gauge's app units (raw / 100). */
+#define SG_MS_LEVEL_LO     (SG_GAUGE_CS1237 ? 4000  : 1000)
+#define SG_MS_LEVEL_HI     (SG_GAUGE_CS1237 ? 40000 : 10000)
+#define SG_MS_FOREIGN_LO   (SG_GAUGE_CS1237 ? 6000  : 1500)
+#define SG_MS_FOREIGN_HI   (SG_GAUGE_CS1237 ? 48000 : 12000)
+#define SG_MS_FOREIGN_DEF  (SG_GAUGE_CS1237 ? 30000 : 3000)
+
 #ifndef SG_GAUGE_K_DEFAULT
 #define SG_GAUGE_K_DEFAULT (SG_GAUGE_CS1237 ? 400.0 : 100.33)
 #endif

@@ -500,6 +500,7 @@ static void atfork_child(void)
     owner_pid = getpid();
     memcpy(&lock, &fresh, sizeof lock);
     memcpy(&al_lock, &fresh, sizeof al_lock);
+    memcpy(&zlim_lock, &fresh, sizeof zlim_lock);
     memcpy(&wlock, &fresh, sizeof wlock);
     memcpy(&elock, &fresh, sizeof elock);
     memcpy(&zm_lock, &fresh, sizeof zm_lock);

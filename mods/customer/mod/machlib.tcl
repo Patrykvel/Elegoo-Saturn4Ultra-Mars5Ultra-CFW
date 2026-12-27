@@ -5,13 +5,23 @@
 # Verified on live files. Runs under the stock jimsh (Jim Tcl 0.80).
 # Binary bytes are never put through a Tcl string: header and trailer are written with dd / printf.
 
-# name {lo hi}: the settings the dashboard may change (same table as libsgtap sgmach.c and the page)
-set mach_keys {
-    i_hold {0 31}  i_run {0 31}  i_change_interval {1 31}  i_change_time {100 10000}
-    z_i_hold {0 31}  z_i_run {0 31}  sg_leveing_ths {0 100000}  sg_foregin_triger_ths {0 100000}
-    before_n_layer_x_time_slow_mode {0 60000}  after_n_layer_x_time_slow_mode {0 60000}
-    before_n_layer_x_time_fast_mode {0 60000}  after_n_layer_x_time_fast_mode {0 60000}
+# name {lo hi}: the settings the dashboard may change (same table as libsgtap sgmach.c and the page).
+# Force limits scale by target gauge (16K UART k~100 vs 12K/M5U CS1237 k~400 -> ~1..10 kg level, ~1.5..12 kg foreign).
+set _mach_is_16k 0
+catch {
+    set _tf [file join [file dirname [info script]] TARGET]
+    if {[file exists $_tf]} {
+        set _f [open $_tf r]; set _td [read $_f]; close $_f
+        if {[regexp -line {^TARGET_ID=s4u16k_} $_td]} { set _mach_is_16k 1 }
+    }
 }
+set _lev_lim [expr {$_mach_is_16k ? {1000 10000} : {4000 40000}}]
+set _for_lim [expr {$_mach_is_16k ? {1500 12000} : {6000 48000}}]
+set mach_keys [list \
+    i_hold {0 31}  i_run {0 31}  i_change_interval {1 31}  i_change_time {100 10000} \
+    z_i_hold {0 31}  z_i_run {0 31}  sg_leveing_ths $_lev_lim  sg_foregin_triger_ths $_for_lim \
+    before_n_layer_x_time_slow_mode {0 60000}  after_n_layer_x_time_slow_mode {0 60000} \
+    before_n_layer_x_time_fast_mode {0 60000}  after_n_layer_x_time_fast_mode {0 60000}]
 set MACH_HDR 23                           ;# only the fallback; the real length = the offset of the first '{' (mach_hdrlen)
 set MACH_TRL 5
 
@@ -77,6 +87,14 @@ proc param_read {path rec_id crc_tag min_sz min_hdr} {
 
 proc mach_read {path} {
     return [param_read $path {0 1} {0 2 2} 60 10]
+}
+
+# 1 = machine JSON has a sane foreign-matter guard limit (rejects 0x7fffffff / disabled guard saved to flash)
+proc mach_sane {json} {
+    if {[regexp {"sg_foregin_triger_ths":(-?[0-9]+)} $json - v]} {
+        if {$v <= 0 || $v >= 1000000} { return 0 }
+    }
+    return 1
 }
 
 proc ui_read {path} {

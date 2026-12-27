@@ -26,8 +26,8 @@ static const struct {
     {"i_run",                            0x102, 1, 0, 31},       /* I6 B  X motor run current */
     {"i_change_interval",                0x103, 1, 1, 31},       /* I6 P  current step */
     {"i_change_time",                    0x104, 4, 100, 10000},  /* I6 R  ms per step */
-    {"sg_leveing_ths",                   SG_MS_LEVEL, 4, 0, 100000},   /* I205 E  levelling force */
-    {"sg_foregin_triger_ths",            SG_MS_FOREIGN, 4, 0, 100000}, /* I206 C  foreign matter limit */
+    {"sg_leveing_ths",                   SG_MS_LEVEL, 4, SG_MS_LEVEL_LO, SG_MS_LEVEL_HI},       /* I205 E  levelling force */
+    {"sg_foregin_triger_ths",            SG_MS_FOREIGN, 4, SG_MS_FOREIGN_LO, SG_MS_FOREIGN_HI}, /* I206 C  foreign matter limit */
 #if !SG_HAS_HEATER
     {"z_i_hold",                         0x21c, 1, 0, 31},       /* I6 F  Z motor hold current */
     {"z_i_run",                          0x21d, 1, 0, 31},       /* I6 S  Z motor run current */
@@ -58,12 +58,25 @@ static int ms_check(void)
 
 static int ms_get(int i)
 {
+    if (ms_keys[i].off == SG_MS_FOREIGN)
+        return sg_zlim_real();
     uintptr_t a = (uintptr_t)(MS_BASE + ms_keys[i].off);
     return ms_keys[i].size == 1 ? (int)*(volatile uint8_t *)a : (int)*(volatile int32_t *)a;
 }
 
 static void ms_put(int i, int v)
 {
+    if (ms_keys[i].off == SG_MS_FOREIGN) {
+        pthread_mutex_lock(&zlim_lock);
+        if (g_off && HI(Z_LIMIT) == Z_LIM_OFF)
+            g_saved = v;
+        else if (wt_graised && HI(Z_LIMIT) == wt_graised)
+            wt_gsave = v;
+        else
+            HI(Z_LIMIT) = (uint32_t)v;
+        pthread_mutex_unlock(&zlim_lock);
+        return;
+    }
     uintptr_t a = (uintptr_t)(MS_BASE + ms_keys[i].off);
     if (ms_keys[i].size == 1)
         *(volatile uint8_t *)a = (uint8_t)v;
@@ -176,7 +189,7 @@ static void sgzmotion_cmd(const char *c, char *res, size_t len)
     HB(MS_BASE + ZM_CMOD_OFF) = (uint8_t)(v[1] == 0.0 ? 0 : 1);
     HF(MS_BASE + ZM_HOME_OFF) = (float)v[3];
     *(volatile float *)(uintptr_t)(p + ZM_AX_HSPD) = (float)v[3];
-    if (((int (*)(void))(uintptr_t)H_SAVEMACH)() != 0)
+    if (sg_save_mach() != 0)
         snprintf(res, len, "error: set, but saving machine_param_ref.bin failed");
 }
 
@@ -188,7 +201,8 @@ static int sgmach_json(char *buf, size_t len)
         for (int i = 0; i < MS_N && n < (int)len; i++)
             n += snprintf(buf + n, len - (size_t)n, "%s\"%s\":%d", i ? "," : "", ms_keys[i].name, ms_get(i));
         if (n < (int)len)
-            n += snprintf(buf + n, len - (size_t)n, "}");
+            n += snprintf(buf + n, len - (size_t)n, "},\"lim\":{\"lev\":[%d,%d],\"for\":[%d,%d]}",
+                          SG_MS_LEVEL_LO, SG_MS_LEVEL_HI, SG_MS_FOREIGN_LO, SG_MS_FOREIGN_HI);
         if (h_ok && n < (int)len) {
             double d, max_z = SG_Z_MAX_MM;
             uint32_t p = z_axis(&d);
@@ -330,7 +344,7 @@ static void sgflex_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: not while a print job is running");
         return;
     }
-    if (z_st) {
+    if (z_st || mix_ph || wt_busy || vat_busy || lvl_busy) {
         snprintf(res, len, "error: the plate is moving");
         return;
     }
@@ -345,7 +359,7 @@ static void sgflex_cmd(const char *c, char *res, size_t len)
         *(volatile float *)(uintptr_t)(p + 0x38) = zf;                                    /* axis: zero position mm */
         *(volatile int32_t *)(uintptr_t)(p + 0x40) = (int32_t)((double)zf / d);          /* axis: soft lower limit, steps (as the axis init) */
     }
-    if (((int (*)(void))(uintptr_t)H_SAVEMACH)() != 0)
+    if (sg_save_mach() != 0)
         snprintf(res, len, "error: set, but saving machine_param_ref.bin failed");
 }
 

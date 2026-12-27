@@ -206,6 +206,7 @@ struct sp_det {
     double last_g;             /* most recent force reading (g) */
     double prev_g;             /* previous sample (g) */
     int n;                     /* total samples fed */
+    double last_sample_deg;    /* tilt angle of most recent live gauge sample */
     int nrise;                 /* required consecutive rebound samples (0 -> SP_DL_NRISE default; 4 at >=15 Hz, 2 at 5 Hz) */
     int reb_hold;              /* consecutive samples held above rebound_pct threshold */
     int buoy_hold;             /* consecutive samples held on post-peak buoyancy drain (>=15% reb, >=20 deg past peak) */
@@ -511,6 +512,10 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
     int ev = 0;
     int sec_pull = sp_det_sec_pull(d);
 
+    /* Never accelerate or early-stop without live gauge samples on this release */
+    if (d->n <= 0)
+        return 0;
+
     /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
     if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {
         d->vfast_fired = 1;
@@ -557,6 +562,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
         d->pre_vfast_min_g = g;
     d->prev_g = g;
     d->last_g = g;
+    d->last_sample_deg = deg;
     d->n++;
 
     rebounded = (-d->layer_min_g < pmin) ||
@@ -609,7 +615,10 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
                 d->vfast_deg = deg;
         }
     }
-    if (!d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
+    /* Require at least one live gauge sample near/past npdeg so a dead or stalled sensor
+     * never triggers nopeel and reverses Dynamic Tilt early at min_deg (45 deg). */
+    if (d->n > 0 && d->last_sample_deg >= npdeg - 10.0 &&
+        !d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
         d->nopeel = 1;
         d->sep_min_g = d->layer_min_g;
         d->sep_deg = deg;
@@ -627,7 +636,10 @@ static int sp_det_angle(struct sp_det *d, const struct sp_cfg *cfg, double deg)
     if (deg < 0.0)
         return 0;
 
-    if (!d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
+    /* Require at least one live gauge sample near/past npdeg so a dead or stalled sensor
+     * never triggers nopeel and reverses Dynamic Tilt early at min_deg (45 deg). */
+    if (d->n > 0 && d->last_sample_deg >= npdeg - 10.0 &&
+        !d->peak_sep && !d->nopeel && deg >= npdeg && -d->layer_min_g < pmin) {
         d->nopeel = 1;
         d->sep_min_g = d->layer_min_g;
         d->sep_deg = deg;

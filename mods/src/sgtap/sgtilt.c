@@ -879,7 +879,7 @@ static struct {
     int armed, active, braking, brake_still, layer, new_job;
     uint32_t gen, vmax_restore;
     int32_t x0, target, brake_x;
-    uint64_t brake_t0, deadline_us, t0_us, job_t0_us;
+    uint64_t brake_t0, deadline_us, t0_us, job_t0_us, last_sample_us;
     unsigned pos0;
     struct sp_det det;
     struct sp_geom geom;
@@ -1111,6 +1111,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         if (new_job || !sp.job_t0_us)
             sp.job_t0_us = now_us;
         sp.t0_us = now_us;
+        sp.last_sample_us = now_us;
     }
     sp.armed = 1;
     sp.braking = 0;
@@ -1124,7 +1125,11 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     sp.pos0 = dl.pos0;
     sp.geom = gm;
     sp.cfg = cfg;
-    sp.active = cfg.on && !SG_READONLY && !sl.active && access(SP_DIS, F_OK) != 0;
+    {
+        double fresh_raw = 0.0;
+        sp.active = cfg.on && !SG_READONLY && !sl.active && access(SP_DIS, F_OK) != 0 &&
+                    sg_hist_mean(1, &fresh_raw);
+    }
     span = (double)(target >= x0 ? target - x0 : x0 - target) * T_DEG;
     v = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
     sp.deadline_us = raw_us() + (uint64_t)((span / v * 1.5 + 2.0) * 1e6);
@@ -1301,6 +1306,10 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     pthread_mutex_unlock(&t_lock);
 
     n = sg_hist_since(&sp.pos0, raw, 8);
+    if (n > 0)
+        sp.last_sample_us = now;
+    else if (sp.active && now > sp.last_sample_us + 1500000u)
+        sp.active = 0;             /* dead / stalled force sensor -> fail safe to full 140 deg stroke */
     for (int i = 0; i < n; i++) {
         int ev = sp_det_feed(&sp.det, &cfg, (double)raw[i], deg);
         if (sp_handle_ev(ev, x, deg, now))
@@ -2926,7 +2935,7 @@ static void tp_apply_due(void)
     for (int i = 0; i < 12; i++)
         HF(T_PROF + 4u * i) = (float)v[1 + i];   /* aligned word stores */
     HW(T_PROF + 0x34) = (uint32_t)v[0];
-    ((int (*)(void))(uintptr_t)H_SAVEMACH)();    /* -> machine_param_ref.bin */
+    sg_save_mach();                              /* -> machine_param_ref.bin (guards Z_LIMIT override) */
     if (sl.active) {                   /* new own values, slow set on top again */
         if (sl.prof == T_PROF)
             for (int i = 0; i < 12; i++)

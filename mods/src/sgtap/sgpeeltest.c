@@ -674,6 +674,37 @@ static void test_hybrid_suction_cup_classifier_and_gate(void)
     printf("PASS test_hybrid_suction_cup_classifier_and_gate: vented=%.1f deg suction=%.1f deg\n", av, as);
 }
 
+static void test_dead_sensor_no_early_stop(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 6.0, 0.20, 0.50, 1, 20.0, 0.80, 0, 6.0, 1, 0.50, 0.0, 0.0, 0.0, 0, 0, 0};
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 15;
+    cfg.vis_mode = 0; /* worst case: geometry gate OFF */
+    sp_cfg_clamp(&cfg);
+
+    /* Case A: Zero samples received during the entire release (completely dead gauge) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    for (double deg = 5.0; deg <= 135.0; deg += 5.0) {
+        int ev = sp_det_angle(&d, &cfg, deg);
+        assert(ev == 0 && !d.nopeel && !d.vfast_fired && !d.triggered);
+    }
+
+    /* Case B: One stray sample at 4 deg, then sensor dies before npdeg (20 deg) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    assert(sp_det_feed(&d, &cfg, -10.0, 4.0) == 0);
+    for (double deg = 10.0; deg <= 135.0; deg += 5.0) {
+        int ev = sp_det_angle(&d, &cfg, deg);
+        assert(ev == 0 && !d.nopeel && !d.vfast_fired && !d.triggered);
+    }
+
+    printf("PASS test_dead_sensor_no_early_stop: zero-sample & mid-drop fail safe to 140 deg\n");
+}
+
 int main(void)
 {
     test_single_part_no_slowdown_and_rear_nopeel_guard();
@@ -693,6 +724,7 @@ int main(void)
     test_rebound_loss_holds_braking();
     test_island_metrics_suction_and_lever();
     test_hybrid_suction_cup_classifier_and_gate();
+    test_dead_sensor_no_early_stop();
     printf("ALL SMART PEEL UNIT TESTS PASSED!\n");
     return 0;
 }

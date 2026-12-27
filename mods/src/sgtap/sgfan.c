@@ -198,7 +198,7 @@ static void fan_save_stock_mach(void)
         return;
     *(volatile int32_t *)(uintptr_t)(SG_MACH + SG_MS_FAN_PWM) = FAN_STOCK_MACH;
     if (h_ok)
-        ((int (*)(void))(uintptr_t)SG_SAVE_MACH)();
+        sg_save_mach();
 }
 
 static void fan_restore_stock(int printing)
@@ -213,7 +213,7 @@ static void fan_restore_stock(int printing)
         *mp = FAN_STOCK_MACH;
         fan_mach_dirty = 0;
         if (need_save && h_ok)
-            ((int (*)(void))(uintptr_t)SG_SAVE_MACH)();
+            sg_save_mach();
     }
 
 #if SG_DSP_PWM_FREQ

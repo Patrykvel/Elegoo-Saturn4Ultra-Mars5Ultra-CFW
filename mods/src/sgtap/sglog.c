@@ -215,18 +215,24 @@ static int sg_hist_since(unsigned *pos, int32_t *raw, int max)
     return n;
 }
 
-static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one unique reading) */
+static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one fresh unique reading within 2 s) */
 {
     double s = 0;
     int k = 0;
-    uint64_t next_ts = 0;
+    uint64_t now = now_us(), next_ts = 0;
     pthread_mutex_lock(&glock);
+    if (hpos == 0 || now > hist[(hpos - 1u) % HIST].ts + 2000000u) {
+        pthread_mutex_unlock(&glock);
+        return 0;
+    }
     for (unsigned p = hpos; k < n && hpos - p < HIST && p != 0; ) {
         unsigned idx;
         uint64_t ts;
         p--;
         idx = p % HIST;
         ts = hist[idx].ts;
+        if (now > ts + 2000000u)
+            break;
         if (!hist[idx].uniq && next_ts && next_ts >= ts && next_ts - ts < 20000u)
             continue;
         s += hist[idx].raw;

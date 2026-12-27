@@ -8,8 +8,8 @@ const MSET = [
   {g: "6", l: "R", key: "i_change_time", name: "Current change interval (ms)", code: "I6 R", lo: 100, hi: 10000},
   {g: "6", l: "F", key: "z_i_hold", name: "Z hold current", code: "I6 F", lo: 0, hi: 31},
   {g: "6", l: "S", key: "z_i_run", name: "Z run current", code: "I6 S", lo: 0, hi: 31},
-  {g: "205", l: "E", key: "sg_leveing_ths", name: "Levelling force", code: "I205 E", lo: 0, hi: 100000},
-  {g: "206", l: "C", key: "sg_foregin_triger_ths", name: "Foreign matter limit", code: "I206 C", lo: 0, hi: 100000, note: "must stay above the level target"},
+  {g: "205", l: "E", key: "sg_leveing_ths", name: "Levelling force", code: "I205 E", lo: 1000, hi: 40000},
+  {g: "206", l: "C", key: "sg_foregin_triger_ths", name: "Foreign matter limit", code: "I206 C", lo: 1500, hi: 48000, note: "must stay above the level target"},
   {g: "212", l: "A", key: "before_n_layer_x_time_slow_mode", name: "X move time, slow, first N layers (ms)", code: "I212 A", lo: 0, hi: 60000},
   {g: "212", l: "B", key: "after_n_layer_x_time_slow_mode", name: "X move time, slow, after N layers (ms)", code: "I212 B", lo: 0, hi: 60000},
   {g: "212", l: "C", key: "before_n_layer_x_time_fast_mode", name: "X move time, fast, first N layers (ms)", code: "I212 C", lo: 0, hi: 60000},
@@ -35,10 +35,24 @@ function msQuickSub(key, val, sv, lv) {
   if (Number.isFinite(val)) parts.push(msKg(val));
   return parts.join(" · ") || "Unavailable";
 }
+function msForceBounds(key) {
+  const lim = L && L.mach && L.mach.lim;
+  if (key === "sg_leveing_ths" && lim && Array.isArray(lim.lev) && lim.lev.length === 2) return lim.lev;
+  if (key === "sg_foregin_triger_ths" && lim && Array.isArray(lim.for) && lim.for.length === 2) return lim.for;
+  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
+  const is16k = tid.startsWith("s4u16k_");
+  if (key === "sg_leveing_ths") return is16k ? [1000, 10000] : [4000, 40000];
+  if (key === "sg_foregin_triger_ths") return is16k ? [1500, 12000] : [6000, 48000];
+  return [0, 60000];
+}
 function msQuickRender() {
   if (!MS.open) return;
   const levEl = $("mslevinp"), forEl = $("msforinp");
   if (!levEl || !forEl) return;
+  const [levLo, levHi] = msForceBounds("sg_leveing_ths");
+  const [forLo, forHi] = msForceBounds("sg_foregin_triger_ths");
+  levEl.min = String(levLo); levEl.max = String(levHi);
+  forEl.min = String(forLo); forEl.max = String(forHi);
   const lv = msLive(), sv = MS.saved, idle = fxIdle();
   const baseLev = lv ? lv.sg_leveing_ths : sv ? sv.sg_leveing_ths : NaN;
   const baseFor = lv ? lv.sg_foregin_triger_ths : sv ? sv.sg_foregin_triger_ths : NaN;
@@ -49,7 +63,7 @@ function msQuickRender() {
   }
   const levV = levEl.value.trim() === "" ? NaN : +levEl.value;
   const forV = forEl.value.trim() === "" ? NaN : +forEl.value;
-  const valid = Number.isInteger(levV) && levV >= 0 && levV <= 100000 && Number.isInteger(forV) && forV >= 0 && forV <= 100000;
+  const valid = Number.isInteger(levV) && levV >= levLo && levV <= levHi && Number.isInteger(forV) && forV >= forLo && forV <= forHi;
   const diff = hasBase && (levV !== baseLev || forV !== baseFor);
   const dis = !idle || MS.qbusy || !hasBase;
   levEl.disabled = forEl.disabled = dis;
@@ -66,8 +80,8 @@ function msQuickRender() {
   if (!idle) warns.push("Locked while printing (or while a stopped-job dialog is still open on the printer).");
   if (!lv && hasBase) warns.push("Live settings unavailable: changes apply after a printer restart.");
   if (Number.isFinite(levV) && Number.isFinite(forV) && forV < levV) warns.push("Foreign matter limit (I206 C) is below the levelling force (I205 E). Usually I206 C should stay above I205 E.");
-  if (Number.isFinite(levV) && levV > 0 && levV < 1500) warns.push("Very low levelling force: thick or cold resin can stop levelling too early and cause poor plate adhesion.");
-  if (!valid && hasBase && MS.qdirty) warns.push("Enter whole numbers between 0 and 100000.");
+  if (Number.isFinite(levV) && levV > 0 && levV < levLo * 1.5) warns.push("Very low levelling force: thick or cold resin can stop levelling too early and cause poor plate adhesion.");
+  if (!valid && hasBase && MS.qdirty) warns.push(`Enter whole numbers: I205 E ${levLo}–${levHi}, I206 C ${forLo}–${forHi}.`);
   $("msqwarn").hidden = !warns.length;
   $("msqwarn").textContent = warns.join(" ");
   $("msqreset").disabled = MS.qbusy || !MS.qdirty;
@@ -144,7 +158,8 @@ function msParse(text) {
     o.lines++;
     const [, g, ax, l, vs] = m, v = +vs, d = MSET.find(x => x.g === g && x.l === l && ax === undefined);
     if (d) {
-      if (v !== Math.round(v) || v < d.lo || v > d.hi) o.errors.push(`line ${i + 1}: ${d.code} ${vs} is outside ${d.lo}–${d.hi} (nothing is written)`);
+      const [lo, hi] = (d.key === "sg_leveing_ths" || d.key === "sg_foregin_triger_ths") ? msForceBounds(d.key) : [d.lo, d.hi];
+      if (v !== Math.round(v) || v < lo || v > hi) o.errors.push(`line ${i + 1}: ${d.code} ${vs} is outside ${lo}–${hi} (nothing is written)`);
       else o.set[d.key] = v;
     } else if (g === "200" && ax === undefined && MTILT.includes(l)) o.tilt[l] = v;
     else if (g === "201" && l === "E" && ax === undefined) o.n = v;
@@ -276,7 +291,9 @@ if ($("mszsave")) $("mszsave").addEventListener("click", async () => {
 $("msqreset").addEventListener("click", () => { MS.qdirty = false; $("msqmsg").innerHTML = ""; msQuickRender(); });
 $("msqsave").addEventListener("click", async () => {
   const levV = +$("mslevinp").value, forV = +$("msforinp").value, lv = msLive(), sv = MS.saved;
-  if (!Number.isInteger(levV) || levV < 0 || levV > 100000 || !Number.isInteger(forV) || forV < 0 || forV > 100000) return;
+  const [levLo, levHi] = msForceBounds("sg_leveing_ths");
+  const [forLo, forHi] = msForceBounds("sg_foregin_triger_ths");
+  if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
     const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply"});

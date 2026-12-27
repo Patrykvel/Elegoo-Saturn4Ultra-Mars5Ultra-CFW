@@ -65,12 +65,15 @@ fi
 SIGN_KEY="${CFW_SIGN_KEY:-mods/release/cfw_sign.key}"
 [ -f "$SIGN_KEY" ] || { echo "error: Ed25519 signing key missing ($SIGN_KEY or CFW_SIGN_KEY)" >&2; exit 1; }
 
-# 1. Sync mods/customer/mod/VERSION to target version
+# 1. Sync mods/customer/mod/VERSION and README.md badge to target version
 WANT_VER="saturn4-fw RELEASE V${VER} (public source release; the feature list is in README.md and docs/user_manual.html)"
 CUR_VER="$(cat mods/customer/mod/VERSION 2>/dev/null || true)"
 if [ "$CUR_VER" != "$WANT_VER" ]; then
     printf '%s\n' "$WANT_VER" > mods/customer/mod/VERSION
     echo "== Updated mods/customer/mod/VERSION -> RELEASE V${VER}"
+fi
+if [ -f README.md ] && grep -q 'img.shields.io/badge/Latest%20CFW-v' README.md; then
+    sed -i -E "s|(img\.shields\.io/badge/Latest%20CFW-v)[0-9]+(\.[0-9]+)*|\1${VER}|g" README.md
 fi
 
 # 2. Pre-release checks
@@ -133,9 +136,10 @@ if [ -z "$NOTES" ] && [ -z "$NOTES_FILE" ]; then
 fi
 
 if [ "$NO_COMMIT" = 0 ]; then
-    if ! git diff --quiet mods/customer/mod/VERSION STATUS.md; then
+    if ! git diff --quiet mods/customer/mod/VERSION STATUS.md README.md; then
         git add mods/customer/mod/VERSION
         git diff --quiet STATUS.md || git add STATUS.md
+        git diff --quiet README.md || git add README.md
         git commit -m "Release V${VER}"
     fi
     git push origin main

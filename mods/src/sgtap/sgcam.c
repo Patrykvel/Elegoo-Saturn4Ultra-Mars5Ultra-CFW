@@ -260,7 +260,7 @@ typedef struct {
     uint8_t *pend;
     size_t pend_cap;
     uint32_t seq;
-    unsigned long frames, keys;
+    unsigned long frames, keys, bad_keys;
     int client;
     char codec[16];
     int failed;
@@ -466,6 +466,8 @@ static void on_frame(cam_t *c, const uint8_t *d, size_t n, uint32_t ts, int corr
         i = e > i ? e : i + 1;
     }
     if (!vcl || (corrupt && idr)) {
+        if (corrupt && idr)
+            c->bad_keys++;
         free(sample);
         return;
     }
@@ -568,6 +570,19 @@ static int send_all(int fd, const void *d, size_t n);
 static int read_request(int fd, char *req, size_t n, double maxs);
 static void http_reply(int fd, int code, const char *type, const char *body);
 
+/* request a large UDP receive buffer; SO_RCVBUFFORCE bypasses net.core.rmem_max when running as root */
+static int set_udp_rcvbuf(int fd, int want)
+{
+    int got = 0;
+    socklen_t gl = sizeof got;
+#ifdef SO_RCVBUFFORCE
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVBUFFORCE, &want, sizeof want) != 0)
+#endif
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &want, sizeof want);
+    getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &gl);
+    return got;
+}
+
 /* a second viewer while one is streaming: 409 at once (checked from the stream loop); /status still answers (busy = 1) */
 static void reject_others(void)
 {
@@ -579,7 +594,7 @@ static void reject_others(void)
             break;
         struct timeval tv = {1, 0};
         setsockopt(x, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-        if (read_request(x, rq, sizeof rq, 0.25) && strncmp(rq, "GET /status ", 12) == 0)
+        if (read_request(x, rq, sizeof rq, 0.05) && strncmp(rq, "GET /status ", 12) == 0)
             http_reply(x, 200, "application/json", "{\"idle\":0,\"busy\":1}");
         else if (strncmp(rq, "GET /tl ", 8) == 0) {
             char j[600];
@@ -624,13 +639,12 @@ static void serve_stream(int cli)
         bound = bind(us, (struct sockaddr *)&a, sizeof a) == 0;
     }
     up -= 2;
-    int rcvbuf = 1 << 20;
-    setsockopt(us, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
+    int rcvbuf = set_udp_rcvbuf(us, 2 << 20);
     if (!bound) {
         fail(cli, "500 Internal Server Error", "no free UDP port");
         goto out;
     }
-    fprintf(stderr, "sgcam: viewer: udp port %d\n", up);
+    fprintf(stderr, "sgcam: viewer: udp port %d (rcvbuf %d)\n", up, rcvbuf);
     rt = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in ra = {0};
     ra.sin_family = AF_INET;
@@ -666,14 +680,13 @@ static void serve_stream(int cli)
         fail(cli, "502 Bad Gateway", "PLAY failed");
         goto out;
     }
-    double t_play = now_s(), t_chk = t_play, t_last_rx = t_play;
+    double t_play = now_s(), t_chk = t_play, t_last_rx = t_play, t_rej = t_play;
     int hdr_sent = 0, lastseq = -1, corrupt = 0, haveTs = 0;
     uint32_t lastTs = 0;
-    unsigned long lost = 0, pk = 0;
+    unsigned long lost = 0, pk = 0, au = 0;
     uint8_t dg[2048];
     while (!g_stop && !c.failed) {
         double t = now_s();
-        reject_others();
         if (t - t_chk >= 1.0) {                            /* idle only; a viewer that closed the page is seen by the send failing (30 fps) */
             t_chk = t;
             if (!g_allow_print && printing() != 0) {
@@ -692,8 +705,13 @@ static void serve_stream(int cli)
             break;
         }
         struct pollfd pfv[2] = {{us, POLLIN, 0}, {g_ts, POLLIN, 0}};
-        if (poll(pfv, g_ts >= 0 ? 2 : 1, 200) <= 0)
+        int pr = poll(pfv, g_ts >= 0 ? 2 : 1, 50);
+        if (pr <= 0) {
+            reject_others();
+            t_rej = now_s();
             continue;
+        }
+        t = now_s();
         if (g_ts >= 0 && (pfv[1].revents & POLLIN)) {      /* timelapse triggers while watching: the picture comes from THIS stream */
             char tm[300];
             ssize_t tr;
@@ -710,113 +728,125 @@ static void serve_stream(int cli)
                 }
             }
         }
-        if (!(pfv[0].revents & POLLIN))
-            continue;
-        ssize_t r = recv(us, dg, sizeof dg, 0);
-        if (r < 14)
-            continue;
-        t_last_rx = t;
-        pk++;
-        int seq = (dg[2] << 8) | dg[3];
-        if (lastseq >= 0 && seq != ((lastseq + 1) & 0xffff)) {
-            lost += (unsigned long)((seq - lastseq - 1) & 0xffff);
-            corrupt = 1;
-        }
-        lastseq = seq;
-        uint32_t ts = ((uint32_t)dg[4] << 24) | ((uint32_t)dg[5] << 16) | ((uint32_t)dg[6] << 8) | dg[7];
-        if (haveTs && ts != lastTs) {
-            if (g_pend && fn && c.init_sent && !corrupt) {     /* the pending timelapse picture = the key frame of this stream nearest to the ideal moment */
-                uint8_t hb[600], sh[600];
-                size_t hn = 0, shn = 0;
-                int m = au_scan(frame, fn, hb, &hn, sizeof hb);
-                if (m & 1) {
-                    static const uint8_t sc4[4] = {0, 0, 0, 1};
-                    const uint8_t *wp = NULL;
-                    size_t wn = 0;
-                    if (!(m & 2) || !(m & 4)) {
-                        memcpy(sh, sc4, 4); memcpy(sh + 4, c.sps, (size_t)c.sps_n); shn = 4 + (size_t)c.sps_n;
-                        memcpy(sh + shn, sc4, 4); memcpy(sh + shn + 4, c.pps, (size_t)c.pps_n); shn += 4 + (size_t)c.pps_n;
+        if (pfv[0].revents & POLLIN) {
+            for (int burst = 0; burst < 256 && !g_stop && !c.failed; burst++) {
+                ssize_t r = recv(us, dg, sizeof dg, MSG_DONTWAIT);
+                if (r < 0)
+                    break;
+                if (r < 14)
+                    continue;
+                t_last_rx = t;
+                pk++;
+                int seq = (dg[2] << 8) | dg[3];
+                if (lastseq >= 0 && seq != ((lastseq + 1) & 0xffff)) {
+                    lost += (unsigned long)((seq - lastseq - 1) & 0xffff);
+                    corrupt = 1;
+                }
+                lastseq = seq;
+                uint32_t ts = ((uint32_t)dg[4] << 24) | ((uint32_t)dg[5] << 16) | ((uint32_t)dg[6] << 8) | dg[7];
+                if (haveTs && ts != lastTs) {
+                    au++;
+                    if (g_pend && fn && c.init_sent && !corrupt) {     /* the pending timelapse picture = the key frame of this stream nearest to the ideal moment */
+                        uint8_t hb[600], sh[600];
+                        size_t hn = 0, shn = 0;
+                        int m = au_scan(frame, fn, hb, &hn, sizeof hb);
+                        if (m & 1) {
+                            static const uint8_t sc4[4] = {0, 0, 0, 1};
+                            const uint8_t *wp = NULL;
+                            size_t wn = 0;
+                            if (!(m & 2) || !(m & 4)) {
+                                memcpy(sh, sc4, 4); memcpy(sh + 4, c.sps, (size_t)c.sps_n); shn = 4 + (size_t)c.sps_n;
+                                memcpy(sh + shn, sc4, 4); memcpy(sh + shn + 4, c.pps, (size_t)c.pps_n); shn += 4 + (size_t)c.pps_n;
+                            }
+                            if (t < g_ideal) {                              /* too early: keep it as the candidate and wait for the next one */
+                                if (!g_cand)
+                                    g_cand = malloc((size_t)1 << 21);
+                                if (g_cand && shn + fn <= ((size_t)1 << 21)) {
+                                    memcpy(g_cand, sh, shn);
+                                    memcpy(g_cand + shn, frame, fn);
+                                    g_cand_n = shn + fn;
+                                    g_cand_t = t;
+                                }
+                            } else {
+                                char path[320];
+                                int ok = 0, fd;
+                                if (g_cand_n && (g_ideal - g_cand_t) < (t - g_ideal)) {
+                                    wp = g_cand;                            /* the earlier key frame is nearer */
+                                    wn = g_cand_n;
+                                }
+                                tl_path(path, sizeof path);
+                                fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+                                if (fd >= 0) {
+                                    ok = wp ? write_all(fd, wp, wn) : ((!shn || write_all(fd, sh, shn)) && write_all(fd, frame, fn));
+                                    close(fd);
+                                }
+                                fprintf(stderr, "sgcam: timelapse picture %s from the live view, %+.0f ms from the ideal moment\n", ok ? "saved" : "FAILED",
+                                        (wp ? g_cand_t - g_ideal : t - g_ideal) * 1000.0);
+                                if (ok)
+                                    tl_frames++;
+                                else
+                                    tl_failed++;
+                                g_pend = 0;
+                                g_cand_n = 0;
+                            }
+                        }
                     }
-                    if (t < g_ideal) {                              /* too early: keep it as the candidate and wait for the next one */
-                        if (!g_cand)
-                            g_cand = malloc((size_t)1 << 21);
-                        if (g_cand && shn + fn <= ((size_t)1 << 21)) {
-                            memcpy(g_cand, sh, shn);
-                            memcpy(g_cand + shn, frame, fn);
-                            g_cand_n = shn + fn;
-                            g_cand_t = t;
+                    on_frame(&c, frame, fn, lastTs, corrupt);
+                    fn = 0;
+                    corrupt = 0;
+                    if (c.init_sent && !hdr_sent) {                /* first key frame seen: headers + init segment */
+                        char h[400];
+                        int hl = snprintf(h, sizeof h,
+                                          "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\n"
+                                          "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: X-Codec, X-Size\r\nX-Codec: %s\r\nX-Size: %dx%d\r\n"
+                                          "Connection: close\r\n\r\n",
+                                          c.codec, c.w, c.h);
+                        buf_t init = {0};
+                        build_init(&c, &init);
+                        int ok = send_all(cli, h, (size_t)hl) && send_chunk(cli, init.p, init.n);
+                        free(init.p);
+                        if (!ok) {
+                            c.failed = 1;
+                            break;
                         }
-                    } else {
-                        char path[320];
-                        int ok = 0, fd;
-                        if (g_cand_n && (g_ideal - g_cand_t) < (t - g_ideal)) {
-                            wp = g_cand;                            /* the earlier key frame is nearer */
-                            wn = g_cand_n;
-                        }
-                        tl_path(path, sizeof path);
-                        fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-                        if (fd >= 0) {
-                            ok = wp ? write_all(fd, wp, wn) : ((!shn || write_all(fd, sh, shn)) && write_all(fd, frame, fn));
-                            close(fd);
-                        }
-                        fprintf(stderr, "sgcam: timelapse picture %s from the live view, %+.0f ms from the ideal moment\n", ok ? "saved" : "FAILED",
-                                (wp ? g_cand_t - g_ideal : t - g_ideal) * 1000.0);
-                        if (ok)
-                            tl_frames++;
-                        else
-                            tl_failed++;
-                        g_pend = 0;
-                        g_cand_n = 0;
+                        hdr_sent = 1;
+                        fprintf(stderr, "sgcam: stream started (%s %dx%d) %.2f s after PLAY\n", c.codec, c.w, c.h, now_s() - t_play);
                     }
                 }
-            }
-            on_frame(&c, frame, fn, lastTs, corrupt);
-            fn = 0;
-            corrupt = 0;
-            if (c.init_sent && !hdr_sent) {                /* first key frame seen: headers + init segment */
-                char h[400];
-                int hl = snprintf(h, sizeof h,
-                                  "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nTransfer-Encoding: chunked\r\nCache-Control: no-store\r\n"
-                                  "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: X-Codec, X-Size\r\nX-Codec: %s\r\nX-Size: %dx%d\r\n"
-                                  "Connection: close\r\n\r\n",
-                                  c.codec, c.w, c.h);
-                buf_t init = {0};
-                build_init(&c, &init);
-                int ok = send_all(cli, h, (size_t)hl) && send_chunk(cli, init.p, init.n);
-                free(init.p);
-                if (!ok)
-                    break;
-                hdr_sent = 1;
-                fprintf(stderr, "sgcam: stream started (%s %dx%d) %.2f s after PLAY\n", c.codec, c.w, c.h, now_s() - t_play);
+                lastTs = ts;
+                haveTs = 1;
+                int off = 12 + 4 * (dg[0] & 15);
+                const uint8_t *src = dg + off;
+                size_t add = (size_t)r - (size_t)off;
+                int first = 0;
+                if (dg[off] == 0x1c && r > off + 2) {              /* the app's fake FU-A: rebuild the original byte stream */
+                    first = (dg[off + 1] & 0x80) != 0;
+                    src = dg + off + 2;
+                    add -= 2;
+                }
+                if (fn + add + 1 > fcap) {
+                    if (fn + add + 1 > ((size_t)1 << 21)) {        /* a frame above 2 MB cannot be right */
+                        fn = 0;
+                        continue;
+                    }
+                    fcap = (fn + add + 1) * 2;
+                    frame = realloc(frame, fcap);
+                    if (!frame)
+                        abort();
+                }
+                if (first)
+                    frame[fn++] = (uint8_t)((dg[off] & 0xe0) | (dg[off + 1] & 0x1f));
+                memcpy(frame + fn, src, add);
+                fn += add;
             }
         }
-        lastTs = ts;
-        haveTs = 1;
-        int off = 12 + 4 * (dg[0] & 15);
-        const uint8_t *src = dg + off;
-        size_t add = (size_t)r - (size_t)off;
-        int first = 0;
-        if (dg[off] == 0x1c && r > off + 2) {              /* the app's fake FU-A: rebuild the original byte stream */
-            first = (dg[off + 1] & 0x80) != 0;
-            src = dg + off + 2;
-            add -= 2;
+        if (t - t_rej >= 0.1) {
+            reject_others();
+            t_rej = now_s();
         }
-        if (fn + add + 1 > fcap) {
-            if (fn + add + 1 > ((size_t)1 << 21)) {        /* a frame above 2 MB cannot be right */
-                fn = 0;
-                continue;
-            }
-            fcap = (fn + add + 1) * 2;
-            frame = realloc(frame, fcap);
-            if (!frame)
-                abort();
-        }
-        if (first)
-            frame[fn++] = (uint8_t)((dg[off] & 0xe0) | (dg[off + 1] & 0x1f));
-        memcpy(frame + fn, src, add);
-        fn += add;
     }
-    fprintf(stderr, "sgcam: viewer done: %lu frames, %lu key frames, %lu packets, %lu lost\n", c.frames, c.keys, pk, lost);
+    fprintf(stderr, "sgcam: viewer done: %lu frames, %lu key frames, %lu packets, %lu lost (au %lu, bad_key %lu)\n",
+            c.frames, c.keys, pk, lost, au, c.bad_keys);
 out:
     if (rt >= 0) {
         if (playing) {                                     /* ALWAYS close the camera session */
@@ -923,10 +953,7 @@ static int grab_frame(const char *outpath)
     up -= 2;
     if (!bound)
         goto out;
-    {
-        int rcv = 1 << 20;                                   /* a low-priority process must not lose the big key frame burst */
-        setsockopt(us, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof rcv);
-    }
+    set_udp_rcvbuf(us, 2 << 20);                             /* a low-priority process must not lose the big key frame burst */
     rt = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in ra;
     memset(&ra, 0, sizeof ra);
@@ -960,67 +987,71 @@ static int grab_frame(const char *outpath)
         struct pollfd pf = {us, POLLIN, 0};
         if (poll(&pf, 1, 200) <= 0)
             continue;
-        ssize_t r = recv(us, dg, sizeof dg, 0);
-        if (r < 14)
-            continue;
-        int seq = (dg[2] << 8) | dg[3];
-        n_pk++;
-        if (lastseq >= 0 && seq != ((lastseq + 1) & 0xffff))
-            corrupt = 1;
-        lastseq = seq;
-        uint32_t ts = ((uint32_t)dg[4] << 24) | ((uint32_t)dg[5] << 16) | ((uint32_t)dg[6] << 8) | dg[7];
-        if (haveTs && ts != lastTs) {                        /* a whole access unit */
-            size_t hn = 0;
-            uint8_t hb[600];
-            int m = fn ? au_scan(frame, fn, hb, &hn, sizeof hb) : 0;
-            n_au++;
-            n_idr += m & 1;
-            n_bad += (m & 1) && corrupt;
-            if (m & 6) {                                     /* keep the newest SPS + PPS */
-                memcpy(sh, hb, hn);
-                shn = hn;
-            }
-            if ((m & 1) && !corrupt && shn) {
-                int fd = open(outpath, O_WRONLY | O_CREAT | O_APPEND, 0644);
-                if (fd >= 0) {
-                    int ok = 1;
-                    if (!(m & 2) || !(m & 4))
-                        ok = write_all(fd, sh, shn);
-                    ok = ok && write_all(fd, frame, fn);
-                    close(fd);
-                    result = ok ? 0 : 1;
-                    if (result == 0)
-                        break;
-                }
-            }
-            fn = 0;
-            corrupt = 0;
-        }
-        lastTs = ts;
-        haveTs = 1;
-        int off = 12 + 4 * (dg[0] & 15);
-        const uint8_t *src = dg + off;
-        size_t add = (size_t)r - (size_t)off;
-        int first = 0;
-        if (dg[off] == 0x1c && r > off + 2) {
-            first = (dg[off + 1] & 0x80) != 0;
-            src = dg + off + 2;
-            add -= 2;
-        }
-        if (fn + add + 1 > fcap) {
-            if (fn + add + 1 > ((size_t)1 << 21)) {
-                fn = 0;
+        for (int burst = 0; burst < 256 && result; burst++) {
+            ssize_t r = recv(us, dg, sizeof dg, MSG_DONTWAIT);
+            if (r < 0)
+                break;
+            if (r < 14)
                 continue;
+            int seq = (dg[2] << 8) | dg[3];
+            n_pk++;
+            if (lastseq >= 0 && seq != ((lastseq + 1) & 0xffff))
+                corrupt = 1;
+            lastseq = seq;
+            uint32_t ts = ((uint32_t)dg[4] << 24) | ((uint32_t)dg[5] << 16) | ((uint32_t)dg[6] << 8) | dg[7];
+            if (haveTs && ts != lastTs) {                        /* a whole access unit */
+                size_t hn = 0;
+                uint8_t hb[600];
+                int m = fn ? au_scan(frame, fn, hb, &hn, sizeof hb) : 0;
+                n_au++;
+                n_idr += m & 1;
+                n_bad += (m & 1) && corrupt;
+                if (m & 6) {                                     /* keep the newest SPS + PPS */
+                    memcpy(sh, hb, hn);
+                    shn = hn;
+                }
+                if ((m & 1) && !corrupt && shn) {
+                    int fd = open(outpath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+                    if (fd >= 0) {
+                        int ok = 1;
+                        if (!(m & 2) || !(m & 4))
+                            ok = write_all(fd, sh, shn);
+                        ok = ok && write_all(fd, frame, fn);
+                        close(fd);
+                        result = ok ? 0 : 1;
+                        if (result == 0)
+                            break;
+                    }
+                }
+                fn = 0;
+                corrupt = 0;
             }
-            fcap = (fn + add + 1) * 2;
-            frame = realloc(frame, fcap);
-            if (!frame)
-                abort();
+            lastTs = ts;
+            haveTs = 1;
+            int off = 12 + 4 * (dg[0] & 15);
+            const uint8_t *src = dg + off;
+            size_t add = (size_t)r - (size_t)off;
+            int first = 0;
+            if (dg[off] == 0x1c && r > off + 2) {
+                first = (dg[off + 1] & 0x80) != 0;
+                src = dg + off + 2;
+                add -= 2;
+            }
+            if (fn + add + 1 > fcap) {
+                if (fn + add + 1 > ((size_t)1 << 21)) {
+                    fn = 0;
+                    continue;
+                }
+                fcap = (fn + add + 1) * 2;
+                frame = realloc(frame, fcap);
+                if (!frame)
+                    abort();
+            }
+            if (first)
+                frame[fn++] = (uint8_t)((dg[off] & 0xe0) | (dg[off + 1] & 0x1f));
+            memcpy(frame + fn, src, add);
+            fn += add;
         }
-        if (first)
-            frame[fn++] = (uint8_t)((dg[off] & 0xe0) | (dg[off + 1] & 0x1f));
-        memcpy(frame + fn, src, add);
-        fn += add;
     }
 out:
     fprintf(stderr, "sgcam: timelapse picture %s %.0f ms after the trigger (pk %d, au %d, key %d, damaged key %d)\n", result ? "FAILED" : "saved",

@@ -235,18 +235,17 @@
     <div class="cal-head">
       <div class="minw0"><div class="label">Z monitor</div><div class="status" id="zmstate">–</div><div class="sub">Print height when the retract is finished · per layer</div></div>
       <span class="dlpill" id="zmpill">–</span>
-      <span class="hbtns"><button class="qbtn" data-q="zmcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
+      <span class="hbtns"><button class="x" id="zmclose" aria-label="Close Z monitor">×</button></span>
     </div>
     <div class="dlstat" id="zmstat"></div>
     <div class="zmt" id="zmtiles"></div>
-    <div class="tnote qnote" hidden>The height is sampled once per layer, at the start of the exposure (the retract is finished and the plate stands still). It is the print height: the plate position minus the Z zero of the machine settings (the floor contact, rewritten by the levelling), so it is about the layer height after the first layer, not the machine coordinate (which is higher by the zero, for example 5.85 mm). Bars: the Z step from the previous layer in µm (the first layer of a job: its height above the floor contact, the Z zero). The dotted lines are the layer heights of the file, read from the printer's own layer data (a file with thicker bottom layers has two lines); bars of the layers thicker than the thinnest layer height are yellow, the thinnest ones green. The deviation tile is the largest difference between a measured step and the layer height of the file in this job. The value is the printer's own step counter (steps × 1/1600 mm), not a measurement: it shows what the printer believes, a changed step or a wrong target, not a step the motor lost unnoticed. Idle: the current plate position in machine coordinates. The values are also written to the datalogger CSV (z_ret_mm, z_step_um).</div>
   </section>
 
   <section class="card" id="wtcard" hidden>
     <div class="cal-head">
       <div class="minw0"><div class="label">Wait Times Testing <span class="sub no-caps">· test tool</span></div><div class="status" id="wtstate">–</div><div class="sub" id="wtsub">Dry run, no UV · no maximum wait</div></div>
       <span class="dlpill" id="wtpill">–</span>
-      <span class="hbtns"><button class="qbtn" data-q="wtcard" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
+      <span class="hbtns"><button class="x" id="wtclose" aria-label="Close Wait Times Testing">×</button></span>
     </div>
     <div class="hrow" id="wtin">
       <div class="hbox">
@@ -272,7 +271,6 @@
     <svg id="wtchart" viewBox="0 0 520 120" role="img" aria-label="Settling time per layer" style="display: none"></svg>
     <div class="tnote" id="wtset"></div>
     <div class="fbtns"><button class="btn primary" id="wtgo">Start test</button></div>
-    <div class="tnote qnote" hidden>Runs a dry print from the levelling on, without UV: calibrate (zero in air), probe for the resin, level, then the layers. The first wait follows the levelling directly (layer 1, as in a print); in every later layer the tilt releases and returns at 36°/s and the plate rises, then the test waits and measures how long the force takes to settle (the average force of the last window differs from the average of the window before by less than the Dynamic wait change value; so at least two windows). There is no maximum wait and the minimum wait is not used. The motions follow a print: the tilt releases first, then the plate rises by one layer height while the tilt returns. Nothing is cured, so the gap under the plate grows by one layer height per layer. Wait &amp; heat follows its dashboard setting. Every run writes its own log in sglog/waittest with the layer height in the name; the logs can be downloaded and deleted below. Idle printer only; Stop (or a print) ends the test and raises the plate to 50 mm.</div>
     <div class="tnote c-warn">Needs resin in the vat, the build plate fitted and the lid closed. The plate goes down into the resin and presses on the vat floor with the levelling force, like a print start.</div>
     <div class="sec" style="border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap"><div class="label">Test logs</div><span class="sub" id="wtlogsub"></span></div>

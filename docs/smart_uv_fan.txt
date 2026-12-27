@@ -63,8 +63,10 @@ chitu re-applies its configured fan speed on every layer from live RAM SG_MACH +
   Because the UV LED thermistor spikes briefly on every layer exposure and cools during peel,
   Auto mode filters SG_UV_TEMP with a symmetric 25 s EMA so the fan tracks the true thermal
   average smoothly instead of pulsing on every layer.
-- Linear ramp + deadband:
-  Fixed curve: 35% at <= 30 C linearly to 100% at >= 40 C, with +/-3% PWM deadband.
+- Linear ramp + smooth 1% slew-rate limiting:
+  Fixed curve: 35% at <= 30 C linearly to 100% at >= 40 C, with +/-0.7% (~0.11 C)
+  fractional hysteresis and a max 1% step every 1.5 s (3 ticks) so speed changes
+  are acoustically imperceptible (no sudden 3% jumps or 1% chatter).
 - Active print detection (v1.12 fix):
   sgfan.c tracks s_active && !lg_print_done rather than SG_PSTATE == 10.
 - Post-print cool-down (Auto mode):

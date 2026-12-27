@@ -72,8 +72,8 @@ if [ "$CUR_VER" != "$WANT_VER" ]; then
     printf '%s\n' "$WANT_VER" > mods/customer/mod/VERSION
     echo "== Updated mods/customer/mod/VERSION -> RELEASE V${VER}"
 fi
-if [ -f README.md ] && grep -q 'img.shields.io/badge/Latest%20CFW-v' README.md; then
-    sed -i -E "s|(img\.shields\.io/badge/Latest%20CFW-v)[0-9]+(\.[0-9]+)*|\1${VER}|g" README.md
+if [ -f README.md ] && grep -q 'img.shields.io/badge/Latest%20OrbitOS-v' README.md; then
+    sed -i -E "s|(img\.shields\.io/badge/Latest%20OrbitOS-v)[0-9]+(\.[0-9]+)*|\1${VER}|g" README.md
 fi
 
 # 2. Pre-release checks

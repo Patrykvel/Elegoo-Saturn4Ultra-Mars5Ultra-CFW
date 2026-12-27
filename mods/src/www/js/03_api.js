@@ -183,7 +183,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- controls: sgwebd.tcl on port 8080 ----------
 // Login: POST /api/login gives a random token; every write sends it as X-SG-Token, a missing or
 // expired one = 401 and the login dialog opens (the action is not repeated by itself). Reads stay open.
-const AUTH = {tok: "", in: false, setup: false, left: 0, ttl: 1800};
+const AUTH = {tok: "", in: false, setup: false, checked: false, left: 0, ttl: 1800};
 const tokGet = () => { try { return sessionStorage.getItem("sgtok") || localStorage.getItem("sgtok") || ""; } catch (e) { return ""; } };
 const tokPut = (t, stay) => {                              // stay = keep it after closing the browser (localStorage), else this tab only
   try { sessionStorage.removeItem("sgtok"); localStorage.removeItem("sgtok"); if (t) (stay ? localStorage : sessionStorage).setItem("sgtok", t); } catch (e) {}
@@ -247,7 +247,7 @@ setTimeout(() => {
       if (needReboot) {
         t.textContent = "Update Complete — Restart Printer";
         const p1 = document.createElement("p"), b1 = document.createElement("b");
-        b1.textContent = "The CFW update completed successfully" +
+        b1.textContent = "The OrbitOS update completed successfully" +
           (build ? ` (${build}${applied ? `, ${applied} files` : ""})` : "") + ".";
         p1.appendChild(b1);
         const p2 = document.createElement("p");
@@ -311,16 +311,17 @@ function authUi() {
   $("loginfo").textContent = AUTH.in ? "Logged in" : (AUTH.setup ? "Initial password setup required" : "Logged out (view only)");
   if (!AUTH.in && $("accdlg").open) $("accdlg").close();         // the session ended while the dialog was open
 }
-let setupPrompted = false;
 async function authPoll() {
   try {
     const r = await fetchT(HELPER + "/api/session", {cache: "no-store", headers: AUTH.tok ? {"X-SG-Token": AUTH.tok} : {}}, 5000);
     const j = await r.json();
     AUTH.ttl = j.ttl;
     AUTH.setup = !!j.setup;
+    AUTH.checked = true;
     if (j.in) { AUTH.in = true; AUTH.left = j.left; } else { if (AUTH.tok) tokPut(""); AUTH.in = false; AUTH.left = 0; }
     authUi();
-    if (AUTH.setup && !AUTH.in && !setupPrompted) { setupPrompted = true; loginAsk(); }
+    if (typeof welcomeMaybeOpen === "function") welcomeMaybeOpen();
+    if (typeof welcomeRender === "function") welcomeRender();
   } catch (e) {}
 }
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
@@ -375,6 +376,7 @@ async function loginAsk() {                                // true = logged in
           let j = {}; try { j = await r.json(); } catch (e) {}
           if (!r.ok) { msg = j.error || r.statusText; continue; }
           tokPut(j.token, stay); AUTH.setup = false; AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+          if (typeof welcomeRender === "function") welcomeRender();
           toast("Printer password set — logged in");
           return true;
         } catch (e) { msg = "controls not reachable (port 8080)"; }
@@ -382,8 +384,7 @@ async function loginAsk() {                                // true = logged in
     }
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
-          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="lgq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
-            <div class="sub qnote" hidden>The printer password is the same as the telnet root password. Five wrong tries lock the login for 5 minutes. "Stay logged in" keeps the login after closing the browser (it ends at the session length); unchecked, it ends when this tab is closed.</div>` +
+          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("ch-4", "Login &amp; Password")}</div>` +
             pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
             `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay"> Stay logged in on this computer</label></div>`,
           init: () => { $("lpw").focus(); pwEnter(["lpw"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },
@@ -404,8 +405,6 @@ async function loginAsk() {                                // true = logged in
 // the header button: logged out = the login form, logged in = the Login dialog (session length, log out, log out all browsers, change password)
 $("loginbtn").addEventListener("click", () => {
   if (!AUTH.in) return void loginAsk();
-  for (const n of $("accdlg").querySelectorAll(".qnote")) n.hidden = true;
-  $("accdlg").querySelector(".qbtn").setAttribute("aria-expanded", "false");
   $("accdlg").showModal();
 });
 $("accdlg").addEventListener("click", e => { if (e.target === $("accdlg")) $("accdlg").close(); });   // a click on the backdrop closes it

@@ -2,7 +2,7 @@
   <form method="dialog">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
       <div><h3>Login</h3><div class="phase" id="loginfo">Logged out (view only)</div></div>
-      <button class="qbtn" type="button" data-q="accdlg" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-4" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Login &amp; Password" data-tip-t="User Manual · Login &amp; Password" data-tip-d="Opens the online guide for login and password security in a new tab.">?</a>
     </div>
     <div class="dbody">
       <div class="fbtns lgrow">
@@ -10,7 +10,6 @@
         <button class="btn" type="button" id="logall">Log out all browsers</button>
         <button class="btn" type="button" id="pwchange">Change password…</button>
       </div>
-      <div class="tnote qnote" hidden>Log in with the printer password to change settings; reading stays open. The login has no time limit: it ends when you log out, when the printer restarts, or when the password is changed. "Log out all browsers" ends every login, also on other devices. The password is the printer's telnet root password: changing it ends all logins, and it is asked again before critical actions (now: Return to stock firmware).</div>
     </div>
     <div class="actions"><button class="btn" value="close">Close</button></div>
   </form>
@@ -54,7 +53,10 @@
 
 <dialog id="vatdlg">
   <form method="dialog">
-    <h3>Vat Debris Test</h3>
+    <div class="cal-head">
+      <h3>Vat Debris Test</h3>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-17" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Vat Debris Test" data-tip-t="User Manual · Vat Debris Test" data-tip-d="Opens the online guide for Vat Debris Guard and Manual Vat Debris Test in a new tab.">?</a>
+    </div>
     <div class="dbody">
       <div class="sub">Checks the resin vat for leftover cured resin or fallen supports before printing. Gently lowers the build plate and stops softly on contact to protect the film and LCD.</div>
       <div class="stats mt-3" id="vatstats">
@@ -85,7 +87,7 @@
 
 <dialog id="upddlg">
   <form method="dialog">
-    <h3 id="updtitle">CFW Update Available</h3>
+    <h3 id="updtitle">OrbitOS Update Available</h3>
     <div class="dbody">
       <div id="updmeta"></div>
       <div class="updnotes" id="updnotes" hidden></div>
@@ -96,6 +98,84 @@
       <button class="btn" type="button" id="updskip">Skip version</button>
       <button class="btn" value="close">Close</button>
       <button class="btn primary" type="button" id="updgo">Download &amp; Install</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="welcomedlg" class="welcdlg">
+  <form method="dialog">
+    <div class="welc-head">
+      <div class="welc-brand">
+        <svg class="welc-ico" viewBox="0 0 64 64" width="42" height="42" aria-hidden="true"><defs><linearGradient id="oPlanW" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22304c"/><stop offset="100%" stop-color="#0f172a"/></linearGradient><linearGradient id="oWaveW" x1="0" y1="0.5" x2="1" y2="0.5"><stop offset="0%" stop-color="#0a84ff"/><stop offset="55%" stop-color="#30d158"/><stop offset="100%" stop-color="#64d2ff"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="#080c16" stroke="#30d158" stroke-opacity="0.34" stroke-width="2"/><circle cx="32" cy="32" r="18" fill="url(#oPlanW)" stroke="#64d2ff" stroke-opacity="0.34" stroke-width="2.4"/><ellipse cx="32" cy="32" rx="24" ry="8.5" fill="none" stroke="#0a84ff" stroke-opacity="0.4" stroke-width="2" transform="rotate(-22 32 32)"/><path d="M10 34H21L25 22L31 43L36 28L41 34H54" fill="none" stroke="url(#oWaveW)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="34" r="3.4" fill="#64d2ff"/></svg>
+        <div class="minw0">
+          <span class="dlpill lo" id="welcbadge">First-time setup</span>
+          <h3 id="welctitle">Welcome to OrbitOS</h3>
+        </div>
+      </div>
+      <div class="sub">Complete these quick steps before your first print so controls, force readings, and safety guards match your printer.</div>
+    </div>
+    <div class="sg-stack welc-steps">
+      <div class="welc-step" id="welc-s1">
+        <div class="welc-step-h">
+          <span class="welc-n" id="welc-n1">1</span>
+          <div class="minw0">
+            <div class="welc-t">Set your printer password</div>
+            <div class="sub" id="welcpwsub">No default password is set — choose your own (4–64 characters) to unlock controls, updates, and telnet. No current password needed.</div>
+          </div>
+          <span class="dlpill red" id="welcpwpill">Required</span>
+        </div>
+        <div class="welc-pwform" id="welcpwform">
+          <div class="welc-pwgrid">
+            <div class="minw0">
+              <label class="sub welc-lbl" for="welcpw1">New printer password</label>
+              <input id="welcpw1" class="dfield" type="password" maxlength="64" autocomplete="new-password" spellcheck="false">
+            </div>
+            <div class="minw0">
+              <label class="sub welc-lbl" for="welcpw2">Confirm password</label>
+              <input id="welcpw2" class="dfield" type="password" maxlength="64" autocomplete="new-password" spellcheck="false">
+            </div>
+          </div>
+          <div class="derr" id="welcpwerr" role="alert"></div>
+          <div class="welc-pwfoot">
+            <label class="welc-stay"><input type="checkbox" id="welcstay" checked><span>Stay logged in on this computer</span></label>
+            <button class="btn primary" type="button" id="welcpwsave">Save Password &amp; Log in</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="welc-step" id="welc-s2">
+        <div class="welc-step-h">
+          <span class="welc-n" id="welc-n2">2</span>
+          <div class="minw0">
+            <div class="welc-t">Calibrate the force sensor</div>
+            <div class="sub" id="welccalsub">A quick 5-step wizard weighs your build plate and calibrates force readings in grams so Dynamic Wait, Dynamic Lift, and peel detection match your printer.</div>
+          </div>
+          <span class="dlpill lo" id="welccalpill">Recommended</span>
+        </div>
+        <div class="welc-act" id="welccalrow">
+          <button class="btn" type="button" id="welccal">Calibrate Force Sensor →</button>
+          <span class="sub" id="welccalhint" hidden>Set your printer password in Step 1 first.</span>
+        </div>
+      </div>
+
+      <div class="welc-step" id="welc-s3">
+        <div class="welc-step-h">
+          <span class="welc-n">3</span>
+          <div class="minw0">
+            <div class="welc-t">User Manual &amp; Feature Guide</div>
+            <div class="sub">Step-by-step guide to every OrbitOS feature — Dynamic Wait, Dynamic Tilt, Dynamic Lift, Resin Profiles, Bed Leveling, and Elephant Foot Compensation.</div>
+          </div>
+          <span class="dlpill">Online guide</span>
+        </div>
+        <div class="welc-act">
+          <a class="btn" id="welcmanual" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html" target="_blank" rel="noopener noreferrer">Open User Manual ↗</a>
+          <span class="sub">Opens in a new tab (requires internet).</span>
+        </div>
+      </div>
+    </div>
+    <div class="actions welc-foot">
+      <button class="btn" type="button" id="welcskip">Skip for now</button>
+      <button class="btn primary" type="button" id="welcdone" hidden>Open Dashboard</button>
     </div>
   </form>
 </dialog>

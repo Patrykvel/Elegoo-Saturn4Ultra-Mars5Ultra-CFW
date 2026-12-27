@@ -1152,15 +1152,15 @@
 
   <section class="card" id="fwcard">
     <div class="cal-head">
-      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">CFW updates, machine settings &amp; Flex Plate</div></div>
+      <div class="minw0"><div class="label">Printer &amp; Firmware</div><div class="sub">OrbitOS updates, machine settings &amp; Flex Plate</div></div>
       <span class="hbtns"></span>
     </div>
     <div class="fgrp-box mt-3">
       <div class="msrow">
-        <div class="minw0"><div class="fw5">Update CFW</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> over Wi-Fi — keeps your password and settings.</div></div>
+        <div class="minw0"><div class="fw5">Update OrbitOS</div><div class="sub" id="cfwinfo">Install a verified <code>cfw_update_*.tar.gz</code> over Wi-Fi — keeps your password and settings.</div></div>
         <span class="fbtns"><input type="file" id="cfwfile" accept=".tar.gz,.tgz,.gz" hidden><button class="btn" id="cfwchk" type="button">Check updates</button><button class="btn" id="cfwup" type="button">Upload…</button></span>
       </div>
-      <label class="hsw"><span>Auto-check for CFW updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
+      <label class="hsw"><span>Auto-check for OrbitOS updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
       <div class="msrow">
         <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
         <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
@@ -1170,6 +1170,13 @@
         <div class="fxwarn mt-2" id="fxcustom" hidden>Printer Z values match neither standard nor flex set. Write: <button class="btn sm" id="fxoff" type="button">Factory values</button> <button class="btn sm" id="fxon" type="button">Flex +3.0 mm</button></div>
         <div class="tnote c-warn" id="fxbusy" hidden role="status">Flex Plate switch is locked while a print or stop screen is active on the printer.</div>
         <div class="fxwarn mt-2" id="fxaxis" hidden></div>
+      </div>
+      <div class="msrow">
+        <div class="minw0"><div class="fw5">User Manual &amp; Setup Guide</div><div class="sub">Online documentation covering every OrbitOS feature, plus the first-time setup checklist.</div></div>
+        <span class="fbtns">
+          <button class="btn" id="welcreopen" type="button">Setup checklist</button>
+          <a class="btn" id="sysmanual" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html" target="_blank" rel="noopener noreferrer">Open Manual ↗</a>
+        </span>
       </div>
       <div class="msrow">
         <div class="minw0"><div class="fw5">Return to stock firmware</div><div class="sub" id="stockinfo">Reverts to the cached original Elegoo firmware (printer must be idle and homed, no USB stick).</div></div>

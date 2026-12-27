@@ -1,7 +1,7 @@
 <div class="screen">
   <header class="app-sidebar" id="appsidebar">
     <div class="hbrand">
-      <div class="trow"><h1 id="name">Elegoo CFW</h1><span class="build" id="build"></span></div>
+      <div class="trow"><svg class="brand-ico" viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><defs><linearGradient id="oPlanH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22304c"/><stop offset="100%" stop-color="#0f172a"/></linearGradient><linearGradient id="oWaveH" x1="0" y1="0.5" x2="1" y2="0.5"><stop offset="0%" stop-color="#0a84ff"/><stop offset="55%" stop-color="#30d158"/><stop offset="100%" stop-color="#64d2ff"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="#080c16" stroke="#30d158" stroke-opacity="0.34" stroke-width="2"/><circle cx="32" cy="32" r="18" fill="url(#oPlanH)" stroke="#64d2ff" stroke-opacity="0.34" stroke-width="2.4"/><ellipse cx="32" cy="32" rx="24" ry="8.5" fill="none" stroke="#0a84ff" stroke-opacity="0.4" stroke-width="2" transform="rotate(-22 32 32)"/><path d="M10 34H21L25 22L31 43L36 28L41 34H54" fill="none" stroke="url(#oWaveH)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="34" r="3.5" fill="#64d2ff"/></svg><h1 id="name">OrbitOS</h1><span class="build" id="build"></span></div>
       <div class="chips">
         <span class="chip" data-tip-t="Printer (SDCP)" data-tip-d="Live connection to the printer's SDCP controller"><span class="dot" id="d-sdcp"></span><span class="chip-lbl">Printer</span></span>
         <span class="chip" data-tip-t="Force Sensor" data-tip-d="Live stream from the strain-gauge force sensor (libsgtap)"><span class="dot" id="d-sensor"></span><span class="chip-lbl">Force sensor</span></span>
@@ -73,8 +73,7 @@
   </header>
   <div class="app-main">
   <div class="vonly" id="vonly"><span>View only. Log in to change settings.</span>
-    <button class="qbtn" data-q="vonly" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button>
-    <div class="tnote qnote" hidden>Reading stays open. Controls that write to the printer (settings, tare, tilt, profiles) need the printer password. Print control, file delete and upload use the printer's own interface and are not covered by this login.</div></div>
+    <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-4" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Login &amp; Navigation" data-tip-t="User Manual · Login &amp; Navigation" data-tip-d="Opens the online guide for login and view-only mode in a new tab.">?</a></div>
 
   <div class="layout">
   <div class="col">

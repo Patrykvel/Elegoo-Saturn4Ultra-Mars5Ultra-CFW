@@ -30,6 +30,9 @@ function fetchT(url, opts, ms = 4000) {
   return fetch(url, Object.assign({}, opts, {signal: ac.signal})).finally(() => clearTimeout(tid));
 }
 const HELPER = `http://${location.hostname}:8080`, LIVE = "/tmp/sgweb/live.json", LAYER_PGM = "/tmp/sgweb/layer.pgm", SGLOG = "/media/mmcblk0p2/sglog/", TLDIR = "/media/mmcblk0p3/.timelapse/";
+const MANUAL_URL = "https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html";
+const manualBtnHtml = (ch, topic) =>
+  `<a class="qbtn" href="${MANUAL_URL}#${ch}" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: ${topic}" data-tip-t="User Manual · ${topic}" data-tip-d="Opens the online guide for this section in a new tab.">?</a>`;
 // ---------- live current-layer preview (sglayer.c -> /tmp/sgweb/layer.pgm + live.json "limg") ----------
 const LPV = {mode: (() => { try { return localStorage.getItem("sglpmode") || "layer"; } catch (e) { return "layer"; } })(),
              seq: 0, fetching: false, img: null, w: 640, h: 360};
@@ -234,8 +237,8 @@ function heatTarget() {
   const [b, v, t] = await Promise.all([get("/customer/mod/BUILD"), get("/customer/mod/VERSION"), get("/customer/mod/TARGET")]);
   const n = (b.match(/^(\d+)_/) || [])[1], ver = (v.match(/mod ([0-9][0-9a-z.]*)/) || [])[1];
   const rel = (v.match(/RELEASE (V[0-9][0-9.]*)/) || [])[1];            // a release mark in VERSION ("RELEASE V1.0") shows first
-  $("build").textContent = [rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
-  $("build").dataset.tipT = "Firmware Build"; $("build").dataset.tipD = b.trim().replace(/\n/, " · built ");
+  $("build").textContent = ["OrbitOS", rel, n && "build " + n, ver && "mod " + ver, /pre-production ready/.test(v) && "pre-production ready"].filter(Boolean).join(" · ");
+  $("build").dataset.tipT = "OrbitOS Firmware Build"; $("build").dataset.tipD = b.trim().replace(/\n/, " · built ");
   const tid = (t.match(/^TARGET_ID=(.+)$/m) || [])[1] || "";
   const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
   const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
@@ -247,15 +250,15 @@ function heatTarget() {
   if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
   else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 1; miry = 1; }
-  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry, cs1237, kDef};
+  window.SG_TARGET = {tid, name: defName || "OrbitOS", lcdW, lcdH, zMax, mmW, mmH, mirx, miry, cs1237, kDef};
   window.SG_VERSION = rel || "";
   if (defName) {
     if (!attrs || !attrs.MachineName) {
       $("name").textContent = defName;
-      if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand(defName + " CFW", defName);
+      if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand("OrbitOS · " + defName, "OrbitOS");
     }
     window.SG_BASE_NAME = defName;
-    window.SG_BASE_TITLE = defName + " Force Monitor";
+    window.SG_BASE_TITLE = defName + " · OrbitOS";
     if (typeof liveActSync === "function") liveActSync(); else document.title = window.SG_BASE_TITLE;
   }
   if (typeof window.cfwAutoCheck === "function") window.cfwAutoCheck();
@@ -316,8 +319,8 @@ function render() {
     if (mn === "Saturn 4 Ultra" && window.SG_TARGET && window.SG_TARGET.name === "Saturn 4 Ultra 12K") mn = window.SG_TARGET.name;
     $("name").textContent = mn;
     window.SG_BASE_NAME = mn;
-    window.SG_BASE_TITLE = mn + " Force Monitor";
-    if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand(mn + " CFW", mn);
+    window.SG_BASE_TITLE = mn + " · OrbitOS";
+    if (typeof window.sgSetPwaBrand === "function") window.sgSetPwaBrand("OrbitOS · " + mn, "OrbitOS");
   }
   $("sdcp-err").textContent = ST.sdcp.ok ? "" : "Printer API: " + ST.sdcp.err;
   $("sensor-err").textContent = !ST.sensor.ok ? "Force sensor: " + ST.sensor.err :
@@ -534,8 +537,8 @@ function liveActSync(dispG) {
   const fname = pi && pi.Filename ? pi.Filename.split("/").pop() : "";
 
   // Dynamic browser tab title (alert banner always takes precedence)
-  const baseName = window.SG_BASE_NAME || ($("name") ? $("name").textContent : "Elegoo CFW");
-  const baseTitle = window.SG_BASE_TITLE || (baseName + " Force Monitor");
+  const baseName = window.SG_BASE_NAME || ($("name") ? $("name").textContent : "OrbitOS");
+  const baseTitle = window.SG_BASE_TITLE || (baseName + " · OrbitOS");
   const hasAlert = typeof window.sgHasAlert === "function" && window.sgHasAlert();
   if (hasAlert) {
     document.title = "⚠ " + baseTitle;

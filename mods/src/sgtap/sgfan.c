@@ -17,8 +17,9 @@
  *     40 C thermal safety override (raw temp >= 40 C for 2 s -> 100% until <= 36 C) and
  *     sensor fail-safe (< 5 C, > 95 C, or NaN -> 100%).
  *   - 2 (Auto): fixed 30..40 C temperature curve (35% at <= 30 C linearly to 100% at >= 40 C)
- *     driven by a symmetric EMA (tau = 25 s, +/-3% deadband) on SG_UV_TEMP, plus hard
- *     40 C thermal safety override, sensor fail-safe, and post-print cool-down
+ *     driven by a symmetric EMA (tau = 25 s) on SG_UV_TEMP with +/-0.7% fractional hysteresis
+ *     and a 1% / 1.5 s slew-rate ramp (no jarring multi-percent jumps), plus hard 40 C thermal
+ *     safety override, sensor fail-safe, and post-print cool-down
  *     (if > 33 C at print end, runs at 40% until <= 30 C or 60 s max).
  *
  * Kickstart: drives 100% for 1 tick (0.5 s) when spinning up from 0% to < 60%.
@@ -44,7 +45,8 @@
 #define FAN_COOL_STOP    30.0f                  /* stop post-print cool-down when UV <= 30 C */
 #define FAN_COOL_PCT     40                     /* post-print cool-down duty % */
 #define FAN_EMA_ALPHA    0.02f                  /* symmetric EMA: dt=0.5s / tau=25s */
-#define FAN_DEADBAND     3                      /* +/-3% PWM deadband in Auto mode */
+#define FAN_HYST_PCT     0.7f                   /* +/-0.7% (~0.11 C) hysteresis to prevent 1% chatter */
+#define FAN_SLEW_TICKS   3                      /* max 1% step every 3 ticks (1.5 s) for smooth ramp */
 
 static int fan_ok = -1;            /* -1 unchecked, 0 disabled/mismatch, 1 ready */
 static int fan_en = 0;             /* 0 = OFF (stock), 1 = Manual, 2 = Auto (30..40 C curve) */
@@ -68,6 +70,7 @@ static float fan_ema = 0.0f;       /* symmetric EMA filtered UV LED temperature 
 static int fan_ema_valid = 0;      /* 1 = fan_ema initialized with valid sensor reading */
 static int fan_hot = 0;            /* 1 = hard thermal safety override active */
 static int fan_hot_cnt = 0;        /* consecutive ticks >= FAN_T_CRIT */
+static int fan_slew_cnt = 0;       /* ticks accumulated toward next 1% Auto ramp step */
 static const char *fan_state = "off";
 
 static int fan_check_sig(void)
@@ -272,6 +275,7 @@ static void fan_restore_stock(int printing)
 
     fan_applied = -1;
     fan_kick_ticks = 0;
+    fan_slew_cnt = 0;
     fan_healed = 1;
 }
 
@@ -415,22 +419,37 @@ static void sgfan_tick(void)
             tgt = fan_speed;
             fan_state = "manual";
         } else {
+            float raw_pct;
             if (fan_ema <= FAN_AUTO_TLOW) {
-                tgt = FAN_MIN_PCT;
+                raw_pct = (float)FAN_MIN_PCT;
             } else if (fan_ema >= FAN_AUTO_THIGH) {
-                tgt = 100;
+                raw_pct = 100.0f;
             } else {
                 float frac = (fan_ema - FAN_AUTO_TLOW) / (FAN_AUTO_THIGH - FAN_AUTO_TLOW);
-                tgt = FAN_MIN_PCT + (int)(frac * (float)(100 - FAN_MIN_PCT) + 0.5f);
+                raw_pct = (float)FAN_MIN_PCT + frac * (float)(100 - FAN_MIN_PCT);
             }
-            /* +/-3% deadband to prevent 1% chatter; allow exact endpoints (35% / 100%) */
-            if (fan_applied >= FAN_MIN_PCT && fan_applied <= 100 &&
-                tgt > FAN_MIN_PCT && tgt < 100) {
-                int diff = tgt - fan_applied;
-                if (diff < 0) diff = -diff;
-                if (diff < FAN_DEADBAND)
+            /* Smooth 1%-step ramp with +/-0.7% fractional hysteresis (no jarring 3% jumps) */
+            if (fan_applied >= FAN_MIN_PCT && fan_applied <= 100 && fan_kick_ticks == 0) {
+                if (raw_pct >= (float)fan_applied + FAN_HYST_PCT)
+                    tgt = fan_applied + 1;
+                else if (raw_pct <= (float)fan_applied - FAN_HYST_PCT)
+                    tgt = fan_applied - 1;
+                else
                     tgt = fan_applied;
+                if (tgt != fan_applied) {
+                    if (++fan_slew_cnt < FAN_SLEW_TICKS)
+                        tgt = fan_applied;
+                    else
+                        fan_slew_cnt = 0;
+                } else {
+                    fan_slew_cnt = 0;
+                }
+            } else {
+                tgt = (int)(raw_pct + 0.5f);
+                fan_slew_cnt = 0;
             }
+            if (tgt < FAN_MIN_PCT) tgt = FAN_MIN_PCT;
+            if (tgt > 100) tgt = 100;
             fan_state = "auto";
         }
     } else if (fan_cool_until) {
@@ -451,6 +470,7 @@ static void sgfan_tick(void)
 
     if (tgt == 0) {
         fan_kick_ticks = 0;
+        fan_slew_cnt = 0;
         if (fan_we_drove || cur != 0) {
             fan_hw_set(0);
             fan_cur_pct = 0;

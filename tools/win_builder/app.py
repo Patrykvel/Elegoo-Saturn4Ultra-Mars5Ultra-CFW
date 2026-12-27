@@ -32,8 +32,8 @@ if _HERE not in sys.path:
 
 import core  # noqa: E402
 
-APP_TITLE = "Saturn 4 Ultra & Mars 5 Ultra CFW Builder"
-APP_SUBTITLE = "16K · 12K · Mars 5 Ultra (Rev A & Rev B) · Auto-Syncs Latest CFW from GitHub"
+APP_TITLE = "OrbitOS Builder — Saturn 4 Ultra & Mars 5 Ultra"
+APP_SUBTITLE = "16K · 12K · Mars 5 Ultra (Rev A & Rev B) · Auto-Syncs Latest OrbitOS from GitHub"
 
 # Dark-only industrial telemetry palette matching the WebGUI dark theme
 BG = "#0b0e14"

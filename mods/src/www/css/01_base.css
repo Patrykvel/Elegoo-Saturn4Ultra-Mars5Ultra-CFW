@@ -150,6 +150,7 @@
   .hbrand { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   h1 { font-size: var(--fs-title); font-weight: 700; margin: 0; letter-spacing: -.3px; line-height: 1.18; }
   .trow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+  .brand-ico { width: 24px; height: 24px; flex: none; display: block; }
   .build {
     color: var(--ink2); font-size: var(--fs-xs); font-weight: 600;
     background: var(--glass-pill); border: 1px solid var(--line);
@@ -540,6 +541,7 @@
     min-width: 0;
   }
   body.mob-compact .trow { flex-wrap: nowrap; min-width: 0; gap: 5px; }
+  body.mob-compact .brand-ico { width: 20px; height: 20px; }
   body.mob-compact h1 {
     font-size: var(--fs-base);
     white-space: nowrap;

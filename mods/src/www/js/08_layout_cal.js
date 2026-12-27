@@ -1403,6 +1403,7 @@ async function calApply() {
     toast(`Calibration applied: ${L.k} raw/g · plate ${r.plate_g.toFixed(0)} g (peel floor ${r.peak_min.toFixed(0)} g)`);
     calClose();
     calReset();
+    welcomeRender();
   } catch (e) { toast("Apply failed: " + e.message, true); }
 }
 
@@ -1414,19 +1415,137 @@ async function calSkip() {
     if (j && j.id) await waitCmd(j.id).catch(() => {});
   } catch (e) {}
   calClose();
-  toast("Calibration skipped · open Calibrate Force Sensor in the Force Sensor card anytime");
+  toast("Calibration skipped · open Calibrate Force Sensor in Calibration anytime");
+}
+
+// ---------- First-time Welcome & Setup Popup (#welcomedlg) ----------
+let welcomeShown = false, welcomePwJustSet = false, welcomePwBusy = false;
+
+function welcomeRender() {
+  const dlg = $("welcomedlg");
+  if (!dlg) return;
+  const needPw = !!AUTH.setup;
+  const calReady = !!(L && L.cal && L.cal.ready);
+  const calDone = !!(calReady && L.cal.done);
+
+  // Step 1: Password
+  const s1 = $("welc-s1"), n1 = $("welc-n1"), p1 = $("welcpwpill"), sub1 = $("welcpwsub"), f1 = $("welcpwform");
+  s1.className = "welc-step" + (needPw ? " cur" : " done");
+  n1.textContent = needPw ? "1" : "✓";
+  p1.className = "dlpill " + (needPw ? "red" : "on");
+  p1.textContent = needPw ? "Required" : "Done";
+  sub1.textContent = needPw
+    ? "No default password is set — choose your own (4–64 characters) to unlock controls, updates, and telnet. No current password needed."
+    : (welcomePwJustSet ? "Password saved — you are now logged in." : "Printer password is already configured.");
+  f1.hidden = !needPw;
+
+  // Step 2: Force Sensor Calibration
+  const s2 = $("welc-s2"), n2 = $("welc-n2"), p2 = $("welccalpill"), sub2 = $("welccalsub"), row2 = $("welccalrow"), btn2 = $("welccal"), hint2 = $("welccalhint");
+  s2.className = "welc-step" + (calDone ? " done" : (!needPw ? " cur" : ""));
+  n2.textContent = calDone ? "✓" : "2";
+  p2.className = "dlpill " + (calDone ? "on" : (calReady ? "lo" : ""));
+  p2.textContent = calDone ? "Calibrated" : (calReady ? "Recommended" : "Checking…");
+  sub2.textContent = calDone
+    ? `Force sensor calibrated (${L.k} raw/g). You can re-run calibration anytime in Calibration → Force Sensor.`
+    : "A quick 5-step wizard weighs your build plate and calibrates force readings in grams so Dynamic Wait, Dynamic Lift, and peel detection match your printer.";
+  row2.hidden = calDone;
+  btn2.disabled = needPw;
+  btn2.className = "btn" + (!needPw && !calDone ? " primary" : "");
+  hint2.hidden = !needPw;
+
+  // Header badge & footer buttons
+  const allDone = !needPw && calDone;
+  $("welcbadge").className = "dlpill " + (allDone ? "on" : "lo");
+  $("welcbadge").textContent = allDone ? "Setup complete" : "First-time setup";
+  $("welcskip").hidden = allDone;
+  $("welcdone").hidden = !allDone;
+}
+
+function welcomeOpen() {
+  const dlg = $("welcomedlg");
+  if (!dlg) return;
+  $("welcpwerr").textContent = "";
+  welcomeRender();
+  if (!dlg.open) dlg.showModal();
+  if (AUTH.setup && $("welcpw1")) $("welcpw1").focus();
+}
+
+function welcomeMaybeOpen() {
+  if (welcomeShown) return;
+  const dlg = $("welcomedlg");
+  if (!dlg || dlg.open || $("dlg").open || $("wwwupddlg").open) return;
+  const busy = (L && L.job && L.job.active) || (status && curStatus() !== 0);
+  if (busy || !AUTH.checked) return;
+  const needPw = !!AUTH.setup;
+  if (needPw) {
+    welcomeShown = true;
+    welcomeOpen();
+    return;
+  }
+  const calReady = !!(L && L.cal && L.cal.ready);
+  if (!calReady) return;
+  welcomeShown = true;
+  if (!L.cal.done && !L.cal.skip && lsGet("sgweb.calskip") !== "1") {
+    welcomeOpen();
+  }
 }
 
 function calAutoCheck() {
-  if (C.autoChecked || !L || !L.cal || !L.cal.ready) return;
+  if (!L || !L.cal || !L.cal.ready) return;
+  if ($("welcomedlg") && $("welcomedlg").open) welcomeRender();
+  if (C.autoChecked) return;
   const busy = (L.job && L.job.active) || (status && curStatus() !== 0);
-  if (busy) return;
+  if (busy || !AUTH.checked) return;
   C.autoChecked = true;
-  if (!L.cal.done && !L.cal.skip && lsGet("sgweb.calskip") !== "1") {
-    C.firstRun = true;
-    calOpen();
+  welcomeMaybeOpen();
+}
+
+async function welcomeSavePassword() {
+  if (welcomePwBusy || !AUTH.setup) return;
+  const errEl = $("welcpwerr"), btn = $("welcpwsave");
+  const a = $("welcpw1").value, b = $("welcpw2").value;
+  if (a.length < 4 || a.length > 64) { errEl.textContent = "Choose a password with 4 to 64 characters"; $("welcpw1").focus(); return; }
+  if (a !== b) { errEl.textContent = "Passwords do not match"; $("welcpw2").focus(); return; }
+  errEl.textContent = "";
+  const stay = $("welcstay").checked;
+  welcomePwBusy = true; btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const r = await fetch(HELPER + "/api/setup_password", {method: "POST", headers: {"Content-Type": "text/plain"}, body: a});
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { errEl.textContent = j.error || r.statusText; return; }
+    $("welcpw1").value = ""; $("welcpw2").value = "";
+    tokPut(j.token, stay); AUTH.setup = false; AUTH.in = true; AUTH.ttl = j.ttl; AUTH.left = j.ttl; authUi();
+    welcomePwJustSet = true;
+    toast("Printer password set — logged in");
+    welcomeRender();
+  } catch (e) {
+    errEl.textContent = "Controls not reachable (port 8080)";
+  } finally {
+    welcomePwBusy = false; btn.disabled = false; btn.textContent = "Save Password & Log in";
   }
 }
+
+$("welcpwsave").addEventListener("click", welcomeSavePassword);
+["welcpw1", "welcpw2"].forEach(id => $(id).addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); welcomeSavePassword(); }
+}));
+$("welccal").addEventListener("click", () => {
+  if (AUTH.setup) { $("welcpw1").focus(); return; }
+  if ($("welcomedlg").open) $("welcomedlg").close();
+  C.firstRun = true;
+  calOpen();
+});
+$("welcskip").addEventListener("click", async () => {
+  if ($("welcomedlg").open) $("welcomedlg").close();
+  if (!L || !L.cal || !L.cal.done) await calSkip();
+});
+$("welcdone").addEventListener("click", () => {
+  if ($("welcomedlg").open) $("welcomedlg").close();
+});
+$("welcomedlg").addEventListener("click", e => {
+  if (e.target === $("welcomedlg")) $("welcomedlg").close();
+});
+if ($("welcreopen")) $("welcreopen").addEventListener("click", () => { welcomeShown = true; welcomeOpen(); });
 
 function calReset() {
   C.screen = "intro"; C.step = 0; C.noplate = null; C.plate = null; C.pts = [{}, {}, {}]; C.cap = null; C.result = null; C.savedMsg = "";
@@ -1485,14 +1604,6 @@ $("calback").addEventListener("click", () => {
   else if (C.step === 0) { C.screen = "intro"; }
   else { C.step = Math.max(0, C.step - 1); }
   $("progtxt").textContent = ""; $("bar").style.width = "0"; calRender();
-});
-
-// "?" in a card header shows / hides the card's explanations (.qnote, hidden by default)
-document.addEventListener("click", e => {
-  const b = e.target.closest(".qbtn"); if (!b) return;
-  const open = b.getAttribute("aria-expanded") !== "true";
-  for (const n of $(b.dataset.q).querySelectorAll(".qnote")) n.hidden = !open;
-  b.setAttribute("aria-expanded", open ? "true" : "false");
 });
 
 // ---------- confirmation dialog ----------

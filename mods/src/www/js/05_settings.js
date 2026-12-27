@@ -131,8 +131,7 @@ $("pwchange").addEventListener("click", async () => {
   if ($("accdlg").open) $("accdlg").close();
   if (!AUTH.in && !await loginAsk()) return;
   if (!await ask({title: "Change printer password", ok: "Change password",
-      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end"><button class="qbtn" type="button" data-q="pwq" aria-expanded="false" aria-label="Show or hide the explanation" data-tip-t="Explanation">?</button></div>
-        <div class="sub qnote" hidden>The printer password is the telnet root password. It is asked before critical actions and kept on the printer as a hash. A change ends all logins. A firmware flash sets it back to the one of the flashed image.</div></div>` +
+      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("ch-4", "Password &amp; Security")}</div></div>` +
         pwBox("pwold", "Current password", "current-password") + pwBox("pwnew", "New password", "new-password") + pwBox("pwnew2", "New password again", "new-password") +
         `<div class="sub" style="margin-top: 6px">1 to 64 characters.</div><div class="derr" data-err></div>`,
       init: () => { $("pwold").focus(); pwEnter(["pwold", "pwnew", "pwnew2"]); },
@@ -248,7 +247,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
   const msg0 = `Uploading & verifying ${fileName} (${(ab.byteLength / 1024).toFixed(0)} KB)…`;
   info.textContent = msg0;
   if (onStatus) onStatus(msg0, false);
-  else cfwProgressModal("Uploading CFW Update…", msg0, "Verifying target, board & MD5 checksums on the printer…", true);
+  else cfwProgressModal("Uploading OrbitOS Update…", msg0, "Verifying target, board & MD5 checksums on the printer…", true);
   let staged = false, applying = false;
   try {
     const b64 = bufToB64(ab);
@@ -265,7 +264,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       : st.need_sgwebd_restart
       ? `<p class="sub">The helper service (<code>sgwebd</code>) will restart automatically (~10 s) after installing.</p>`
       : `<p class="sub">Only web dashboard files changed — takes effect right away after reloading the page.</p>`;
-    if (!await ask({title: "Install CFW update?", ok: st.changed ? "Install update" : "Re-verify & finish",
+    if (!await ask({title: "Install OrbitOS update?", ok: st.changed ? "Install update" : "Re-verify & finish",
       body: `<b>Target verified:</b> ${esc(st.label)} (<code>${esc(st.target)}</code> · <code>${esc(st.board)}</code> · ${esc(st.stock_version)})<br>` +
         `<b>Build:</b> <code>${esc(st.build)}</code>${st.date ? ` · ${esc(st.date)}` : ""}<br>` +
         `<b>Files to update:</b> ${st.changed} / ${st.total} (MD5 verified · password &amp; settings kept · automatic backup created)` +
@@ -282,7 +281,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     applying = true;
     info.textContent = `Installing ${st.build}…`;
     cfwProgressModal(
-      "Installing CFW Update…",
+      "Installing OrbitOS Update…",
       `Installing ${st.build} (${st.changed} ${st.changed === 1 ? "file" : "files"})…`,
       "Writing verified files to the printer. Do not power off the printer — the dashboard will reload automatically.",
       true
@@ -292,7 +291,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     if (res.need_power_cycle) cfwSetReboot(res.build);
     const notice = res.need_power_cycle ? " Switch the printer OFF and back ON using the physical switch." : "";
     info.textContent = `Updated to ${res.build} (${res.applied} files; backup ${res.backup}).` + notice;
-    toast("CFW updated." + notice);
+    toast("OrbitOS updated." + notice);
     if (res.need_sgwebd_restart) {
       // The old helper exits after 400 ms. Its replacement unpacks the dashboard before listening.
       const t0 = Date.now(), deadline = t0 + 30000;
@@ -300,7 +299,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       while (!ready && Date.now() < deadline) {
         const sec = Math.max(1, Math.round((Date.now() - t0) / 1000));
         cfwProgressModal(
-          "Installing CFW Update…",
+          "Installing OrbitOS Update…",
           `Restarting dashboard service (${sec}s)…`,
           "Waiting for the printer helper service to come back online. The page will reload automatically.",
           true
@@ -323,7 +322,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       }
     }
     cfwProgressModal(
-      "Installing CFW Update…",
+      "Installing OrbitOS Update…",
       `Updated to ${res.build || st.build} — reloading dashboard…`,
       "Loading the new dashboard version now.",
       true
@@ -351,13 +350,13 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     }
   } catch (e) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
-    info.textContent = "CFW update failed: " + e.message;
+    info.textContent = "OrbitOS update failed: " + e.message;
     if (applying || !onStatus) {
-      cfwProgressModal("CFW Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false);
+      cfwProgressModal("OrbitOS Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false);
     } else if (onStatus) {
-      onStatus("CFW update failed: " + e.message, true);
+      onStatus("OrbitOS update failed: " + e.message, true);
     }
-    toast("CFW update: " + e.message, true);
+    toast("OrbitOS update: " + e.message, true);
   } finally { b.disabled = false; }
 }
 $("cfwfile").addEventListener("change", async () => {
@@ -506,7 +505,7 @@ function cfwOpenUpdateDialog(rel) {
   const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
   const asset = (rel.assets && tid && rel.assets[tid]) || null;
   const printing = cfwIsPrinting();
-  $("updtitle").textContent = `CFW Update Available (${cur} → v${rel.version})`;
+  $("updtitle").textContent = `OrbitOS Update Available (${cur} → v${rel.version})`;
   const sizeTxt = asset && asset.size ? ` (${(asset.size / 1024).toFixed(0)} KB)` : "";
   const dateTxt = rel.published_at ? ` · ${rel.published_at.slice(0, 10)}` : "";
   $("updmeta").innerHTML =
@@ -1161,7 +1160,7 @@ $("cfgfile").addEventListener("change", async () => {
         (items.length ? `<div class="sub" style="margin-top:6px">${esc(items.join("; "))}</div>` : "") +
         mismatchWarn +
         `<div class="sg-stack" style="margin-top:10px">` +
-          `<label class="hsw"><span>CFW settings, calibrations, profiles, resins &amp; EFC (${st.sglog_count} files)</span><input type="checkbox" id="cfgr_sg" ${st.sglog_count > 0 ? "checked" : "disabled"}></label>` +
+          `<label class="hsw"><span>OrbitOS settings, calibrations, profiles, resins &amp; EFC (${st.sglog_count} files)</span><input type="checkbox" id="cfgr_sg" ${st.sglog_count > 0 ? "checked" : "disabled"}></label>` +
           `<label class="hsw"><span>Machine settings &amp; Flex Plate (${machNote})</span><input type="checkbox" id="cfgr_mach" ${machOk ? "checked" : "disabled"}></label>` +
           `<label class="hsw"><span>System flags (telnet / cloud / timezone · ${st.mod_count} files)</span><input type="checkbox" id="cfgr_mod" ${st.mod_count > 0 ? "checked" : "disabled"}></label>` +
         `</div>` +

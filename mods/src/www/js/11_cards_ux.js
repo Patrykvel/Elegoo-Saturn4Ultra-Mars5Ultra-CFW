@@ -10,27 +10,86 @@
 
   if ($("setbody")) $("setbody").hidden = false;
 
-  // Group header right-side controls & track explicit '×' close buttons
-  const cards = Array.from(document.querySelectorAll("section.card[id]"));
+  // Per-card online User Manual chapter shortcuts ("?" button in every card header)
+  const CARD_MANUAL = {
+    forcecard:   ["ch-5",  "Overview & Live Force Graph"],
+    featcard:    ["ch-5",  "Overview & Quick Features"],
+    camcard:     ["ch-21", "Live Camera & Timelapse"],
+    filescard:   ["ch-6",  "Files & Wi-Fi Uploads"],
+    histcard:    ["ch-6",  "Print Job History"],
+    rpcard:      ["ch-7",  "Resin Profiles & UV Power"],
+    excard:      ["ch-7",  "Manual Exposure"],
+    dwcard:      ["ch-8",  "Dynamic Wait"],
+    wtcard:      ["ch-8",  "Wait Times Testing"],
+    tiltcard:    ["ch-9",  "Tilt Speeds, Slow Start & Quiet Tilt"],
+    xmcard:      ["ch-9",  "Tilt Move Test Tool"],
+    dlcard:      ["ch-10", "Dynamic Lift & Suction Protection"],
+    spcard:      ["ch-11", "Dynamic Tilt"],
+    calstudio:   ["ch-12", "Exposure Calibration Studio"],
+    efccard:     ["ch-13", "Elephant's Foot Compensation"],
+    lvlcard:     ["ch-15", "Guided Bed Leveling"],
+    calforcehub: ["ch-16", "Force Sensor Calibration"],
+    heatcard:    ["ch-19", "Vat Heating, Mixing & UV Fan"],
+    telstudio:   ["ch-20", "Telemetry Studio"],
+    setcard:     ["ch-22", "Profiles & Full Backups"],
+    fwcard:      ["ch-3",  "OTA Updates & Stock Recovery"],
+    machcard:    ["ch-22", "Machine Settings"],
+    devcard:     ["ch-22", "Diagnostics & Services"],
+    zmcard:      ["ch-22", "Z-Axis Monitor & Troubleshooting"]
+  };
+  const makeManualLink = (ch, topic) => {
+    const a = document.createElement("a");
+    a.className = "qbtn";
+    a.href = `${MANUAL_URL}#${ch}`;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = "?";
+    a.setAttribute("aria-label", `Open User Manual: ${topic}`);
+    a.dataset.tipT = `User Manual · ${topic}`;
+    a.dataset.tipD = "Opens the online guide for this section in a new tab.";
+    return a;
+  };
+
+  // Group header right-side controls, inject User Manual "?" links, & track explicit '×' close buttons
+  const cards = Array.from(document.querySelectorAll("section.card[id], .ttab-pane[id]"));
   for (const card of cards) {
     const id = card.id;
-    card.classList.remove("folded");
-    card.style.order = "";
+    const isCard = card.matches("section.card");
+    if (isCard) {
+      card.classList.remove("folded");
+      card.style.order = "";
+    }
     const head = card.querySelector(":scope > .cal-head, :scope > .files-head");
     if (!head) continue;
 
-    if (id !== "setcard") {
-      const host = head.querySelector(":scope > .hbtns:not([hidden]), :scope > .fbtns:not([hidden])") || head.querySelector(".hbtns:not([hidden]), .fbtns:not([hidden])");
-      if (host && host.parentNode === head) {
-        for (const el of Array.from(head.children).slice(1)) {
-          if (el !== host && el.matches("button.x, button.qbtn, .dlpill")) host.appendChild(el);
-        }
-        const xInHost = host.querySelector("button.x");
-        if (xInHost) host.appendChild(xInHost);
+    let host = head.querySelector(":scope > .hbtns, :scope > .fbtns") || head.querySelector(".hbtns, .fbtns");
+    const man = CARD_MANUAL[id];
+    if (man) {
+      if (!host) {
+        host = document.createElement("span");
+        host.className = "hbtns";
+        head.appendChild(host);
+      } else if (host.hidden) {
+        host.hidden = false;
       }
     }
 
-    const xbtn = head.querySelector("button.x");
+    if (id !== "setcard" && host && host.parentNode === head) {
+      for (const el of Array.from(head.children).slice(1)) {
+        if (el !== host && el.matches("button.x, .qbtn, .dlpill")) host.appendChild(el);
+      }
+    }
+    if (man && host && !host.querySelector(".qbtn")) {
+      const xInHost = host.querySelector("button.x");
+      if (xInHost) host.insertBefore(makeManualLink(man[0], man[1]), xInHost);
+      else host.appendChild(makeManualLink(man[0], man[1]));
+    }
+    if (host) {
+      const xInHost = host.querySelector("button.x");
+      if (xInHost) host.appendChild(xInHost);
+    }
+
+    const xbtn = isCard ? head.querySelector("button.x") : null;
     if (xbtn) {
       xbtn.addEventListener("click", () => {
         closed[id] = 1;
@@ -110,6 +169,12 @@
     calskip: ["Skip Calibration", "Closes the first-time prompt for now. You can run the wizard anytime via Calibrate Force Sensor on the Force Sensor card."],
     calapply:["Apply on Printer", "Saves the measured scale factor k, build plate weight, and peel buoyancy floor on the printer."],
     calredo: ["Start Over", "Clears all 5 measurements and returns to Step 1."],
+    welcpwsave: ["Save Password & Log in", "Sets your initial printer password (used for WebGUI controls, OTA updates, and telnet) and logs you in immediately. No default password is required."],
+    welccal: ["Calibrate Force Sensor", "Opens the guided 5-step Force Sensor calibration wizard so gram readouts, Dynamic Wait, Dynamic Lift, and peel detection match your hardware."],
+    welcmanual: ["Open User Manual", "Opens the online OrbitOS User Manual in a new tab with explanations for every setting and calibration workflow."],
+    welcskip: ["Skip for Now", "Closes the welcome checklist for now and stays on Overview. You can still set your password from the header and calibrate anytime in Calibration → Force Sensor."],
+    welcreopen: ["First-Time Setup Checklist", "Reopens the OrbitOS welcome setup checklist (password status, Force Sensor calibration status, and User Manual link)."],
+    sysmanual: ["Complete User Manual", "Opens the online OrbitOS User Manual in a new tab covering all features, tuning parameters, and calibration guides."],
     exstate: ["Manual Exposure Override", "Overrides the print file's bottom and/or normal exposure times on the fly without re-slicing. Resets automatically when the job finishes."],
     telmlive:["Live Telemetry Mode", "Streams the currently running print using incremental log fetches and reads peel peaks from that job’s log as the layers complete."],
     telmrep: ["Job Replay Mode", "Inspect any completed print stored on the printer (with paired .peel.csv geometry & Dynamic Tilt data) or drop local CSV files from your PC."],
@@ -190,9 +255,9 @@
     mszhsp:  ["Z Homing Speed", "Fast upward Z homing speed (2–10 mm/s) used on printer startup, Home Z button, and initial top → 45 mm pre-print descent. The final precision touch stays at 1.0 mm/s. Recommended: 6–8 mm/s."],
     mszsave: ["Apply Z Motion", "Creates an automatic machine_param_ref.bin backup, applies the new Z lift & homing settings immediately in RAM, and saves them to flash so startup homing uses them after reboot."],
     mszreset:["Revert Z Motion", "Discards unsaved edits in the Z-Axis Lift & Homing fields and reloads the printer's current live values."],
-    updbadge:["CFW Update Available", "A newer custom firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
-    cfwchk:  ["Check for CFW Updates", "Queries GitHub from your browser to check whether a newer CFW release is available for this printer target."],
-    cfwautosw:["Auto-Check CFW Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
+    updbadge:["OrbitOS Update Available", "A newer OrbitOS firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
+    cfwchk:  ["Check for OrbitOS Updates", "Queries GitHub from your browser to check whether a newer OrbitOS release is available for this printer target."],
+    cfwautosw:["Auto-Check OrbitOS Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
     stockrestore:["Return to Stock Firmware", "Reverts the printer to its cached original Elegoo firmware via U-Boot eMMC upgrade. Rewrites IPL and U-Boot (do not power off during flashing). Logs in sglog/, backups in mg/, and saved machine settings remain on separate partitions."],
     gpill:   ["Force Sensor Sample Rate", "Live reading rate over the last 2 s:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz mode (best for Dynamic Tilt &amp; Dynamic Wait)<br><b style=\"color:var(--ink)\">Neutral</b> — stock 5 Hz mode (16K)<br><b style=\"color:var(--warn)\">Amber</b> — low/unstable rate or stock driver active"],
     gdiagpill:["Force Sensor Diagnostics", "Live driver mode, sample rate, interval, noise level, and rejected glitches:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz with clean readings<br><b style=\"color:var(--warn)\">Amber</b> — stock driver, drifting rate, or sensor dropouts"],

@@ -1,20 +1,22 @@
 <div align="center">
 
-# Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
-### Open Custom Firmware (CFW)
+<img src="docs/orbitos_logo.svg" width="80" height="80" alt="OrbitOS Logo" />
+
+# OrbitOS
+### Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
 
 **Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile) for Elegoo Saturn 4 Ultra & Mars 5 Ultra.**
 
 <p>
-  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20CFW-v1.5.3-2563eb?style=flat-square" alt="Latest CFW Release" /></a>
+  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.3-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
   <img src="https://img.shields.io/badge/Targets-6%20(16K%20%C2%B7%2012K%20%C2%B7%20M5U%20Rev%20A%2FB)-0f766e?style=flat-square" alt="6 Supported Targets" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20LAN-334155?style=flat-square" alt="100% Local LAN" />
   <img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=flat-square" alt="GPL-3.0 License" />
 </p>
 
 <p>
-  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/download/cfw-builder/Saturn4Ultra-Mars5Ultra-CFW-Builder.exe"><img src="https://img.shields.io/badge/Download-Windows%20CFW%20Builder%20(.exe)-22c55e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows CFW Builder (.exe)" /></a>
-  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Wi--Fi%20OTA-Latest%20CFW%20(.tar.gz)-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Latest CFW Wi-Fi OTA (.tar.gz)" /></a>
+  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/download/cfw-builder/Saturn4Ultra-Mars5Ultra-CFW-Builder.exe"><img src="https://img.shields.io/badge/Download-Windows%20OrbitOS%20Builder%20(.exe)-22c55e?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows OrbitOS Builder (.exe)" /></a>
+  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Wi--Fi%20OTA-Latest%20OrbitOS%20(.tar.gz)-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Latest OrbitOS Wi-Fi OTA (.tar.gz)" /></a>
   <a href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html" target="_blank"><img src="https://img.shields.io/badge/User%20Manual-Step--by--Step%20Guide-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Complete User Manual" /></a>
   <a href="https://discord.gg/8kWVfcQmP5" target="_blank"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Discord Community" /></a>
 </p>

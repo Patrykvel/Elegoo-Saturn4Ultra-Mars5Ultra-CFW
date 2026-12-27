@@ -181,7 +181,7 @@
         <div class="status" id="hstate">–</div>
         <div class="phase" id="hsub"></div>
       </div>
-      <span class="hbtns"><button class="qbtn" data-q="heatcard" aria-expanded="false" aria-label="Show or hide the explanations" data-tip-t="Explanations">?</button><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+      <span class="hbtns"><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
     </div>
     <div class="prog hbar honly"><div id="hbar"></div></div>
     <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
@@ -218,7 +218,6 @@
       </div>
       <div class="wnote">
         <span class="sub" id="mixz"></span>
-        <span class="qnote" hidden>The build plate moves between Z low and Z high (Z low + 30 mm) for the set time, so the resin is stirred. Stop, or switching pre-heat off, halts the plate at once; when the time is over, or after a stop, the plate rises to Z = 50 mm. The foreign matter guard acts on the way down. Only with the printer idle, Z homed, the guard armed (about a minute after the boot) and the tank in place.</span>
         <span id="hzmsg" class="sub"></span>
       </div>
     </div>
@@ -245,8 +244,6 @@
     </div>
     <div class="cxb wnote honly">
       <span id="hwneed" class="warm" hidden></span>
-      <span class="qnote" hidden>With the dynamic wait: heats from the start of the wait while the last wait was <b>3 s or longer</b>; when the resin has settled the heater goes off and the exposure starts <b>1 s later</b>. Below 3 s: printer default (heats only while the vat tilts).</span>
-      <span class="qnote" hidden>With the slicer wait (dynamic wait off, or bottom layers without it): heats while the wait is longer than 3 s, until <b>1.2 s</b> before it ends. The heater and the UV are never on together. Uses the print temperature and limits above.</span>
     </div>
     <div class="cxf hfoot honly">
       <span class="sub">The print starts when the vat reaches the target temperature · settings saved on the printer</span>

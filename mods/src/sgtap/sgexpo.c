@@ -440,6 +440,7 @@ static void sgexpo_eff_layers(uintptr_t P, int *bot_out, int *trans_out)
         *trans_out = trans;
 }
 
+#ifdef SGTAP_AA
 /* Optional per-profile EFC settings from active Resin Profile (#efc mode inset edge_pct dim_pct taper). 1 = override active. */
 static int sgexpo_rp_efc(int *mode, int *inset, int *edge_pct, int *dim_pct, int *taper)
 {
@@ -475,6 +476,7 @@ static int sgexpo_rp_xy(int *sx_x100, int *sy_x100, int *aa)
     pthread_mutex_unlock(&elock);
     return ok;
 }
+#endif
 
 static void e_reset_job(void)                         /* elock held */
 {

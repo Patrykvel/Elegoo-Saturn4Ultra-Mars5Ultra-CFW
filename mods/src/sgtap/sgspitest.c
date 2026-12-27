@@ -25,17 +25,19 @@ int main(void)
     memset(img, 0x55, sizeof img);
     img[0] = 0x3c;
     sleep(2);                         /* let the tap thread see the switch and open its file */
-    write(fd, cmd, sizeof cmd);
+    ssize_t r;
+    r = write(fd, cmd, sizeof cmd);
     for (i = 0; i < 12; i++)
-        write(fd, img, sizeof img);   /* one image burst */
+        r = write(fd, img, sizeof img);   /* one image burst */
     usleep(300000);
-    write(fd, &on, 1);
+    r = write(fd, &on, 1);
     usleep(200000);
     for (i = 0; i < 5; i++)
-        write(fd, img, sizeof img);   /* second, shorter burst */
-    write(fd, &off, 1);
+        r = write(fd, img, sizeof img);   /* second, shorter burst */
+    r = write(fd, &off, 1);
     lseek(fd, 0, SEEK_SET);
-    read(fd, rd, sizeof rd);          /* a read */
+    r = read(fd, rd, sizeof rd);          /* a read */
+    (void)r;
     sleep(3);                         /* let the tap thread drain */
     close(fd);
     return 0;

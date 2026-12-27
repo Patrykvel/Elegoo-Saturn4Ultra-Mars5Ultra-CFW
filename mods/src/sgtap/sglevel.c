@@ -104,7 +104,9 @@ static volatile int lvl_blink_on;
 static volatile int lvl_blink_abort;
 static volatile int lvl_blink_spot = 0;   /* 0=Center, 1=FL, 2=FR, 3=BL, 4=BR, -1=all equal */
 static volatile int lvl_blink_dirty;
+#ifdef SGTAP_AA
 static uint64_t lvl_blink_t0_ms;
+#endif
 
 static const char *lvl_mode_name(int m)
 {

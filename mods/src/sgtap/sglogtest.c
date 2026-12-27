@@ -32,7 +32,10 @@ static void applog(const char *msg)
 {
     char l[256];
     int n = snprintf(l, sizeof l, "[printer][Info][1][%llu]:%s\n", ms(), msg);
-    write(logfd, l, n);
+    if (n > 0) {
+        ssize_t r = write(logfd, l, (size_t)n);
+        (void)r;
+    }
 }
 
 static uint16_t crc(const unsigned char *p, int n)
@@ -58,14 +61,16 @@ static void poll(int app, int board, int32_t raw, int corrupt)
     r[8] = c & 0xff;
     if (corrupt)
         r[5] ^= 0x40;
-    write(app, req, 4);
-    read(board, b, sizeof b);
-    write(board, r, 1);                 /* the board sends "01" first, then the rest */
+    ssize_t rv;
+    rv = write(app, req, 4);
+    rv = read(board, b, sizeof b);
+    rv = write(board, r, 1);            /* the board sends "01" first, then the rest */
     usleep(2000);
-    read(app, b, 1);
-    write(board, r + 1, 8);
+    rv = read(app, b, 1);
+    rv = write(board, r + 1, 8);
     usleep(2000);
-    read(app, b, sizeof b);
+    rv = read(app, b, sizeof b);
+    (void)rv;
     usleep(196000);                     /* ~5 Hz */
 }
 

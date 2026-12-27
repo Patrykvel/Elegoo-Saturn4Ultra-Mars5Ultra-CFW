@@ -42,10 +42,12 @@ int main(void)
     wait(NULL);
     for (i = 0; i < 5; i++) {
         int n = snprintf(buf, sizeof buf, "TX%d", i);
-        write(s, buf, n);                      /* app -> "board": captured as WRITE */
-        read(m, buf, sizeof buf);
+        ssize_t r;
+        r = write(s, buf, n);                      /* app -> "board": captured as WRITE */
+        r = read(m, buf, sizeof buf);
         n = snprintf(buf, sizeof buf, "RX%d", i);
-        write(m, buf, n);                      /* "board" -> app: captured as READ */
+        r = write(m, buf, n);                      /* "board" -> app: captured as READ */
+        (void)r;
         n = read(s, buf, sizeof buf);
         printf("got %.*s\n", n, buf);
         usleep(100000);

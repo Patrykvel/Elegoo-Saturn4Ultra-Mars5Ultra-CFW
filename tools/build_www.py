@@ -39,9 +39,12 @@ def check_duplicate_ids(html_body: str) -> list[str]:
     return sorted(k for k, v in counts.items() if v > 1)
 
 
-def check_js_syntax(html_out: str) -> None:
+def check_js_syntax(html_out: str, require_node: bool = False) -> None:
     node = shutil.which("node")
     if not node:
+        if require_node:
+            raise RuntimeError("node is not installed or not in PATH (required for JS syntax verification)")
+        print("warning: node not found in PATH — skipping JS syntax check", file=sys.stderr)
         return
     for idx, m in enumerate(re.finditer(r"<script\b[^>]*>(.*?)</script>", html_out, flags=re.S | re.I), 1):
         code = m.group(1)
@@ -53,7 +56,7 @@ def check_js_syntax(html_out: str) -> None:
             raise RuntimeError(f"JavaScript syntax error in <script> block #{idx}:\n{err}")
 
 
-def assemble() -> str:
+def assemble(require_node: bool = False) -> str:
     tmpl_path = os.path.join(SRC_DIR, "template.html")
     with open(tmpl_path, "r", encoding="utf-8") as fh:
         tmpl = fh.read()
@@ -72,7 +75,7 @@ def assemble() -> str:
             raise RuntimeError(f"Missing placeholder {marker.strip()!r} in {tmpl_path}")
         out = out.replace(marker, payload, 1)
 
-    check_js_syntax(out)
+    check_js_syntax(out, require_node=require_node)
     return out
 
 
@@ -81,7 +84,7 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="Verify output is up to date without writing")
     args = ap.parse_args()
 
-    out = assemble()
+    out = assemble(require_node=args.check)
     if args.check:
         if not os.path.exists(OUT_FILE):
             print(f"MISSING: {OUT_FILE}", file=sys.stderr)

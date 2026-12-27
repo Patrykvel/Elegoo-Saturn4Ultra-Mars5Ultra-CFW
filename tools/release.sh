@@ -86,10 +86,15 @@ if [ "$SKIP_CHECKS" = 0 ]; then
     gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest >/dev/null
     gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest >/dev/null
     gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=15120u -DSG_LCD_H=6230u -DSG_LCD_MM_W=211.68 -DSG_LCD_MM_H=118.37 -DSG_RLE_MAXRUN=72u \
+        -o /tmp/sglayertest_16k mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest_16k >/dev/null
+    gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=8520u -DSG_LCD_H=4320u -DSG_LCD_MM_W=153.36 -DSG_LCD_MM_H=77.76 -DSG_RLE_MAXRUN=125u \
+        -o /tmp/sglayertest_m5u mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest_m5u >/dev/null
     python3 tools/ed25519.py selftest >/dev/null
     gcc -O2 -Wall -Wextra -Werror -o /tmp/sgverify mods/src/sgtap/sgverify.c && /tmp/sgverify selftest >/dev/null
-    if ! _diag_out="$(python3 -m unittest tools/test_diag_redaction.py 2>&1)"; then
-        printf '%s\n' "$_diag_out" >&2
+    if ! _py_out="$(python3 -m unittest tools/test_diag_redaction.py tools/test_sgwebd_host.py tools/test_pack.py 2>&1)"; then
+        printf '%s\n' "$_py_out" >&2
         exit 1
     fi
     echo "   Pre-release checks PASS"

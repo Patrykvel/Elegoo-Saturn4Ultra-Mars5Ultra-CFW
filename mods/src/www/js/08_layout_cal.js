@@ -434,6 +434,19 @@ const featSend = async (what, lines, after) => {
   try { for (const l of lines) await cmd(l); toast(after); } catch (e) { toast(what + ": " + e.message, true); }
   FEAT.busy = false; featRender(true);
 };
+const featPrinting = () => {
+  const H = heat(), J = L && L.job;
+  return !!(H && H.printing) || !!(J && J.active) || (typeof sdcpPrinting === "function" && sdcpPrinting());
+};
+async function featConfirmMidPrint(title, detail) {
+  if (!featPrinting()) return true;
+  return ask({
+    title,
+    body: `${detail} A print is currently running — this takes effect immediately on the active job.`,
+    ok: "Change Now",
+    danger: true,
+  });
+}
 function featRows() {
   const H = heat(), W = wait(), T = L && L.tilt, S = L && L.slow, J = L && L.job;
   const z = H && H.zopt !== undefined ? ` ${H.zopt}` : "";
@@ -445,7 +458,8 @@ function featRows() {
     heating.push({key: "pre", name: "Pre-heat", on: !!H.pre, val: `${H.tpre} °C` + (H.state === 3 ? " · heating" : ""),
       dis: H.printing && !H.pre ? "Pre-heat is not possible while printing" : "", open: () => heatOpen(true),
       note: H.mix !== undefined ? {label: "Resin mixing", on: !!H.mix, dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
-        go: () => { const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
+        go: async () => { const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
+          if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(min, H)) return;
           featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${min}`], H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }} : null,
       go: () => featSend("Pre-heat", [hl(H.pre ? 0 : 1, H.hp)], "Pre-heat " + (H.pre ? "off" : "on"))});
     heating.push({key: "hp", name: "Heating during print", on: !!H.hp, val: `${H.tprint} °C`, open: () => heatOpen(true),
@@ -460,7 +474,8 @@ function featRows() {
       val: H.mix ? (H.mix === 1 ? "going to Z low" : `${fmtT(Math.max(0, H.mixleft) * 1000)} left · stroke ${H.mixn + 1}`) : `${min} min · Z ${H.mixlo.toFixed(0)}–${H.mixhi.toFixed(0)} mm`,
       dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
       open: () => heatOpen(true),
-      go: () => { const m = Math.max(1, Math.floor(+$("hmin").value) || 10);
+      go: async () => { const m = Math.max(1, Math.floor(+$("hmin").value) || 10);
+        if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(m, H)) return;
         featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${m}`], H.mix ? "Mixing stopped" : `Mixing for ${m} min`); }});
     g.push({t: "Resin", rows: heating});
   }
@@ -488,8 +503,11 @@ function featRows() {
       ? `min ${SPv.min}° · base 140° (${SPv.bl}L) · gate ${spVisTxt} · +${SPv.win}° / ${SPv.grad}%` + (SPv.sn > 0 ? ` · −${SPv.sav.toFixed(0)}° avg` : "")
       : `stock 140° · gate ${spVisTxt} (observe)`;
     tilt.push({key: "sp", name: "Dynamic Tilt", on: !!SPv.on, val: spval, open: () => spOpen(true),
-      go: () => featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)],
-                         "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"))});
+      go: async () => {
+        if (!await featConfirmMidPrint(SPv.on ? "Turn Dynamic Tilt off mid-print?" : "Turn Dynamic Tilt on mid-print?",
+            SPv.on ? "Tilt will revert to full 140° strokes." : "Dynamic Tilt will shorten peel strokes dynamically.")) return;
+        featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)], "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"));
+      }});
   }
   if (tilt.length) g.push({t: "Tilt", rows: tilt});
   const E = L && L.expo, M = L && L.mx, exrows = [];
@@ -497,7 +515,11 @@ function featRows() {
     exrows.push({key: "mx", name: "Multi Exposure", on: true,
       val: mxSummary(M).short,
       open: () => { if (typeof tabSet === "function") tabSet("calibration"); },
-      go: () => featSend("Multi Exposure", ["mx off"], "Multi Exposure off")});
+      go: async () => {
+        if (!await featConfirmMidPrint("Turn Multi Exposure off mid-print?",
+            "Turning Multi Exposure off stops multi-zone exposure overrides for remaining layers.")) return;
+        featSend("Multi Exposure", ["mx off"], "Multi Exposure off");
+      }});
   }
   if (E) {
     if (EX.wasJob && !E.job) EX.last = null;                     // an override ends with the job (times set before a job end with that job)
@@ -521,7 +543,11 @@ function featRows() {
     exrows.push({key: "rpr", name: "Resin profile", on: !!R.name, open: () => rpOpen(true),
       val: R.name ? `${R.name} · ${R.n} thickness${R.n === 1 ? "" : "es"}` : "exposure times per layer thickness",
       dis: M && M.on ? "Multi Exposure is on: switch it off first" : !R.name && !pick ? "Create a profile in the Resin profiles card first" : "",
-      go: () => featSend("Resin profile", [R.name ? "resin off" : "resin " + pick], R.name ? "Resin profile off: the times of the file" : "Resin profile on: " + pick)});
+      go: async () => {
+        if (!await featConfirmMidPrint(R.name ? "Turn Resin profile off mid-print?" : `Enable Resin profile "${pick}" mid-print?`,
+            R.name ? "Exposure and wait overrides will revert to the sliced file." : "Profile exposure and wait settings will override the sliced file.")) return;
+        featSend("Resin profile", [R.name ? "resin off" : "resin " + pick], R.name ? "Resin profile off: the times of the file" : "Resin profile on: " + pick);
+      }});
   }
   const EF = L && L.efc;
   if (EF) {

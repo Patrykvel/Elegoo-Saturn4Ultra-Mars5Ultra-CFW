@@ -172,7 +172,7 @@ proc reply {c code body {ctype application/json} {extra {}}} {
     $c puts -nonewline "\r\n$body"
 }
 
-proc err {c code msg} { reply $c $code "{\"error\":\"$msg\"}" }
+proc err {c code msg} { reply $c $code "{\"error\":\"[json_esc $msg]\"}" }
 
 proc json_esc {s} {
     string map {\\ \\\\ \" \\\" \n { } \r {} \t { }} $s
@@ -1221,7 +1221,7 @@ proc handle {c method path query host body origin} {
             set v [string trim $body]
             if {$v ne "0" && $v ne "1"} { return [err $c 400 "expected 0 or 1"] }
             set m [telnet_set $v]
-            if {$m ne ""} { return [err $c 500 [json_esc $m]] }
+            if {$m ne ""} { return [err $c 500 $m] }
             reply $c 200 "{\"ok\":true,\"on\":[telnet_running],\"boot\":[telnet_flag]}"
         }
         "GET /api/cloud" {
@@ -1231,7 +1231,7 @@ proc handle {c method path query host body origin} {
             set v [string trim $body]
             if {$v ne "0" && $v ne "1"} { return [err $c 400 "expected 0 or 1"] }
             set m [cloud_set $v]
-            if {$m ne ""} { return [err $c 500 [json_esc $m]] }
+            if {$m ne ""} { return [err $c 500 $m] }
             reply $c 200 "{\"ok\":true,\"on\":[expr {![cloud_blocked]}],\"boot\":[cloud_flag]}"
         }
         "GET /api/cfw/info" {
@@ -1607,64 +1607,64 @@ proc handle {c method path query host body origin} {
             set cmd [string trim $body]
             set dw ""
             if {[regexp {^tilt ([0-9][0-9 ]*[0-9])$} $cmd -> tv]} {
-                if {![valid_tilt [split $tv " "]]} { return [err $c 400 "bad command"] }
+                if {![valid_tilt [split $tv " "]]} { return [err $c 400 "bad tilt values"] }
             } elseif {$cmd eq "tilt stock"} {
             } elseif {[regexp {^slowset ([0-9][0-9 ]*[0-9])$} $cmd -> sv]} {
-                if {![valid_slowset [split $sv " "]]} { return [err $c 400 "bad command"] }
+                if {![valid_slowset [split $sv " "]]} { return [err $c 400 "bad slowset values"] }
             } elseif {[regexp {^mset ([a-z_]+) (-?[0-9]+) (-?[0-9]+)$} $cmd -> mk mo mn]} {
                 if {![dict exists $mach_keys $mk] || $mn < [lindex [dict get $mach_keys $mk] 0] ||
-                    $mn > [lindex [dict get $mach_keys $mk] 1]} { return [err $c 400 "bad command"] }
+                    $mn > [lindex [dict get $mach_keys $mk] 1]} { return [err $c 400 "mset key or value out of range"] }
             } elseif {[regexp {^lcdshow ([a-z0-9_-]{1,32}) ([0-9]{1,3}) ([0-9]{1,3})$} $cmd -> ln ld ls]} {
-                if {$ld > 100 || $ls < 1 || $ls > 30} { return [err $c 400 "bad command"] }
+                if {$ld > 100 || $ls < 1 || $ls > 30} { return [err $c 400 "lcdshow parameter out of range"] }
             } elseif {[regexp {^lcdswap ([a-z0-9_-]{1,32}) [01]$} $cmd]} {
             } elseif {$cmd eq "lcdtest6"} {
             } elseif {[regexp {^lcdtest6 ([0-9]{1,3}) ([0-9]{3,4})$} $cmd -> t6u t6m]} {
-                if {$t6u > 100 || $t6m < 200 || $t6m > 5000} { return [err $c 400 "bad command"] }
+                if {$t6u > 100 || $t6m < 200 || $t6m > 5000} { return [err $c 400 "lcdtest6 parameter out of range"] }
             } elseif {[regexp {^lcdclean ([123468]) ([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,2})$} $cmd -> cnz cm cuv cs]} {
-                if {$cm < 1 || $cm >= (1 << $cnz) || $cuv > 100 || $cs < 1 || $cs > 30} { return [err $c 400 "bad command"] }
+                if {$cm < 1 || $cm >= (1 << $cnz) || $cuv > 100 || $cs < 1 || $cs > 30} { return [err $c 400 "lcdclean parameter out of range"] }
             } elseif {[regexp {^mix ([0-9]{1,4})$} $cmd]} {
             } elseif {$cmd eq "resin off" || ([regexp {^resin (.+)$} $cmd -> rpn] && [valid_profile $rpn])} {
             } elseif {$cmd eq "tl on" || $cmd eq "tl off"} {
             } elseif {[regexp {^waitov [01]$} $cmd]} {
             } elseif {$cmd eq "expo off"} {
             } elseif {[regexp {^expo (-|[0-9]{1,5}) (-|[0-9]{1,5})$} $cmd -> eb en]} {
-                if {($eb eq "-" && $en eq "-") || ($eb ne "-" && $eb > 60000) || ($en ne "-" && $en > 60000)} { return [err $c 400 "bad command"] }
+                if {($eb eq "-" && $en eq "-") || ($eb ne "-" && $eb > 60000) || ($en ne "-" && $en > 60000)} { return [err $c 400 "expo time out of range (0..60000 ms)"] }
             } elseif {$cmd eq "mx on" || $cmd eq "mx off"} {
             } elseif {[regexp {^mx from ([1-9][0-9]{0,4})$} $cmd]} {
             } elseif {[regexp {^mx set ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "mx exposure out of range (0.1..60 s)"] } }
             } elseif {[regexp {^mx set6 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "mx6 exposure out of range (0.1..60 s)"] } }
             } elseif {[regexp {^mx set8 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 9] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 9] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "mx8 exposure out of range (0.1..60 s)"] } }
             } elseif {$cmd eq "efc on" || $cmd eq "efc off" || $cmd eq "efc cal 0"} {
             } elseif {[regexp {^efc set ([012]) ([0-9]{1,4}) ([0-9]{2,3}) ([0-9]{2}) ([012]) ([0-9]{1,2})$} $cmd -> em ei eep edp et el]} {
-                if {$ei > 1000 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "bad command"] }
+                if {$ei > 1000 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "efc parameter out of range"] }
             } elseif {[regexp {^efc cal 1 ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4})$} $cmd -> c0 c1 c2 c3 c4 c5]} {
-                foreach cz [list $c0 $c1 $c2 $c3 $c4 $c5] { if {$cz > 1000} { return [err $c 400 "bad command"] } }
+                foreach cz [list $c0 $c1 $c2 $c3 $c4 $c5] { if {$cz > 1000} { return [err $c 400 "efc calibration inset out of range (0..1000)"] } }
             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
             } elseif {[regexp {^zlift (on|off)$} $cmd]} {
             } elseif {[regexp {^zlift (speed|[01]) ([0-9]+(\.[0-9]{1,3})?)$} $cmd -> - zsp]} {
-                if {$zsp < 0.05 || $zsp > 5.0} { return [err $c 400 "bad command"] }
+                if {$zsp < 0.05 || $zsp > 5.0} { return [err $c 400 "zlift speed out of range (0.05..5.0)"] }
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
-                if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "bad command"] }
+                if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "xmove angle out of range (0..140)"] }
             } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "vatguard det 2" || $cmd eq "vatguard det beep 0" || $cmd eq "vatguard det beep 1" || $cmd eq "vatguard det ignore" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
             } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
-                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
+                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlprobe jog [+-]0\.(0[1-9]|10)$} $cmd]} {
             } elseif {[regexp {^lvlprobe corner ([0-3])( ([0-9]{3}))?$} $cmd -> - lfg]} {
-                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "bad command"] }
+                if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe corner force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlblink 1( (-1|[0-4]))?$} $cmd]} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
-                if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "bad command"] }
+                if {[scan $zi %d zv] != 1 || $zv > 250} { return [err $c 400 "zmove distance out of range (0..250 mm)"] }
             } elseif {[regexp {^quiettilt [01]$} $cmd]} {
             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5})( ([01])( ([01]))?)?$} $cmd -> dlo dll dlasx dlas dlsx dlsuc]} {
-                if {$dll < 100 || $dll > 20000} { return [err $c 400 "bad command"] }
+                if {$dll < 100 || $dll > 20000} { return [err $c 400 "dynlift limit out of range (100..20000 g)"] }
             } elseif {[regexp {^dynlift (autoslow|suction) [01]$} $cmd]} {
             } elseif {[regexp {^dynlift ([01]) ([0-9]{3,5}) ([0-9]{2,5}) ([0-9]{1,2}) ([0-9]{1,3})( ([0-9]{1,6}))?$} $cmd -> dlo dll dlw dls dlf dlx dlst]} {
-                if {$dll < 100 || $dll > 20000 || $dlw < 50 || $dlw >= $dll || $dls < 1 || $dls > 90 || $dlf < 1 || $dlf > 100} { return [err $c 400 "bad command"] }
-                if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "bad command"] }
+                if {$dll < 100 || $dll > 20000 || $dlw < 50 || $dlw >= $dll || $dls < 1 || $dls > 90 || $dlf < 1 || $dlf > 100} { return [err $c 400 "dynlift parameter out of range"] }
+                if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "dynlift settle out of range"] }
             } elseif {$cmd eq "dynlift reset"} {
             } elseif {[regexp {^gsync ([01] [01] [0-9]{1,3}|search)$} $cmd]} {
             } elseif {[regexp {^(slowlayers|tilt2|joblog|calskip) [01]$} $cmd]} {
@@ -1672,29 +1672,29 @@ proc handle {c method path query host body origin} {
             } elseif {$cmd eq "lcdoff"} {
             } elseif {$cmd eq "bldump"} {
             } elseif {[regexp {^uisleep ([1-9][0-9]{0,2}) ([1-9][0-9]{0,2})$} $cmd -> ui up]} {
-                if {$ui < 5 || $ui > 500 || $up < 5 || $up > 500} { return [err $c 400 "bad command"] }
+                if {$ui < 5 || $ui > 500 || $up < 5 || $up > 500} { return [err $c 400 "uisleep out of range (5..500)"] }
             } elseif {[regexp {^fan set ([01]) ([0-9]{1,3})$} $cmd -> fe fpct]} {
-                if {$fpct < 20 || $fpct > 100} { return [err $c 400 "bad command"] }
+                if {$fpct < 20 || $fpct > 100} { return [err $c 400 "fan duty out of range (20..100%)"] }
             } elseif {[regexp {^fan test ([0-9]{1,3})$} $cmd -> fpct]} {
-                if {$fpct < 0 || $fpct > 100} { return [err $c 400 "bad command"] }
+                if {$fpct < 0 || $fpct > 100} { return [err $c 400 "fan test duty out of range (0..100%)"] }
             } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])( ([01]))?$} $cmd -> pon pmin_deg pbl pwin - pgrad - pvis - psnap]} {
-                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "bad command"] }
+                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "peel parameter out of range"] }
             } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin_deg pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
-                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "bad command"] }
+                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "peel parameter out of range"] }
             } elseif {[regexp {^settings (save|restore) (.+)$} $cmd -> - pn]} {
                 if {![valid_profile $pn]} { return [err $c 400 "bad profile name"] }
             } elseif {[regexp {^waitearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $cmd -> wen weg wem wemx]} {
-                if {$wen > 999 || $weg < 0.05 || $weg > 20 || $wem < 0.5 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "bad command"] }
+                if {$wen > 999 || $weg < 0.05 || $weg > 20 || $wem < 0.5 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "waitearly parameter out of range"] }
             } elseif {[regexp {^waitmin2 ([0-9]+\.?[0-9]*) ([0-9]{1,5})( ([0-9]+\.?[0-9]*))?( ([0-9]+\.?[0-9]*))?( ([0-9]{1,5}))?$} $cmd -> m2 m2n - g2 - w2 - ng2]} {
                 # MIN2 N [GRAD2 [WIN2 [NG]]]: the page sends all five since the two-set Dynamic wait; ranges as in libsgtap
-                if {$m2 < 0.6 || ($g2 ne "" && ($g2 < 0.05 || $g2 > 20)) || ($w2 ne "" && ($w2 < 0.6 || $w2 > 600))} { return [err $c 400 "bad command"] }
+                if {$m2 < 0.6 || ($g2 ne "" && ($g2 < 0.05 || $g2 > 20)) || ($w2 ne "" && ($w2 < 0.6 || $w2 > 600))} { return [err $c 400 "waitmin2 parameter out of range"] }
             } elseif {[regexp {^wait ([01]) ([01]) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)( [01])?( [01])?( ([0-9]+\.?[0-9]*))?$} $cmd -> dw wh wg ww wm db wt - wmax]} {
-                if {$wg < 0.05 || $wg > 20 || $ww < 0.5 || $ww > 600 || $wm < 0.5 || ($wmax ne "" && ($wmax < 2 || $wmax > 300))} { return [err $c 400 "bad command"] }
+                if {$wg < 0.05 || $wg > 20 || $ww < 0.5 || $ww > 600 || $wm < 0.5 || ($wmax ne "" && ($wmax < 2 || $wmax > 300))} { return [err $c 400 "wait parameter out of range"] }
             } elseif {![regexp {^(tare|untare|auto [01]|k (-?[0-9.]+)( ([0-9.]+))?|heat [01] ([0-9]+) [01] ([0-9]+)( [01])?|settings (save|restore|defaults))$} $cmd -> - k - pl tpre tprint - -] ||
                 ($k ne "" && ![valid_k $k]) ||
                 ($pl ne "" && ![valid_plate $pl]) ||
                 ($tpre ne "" && (![valid_t $tpre 50] || ![valid_t $tprint 50]))} {
-                return [err $c 400 "bad command"]
+                return [err $c 400 "unknown or invalid command"]
             }
             reply $c 200 "{\"ok\":true,\"id\":\"[send_cmd $cmd]\"}"
         }

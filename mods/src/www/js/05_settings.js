@@ -710,6 +710,16 @@ $("telsw").addEventListener("click", async e => {
   if (TEL.busy || !TEL.avail) return;
   if (!AUTH.in && !await loginAsk()) return;
   const want = TEL.on ? 0 : 1;
+  if (want === 1) {
+    const ok = await ask({
+      title: "Enable root Telnet on port 23?",
+      body: "Telnet opens an unencrypted root shell over your local LAN (port 23) using your dashboard password and <b>persists across reboots</b> until you turn it off.",
+      notes: ["Keep Telnet disabled unless you are actively debugging or deploying over LAN."],
+      ok: "Enable Telnet",
+      danger: true,
+    });
+    if (!ok) return;
+  }
   TEL.busy = true; $("telsw").disabled = true;
   try {
     const j = await helper("/api/telnet", String(want));

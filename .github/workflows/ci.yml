@@ -1,0 +1,57 @@
+name: CI (Host Tests & WebGUI Checks)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify WebGUI build, JS syntax & strict GUI audit
+        run: |
+          python3 tools/build_www.py --check
+          python3 tools/audit_gui.py --strict
+
+      - name: Build & run host C unit tests (-Werror)
+        run: |
+          gcc -Wall -Wextra -Werror -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm
+          /tmp/sgdltest
+          gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm
+          /tmp/sgpeeltest
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm
+          /tmp/sgefctest
+          gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm
+          /tmp/sgxytest
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm
+          /tmp/sglayertest
+          gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=15120u -DSG_LCD_H=6230u -DSG_LCD_MM_W=211.68 -DSG_LCD_MM_H=118.37 -DSG_RLE_MAXRUN=72u \
+            -o /tmp/sglayertest_16k mods/src/sgtap/sglayertest.c -lm
+          /tmp/sglayertest_16k
+          gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=8520u -DSG_LCD_H=4320u -DSG_LCD_MM_W=153.36 -DSG_LCD_MM_H=77.76 -DSG_RLE_MAXRUN=125u \
+            -o /tmp/sglayertest_m5u mods/src/sgtap/sglayertest.c -lm
+          /tmp/sglayertest_m5u
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgverify mods/src/sgtap/sgverify.c
+          /tmp/sgverify selftest
+
+      - name: Run Python unit tests (Ed25519, diag redaction, sgwebd security, image packer)
+        run: |
+          python3 tools/ed25519.py selftest
+          python3 -m unittest -v tools/test_diag_redaction.py tools/test_sgwebd_host.py tools/test_pack.py

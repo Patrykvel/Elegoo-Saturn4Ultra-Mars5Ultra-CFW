@@ -109,10 +109,24 @@ for (const id of ["htpre", "htprint"]) {
 $("hpre").addEventListener("change", heatRender);
 $("hmin").addEventListener("change", () => { $("hmin").value = Math.max(1, Math.floor(+$("hmin").value) || 10); try { localStorage.sgmixmin = $("hmin").value; } catch (e) {} });
 try { if (localStorage.sgmixmin) $("hmin").value = localStorage.sgmixmin; } catch (e) {}
+async function mixConfirm(min, H) {
+  const lo = H && Number.isFinite(H.mixlo) ? H.mixlo.toFixed(0) : "3";
+  const hi = H && Number.isFinite(H.mixhi) ? H.mixhi.toFixed(0) : "15";
+  return ask({
+    title: `Start Resin Mixing (${min} min)?`,
+    body: `The build plate will home/lower to <b>Z ${lo} mm</b> and stroke between ${lo}–${hi} mm to stir resin.`,
+    checks: [
+      "Build plate is clean, empty, and securely locked",
+      "Vat is clear of cured debris and has resin inside",
+    ],
+    ok: "Start Mixing",
+  });
+}
 $("mixgo").addEventListener("click", async () => {
   const H = heat(); if (!H) return;
   const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
   $("hmin").value = min;
+  if (!H.mix && !await mixConfirm(min, H)) return;
   HT.busy = true; heatRender();
   try { await cmd(H.mix ? "mix 0" : `mix ${min}`); toast(H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }
   catch (e) { toast("Mixing: " + e.message, true); }

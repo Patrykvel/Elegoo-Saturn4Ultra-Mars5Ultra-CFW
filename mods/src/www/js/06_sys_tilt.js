@@ -647,6 +647,10 @@ $("dlas").addEventListener("change", () => {
   dlDiagDraw();
   dlSend("dynlift autoslow " + on, on ? "Auto-Slow on area jump enabled" : "Auto-Slow on area jump disabled");
 });
+if ($("dlsuc")) $("dlsuc").addEventListener("change", () => {
+  const on = $("dlsuc").checked ? 1 : 0;
+  dlSend("dynlift suction " + on, on ? "Suction Cup Protection enabled" : "Suction Cup Protection disabled (observe-only)");
+});
 function dlOpen(open) {
   if (open && !(L && L.dl)) return toast("Dynamic lift is not available (an older library)", true);
   DLS.open = open;

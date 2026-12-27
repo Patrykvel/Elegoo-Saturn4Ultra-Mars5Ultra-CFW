@@ -40,13 +40,17 @@ static unsigned lp_seg_x0, lp_seg_len, lp_seg_max;
 static uint64_t lp_seg_sq;
 static uint32_t lp_band_lit[LP_NBAND];
 static struct lp_cc lp_cc;
+static struct lp_cav lp_cav;
 static uint64_t lp_lit, lp_last_us;
 static int lp_dirty;
 static double lp_ready_pct, lp_ready_cm2, lp_ready_ymin, lp_ready_ymax, lp_ready_chord, lp_ready_mono;
 static double lp_ready_max_isl, lp_ready_max_isl_ymin, lp_ready_max_isl_ymax;
+static double lp_ready_max_cav, lp_ready_tot_cav, lp_ready_max_cav_ymin, lp_ready_max_cav_ymax;
 static double lp_prev_cm2, lp_prev_ymin, lp_prev_ymax, lp_prev_chord, lp_prev_mono;
 static double lp_prev_max_isl, lp_prev_max_isl_ymin, lp_prev_max_isl_ymax;
+static double lp_prev_max_cav, lp_prev_tot_cav, lp_prev_max_cav_ymin, lp_prev_max_cav_ymax;
 static int lp_ready_zones, lp_prev_zones, lp_ready_isl_cnt, lp_prev_isl_cnt;
+static int lp_ready_cav_cnt, lp_prev_cav_cnt;
 static unsigned lp_ready_seq;
 static uint64_t lp_ready_us;
 
@@ -54,13 +58,15 @@ static uint64_t lp_ready_us;
 static unsigned lp_pub_seq;
 static double lp_pub_pct, lp_pub_cm2, lp_pub_ymin, lp_pub_ymax, lp_pub_chord, lp_pub_mono;
 static double lp_pub_max_isl, lp_pub_max_isl_ymax;
-static int lp_pub_zones, lp_pub_isl_cnt;
+static double lp_pub_max_cav, lp_pub_max_cav_ymax;
+static int lp_pub_zones, lp_pub_isl_cnt, lp_pub_cav_cnt;
 
 static void lp_reset_burst(void)       /* lp_lock held */
 {
     memset(lp_work, 0, sizeof lp_work);
     memset(lp_band_lit, 0, sizeof lp_band_lit);
     cc_reset(&lp_cc);
+    cav_reset(&lp_cav);
     lp_inburst = 1;
     lp_ok = 1;
     lp_h = 0;
@@ -84,10 +90,13 @@ static void lp_finish_burst(void)      /* lp_lock held */
         double tot = (double)LP_SRC_W * (double)LP_SRC_H;
         double chord_mm, mono;
         double max_isl = 0.0, max_isl_ymin = 0.0, max_isl_ymax = 0.0;
-        int isl_cnt = 0;
+        double max_cav = 0.0, tot_cav = 0.0, max_cav_ymin = 0.0, max_cav_ymax = 0.0;
+        int isl_cnt = 0, cav_cnt = 0;
         int zones = 0, inz = 0;
         cc_finish(&lp_cc);
         cc_metrics(&lp_cc, &max_isl, &isl_cnt, &max_isl_ymin, &max_isl_ymax);
+        cav_finish(&lp_cav);
+        cav_metrics(&lp_cav, &max_cav, &tot_cav, &cav_cnt, &max_cav_ymin, &max_cav_ymax);
         for (unsigned b = 0; b < LP_NBAND; b++) {
             if (lp_band_lit[b] >= 32u) {
                 if (!inz) { zones++; inz = 1; }
@@ -106,6 +115,11 @@ static void lp_finish_burst(void)      /* lp_lock held */
             lp_prev_max_isl_ymin = lp_ready_max_isl_ymin;
             lp_prev_max_isl_ymax = lp_ready_max_isl_ymax;
             lp_prev_isl_cnt = lp_ready_isl_cnt;
+            lp_prev_max_cav = lp_ready_max_cav;
+            lp_prev_tot_cav = lp_ready_tot_cav;
+            lp_prev_max_cav_ymin = lp_ready_max_cav_ymin;
+            lp_prev_max_cav_ymax = lp_ready_max_cav_ymax;
+            lp_prev_cav_cnt = lp_ready_cav_cnt;
         }
         memcpy(lp_ready, lp_work, sizeof lp_ready);
         lp_ready_pct = 100.0 * (double)lp_lit / tot;
@@ -118,6 +132,11 @@ static void lp_finish_burst(void)      /* lp_lock held */
         lp_ready_max_isl_ymin = max_isl_ymin;
         lp_ready_max_isl_ymax = max_isl_ymax;
         lp_ready_isl_cnt = isl_cnt;
+        lp_ready_max_cav = max_cav;
+        lp_ready_tot_cav = tot_cav;
+        lp_ready_max_cav_ymin = max_cav_ymin;
+        lp_ready_max_cav_ymax = max_cav_ymax;
+        lp_ready_cav_cnt = cav_cnt;
         if (lp_lit > 0 && lp_ymax >= 0 && lp_ymin < LP_SRC_H) {
             lp_ready_ymin = (double)lp_ymin / (double)(LP_SRC_H - 1u);
             lp_ready_ymax = (double)lp_ymax / (double)(LP_SRC_H - 1u);
@@ -190,6 +209,7 @@ static void lp_decode_chunk(const uint8_t *p, size_t n) /* lp_lock held */
                         lp_seg_max = lp_seg_len;
                     lp_seg_len = 0u;
                 }
+                cav_end_row(&lp_cav, lp_cc.runs[lp_cc.cur_buf], lp_cc.ncurr, r);
                 cc_end_row(&lp_cc, r);
                 if (lp_row_lit >= 4u) {
                     if (r < lp_ymin) lp_ymin = r;
@@ -251,8 +271,8 @@ static void sglayer_tick(void)
     int write_now = 0;
     unsigned seq = 0;
     double pct = 0, cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
-    double max_isl = 0, max_isl_ymax = 0;
-    int zones = 0, isl_cnt = 0;
+    double max_isl = 0, max_isl_ymax = 0, max_cav = 0, max_cav_ymax = 0;
+    int zones = 0, isl_cnt = 0, cav_cnt = 0;
     if (!init_done) {
         init_done = 1;
         lp_en = in_chitu && access("/customer/mod/sglayer_disable", F_OK) != 0;
@@ -275,6 +295,9 @@ static void sglayer_tick(void)
         max_isl = lp_ready_max_isl;
         max_isl_ymax = lp_ready_max_isl_ymax;
         isl_cnt = lp_ready_isl_cnt;
+        max_cav = lp_ready_max_cav;
+        max_cav_ymax = lp_ready_max_cav_ymax;
+        cav_cnt = lp_ready_cav_cnt;
         lp_dirty = 0;
         write_now = 1;
     }
@@ -303,6 +326,9 @@ static void sglayer_tick(void)
                 lp_pub_max_isl = max_isl;
                 lp_pub_max_isl_ymax = max_isl_ymax;
                 lp_pub_isl_cnt = isl_cnt;
+                lp_pub_max_cav = max_cav;
+                lp_pub_max_cav_ymax = max_cav_ymax;
+                lp_pub_cav_cnt = cav_cnt;
                 pthread_mutex_unlock(&lp_lock);
             }
         }
@@ -331,6 +357,11 @@ static int sglayer_geom(struct lp_geom *out)
         g.max_isl_ymin = lp_ready_max_isl_ymin;
         g.max_isl_ymax = lp_ready_max_isl_ymax;
         g.isl_cnt = lp_ready_isl_cnt;
+        g.max_cav_cm2 = lp_ready_max_cav;
+        g.tot_cav_cm2 = lp_ready_tot_cav;
+        g.max_cav_ymin = lp_ready_max_cav_ymin;
+        g.max_cav_ymax = lp_ready_max_cav_ymax;
+        g.cav_cnt = lp_ready_cav_cnt;
         if (lp_ready_seq > 1 && now_us() - lp_ready_us < 1500000u) {
             if (lp_prev_cm2 > g.cm2) g.cm2 = lp_prev_cm2;
             if (lp_prev_ymin < g.ymin) g.ymin = lp_prev_ymin;
@@ -342,6 +373,13 @@ static int sglayer_geom(struct lp_geom *out)
             if (lp_prev_max_isl_ymin < g.max_isl_ymin) g.max_isl_ymin = lp_prev_max_isl_ymin;
             if (lp_prev_max_isl_ymax > g.max_isl_ymax) g.max_isl_ymax = lp_prev_max_isl_ymax;
             if (lp_prev_isl_cnt > g.isl_cnt) g.isl_cnt = lp_prev_isl_cnt;
+            if (lp_prev_max_cav > g.max_cav_cm2) {
+                g.max_cav_cm2 = lp_prev_max_cav;
+                g.max_cav_ymin = lp_prev_max_cav_ymin;
+                g.max_cav_ymax = lp_prev_max_cav_ymax;
+            }
+            if (lp_prev_tot_cav > g.tot_cav_cm2) g.tot_cav_cm2 = lp_prev_tot_cav;
+            if (lp_prev_cav_cnt > g.cav_cnt) g.cav_cnt = lp_prev_cav_cnt;
         }
         *out = g;
         ok = 1;
@@ -353,8 +391,8 @@ static int sglayer_geom(struct lp_geom *out)
 static int sglayer_json(char *buf, size_t len)
 {
     unsigned seq;
-    double pct, cm2, ymin, ymax, chord, mono, max_isl, max_isl_ym;
-    int zones, isl_cnt;
+    double pct, cm2, ymin, ymax, chord, mono, max_isl, max_isl_ym, max_cav, max_cav_ym;
+    int zones, isl_cnt, cav_cnt;
     if (!lp_en)
         return 0;
     pthread_mutex_lock(&lp_lock);
@@ -369,13 +407,17 @@ static int sglayer_json(char *buf, size_t len)
     max_isl = lp_pub_max_isl;
     max_isl_ym = lp_pub_max_isl_ymax;
     isl_cnt = lp_pub_isl_cnt;
+    max_cav = lp_pub_max_cav;
+    max_cav_ym = lp_pub_max_cav_ymax;
+    cav_cnt = lp_pub_cav_cnt;
     pthread_mutex_unlock(&lp_lock);
     if (!seq)
         return 0;
     return snprintf(buf, len,
                     ",\"limg\":{\"seq\":%u,\"pct\":%.2f,\"cm2\":%.2f,\"w\":%u,\"h\":%u,\"mmw\":%.1f,\"mmh\":%.1f,"
                     "\"ymin\":%.3f,\"ymax\":%.3f,\"zones\":%d,\"chord\":%.1f,\"mono\":%.2f,"
-                    "\"max_isl\":%.2f,\"isl\":%d,\"max_isl_ym\":%.3f}",
+                    "\"max_isl\":%.2f,\"isl\":%d,\"max_isl_ym\":%.3f,"
+                    "\"cav\":%.2f,\"cav_n\":%d,\"cav_ym\":%.3f}",
                     seq, pct, cm2, LP_W, LP_H, LP_MM_W, LP_MM_H, ymin, ymax, zones, chord, mono,
-                    max_isl, isl_cnt, max_isl_ym);
+                    max_isl, isl_cnt, max_isl_ym, max_cav, cav_cnt, max_cav_ym);
 }

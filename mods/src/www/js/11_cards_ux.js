@@ -72,6 +72,7 @@
     zlspd:   ["Z Single Rise Speed", "How fast the build plate moves upward in mm/s when Z Single Rise is turned on."],
     dlstate: ["Dynamic Lift", "Automatically starts peeling gently when suction is high and jumps to fast speed as soon as the layer pulls free from the film."],
     dlas:    ["Auto-Slow on Area Jump", "Looks ahead at the next layer's size. When a print jumps from thin supports to a wide flat base, it slows down ahead of time so supports don't snap off."],
+    dlsuc:   ["Suction Cup Protection", "Detects closed unlit cavities in the LCD stream and cross-checks them against live peel stress and retract squish. Vented hollow parts run at full speed; confirmed unvented suction cups automatically slow peel start, extend Geometry Gate, and hold Dynamic Wait settling. Turn off for observe-only telemetry."],
     "dl-lim":["Max Peel Force (g)", "The highest pull force you want during peeling. If a layer pulls harder than this, the printer slows down the next layer; if peeling is very light (below 75%), it gradually speeds back up."],
     dlreset: ["Reset Start Speed", "Resets the adaptive starting speed back to the slowest, safest speed (10 °/s)."],
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],

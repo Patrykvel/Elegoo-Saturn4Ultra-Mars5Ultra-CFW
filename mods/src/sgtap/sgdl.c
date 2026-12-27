@@ -31,6 +31,7 @@ struct dl_cfg {
     int on;        /* 0 = off, 1 = active */
     int limit;     /* max target peel force peak (g, 100..20000, default 2000) */
     int auto_slow; /* 0 = off, 1 = Auto-Slow on geometry jump (default 1) */
+    int suction;   /* 0 = off, 1 = Suction Cup Protection (default 1) */
 };
 
 struct dl_ctl {
@@ -39,6 +40,7 @@ struct dl_ctl {
     double prev_cm2;   /* previous decoded layer area (cm^2) for jump feed-forward */
     double prev_eff;   /* previous monolith-weighted effective area (cm^2) */
     double prev_chord; /* previous area-weighted chord width (mm) */
+    double prev_cav;   /* previous decoded max closed cavity area (cm^2) */
     int prev_layer;    /* 1-based layer number last latched (guards against N+1 pre-upload) */
     int as_rem;        /* remaining Auto-Slow layers (3 on jump layer, 2/1 tail, 0 off) */
     double as_saved_f; /* saved speed factor f before Auto-Slow / base_ds handoff (restored on early-exit) */
@@ -73,6 +75,7 @@ static void dl_ctl_reset(struct dl_ctl *c)
     c->prev_cm2 = 0.0;
     c->prev_eff = 0.0;
     c->prev_chord = 0.0;
+    c->prev_cav = 0.0;
     c->prev_layer = 0;
     c->as_rem = 0;
     c->as_saved_f = 0.0;
@@ -101,9 +104,10 @@ static double dl_start_ds(const struct dl_ctl *c, double base_ds)
  *     ratio > 1.8x, solid island >= 2.0 cm^2 or chord >= 5 mm), surgically lowers ONLY start_ds
  *     (~20 deg/s) for up to 3 layers while keeping vfast, Dynamic Tilt stop, and full return speed.
  *   - Early-exit in dl_ctl_update() immediately cancels the remaining tail if peak_g < 55% of limit. */
-static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
-                        int layer1, int base_layers, double cm2, double chord_mm, double mono,
-                        double max_island_cm2, int island_count)
+static void dl_ctl_geom_cav(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+                            int layer1, int base_layers, double cm2, double chord_mm, double mono,
+                            double max_island_cm2, int island_count,
+                            double max_cav_cm2, int suction_state)
 {
     double eff, ref_prev;
     int handoff = 0, solid_ok, precut_ok;
@@ -132,6 +136,7 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
     if (base_ds > 0.0)
         c->prev_base_ds = base_ds;
     if (cm2 <= 0.05) {
+        c->prev_cav = 0.0;
         if (layer1 > 0)
             c->prev_layer = layer1;
         return;
@@ -150,9 +155,25 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
     }
     ref_prev = c->prev_eff > 1.0 ? c->prev_eff : 1.0;
 
-    if (cfg && cfg->auto_slow && (layer1 <= 0 || layer1 > base_layers) &&
-        c->prev_cm2 >= 0.05 && base_ds > DL_MIN_DS &&
-        (eff - c->prev_eff >= 5.0) && (eff > ref_prev * 1.8) && solid_ok) {
+    if (cfg && cfg->suction && suction_state == 2 && max_cav_cm2 >= 0.5 &&
+        (layer1 <= 0 || layer1 > base_layers) && base_ds > DL_MIN_DS) {
+        /* Confirmed active suction cup: cap start_ds <= 20 deg/s while vacuum persists without
+         * ratcheting below 20 deg/s each layer (normal DL still steps lower if peak_g > limit). */
+        double tgt_ds = 20.0;
+        double tgt_f;
+        if (tgt_ds < DL_MIN_DS)
+            tgt_ds = DL_MIN_DS;
+        tgt_f = tgt_ds / base_ds;
+        if (tgt_f < c->f)
+            c->f = tgt_f;
+        if (c->f < 0.001)
+            c->f = 0.001;
+        c->as_rem = 0;
+        c->as_saved_f = 0.0;
+        c->mode = 3;
+    } else if (cfg && cfg->auto_slow && (layer1 <= 0 || layer1 > base_layers) &&
+               c->prev_cm2 >= 0.05 && base_ds > DL_MIN_DS &&
+               (eff - c->prev_eff >= 5.0) && (eff > ref_prev * 1.8) && solid_ok) {
         double cur = dl_start_ds(c, base_ds);
         double cur_f = cur / base_ds;
         double tgt_ds = 20.0;
@@ -170,6 +191,29 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
         if (c->f < 0.001)
             c->f = 0.001;
         c->mode = 3;
+    } else if (!handoff && cfg && cfg->suction && cfg->auto_slow &&
+               (layer1 <= 0 || layer1 > base_layers) && base_ds > DL_MIN_DS &&
+               max_cav_cm2 >= 1.5 && c->prev_cav < 0.5 && c->as_rem == 0) {
+        /* First layer of a newly closed >= 1.5 cm^2 cavity: gentle 1-layer probe slowdown.
+         * If the hollow part is properly vented (light peel < 55% limit), dl_ctl_update()
+         * immediately restores as_saved_f on the next layer with zero ongoing slowdown. */
+        double cur = dl_start_ds(c, base_ds);
+        double cur_f = cur / base_ds;
+        double tgt_ds = 20.0;
+        double tgt_f;
+        if (cur * 0.50 < tgt_ds)
+            tgt_ds = cur * 0.50;
+        if (tgt_ds < DL_MIN_DS)
+            tgt_ds = DL_MIN_DS;
+        tgt_f = tgt_ds / base_ds;
+        if (tgt_f < c->f) {
+            c->as_saved_f = cur_f;
+            c->as_rem = 1;
+            c->f = tgt_f;
+            if (c->f < 0.001)
+                c->f = 0.001;
+            c->mode = 3;
+        }
     } else if (!handoff && c->as_rem > 0 && c->as_saved_f > 0.0 && base_ds > DL_MIN_DS) {
         /* Gentle recovery on tail layers N+1 (70%) and N+2 (85%) if early-exit did not cancel */
         double cap = c->as_saved_f * (c->as_rem == 2 ? 0.70 : 0.85);
@@ -194,14 +238,23 @@ static void dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_
     c->prev_cm2 = cm2;
     c->prev_eff = eff;
     c->prev_chord = chord_mm;
+    c->prev_cav = max_cav_cm2;
     if (layer1 > 0)
         c->prev_layer = layer1;
+}
+
+static void __attribute__((unused)) dl_ctl_geom(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+                                                int layer1, int base_layers, double cm2, double chord_mm, double mono,
+                                                double max_island_cm2, int island_count)
+{
+    dl_ctl_geom_cav(c, cfg, base_ds, layer1, base_layers, cm2, chord_mm, mono,
+                    max_island_cm2, island_count, 0.0, 0);
 }
 
 /* Legacy wrapper for host tests / callers without chord or island metrics */
 static void __attribute__((unused)) dl_ctl_area(struct dl_ctl *c, double base_ds, double cm2)
 {
-    dl_ctl_geom(c, NULL, base_ds, 0, 0, cm2, 20.0, 1.0, 0.0, 0);
+    dl_ctl_geom_cav(c, NULL, base_ds, 0, 0, cm2, 20.0, 1.0, 0.0, 0, 0.0, 0);
 }
 
 /* Post-release update: peak_g = positive magnitude of negative peel peak (g); nopeel = 1 if force stayed below floor */

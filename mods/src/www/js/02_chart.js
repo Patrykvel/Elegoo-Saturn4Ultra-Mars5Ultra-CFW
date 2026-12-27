@@ -346,6 +346,11 @@ function renderClosedLoopPills() {
       detail = `${li.pct.toFixed(1)}%${mt}`;
     }
     pills.push(`<span class="clpill area" data-tip-t="Layer Area &amp; Islands" data-tip-d="Total exposed cross-section area vs largest single connected island (primary suction driver) and total island count decoded directly from the LCD RLE stream.">Area <b>${li.cm2.toFixed(1)} cm²</b> (${detail})</span>`);
+    if (li.cav >= 0.5) {
+      const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+      const isSuc = sucSt === 2;
+      pills.push(`<span class="clpill ${isSuc ? "bad" : "wait"}" data-tip-t="${isSuc ? "Confirmed Suction Cup" : "Closed Interior Cavity"}" data-tip-d="${isSuc ? "Enclosed black cavity confirmed by elevated peel stress / hydraulic squish. Suction Cup Protection is slowing peel and guarding settling." : "Enclosed black cavity detected in the LCD RLE stream. Peel stress is normal so far (vented hollow part or still monitoring)."}">${isSuc ? "Suction Cup" : "Cavity"} <b>${li.cav.toFixed(1)} cm²</b>${li.cav_n > 1 ? ` · ${li.cav_n}` : ""}</span>`);
+    }
   } else {
     pills.push(`<span class="clpill area">Area <b>–</b></span>`);
   }

@@ -83,7 +83,115 @@ struct sp_geom {
     double max_island_cm2; /* largest single connected island area (cm^2, 0 = legacy/unknown) */
     int island_count;      /* number of distinct connected islands (0 = legacy/unknown) */
     double max_island_ymax;/* rear-most row [0..1] of largest island (0 = legacy/unknown) */
+    double max_cav_cm2;    /* largest closed black cavity area (cm^2, 0 = none/unknown) */
+    double tot_cav_cm2;    /* total closed black cavity area (cm^2) */
+    double max_cav_ymax;   /* rear-most row [0..1] of largest closed cavity [0..1] */
+    int cav_cnt;           /* number of closed interior cavities */
+    int suction_state;     /* 0 = none, 1 = vented cavity, 2 = confirmed active suction cup */
+    int suction_protect;   /* 1 = Suction Cup Protection active */
 };
+
+#define SP_SUC_MIN_CAV_CM2  0.50   /* single closed cavity floor (~8 mm dia) */
+#define SP_SUC_TOT_CAV_CM2  0.80   /* multi-cavity combined floor */
+#define SP_SUC_CLEAR_CM2    0.30   /* immediate clear below this cavity area */
+
+/* Hybrid Suction Cup classifier: combines RLE closed-cavity geometry with 40 Hz gauge stress
+ * and retract squish/wait decay so vented hollow parts never false-alarm while real unvented
+ * suction cups trigger after 2 consecutive confirmed layers. */
+struct sp_suc {
+    double ema_stress;     /* running EMA of normal non-cavity peel stress (g/cm^2) */
+    double ema_sq_stress;  /* running EMA of normal non-cavity squish stress (g/cm^2) */
+    double ema_wait_s;     /* running EMA of normal non-cavity wait duration (s) */
+    int ema_n;             /* non-cavity peel baseline layer count */
+    int sq_n;              /* non-cavity squish/wait baseline layer count */
+    int hit_run;           /* consecutive layers with cavity + physical suction signal */
+    int clear_run;         /* consecutive cavity layers with normal physical readings */
+    int state;             /* 0 = none, 1 = vented, 2 = confirmed suction cup */
+};
+
+static void sp_suc_reset(struct sp_suc *s)
+{
+    memset(s, 0, sizeof *s);
+}
+
+static int sp_suc_update(struct sp_suc *s, int layer1, int base_layers,
+                         double cm2, double max_isl_cm2,
+                         double max_cav_cm2, double tot_cav_cm2,
+                         double peak_g, double peak_min,
+                         double squish_g, double wait_s, double ema_wait_s, int wait_max)
+{
+    double stress = (cm2 >= 0.2 && peak_g > 0.0) ? (peak_g / cm2) : 0.0;
+    double ref_area = max_isl_cm2 >= 0.2 ? max_isl_cm2 : (cm2 >= 0.2 ? cm2 : 0.0);
+    double sq_stress = (ref_area > 0.0 && squish_g > 0.0) ? (squish_g / ref_area) : 0.0;
+    int has_cav = (max_cav_cm2 >= SP_SUC_MIN_CAV_CM2 || tot_cav_cm2 >= SP_SUC_TOT_CAV_CM2);
+    if (layer1 > 0 && layer1 <= base_layers) {
+        s->hit_run = 0;
+        s->clear_run = 0;
+        s->state = has_cav ? 1 : 0;
+        return s->state;
+    }
+    if (!has_cav) {
+        if (max_cav_cm2 < SP_SUC_CLEAR_CM2 && tot_cav_cm2 < SP_SUC_CLEAR_CM2) {
+            if (cm2 >= 0.5 && peak_g >= peak_min && stress > 0.0) {
+                s->ema_stress = (s->ema_n == 0) ? stress : (0.8 * s->ema_stress + 0.2 * stress);
+                s->ema_n++;
+            }
+            if (ref_area >= 0.5 && wait_s > 0.0) {
+                s->ema_sq_stress = (s->sq_n == 0) ? sq_stress : (0.8 * s->ema_sq_stress + 0.2 * sq_stress);
+                s->ema_wait_s = (s->sq_n == 0) ? wait_s : (0.8 * s->ema_wait_s + 0.2 * wait_s);
+                s->sq_n++;
+            }
+            s->hit_run = 0;
+            s->clear_run = 0;
+            s->state = 0;
+        }
+        return s->state;
+    }
+    {
+        double eff_cav = max_cav_cm2 >= 0.7 * tot_cav_cm2 ? max_cav_cm2 : 0.7 * tot_cav_cm2;
+        double stress_thr = (s->ema_n >= 3) ? (s->ema_stress * 1.65) : 500.0;
+        double ref_w = (s->sq_n >= 3 && s->ema_wait_s > 0.0) ? s->ema_wait_s : ema_wait_s;
+        double sq_thr = (s->sq_n >= 3 && s->ema_sq_stress > 0.0) ? (s->ema_sq_stress * 1.8) : 180.0;
+        int peel_sig, wait_sig, vented_veto, phys_hit;
+        if (stress_thr < 350.0) stress_thr = 350.0;
+        if (stress_thr > 900.0) stress_thr = 900.0;
+        if (sq_thr < 160.0) sq_thr = 160.0;
+        if (sq_thr > 320.0) sq_thr = 320.0;
+        peel_sig = (peak_g >= peak_min && cm2 >= 0.2 && stress >= stress_thr);
+        /* Vented-cup hydraulic veto: when live wait data shows tiny retract squish (< 80 g/cm^2)
+         * and fast settling (< 1.8 s), resin/air is escaping freely through a vent hole, so a
+         * fast thin-wall peel peak must not false-alarm (unless peel stress is extreme >= 1200 g/cm^2). */
+        vented_veto = (wait_s > 0.1 && !wait_max && sq_stress < 80.0 && wait_s < 1.8 && stress < 1200.0);
+        if (vented_veto)
+            peel_sig = 0;
+        /* Hydraulic retract confirmation (squish_g / max_isl + slow settle):
+         * stays elevated even when Auto-Slow successfully lowers peel peak_g! */
+        wait_sig = (eff_cav >= 1.0 &&
+                    ((wait_max && sq_stress >= 150.0) ||
+                     (sq_stress >= sq_thr && wait_s >= 2.5 && (ref_w <= 0.0 || wait_s >= ref_w * 0.7))));
+        phys_hit = peel_sig || wait_sig;
+        if (phys_hit) {
+            s->hit_run++;
+            s->clear_run = 0;
+            if (s->hit_run >= 2)
+                s->state = 2;
+            else if (s->state == 0)
+                s->state = 1;
+        } else {
+            s->hit_run = 0;
+            if (s->state == 2) {
+                s->clear_run++;
+                if (s->clear_run >= 2) {
+                    s->state = 1;
+                    s->clear_run = 0;
+                }
+            } else {
+                s->state = 1;
+            }
+        }
+    }
+    return s->state;
+}
 
 struct sp_det {
     double base_raw, k;
@@ -236,6 +344,19 @@ static double sp_geom_angle(const struct sp_geom *gm)
             cm2 *= (0.25 + 0.75 * m);  /* legacy fallback when island metrics unavailable */
         }
         d_need = sp_d_part(cm2, ref_cm2) / sp_hinge_lever(gm);
+    }
+    if (gm->suction_protect && gm->suction_state == 2 &&
+        (gm->max_cav_cm2 >= SP_SUC_MIN_CAV_CM2 || gm->tot_cav_cm2 >= SP_SUC_TOT_CAV_CM2)) {
+        double eff_cav = gm->max_cav_cm2 >= 0.7 * gm->tot_cav_cm2 ? gm->max_cav_cm2 : 0.7 * gm->tot_cav_cm2;
+        double cav_ym = gm->max_cav_ymax > 0.0 ? gm->max_cav_ymax : gm->ymax;
+        double dom_ym = gm->max_island_ymax > 0.0 ? gm->max_island_ymax : gm->ymax;
+        double cav_base = gm->max_island_cm2 > 0.0 ? gm->max_island_cm2 : cm2;
+        double d_cav;
+        if (dom_ym > cav_ym)
+            cav_ym = dom_ym;
+        d_cav = sp_d_part(cav_base + eff_cav, ref_cm2) / sp_hinge_lever_y(cav_ym);
+        if (d_cav > d_need)
+            d_need = d_cav;
     }
     if (d_need >= 0.96)
         return 128.0;

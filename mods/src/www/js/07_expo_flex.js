@@ -537,6 +537,10 @@ function tiltTabsSync() {
     $("dlas").disabled = !hasLift || DLS.busy || TL.busy || !authed;
     $("dlaswrap").classList.toggle("dis", !hasLift);
   }
+  if ($("dlsuc") && D) {
+    $("dlsuc").checked = D.suc !== 0;
+    $("dlsuc").disabled = DLS.busy || TL.busy || !authed;
+  }
   if ($("spsnap") && P) {
     $("spsnap").checked = !!P.snap;
     $("spsnap").disabled = !hasTilt || SPU.busy || !authed;

@@ -96,6 +96,7 @@ struct rle_res {
 };
 
 static struct lp_cc g_cc;
+static struct lp_cav g_cav;
 
 static struct rle_res decode_rle_frame(const uint8_t *p, size_t n)
 {
@@ -388,6 +389,112 @@ static void bench_realistic_dense_layer(void)
            SG_LCD_W, SG_LCD_H, sizeof(struct lp_cc), ms);
 }
 
+static void test_cavities_ring_vent_cslot_and_concentric(void)
+{
+    /* 1. Closed hollow square ring crossing HALF_W: outer 30x30 mm, inner cavity 20x20 mm = 4.00 cm^2 */
+    unsigned ow = (unsigned)(30.0 / PX_MM_X + 0.5), oh = (unsigned)(30.0 / PX_MM_Y + 0.5);
+    unsigned iw = (unsigned)(20.0 / PX_MM_X + 0.5), ih = (unsigned)(20.0 / PX_MM_Y + 0.5);
+    unsigned ox0 = HALF_W - ow / 2u, ox1 = ox0 + ow;
+    unsigned ix0 = HALF_W - iw / 2u, ix1 = ix0 + iw;
+    unsigned oy0 = SG_LCD_H / 2u - oh / 2u, oy1 = oy0 + oh;
+    unsigned iy0 = SG_LCD_H / 2u - ih / 2u, iy1 = iy0 + ih;
+    double max_c = 0, tot_c = 0, cym0 = 0, cym1 = 0;
+    int ccnt = 0;
+
+    /* Case A: 100% closed ring */
+    cc_reset(&g_cc);
+    cav_reset(&g_cav);
+    for (unsigned y = 0u; y < SG_LCD_H; y++) {
+        if (y >= oy0 && y < oy1) {
+            if (y >= iy0 && y < iy1) {
+                cc_add_run(&g_cc, ox0, ix0);
+                cc_add_run(&g_cc, ix1, ox1);
+            } else {
+                cc_add_run(&g_cc, ox0, ox1);
+            }
+        }
+        cav_end_row(&g_cav, g_cc.runs[g_cc.cur_buf], g_cc.ncurr, y);
+        cc_end_row(&g_cc, y);
+    }
+    cav_finish(&g_cav);
+    cc_finish(&g_cc);
+    cav_metrics(&g_cav, &max_c, &tot_c, &ccnt, &cym0, &cym1);
+    assert(ccnt == 1 && g_cav.overflow == 0u && g_cav.free_top == CC_CAV_MAX_SLOTS);
+    assert(fabs(max_c - 4.0) < 0.08 && fabs(tot_c - max_c) < 1e-9);
+    assert(fabs(cym1 - (double)(iy1 - 1u) / (double)(SG_LCD_H - 1u)) < 1e-4);
+
+    /* Case B: 1-pixel vertical vent gap in top wall (C-slot / vented) -> 0 closed cavities! */
+    cc_reset(&g_cc);
+    cav_reset(&g_cav);
+    for (unsigned y = 0u; y < SG_LCD_H; y++) {
+        if (y >= oy0 && y < oy1) {
+            if (y >= iy0 && y < iy1) {
+                cc_add_run(&g_cc, ox0, ix0);
+                cc_add_run(&g_cc, ix1, ox1);
+            } else if (y < iy0) {
+                cc_add_run(&g_cc, ox0, HALF_W);
+                cc_add_run(&g_cc, HALF_W + 1u, ox1);
+            } else {
+                cc_add_run(&g_cc, ox0, ox1);
+            }
+        }
+        cav_end_row(&g_cav, g_cc.runs[g_cc.cur_buf], g_cc.ncurr, y);
+        cc_end_row(&g_cc, y);
+    }
+    cav_finish(&g_cav);
+    cc_finish(&g_cc);
+    cav_metrics(&g_cav, &max_c, &tot_c, &ccnt, &cym0, &cym1);
+    assert(ccnt == 0 && max_c == 0.0 && g_cav.free_top == CC_CAV_MAX_SLOTS);
+
+    /* Case C: Concentric double ring (outer cavity + inner cavity -> cav_cnt == 2) */
+    unsigned mw = (unsigned)(12.0 / PX_MM_X + 0.5), mh = (unsigned)(12.0 / PX_MM_Y + 0.5);
+    unsigned kw = (unsigned)(6.0 / PX_MM_X + 0.5),  kh = (unsigned)(6.0 / PX_MM_Y + 0.5);
+    unsigned mx0 = HALF_W - mw / 2u, mx1 = mx0 + mw, my0 = SG_LCD_H / 2u - mh / 2u, my1 = my0 + mh;
+    unsigned kx0 = HALF_W - kw / 2u, kx1 = kx0 + kw, ky0 = SG_LCD_H / 2u - kh / 2u, ky1 = ky0 + kh;
+    cc_reset(&g_cc);
+    cav_reset(&g_cav);
+    for (unsigned y = 0u; y < SG_LCD_H; y++) {
+        if (y >= oy0 && y < oy1) {
+            if (y >= ky0 && y < ky1) {
+                cc_add_run(&g_cc, ox0, ix0);
+                cc_add_run(&g_cc, mx0, kx0);
+                cc_add_run(&g_cc, kx1, mx1);
+                cc_add_run(&g_cc, ix1, ox1);
+            } else if (y >= my0 && y < my1) {
+                cc_add_run(&g_cc, ox0, ix0);
+                cc_add_run(&g_cc, mx0, mx1);
+                cc_add_run(&g_cc, ix1, ox1);
+            } else if (y >= iy0 && y < iy1) {
+                cc_add_run(&g_cc, ox0, ix0);
+                cc_add_run(&g_cc, ix1, ox1);
+            } else {
+                cc_add_run(&g_cc, ox0, ox1);
+            }
+        }
+        cav_end_row(&g_cav, g_cc.runs[g_cc.cur_buf], g_cc.ncurr, y);
+        cc_end_row(&g_cc, y);
+    }
+    cav_finish(&g_cav);
+    cc_finish(&g_cc);
+    cav_metrics(&g_cav, &max_c, &tot_c, &ccnt, &cym0, &cym1);
+    assert(ccnt == 2 && max_c > 2.4 && max_c < 2.7 && tot_c > 2.8 && tot_c < 3.1);
+    assert(g_cav.free_top == CC_CAV_MAX_SLOTS);
+
+    /* Case D: Empty frame fast-path */
+    cc_reset(&g_cc);
+    cav_reset(&g_cav);
+    for (unsigned y = 0u; y < SG_LCD_H; y++) {
+        cav_end_row(&g_cav, g_cc.runs[g_cc.cur_buf], g_cc.ncurr, y);
+        cc_end_row(&g_cc, y);
+    }
+    cav_finish(&g_cav);
+    cc_finish(&g_cc);
+    cav_metrics(&g_cav, &max_c, &tot_c, &ccnt, &cym0, &cym1);
+    assert(ccnt == 0 && max_c == 0.0 && g_cav.free_top == CC_CAV_MAX_SLOTS);
+
+    printf("PASS test_cavities_ring_vent_cslot_and_concentric: sizeof(lp_cav)=%zu B\n", sizeof(struct lp_cav));
+}
+
 int main(void)
 {
     test_empty_layer();
@@ -397,6 +504,7 @@ int main(void)
     test_slot_recycling_beyond_max_slots();
     test_noise_filter_and_micro_fallback();
     test_row_run_overflow_safe();
+    test_cavities_ring_vent_cslot_and_concentric();
     bench_realistic_dense_layer();
     printf("ALL SGLAYER CC UNIT TESTS PASSED (%ux%u, min_px=%u)!\n",
            SG_LCD_W, SG_LCD_H, cc_default_min_px());

@@ -12,6 +12,8 @@
     peelMap: new Map(),  // layer# -> peel_log row
     hasPeel: false,
     hasIslands: false,
+    hasCavities: false,
+    hasSquish: false,
     hasHeat: false,
     hasHeatOn: false,
     hasZ: false,
@@ -73,6 +75,9 @@
     {id: "stress", p: 1, name: "Peel Stress",  u: "g/cm²", c: "--bad",    ag: "stress", kind: "step", on: false,
      tip: "Specific peel force per cm² of exposed cross-section (peakG / cm², layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
      get: (r, l) => l ? l.stress : NaN},
+    {id: "squish", p: 1, name: "Squish Stress", u: "g/cm²", c: "--cyellow", ag: "stress", kind: "step", on: false,
+     tip: "Specific hydraulic retract pressure (squish_g / max_island_cm², layers ≥ 0.2 cm²). Tracks resin viscosity and cold-vat squeeze resistance on heaterless printers, and spikes on unvented suction cups.",
+     get: (r, l) => l ? l.squishStress : NaN},
     {id: "lht",    p: 1, name: "Layer Height", u: "mm",  c: "--warn",     ag: "mm",   kind: "line",  on: true,
      tip: "Cumulative Z height in millimeters derived from Z-monitor step size (or nominal 0.05 mm when Z-monitor is absent).",
      get: (r, l) => l ? l.zMm : NaN},
@@ -82,6 +87,9 @@
     {id: "maxisl", p: 1, name: "Max Island",   u: "cm²", c: "--cgreen",   ag: "cm2",  kind: "step",  on: false,
      tip: "Area of the single largest connected island on the layer (cm²), decoded at full native LCD resolution. Diverges from Solid Area on support forests and converges on solid monoliths.",
      get: (r, l) => l ? l.maxIsl : NaN},
+    {id: "cavity", p: 1, name: "Cavity",       u: "cm²", c: "--errtxt",   ag: "cm2",  kind: "step",  on: false,
+     tip: "Area of the largest completely enclosed unlit interior cavity (cm²) not touching any LCD border. Cross-verified with peel stress and squish force to distinguish vented hollow parts from true suction cups.",
+     get: (r, l) => l ? l.maxCav : NaN},
     {id: "islcnt", p: 1, name: "Islands",      u: "#",   c: "--pu",       ag: "cnt",  kind: "step",  on: false,
      tip: "Number of distinct connected islands on the layer (native RLE connected components, ignoring sub-0.005 mm² AA specks).",
      get: (r, l) => l ? l.islCnt : NaN},
@@ -145,10 +153,10 @@
 
   const PRESETS = {
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
-    peel:  ["force", "ppeak", "stress", "area", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
-    wait:  ["force", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
+    peel:  ["force", "ppeak", "stress", "squish", "area", "cavity", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
+    wait:  ["force", "squish", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
-    geom:  ["force", "area", "maxisl", "islcnt", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
+    geom:  ["force", "area", "maxisl", "cavity", "islcnt", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
 
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -204,7 +212,9 @@
           iStop = idx("stop_deg"), iSav = idx("saved_deg"), iCm2 = idx("cm2"),
           iYm = idx("ymax"), iZn = idx("zones"), iCh = idx("chord_mm"),
           iMo = idx("mono"), iSds = idx("start_ds"), iPmin = idx("cfg_pmin"), iTms = idx("t_ms"),
-          iMi = idx("max_isl_cm2"), iIc = idx("isl_cnt"), iMim = idx("max_isl_ymax");
+          iMi = idx("max_isl_cm2"), iIc = idx("isl_cnt"), iMim = idx("max_isl_ymax"),
+          iMc = idx("max_cav_cm2"), iCc = idx("cav_cnt"), iMcm = idx("max_cav_ymax"),
+          iSuc = idx("suction"), iSq = idx("squish_g");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -232,7 +242,12 @@
         tMs: iTms >= 0 ? num(c[iTms]) : NaN,
         maxIsl: iMi >= 0 ? num(c[iMi]) : NaN,
         islCnt: iIc >= 0 ? num(c[iIc]) : NaN,
-        maxIslYm: iMim >= 0 ? num(c[iMim]) : NaN
+        maxIslYm: iMim >= 0 ? num(c[iMim]) : NaN,
+        maxCav: iMc >= 0 ? num(c[iMc]) : NaN,
+        cavCnt: iCc >= 0 ? num(c[iCc]) : NaN,
+        maxCavYm: iMcm >= 0 ? num(c[iMcm]) : NaN,
+        suction: iSuc >= 0 ? num(c[iSuc]) : NaN,
+        squishG: iSq >= 0 ? num(c[iSq]) : NaN
       });
     }
     return map;
@@ -327,8 +342,9 @@
           stress: NaN, fepStretch: NaN, peelMargin: NaN,
           waitS: NaN, waitEnd: "", heatOn: NaN,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
-          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
-          cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, maxIsl: NaN, islCnt: NaN, maxIslYm: NaN, startDs: NaN, shortened: 0,
+          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN, peakMin: NaN,
+          cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, maxIsl: NaN, islCnt: NaN, maxIslYm: NaN,
+          maxCav: NaN, cavCnt: NaN, maxCavYm: NaN, suction: NaN, squishG: NaN, squishStress: NaN, startDs: NaN, shortened: 0,
           dlPeak: dlPeaks.get(r.layer) ?? NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
@@ -373,9 +389,11 @@
         l.peakDeg = p.peakDeg; l.rebEnd = p.rebEnd;
         if (Number.isFinite(p.sepDeg)) l.sepDeg = p.sepDeg;
         if (p.kind) l.sepKind = p.kind;
-        l.geomDeg = p.geomDeg; l.gateDeg = p.gateDeg; l.stopDeg = p.stopDeg; l.savedDeg = p.savedDeg;
+        l.geomDeg = p.geomDeg; l.gateDeg = p.gateDeg; l.stopDeg = p.stopDeg; l.savedDeg = p.savedDeg; l.peakMin = p.peakMin;
         l.cm2 = p.cm2; l.ymax = p.ymax; l.zones = p.zones; l.chord = p.chord; l.mono = p.mono;
         l.maxIsl = p.maxIsl; l.islCnt = p.islCnt; l.maxIslYm = p.maxIslYm;
+        l.maxCav = p.maxCav; l.cavCnt = p.cavCnt; l.maxCavYm = p.maxCavYm;
+        l.suction = p.suction; l.squishG = p.squishG;
         l.startDs = p.startDs; l.shortened = p.shortened;
         if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
@@ -386,6 +404,8 @@
       // The session CSV can locate the lift window, but not the exact instant of the detector peak.
       if (Number.isFinite(l.peakG)) l.peakT = Number.isFinite(l.liftMinT) ? l.liftMinT : l.t1;
       l.stress = (Number.isFinite(l.peakG) && Number.isFinite(l.cm2) && l.cm2 >= 0.2) ? l.peakG / l.cm2 : NaN;
+      const sqArea = (Number.isFinite(l.maxIsl) && l.maxIsl >= 0.2) ? l.maxIsl : (Number.isFinite(l.cm2) && l.cm2 >= 0.2 ? l.cm2 : NaN);
+      l.squishStress = (Number.isFinite(l.squishG) && l.squishG > 0 && Number.isFinite(sqArea)) ? l.squishG / sqArea : NaN;
       l.fepStretch = (Number.isFinite(l.sepDeg) && Number.isFinite(l.peakDeg) && l.sepDeg >= l.peakDeg) ? (l.sepDeg - l.peakDeg) : NaN;
       l.peelMargin = (Number.isFinite(l.stopDeg) && Number.isFinite(l.sepDeg)) ? (l.stopDeg - l.sepDeg) : NaN;
     }
@@ -434,6 +454,9 @@
       if (l.sepKind === "nopeel" && isSolidLayer(l)) l.flags.push("nopeel");
       // Only flag actual speed reductions (algorithm actively braking/cutting), not recovery ramps or deadband holds
       if (l.dlState === "slowing") l.flags.push("slowing");
+      if (l.suction === 2 || (!Number.isFinite(l.suction) && !l.isBase && Number.isFinite(l.maxCav) && l.maxCav >= 0.5 && Number.isFinite(l.stress) && l.stress >= 500)) {
+        l.flags.push("suction");
+      }
     }
 
     return {rows, layers, layerMap, hasHeat, hasHeatOn, hasZ};
@@ -462,10 +485,14 @@
       if (isSolidLayer(l)) {
         const st = Number.isFinite(l.stress) ? l.stress : (Number.isFinite(l.peakG) ? l.peakG / l.cm2 : NaN);
         const isBaseFull = Number.isFinite(l.gateDeg) && l.gateDeg >= 139;
+        // Real bare-plate detachment pulls near the submerged buoyancy floor (< 1.85 * peakMin),
+        // never 1500-6800 g like a healthy flat bridge or solid monolith peeling cleanly at 18-20 deg.
+        const bareForce = Number.isFinite(l.peakG) &&
+          ((Number.isFinite(l.peakMin) && l.peakMin > 0) ? (l.peakG < l.peakMin * 1.85) : (l.peakG < 900));
         if (!isBaseFull && l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && (l.geomDeg - l.sepDeg) >= 18 &&
             Number.isFinite(l.rebEnd) && l.rebEnd >= 65 &&
-            Number.isFinite(st) && st < 240) {
+            bareForce && Number.isFinite(st) && st < 190) {
           rebRun++;
           if (rebRun >= 4) addReason(l.layer, `Early bare-plate (${l.sepDeg.toFixed(1)}° vs ${l.geomDeg.toFixed(1)}° geom, rebound ${l.rebEnd.toFixed(0)}%, ${Math.round(st)} g/cm²)`);
         } else {
@@ -476,7 +503,7 @@
         }
         if (l.sepKind === "sep" && Number.isFinite(l.geomDeg) && l.geomDeg >= 40 &&
             Number.isFinite(l.sepDeg) && l.sepDeg < 22 && l.sepDeg < l.geomDeg * 0.45 &&
-            Number.isFinite(st) && st < 240) {
+            bareForce && Number.isFinite(st) && st < 190) {
           earlyHit = 1;
         }
         if (l.layer > 20 && Number.isFinite(st) && st < 75) {
@@ -522,8 +549,10 @@
         const pl = ls[i];
         const plBase = Number.isFinite(pl.gateDeg) && pl.gateDeg >= 139;
         const pst = Number.isFinite(pl.stress) ? pl.stress : (Number.isFinite(pl.peakG) && Number.isFinite(pl.cm2) && pl.cm2 > 0 ? pl.peakG / pl.cm2 : NaN);
+        const plBare = Number.isFinite(pl.peakG) &&
+          ((Number.isFinite(pl.peakMin) && pl.peakMin > 0) ? (pl.peakG < pl.peakMin * 1.85) : (pl.peakG < 900));
         const abnormal = !plBase && (pl.sepKind === "none" || pl.sepKind === "nopeel" ||
-          (Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 240)));
+          (plBare && Number.isFinite(pl.geomDeg) && Number.isFinite(pl.sepDeg) && pl.geomDeg >= 40 && (pl.geomDeg - pl.sepDeg) >= 14 && (!Number.isFinite(pst) || pst < 190)));
         if (abnormal) originLayer = pl.layer;
         else break;
       }
@@ -570,6 +599,7 @@
           layer: p.layer - 1,
           sepKind: p.kind,
           peakG: p.peakG,
+          peakMin: p.peakMin,
           rebEnd: p.rebEnd,
           sepDeg: p.sepDeg,
           geomDeg: p.geomDeg,
@@ -592,8 +622,12 @@
     TEL.peelMap = parsePeelCsv(TEL.rawPeelText);
     TEL.hasPeel = TEL.peelMap.size > 0;
     TEL.hasIslands = false;
+    TEL.hasCavities = false;
+    TEL.hasSquish = false;
     for (const p of TEL.peelMap.values()) {
-      if (Number.isFinite(p.maxIsl) || Number.isFinite(p.islCnt)) { TEL.hasIslands = true; break; }
+      if (Number.isFinite(p.maxIsl) || Number.isFinite(p.islCnt)) TEL.hasIslands = true;
+      if (Number.isFinite(p.maxCav) && p.maxCav > 0) TEL.hasCavities = true;
+      if (Number.isFinite(p.squishG) && p.squishG > 0) TEL.hasSquish = true;
     }
     const parsed = parseSessionCsv(csvText, TEL.peelMap, TEL.mode !== "live");
     TEL.rows = parsed.rows;
@@ -601,6 +635,7 @@
     TEL.layerMap = parsed.layerMap;
     const current = isCurrentJob();
     if (current && L && L.limg && L.limg.isl > 0) TEL.hasIslands = true;
+    if (current && L && L.limg && L.limg.cav > 0) TEL.hasCavities = true;
     TEL.hasHeat = parsed.hasHeat || (current && Number.isFinite(vatTemperature()));
     TEL.hasHeatOn = parsed.hasHeatOn || (current && hasHeater(L.heat) && L.heat.on != null);
     TEL.hasZ = parsed.hasZ;
@@ -884,6 +919,8 @@
     if (maxWs.length) anoms.push({kind: "warn", label: `Max Wait ×${maxWs.length} (L${maxWs[0].layer})`, list: maxWs, idx: 0, layer: maxWs[0].layer, t: maxWs[0].t0, tip: "Layers where Dynamic Wait hit the maximum wait ceiling — click repeatedly to cycle through them"});
     const noPs = ls.filter(l => l.flags.includes("nopeel"));
     if (noPs.length) anoms.push({kind: "pu", label: `No-Peel Alert ×${noPs.length} (L${noPs[0].layer})`, list: noPs, idx: 0, layer: noPs[0].layer, t: noPs[0].t0, tip: "Solid cross-section (>= 1.5 cm² and max island >= 1.2 cm²) with no peel force above floor — check plate adhesion or supports"});
+    const sucs = ls.filter(l => l.flags.includes("suction"));
+    if (sucs.length) anoms.push({kind: "bad", label: `Suction Cup ×${sucs.length} (L${sucs[0].layer})`, list: sucs, idx: 0, layer: sucs[0].layer, t: sucs[0].t0, tip: "Enclosed cavity confirmed by elevated peel stress or hydraulic squish — check drain holes or enable Suction Cup Protection"});
     const slows = ls.filter(l => l.flags.includes("slowing"));
     if (slows.length) anoms.push({kind: "lo", label: `Slowing ↓ ×${slows.length} (L${slows[0].layer})`, list: slows, idx: 0, layer: slows[0].layer, t: slows[0].t0, tip: "Layers where Dynamic Lift or Auto-Slow actively reduced vat release speed — click repeatedly to cycle"});
     TEL.anoms = anoms;
@@ -901,6 +938,8 @@
     if (s.id === "tank") return TEL.hasHeat;
     if (s.id === "heater") return TEL.hasHeatOn;
     if (s.id === "maxisl" || s.id === "islcnt") return TEL.hasIslands;
+    if (s.id === "cavity") return TEL.hasCavities;
+    if (s.id === "squish") return TEL.hasSquish;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
         s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
@@ -1896,17 +1935,48 @@
             : `<span class="dlpill red" data-tip-t="No-Peel Alert" data-tip-d="Solid cross-section (≥ 1.5 cm² and max island ≥ 1.2 cm²) with no peel force above floor — check plate adhesion or supports.">NO-PEEL</span>`)
         : l.sepKind ? `<span class="dlpill">${esc(l.sepKind.toUpperCase())}</span>` : "";
     const dwBadge = l.waitEnd ? `<span class="dlpill ${l.waitEnd === "settled" ? "on" : l.waitEnd === "max" ? "red" : ""}">${esc(l.waitEnd)}</span>` : "";
-    const dlBadge = l.dlState === "slowing"
-      ? `<span class="dlpill bad" data-tip-t="Slowing Down" data-tip-d="Algorithm actively reduced vat release speed on this layer (peel force exceeded limit or Auto-Slow / area-jump cut).">SLOWING ↓</span>`
-      : l.dlState === "holding"
-        ? `<span class="dlpill red" data-tip-t="Holding Speed" data-tip-d="Vat is holding a steady reduced speed (peel force inside the 75–100% target deadband, no-peel cap, or Slow Layers).">HOLDING</span>`
-        : l.dlState === "ramping"
-          ? `<span class="dlpill lo" data-tip-t="Ramping Up" data-tip-d="Vat is accelerating back toward full set speed (+6%/layer) — peel force is below the target band and no braking is needed.">RAMPING ↑</span>`
-          : l.dlState === "full"
-            ? `<span class="dlpill on" data-tip-t="Full Speed" data-tip-d="Vat is running at full configured release speed (no speed reduction active).">FULL SPEED</span>`
-            : "";
-
+    const curV1 = Number.isFinite(l.startDs) ? l.startDs : l.relV1;
     const prevL = TEL.layerMap.get(l.layer - 1);
+    const sucHolding = (l.suction === 2 || (prevL && prevL.suction === 2)) && Number.isFinite(curV1) && curV1 <= 20.5;
+    let dlReason = "–";
+    if (l.isBase && Number.isFinite(curV1) && curV1 <= 25) {
+      dlReason = "Base / slow start layers";
+    } else if (sucHolding && (l.dlState === "holding" || l.dlState === "slowing")) {
+      dlReason = "Suction Cup Protection (≤ 20 °/s cap)";
+    } else if (l.dlState === "slowing") {
+      const prevCav = prevL && Number.isFinite(prevL.maxCav) ? prevL.maxCav : 0;
+      const prevIsl = prevL && Number.isFinite(prevL.maxIsl) ? prevL.maxIsl : (prevL && Number.isFinite(prevL.cm2) ? prevL.cm2 : 0);
+      const curIsl = Number.isFinite(l.maxIsl) ? l.maxIsl : (Number.isFinite(l.cm2) ? l.cm2 : 0);
+      if (Number.isFinite(l.maxCav) && l.maxCav >= 1.5 && prevCav < 0.5)
+        dlReason = "Auto-Slow (cavity onset probe)";
+      else if (prevIsl > 0 && curIsl - prevIsl >= 4.0 && curIsl > prevIsl * 1.6)
+        dlReason = "Auto-Slow (cross-section jump)";
+      else
+        dlReason = "Dynamic Lift (peel force > limit)";
+    } else if (l.dlState === "holding") {
+      if (l.sepKind === "nopeel" && Number.isFinite(l.dlF) && l.dlF >= 0.30 && l.dlF <= 0.38)
+        dlReason = "No-Peel speed cap (35% of base)";
+      else if (Number.isFinite(curV1) && curV1 <= 10.5)
+        dlReason = "Minimum safe speed floor (10 °/s)";
+      else
+        dlReason = "Force deadband (75–100% of limit)";
+    } else if (l.dlState === "ramping") {
+      dlReason = "Dynamic Lift (+6%/layer recovery)";
+    } else if (l.dlState === "full") {
+      dlReason = "Configured Tilt Speed (no limit)";
+    }
+    const dlBadge = sucHolding && l.dlState === "holding"
+      ? `<span class="dlpill red" data-tip-t="Suction Cup Cap" data-tip-d="Suction Cup Protection is holding release start speed at ≤ 20 °/s while the unvented cavity persists.">SUCTION CAP</span>`
+      : l.dlState === "slowing"
+        ? `<span class="dlpill bad" data-tip-t="Slowing Down" data-tip-d="${esc(dlReason)}">SLOWING ↓</span>`
+        : l.dlState === "holding"
+          ? `<span class="dlpill red" data-tip-t="Holding Speed" data-tip-d="${esc(dlReason)}">HOLDING</span>`
+          : l.dlState === "ramping"
+            ? `<span class="dlpill lo" data-tip-t="Ramping Up" data-tip-d="Vat is accelerating back toward full set speed (+6%/layer) — peel force is below the target band and no braking is needed.">RAMPING ↑</span>`
+            : l.dlState === "full"
+              ? `<span class="dlpill on" data-tip-t="Full Speed" data-tip-d="Vat is running at full configured release speed (no speed reduction active).">FULL SPEED</span>`
+              : "";
+
     const fmtDeltaG = (cur, prev) => {
       if (!Number.isFinite(cur) || !Number.isFinite(prev)) return "";
       const d = cur - prev;
@@ -1957,6 +2027,7 @@
         <div class="tel-irows">
           <div class="tel-irow"><span>Exposed area</span><b>${f2(l.cm2, " cm²")}${fmtDeltaPct(l.cm2, prevL && prevL.cm2)}</b></div>
           <div class="tel-irow" data-tip-t="Max Island &amp; Count" data-tip-d="Largest single connected island area (cm²), total island count, and rear reach (Ymax) of the largest island (0% = front lip, 100% = rear hinge)."><span>Max island / count</span><b>${f2(l.maxIsl, " cm²")} / ${Number.isFinite(l.islCnt) ? l.islCnt : "–"}${Number.isFinite(l.maxIslYm) && l.maxIsl > 0 ? ` (${Math.round(l.maxIslYm * 100)}%)` : ""}</b></div>
+          <div class="tel-irow" data-tip-t="Closed Cavity &amp; Suction State" data-tip-d="Largest enclosed unlit cavity not touching LCD borders, cavity count, and gauge-verified state (Vented = normal peel stress; Suction Cup = confirmed vacuum pull)."><span>Closed cavity</span><b>${Number.isFinite(l.maxCav) && l.maxCav > 0 ? `${l.maxCav.toFixed(2)} cm² / ${Number.isFinite(l.cavCnt) ? l.cavCnt : 1}${Number.isFinite(l.maxCavYm) ? ` (${Math.round(l.maxCavYm * 100)}%)` : ""}${l.suction === 2 ? " · Suction Cup" : l.suction === 1 ? " · Vented" : ""}` : "None"}</b></div>
           <div class="tel-irow"><span>Y-bands (zones)</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
           <div class="tel-irow" data-tip-t="Peel Chord &amp; Rear Reach (Ymax)" data-tip-d="Effective peel chord along the tilt axis (mm) and Ymax position across the LCD (0% = front lip, 100% = rear hinge)."><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${ymaxTxt}</b></div>
           <div class="tel-irow" data-tip-t="Area Monotonicity" data-tip-d="Measures how smoothly the layer cross-section grows along the peel direction (0.00 = complex/disjoint islands, 1.00 = single smooth shape). Used by Auto-Slow and Geometry Gate."><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
@@ -1969,6 +2040,7 @@
           <div class="tel-irow"><span>Release V1 → V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
           <div class="tel-irow"><span>Return speed</span><b>${retTxt}</b></div>
           <div class="tel-irow" data-tip-t="Start Speed (Auto-Slow)" data-tip-d="Initial stage-1 release speed chosen at the start of the layer by Dynamic Lift and Auto-Slow area-jump protection."><span>Start speed (Auto-Slow)</span><b>${f1(l.startDs, " °/s")}</b></div>
+          <div class="tel-irow" data-tip-t="Active Speed Governor" data-tip-d="Explains which rule is currently holding, slowing, or ramping the stage-1 release speed on this layer (e.g. Suction Cup cap, Force deadband, Auto-Slow jump, No-Peel cap)."><span>Speed governor</span><b>${esc(dlReason)}</b></div>
           <div class="tel-irow" data-tip-t="Dynamic Lift Peak &amp; Factor" data-tip-d="Peak peel force seen by Dynamic Lift and its adaptive speed multiplier (1.00 = full speed; &lt; 1.00 = actively slowing release to stay under force limit)."><span>Dynamic Lift peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
         </div>
       </div>
@@ -1976,6 +2048,7 @@
         <div class="tel-icard-h"><span class="label">Dynamic Wait, Expo &amp; Z</span>${dwBadge}</div>
         <div class="tel-irows">
           <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
+          <div class="tel-irow" data-tip-t="Squish Force &amp; Viscosity Stress" data-tip-d="Peak positive hydraulic retract force (squish_g) measured at wait start and its specific stress per cm² of largest island (viscosity / cold-resin indicator)."><span>Squish force / stress</span><b>${Number.isFinite(l.squishG) && l.squishG > 0 ? `${Math.round(l.squishG)} g${Number.isFinite(l.squishStress) ? ` (${Math.round(l.squishStress)} g/cm²)` : ""}` : "–"}</b></div>
           <div class="tel-irow"><span>Exposure used / file</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
           <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle split (C · W · T)</span><b>${splitTxt}</b></div>
           <div class="tel-irow"><span>Layer thickness</span><b>${f1(l.zStep, " µm")}</b></div>
@@ -2404,12 +2477,17 @@
           gMin, gMax, gMaxT: t, peakG: NaN, peakT: NaN, peakDeg: NaN, rebEnd: NaN,
           waitS: NaN, waitEnd: "", heatOn,
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
-          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN,
+          sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN, peakMin: NaN,
           cm2: L.limg && L.limg.seq > 0 && L.limg.cm2 > 0 ? L.limg.cm2 : NaN,
           ymax: NaN, zones: NaN, chord: NaN, mono: NaN,
           maxIsl: L.limg && L.limg.seq > 0 && L.limg.max_isl > 0 ? L.limg.max_isl : NaN,
           islCnt: L.limg && L.limg.seq > 0 && L.limg.isl > 0 ? L.limg.isl : NaN,
           maxIslYm: L.limg && L.limg.seq > 0 && L.limg.max_isl > 0 ? L.limg.max_isl_ym : NaN,
+          maxCav: L.limg && L.limg.seq > 0 && L.limg.cav > 0 ? L.limg.cav : NaN,
+          cavCnt: L.limg && L.limg.seq > 0 && L.limg.cav_n > 0 ? L.limg.cav_n : NaN,
+          maxCavYm: L.limg && L.limg.seq > 0 && L.limg.cav > 0 ? L.limg.cav_ym : NaN,
+          suction: (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : NaN,
+          squishG: NaN, squishStress: NaN,
           startDs: NaN, shortened: 0,
           dlPeak: NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: stepDef, zMm: (prevL && Number.isFinite(prevL.zMm) ? prevL.zMm : 0) + stepDef / 1000,

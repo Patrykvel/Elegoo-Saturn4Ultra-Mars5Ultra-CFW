@@ -94,7 +94,8 @@ static void sgfan_get(int v[7]);
 static int sgfan_json(char *buf, size_t len);
 static int sgtilt_tc_get(double v[13], int *on);
 static void sgtilt_tc_set(const double v[13], int on);
-static void sgtilt_dl_get(int v[6]);
+static void sgtilt_dl_get(int v[7]);
+static int sgtilt_suction_protect_active(void);
 static int dl_valid(const double v[5]);
 static int sgtilt_fix_get(void);
 static int sl_enabled(void);
@@ -137,6 +138,8 @@ struct lp_geom {
     int zones;
     double max_isl_cm2, max_isl_ymin, max_isl_ymax;
     int isl_cnt;
+    double max_cav_cm2, tot_cav_cm2, max_cav_ymin, max_cav_ymax;
+    int cav_cnt;
 };
 static void sglayer_tick(void);
 static int sglayer_geom(struct lp_geom *out);

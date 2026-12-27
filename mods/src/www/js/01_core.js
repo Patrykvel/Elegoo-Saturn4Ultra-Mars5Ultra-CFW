@@ -97,11 +97,13 @@ function lpRender() {
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
     const islStr = li.isl > 0 ? ` · ${li.isl} ${li.isl === 1 ? "island" : "islands"} (max ${(li.max_isl || 0).toFixed(1)} cm²)` : "";
+    const sucSt = (L && L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L && L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+    const cavStr = li.cav >= 0.5 ? ` · Cavity ${li.cav.toFixed(1)} cm²${sucSt === 2 ? " (SUCTION)" : ""}` : "";
     $("jlarea").textContent = areaStr;
     if ($("lpmodal").open) {
       const pi = status && status.PrintInfo, ln = pi && pi.TotalLayer ? `${pi.CurrentLayer} / ${pi.TotalLayer}` : (L && L.job && L.job.layer >= 0 ? String(L.job.layer + 1) : "–");
       $("lpmtitle").textContent = `Current layer ${ln}`;
-      $("lpmarea").textContent = `Lit area: ${areaStr}${islStr}`;
+      $("lpmarea").textContent = `Lit area: ${areaStr}${islStr}${cavStr}`;
       $("lpmplate").textContent = `${li.mmw.toFixed(1)} × ${li.mmh.toFixed(1)} mm`;
     }
   }

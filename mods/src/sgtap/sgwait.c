@@ -117,7 +117,7 @@ static double wait_max_for(int layer0)
 {
     return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det;
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, dl_suc, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det;
                 double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
@@ -135,6 +135,9 @@ static struct {
     int wrote;                         /* 1 = P+W_WAIT was overwritten with wc.written */
     int settle_hits;                   /* consecutive 20 Hz ticks passing settle test */
     int area_jump;                     /* 1 = major cross-section jump vs previous layer */
+    int suction_guard;                 /* 1 = confirmed suction cup protection active on this layer */
+    int have_sq_raw, have_settle_raw;  /* squish peak & end-of-wait baseline tracking */
+    double sq_max_raw, settle_mean_raw;
     double cm2;                        /* decoded layer exposed area, cm^2 (0 if unknown) */
     double max_isl;                    /* decoded largest single island area, cm^2 (0 if unknown) */
     double min_gw;                     /* lowest observed g * win_eff during this wait (-1 = none) */
@@ -146,6 +149,10 @@ static double w_prev_s = -1;           /* last wait (settle time if settled), s 
 static double w_ema_s = -1;            /* 3-layer EMA of wait times (s), for Wait & heat */
 static double w_prev_cm2 = -1;         /* previous layer area (cm^2), for area-jump guard */
 static double w_prev_max_isl = -1;     /* previous largest island area (cm^2), for squish-jump guard */
+static double w_last_squish_g = 0.0;   /* peak positive retract squish force (g) on last finished wait */
+static double w_last_used_s = 0.0;     /* last finished wait duration (s) */
+static int w_last_wait_max = 0;        /* 1 = last finished wait hit max ceiling */
+static int w_last_squish_layer = -1;   /* 0-based layer index of last finished wait */
 static struct {
     int active, layer;
     float orig, written;
@@ -386,13 +393,15 @@ static void load_snap_kv(char *buf, wsnap_t *o)
                         has_jl = 1;
                     }
                 } else if (strcmp(k, "dl") == 0) {
-                    n = parse_nums_pfx(val, v, 6);
+                    n = parse_nums_pfx(val, v, 7);
                     if (n >= 5 && dl_valid(v)) {
                         o->ext3 = 1;
                         for (int i = 0; i < 5; i++)
                             o->dl[i] = (int)v[i];
                         if (n >= 6 && is01(v[5]))
                             o->dl_as = (int)v[5];
+                        if (n >= 7 && is01(v[6]))
+                            o->dl_suc = (int)v[6];
                     }
                 } else if (strcmp(k, "fan") == 0) {
                     if (parse_nums_pfx(val, v, 7) >= 7 && is01(v[0])) {
@@ -437,6 +446,7 @@ static void load_snap(const char *path, wsnap_t *o)
     int n;
     memset(o, 0, sizeof *o);
     o->dl_as = -1;
+    o->dl_suc = -1;
     o->peel_snap = -1;
     if (read_small(path, buf, sizeof buf) <= 0)
         return;
@@ -785,7 +795,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     int named;
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
-    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[6] = {0, 2000, 1500, 20, 5, 0}, dl_as = -1, tcon = 0, ext4_defaults = 0;
+    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 2000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
     int has_fan = 0, has_peel = 0, peel_snap = -1, fanv[7] = {0, 40, 100, 32, 42, 45, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
     double egrad = 7.0, emin = 2.0, emax = 25.0;
@@ -850,11 +860,11 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         sgvat_get_cfg(&vat_on, &vat_det);
         if (n < (int)sizeof line - 160) {
             n += snprintf(line + n, sizeof line - (size_t)n,
-                          "dl=%d %d %d %d %d %d\n"
+                          "dl=%d %d %d %d %d %d %d\n"
                           "fan=%d %d %d %d %d %d %d\n"
                           "peel=%d %d %d %d %.1f %.1f %.1f %d %d\n"
                           "vat=%d %d\n",
-                          dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], dlv[5],
+                          dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], dlv[5], dlv[6],
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
                           peelv[4], peelv[5], peelv[6], (int)peelv[7], (int)peelv[8],
@@ -896,6 +906,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         for (int i = 0; i < 5; i++)
             dlv[i] = ws.dl[i];
         dl_as = ws.dl_as;
+        dl_suc = ws.dl_suc;
         tcon = ws.tcon;
         has_fan = ws.has_fan;
         if (has_fan)
@@ -939,7 +950,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ui = 1; ui_i = 50; ui_p = 200;
         ext = 1; gs_on = 1; gs_au = 1; gs_off = 0; ov = 0; beep = 0;
         ext2 = 1; zo = 0; t2 = 0; sen = 1; jl = 1;
-        ext3 = 1; dl_as = 0;
+        ext3 = 1; dl_as = 0; dl_suc = 1;
         tcon = 0;
         ext4_defaults = 1;
         has_fan = 1; has_peel = 1; peel_snap = 0;
@@ -1001,6 +1012,10 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         else
             snprintf(b, sizeof b, "%d %d %d %d %d", dlv[0], dlv[1], dlv[2], dlv[3], dlv[4]);
         sgtilt_dl_cmd(b, res, len);
+        if (dl_suc >= 0) {
+            snprintf(b, sizeof b, "suction %d", dl_suc);
+            sgtilt_dl_cmd(b, res, len);
+        }
     }
     if (has_fan) {                     /* Smart UV Fan */
         char b[96], tmpres[96];
@@ -1346,6 +1361,10 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         w_ema_s = -1;
         w_prev_cm2 = -1;
         w_prev_max_isl = -1;
+        w_last_squish_g = 0.0;
+        w_last_used_s = 0.0;
+        w_last_wait_max = 0;
+        w_last_squish_layer = -1;
         w_bot_file = 0;
         pthread_mutex_unlock(&wlock);
     }
@@ -1403,6 +1422,8 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
             } else if (w_prev_cm2 > 0.0 && lg.cm2 >= 15.0 && lg.cm2 >= w_prev_cm2 * 2.5 && (lg.cm2 - w_prev_cm2) >= 10.0) {
                 wc.area_jump = 1;      /* legacy fallback when island metrics unavailable */
             }
+            if ((lg.max_cav_cm2 >= 0.5 || lg.tot_cav_cm2 >= 0.8) && sgtilt_suction_protect_active())
+                wc.suction_guard = 1;
         }
     }
     int off = 0;
@@ -1493,14 +1514,14 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         heat_govern(&w_gov_off);
     if (wc.heating && el >= wc.max_ms - W_GAP_MS - W_POLL_MS)  /* slicer wait about to end */
         heater_off(el);
-    if (wc.area_jump) {
-        double boost = win_eff + 1.0;
+    if (wc.area_jump || wc.suction_guard) {
+        double boost = win_eff + (wc.suction_guard ? 1.5 : 1.0);
         if (boost < 2.5)
             boost = 2.5;
         if (boost > wc.max_ms / 1000.0 - 0.5)
             boost = wc.max_ms / 1000.0 - 0.5;
         if (boost > min_eff)
-            min_eff = boost;           /* wide base after supports: guard against premature squish settle */
+            min_eff = boost;           /* wide base after supports or confirmed suction cup: guard settle */
     } else if (!wc.bottom && !is_early && min_eff > win_eff) {
         struct lp_geom lg;
         if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
@@ -1517,10 +1538,30 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         wstat.diff = dm;
         pthread_mutex_unlock(&wlock);
     }
+    if (el <= 2500.0 && w_k != 0.0) {
+        int pos_dir = w_k >= 0.0 ? 1 : -1;
+        /* Start 250 ms before wait entry so 20 Hz polling never misses the retract hydraulic apex */
+        uint64_t sq_from = wc.us0 > 250000u ? wc.us0 - 250000u : 0u;
+        pthread_mutex_lock(&glock);
+        for (unsigned i = 0; i < HIST && i < hpos; i++) {
+            unsigned j = (hpos - 1 - i) % HIST;
+            double r;
+            if (hist[j].ts < sq_from)
+                break;
+            r = (double)hist[j].raw;
+            if (!wc.have_sq_raw || (pos_dir > 0 ? r > wc.sq_max_raw : r < wc.sq_max_raw)) {
+                wc.sq_max_raw = r;
+                wc.have_sq_raw = 1;
+            }
+        }
+        pthread_mutex_unlock(&glock);
+    }
     if (watch && !wc.settled && el >= win_eff * 1000) {
         g = settle_grad(win_eff, &mean);
         if (g >= 0) {
             double gw = g * win_eff;
+            wc.settle_mean_raw = mean;
+            wc.have_settle_raw = 1;
             if (wc.min_gw < 0.0 || gw < wc.min_gw)
                 wc.min_gw = gw;
             if (gw < grad_eff && el >= min_eff * 1000) {   /* force change over the window (g) = rate * window */
@@ -1574,7 +1615,23 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     double used = now_ms > wc.t0 ? (now_ms - wc.t0) / 1000.0 : 0;
     int end = !wc.dyn ? 2 : wc.settled ? 0 : 1, heated = wc.heat;
     double base_ms = (wc.ovd && wc.slicer_ms > 0) ? wc.slicer_ms : wc.max_ms;
+    double squish_g = 0.0;
     heater_off(used * 1000);
+    if (wc.have_sq_raw && w_k != 0.0) {
+        double base_raw = 0.0;
+        int have_base = 0;
+        if (wc.have_settle_raw) {
+            base_raw = wc.settle_mean_raw;
+            have_base = 1;
+        } else if (sg_hist_mean(sg_gauge_hz() >= 20 ? 6 : 3, &base_raw)) {
+            have_base = 1;
+        }
+        if (have_base) {
+            double dg = (wc.sq_max_raw - base_raw) / w_k;
+            if (dg > 0.0)
+                squish_g = dg;
+        }
+    }
     if (P && wc.wrote && HF(P + W_WAIT) == wc.written)
         if (!SG_READONLY) HF(P + W_WAIT) = wc.orig; /* the slicer value back for the rest of the app */
     if (wc.cm2 > 0.05)
@@ -1582,6 +1639,10 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     if (wc.max_isl > 0.0)
         w_prev_max_isl = wc.max_isl;
     pthread_mutex_lock(&wlock);
+    w_last_squish_g = squish_g;
+    w_last_used_s = used;
+    w_last_wait_max = (end == 1) ? 1 : 0;
+    w_last_squish_layer = wc.layer;
     if (wc.max_ms > 0) {
         double cur_s = wc.dyn && wc.settled ? wc.settle_ms / 1000 : used;
         w_prev_s = cur_s;
@@ -1618,6 +1679,23 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     pthread_mutex_unlock(&wlock);
     w_last_end = now_ms;
     wc.active = 0;
+}
+
+/* Expose latest wait squish peak & duration for sgtilt.c suction verification & peel_log.csv */
+static int sgwait_last_squish(int layer1, double *squish_g, double *wait_s, double *ema_s, int *hit_max)
+{
+    int ok = 0;
+    pthread_mutex_lock(&wlock);
+    if (w_last_squish_layer >= 0 &&
+        (layer1 <= 0 || w_last_squish_layer == layer1 - 1 || w_last_squish_layer == layer1)) {
+        if (squish_g) *squish_g = w_last_squish_g;
+        if (wait_s) *wait_s = w_last_used_s;
+        if (ema_s) *ema_s = w_ema_s > 0.0 ? w_ema_s : 0.0;
+        if (hit_max) *hit_max = w_last_wait_max;
+        ok = 1;
+    }
+    pthread_mutex_unlock(&wlock);
+    return ok;
 }
 
 /* ---- TIMELAPSE trigger: in each wait the app starts (plate at rest after the retract) one datagram "T <layer> <job base>" goes to
@@ -2014,7 +2092,10 @@ static int sgwait_json(char *buf, size_t len)
             n += snprintf(buf + n, len - (size_t)n, ",\"gs\":[%d,%d,%d],\"ov\":%d,\"beep\":%d", wsaved.gs_on, wsaved.gs_au,
                           wsaved.gs_off, wsaved.ov, wsaved.beep);
         if (n < (int)len && wsaved.ext3) {
-            if (wsaved.dl_as >= 0)
+            if (wsaved.dl_as >= 0 && wsaved.dl_suc >= 0)
+                n += snprintf(buf + n, len - (size_t)n, ",\"dl\":[%d,%d,%d,%d,%d,%d,%d]",
+                              wsaved.dl[0], wsaved.dl[1], wsaved.dl[2], wsaved.dl[3], wsaved.dl[4], wsaved.dl_as, wsaved.dl_suc);
+            else if (wsaved.dl_as >= 0)
                 n += snprintf(buf + n, len - (size_t)n, ",\"dl\":[%d,%d,%d,%d,%d,%d]",
                               wsaved.dl[0], wsaved.dl[1], wsaved.dl[2], wsaved.dl[3], wsaved.dl[4], wsaved.dl_as);
             else

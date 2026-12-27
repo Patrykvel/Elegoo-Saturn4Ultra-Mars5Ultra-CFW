@@ -9,7 +9,7 @@ static int fails;
 
 int main(void)
 {
-    struct dl_cfg cfg = {1, 2000, 0};
+    struct dl_cfg cfg = {1, 2000, 0, 0};
     struct dl_ctl c;
     double s, s_hold;
 
@@ -75,7 +75,7 @@ int main(void)
     /* 8: Auto-Slow on dense supports -> solid body (raw cm2 15 -> 24 < 1.8x, but eff 3.75 -> 20.4 = 5.4x)
      * AND when peel force exceeds limit, tail recovery must NOT overwrite the closed-loop step-down! */
     {
-        struct dl_cfg acfg = {1, 2000, 1};
+        struct dl_cfg acfg = {1, 2000, 1, 0};
         double after_cut;
         dl_ctl_reset(&c);
         c.f = 1.0; /* 50 deg/s */
@@ -109,7 +109,7 @@ int main(void)
      *   A) light / nopeel layer (< 55% limit) -> unlocks 50 deg/s on Layer N+2 (no slowdown)
      *   B) heavy layer (>= 55% limit) -> stays safely at 20 deg/s under closed-loop control */
     {
-        struct dl_cfg acfg = {1, 2000, 1};
+        struct dl_cfg acfg = {1, 2000, 1, 0};
         /* Case A: light / supports */
         dl_ctl_reset(&c);
         c.f = 1.0;
@@ -137,7 +137,7 @@ int main(void)
      *   A) 30 supports growing 4 -> 10 cm^2 (max_isl 0.2 -> 0.33 cm^2) must NOT trigger Auto-Slow
      *   B) Supports (4 cm^2) -> narrow vertical solid rib (10 cm^2, chord=3 mm, max_isl=9 cm^2) MUST trigger! */
     {
-        struct dl_cfg acfg = {1, 2000, 1};
+        struct dl_cfg acfg = {1, 2000, 1, 0};
         dl_ctl_reset(&c);
         c.f = 1.0;
         dl_ctl_geom(&c, &acfg, 50.0, 40, 30, 4.0, 2.0, 0.0, 0.20, 20);
@@ -152,6 +152,35 @@ int main(void)
         CHECK(c.as_rem == 3 && c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
               "vertical rib triggers Auto-Slow despite chord=3mm: rem=%d ds=%.2f",
               c.as_rem, dl_start_ds(&c, 50.0));
+    }
+
+    /* 11: Suction Cup Protection:
+     *   A) Newly closed >=1.5 cm^2 cavity triggers 1-layer gentle probe; vented light peel restores full speed!
+     *   B) Confirmed suction_state == 2 holds safe <=20 deg/s while suction persists; disabling suction turns it off. */
+    {
+        struct dl_cfg scfg = {1, 2000, 1, 1};
+        struct dl_cfg offcfg = {1, 2000, 1, 0};
+        /* Case A: vented hollow cup onset probe + early-exit restore */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom_cav(&c, &scfg, 50.0, 40, 30, 7.0, 20.0, 1.0, 7.0, 1, 0.0, 0);
+        dl_ctl_geom_cav(&c, &scfg, 50.0, 41, 30, 2.2, 5.0, 0.2, 2.2, 1, 4.9, 1);
+        CHECK(c.as_rem == 1 && c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
+              "cavity onset 1-layer probe: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 50.0));
+        dl_ctl_update(&c, &scfg, 50.0, 500.0, 0); /* vented -> light peel < 55% limit */
+        CHECK(c.as_rem == 0 && fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.1,
+              "vented cup restores 50 deg/s: %.2f", dl_start_ds(&c, 50.0));
+
+        /* Case B: confirmed suction cup slows start_ds when enabled, ignored when disabled */
+        dl_ctl_geom_cav(&c, &scfg, 50.0, 42, 30, 2.2, 5.0, 0.2, 2.2, 1, 4.9, 2);
+        CHECK(c.mode == 3 && fabs(dl_start_ds(&c, 50.0) - 20.0) < 0.1,
+              "confirmed suction caps start_ds: %.2f", dl_start_ds(&c, 50.0));
+
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom_cav(&c, &offcfg, 50.0, 42, 30, 2.2, 5.0, 0.2, 2.2, 1, 4.9, 2);
+        CHECK(fabs(dl_start_ds(&c, 50.0) - 50.0) < 0.1,
+              "suction=0 keeps full speed: %.2f", dl_start_ds(&c, 50.0));
     }
 
     printf(fails ? "%d FAILED\n" : "all sgdl tests passed\n", fails);

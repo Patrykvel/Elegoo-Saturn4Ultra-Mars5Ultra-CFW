@@ -122,12 +122,12 @@
     const sel = $("calprof");
     if (!sel || typeof RP === "undefined") return;
     const act = (L && L.expo && L.expo.rp && L.expo.rp.name) || "";
-    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => `${r.t}/${r.b}/${r.n}/${r.wb}/${r.wn}/${r.uv}/${r.bl}/${r.tl}`).join(",")).join("|") + "#" + act;
+    const sig = RP.list.map(p => p.name + ":" + p.rows.map(r => `${r.um}/${r.b}/${r.n}/${r.wb}/${r.wn}/${r.uv}/${r.bl}/${r.tl}`).join(",")).join("|") + "#" + act;
     if (sig === CAL.profListSig) return;
     CAL.profListSig = sig;
     const prev = sel.value;
     sel.innerHTML = '<option value="">Manual / Custom parameters</option>' +
-      RP.list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.rows.map(r => Math.round(+r.t * 1000) + "µm").join(", ")})</option>`).join("");
+      RP.list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.rows.map(r => Math.round(+r.um) + "µm").join(", ")})</option>`).join("");
     if (prev && RP.list.some(p => p.name === prev)) {
       sel.value = prev;
     } else if (!CAL.profUserPicked && act && RP.list.some(p => p.name === act)) {
@@ -146,16 +146,16 @@
     if (!p || !p.rows.length) return;
     const lhUm = Math.round(parseDec($("callh").value) || 50);
     const locked = CAL.mod && CAL.mod.kind === "goo";
-    let row = p.rows.find(r => Math.round(+r.t * 1000) === lhUm);
+    let row = p.rows.find(r => Math.round(+r.um) === lhUm);
     if (!row) {
-      const avail = p.rows.map(r => Math.round(+r.t * 1000) + " µm").join(", ");
+      const avail = p.rows.map(r => Math.round(+r.um) + " µm").join(", ");
       if (locked) {
         warn.textContent = `Profile "${p.name}" has no ${lhUm} µm entry (available: ${avail}). Using closest row — verify parameters manually.`;
         warn.hidden = false;
-        row = p.rows.reduce((a, b) => Math.abs(+b.t * 1000 - lhUm) < Math.abs(+a.t * 1000 - lhUm) ? b : a);
+        row = p.rows.reduce((a, b) => Math.abs(+b.um - lhUm) < Math.abs(+a.um - lhUm) ? b : a);
       } else if (!fromLhChange) {
         row = p.rows[0];
-        $("callh").value = Math.round(+row.t * 1000);
+        $("callh").value = Math.round(+row.um);
       } else {
         warn.textContent = `Profile "${p.name}" has no ${lhUm} µm row (available: ${avail}). Parameters kept as-is.`;
         warn.hidden = false;
@@ -2110,7 +2110,7 @@
       const prof = rpName && typeof RP !== "undefined" && Array.isArray(RP.list)
         ? RP.list.find(p => p.name === rpName) : null;
       if (prof && Array.isArray(prof.rows) && prof.rows.length) {
-        const rowUm = r => Math.round((+r.t || 0.05) * 1000);
+        const rowUm = r => Math.round(+r.um || 50);
         const row = prof.rows.slice().sort((a, b) => Math.abs(rowUm(a) - 50) - Math.abs(rowUm(b) - 50))[0];
         const um = rowUm(row);
         if (um > 0) lhUm = um;

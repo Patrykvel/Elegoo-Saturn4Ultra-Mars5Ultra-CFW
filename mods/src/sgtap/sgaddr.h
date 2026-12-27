@@ -1065,4 +1065,42 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_GAUGE_K_DEFAULT (SG_GAUGE_CS1237 ? 400.0 : 100.33)
 #endif
 
+/* Stock axis struct field offsets (identical across all 6 targets: Z axis and tilt X axis). */
+#define SG_AX_MM_PER_STEP   0x18u  /* double: mm/step (Z) or deg/step (tilt) */
+#define SG_AX_HSPD          0x28u  /* float:  homing speed */
+#define SG_AX_ZERO_MM       0x38u  /* float:  soft lower limit / zero position (mm) */
+#define SG_AX_MAX_STEPS     0x3cu  /* int32:  max travel (steps) */
+#define SG_AX_MIN_STEPS     0x40u  /* int32:  soft lower limit (steps) */
+#define SG_AX_STATE         0x49u  /* uint8:  3 = idle */
+#define SG_AX_HOMED         0x4au  /* uint8:  1 = homed */
+#define SG_AX_POS_STEPS     0x50u  /* int32:  position / move target (steps) */
+
+/* Stock SG_MACH (H_MACH) field offsets shared across modules. */
+#define SG_MACH_Z_INITSPD   0x4cu  /* float,  I5 E   Z initial speed (mm/s) */
+#define SG_MACH_MIX_SPD     0xc4u  /* float,  Z move speed (mm/s) */
+/* Vat heater targets in SG_MACH (valid only when SG_HAS_HEATER == 1 / guarded by h_heat). */
+#define SG_MACH_TANK_MAX    0x194u /* int32:  max tank temp (C) */
+#define SG_MACH_TANK_PRINT  0x198u /* int32:  print tank temp target (C) */
+#define SG_MACH_TANK_PRE    0x1a0u /* int32:  pre-heat tank temp target (C) */
+/* Probe / auto-levelling fields in SG_MACH (shifted by -0x2c when SG_HAS_HEATER == 0). */
+#if !SG_HAS_HEATER
+#define SG_MACH_DET_A       0x1c8u /* float,  I204 A resin detection start (mm) */
+#define SG_MACH_DET_B       0x1ccu /* float,  I204 B resin detection end (mm) */
+#define SG_MACH_DET_SPD     0x1d4u /* float,  I204 D resin detection speed (mm/s) */
+#define SG_MACH_PROBE_THS   0x1d8u /* int32,  I204 E probe trigger threshold */
+#define SG_MACH_LEV_A       0x1e8u /* float,  I205 A auto-levelling start (mm) */
+#define SG_MACH_LEV_B       0x1ecu /* float,  I205 B auto-levelling end (mm) */
+#define SG_MACH_LEV_STEP    0x1f0u /* float,  I205 C auto-levelling step (mm) */
+#define SG_MACH_LEV_SPD     0x1f4u /* float,  I205 D auto-levelling speed (mm/s) */
+#else
+#define SG_MACH_DET_A       0x1f4u /* float,  I204 A resin detection start (mm) */
+#define SG_MACH_DET_B       0x1f8u /* float,  I204 B resin detection end (mm) */
+#define SG_MACH_DET_SPD     0x200u /* float,  I204 D resin detection speed (mm/s) */
+#define SG_MACH_PROBE_THS   0x204u /* int32,  I204 E probe trigger threshold */
+#define SG_MACH_LEV_A       0x214u /* float,  I205 A auto-levelling start (mm) */
+#define SG_MACH_LEV_B       0x218u /* float,  I205 B auto-levelling end (mm) */
+#define SG_MACH_LEV_STEP    0x21cu /* float,  I205 C auto-levelling step (mm) */
+#define SG_MACH_LEV_SPD     0x220u /* float,  I205 D auto-levelling speed (mm/s) */
+#endif
+
 #endif

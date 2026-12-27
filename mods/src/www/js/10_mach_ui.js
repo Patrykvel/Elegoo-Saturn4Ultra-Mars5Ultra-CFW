@@ -22,7 +22,7 @@ const mtName = l => { const i = MTILT.indexOf(l); return `Tilt ${i < 6 ? "first 
 const mtValid = (l, v) => v === Math.round(v) && ("EFXY".includes(l) ? (v === 0 || (v >= 10 && v <= 120 && v % 2 === 0)) : (v >= 10 && v <= 144 && v % 2 === 0));
 const MS = {file: "", parsed: null, rows: [], sel: new Set(), all: false, saved: null, busy: false, open: false, qdirty: false, qbusy: false, zdirty: false, zbusy: false, zmode: 1};
 const msKg = v => {
-  const k = Math.abs(L && L.k ? L.k : 100.33);
+  const k = Math.abs(L && L.k ? L.k : sgDefaultK());
   if (!Number.isFinite(v) || !k) return "";
   const cal = L && L.cal && L.cal.done;
   return `≈ ${(v / (10 * k)).toFixed(2)} kg${cal ? "" : " (uncal. k)"}`;
@@ -39,8 +39,8 @@ function msForceBounds(key) {
   const lim = L && L.mach && L.mach.lim;
   if (key === "sg_leveing_ths" && lim && Array.isArray(lim.lev) && lim.lev.length === 2) return lim.lev;
   if (key === "sg_foregin_triger_ths" && lim && Array.isArray(lim.for) && lim.for.length === 2) return lim.for;
-  const tid = (window.SG_TARGET && window.SG_TARGET.tid) || "";
-  const is16k = tid.startsWith("s4u16k_");
+  const tgt = window.SG_TARGET;
+  const is16k = tgt && typeof tgt.cs1237 === "number" ? !tgt.cs1237 : ((tgt && tgt.tid) || "").startsWith("s4u16k_");
   if (key === "sg_leveing_ths") return is16k ? [1000, 10000] : [4000, 40000];
   if (key === "sg_foregin_triger_ths") return is16k ? [1500, 12000] : [6000, 48000];
   return [0, 60000];

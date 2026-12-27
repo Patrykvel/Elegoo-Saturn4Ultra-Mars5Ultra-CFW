@@ -168,7 +168,7 @@ static void sgzmotion_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: Z axis not found");
         return;
     }
-    max_z = HI(p + 0x3c) * d;
+    max_z = HI(p + SG_AX_MAX_STEPS) * d;
     if (max_z > SG_Z_MAX_MM)
         max_z = SG_Z_MAX_MM;
     if (parse_nums(c, v, 4) != 4 || (v[1] != 0.0 && v[1] != 1.0)) {
@@ -211,7 +211,7 @@ static int sgmach_json(char *buf, size_t len)
             int lm = HB(MS_BASE + ZM_CMOD_OFF) ? 1 : 0;
             float hs = HF(MS_BASE + ZM_HOME_OFF);
             if (p) {
-                double mz = HI(p + 0x3c) * d;
+                double mz = HI(p + SG_AX_MAX_STEPS) * d;
                 if (mz >= 50.0 && mz <= SG_Z_MAX_MM)
                     max_z = mz;
             }
@@ -356,8 +356,8 @@ static void sgflex_cmd(const char *c, char *res, size_t len)
         fx_put(i, on ? fx_keys[i].flex : fx_keys[i].std);
     {
         float zf = (float)(on ? fx_keys[0].flex : fx_keys[0].std);
-        *(volatile float *)(uintptr_t)(p + 0x38) = zf;                                    /* axis: zero position mm */
-        *(volatile int32_t *)(uintptr_t)(p + 0x40) = (int32_t)((double)zf / d);          /* axis: soft lower limit, steps (as the axis init) */
+        *(volatile float *)(uintptr_t)(p + SG_AX_ZERO_MM) = zf;                                    /* axis: zero position mm */
+        *(volatile int32_t *)(uintptr_t)(p + SG_AX_MIN_STEPS) = (int32_t)((double)zf / d);          /* axis: soft lower limit, steps (as the axis init) */
     }
     if (sg_save_mach() != 0)
         snprintf(res, len, "error: set, but saving machine_param_ref.bin failed");
@@ -386,7 +386,7 @@ static int sgflex_json(char *buf, size_t len)
                             : snprintf(buf + n, len - (size_t)n, "%snull", i ? "," : "");
     p = z_axis(&d);
     if (n < (int)len)
-        n += snprintf(buf + n, len - (size_t)n, "],\"axz\":%.4f,\"axs\":%d}", p ? (double)*(volatile float *)(uintptr_t)(p + 0x38) : -1.0,
-                      p ? (int)*(volatile int32_t *)(uintptr_t)(p + 0x40) : -1);
+        n += snprintf(buf + n, len - (size_t)n, "],\"axz\":%.4f,\"axs\":%d}", p ? (double)*(volatile float *)(uintptr_t)(p + SG_AX_ZERO_MM) : -1.0,
+                      p ? (int)*(volatile int32_t *)(uintptr_t)(p + SG_AX_MIN_STEPS) : -1);
     return n;
 }

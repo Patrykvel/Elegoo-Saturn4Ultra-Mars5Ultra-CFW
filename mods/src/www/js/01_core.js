@@ -240,11 +240,14 @@ function heatTarget() {
   const lcdW = +(t.match(/^LCD_W=(\d+)$/m) || [])[1] || 11520;
   const lcdH = +(t.match(/^LCD_H=(\d+)$/m) || [])[1] || 5120;
   const zMax = +(t.match(/^Z_MAX_MM=(\d+)$/m) || [])[1] || 220;
+  const csM = t.match(/^GAUGE_CS1237=([01])$/m);
+  const cs1237 = csM ? +csM[1] : (/^s4u16k_/i.test(tid) ? 0 : 1);
+  const kDef = +(t.match(/^GAUGE_K_DEF=([0-9.]+)$/m) || [])[1] || (cs1237 ? 400 : 100.33);
   let defName = "", mmW = 218.88, mmH = 122.88, mirx = 1, miry = 1;
   if (/^m5u_/i.test(tid)) { defName = "Mars 5 Ultra"; mmW = 153.36; mmH = 77.76; mirx = 1; miry = 1; }
   else if (/^s4u12k_/i.test(tid)) { defName = "Saturn 4 Ultra 12K"; mmW = 218.88; mmH = 122.88; mirx = 1; miry = 1; }
   else if (/^s4u16k_/i.test(tid)) { defName = "Saturn 4 Ultra 16K"; mmW = 211.68; mmH = 118.37; mirx = 1; miry = 1; }
-  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry};
+  window.SG_TARGET = {tid, name: defName || "Elegoo CFW", lcdW, lcdH, zMax, mmW, mmH, mirx, miry, cs1237, kDef};
   window.SG_VERSION = rel || "";
   if (defName) {
     if (!attrs || !attrs.MachineName) {
@@ -257,6 +260,7 @@ function heatTarget() {
   }
   if (typeof window.cfwAutoCheck === "function") window.cfwAutoCheck();
 })();
+const sgDefaultK = () => (L && L.k_def > 0 ? L.k_def : (window.SG_TARGET && window.SG_TARGET.kDef) || 400);
 const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toString(16)).join("");
 
 function dot(id, st) { $(id).className = "dot " + (st.ok ? "ok" : st.err === "connecting" ? "" : "bad"); }

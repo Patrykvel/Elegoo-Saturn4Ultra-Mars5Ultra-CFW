@@ -839,8 +839,8 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                      wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.db, wset.wt, maxw,
                      en, egrad, emin, emax,
                      w_auto,
-                     h_heat ? HB(H_UI + 0x14) : 9, h_heat ? (int)HI(H_MACH + 0x1a0) : 0,
-                     h_heat ? (int)HI(H_MACH + 0x198) : 0);
+                     h_heat ? HB(H_UI + 0x14) : 9, h_heat ? (int)HI(H_MACH + SG_MACH_TANK_PRE) : 0,
+                     h_heat ? (int)HI(H_MACH + SG_MACH_TANK_PRINT) : 0);
         if (sgtilt_tc_get(tv, &tcon) && tp_valid(tv) && n < (int)sizeof line - 96) {
             n += snprintf(line + n, sizeof line - (size_t)n, "tilt=");
             for (int i = 0; i < 13 && n < (int)sizeof line - 8; i++)
@@ -1161,7 +1161,7 @@ static int gov_mode = 2;
 static void heat_govern(uint64_t *off_t)
 {
     double c;
-    int tgt = h_heat ? HI(H_MACH + (gov_mode == 3 ? 0x1a0 : 0x198)) : 0;
+    int tgt = h_heat ? HI(H_MACH + (gov_mode == 3 ? SG_MACH_TANK_PRE : SG_MACH_TANK_PRINT)) : 0;
     if (!h_heat || tgt < 20 || tgt > 60 || !sgheat_temp(&c))
         return;
     if (!*off_t && c >= (double)tgt - W_GOV_OFF_BELOW && (int)HW(H_DEV + 0x114) == gov_mode) {
@@ -1194,7 +1194,7 @@ static int heat_start(uint64_t *off_t)
     gov_mode = 2;
     if (!h_heat)
         return 0;
-    tgt = HI(H_MACH + 0x198);
+    tgt = HI(H_MACH + SG_MACH_TANK_PRINT);
     if (HW(H_DEV + 0x114) == 3 && HB(H_UI + 0x15)) {      /* the app's pre-heat is on: the thermostat takes it over for this wait */
         gov_mode = 3;
         return 1;

@@ -1490,11 +1490,11 @@ proc handle {c method path query host body origin} {
             } elseif {$cmd eq "mx on" || $cmd eq "mx off"} {
             } elseif {[regexp {^mx from ([1-9][0-9]{0,4})$} $cmd]} {
             } elseif {[regexp {^mx set ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 5] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^mx set6 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 7] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
             } elseif {[regexp {^mx set8 ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) ([0-9]{1,5}(\.[0-9]{1,3})?) [01] [01]$} $cmd]} {
-                foreach mxt [lrange [split $cmd " "] 2 9] { if {$mxt < 0.1} { return [err $c 400 "bad command"] } }
+                foreach mxt [lrange [split $cmd " "] 2 9] { if {$mxt < 0.1 || $mxt > 60.0} { return [err $c 400 "bad command"] } }
             } elseif {$cmd eq "efc on" || $cmd eq "efc off" || $cmd eq "efc cal 0"} {
             } elseif {[regexp {^efc set ([012]) ([0-9]{1,4}) ([0-9]{2,3}) ([0-9]{2}) ([012]) ([0-9]{1,2})$} $cmd -> em ei eep edp et el]} {
                 if {$ei > 1000 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "bad command"] }
@@ -1535,10 +1535,10 @@ proc handle {c method path query host body origin} {
                 if {$fpct < 20 || $fpct > 100} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^fan test ([0-9]{1,3})$} $cmd -> fpct]} {
                 if {$fpct < 0 || $fpct > 100} { return [err $c 400 "bad command"] }
-            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])( ([01]))?$} $cmd -> pon pmin pbl pwin - pgrad - pvis - psnap]} {
-                if {$pmin < 40 || $pmin > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "bad command"] }
-            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
-                if {$pmin < 40 || $pmin > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])( ([01]))?$} $cmd -> pon pmin_deg pbl pwin - pgrad - pvis - psnap]} {
+                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "bad command"] }
+            } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin_deg pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
+                if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "bad command"] }
             } elseif {[regexp {^settings (save|restore) (.+)$} $cmd -> - pn]} {
                 if {![valid_profile $pn]} { return [err $c 400 "bad profile name"] }
             } elseif {[regexp {^waitearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $cmd -> wen weg wem wemx]} {

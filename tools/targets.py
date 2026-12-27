@@ -220,6 +220,8 @@ def emit_shell(t):
 
 
 def emit_target_file(t):
+    cs1237 = t.get("gauge_cs1237", 0 if t["model"] == "S4U-16K" else 1)
+    k_def = "400" if cs1237 else "100.33"
     lines = [
         f"TARGET_ID={t['id']}",
         f"TARGET_LABEL={t['label']}",
@@ -230,6 +232,8 @@ def emit_target_file(t):
         f"STOCK_MD5={t['stock_md5']}",
         f"STOCK_SIZE={t['stock_size']}",
         f"HAS_HEATER={t['has_heater']}",
+        f"GAUGE_CS1237={cs1237}",
+        f"GAUGE_K_DEF={k_def}",
         f"LCD_W={t['lcd_w']}",
         f"LCD_H={t['lcd_h']}",
         f"Z_MAX_MM={t['z_max_mm']}",

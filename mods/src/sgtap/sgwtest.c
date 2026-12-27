@@ -38,28 +38,16 @@
 #define WT_TILT_SPD   36.0f              /* deg/s of every tilt move of the test */
 #define WT_NRES       200              /* settle times kept for the page */
 #define WT_ROW_US     500000ull
-#define H_Z_INITSPD   (H_MACH + 0x4cu)     /* float, I5 E  Z initial speed, mm/s */
-#if !SG_HAS_HEATER
-#define H_DET_A       (H_MACH + 0x1c8u)    /* float, I204 A  resin detection start position, mm */
-#define H_DET_B       (H_MACH + 0x1ccu)    /* float, I204 B  end position */
-#define H_DET_SPD     (H_MACH + 0x1d4u)    /* float, I204 D  speed, mm/s */
-#define H_PROBE_THS   (H_MACH + 0x1d8u)    /* int,   I204 E  trigger threshold */
-#define H_LEV_A       (H_MACH + 0x1e8u)    /* float, I205 A  auto-levelling start position, mm */
-#define H_LEV_B       (H_MACH + 0x1ecu)    /* float, I205 B  end position */
-#define H_LEV_STEP    (H_MACH + 0x1f0u)    /* float, I205 C  step size, mm */
-#define H_LEV_SPD     (H_MACH + 0x1f4u)    /* float, I205 D  speed, mm/s */
-#define H_LEVEL_THS   (H_MACH + 0x1f8u)    /* int,   I205 E  threshold */
-#else
-#define H_DET_A       (H_MACH + 0x1f4u)    /* float, I204 A  resin detection start position, mm */
-#define H_DET_B       (H_MACH + 0x1f8u)    /* float, I204 B  end position */
-#define H_DET_SPD     (H_MACH + 0x200u)    /* float, I204 D  speed, mm/s */
-#define H_PROBE_THS   (H_MACH + 0x204u)    /* int,   I204 E  trigger threshold */
-#define H_LEV_A       (H_MACH + 0x214u)    /* float, I205 A  auto-levelling start position, mm */
-#define H_LEV_B       (H_MACH + 0x218u)    /* float, I205 B  end position */
-#define H_LEV_STEP    (H_MACH + 0x21cu)    /* float, I205 C  step size, mm */
-#define H_LEV_SPD     (H_MACH + 0x220u)    /* float, I205 D  speed, mm/s */
-#define H_LEVEL_THS   (H_MACH + 0x224u)    /* int,   I205 E  threshold */
-#endif
+#define H_Z_INITSPD   (H_MACH + SG_MACH_Z_INITSPD) /* float, I5 E  Z initial speed, mm/s */
+#define H_DET_A       (H_MACH + SG_MACH_DET_A)     /* float, I204 A  resin detection start position, mm */
+#define H_DET_B       (H_MACH + SG_MACH_DET_B)     /* float, I204 B  end position */
+#define H_DET_SPD     (H_MACH + SG_MACH_DET_SPD)   /* float, I204 D  speed, mm/s */
+#define H_PROBE_THS   (H_MACH + SG_MACH_PROBE_THS) /* int,   I204 E  trigger threshold */
+#define H_LEV_A       (H_MACH + SG_MACH_LEV_A)     /* float, I205 A  auto-levelling start position, mm */
+#define H_LEV_B       (H_MACH + SG_MACH_LEV_B)     /* float, I205 B  end position */
+#define H_LEV_STEP    (H_MACH + SG_MACH_LEV_STEP)  /* float, I205 C  step size, mm */
+#define H_LEV_SPD     (H_MACH + SG_MACH_LEV_SPD)   /* float, I205 D  speed, mm/s */
+#define H_LEVEL_THS   (H_MACH + SG_MS_LEVEL)       /* int,   I205 E  threshold */
 
 enum { WT_OFF = 0, WT_PREP_T, WT_PREP_Z, WT_CAL, WT_TOPARK, WT_PROBE, WT_BACK, WT_TOLEV, WT_LSTILL, WT_LPRESS, WT_UP1, WT_REL1, WT_REL2, WT_RET1, WT_RET2, WT_WAIT,
        WT_ENDUP, WT_ABT_T, WT_ABT_Z };
@@ -137,11 +125,11 @@ static void wt_zlim_lower(void)
     uint32_t p = z_axis(&d);
     if (wt_zlim_saved || !p)
         return;
-    wt_zlim_mm = *(volatile float *)(uintptr_t)(p + 0x38);
-    wt_zlim_steps = *(volatile int32_t *)(uintptr_t)(p + 0x40);
+    wt_zlim_mm = *(volatile float *)(uintptr_t)(p + SG_AX_ZERO_MM);
+    wt_zlim_steps = *(volatile int32_t *)(uintptr_t)(p + SG_AX_MIN_STEPS);
     if (wt_zlim_mm > wt_lev_b) {
-        *(volatile float *)(uintptr_t)(p + 0x38) = wt_lev_b;
-        *(volatile int32_t *)(uintptr_t)(p + 0x40) = (int32_t)((double)wt_lev_b / d);
+        *(volatile float *)(uintptr_t)(p + SG_AX_ZERO_MM) = wt_lev_b;
+        *(volatile int32_t *)(uintptr_t)(p + SG_AX_MIN_STEPS) = (int32_t)((double)wt_lev_b / d);
         wt_zlim_saved = 1;
     }
 }
@@ -152,8 +140,8 @@ static void wt_zlim_restore(void)
     if (!wt_zlim_saved)
         return;
     if ((p = z_axis(&d))) {
-        *(volatile float *)(uintptr_t)(p + 0x38) = wt_zlim_mm;
-        *(volatile int32_t *)(uintptr_t)(p + 0x40) = wt_zlim_steps;
+        *(volatile float *)(uintptr_t)(p + SG_AX_ZERO_MM) = wt_zlim_mm;
+        *(volatile int32_t *)(uintptr_t)(p + SG_AX_MIN_STEPS) = wt_zlim_steps;
     }
     wt_zlim_saved = 0;
 }
@@ -233,7 +221,7 @@ static double wt_zpos(int *ok)
     double d = 0;
     uint32_t p = z_axis(&d);
     *ok = p != 0;
-    return p ? HI(p + 0x50) * d : 0;
+    return p ? HI(p + SG_AX_POS_STEPS) * d : 0;
 }
 
 static double wt_xpos(int *ok)
@@ -241,7 +229,7 @@ static double wt_xpos(int *ok)
     double d = 0;
     uint32_t p = xm_axis(&d);
     *ok = p != 0;
-    return p ? HI(p + 0x50) * d : 0;
+    return p ? HI(p + SG_AX_POS_STEPS) * d : 0;
 }
 
 /* ---- datalog ---- */

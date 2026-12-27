@@ -90,14 +90,6 @@ def _copy_assets(repo_root: Path, out_dir: Path) -> tuple[bool, bool]:
             if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
                 shutil.copy2(p, img_dst / p.name)
 
-    manual_img_src = repo_root / "docs" / "manual_img"
-    if manual_img_src.is_dir():
-        manual_img_dst = out_dir / "manual_img"
-        manual_img_dst.mkdir(parents=True, exist_ok=True)
-        for p in sorted(manual_img_src.iterdir()):
-            if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
-                shutil.copy2(p, manual_img_dst / p.name)
-
     has_manual = False
     manual_src = repo_root / "docs" / "user_manual.html"
     if manual_src.is_file():
@@ -281,6 +273,7 @@ def _build_manual(repo_root: Path, out_dir: Path, site_root: str, repo_url: str)
         '<div style="background:#0f172a;color:#e2e8f0;padding:10px 18px;font-family:system-ui,-apple-system,sans-serif;'
         'font-size:14px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-bottom:1px solid #1e293b">'
         f'<a href="{site_root}" style="color:#60a5fa;font-weight:600;text-decoration:none">&larr; CFW Project Home</a>'
+        f'<a href="{DISCORD_URL}" target="_blank" rel="noopener" style="color:#a5b4fc;font-weight:600;text-decoration:none">Discord</a>'
         f'<a href="{repo_url}" style="color:#cbd5e1;text-decoration:none">GitHub Repository</a>'
         f'<a href="{repo_url}/releases/latest" style="color:#cbd5e1;text-decoration:none">Latest Release</a>'
         "</div>\n"

@@ -21,6 +21,9 @@
   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest">
     <img src="https://img.shields.io/badge/Wi--Fi%20OTA-Latest%20CFW%20(.tar.gz)-2563eb?style=for-the-badge&logo=github&logoColor=white" alt="Latest CFW Wi-Fi OTA (.tar.gz)" />
   </a>
+  <a href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html" target="_blank">
+    <img src="https://img.shields.io/badge/User%20Manual-Step--by--Step%20Guide-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Complete User Manual" />
+  </a>
   <a href="https://discord.gg/8kWVfcQmP5" target="_blank">
     <img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Discord Community" />
   </a>
@@ -33,6 +36,8 @@
 </p>
 
 <p>
+  <a href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html" target="_blank"><b>📖 User Manual</b></a> ·
+  <a href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/" target="_blank">🌐 Project Website</a> ·
   <a href="#at-a-glance">At a Glance</a> ·
   <a href="#modules">Explore Modules</a> ·
   <a href="#install">Install &amp; Update</a> ·
@@ -461,7 +466,7 @@ This firmware is free and open-source (`GPL-3.0-or-later`). If it improved your 
 
 <br /><br />
 
-💬 Join the community (CFW support, resin settings &amp; RayCraft Slicer): [**Discord Server**](https://discord.gg/8kWVfcQmP5) · 🌐 Project Website: [**patrykvel.github.io**](https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/) · 📖 Full manual: [**`docs/user_manual.html`**](docs/user_manual.html)
+💬 Join the community (CFW support, resin settings &amp; RayCraft Slicer): [**Discord Server**](https://discord.gg/8kWVfcQmP5) · 🌐 Project Website: [**patrykvel.github.io**](https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/) · 📖 Complete User Manual: [**Read Online (22 Chapters)**](https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html)
 
 <sub><b>Disclaimer:</b> Not affiliated with, endorsed, or supported by Elegoo. This repository contains no Elegoo binaries — every initial USB image is built locally from your own printer's stock firmware. Use at your own risk (no warranty).</sub>
 

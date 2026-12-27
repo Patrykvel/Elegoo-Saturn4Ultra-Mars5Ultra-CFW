@@ -15,3 +15,16 @@ Thank you for helping. A few rules keep users' printers safe:
 
 Working with Claude Code or another agent is welcome; it will follow `AGENTS.md`. Review its changes as you
 would any other contribution.
+
+## Reporting Issues (Including AI-Assisted Audits)
+
+Small, concrete issues are much easier to fix completely without dropping sub-items:
+
+* **Scope:** 1 bug per issue, or 1 tightly related subsystem group (aim for ≤ 5 items, formatted as a `- [ ]` checklist so every item can be tracked to resolution).
+* **Exact location & impact:** include `file:line`, the concrete failure path, and which targets/`SG_*` capabilities are affected (see `docs/printers/README.md`).
+* **Verification status:** mark each finding `[reproduced on printer]` (with target + stock FW version + logs if available) or `[static / unverified]` when inferred only from reading code — stock `chitu` runtime behaviour often differs from static assumptions.
+* **Out of scope unless backed by live printer logs:**
+  * Changes violating *Hard Safety Constraints* in `AGENTS.md` (e.g. `stock_restore.sh` / IPL / U-Boot / kernel / rootfs).
+  * Hardware/protocol constraints such as the STM32 gauge-board version bump in `gauge_mode.sh`.
+  * Physical tuning thresholds (e.g. low-Z plate buoyancy on layers 1–20, sensor fail-open margins) without real print telemetry (`peel_log.csv` / `sglog`).
+  * Pure style or large cross-cutting refactors mixed into bug reports (open a separate discussion if needed).

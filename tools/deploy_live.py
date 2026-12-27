@@ -466,26 +466,43 @@ def deploy_items(
     items: list[dict[str, str]],
     force: bool,
     restart: bool,
+    allow_printing: bool = False,
 ) -> None:
     if not items:
         return
     t0 = time.monotonic()
     sess = TelnetSession(host, password)
     try:
-        # 1) Verify printer target & inspect current MD5s
-        out = sess.run("printf '%s%s\\n' '@@T' \"ARGET_START\"; cat /customer/mod/TARGET 2>/dev/null; printf '%s%s\\n' '@@T' \"ARGET_END\"")
+        # 1) Verify printer target & idle state
+        out = sess.run(
+            "printf '%s%s\\n' '@@T' \"ARGET_START\"; cat /customer/mod/TARGET 2>/dev/null; "
+            "printf '%s%s\\n' '@@T' \"ARGET_END\"; "
+            "printf '%s%s\\n' '@@L' \"IVE_START\"; cat /tmp/sg_live.json 2>/dev/null; "
+            "printf '\\n%s%s\\n' '@@L' \"IVE_END\""
+        )
         actual_target = ""
         in_target = False
+        in_live = False
         target_lines: list[str] = []
+        live_lines: list[str] = []
         for ln in out.splitlines():
             s = ln.strip()
             if s == "@@TARGET_START":
                 in_target = True
                 continue
             if s == "@@TARGET_END":
-                break
+                in_target = False
+                continue
+            if s == "@@LIVE_START":
+                in_live = True
+                continue
+            if s == "@@LIVE_END":
+                in_live = False
+                continue
             if in_target and s:
                 target_lines.append(s)
+            elif in_live and s:
+                live_lines.append(s)
         for s in target_lines:
             if s.startswith("TARGET_ID="):
                 actual_target = s.split("=", 1)[1].strip().strip("'\"")
@@ -496,6 +513,20 @@ def deploy_items(
             raise RuntimeError(
                 f"TARGET mismatch on {host}: got '{actual_target or 'unknown'}', expected '{expected_target}'"
             )
+
+        if not allow_printing and live_lines:
+            import json as _json
+            try:
+                live = _json.loads("\n".join(live_lines))
+                heat = live.get("heat") or {}
+                job = live.get("job") or {}
+                if heat.get("printing") or job.get("active"):
+                    raise RuntimeError(
+                        f"Printer {host} is currently printing — refusing live deploy "
+                        "(pass --allow-printing to override)"
+                    )
+            except _json.JSONDecodeError:
+                pass
 
         md5_cmds = []
         for idx, it in enumerate(items):
@@ -695,7 +726,9 @@ def run_watch_loop(
             watch_comps |= c
             watch_files |= f
     else:
-        watch_comps = {"www", "sgtap", "sgcam"}
+        watch_comps = {"www", "sgcam"}
+        if args.watch_sgtap:
+            watch_comps.add("sgtap")
         watch_files = {"__ALL_CUSTOMER__"}
 
     stop = False
@@ -718,7 +751,7 @@ def run_watch_loop(
             if comps or files:
                 items = build_and_collect(comps, files, work, aa, args.verbose, False)
                 if not args.build_only:
-                    deploy_items(host, password, target, items, args.force, not args.no_restart)
+                    deploy_items(host, password, target, items, args.force, not args.no_restart, args.allow_printing)
         except Exception as exc:
             log_line(f"[{ts_prefix()}] ERR   {exc}")
 
@@ -738,13 +771,16 @@ def run_watch_loop(
         changed |= {k for k, m in cur2.items() if prev.get(k) != m}
         prev = cur2
         comps, files = map_watch_changes(changed)
+        if not args.targets and not args.watch_sgtap and "sgtap" in comps:
+            comps.discard("sgtap")
+            log_line(f"[{ts_prefix()}] SKIP  libsgtap.so in watch mode (pass --watch-sgtap or explicit 'sgtap' to enable)")
         if not comps and not files:
             continue
         log_line(f"[{ts_prefix()}] CHG   {', '.join(sorted(changed)[:5])}{' ...' if len(changed) > 5 else ''}")
         try:
             items = build_and_collect(comps, files, work, aa, args.verbose, False)
             if not args.build_only:
-                deploy_items(host, password, target, items, args.force, not args.no_restart)
+                deploy_items(host, password, target, items, args.force, not args.no_restart, args.allow_printing)
         except Exception as exc:
             log_line(f"[{ts_prefix()}] ERR   {exc}")
     log_line(f"[{ts_prefix()}] WATCH stopped")
@@ -771,6 +807,8 @@ def main() -> int:
     ap.add_argument("--build-only", action="store_true", help="Rebuild locally without connecting to printer")
     ap.add_argument("--dry-run", action="store_true", help="Show plan without building or deploying")
     ap.add_argument("--force", action="store_true", help="Upload even if remote MD5 already matches")
+    ap.add_argument("--allow-printing", action="store_true", help="Allow deploying even while a print is active")
+    ap.add_argument("--watch-sgtap", action="store_true", help="Include libsgtap.so in --watch/--bg auto-deploy (off by default)")
     ap.add_argument("--no-restart", action="store_true", help="Do not restart sgwebd/sgcam after deploy")
     ap.add_argument("--verbose", action="store_true", help="Print full compiler/build output")
     ap.add_argument("--watch", action="store_true", help="Watch files in foreground and auto-deploy on change")
@@ -841,7 +879,7 @@ def main() -> int:
                 ("--log", args.log),
             ):
                 cmd.extend([flag, val])
-            for flag in ("build_only", "force", "no_restart", "verbose", "now"):
+            for flag in ("build_only", "force", "allow_printing", "watch_sgtap", "no_restart", "verbose", "now"):
                 if getattr(args, flag):
                     cmd.append("--" + flag.replace("_", "-"))
             cmd.extend(args.targets)
@@ -897,7 +935,7 @@ def main() -> int:
             log_line(f"DONE  built {len(items)} artifact(s) (build-only)")
             return 0
 
-        deploy_items(host, pw, target, items, args.force, not args.no_restart)
+        deploy_items(host, pw, target, items, args.force, not args.no_restart, args.allow_printing)
         return 0
     except Exception as exc:
         log_line(f"ERR   {exc}")

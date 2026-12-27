@@ -23,43 +23,19 @@ import re
 import sys
 import zlib
 
-PROTECTED = {"cis_0", "cis_1", "ipl", "ipl_cust", "uboot"}
-FOOTER_MAGIC = b"12345678"
-LEB_SIZE = 126976
-SCRIPT_MAX = 4096
-
-FATLOAD_RE = re.compile(
-    r"(fatload usb 0 0x[0-9a-fA-F]+ \$\(UpgradeImage\) )(0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+)")
-PARTITION_RE = re.compile(r"^# File Partition: (\S+)")
-
-
-def align(n, a):
-    return (n + a - 1) // a * a
-
-
-def hex_like(old_token, value):
-    """Format value as hex using the same letter case as old_token."""
-    s = "%x" % value
-    return "0x" + (s.upper() if old_token[2:] != old_token[2:].lower() else s)
-
-
-def split_sections(lines):
-    """[(section_name or None for header, [lines])]"""
-    sections = [(None, [])]
-    for line in lines:
-        m = PARTITION_RE.match(line)
-        if m:
-            sections.append((m.group(1).removesuffix(".es"), []))
-        sections[-1][1].append(line)
-    return sections
-
-
-def replace_size_tokens(line, old_size, new_size):
-    """Replace hex tokens equal to old_size (any case) by new_size, keeping case style."""
-    def sub(m):
-        tok = m.group(0)
-        return hex_like(tok, new_size) if int(tok, 16) == old_size else tok
-    return re.sub(r"0x[0-9a-fA-F]+", sub, line)
+from pack_common import (
+    FATLOAD_RE,
+    FOOTER_MAGIC,
+    LEB_SIZE,
+    PROTECTED_CHUNKS as PROTECTED,
+    PROTECTED_SECTIONS,
+    SCRIPT_MAX,
+    align,
+    hex_like,
+    is_protected_chunk,
+    replace_size_tokens,
+    split_sections,
+)
 
 
 def main():
@@ -83,7 +59,7 @@ def main():
         name, _, path = r.partition("=")
         if name not in by_name:
             sys.exit(f"unknown chunk '{name}' (known: {', '.join(by_name)})")
-        if name in PROTECTED:
+        if is_protected_chunk(name):
             sys.exit(f"refusing to replace boot-critical chunk '{name}'")
         replacements[name] = path
 
@@ -108,7 +84,7 @@ def main():
         known = {s for s, _ in sections if s}
         if keep - known:
             sys.exit(f"unknown section(s) {keep - known} (known: {', '.join(sorted(known))})")
-        if keep & {"cis", "set_partition", "ipl", "ipl_cust", "uboot", "set_config"}:
+        if keep & set(PROTECTED_SECTIONS):
             sys.exit("--only must not include boot-critical or layout/env sections")
         # header (comments) + kept sections + the end-of-script line
         end_line = sections[-1][1][-1]

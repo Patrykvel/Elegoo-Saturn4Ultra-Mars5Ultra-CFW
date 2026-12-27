@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 SRC=mods/src/sgtap; OUT="${SGTAP_OUT:-build/sgtap}"; WORK_DIR="${WORK:-work}"; LIB="$WORK_DIR/fs/rootfs/lib"
 CC=arm-linux-gnueabihf-gcc
 CFLAGS="-std=gnu11 -U_TIME_BITS -U_FILE_OFFSET_BITS -O2 -Wall -Wextra -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard -fno-stack-protector"
+[ "${WERROR:-1}" = 1 ] && CFLAGS="$CFLAGS -Werror"
 # Target profile: auto-detected from $WORK via tools/targets.py unless TARGET_CFLAG is already passed by build_mod.sh
 if [ -z "${TARGET_CFLAG:-}" ] && [ -f "$WORK_DIR/manifest.json" ]; then
     eval "$(python3 tools/targets.py detect "$WORK_DIR" --shell)"
@@ -27,21 +28,25 @@ mkdir -p "$OUT"
 $CC $CFLAGS -Wno-format-truncation -fPIC -shared -nostdlib -Wl,-z,defs -o "$OUT/libsgtap.so" "$SRC/sgtap.c" \
     "$LIB/libc.so.6" "$LIB/libdl.so.2" "$LIB/libpthread.so.0" -lgcc
 if [ "${SGTAP_LIB_ONLY:-0}" != 1 ]; then
-    $CC $CFLAGS -nostdlib -o "$OUT/sgtest" \
-        "$(dirname "$($CC -print-file-name=crt1.o)")"/{crt1.o,crti.o} "$SRC/sgtest.c" \
-        "$LIB/libc.so.6" "$(dirname "$($CC -print-file-name=crt1.o)")/libc_nonshared.a" -lgcc \
-        "$(dirname "$($CC -print-file-name=crt1.o)")/crtn.o" \
-        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 2>/dev/null || echo "sgtest: build failed (test only)"
     CRT="$(dirname "$($CC -print-file-name=crt1.o)")"
-    $CC $CFLAGS -nostdlib -o "$OUT/sglogtest" "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sglogtest.c" \
+    $CC $CFLAGS -Wno-format-truncation -nostdlib -o "$OUT/sgtest" \
+        "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgtest.c" \
         "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
-        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 2>/dev/null || echo "sglogtest: build failed (test only)"
-    $CC $CFLAGS -nostdlib -o "$OUT/sgspitest" "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgspitest.c" \
+        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3
+    $CC $CFLAGS -Wno-format-truncation -nostdlib -o "$OUT/sglogtest" \
+        "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sglogtest.c" \
         "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
-        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 2>/dev/null || echo "sgspitest: build failed (test only)"
-    $CC $CFLAGS -nostdlib -o "$OUT/sgdisptest" "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgdisptest.c" \
-        "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
-        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 2>/dev/null || echo "sgdisptest: build failed (test only)"
+        -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3
+    if [ "${AA:-0}" = 1 ]; then
+        $CC $CFLAGS -Wno-format-truncation -nostdlib -o "$OUT/sgspitest" \
+            "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgspitest.c" \
+            "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
+            -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3
+        $CC $CFLAGS -Wno-format-truncation -nostdlib -o "$OUT/sgdisptest" \
+            "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgdisptest.c" \
+            "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
+            -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3
+    fi
 fi
 # every versioned symbol must exist in glibc 2.28
 bad=$(arm-linux-gnueabihf-objdump -T "$OUT/libsgtap.so" | grep -oE 'GLIBC_[0-9.]+' | sort -uV |

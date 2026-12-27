@@ -21,3 +21,4 @@
 ## Next Steps
 1. Live print on `192.168.1.42` after power cycle: verify `640×360` preview, `max_isl_cm2`/`isl_cnt`/`max_isl_ymax`/`chord_mm`/`mono` in `peel_log.csv`, Auto-Slow transitions, Resin Profile `UV %`.
 2. Package 6-target release bundles only when explicitly requested.
+3. **Rebuild Windows CFW Builder `.exe` (`cfw-builder` release)** after publishing the next signed CFW release (`v1.5.4+`): run `gh workflow run build-windows-app.yml -f patches_release_tag=v<X.Y.Z>` (do **not** rebuild against unsigned `v1.5.3`) so the `.exe` ships with Ed25519 signature verification (`manifest.json.sig` + OTA), versioned `cfw_update_<target>_v<X.Y.Z>.tar.gz` parsing, and locked-root first-visit password instructions.

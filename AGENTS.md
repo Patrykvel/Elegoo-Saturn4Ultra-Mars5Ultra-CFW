@@ -16,6 +16,7 @@ Custom firmware (customer-volume-only mod) for Elegoo Saturn 4 Ultra 16K / 12K a
 10. **Tooltips:** every new WebGUI feature/toggle/setting needs a descriptive `#sgtip` entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`).
 11. **Skills (`.agents/skills/`):** load the matching skill before cross-layer, C patch-point, target, test, live-deploy, release, or log-analysis work.
 12. **T3 Code thread commit badge:** when working in a T3 Code thread, prefix the thread title with `🔴 ` (`t3_thread_update`, `action: "rename"`) as soon as you leave uncommitted edits in the repo, and switch the prefix to `🟢 ` right after committing them (keep the existing title text).
+13. **Incremental scope & token discipline:** keep full analysis quality, but work **one issue/topic at a time** directly on the current branch — do not spawn extra branches/worktrees, parallel subagents/delegates, or sweeping multi-issue batches unless explicitly requested; keep reads targeted and diffs minimal.
 
 ## Hard Safety Constraints (Never Break)
 

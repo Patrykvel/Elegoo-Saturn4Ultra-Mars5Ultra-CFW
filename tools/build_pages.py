@@ -88,11 +88,170 @@ def _copy_assets(repo_root: Path, out_dir: Path) -> tuple[bool, bool]:
             if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
                 shutil.copy2(p, img_dst / p.name)
 
+    manual_img_src = repo_root / "docs" / "manual_img"
+    if manual_img_src.is_dir():
+        manual_img_dst = out_dir / "manual_img"
+        manual_img_dst.mkdir(parents=True, exist_ok=True)
+        for p in sorted(manual_img_src.iterdir()):
+            if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                shutil.copy2(p, manual_img_dst / p.name)
+
     has_manual = False
     manual_src = repo_root / "docs" / "user_manual.html"
     if manual_src.is_file():
         has_manual = True
     return has_shots, has_manual
+
+
+def _lightbox_snippet(img_selector: str) -> str:
+    return f"""
+<style>
+{img_selector}{{cursor:zoom-in;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}}
+{img_selector}:hover{{border-color:rgba(96,165,250,.6)!important;box-shadow:0 8px 28px rgba(0,0,0,.45)}}
+#sg-lb{{
+  position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(5,8,15,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  padding:52px 18px 22px;box-sizing:border-box;
+}}
+#sg-lb.open{{display:flex}}
+#sg-lb-bar{{
+  position:fixed;top:0;left:0;right:0;z-index:10001;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 18px;background:rgba(11,15,23,.82);border-bottom:1px solid rgba(148,163,184,.18);
+  font-family:system-ui,-apple-system,sans-serif;font-size:13px;color:#cbd5e1;
+}}
+#sg-lb-bar-right{{display:flex;align-items:center;gap:10px}}
+#sg-lb-open{{
+  color:#93c5fd;text-decoration:none;padding:5px 10px;border-radius:8px;
+  border:1px solid rgba(148,163,184,.25);background:rgba(30,41,59,.7);font-weight:600;
+}}
+#sg-lb-open:hover{{border-color:#60a5fa;color:#fff;text-decoration:none}}
+#sg-lb-close,#sg-lb-prev,#sg-lb-next{{
+  appearance:none;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.82);color:#f8fafc;
+  cursor:pointer;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
+  font-family:system-ui,-apple-system,sans-serif;transition:border-color .15s,background .15s;
+}}
+#sg-lb-close{{width:34px;height:34px;font-size:22px;line-height:1}}
+#sg-lb-close:hover,#sg-lb-prev:hover,#sg-lb-next:hover{{border-color:#60a5fa;background:rgba(30,41,59,.95)}}
+#sg-lb-prev,#sg-lb-next{{
+  position:fixed;top:50%;transform:translateY(-50%);z-index:10001;
+  width:44px;height:56px;font-size:28px;line-height:1;
+}}
+#sg-lb-prev{{left:14px}}
+#sg-lb-next{{right:14px}}
+#sg-lb-stage{{
+  max-width:94vw;max-height:80vh;overflow:auto;display:flex;align-items:center;justify-content:center;
+  border-radius:12px;
+}}
+#sg-lb-stage.zoomed{{align-items:flex-start;justify-content:flex-start}}
+#sg-lb-img{{
+  display:block;max-width:92vw;max-height:78vh;width:auto;height:auto;object-fit:contain;
+  border-radius:10px;border:1px solid rgba(148,163,184,.24);box-shadow:0 24px 64px rgba(0,0,0,.65);
+  background:#090d16;cursor:zoom-in;
+}}
+#sg-lb-stage.zoomed #sg-lb-img{{max-width:none;max-height:none;cursor:zoom-out}}
+#sg-lb-cap{{
+  margin-top:12px;max-width:86ch;text-align:center;color:#cbd5e1;
+  font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.45;
+}}
+@media (max-width:640px){{
+  #sg-lb-prev,#sg-lb-next{{width:36px;height:44px;font-size:22px}}
+  #sg-lb-prev{{left:6px}}
+  #sg-lb-next{{right:6px}}
+}}
+</style>
+<div id="sg-lb" role="dialog" aria-modal="true" aria-label="Image viewer">
+  <div id="sg-lb-bar">
+    <span id="sg-lb-count"></span>
+    <div id="sg-lb-bar-right">
+      <a id="sg-lb-open" href="#" target="_blank" rel="noopener">Open original &#8599;</a>
+      <button id="sg-lb-close" type="button" aria-label="Close image viewer">&times;</button>
+    </div>
+  </div>
+  <button id="sg-lb-prev" type="button" aria-label="Previous image">&#8249;</button>
+  <div id="sg-lb-stage"><img id="sg-lb-img" alt=""></div>
+  <button id="sg-lb-next" type="button" aria-label="Next image">&#8250;</button>
+  <div id="sg-lb-cap"></div>
+</div>
+<script>
+(function(){{
+  var imgs = Array.prototype.slice.call(document.querySelectorAll({json.dumps(img_selector)}));
+  if (!imgs.length) return;
+  var lb = document.getElementById("sg-lb");
+  var stage = document.getElementById("sg-lb-stage");
+  var lbImg = document.getElementById("sg-lb-img");
+  var cap = document.getElementById("sg-lb-cap");
+  var cnt = document.getElementById("sg-lb-count");
+  var openLink = document.getElementById("sg-lb-open");
+  var btnClose = document.getElementById("sg-lb-close");
+  var btnPrev = document.getElementById("sg-lb-prev");
+  var btnNext = document.getElementById("sg-lb-next");
+  var idx = 0, lastFocus = null;
+
+  function captionFor(el){{
+    var fig = el.closest ? el.closest("figure") : null;
+    if (fig) {{
+      var fc = fig.querySelector("figcaption");
+      if (fc && fc.textContent.trim()) return fc.textContent.trim();
+    }}
+    return el.getAttribute("alt") || "";
+  }}
+  function show(i){{
+    idx = (i + imgs.length) % imgs.length;
+    var el = imgs[idx];
+    var src = el.currentSrc || el.getAttribute("src") || "";
+    stage.classList.remove("zoomed");
+    lbImg.src = src;
+    lbImg.alt = el.getAttribute("alt") || "";
+    cap.textContent = captionFor(el);
+    cnt.textContent = (idx + 1) + " / " + imgs.length + " — Click image to zoom 1:1";
+    openLink.href = src;
+    btnPrev.style.display = imgs.length > 1 ? "" : "none";
+    btnNext.style.display = imgs.length > 1 ? "" : "none";
+  }}
+  function openAt(i){{
+    lastFocus = document.activeElement;
+    show(i);
+    lb.classList.add("open");
+    document.body.style.overflow = "hidden";
+    btnClose.focus();
+  }}
+  function close(){{
+    lb.classList.remove("open");
+    stage.classList.remove("zoomed");
+    document.body.style.overflow = "";
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+  }}
+
+  imgs.forEach(function(el, i){{
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    if (!el.getAttribute("title")) el.setAttribute("title", "Click to enlarge");
+    el.addEventListener("click", function(e){{ e.preventDefault(); openAt(i); }});
+    el.addEventListener("keydown", function(e){{
+      if (e.key === "Enter" || e.key === " ") {{ e.preventDefault(); openAt(i); }}
+    }});
+  }});
+
+  lbImg.addEventListener("click", function(e){{
+    e.stopPropagation();
+    stage.classList.toggle("zoomed");
+  }});
+  btnClose.addEventListener("click", close);
+  btnPrev.addEventListener("click", function(e){{ e.stopPropagation(); show(idx - 1); }});
+  btnNext.addEventListener("click", function(e){{ e.stopPropagation(); show(idx + 1); }});
+  lb.addEventListener("click", function(e){{
+    if (e.target === lb || e.target === stage) close();
+  }});
+  document.addEventListener("keydown", function(e){{
+    if (!lb.classList.contains("open")) return;
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowLeft") show(idx - 1);
+    else if (e.key === "ArrowRight") show(idx + 1);
+  }});
+}})();
+</script>
+"""
 
 
 def _build_manual(repo_root: Path, out_dir: Path, site_root: str, repo_url: str) -> bool:
@@ -143,6 +302,12 @@ def _build_manual(repo_root: Path, out_dir: Path, site_root: str, repo_url: str)
             out_html = f"{seo_head}{head_part}</style>\n</head>\n<body>\n{top_nav}{body_part}\n</body>\n</html>\n"
         else:
             out_html = f"{seo_head}</head>\n<body>\n{top_nav}{raw}\n</body>\n</html>\n"
+
+    lightbox = _lightbox_snippet("main img")
+    if re.search(r"</body>", out_html, re.I):
+        out_html = re.sub(r"</body>", lightbox + "\n</body>", out_html, count=1, flags=re.I)
+    else:
+        out_html += lightbox
 
     (out_dir / "manual.html").write_text(out_html, encoding="utf-8")
     return True
@@ -477,7 +642,6 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
         <ul>
           <li>Monitors downward squeeze-out force after retraction and starts UV cure as soon as resin stops flowing within your gram window (down to <code>0.6 s</code>).</li>
           <li>Independent bottom &amp; transition rules eliminate blooming while saving hours on light support layers.</li>
-          <li>Includes a no-UV Dry-Run Tester to benchmark real settling times for any resin.</li>
         </ul>
       </article>
 
@@ -617,7 +781,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div>Not affiliated with, endorsed, or supported by Elegoo. Licensed under GPL-3.0-or-later. No Elegoo binaries are hosted in this repository.</div>
   </div>
 </footer>
-
+{_lightbox_snippet(".hero-shot img, .card img, .phone-pair img")}
 </body>
 </html>
 """

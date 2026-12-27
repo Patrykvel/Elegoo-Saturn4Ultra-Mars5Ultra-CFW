@@ -36,7 +36,7 @@ Use the nearest existing target as the template. Locate each patch point in the 
 | `tools/patch_cs1237.py` | if target uses `cs1237.ko`, verify its MD5 matches `STOCK_MD5` (`77367f47c927e6d38be9241c798807df`) or add a verified site profile for the IRQ-safe patch |
 | `docs/printers/<model>.md`, `docs/printers/README.md` | profile doc, target table row, capability matrix |
 | `docs/BUILDING.md`, `docs/stock_checksums.txt`, `docs/ARCHITECTURE.md` | target tables / checksums |
-| `AGENTS.md` (Targets line), `README.md`, `openspec/project-plan.md` | target lists |
+| `AGENTS.md` (Targets line), `README.md`, `docs/plans/project-plan.md` | target lists |
 | `.agents/skills/{cfw-feature,live-deploy,release-fleet,build-test-image}/SKILL.md`, `tools/deploy_live.py`, `tools/build_release_patches.py`, `.github/workflows/publish-updates.yml`, `tools/ota_proxy/` | fleet loops, target maps, OTA manifest publishing |
 
 Then run `grep -rIl '<newest_existing_target_id>' . --exclude-dir={work,build,out,.git,backups,node_modules}` and handle every hit that enumerates targets (the list above may be stale).

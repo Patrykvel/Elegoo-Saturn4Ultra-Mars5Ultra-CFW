@@ -1,0 +1,129 @@
+# Plan projektu i Roadmapa CFW (`saturn-4-Ultra-12K-16K-CFW`)
+
+Główny dokument architektury, ukończonych funkcji oraz zaplanowanej roadmapy custom firmware (CFW) dla **Elegoo Saturn 4 Ultra (12K / 16K)** i **Mars 5 Ultra (9K)** (Rev A / Rev B = **6 targetów**).  
+Bieżący postęp sesji i najbliższe kroki są śledzone wyłącznie w [`STATUS.md`](../../STATUS.md).  
+Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
+- **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (dynamiczny limit `g/cm²` × aktywny pas frontu Y)
+- **[`plan_lumen_format.md`](plan_lumen_format.md)** — obsługa otwartego formatu druku *LUMEN (`v1.0`)*
+
+**Punkt wyjścia:** `RELEASE V1.5.3+` (`main`, zweryfikowane `1,372/1,372` słowa sygnatur na 6/6 targetach)  
+**Specyfikacja sprzętu i macierz możliwości (`SG_*`):** [`docs/printers/README.md`](../printers/README.md) · **Architektura:** [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md)
+
+---
+
+## 1. Niezmienniki bezpieczeństwa i platformy
+
+* **Wyłącznie wolumen `customer` (UBIFS):** nigdy nie modyfikujemy CIS, IPL, IPL_CUST, U-Boota, układu partycji, środowiska U-Boota, kernela ani `rootfs`. Jedyne `fw_setenv` w projekcie to `EMMCUpgradeEnable` w `mods/customer/mod/stock_restore.sh`.
+* **Zakaz cross-flashu:** obrazy budowane przez `tools/targets.py` → `tools/build_mod.sh` ściśle weryfikują 5 pól tożsamości (`chitu` SHA-256, MD5 i rozmiar obrazu stockowego, `cbd_board_name`, `#upgrade_bin_version`).
+* **Natywne C (`mods/src/sgtap/`):** cross-kompilacja `arm-linux-gnueabihf-gcc` pod glibc **2.28** (32-bit `time_t`/`off_t`, zero ostrzeżeń, `fork`/`vfork`-safe, zakaz `strtol`/`strtoull`/`atoi`/`sscanf`/`scanf`).
+* **Bezpieczeństwo w czasie działania:** każdy moduł patchy pamięci sprawdza tablicę słów `*_sig[]` (wyłącza się przy niezgodności), respektuje kill-switche `/customer/mod/<moduł>_disable`, a pełne załadowanie nowego `libsgtap.so` wymaga fizycznego power-cycle.
+* **100% lokalnie (LAN):** zero wymuszonej chmury i zero przymusowych OTA; pełny podgląd sprzętu bez dodatkowych czujników.
+
+---
+
+## 2. Obsługiwane drukarki i targety (6/6 — Gotowe)
+
+| Target | Drukarka i rewizja | Stock FW | Board ID | LCD | Z Max | Grzałka | UV PWM | Tensometr |
+|---|---|---|---|---|---|---|---|---|
+| `s4u16k_revA` | Saturn 4 Ultra 16K Rev A | `V1.5.9` | `zhinengpai-3dbs009` | `15120×6230` | `220 mm` | Tak (`HAS_HEATER=1`) | SoC `pwm0` (`hw_id=0`) | UART `5 Hz` / IRQ `40 Hz` |
+| `s4u16k_revB` | Saturn 4 Ultra 16K Rev B | `V1.5.7B` | `zhinengpai-3dbs009s` | `15120×6230` | `220 mm` | Tak (`HAS_HEATER=1`) | FPGA PWM0 (`hw_id=4`) | UART `5 Hz` / IRQ `40 Hz` |
+| `s4u12k_revA` | Saturn 4 Ultra 12K Rev A | `V1.5.3` | `zhinengpai-3ds006` | `11520×5120` | `220 mm` | Nie (`HAS_HEATER=0`) | SoC `pwm0` (`hw_id=0`) | CS1237 `40 Hz` |
+| `s4u12k_revB` | Saturn 4 Ultra 12K Rev B | `V1.5.4B` | `zhinengpai-3ds006s` | `11520×5120` | `220 mm` | Nie (`HAS_HEATER=0`) | FPGA PWM0 (`hw_id=4`) | CS1237 `40 Hz` |
+| `m5u_revA` | Mars 5 Ultra 9K Rev A | `V1.4.3` | `zhinengpai-3ds006` | `8520×4320` | `165 mm` | Nie (`HAS_HEATER=0`) | SoC `pwm0` (`hw_id=0`) | CS1237 `40 Hz` |
+| `m5u_revB` | Mars 5 Ultra 9K Rev B | `V1.5.1B` | `zhinengpai-3ds006s` | `8520×4320` | `165 mm` | Nie (`HAS_HEATER=0`) | FPGA PWM0 (`hw_id=4`) | CS1237 `40 Hz` |
+
+---
+
+## 3. Funkcje wdrożone (Gotowe)
+
+### 3.1 Platforma, bezpieczeństwo, aktualizacje i system
+- [x] **6/6 targetów z kontraktem `SG_*` (`sgaddr.h`, `tools/targets.py`, `check_addrs.py`)** — 100% weryfikacji sygnatur (`1,372/1,372` słów), zero `#ifdef` na modele w modułach funkcji.
+- [x] **Patch busy-loopów CPU (`tools/patch_cpu.py`)** — obniżenie obciążenia CPU na wszystkich 6 binarkach `chitu` (UI sleep, skan kamery, UDP poll, poprawka wznowienia po „low resin”).
+- [x] **Tensometr 40 Hz na wszystkich drukarkach (`sglog.c`, `tools/patch_cs1237.py`, `gauge_mode.sh`)** — natywne 40 Hz CS1237 na 12K/M5U z 2-stopniowym filtrem anty-glitchowym (hold-off 10 próbek + rekurencyjna `median3`) oraz bezpieczny, przełączany na żywo z WebGUI tryb IRQ `5 Hz ↔ 40 Hz` na 16K.
+- [x] **Upload plików `> 2 GB` (`sgtap.c`)** — poprawka limitu 2 GB w stockowym `chitu`.
+- [x] **Pakowanie `app.gz.bin` → `/tmp/sgweb/index.html` (`tools/build_www.py`, `cfw_update.sh`)** — oszczędność miejsca na partycji `/customer` UBIFS (~`435 KB` zapasu pod OTA).
+- [x] **1-Click WebGUI Wi-Fi OTA (`cfw_update.sh`, `tools/release.sh`, Cloudflare CORS proxy + fallback GitHub Pages)** — sprawdzanie wersji po stronie przeglądarki (drukarka offline), weryfikacja targetu i MD5, zachowanie hasła/profili, auto-reload przeglądarek, śledzenie `boot_id` (`RESTART PRINTER`).
+- [x] **Windows CFW Builder (`tools/win_builder/`, `win_patches.zip`)** — auto-wykrywanie drukarki w LAN, auto-pobieranie najnowszych patchy delta z GitHuba, weryfikacja MD5 na pendrive FAT32, opcja 40 Hz / Recover 5 Hz dla 16K.
+- [x] **Ochrona ustawień i Wi-Fi (`machguard.tcl`, `machlib.tcl`, `stock_restore.sh`)** — naprawa stockowego błędu resetu kalibracji/Wi-Fi (walidacja CRC + kroczące kopie zapasowe) oraz bezpieczny powrót do stocka.
+- [x] **Prywatność i diagnostyka (`sgwebd.tcl`, `sgsys.c`)** — blokada Elegoo Cloud / OTA z przełącznikiem na żywo bez restartu, Profile Konfiguracji v2 (`#sgprof 2`), zredagowane paczki `/api/diag` (ukrywanie SSID/haseł Wi-Fi i kluczy RTM), monitory CPU/RAM/Storage i regulacja `UI loop sleep`.
+- [x] **Strona GitHub Pages i instrukcja (`tools/build_pages.py`, `docs/manual_src.html`)** — landing page Midnight Glass, galeria zrzutów ekranu, `manual.html`, metadane SEO/JSON-LD.
+
+### 3.2 Zamknięta pętla ruchu 40 Hz (Wait, Tilt, Lift, oś Z)
+- [x] **Dynamic Wait (`sgwait.c`)** — real-time detekcja ustania przepływu żywicy (do `0.6 s`) z regresją OLS + kontrolą krzywizny 3-oknowej, odrębnymi regułami dla warstw bazowych/raftu, skracaniem `min_wait` na cienkich podporach i boostem przy skoku wysp, **`0 s` pre-arm** dla plików ze zerowym `rest_time_after_drop`, **Wait & Heat** (16K) oraz narzędzie dry-run **Wait Times Testing** (`sgwtest.c`).
+- [x] **Unified Tilt Control — `Tilt Speed Profile` (`sgtilt.c`)** — naprawa stockowego błędu 2-stopniowego tiltu (TMC5130/fq6630), profile 1/2-stopniowe Release i Return (`10–144 °/s`, blok `1..N` i `>N`, działanie także w trybie Fast przez `T_PROFPTR`), **Slow Layers** per plik z opcjonalnym sygnałem dźwiękowym, ręczny **X Move** oraz **Quiet Tilt Motor** (`PWM_FREQ 1→0`, ~31 kHz).
+- [x] **Dynamic Lift + Auto-Slow (`sgdl.c`, `sgtilt.c`)** — adaptacyjna prędkość startu odrywania (`10 °/s` → sufit) z deadbandem `75–100%` limitu, proporcjonalnym krokiem w dół, łagodnym ramp-upem `+6%` i pre-spowolnieniem **Auto-Slow** przy nagłym skoku pełnej wyspy (`max_island_cm2`) z zamkniętopętlowym *early-exit* (`< 55%` limitu) i płynnym soft-handoffem na warstwie `N+1`.
+- [x] **Dynamic Tilt — Adaptacyjny kąt skoku (`sgpeel.c`, `sgtilt.c`)** — zunifikowany detektor oderwania (Option A, wspólny dla Lift i Tilt), płynne hamowanie sprzętowe `VMAX = 0` i synchronizacja `axis->cur_steps` (`45°–140°`), **Geometry Gate** z RLE (dźwignia zawiasu + ochrona wieloczęściowa), kalibrowana podłoga wyporności z masy stołu (`0.27 × plate_g` + live `sp_peakmin_with_buoy`), `reb_lost` / `sec_pull` guard, `skip_vfast` (limit `50 °/s` przed hamowaniem), opcjonalny **Snap-off finish (`12°`)**, logowanie `peel_log.csv` + per-job `.peel.csv`.
+- [x] **Z Single Rise (`sgzlift.c`)** — zastąpienie stockowego wolnego 2-etapowego kroku Z (`0.05 mm/s`) jednym płynnym podnoszeniem podczas powrotu kadzi (`0.05–5.0 mm/s`).
+- [x] **Z-Axis Lift & Homing Control (`sgmach.c`, `sgheat.c`, `sgweb.c`, WebGUI)** — konfigurowalna prędkość podnoszenia Z po druku / pauzie / stopie / manualu (`1–12 mm/s`), tryb podnoszenia po druku (`Relative +mm` / `Always to Top`, `10–maxz mm`) oraz prędkość bazowania Z (`2–10 mm/s`, dotyk końcowy stałe `1.0 mm/s`), z trwałym zapisem `H_SAVEMACH` i auto-backupem `/api/zmotion`.
+- [x] **Plate Control & Z Monitor (`sgheat.c`, `sgzmon.c`)** — ręczny jog Z (`100 / 10 / 1 / 0.1 mm`), `Top`, `Floor` (`3 mm` / `6 mm` Flex Plate), natychmiastowy `Stop`, monitoring kroku Z w µm per warstwa oraz rejestr `LEVELS.csv`.
+
+### 3.3 Silnik RLE w locie, optyka, żywice i kalibracja
+- [x] **Podgląd warstwy i metryki wysp RLE (`sglayer.c`, `sglayer_cc.h`)** — pasywny dekoder SPI RLE generujący `640×360` podgląd na żywo (`/tmp/sgweb/layer.pgm`), `cm2`, `ymin`/`ymax`, `zones`, natywną szerokość cięciwy (`chord_mm`), `mono` oraz pełnorozdzielczościowy Union-Find bez alokacji dla **`max_island_cm2`, `island_count`, `max_island_ymax`**.
+- [x] **True 2-Stage Elephant Foot Compensation (`sgefc.c`, `sgefcalg.h`)** — dzielenie warstw bazowych i przejściowych w locie w strumieniu SPI RLE na 2 osobne ekspozycje **Core → Edge** (bez ponownego cięcia w slicerze), plus tryby *1-Stage Erosion*, *1-Stage Edge Dimming*, generator **6-strefowej kalibracji EFC** oraz interaktywny diagram osi czasu ekspozycji.
+- [x] **Per-Resin XY Shrinkage Compensation (`sgxyalg.h`, `sgefc.c`)** — niezależne skalowanie X/Y (`95–105%`) wokół środka stołu w locie w strumieniu RLE z trybami **Area-AA** (domyślny) i **Nearest** oraz detekcją przycinania krawędzi.
+- [x] **Resin Profiles z mocą UV `%` i Manual Exposure (`sgexpo.c`, `sgwebd.tcl`, WebGUI)** — profile per żywica i wysokość warstwy (`bottom`/`normal` exposure, wait, **UV Power `30–100%`** na Rev A SoC i Rev B FPGA, EFC, XY Shrinkage), ostrzeżenie o rozbieżności profilu z plikiem `.goo`, nadpisywanie czasu naświetlania na żywo w trakcie druku.
+- [x] **Exposure Calibration Studio (`12_calibration.js`, `sgmx.c`, `sgmxmask.h`)** — przeglądarkowy slicer `.stl`/`.goo`/`.ctb` w natywnej rozdzielczości LCD, 1–8 stref ekspozycji z wypukłymi **tabliczkami 3D** (`#1 1.85s · 35um · UV100%`), samouzbrajające się nagłówki `CFWMX`/`CFWEFC` przy ponownym druku, 1-click *Generate, Upload & Print*, **Spot Vat Clean** oraz **6-Zone LCD Test**.
+- [x] **Guided Bed Leveling (`sglevel.c`, `14_leveling.js`)** — 7-krokowy kreator z niskosiłowym pomiarem krążka (`100–600 g`), miganiem celownika LCD bez UV, przelicznikiem obrotów śrub w notacji zegarowej **Klipper `HH:MM`** (z wieloobrotową spiralą), wbudowanym generatorem krążka oraz testem **Low-Force 4-Paper Check**.
+- [x] **Force Sensor Calibration Wizard (`08_layout_cal.js`, `sgweb.c`)** — 5-krokowy kreator kalibracji nachylenia `K` (`raw/g`) i masy suchego stołu `PLATE`, wykres regresji liniowej oraz automatyczne odzyskiwanie uszkodzonego zera po starcie (*boot-zero recovery*).
+
+### 3.4 Ochrona kuwety, grzanie, chłodzenie i kamera
+- [x] **Vat Debris Guard & Manual Debris Test (`sgvat.c`, `sgweb.c`, WebGUI)** — 3-poziomowa ochrona przed resztkami w kuwecie przy starcie druku (uczenie `Z_base` z mediany 5 wpisów `LEVELS.csv`), **2-poziomowa ochrona uderzeń w fazie pre-print `HEAT` na 16K** (`ph == 11`), bezpieczne wycofanie wyłącznie w górę `vat_safe_lift_z()` (eliminacja klekotania `Z_STOP`) oraz delikatny ręczny test 20 Hz (`0.6 mm/s`, stop przy `~900 g`).
+- [x] **Hybrid Suction Cup Detector + Squish Stress (`sglayer_cc.h`, `sglayer.c`, `sgpeel.c`, `sgdl.c`, `sgwait.c`, `sgtilt.c`, WebGUI)** — równoległy bezalokacyjny 4-spójny scanline Union-Find na pustkach (`struct lp_cav`, ~55 KB BSS), klasyfikator 40 Hz peel + hydrauliczny squish (`sp_suc_update`, zweryfikowany na żywo: 0/80 fałszywych alarmów na odpowietrzonym kielichu i 125/125 na nieodpowietrzonym), przełącznik `Suction Cup Protection` (`#dlsuc`, `dynlift suction 0|1`, `#sgprof 2`), +5 kolumn w `peel_log.csv`, wykresy `Cavity` / `Squish Stress` i alerty w Telemetry Studio.
+- [x] **Print Detachment / Zero-Peel Alert (`sgvat.c`, `13_telemetry.js`, WebGUI)** — 4-regułowy detektor oderwania modelu z bramkowaniem `< 1.85 × peak_min` i `< 190 g/cm²` (eliminacja fałszywych alarmów `Early bare-plate` na zdrowych mostach/monolitach), popup `#detachdlg`, podświetlanie w Telemetry Studio, ręczna pauza i trwały przełącznik `VATGUARD`.
+- [x] **Smart Vat Heating (16K) & Automated Resin Mixing (6/6) (`sgheat.c`)** — termostatyczne grzanie kuwety do `50 °C` i podtrzymanie w trakcie druku na 16K + mieszanie żywicy osią Z przed drukiem (z bezpiecznym wolnym pierwszym suwem przeciwko fałszywemu alarmowi foreign-matter).
+- [x] **Smart UV Fan 25 kHz (`sgfan.c`)** — regulacja wentylatora UV `20–100%`, kickstart rozruchu, wygaszanie po druku oraz ultradźwiękowe PWM **25 kHz** usuwające fabryczny pisk 200 Hz na 12K/M5U.
+- [x] **Flex Plate (`+3.0 mm`) (`sgmach.c`)** — jedno-klikowa kompensacja offsetu Z i objętości żywicy.
+- [x] **Kamera na żywo i Auto-Timelapse (`sgcam.c`, `sgwait.c`)** — strumień RTSP → fMP4 bez narzutu CPU przy zamkniętym podglądzie, pełne wsparcie **iOS Safari (`ManagedMediaSource`)**, natywny fullscreen oraz **Auto-Timelapse** H.264 zsynchronizowany z warstwą powyżej `Z = 40 mm` z limitem 2 GB.
+
+### 3.5 WebGUI, Mobile Cockpit i Telemetry Studio
+- [x] **Modułowy frosted-glass WebGUI (`mods/src/www/` → `tools/build_www.py`, `audit_gui.py --strict`)** — 6 motywów (`Midnight Glass`, `Carbon Amber`, `Space Graphite`, `Silver Frost`, `Titanium Mist`, `Sandstone Glass` + `Auto`), skalowanie HiDPI/2K/4K, pływający sidebar, tooltipy `#sgtip`, karty drag-and-drop, domyślne tryby `Simulator` przy bezczynności i `Live layers` w trakcie druku.
+- [x] **Mobile Cockpit & Dedicated Camera Tab** — kompaktowy widok telefonu (`mob-compact`), 1-rzędowe zakładki Library, 1-ekranowe kreatory kalibracji, tryb Landscape Cockpit, fullscreen wykresów i osobna zakładka Camera.
+- [x] **Telemetry Studio & 4K PNG Export (`13_telemetry.js`)** — zsynchronizowane wykresy z pełną obwiednią 40 Hz min/max, podglądem `Max Island` / `Islands` / `Peel Stress (g/cm²)`, pigułkami anomalii, Algorithm Inspector, odtwarzaniem logów z historii lub drag-and-drop oraz 1-click eksportem **4K UHD PNG** (dopasowanym do aktywnego motywu) i CSV/ZIP.
+
+---
+
+## 4. Zaplanowana roadmapa (Do zrobienia)
+
+### Faza A — Bezpieczeństwo druku i weryfikacja sprzętu *(Priorytet bieżący: P0)*
+- [ ] **A.1 On-Printer Detachment Auto-Pause & Buzzer (`sgvat.c`, `sgtilt.c`, `sgwebd.tcl`, WebGUI)**
+  - Przeniesienie rdzenia detekcji oderwania dużych wysp (`max_island_cm2 >= 3 cm²` + utrzymujący się zanik piku peel/squish) bezpośrednio do `libsgtap.so`, z opcjonalną **auto-pauzą** chroniącą żywicę/FEP oraz powiadomieniem brzęczykiem drukarki.
+- [ ] **A.2 Weryfikacja Mars 5 Ultra na żywym wydruku (`m5u_revA` / `m5u_revB`)**
+  - Potwierdzenie podłogi wyporności `SG_PEEL_PEAKMIN = 180 g` i kalibracji `peel_log.csv` na fizycznym wydruku Mars 5 Ultra.
+
+### Faza B — Automatyzacja Tilt Control *(Priorytet: P0–P1)*
+- [ ] **B.1 Tryb Full Auto Tilt Control (`sgauto.h`, `sglayer.c`, `sgpeel.c`, `sgdl.c`, `sgtilt.c`, `sgwait.c`, WebGUI)** — *Szczegółowy plan techniczny: [`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)*
+  - Nieinwazyjna nakładka **`Full Auto | Manual`** (bez nadpisywania zapisanych ustawień `Manual`), sterowana jednym wyborem wytrzymałości żywicy/podpór (`Delicate / Balanced / Tough` lub docelowe `g/cm²`).
+  - Dynamiczny limit siły per warstwa: **`lim_eff = clamp(peak_min + stress_g_cm2 × eff_peel_cm2)`**, gdzie `eff_peel_cm2` korzysta z aktywnego pasa frontu Y (`peak_band_cm2` z istniejącego `lp_band_lit[16]`) + korekty ssawki `max_island_cm2` (bez zawyżania przez las drobnych podpór), skalibrowany na realnych logach `peel_log.csv`.
+  - Pełna automatyzacja podparametrów: `Auto-N` (detekcja końca raftu z `BottomLayerCount` + RLE + Z mm, wspólna z Dynamic Wait), SNR-adaptacyjne `grad_g`, kompensowane dźwignią zawiasu i zużyciem FEP (`reb_lost`/`sec_pull`) `win_deg`, adaptacyjne prędkości Release S1/S2 i 2-stopniowy miękki Return z piku squish, koordynacja z Suction Cup Detector oraz automatyczna podłoga szumu `nfloor` w Dynamic Wait.
+
+### Faza C — Powiadomienia, Smart ETA, historia wydruków i PWA *(Priorytet: P1)*
+- [ ] **C.1 Lokalne powiadomienia i webhooki (`sgwebd.tcl`, WebGUI System)**
+  - Opcjonalny lokalny klient HTTP dla **ntfy**, **Telegram**, **Discord** i ogólnego JSON POST (**Home Assistant**): start/koniec/pauza druku, Alert Odklejenia, alert przyssawki, kamień milowy (np. 50%) + opcjonalny snapshot z `sgcam`.
+- [ ] **C.2 Smart ETA i licznik zaoszczędzonego czasu (`sglog.c`, `sgweb.c`, WebGUI)**
+  - Realistyczne ETA z ruchomego okna ostatnich `N` warstw (uwzględniające Dynamic Wait, Dynamic Tilt i Z Single Rise), wyświetlana realna godzina końca (`Ends HH:MM`) oraz licznik czasu zaoszczędzonego względem stocka.
+- [ ] **C.3 Historia wydruków `history.jsonl` i zużycie żywicy (`sglog.c`, `sgwebd.tcl`, WebGUI)**
+  - Lekki dziennik JSON po każdym wydruku (czas rzeczywisty, czas zaoszczędzony, szacowane zużycie żywicy `∑ cm² × h` w `ml`, max `peak_g`, średni `Sep°`, status `OK / Aborted / Alert`) + widok porównawczy w WebGUI.
+- [ ] **C.4 Wsparcie PWA i podgląd timelapse w przeglądarce (`mods/src/www/`)**
+  - `manifest.json` i ikony trybu standalone (iOS/Android) oraz odtwarzanie zapisanych timelapse'ów bezpośrednio w WebGUI.
+
+### Faza D — Diagnostyka fizyki druku i materiały eksploatacyjne *(Priorytet: P1–P2)*
+- [ ] **D.1 Wskaźnik lepkości żywicy na żywo (*Squish Viscosity Index*) (`sgwait.c`, `sgweb.c`, WebGUI)**
+  - Pomiar stałej czasowej opadania siły ściskania / wskaźnika `squish_g / max_island_cm2` → status `Thin / Normal / Thick–Cold` (szczególnie pomocny na 12K/M5U bez grzałki; na 16K sugestia wyższej temperatury).
+- [ ] **D.2 Unsupported Island Detector (`sglayer.c` / `sglayer_cc.h`)**
+  - Wykrywanie nowo pojawiających się wysp o zerowym pokryciu z warstwą `N-1` (potencjalnie niepodparte wyspy w locie).
+- [ ] **D.3 Smart FEP Health (`sgpeel.c`, `sglog.c`, `sgwebd.tcl`, WebGUI)**
+  - Zliczanie skumulowanego pola naświetlenia (`m²`) + długoterminowy trend `Sep°` i `peak_g / cm²` dla warstw referencyjnych + przycisk *"Reset after FEP change"*.
+- [ ] **D.4 Consumables Tracker (`sglog.c`, `sgwebd.tcl`, WebGUI)**
+  - Licznik godzin świecenia UV LED / LCD, przebiegu osi Z (`m`), cykli tiltu i szacowanej ilości żywicy pozostałej w kuwecie (`ml`).
+- [ ] **D.5 Kody przyczyny zatrzymania Dynamic Tilt (`sgpeel.c`, `sgtilt.c`, WebGUI)**
+  - Opcjonalne etykiety przyczyny per warstwa (`shortened`, `gate`, `base`, `full`, `slow`, `obs`) w `#sphist` i `peel_log.csv`.
+
+### Faza E — Quality of Life i otwarte formaty druku *(Priorytet: P2)*
+- [ ] **E.1 Smart Vat Clean — tryb „zatop stary support” (`sgdisp.c`, `sgheat.c`, WebGUI)**
+  - Automatyczny zjazd Z na bezpieczną wysokość przed naświetleniem Spot/Full Vat Clean, aby stary support wtopił się w błonę jako uchwyt do zdjęcia bez skrobania FEP-a.
+- [ ] **E.2 Sekwencja ociekania po druku (*Post-Print Warm Drain / Drip Routine*) (`sgheat.c`, `sgwebd.tcl`, WebGUI)**
+  - Opcjonalne zatrzymanie stołu tuż nad kuwetą po wydruku (na 16K z podtrzymaniem grzałki przez `10–15 min`), aby żywica dokładnie ściekła przed myciem.
+- [ ] **E.3 Szybki *Pre-Flight Check* plików `.goo` / `.ctb` / `.lumen` (`mods/src/www/`)**
+  - Analiza nagłówka przed startem: ostrzeżenie o niezgodnej wysokości warstwy/rozdzielczości LCD z aktywnym *Resin Profile*, estymacja zużycia żywicy (`ml`) i status zabezpieczeń.
+- [ ] **E.4 Obsługa formatu LUMEN (`v1.0`) (`sglumen`, `sglumen_rt.c`, `sgspi.c`, `sgwebd.tcl`, WebGUI)** — *Szczegółowy plan techniczny (EN): [`plan_lumen_format.md`](plan_lumen_format.md)*
+  - Hybrydowe proxy `CFWLUM` `.lumen.goo` + streamingowy dekoder `sglumen` (`zstddeclib.c`, REE → FPGA half-row RLE z pre-decode warstwy `N+1`), automatyczne wykrywanie `.lumen` po USB, pełna obsługa `LROV`, `PREV` PNG, `CRC-32C`/`LHAS` i import `PROF` 1 kliknięciem do *Resin Profiles*.

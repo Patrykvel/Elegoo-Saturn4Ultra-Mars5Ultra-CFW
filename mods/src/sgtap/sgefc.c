@@ -349,8 +349,10 @@ static size_t efc_prepare_frame(int mode, double inset_mm, int cal_on, const int
     return olen;
 }
 
-/* Prepare latest captured burst into efc_out via xy_transform only (no EFC on this layer). */
-static size_t xy_prepare_frame(int xy_x, int xy_y, int xy_aa, int layer, int *out_ms, int *out_clipped)
+/* Prepare latest captured burst into efc_out via xy_transform only (no EFC on this layer).
+ * If keep_buf != 0 and olen > 0, efc_busy stays pinned to the original burst until caller unpins it. */
+static size_t xy_prepare_frame(int xy_x, int xy_y, int xy_aa, int layer, int *out_ms, int *out_clipped,
+                               int keep_buf, int *out_idx, uint32_t *out_len)
 {
     int idx;
     uint32_t len;
@@ -389,7 +391,8 @@ static size_t xy_prepare_frame(int xy_x, int xy_y, int xy_aa, int layer, int *ou
     t1 = mx_raw_us();
 
     pthread_mutex_lock(&efc_lock);
-    efc_busy = -1;
+    if (!keep_buf || olen == 0)
+        efc_busy = -1;
     efc_used_seq = seq;
     if (olen == 0) {
         xy_sk_fail++;
@@ -399,6 +402,10 @@ static size_t xy_prepare_frame(int xy_x, int xy_y, int xy_aa, int layer, int *ou
 
     if (out_ms) *out_ms = (int)((t1 - t0) / 1000u);
     if (out_clipped) *out_clipped = clipped;
+    if (keep_buf && olen > 0) {
+        if (out_idx) *out_idx = idx;
+        if (out_len) *out_len = len;
+    }
     return olen;
 }
 
@@ -426,7 +433,7 @@ static void efc_sleep_until(uint64_t dead_us, uintptr_t P)
         uint64_t now = mx_raw_us();
         struct timespec ts = { 0, 0 };
         uint64_t rem;
-        if (now >= dead_us || HB(P + E_FLAG) != 1 || !efc_on)
+        if (now >= dead_us || HB(P + E_FLAG) != 1)
             return;
         rem = dead_us - now;
         if (rem > 5000u)
@@ -549,10 +556,8 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
 
     dead1 = t_on + (uint64_t)(t_s1_ms * 1000.0);
     efc_sleep_until(dead1, P);
-    if (HB(P + E_FLAG) != 1 || !efc_on) {
+    if (HB(P + E_FLAG) != 1) {
         mx_uv_off();
-        if (HB(P + E_FLAG) == 1)
-            HF(P + E_EXPO) = 0.0f;
         efc_clear_pre();
         pthread_mutex_lock(&efc_lock);
         efc_sk_fail++;
@@ -566,20 +571,23 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     /* UV off -> swap to Stage 2 image (full image in inside-out mode, or core in fallback) -> UV on */
     ((void (*)(int, int))(uintptr_t)MX_UVON)(1, 0);
     if (mx_swap(s2_buf, s2_len) != 0) {
+        char amsg[96], araw[104];
         if (HB(P + E_FLAG) == 1)
             HF(P + E_EXPO) = 0.0f;
         efc_clear_pre();
         pthread_mutex_lock(&efc_lock);
         efc_sk_fail++;
-        snprintf(efc_err, sizeof efc_err, "L%d: Stage 2 swap failed (UV off)", layer + 1);
+        snprintf(efc_err, sizeof efc_err, "L%d: Stage 2 swap failed (UV off, paused)", layer + 1);
         efc_st = 0;
         pthread_mutex_unlock(&efc_lock);
+        snprintf(amsg, sizeof amsg, "EFC Stage 2 LCD swap failed on layer %d — print auto-paused", layer + 1);
+        snprintf(araw, sizeof araw, "efc_s2_swap_fail L%d (len=%u)", layer + 1, (unsigned)s2_len);
+        alert_add(6, "efc", amsg, araw);
+        sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
         return;
     }
     efc_clear_pre();
-    if (HB(P + E_FLAG) != 1 || !efc_on) {
-        if (HB(P + E_FLAG) == 1)
-            HF(P + E_EXPO) = 0.0f;
+    if (HB(P + E_FLAG) != 1) {
         pthread_mutex_lock(&efc_lock);
         efc_sk_fail++;
         snprintf(efc_err, sizeof efc_err, "L%d: stopped after Stage 2 swap", layer + 1);
@@ -721,7 +729,8 @@ static void *efc_thread(void *arg)
                 if (!have)
                     continue;
 
-                int ms = 0, clipped = 0, ok_xy = 0;
+                int ms = 0, clipped = 0, ok_xy = 0, orig_idx = -1;
+                uint32_t orig_len = 0;
                 efc_swapping = 1;
                 float sw = HF(P + W_WAIT), raised = 0.0f;
                 if (sw >= 0.0f && sw < 3.6e6f) {
@@ -729,16 +738,32 @@ static void *efc_thread(void *arg)
                     HF(P + W_WAIT) = raised;
                     __sync_synchronize();
                 }
-                size_t olen = xy_prepare_frame(xy_x, xy_y, xy_aa, layer, &ms, &clipped);
+                size_t olen = xy_prepare_frame(xy_x, xy_y, xy_aa, layer, &ms, &clipped,
+                                               1, &orig_idx, &orig_len);
                 if (olen > 0 && HB(P + E_FLAG) == 0) {
                     if (mx_swap(efc_out, olen) == 0) {
                         ok_xy = 1;
                     } else {
+                        int restored = (orig_idx >= 0 && efc_buf[orig_idx] && orig_len > 0 &&
+                                        HB(P + E_FLAG) == 0 && mx_swap(efc_buf[orig_idx], orig_len) == 0);
                         pthread_mutex_lock(&efc_lock);
                         xy_sk_fail++;
-                        snprintf(xy_err, sizeof xy_err, "L%d: XY swap failed (kept original)", layer + 1);
+                        snprintf(xy_err, sizeof xy_err, "L%d: XY swap failed (%s)", layer + 1,
+                                 restored ? "restored original" : "restore failed, paused");
                         pthread_mutex_unlock(&efc_lock);
+                        if (!restored) {
+                            char amsg[96], araw[104];
+                            snprintf(amsg, sizeof amsg, "XY LCD frame swap failed on layer %d — print auto-paused", layer + 1);
+                            snprintf(araw, sizeof araw, "xy_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
+                            alert_add(6, "efc", amsg, araw);
+                            sg_sdcp_action("pause", layer + 1, "xy_swap_fail");
+                        }
                     }
+                }
+                if (orig_idx >= 0) {
+                    pthread_mutex_lock(&efc_lock);
+                    if (efc_busy == orig_idx) efc_busy = -1;
+                    pthread_mutex_unlock(&efc_lock);
                 }
                 if (raised > 0.0f && HF(P + W_WAIT) == raised) {
                     HF(P + W_WAIT) = sw;
@@ -800,13 +825,24 @@ static void *efc_thread(void *arg)
                                 efc_cnt_pre++;
                                 pthread_mutex_unlock(&efc_lock);
                             } else {
+                                int e0 = (HB(P + E_FLAG) == 0);
+                                int restored = (e0 && orig_idx >= 0 && efc_buf[orig_idx] && orig_len > 0 &&
+                                                mx_swap(efc_buf[orig_idx], orig_len) == 0);
                                 pthread_mutex_lock(&efc_lock);
-                                if (HB(P + E_FLAG) == 0) {
+                                if (e0) {
                                     efc_sk_fail++;
-                                    snprintf(efc_err, sizeof efc_err, "L%d: Core pre-swap failed (kept original)", layer + 1);
+                                    snprintf(efc_err, sizeof efc_err, "L%d: Core pre-swap failed (%s)", layer + 1,
+                                             restored ? "restored original" : "restore failed, paused");
                                 }
                                 if (efc_busy == orig_idx) efc_busy = -1;
                                 pthread_mutex_unlock(&efc_lock);
+                                if (e0 && !restored) {
+                                    char amsg[96], araw[104];
+                                    snprintf(amsg, sizeof amsg, "EFC core LCD swap failed on layer %d — print auto-paused", layer + 1);
+                                    snprintf(araw, sizeof araw, "efc_pre_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
+                                    alert_add(6, "efc", amsg, araw);
+                                    sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
+                                }
                             }
                         } else if (olen > 0) {
                             /* UV turned on while computing erosion (e.g. L0): keep efc_out for Stage 2 fallback */
@@ -859,19 +895,36 @@ static void *efc_thread(void *arg)
                 efc_cur_nlay = nlay;
                 pthread_mutex_unlock(&efc_lock);
 
+                int orig_idx = -1;
+                uint32_t orig_len = 0;
                 size_t olen = efc_prepare_frame(mode, (double)inset_um / 1000.0, cal_on, cz, scale, dim_pct,
-                                                &ms, 0, NULL, NULL,
+                                                &ms, 1, &orig_idx, &orig_len,
                                                 xy_x, xy_y, xy_aa, layer);
                 int ok1 = 0;
                 if (olen > 0 && HB(P + E_FLAG) == 0) {
                     if (mx_swap(efc_out, olen) != 0) {
+                        int restored = (orig_idx >= 0 && efc_buf[orig_idx] && orig_len > 0 &&
+                                        HB(P + E_FLAG) == 0 && mx_swap(efc_buf[orig_idx], orig_len) == 0);
                         pthread_mutex_lock(&efc_lock);
                         efc_sk_fail++;
-                        snprintf(efc_err, sizeof efc_err, "L%d: 1-stage swap failed (kept original)", layer + 1);
+                        snprintf(efc_err, sizeof efc_err, "L%d: 1-stage swap failed (%s)", layer + 1,
+                                 restored ? "restored original" : "restore failed, paused");
                         pthread_mutex_unlock(&efc_lock);
+                        if (!restored) {
+                            char amsg[96], araw[104];
+                            snprintf(amsg, sizeof amsg, "EFC 1-stage LCD swap failed on layer %d — print auto-paused", layer + 1);
+                            snprintf(araw, sizeof araw, "efc_1st_swap_fail L%d (len=%u)", layer + 1, (unsigned)olen);
+                            alert_add(6, "efc", amsg, araw);
+                            sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
+                        }
                     } else {
                         ok1 = 1;
                     }
+                }
+                if (orig_idx >= 0) {
+                    pthread_mutex_lock(&efc_lock);
+                    if (efc_busy == orig_idx) efc_busy = -1;
+                    pthread_mutex_unlock(&efc_lock);
                 }
 
                 pthread_mutex_lock(&efc_lock);

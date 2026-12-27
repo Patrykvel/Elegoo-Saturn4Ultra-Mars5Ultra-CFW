@@ -290,7 +290,8 @@ static void gs_save(void)
 /* peel peak (g, positive) of the release that started at rel_us: baseline = mean of the readings 1.2 .. 0.2 s before */
 static double gs_peak(uint64_t rel)
 {
-    double base = 0, mn = 0;
+    double base = 0, ext = 0;
+    double k_abs = w_k < 0.0 ? -w_k : w_k;
     int nb = 0, nm = 0;
     pthread_mutex_lock(&glock);
     for (unsigned i = 0; i < HIST && i < hpos; i++) {
@@ -300,16 +301,22 @@ static double gs_peak(uint64_t rel)
             base += hist[k].raw;
             nb++;
         } else if (ts >= rel) {
-            if (!nm || hist[k].raw < mn)
-                mn = hist[k].raw;
+            if (w_k >= 0.0) {
+                if (!nm || hist[k].raw < ext)
+                    ext = hist[k].raw;
+            } else {
+                if (!nm || hist[k].raw > ext)
+                    ext = hist[k].raw;
+            }
             nm++;
         }
     }
     pthread_mutex_unlock(&glock);
-    if (nb < 2 || nm < 2 || w_k <= 0)
+    if (nb < 2 || nm < 2 || k_abs < 0.1)
         return 0;
     base /= nb;
-    return base > mn ? (base - mn) / w_k : 0;
+    double pk = (base - ext) / w_k;
+    return pk > 0.0 ? pk : 0.0;
 }
 
 static void gs_finish_scan(void)
@@ -1114,7 +1121,10 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     if (need_latch) {
         sp_latch_geom(0, layer1);
         pthread_mutex_lock(&t_lock);
-        gm = sp_cur_geom;
+        if (layer1 > 0 && sp_geom_layer != layer1)
+            memset(&gm, 0, sizeof gm); /* no fresh frame decoded for this layer -> use conservative 128 deg fallback */
+        else
+            gm = sp_cur_geom;
         pthread_mutex_unlock(&t_lock);
     }
     gm.auto_slow = as_active;
@@ -1370,24 +1380,7 @@ static void sgtilt_det_ignore(void)
 
 static void det_req_pause(int layer1, const char *rule)
 {
-    char path[168], tmp[176], line[64];
-    int fd, n;
-    if (SG_READONLY)
-        return;
-    mkdir(sg_livedir, 0755);
-    snprintf(path, sizeof path, "%s/sdcp_action.req", sg_livedir);
-    snprintf(tmp, sizeof tmp, "%s/.sdcp_action.tmp", sg_livedir);
-    n = snprintf(line, sizeof line, "pause %d %s\n", layer1, (rule && *rule) ? rule : "detach");
-    fd = real_open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0)
-        return;
-    if (real_write(fd, line, (size_t)n) == n) {
-        real_close(fd);
-        rename(tmp, path);
-    } else {
-        real_close(fd);
-        unlink(tmp);
-    }
+    sg_sdcp_action("pause", layer1, (rule && *rule) ? rule : "detach");
 }
 
 static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */

@@ -246,6 +246,8 @@ static int mx_plan_layer(uintptr_t P)
     float orig = HF(P + E_EXPO);
     uint64_t t0, now = mono_raw_ms();
     mxp.valid = 0;
+    if (SG_READONLY)
+        return 0;
     if (bot < 0 || bot > 1000 || trans < 0 || trans > 1000 || layer < bot + trans)
         return 0;                                            /* bottom / transition layer: the file's time, no message */
     if (layer + 1 < mx_from)
@@ -321,7 +323,7 @@ static void mx_sleep_until(uint64_t dead_us, uintptr_t P)
         uint64_t now = mx_raw_us();
         struct timespec ts = {0, 0};
         uint64_t rem;
-        if (now >= dead_us || HB(P + E_FLAG) != 1 || !mx_on)
+        if (now >= dead_us || HB(P + E_FLAG) != 1)
             return;
         rem = dead_us - now;
         if (rem > 5000)
@@ -331,40 +333,50 @@ static void mx_sleep_until(uint64_t dead_us, uintptr_t P)
     }
 }
 
-/* swap the masked stream onto the display board under the app's transport lock */
+/* swap the masked stream onto the display board under the app's transport lock (1 retry on transient SPI error) */
 static int mx_swap(const uint8_t *s, size_t n)
 {
     int err = 0;
+    if (SG_READONLY)
+        return -1;
 #if SG_SPI_RAW_STREAM
     static uint8_t pk[4096];
     dsp_lock(1);
-    err |= dsp_reset_frames();
-    for (size_t off = 0; off < n && !err; off += 4096) {
-        size_t m = n - off < 4096 ? n - off : 4096;
-        memcpy(pk, s + off, m);
-        if (m < 4096)
-            memset(pk + m, 0, 4096 - m);
-        err |= dsp_frame(pk, sizeof pk);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        err = dsp_reset_frames();
+        for (size_t off = 0; off < n && !err; off += 4096) {
+            size_t m = n - off < 4096 ? n - off : 4096;
+            memcpy(pk, s + off, m);
+            if (m < 4096)
+                memset(pk + m, 0, 4096 - m);
+            err |= dsp_frame(pk, sizeof pk);
+        }
+        if (!err)
+            err |= dsp_cmd2(0x08);
+        if (!err)
+            break;
     }
-    if (!err)
-        err |= dsp_cmd2(0x08);
     dsp_lock(0);
 #else
     static uint8_t pk[2049], z[2048];
     dsp_lock(1);
-    err |= dsp_reset_frames();
-    pk[0] = 0x3c;
-    for (size_t off = 0; off < n && !err; off += 2048) {
-        size_t m = n - off < 2048 ? n - off : 2048;
-        memcpy(pk + 1, s + off, m);
-        err |= dsp_frame(pk, m + 1);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        err = dsp_reset_frames();
+        pk[0] = 0x3c;
+        for (size_t off = 0; off < n && !err; off += 2048) {
+            size_t m = n - off < 2048 ? n - off : 2048;
+            memcpy(pk + 1, s + off, m);
+            err |= dsp_frame(pk, m + 1);
+        }
+        memset(z, 0, sizeof z);
+        z[0] = 0x4c;
+        for (int i = 0; i < 8 && !err; i++)
+            err |= dsp_frame(z, sizeof z);
+        if (!err)
+            err |= dsp_cmd4(0x29);
+        if (!err)
+            break;
     }
-    memset(z, 0, sizeof z);
-    z[0] = 0x4c;
-    for (int i = 0; i < 8 && !err; i++)
-        err |= dsp_frame(z, sizeof z);
-    if (!err)
-        err |= dsp_cmd4(0x29);
     dsp_lock(0);
 #endif
     return err;
@@ -421,6 +433,10 @@ static void mx_run(uintptr_t P)
     int layer = HI(P + W_LAYER), n = mxp.n, nz = mxp.nz == 8 ? 8 : (mxp.nz == 6 ? 6 : 4), k, duty1 = -1;
     double got[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     uint64_t ref_ms, ref_us, t_on, dead;
+    if (SG_READONLY) {
+        mx_plan_done();
+        return;
+    }
     if (mxp.layer != layer || HF(P + E_EXPO) != mxp.preset) {     /* cannot happen right after mx_plan_layer */
         mx_seterr("the exposure time was changed under us (file time)");
         HF(P + E_EXPO) = mxp.orig;
@@ -454,8 +470,8 @@ static void mx_run(uintptr_t P)
                            : mxm_build(mx_buf[mxp.buf], mxp.len, mx_off, mxp.lit[k + 1], mx_out);
         mx_k = k + 1;
         mx_sleep_until(dead, P);
-        if (HB(P + E_FLAG) != 1 || !mx_on) {
-            mx_stopped(P, layer, k + 1, got, ref_us, "stopped (print paused / stopped or switch off, UV off)");
+        if (HB(P + E_FLAG) != 1) {
+            mx_stopped(P, layer, k + 1, got, ref_us, "stopped (print paused / stopped, UV off)");
             return;
         }
         mx_uv_off();
@@ -469,7 +485,7 @@ static void mx_run(uintptr_t P)
             mx_stopped(P, layer, k + 1, got, ref_us, "writing to the display board failed (UV off)");
             return;
         }
-        if (HB(P + E_FLAG) != 1 || !mx_on) {
+        if (HB(P + E_FLAG) != 1) {
             mx_stopped(P, layer, k + 1, got, ref_us, "stopped during a swap (UV off)");
             return;
         }
@@ -550,6 +566,8 @@ static void dry_clear(void)
 
 static void dry_cut(void)                /* UV lit during an exposure: switch it off (the app's own pwm_set(UV, 0)) */
 {
+    if (SG_READONLY)
+        return;
     if (dsp_uv_duty_now() > 0) {
         dsp_uvpwm(0);
         dry_cuts++;
@@ -697,7 +715,7 @@ static void sgmx_on_print_file(const char *path)
     double t[8];
     int nz = 0, fd;
     ssize_t r;
-    if (!mx_avail || mx_on || !path || !path[0] || !has_suffix(path, ".goo"))
+    if (!mx_avail || SG_READONLY || mx_on || !path || !path[0] || !has_suffix(path, ".goo"))
         return;
     if (spi_fd < 0 || dsp_sqrun || dsp_on)
         return;
@@ -743,6 +761,10 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
         return;
     }
     if (strncmp(c, "on", 2) == 0) {
+        if (SG_READONLY) {
+            snprintf(res, len, "error: read-only test build");
+            return;
+        }
         if (eset.bon || eset.non) {
             snprintf(res, len, "error: Manual Exposure is on: switch it off first");
             return;

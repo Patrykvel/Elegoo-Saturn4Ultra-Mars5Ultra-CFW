@@ -59,7 +59,9 @@ static int parse_int(const char **p, int *v);
 static int sg_mix_force(double *g_out, int *valid);
 
 #define Z_LIMIT    (H_MACH + SG_MS_FOREIGN) /* int: foreign matter limit (I206 C) the app's guard reads at every check */
-#define Z_LIM_OFF  0x7fffffff  /* the limit while the mixing ignores the guard */
+#define Z_LIM_OFF  0x7fffffff  /* legacy disabled sentinel healed at startup if ever found in flash */
+#define Z_MIX_OVER_G  3500.0   /* g above air tare (2 x 20 Hz ticks = 0.10 s): stop mixing on solid obstacle */
+#define Z_MIX_PEAK_G  4500.0   /* g above air tare (single-tick hard spike): instant stop during mixing */
 
 static void sgheat_init(void)
 {
@@ -94,7 +96,7 @@ static float z_pre_mm(void);   /* sgmach.c */
 
 static int z_opt;              /* the old plate option: always 0 now (kept for the settings snapshot) */
 static int z_quiet;            /* set by the settings restore: changing the option must not move the plate */
-static int z_st;               /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop, 6 manual plate move (zmove), 7 homing Z (& tilt) */
+static volatile int z_st;      /* 0 idle, 4 a mixing stroke is moving, 5 the plate rises to 50 mm at the end or after a stop, 6 manual plate move (zmove), 7 homing Z (& tilt) */
 static int home_tilt;          /* 1 = zhome also queued tilt axis homing */
 static int home_idle_n;        /* consecutive ticks with homed axes idle during z_st == 7 */
 static volatile int wt_busy;      /* 1 = a Wait Times Testing run owns the plate and the tilt (sgwtest.c) */
@@ -102,16 +104,21 @@ static volatile int vat_busy;     /* 1 = a Vat Debris Check run owns the plate (
 static volatile int lvl_busy;     /* 1 = a Bed Leveling probe owns the plate (sglevel.c) */
 static void sgvat_abort(const char *why);
 static void sglevel_abort(const char *reason);
-static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: the guard is ignored */
+static int mix_chk;            /* 0 = the first descent (slow, guard active) not done yet, 1 = done: elevated bounded limit */
 static pthread_mutex_t zlim_lock = PTHREAD_MUTEX_INITIALIZER;
-static int g_off;              /* 1 = we hold the foreign matter limit at Z_LIM_OFF (under zlim_lock) */
+static int g_off;              /* 1 = we hold the foreign matter limit at g_val (under zlim_lock) */
 static int g_saved;            /* the app's limit while g_off (under zlim_lock) */
+static int g_val;              /* bounded elevated limit written to Z_LIMIT during mixing (under zlim_lock) */
 static int wt_graised, wt_gsave; /* Wait Times Testing temporary foreign-matter limit override (under zlim_lock) */
-static int z_lastdown;         /* the move in progress goes down */
-static int mix_ph;             /* 0 off, 1 first move to Z low, 2 up, 3 down */
+static volatile int z_lastdown; /* the move in progress goes down */
+static volatile int mix_ph;    /* 0 off, 1 first move to Z low, 2 up, 3 down */
 static float mix_hi = Z_PRE_STD + Z_MIX_SPAN; /* adaptive top height (auto-detected resin level + 5 mm, or Z low + Z_MIX_SPAN) */
-static int mix_air_have, mix_resin_have;
-static double mix_air_g;
+static volatile int mix_air_have;
+static int mix_resin_have;
+static volatile double mix_air_g;
+static volatile int mix_hit_stop; /* set by 20 Hz wait thread on downward force overload -> writer thread finishes mix_stop */
+static int mix_over_ticks;
+static volatile double mix_hit_g;
 static unsigned mix_n;         /* strokes (up + down = 1) */
 static uint64_t mix_end;       /* us: end of the mixing time (0 until the first arrival at Z low) */
 static uint64_t mix_dur;       /* us */
@@ -215,7 +222,7 @@ static int sg_zlim_real(void)
     int cur;
     pthread_mutex_lock(&zlim_lock);
     cur = (int)HI(Z_LIMIT);
-    if (g_off && cur == Z_LIM_OFF)
+    if (g_off && cur == g_val)
         cur = g_saved;
     else if (wt_graised && cur == wt_graised)
         cur = wt_gsave;
@@ -223,8 +230,8 @@ static int sg_zlim_real(void)
     return cur;
 }
 
-/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT override so 0x7fffffff
- * (disabled foreign-matter guard) can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
+/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT override so temporary
+ * mixing / wait-test overrides can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
 static int sg_save_mach(void)
 {
     int rc, swapped = 0;
@@ -233,7 +240,7 @@ static int sg_save_mach(void)
         return -1;
     pthread_mutex_lock(&zlim_lock);
     tmp_val = HI(Z_LIMIT);
-    if (g_off && tmp_val == Z_LIM_OFF) {
+    if (g_off && tmp_val == g_val) {
         real_val = g_saved;
         HI(Z_LIMIT) = (uint32_t)real_val;
         swapped = 1;
@@ -249,13 +256,16 @@ static int sg_save_mach(void)
     return rc;
 }
 
-/* ignore the foreign matter guard (only after a clean slow descent) / give the app's limit back */
+/* raise foreign matter limit to bounded ceiling (SG_MS_FOREIGN_HI) after a clean slow descent; never 0x7fffffff */
 static void guard_off(void)
 {
+    if (SG_READONLY)
+        return;
     pthread_mutex_lock(&zlim_lock);
     if (!g_off) {
         g_saved = (int)HI(Z_LIMIT);
-        HI(Z_LIMIT) = Z_LIM_OFF;
+        g_val = g_saved < SG_MS_FOREIGN_HI ? SG_MS_FOREIGN_HI : g_saved;
+        HI(Z_LIMIT) = (uint32_t)g_val;
         g_off = 1;
     }
     pthread_mutex_unlock(&zlim_lock);
@@ -265,7 +275,7 @@ static void guard_restore(void)
 {
     pthread_mutex_lock(&zlim_lock);
     if (g_off) {
-        if (HI(Z_LIMIT) == Z_LIM_OFF)         /* the user may have changed it meanwhile: then leave it */
+        if (!SG_READONLY && (int)HI(Z_LIMIT) == g_val) /* the user may have changed it meanwhile: then leave it */
             HI(Z_LIMIT) = (uint32_t)g_saved;
         g_off = 0;
     }
@@ -306,6 +316,10 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
     double pos, d;
     uint32_t p;
     const char *why;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return;
+    }
     if (!h_ok) {
         snprintf(res, len, "error: plate control not available");
         return;
@@ -338,6 +352,8 @@ static void sgheat_mix_cmd(const char *c, char *res, size_t len)
     mix_n = 0;
     mix_end = 0;
     mix_chk = 0;
+    mix_hit_stop = 0;
+    mix_over_ticks = 0;
     z_late = 0;
     mix_hi = z_pre_mm() + Z_MIX_SPAN;
     mix_air_have = 0;
@@ -533,6 +549,30 @@ static void sgheat_zhome_cmd(char *res, size_t len)
     snprintf(res, len, "ok: homing Z%s", tilt_ok ? " & tilt" : "");
 }
 
+/* 20 Hz active force overload guard during downward resin mixing strokes (called from sgwait.c while idle) */
+static void sgheat_mix_guard_step(void)
+{
+    double g;
+    int ok;
+    if (!h_ok || !in_chitu || SG_READONLY)
+        return;
+    if (z_st != 4 || mix_ph != 3 || !z_lastdown || !mix_air_have || mix_hit_stop) {
+        mix_over_ticks = 0;
+        return;
+    }
+    if (sg_mix_force(&g, &ok) && ok) {
+        double g_rel = g - mix_air_g;
+        if (g_rel >= Z_MIX_PEAK_G || (g_rel >= Z_MIX_OVER_G && ++mix_over_ticks >= 2)) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            mix_hit_g = g_rel;
+            mix_hit_stop = 1;
+            mix_over_ticks = 0;
+        } else if (g_rel < Z_MIX_OVER_G) {
+            mix_over_ticks = 0;
+        }
+    }
+}
+
 /* every 0.5 s from the writer thread: next stroke when the app says the axis is idle */
 static void sgheat_tick(void)
 {
@@ -540,6 +580,17 @@ static void sgheat_tick(void)
     const char *why;
     if (g_off && (!mix_ph || HW(H_PSTATE) == 10 || s_active))
         guard_restore();
+    if (mix_hit_stop) {
+        double hg = mix_hit_g;
+        char amsg[96], araw[104];
+        mix_hit_stop = 0;
+        mix_over_ticks = 0;
+        mix_stop("stopped: unexpected force in vat");
+        snprintf(amsg, sizeof amsg, "Resin mixing stopped: unexpected %.0f g force — check vat for debris!", hg);
+        snprintf(araw, sizeof araw, "mix_overload %.0f g above air tare (limit %.0f g)", hg, Z_MIX_OVER_G);
+        alert_add(6, "debris", amsg, araw);
+        return;
+    }
     if (!z_st)
         return;
     if (z_st == 7) {
@@ -582,7 +633,7 @@ static void sgheat_tick(void)
         snprintf(z_msg, sizeof z_msg, "stopped: a print job started");
     } else {
         int done = 0;
-        if ((mix_ph == 1 || (mix_ph == 3 && mix_n == 0)) && !mix_resin_have) {
+        if ((mix_ph == 1 || mix_ph == 2 || (mix_ph == 3 && mix_n == 0)) && !mix_resin_have) {
             double d_z, g;
             uint32_t pz = z_axis(&d_z);
             int ok;
@@ -593,7 +644,7 @@ static void sgheat_tick(void)
                         mix_air_g = g;
                         mix_air_have = 1;
                     }
-                } else if (mix_air_have && z_now >= z_pre_mm() + 0.5 && z_now <= z_pre_mm() + Z_MIX_SPAN - 5.0 && (g - mix_air_g) > 12.0) {
+                } else if (mix_ph != 2 && mix_air_have && z_now >= z_pre_mm() + 0.5 && z_now <= z_pre_mm() + Z_MIX_SPAN - 5.0 && (g - mix_air_g) > 12.0) {
                     float hi = (float)(z_now + 5.0);
                     float lo_min = z_pre_mm() + 8.0f;
                     float hi_max = z_pre_mm() + Z_MIX_SPAN;

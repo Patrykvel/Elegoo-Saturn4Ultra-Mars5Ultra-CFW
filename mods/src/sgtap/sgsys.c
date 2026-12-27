@@ -161,6 +161,10 @@ static int u_apply(int i, int p, char *res, size_t len)
 {
     char path[160], line[32];
     int n;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only test build");
+        return 0;
+    }
     if (!u_ok) {
         snprintf(res, len, "error: UI loop sleep not available (chitu without the CPU patch)");
         return 0;
@@ -265,12 +269,14 @@ int usleep(useconds_t us)
     void *ra = __builtin_return_address(0);
     if (!real_usleep)
         real_usleep = (int (*)(useconds_t))dlsym(RTLD_NEXT, "usleep");
-    if (u_ok && u_cur_us && ra == (void *)(uintptr_t)U_RET)
-        us = u_cur_us;
-    else if (gp_ok && gp_us && SG_GP1_A && SG_GP2_A &&
-             (((gp_ok & 1) && ra == (void *)(uintptr_t)(SG_GP1_A + 8)) ||
-              ((gp_ok & 2) && ra == (void *)(uintptr_t)(SG_GP2_A + 8))))
-        us = gp_us;
+    if (!SG_READONLY) {
+        if (u_ok && u_cur_us && ra == (void *)(uintptr_t)U_RET)
+            us = u_cur_us;
+        else if (gp_ok && gp_us && SG_GP1_A && SG_GP2_A &&
+                 (((gp_ok & 1) && ra == (void *)(uintptr_t)(SG_GP1_A + 8)) ||
+                  ((gp_ok & 2) && ra == (void *)(uintptr_t)(SG_GP2_A + 8))))
+            us = gp_us;
+    }
     if (real_usleep)
         return real_usleep(us);
     struct timespec t = {(time_t)(us / 1000000u), (long)(us % 1000000u) * 1000};

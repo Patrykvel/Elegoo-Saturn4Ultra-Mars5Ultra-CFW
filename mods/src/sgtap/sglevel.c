@@ -33,6 +33,7 @@
 #define LVL_LIFT_SPD      7.0f    /* fast return lift back to clearance height */
 #define LVL_TARE_TICKS    10      /* 0.5 s tare in air at 20 Hz */
 #define LVL_HOLD_TICKS    5       /* 0.25 s settle hold after SG_Z_STOP */
+#define LVL_STALE_TICKS   (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
 #define LVL_LIFT_TARGET_MM 100.0  /* clearance height after corner/center probe so hand can move puck */
 #define LVL_BLINK_MAX_MS  900000ull /* 15 min safety timeout for no-UV LCD blink */
 
@@ -65,6 +66,7 @@ static struct {
     int mode;
     int ticks;
     int hit_ticks;
+    int stale_ticks;
     uint64_t stage_ms;
     uint64_t fast_min_ms;
     uint32_t trig0;
@@ -239,7 +241,7 @@ static size_t lvl_blink_gen(uint8_t *buf, int active_spot, int fill_active)
     size_t off = 0;
 
     /* Pre-encode one all-open (0xfc) half-row so empty rows are copied in O(1) */
-    uint8_t open_half[64];
+    uint8_t open_half[MXM_BLACKLEN + 8u];
     t6_enc_t oe = {open_half, 0, 0, 0};
     t6_push(&oe, 0xfc, MXM_HALFPX);
     if (oe.run)
@@ -713,6 +715,7 @@ static void sglevel_idle(uint64_t now_ms)
             lvl.g_now = 0.0;
             lvl.ticks = 0;
             lvl.hit_ticks = 0;
+            lvl.stale_ticks = 0;
             lvl.stage_ms = now_ms;
 
             double fast_tgt, slow_tgt;
@@ -763,6 +766,18 @@ static void sglevel_idle(uint64_t now_ms)
             }
         }
     } else if (lvl.st == LVL_FAST) {
+        if (gok)
+            lvl.stale_ticks = 0;
+        else if (++lvl.stale_ticks >= LVL_STALE_TICKS) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            lvl.st = LVL_IDLE;
+            lvl.mode = LVL_M_NONE;
+            lvl_busy = 0;
+            snprintf(lvl.err, sizeof lvl.err, "Aborted: force sensor signal lost");
+            snprintf(lvl.msg, sizeof lvl.msg, "Aborted: force sensor signal lost");
+            pthread_mutex_unlock(&lvl_lock);
+            return;
+        }
         if (lg_z_trig != lvl.trig0) {
             lvl_enter_hold(now_ms, lvl.z_now, g_rel);
         } else if (gok && (g_rel >= spike_g || (g_rel >= lvl.force_g + 100.0 && ++lvl.hit_ticks >= 2))) {
@@ -779,6 +794,7 @@ static void sglevel_idle(uint64_t now_ms)
                 lvl.st = LVL_SLOW;
                 lvl.ticks = 0;
                 lvl.hit_ticks = 0;
+                lvl.stale_ticks = 0;
                 lvl.idle0 = lg_z_idle;
                 lvl.stage_ms = now_ms;
                 lvl.fast_min_ms = now_ms + (uint64_t)(dist / LVL_SLOW_SPD * 1100.0) + 3000ull;
@@ -788,6 +804,18 @@ static void sglevel_idle(uint64_t now_ms)
             }
         }
     } else if (lvl.st == LVL_SLOW) {
+        if (gok)
+            lvl.stale_ticks = 0;
+        else if (++lvl.stale_ticks >= LVL_STALE_TICKS) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            lvl.st = LVL_IDLE;
+            lvl.mode = LVL_M_NONE;
+            lvl_busy = 0;
+            snprintf(lvl.err, sizeof lvl.err, "Aborted: force sensor signal lost");
+            snprintf(lvl.msg, sizeof lvl.msg, "Aborted: force sensor signal lost");
+            pthread_mutex_unlock(&lvl_lock);
+            return;
+        }
         if (lg_z_trig != lvl.trig0) {
             lvl_enter_hold(now_ms, lvl.z_now, g_rel);
         } else if (gok && (g_rel >= spike_g || (g_rel >= lvl.force_g + 100.0 && ++lvl.hit_ticks >= 2))) {
@@ -809,6 +837,7 @@ static void sglevel_idle(uint64_t now_ms)
                 lvl.st = LVL_PROBE;
                 lvl.ticks = 0;
                 lvl.hit_ticks = 0;
+                lvl.stale_ticks = 0;
                 lvl.idle0 = lg_z_idle;
                 lvl.stage_ms = now_ms;
                 lvl.fast_min_ms = now_ms + 1500ull;
@@ -819,6 +848,18 @@ static void sglevel_idle(uint64_t now_ms)
         }
     } else if (lvl.st == LVL_PROBE) {
         lvl.ticks++;
+        if (gok)
+            lvl.stale_ticks = 0;
+        else if (++lvl.stale_ticks >= LVL_STALE_TICKS) {
+            ((void (*)(int))(uintptr_t)Z_STOP)(0);
+            lvl.st = LVL_IDLE;
+            lvl.mode = LVL_M_NONE;
+            lvl_busy = 0;
+            snprintf(lvl.err, sizeof lvl.err, "Aborted: force sensor signal lost");
+            snprintf(lvl.msg, sizeof lvl.msg, "Aborted: force sensor signal lost");
+            pthread_mutex_unlock(&lvl_lock);
+            return;
+        }
         if (lg_z_trig != lvl.trig0) {
             lvl_enter_hold(now_ms, lvl.z_now, g_rel);
         } else if (gok && (g_rel >= spike_g || (g_rel >= lvl.force_g && ++lvl.hit_ticks >= 2))) {

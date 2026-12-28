@@ -54,7 +54,13 @@ if [ "$VARIANT" = aa ] && [ "$TARGET_HAS_AA" != 1 ]; then
     exit 2
 fi
 CPU_PATCH="${CPU_PATCH:-$TARGET_CPU_PATCH}"
-GAUGE40="${GAUGE40:-0}"
+if [ -z "${GAUGE40:-}" ]; then
+    if [ "$BUNDLE_ONLY" = 0 ] && { [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; }; then
+        GAUGE40=1
+    else
+        GAUGE40=0
+    fi
+fi
 [ "$CPU_PATCH" = 0 ] || [ "$CPU_PATCH" = 1 ] || { echo "CPU_PATCH must be 0 or 1"; exit 2; }
 case "$GAUGE40" in
     0|1|recover|dumpbl) ;;
@@ -213,7 +219,7 @@ fi
 # Build lightweight WebGUI CFW update bundle (.tar.gz, mod/* + app0.sh, never includes shadow)
 rm -f "$CFW_PKG/files/mod/shadow" "$CFW_PKG/files/mod/RELEASE" \
       "$CFW_PKG/files/mod/telnet_enable" "$CFW_PKG/files/mod/cfw_allow_unsigned" \
-      "$CFW_PKG/files/mod"/*_disable
+      "$CFW_PKG/files/mod/gauge_keep_5hz" "$CFW_PKG/files/mod"/*_disable
 BUILD_DATE="$(sed -n '2p' "$EXTRA/mod/BUILD")"
 cat > "$CFW_PKG/MANIFEST" <<EOF
 FORMAT=1

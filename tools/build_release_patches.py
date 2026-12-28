@@ -218,6 +218,7 @@ def main() -> None:
                 CFW_VER=safe_tag,
                 CFW_SIGN_KEY=sign_key_path if sign_seed is not None else "",
                 ALLOW_UNSIGNED="1" if args.allow_unsigned else "0",
+                GAUGE40="1" if tid in ("s4u16k_revA", "s4u16k_revB") else "0",
                 PREBUILT_WWW_DIR=prebuilt_www,
                 PREBUILT_SGCAM=prebuilt_sgcam,
                 PREBUILT_SGVERIFY=prebuilt_sgverify,
@@ -296,93 +297,18 @@ def main() -> None:
 
             return tid, entry, stock_cust, stock_bin_path, base_sgtap
 
-        def build_gauge_variant(
-            tid: str, wrel: str, entry: dict, stock_cust: bytes, stock_bin_path: str,
-            base_sgtap: str, gmode: str, gflag: str, gsuffix: str
-        ) -> tuple[str, str, dict]:
-            gbname = f"rel_{safe_tag}_{tid}_{gsuffix}"
-            genv = dict(
-                os.environ,
-                WORK=wrel,
-                VARIANT="normal",
-                RELEASE=str(args.release),
-                CFW_VER=safe_tag,
-                CFW_SIGN_KEY=sign_key_path if sign_seed is not None else "",
-                ALLOW_UNSIGNED="1" if args.allow_unsigned else "0",
-                GAUGE40=gflag,
-                PREBUILT_WWW_DIR=prebuilt_www,
-                PREBUILT_SGCAM=prebuilt_sgcam,
-                PREBUILT_SGVERIFY=prebuilt_sgverify,
-                PREBUILT_SGTAP=base_sgtap,
-                SKIP_GLOBAL_MD5="1",
-            )
-            log_out = run_build_mod(gbname, genv)
-            g_mod_cust = open(os.path.join(REPO_ROOT, "build", "mod", gbname, "customer.ubifs"), "rb").read()
-            g_out_bin = os.path.join(REPO_ROOT, "out", gbname, "ChituUpgrade.bin")
-            g_patch_bytes = delta.create_bytes(stock_cust, g_mod_cust, preset=args.preset)
-            g_patch_name = f"{tid}_{gsuffix}.sgpatch"
-            with open(os.path.join(out_dir, g_patch_name), "wb") as gf:
-                gf.write(g_patch_bytes)
-            g_entry = {
-                "build": gbname,
-                "patch_file": g_patch_name,
-                "patch_size": len(g_patch_bytes),
-                "patch_sha256": hashlib.sha256(g_patch_bytes).hexdigest(),
-                "mod_customer_sha256": hashlib.sha256(g_mod_cust).hexdigest(),
-                "out_bin_size": os.path.getsize(g_out_bin),
-                "out_bin_md5": md5_file(g_out_bin),
-                "out_bin_sha256": sha256_file(g_out_bin),
-            }
-            rt_entry = dict(entry, gauge_variants={gmode: g_entry})
-            with tempfile.TemporaryDirectory(prefix=f"rt_{tid}_{gmode}_") as td:
-                rt_out = os.path.join(td, "ChituUpgrade.bin")
-                res = core.build_cfw_image(stock_bin_path, rt_out, rt_entry, out_dir, gauge_mode=gmode)
-                assert res["md5"] == g_entry["out_bin_md5"]
-                assert res["sha256"] == g_entry["out_bin_sha256"]
-                assert open(rt_out, "rb").read() == open(g_out_bin, "rb").read()
-
-            with print_lock:
-                print(f"\n---- Built {tid} gauge variant: {gmode} (GAUGE40={gflag}) ----")
-                print(log_out.rstrip())
-                print(f"ROUND-TRIP PASS ({tid}/{gmode}): {g_patch_name} ({len(g_patch_bytes)/1024:.1f} KB, MD5 {g_entry['out_bin_md5']})", flush=True)
-
-            return tid, gmode, g_entry
-
         entries_by_tid: dict[str, dict] = {}
-        gauge_by_tid: dict[str, dict[str, dict]] = {}
-        wrel_by_tid = {t["id"]: wrel for wrel, _, _, t in found_trees}
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             base_futs = {pool.submit(build_base_target, item): item[3]["id"] for item in found_trees}
-            gauge_futs = []
             for fut in as_completed(base_futs):
-                tid, entry, stock_cust, stock_bin_path, base_sgtap = fut.result()
+                tid, entry, _stock_cust, _stock_bin_path, _base_sgtap = fut.result()
                 entries_by_tid[tid] = entry
-                if tid in ("s4u16k_revA", "s4u16k_revB"):
-                    for gmode, gflag, gsuffix in (
-                        ("40hz", "1", "gauge40"),
-                        ("recover5hz", "recover", "gauge_recover5hz"),
-                    ):
-                        gauge_futs.append(
-                            pool.submit(
-                                build_gauge_variant,
-                                tid, wrel_by_tid[tid], entry, stock_cust, stock_bin_path,
-                                base_sgtap, gmode, gflag, gsuffix,
-                            )
-                        )
-            for gfut in as_completed(gauge_futs):
-                tid, gmode, g_entry = gfut.result()
-                gauge_by_tid.setdefault(tid, {})[gmode] = g_entry
 
     manifest_targets = []
     for _, _, _, t in found_trees:
         tid = t["id"]
-        entry = entries_by_tid[tid]
-        if tid in gauge_by_tid:
-            entry["gauge_variants"] = {
-                m: gauge_by_tid[tid][m] for m in ("40hz", "recover5hz") if m in gauge_by_tid[tid]
-            }
-        manifest_targets.append(entry)
+        manifest_targets.append(entries_by_tid[tid])
 
     manifest = {
         "schema_version": 1,

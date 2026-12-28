@@ -8,6 +8,8 @@
 # Usage:
 #   gauge_mode.sh info              Print KEY=VAL status (read-only, safe during prints)
 #   gauge_mode.sh set <5hz|40hz>    Verify idle, bump header, atomically write & verify
+#   gauge_mode.sh auto              Auto-upgrade untouched stock 5 Hz (<= 1.1.5) to 40 Hz
+#   gauge_mode.sh ack               Clear one-time auto-40Hz notice
 #
 # Env overrides (for host tests):
 #   GAUGE_CUSTOMER, GAUGE_LIVE, GAUGE_CSVDIR, GAUGE_SKIP_IDLE
@@ -21,6 +23,9 @@ tpl_40hz=$mod_dir/gauge_40hz.bin
 live=${GAUGE_LIVE:-/tmp/sgweb/live.json}
 csvdir=${GAUGE_CSVDIR:-/media/mmcblk0p2/sglog}
 ver_file=$csvdir/GAUGE_VER
+notice_file=$csvdir/GAUGE_AUTO40_NOTICE
+keep_5hz_flag=$mod_dir/gauge_keep_5hz
+auto_disable_flag=$mod_dir/gauge40_auto_disable
 target_file=$mod_dir/TARGET
 
 EXPECTED_SIZE=16296
@@ -236,19 +241,26 @@ cmd_info() {
     elif [ "$bin_mode" = "40hz" ] && [ "$live_mode" = "5hz" ]; then
         pending=1
     fi
+    auto_notice=0
+    [ -f "$notice_file" ] && auto_notice=1
+    keep_5hz=0
+    [ -f "$keep_5hz_flag" ] && keep_5hz=1
     printf 'SUPPORTED=1\n'
     printf 'FILE_MODE=%s\n' "$bin_mode"
     printf 'LIVE_MODE=%s\n' "$live_mode"
     printf 'LIVE_HZ=%s\n' "$live_hz"
     printf 'PENDING_REBOOT=%s\n' "$pending"
+    printf 'AUTO_NOTICE=%s\n' "$auto_notice"
+    printf 'KEEP_5HZ=%s\n' "$keep_5hz"
     printf 'FILE_VER=%d.%d.%d\n' "$bin_va" "$bin_vb" "$bin_vc"
     printf 'FILE_DATE=%04d-%02d-%02d\n' "$bin_y" "$bin_m" "$bin_d"
     printf 'NEXT_VER=%d.%d.%d\n' "$nxt_va" "$nxt_vb" "$nxt_vc"
     printf 'NEXT_DATE=%04d-%02d-%02d\n' "$nxt_y" "$nxt_m" "$nxt_d"
 }
 
-cmd_set() {
-    want=${1:-}
+write_gauge_bin() {
+    want=$1
+    src_tag=$2
     case "$want" in
         5hz)
             tpl=$tpl_5hz
@@ -266,7 +278,6 @@ cmd_set() {
 
     [ -f "$tpl" ] || { echo "gauge firmware template missing"; return 1; }
     [ -f "$res_bin" ] || { echo "target gauge firmware file missing"; return 1; }
-    check_idle
 
     # Verify template integrity before touching anything
     tpl_sz=$(wc -c < "$tpl" | tr -d ' ')
@@ -329,9 +340,31 @@ cmd_set() {
             printf 'VERSION=%d.%d.%d\n' "$nxt_va" "$nxt_vb" "$nxt_vc"
             printf 'DATE=%04d-%02d-%02d\n' "$nxt_y" "$nxt_m" "$nxt_d"
             printf 'MODE=%s\n' "$want"
+            printf 'SOURCE=%s\n' "$src_tag"
         } > "$vtmp" 2>/dev/null && mv -f "$vtmp" "$ver_file" 2>/dev/null || rm -f "$vtmp" 2>/dev/null
         sync
     fi
+}
+
+cmd_set() {
+    want=${1:-}
+    case "$want" in
+        5hz|40hz) ;;
+        *)
+            echo "invalid gauge mode"
+            return 1
+            ;;
+    esac
+    check_idle
+    write_gauge_bin "$want" "user"
+
+    if [ "$want" = "5hz" ]; then
+        printf '5hz\n' > "$keep_5hz_flag" 2>/dev/null || true
+    else
+        rm -f "$keep_5hz_flag" 2>/dev/null || true
+    fi
+    rm -f "$notice_file" 2>/dev/null || true
+    sync
 
     printf 'OK=1\n'
     printf 'MODE=%s\n' "$want"
@@ -340,8 +373,83 @@ cmd_set() {
     printf 'NEED_POWER_CYCLE=1\n'
 }
 
+cmd_auto() {
+    if [ ! -f "$tpl_5hz" ] || [ ! -f "$tpl_40hz" ] || [ ! -f "$res_bin" ]; then
+        printf 'ACTION=unsupported\n'
+        return 0
+    fi
+    if [ -f "$auto_disable_flag" ] || [ -f "$keep_5hz_flag" ]; then
+        printf 'ACTION=skipped\nREASON=pinned_5hz\n'
+        return 0
+    fi
+    read_bin_meta "$res_bin"
+    if [ "$bin_ok" != 1 ]; then
+        printf 'ACTION=skipped\nREASON=invalid_bin\n'
+        return 0
+    fi
+    if [ "$bin_mode" = "40hz" ]; then
+        printf 'ACTION=already_40hz\n'
+        return 0
+    fi
+    if [ "$bin_mode" != "5hz" ]; then
+        printf 'ACTION=skipped\nREASON=custom_bin\n'
+        return 0
+    fi
+    # Any header > stock 1.1.5 means this printer was previously switched back to 5 Hz (v1.1.7+)
+    if [ "$(ver_to_num "$bin_va" "$bin_vb" "$bin_vc")" -gt "$(ver_to_num 1 1 5)" ]; then
+        printf 'ACTION=skipped\nREASON=reverted_5hz\n'
+        return 0
+    fi
+    # Require sglog mount so persistent GAUGE_VER is always checked before migrating
+    if [ ! -d "$csvdir" ]; then
+        printf 'ACTION=deferred\nREASON=sglog_unmounted\n'
+        return 0
+    fi
+    if [ -r "$ver_file" ]; then
+        sv_mode=""
+        while IFS='=' read -r k v; do
+            case "$k" in
+                MODE) sv_mode=$v ;;
+            esac
+        done < "$ver_file"
+        if [ "$sv_mode" = "5hz" ]; then
+            printf 'ACTION=skipped\nREASON=user_5hz\n'
+            return 0
+        fi
+    fi
+    if ! check_idle >/dev/null 2>&1; then
+        printf 'ACTION=deferred\nREASON=busy\n'
+        return 0
+    fi
+
+    write_gauge_bin "40hz" "auto"
+
+    ntmp="$notice_file.tmp"
+    {
+        printf 'VERSION=%d.%d.%d\n' "$nxt_va" "$nxt_vb" "$nxt_vc"
+        printf 'DATE=%04d-%02d-%02d\n' "$nxt_y" "$nxt_m" "$nxt_d"
+        printf 'MODE=40hz\n'
+        printf 'SOURCE=auto\n'
+    } > "$ntmp" 2>/dev/null && mv -f "$ntmp" "$notice_file" 2>/dev/null || rm -f "$ntmp" 2>/dev/null
+    sync
+
+    printf 'ACTION=upgraded\n'
+    printf 'MODE=40hz\n'
+    printf 'VERSION=%d.%d.%d\n' "$nxt_va" "$nxt_vb" "$nxt_vc"
+    printf 'DATE=%04d-%02d-%02d\n' "$nxt_y" "$nxt_m" "$nxt_d"
+    printf 'NEED_POWER_CYCLE=1\n'
+}
+
+cmd_ack() {
+    rm -f "$notice_file" 2>/dev/null || true
+    sync
+    printf 'OK=1\n'
+}
+
 case "${1:-}" in
     info) cmd_info ;;
     set)  cmd_set "${2:-}" ;;
-    *)    echo "usage: gauge_mode.sh info|set <5hz|40hz>" >&2; exit 2 ;;
+    auto) cmd_auto ;;
+    ack)  cmd_ack ;;
+    *)    echo "usage: gauge_mode.sh info|set <5hz|40hz>|auto|ack" >&2; exit 2 ;;
 esac

@@ -252,6 +252,132 @@ class SgwebdHostAllowlistTest(unittest.TestCase):
         self.assertLessEqual(int(m.group(1)), 604800)
 
 
+    def test_gauge_auto40_endpoints_and_startup_hook(self):
+        self.assertIn("/api/gauge/notice/ack", self.src)
+        self.assertIn("gauge_auto_check", self.src)
+        handle_src = extract_proc(self.src, "handle")
+        self.assertIn('"POST /api/gauge/notice/ack"', handle_src)
+        self.assertIn(r'\"auto_notice\":', handle_src)
+        self.assertIn(r'\"gauge_auto40\":', handle_src)
+
+    def test_gauge_mode_auto_migration_and_opt_out(self):
+        import hashlib
+        import subprocess
+        import tempfile
+
+        root = Path(__file__).resolve().parents[1]
+        orig_script = (root / "mods/customer/mod/gauge_mode.sh").read_text()
+
+        def make_bin(ver, date_ymd, payload):
+            y, m, d = date_ymd
+            hdr = bytearray(b"\xff" * 2048)
+            hdr[0:7] = bytes([y // 100, y % 100, m, d, ver[0], ver[1], ver[2]])
+            hdr[16:32] = hashlib.md5(payload).digest()
+            return bytes(hdr) + payload
+
+        pay_5hz = b"5" * (16296 - 2048)
+        pay_40hz = b"4" * (16296 - 2048)
+        md5_5 = hashlib.md5(pay_5hz).hexdigest()
+        md5_40 = hashlib.md5(pay_40hz).hexdigest()
+        patched_script = orig_script.replace(
+            'MD5_5HZ_PAYLOAD="be888c2f1f335d1b7a71a598c6180e4e"',
+            f'MD5_5HZ_PAYLOAD="{md5_5}"',
+        ).replace(
+            'MD5_40HZ_PAYLOAD="6c2a2f20ace4827cdf742451eb4ccc79"',
+            f'MD5_40HZ_PAYLOAD="{md5_40}"',
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            cust = tdp / "customer"
+            mod = cust / "mod"
+            res = cust / "resources"
+            sglog = tdp / "sglog"
+            mod.mkdir(parents=True)
+            res.mkdir(parents=True)
+            gs = mod / "gauge_mode.sh"
+            gs.write_text(patched_script)
+            gs.chmod(0o755)
+
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "GAUGE_CUSTOMER": str(cust),
+                "GAUGE_CSVDIR": str(sglog),
+                "GAUGE_LIVE": str(tdp / "live.json"),
+                "GAUGE_SKIP_IDLE": "1",
+            }
+            def run_gm(*args, extra_env=None):
+                e = dict(env)
+                if extra_env:
+                    e.update(extra_env)
+                return subprocess.run(["/bin/sh", str(gs), *args], env=e, capture_output=True, text=True)
+
+            # 1) 12K / M5U (no templates) -> unsupported no-op
+            r = run_gm("auto")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("ACTION=unsupported", r.stdout)
+
+            # Install 16K templates + untouched stock v1.1.5 binary
+            (mod / "gauge_5hz.bin").write_bytes(make_bin((1, 1, 5), (2024, 1, 26), pay_5hz))
+            (mod / "gauge_40hz.bin").write_bytes(make_bin((1, 1, 6), (2026, 11, 16), pay_40hz))
+            target_bin = res / "upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
+            target_bin.write_bytes(make_bin((1, 1, 5), (2024, 1, 26), pay_5hz))
+
+            # 2) Deferred while sglog (mmcblk0p2) is not mounted yet
+            r = run_gm("auto")
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("ACTION=deferred", r.stdout)
+            self.assertIn("REASON=sglog_unmounted", r.stdout)
+
+            sglog.mkdir()
+
+            # 3) Untouched stock 5 Hz v1.1.5 -> auto-upgrades to 40 Hz v1.1.6 + writes notice
+            r = run_gm("auto")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("ACTION=upgraded", r.stdout)
+            self.assertIn("MODE=40hz", r.stdout)
+            self.assertIn("VERSION=1.1.6", r.stdout)
+            self.assertTrue((sglog / "GAUGE_AUTO40_NOTICE").is_file())
+            self.assertIn("MODE=40hz", (sglog / "GAUGE_VER").read_text())
+
+            info = run_gm("info")
+            self.assertIn("FILE_MODE=40hz", info.stdout)
+            self.assertIn("AUTO_NOTICE=1", info.stdout)
+
+            # 4) Second auto run is idempotent (already_40hz)
+            r = run_gm("auto")
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("ACTION=already_40hz", r.stdout)
+
+            # 5) ack clears notice
+            r = run_gm("ack")
+            self.assertEqual(r.returncode, 0)
+            self.assertFalse((sglog / "GAUGE_AUTO40_NOTICE").exists())
+            self.assertIn("AUTO_NOTICE=0", run_gm("info").stdout)
+
+            # 6) Manual switch back to 5 Hz pins choice -> future auto runs MUST skip
+            r = run_gm("set", "5hz")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("VERSION=1.1.7", r.stdout)
+            self.assertTrue((mod / "gauge_keep_5hz").is_file())
+
+            r = run_gm("auto")
+            self.assertIn("ACTION=skipped", r.stdout)
+            self.assertIn("REASON=pinned_5hz", r.stdout)
+
+            # Even without gauge_keep_5hz, v1.1.7 header still skips
+            (mod / "gauge_keep_5hz").unlink()
+            r = run_gm("auto")
+            self.assertIn("ACTION=skipped", r.stdout)
+            self.assertIn("REASON=reverted_5hz", r.stdout)
+
+            # Even if binary header were reset to v1.1.5, GAUGE_VER MODE=5hz still skips
+            target_bin.write_bytes(make_bin((1, 1, 5), (2024, 1, 26), pay_5hz))
+            r = run_gm("auto")
+            self.assertIn("ACTION=skipped", r.stdout)
+            self.assertIn("REASON=user_5hz", r.stdout)
+
+
 class SecurityScriptsTest(unittest.TestCase):
     def test_cfw_update_rejects_tar_symlink_and_hardlink_before_extract(self):
         import base64

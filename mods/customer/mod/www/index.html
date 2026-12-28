@@ -5831,7 +5831,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       <div class="msrow" id="gmoderow" hidden>
         <div class="minw0">
           <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
-          <div class="sub" id="gmodesub">16K only · switches force sensor board between stock 5 Hz and fast 40 Hz (power cycle required)</div>
+          <div class="sub" id="gmodesub">16K only · OrbitOS unlocks full 40 Hz sensor speed automatically; switch back to Stock 5 Hz anytime (power cycle required)</div>
         </div>
         <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
       </div>
@@ -6014,6 +6014,17 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         <div class="welc-act" id="welccalrow">
           <button class="btn" type="button" id="welccal">Calibrate Force Sensor →</button>
           <span class="sub" id="welccalhint" hidden>Set your printer password in Step 1 first.</span>
+        </div>
+      </div>
+
+      <div class="welc-step done" id="welc-gauge40" hidden>
+        <div class="welc-step-h">
+          <span class="welc-n" id="welcg40n">✓</span>
+          <div class="minw0">
+            <div class="welc-t" id="welcg40t">Force Sensor Running at 40 Hz</div>
+            <div class="sub" id="welcg40sub">Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics &amp; Services.</div>
+          </div>
+          <span class="dlpill on" id="welcg40pill">40 Hz active</span>
         </div>
       </div>
 
@@ -7676,6 +7687,11 @@ setTimeout(() => {
         const p2 = document.createElement("p");
         p2.innerHTML = "Restart the printer now using the <b>physical power switch</b> (OFF, wait 5 s, then ON) so the new firmware takes effect.";
         b.append(p1, p2);
+        if (info && info.gaugeAuto40) {
+          const p3 = document.createElement("p");
+          p3.innerHTML = "<b>Force sensor 40 Hz unlocked:</b> OrbitOS also staged 40 Hz mode automatically (replacing stock 5 Hz) so it activates on this power cycle. You can always switch back to Stock 5 Hz in <b>System → Diagnostics &amp; Services</b>.";
+          b.append(p3);
+        }
       } else {
         t.textContent = "Update Complete";
         const p1 = document.createElement("p");
@@ -8923,7 +8939,8 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       sessionStorage.setItem("sgWwwUpdated", JSON.stringify({
         build: res.build || st.build || "",
         applied: res.applied || 0,
-        reboot: !!res.need_power_cycle
+        reboot: !!res.need_power_cycle,
+        gaugeAuto40: !!res.gauge_auto40
       }));
       if (newV) sessionStorage.setItem("sgWwwReload", newV);
     } catch (e) {}
@@ -9362,7 +9379,30 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
 });
 
 // ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
-const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, version: "", date: "", next_version: "", next_date: ""};
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, auto_notice_shown: false, version: "", date: "", next_version: "", next_date: ""};
+function gaugeNoticeAck() {
+  GMODE.auto_notice = false;
+  GMODE.auto_notice_shown = true;
+  fetch(HELPER + "/api/gauge/notice/ack", {method: "POST", body: ""}).catch(() => {});
+}
+function gaugeMaybeShowAutoNotice() {
+  if (!GMODE.supported || !GMODE.auto_notice || GMODE.auto_notice_shown) return;
+  if (GMODE.pending || GMODE.file_mode !== "40hz" || GMODE.live_mode !== "40hz") return;
+  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
+  if (!dlg || !t || !b || dlg.open) return;
+  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open) || ($("upddlg") && $("upddlg").open)) return;
+  if (typeof cfwIsPrinting === "function" && cfwIsPrinting()) return;
+  GMODE.auto_notice_shown = true;
+  delete dlg.dataset.busy;
+  t.textContent = "Force Sensor Running at 40 Hz";
+  b.innerHTML =
+    `<p><b>Your printer is now running in 40 Hz force sensor mode.</b></p>` +
+    `<p>OrbitOS automatically unlocked the full speed of the Saturn 4 Ultra 16K force sensor (40 Hz instead of stock 5 Hz) for faster, smoother Dynamic Wait, Dynamic Tilt, Dynamic Lift, and peel detection.</p>` +
+    `<p class="sub">You can switch back to the stock 5 Hz mode anytime in <b>System → Diagnostics &amp; Services</b>.</p>`;
+  if (ok) { ok.hidden = false; ok.textContent = "Got it"; }
+  dlg.addEventListener("close", () => gaugeNoticeAck(), {once: true});
+  dlg.showModal();
+}
 function gaugeModeRender() {
   const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
   if (!row || !sw) return;
@@ -9387,8 +9427,10 @@ function gaugeModeRender() {
   if (sub) {
     if (GMODE.pending) {
       sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
+    } else if (GMODE.file_mode === "40hz") {
+      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — OrbitOS unlocked full sensor speed; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     } else {
-      sub.textContent = `File: ${GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+      sub.textContent = `File: ${GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
     }
   }
 }
@@ -9396,10 +9438,14 @@ function gaugeModeSyncLive(hz) {
   if (!GMODE.supported || !(hz > 0)) return;
   const lm = hz >= 12 ? "40hz" : "5hz";
   const pend = (GMODE.file_mode === "40hz" && lm === "5hz") || (GMODE.file_mode === "5hz" && lm === "40hz");
-  if (lm === GMODE.live_mode && pend === GMODE.pending) return;
+  const changed = lm !== GMODE.live_mode || pend !== GMODE.pending;
   GMODE.live_mode = lm;
   GMODE.pending = pend;
-  gaugeModeRender();
+  if (changed) {
+    gaugeModeRender();
+    if (typeof welcomeRender === "function") welcomeRender();
+  }
+  gaugeMaybeShowAutoNotice();
   if (!pend) {
     try {
       const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
@@ -9415,19 +9461,22 @@ async function gaugeModeLoad() {
   try {
     const r = await fetch(HELPER + "/api/gauge/info", {cache: "no-store"});
     const j = await r.json();
-    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); return; }
+    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); if (typeof welcomeRender === "function") welcomeRender(); return; }
     GMODE.supported = true;
     GMODE.file_mode = j.file_mode || "";
     GMODE.live_mode = j.live_mode || "";
     GMODE.pending = !!j.pending_reboot;
+    GMODE.auto_notice = !!j.auto_notice;
     GMODE.version = j.version || "";
     GMODE.date = j.date || "";
     GMODE.next_version = j.next_version || "";
     GMODE.next_date = j.next_date || "";
     gaugeModeRender();
+    if (typeof welcomeRender === "function") welcomeRender();
     if (GMODE.pending && !cfwGetReboot()) {
       cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
     }
+    gaugeMaybeShowAutoNotice();
   } catch (e) {}
 }
 if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
@@ -13899,6 +13948,24 @@ function welcomeRender() {
   btn2.className = "btn" + (!needPw && !calDone ? " primary" : "");
   hint2.hidden = !needPw;
 
+  // Optional 16K Force Sensor 40 Hz banner (only shown on Saturn 4 Ultra 16K when 40 Hz is active/staged)
+  const g40 = $("welc-gauge40");
+  if (g40) {
+    const showG40 = typeof GMODE !== "undefined" && GMODE.supported && GMODE.file_mode === "40hz";
+    g40.hidden = !showG40;
+    if (showG40) {
+      const pend = !!GMODE.pending;
+      g40.className = "welc-step " + (pend ? "cur" : "done");
+      $("welcg40n").textContent = pend ? "!" : "✓";
+      $("welcg40pill").className = "dlpill " + (pend ? "red" : "on");
+      $("welcg40pill").textContent = pend ? "Power cycle" : "40 Hz active";
+      $("welcg40t").textContent = pend ? "Force Sensor 40 Hz Mode Staged" : "Force Sensor Running at 40 Hz";
+      $("welcg40sub").textContent = pend
+        ? "OrbitOS unlocked full 40 Hz force sensor speed (stock is 5 Hz). Perform a physical power cycle to activate 40 Hz — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
+        : "Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
+    }
+  }
+
   // Header badge & footer buttons
   const allDone = !needPw && calDone;
   $("welcbadge").className = "dlpill " + (allDone ? "on" : "lo");
@@ -13990,6 +14057,11 @@ $("welcdone").addEventListener("click", () => {
 });
 $("welcomedlg").addEventListener("click", e => {
   if (e.target === $("welcomedlg")) $("welcomedlg").close();
+});
+$("welcomedlg").addEventListener("close", () => {
+  if (typeof GMODE !== "undefined" && GMODE.supported && GMODE.auto_notice && !GMODE.pending && GMODE.file_mode === "40hz" && typeof gaugeNoticeAck === "function") {
+    gaugeNoticeAck();
+  }
 });
 if ($("welcreopen")) $("welcreopen").addEventListener("click", () => { welcomeShown = true; welcomeOpen(); });
 
@@ -15678,7 +15750,7 @@ themeSet(curTheme(), false);
     stockrestore:["Return to Stock Firmware", "Reverts the printer to its cached original Elegoo firmware via U-Boot eMMC upgrade. Rewrites IPL and U-Boot (do not power off during flashing). Logs in sglog/, backups in mg/, and saved machine settings remain on separate partitions."],
     gpill:   ["Force Sensor Sample Rate", "Live reading rate over the last 2 s:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz mode (best for Dynamic Tilt &amp; Dynamic Wait)<br><b style=\"color:var(--ink)\">Neutral</b> — stock 5 Hz mode (16K)<br><b style=\"color:var(--warn)\">Amber</b> — low/unstable rate or stock driver active"],
     gdiagpill:["Force Sensor Diagnostics", "Live driver mode, sample rate, interval, noise level, and rejected glitches:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz with clean readings<br><b style=\"color:var(--warn)\">Amber</b> — stock driver, drifting rate, or sensor dropouts"],
-    gmodesw: ["Force Sensor 40 Hz Mode (16K)", "Switches the 16K force sensor board between stock ~5 Hz and patched ~40 Hz sampling.<br><br>• Header version bumps monotonically on each switch (a future lower-numbered Elegoo gauge update may be skipped after returning to stock).<br>• Requires a full physical power cycle.<br>• Switch back to <b>5 Hz</b> before restoring stock Elegoo firmware."],
+    gmodesw: ["Force Sensor 40 Hz Mode (16K)", "OrbitOS automatically unlocks full ~40 Hz force sensor speed on Saturn 4 Ultra 16K (stock is ~5 Hz) for smoother Dynamic Wait, Lift, Tilt, and peel detection.<br><br>• You can toggle back to <b>Stock 5 Hz</b> anytime (future OrbitOS updates will remember and keep your 5 Hz choice).<br>• Header version bumps monotonically on each switch (a future lower-numbered Elegoo gauge update may be skipped after returning to stock).<br>• Requires a full physical power cycle.<br>• Switch back to <b>5 Hz</b> before restoring stock Elegoo firmware."],
     gmodepill:["Force Sensor Firmware Mode", "Shows the staged force sensor firmware mode and version on disk, or warns if a physical power cycle is still required to flash it."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],

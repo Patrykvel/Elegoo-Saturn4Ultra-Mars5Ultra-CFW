@@ -253,6 +253,11 @@ setTimeout(() => {
         const p2 = document.createElement("p");
         p2.innerHTML = "Restart the printer now using the <b>physical power switch</b> (OFF, wait 5 s, then ON) so the new firmware takes effect.";
         b.append(p1, p2);
+        if (info && info.gaugeAuto40) {
+          const p3 = document.createElement("p");
+          p3.innerHTML = "<b>Force sensor 40 Hz unlocked:</b> OrbitOS also staged 40 Hz mode automatically (replacing stock 5 Hz) so it activates on this power cycle. You can always switch back to Stock 5 Hz in <b>System → Diagnostics &amp; Services</b>.";
+          b.append(p3);
+        }
       } else {
         t.textContent = "Update Complete";
         const p1 = document.createElement("p");

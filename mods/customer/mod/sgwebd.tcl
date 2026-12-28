@@ -947,8 +947,8 @@ proc valid_origin {origin host} {
 proc handle {c method path query host body origin} {
     global moddir csvdir page page_rt page_ver mfile mbakdir mach_keys livedir stockscript cfwscript gaugescript cfwstage cfgstage cfgbakdir stock_ver sess sess_ttl req_tok
     if {$method eq "OPTIONS"} { return [reply $c 204 ""] }
-    # every write needs a login, except login, first-time setup_password (only when locked), logout, clock, and one-time calskip
-    if {$method eq "POST" && [lsearch {/api/login /api/setup_password /api/logout /api/clock /api/calskip} $path] < 0 && ![sess_left 1]} {
+    # every write needs a login, except login, first-time setup_password (only when locked), logout, clock, calskip, and gauge notice ack
+    if {$method eq "POST" && [lsearch {/api/login /api/setup_password /api/logout /api/clock /api/calskip /api/gauge/notice/ack} $path] < 0 && ![sess_left 1]} {
         return [err $c 401 "login required"]
     }
     # sensitive GET downloads also require a valid login session
@@ -1292,6 +1292,8 @@ proc handle {c method path query host body origin} {
             set d [kv_parse $result]
             set npc [kv_get $d NEED_POWER_CYCLE 0]
             set nsr [kv_get $d NEED_SGWEBD_RESTART 0]
+            set ga40 [kv_get $d GAUGE_AUTO40 0]
+            set gaver [kv_get $d GAUGE_AUTO40_VER ""]
             if {$npc} {
                 catch {
                     set rf [open /tmp/cfw_need_reboot w]
@@ -1299,8 +1301,8 @@ proc handle {c method path query host body origin} {
                     $rf close
                 }
             }
-            log "cfw applied: [kv_get $d BUILD] (changed=[kv_get $d APPLIED], power_cycle=$npc, sgwebd_restart=$nsr, backup=[kv_get $d BACKUP])"
-            reply $c 200 "{\"ok\":true,\"applied\":[kv_get $d APPLIED 0],\"build\":\"[json_esc [kv_get $d BUILD]]\",\"need_power_cycle\":$npc,\"need_sgwebd_restart\":$nsr,\"backup\":\"[json_esc [kv_get $d BACKUP]]\"}"
+            log "cfw applied: [kv_get $d BUILD] (changed=[kv_get $d APPLIED], power_cycle=$npc, sgwebd_restart=$nsr, gauge_auto40=$ga40, backup=[kv_get $d BACKUP])"
+            reply $c 200 "{\"ok\":true,\"applied\":[kv_get $d APPLIED 0],\"build\":\"[json_esc [kv_get $d BUILD]]\",\"need_power_cycle\":$npc,\"need_sgwebd_restart\":$nsr,\"gauge_auto40\":$ga40,\"gauge_auto40_ver\":\"[json_esc $gaver]\",\"backup\":\"[json_esc [kv_get $d BACKUP]]\"}"
             if {$nsr} {
                 log "sgwebd updated: exiting for watchdog restart"
                 after 400 {catch {exec kill [pid]}}
@@ -1545,7 +1547,14 @@ proc handle {c method path query host body origin} {
             if {$sup != 1} {
                 return [reply $c 200 {{"ok":true,"supported":0}}]
             }
-            reply $c 200 "{\"ok\":true,\"supported\":1,\"file_mode\":\"[json_esc [kv_get $d FILE_MODE]]\",\"live_mode\":\"[json_esc [kv_get $d LIVE_MODE]]\",\"live_hz\":[kv_get $d LIVE_HZ 0.0],\"pending_reboot\":[kv_get $d PENDING_REBOOT 0],\"version\":\"[json_esc [kv_get $d FILE_VER]]\",\"date\":\"[json_esc [kv_get $d FILE_DATE]]\",\"next_version\":\"[json_esc [kv_get $d NEXT_VER]]\",\"next_date\":\"[json_esc [kv_get $d NEXT_DATE]]\"}"
+            reply $c 200 "{\"ok\":true,\"supported\":1,\"file_mode\":\"[json_esc [kv_get $d FILE_MODE]]\",\"live_mode\":\"[json_esc [kv_get $d LIVE_MODE]]\",\"live_hz\":[kv_get $d LIVE_HZ 0.0],\"pending_reboot\":[kv_get $d PENDING_REBOOT 0],\"auto_notice\":[kv_get $d AUTO_NOTICE 0],\"keep_5hz\":[kv_get $d KEEP_5HZ 0],\"version\":\"[json_esc [kv_get $d FILE_VER]]\",\"date\":\"[json_esc [kv_get $d FILE_DATE]]\",\"next_version\":\"[json_esc [kv_get $d NEXT_VER]]\",\"next_date\":\"[json_esc [kv_get $d NEXT_DATE]]\"}"
+        }
+        "POST /api/gauge/notice/ack" {
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to dismiss notice"] }
+            if {[file exists $gaugescript]} {
+                catch {exec /bin/sh $gaugescript ack}
+            }
+            reply $c 200 {{"ok":true}}
         }
         "POST /api/gauge/mode" {
             if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to change gauge mode"] }
@@ -2042,7 +2051,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"
@@ -2304,6 +2313,34 @@ proc sdcp_action_poll {} {
     after 1000 sdcp_action_poll
 }
 
+set gauge_auto_tries 0
+proc gauge_auto_check {} {
+    global gaugescript gauge_auto_tries
+    if {![file exists $gaugescript]} { return }
+    incr gauge_auto_tries
+    if {[catch {exec /bin/sh $gaugescript auto} res]} {
+        log "gauge auto40 check error: $res"
+        return
+    }
+    set d [kv_parse $res]
+    set act [kv_get $d ACTION ""]
+    if {$act eq "upgraded"} {
+        set ver [kv_get $d VERSION ""]
+        log "gauge auto40: upgraded untouched 5Hz -> 40Hz (v$ver); power cycle required"
+        catch {
+            if {![file exists /tmp/cfw_need_reboot]} {
+                set rf [open /tmp/cfw_need_reboot w]
+                $rf puts "40 Hz (v$ver)"
+                close $rf
+            }
+        }
+        return
+    }
+    if {$act eq "deferred" && $gauge_auto_tries < 6} {
+        after 15000 gauge_auto_check
+    }
+}
+
 ensure_www 1
 foreach port $ports {
     set srv [socket stream.server 0.0.0.0:$port]
@@ -2311,4 +2348,5 @@ foreach port $ports {
     log "sgwebd listening on $port"
 }
 after 1000 sdcp_action_poll
+after 1500 gauge_auto_check
 vwait forever

@@ -76,7 +76,7 @@ valid_relpath() {
     case "$p" in
         ""|/*|*..*|*\\*|*" "*|*"	"*) return 1 ;;
         app0.sh) return 0 ;;
-        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/RELEASE|mod/cfw_allow_unsigned|mod/*_disable) return 1 ;;
+        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/RELEASE|mod/cfw_allow_unsigned|mod/gauge_keep_5hz|mod/*_disable) return 1 ;;
         mod/*)
             # Only allow safe path characters
             bad=$(printf '%s' "$p" | tr -d 'A-Za-z0-9._/-')
@@ -500,8 +500,22 @@ cmd_apply() {
 
     sync
     rm -rf "$stage_dir"
-    printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\n' \
-        "$n_changed" "$pkg_build" "$need_power_cycle" "$need_sgwebd_restart" "$bak_name"
+
+    # Auto-unlock 40 Hz force sensor mode on untouched 16K printers (still on stock 5 Hz <= v1.1.5)
+    gauge_auto40=0
+    gauge_auto40_ver=""
+    if [ -f "$mod_dir/gauge_mode.sh" ]; then
+        ga_out=$(GAUGE_CUSTOMER="$customer_dir" GAUGE_LIVE="$live" GAUGE_CSVDIR="${GAUGE_CSVDIR:-${CFW_CSVDIR:-/media/mmcblk0p2/sglog}}" GAUGE_SKIP_IDLE=1 /bin/sh "$mod_dir/gauge_mode.sh" auto 2>/dev/null || true)
+        ga_act=$(printf '%s\n' "$ga_out" | sed -n 's/^ACTION=//p' | head -n 1)
+        if [ "$ga_act" = "upgraded" ]; then
+            gauge_auto40=1
+            gauge_auto40_ver=$(printf '%s\n' "$ga_out" | sed -n 's/^VERSION=//p' | head -n 1)
+            need_power_cycle=1
+        fi
+    fi
+
+    printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\nGAUGE_AUTO40=%s\nGAUGE_AUTO40_VER=%s\n' \
+        "$n_changed" "$pkg_build" "$need_power_cycle" "$need_sgwebd_restart" "$bak_name" "$gauge_auto40" "$gauge_auto40_ver"
 }
 
 cmd_clear() {

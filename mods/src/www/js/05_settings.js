@@ -336,7 +336,8 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
       sessionStorage.setItem("sgWwwUpdated", JSON.stringify({
         build: res.build || st.build || "",
         applied: res.applied || 0,
-        reboot: !!res.need_power_cycle
+        reboot: !!res.need_power_cycle,
+        gaugeAuto40: !!res.gauge_auto40
       }));
       if (newV) sessionStorage.setItem("sgWwwReload", newV);
     } catch (e) {}
@@ -775,7 +776,30 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
 });
 
 // ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
-const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, version: "", date: "", next_version: "", next_date: ""};
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, auto_notice_shown: false, version: "", date: "", next_version: "", next_date: ""};
+function gaugeNoticeAck() {
+  GMODE.auto_notice = false;
+  GMODE.auto_notice_shown = true;
+  fetch(HELPER + "/api/gauge/notice/ack", {method: "POST", body: ""}).catch(() => {});
+}
+function gaugeMaybeShowAutoNotice() {
+  if (!GMODE.supported || !GMODE.auto_notice || GMODE.auto_notice_shown) return;
+  if (GMODE.pending || GMODE.file_mode !== "40hz" || GMODE.live_mode !== "40hz") return;
+  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
+  if (!dlg || !t || !b || dlg.open) return;
+  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open) || ($("upddlg") && $("upddlg").open)) return;
+  if (typeof cfwIsPrinting === "function" && cfwIsPrinting()) return;
+  GMODE.auto_notice_shown = true;
+  delete dlg.dataset.busy;
+  t.textContent = "Force Sensor Running at 40 Hz";
+  b.innerHTML =
+    `<p><b>Your printer is now running in 40 Hz force sensor mode.</b></p>` +
+    `<p>OrbitOS automatically unlocked the full speed of the Saturn 4 Ultra 16K force sensor (40 Hz instead of stock 5 Hz) for faster, smoother Dynamic Wait, Dynamic Tilt, Dynamic Lift, and peel detection.</p>` +
+    `<p class="sub">You can switch back to the stock 5 Hz mode anytime in <b>System → Diagnostics &amp; Services</b>.</p>`;
+  if (ok) { ok.hidden = false; ok.textContent = "Got it"; }
+  dlg.addEventListener("close", () => gaugeNoticeAck(), {once: true});
+  dlg.showModal();
+}
 function gaugeModeRender() {
   const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
   if (!row || !sw) return;
@@ -800,8 +824,10 @@ function gaugeModeRender() {
   if (sub) {
     if (GMODE.pending) {
       sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
+    } else if (GMODE.file_mode === "40hz") {
+      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — OrbitOS unlocked full sensor speed; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     } else {
-      sub.textContent = `File: ${GMODE.file_mode === "40hz" ? "40 Hz" : GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+      sub.textContent = `File: ${GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
     }
   }
 }
@@ -809,10 +835,14 @@ function gaugeModeSyncLive(hz) {
   if (!GMODE.supported || !(hz > 0)) return;
   const lm = hz >= 12 ? "40hz" : "5hz";
   const pend = (GMODE.file_mode === "40hz" && lm === "5hz") || (GMODE.file_mode === "5hz" && lm === "40hz");
-  if (lm === GMODE.live_mode && pend === GMODE.pending) return;
+  const changed = lm !== GMODE.live_mode || pend !== GMODE.pending;
   GMODE.live_mode = lm;
   GMODE.pending = pend;
-  gaugeModeRender();
+  if (changed) {
+    gaugeModeRender();
+    if (typeof welcomeRender === "function") welcomeRender();
+  }
+  gaugeMaybeShowAutoNotice();
   if (!pend) {
     try {
       const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
@@ -828,19 +858,22 @@ async function gaugeModeLoad() {
   try {
     const r = await fetch(HELPER + "/api/gauge/info", {cache: "no-store"});
     const j = await r.json();
-    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); return; }
+    if (!r.ok || !j.ok || !j.supported) { GMODE.supported = false; gaugeModeRender(); if (typeof welcomeRender === "function") welcomeRender(); return; }
     GMODE.supported = true;
     GMODE.file_mode = j.file_mode || "";
     GMODE.live_mode = j.live_mode || "";
     GMODE.pending = !!j.pending_reboot;
+    GMODE.auto_notice = !!j.auto_notice;
     GMODE.version = j.version || "";
     GMODE.date = j.date || "";
     GMODE.next_version = j.next_version || "";
     GMODE.next_date = j.next_date || "";
     gaugeModeRender();
+    if (typeof welcomeRender === "function") welcomeRender();
     if (GMODE.pending && !cfwGetReboot()) {
       cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
     }
+    gaugeMaybeShowAutoNotice();
   } catch (e) {}
 }
 if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {

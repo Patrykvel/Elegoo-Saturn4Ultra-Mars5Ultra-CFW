@@ -1453,6 +1453,24 @@ function welcomeRender() {
   btn2.className = "btn" + (!needPw && !calDone ? " primary" : "");
   hint2.hidden = !needPw;
 
+  // Optional 16K Force Sensor 40 Hz banner (only shown on Saturn 4 Ultra 16K when 40 Hz is active/staged)
+  const g40 = $("welc-gauge40");
+  if (g40) {
+    const showG40 = typeof GMODE !== "undefined" && GMODE.supported && GMODE.file_mode === "40hz";
+    g40.hidden = !showG40;
+    if (showG40) {
+      const pend = !!GMODE.pending;
+      g40.className = "welc-step " + (pend ? "cur" : "done");
+      $("welcg40n").textContent = pend ? "!" : "✓";
+      $("welcg40pill").className = "dlpill " + (pend ? "red" : "on");
+      $("welcg40pill").textContent = pend ? "Power cycle" : "40 Hz active";
+      $("welcg40t").textContent = pend ? "Force Sensor 40 Hz Mode Staged" : "Force Sensor Running at 40 Hz";
+      $("welcg40sub").textContent = pend
+        ? "OrbitOS unlocked full 40 Hz force sensor speed (stock is 5 Hz). Perform a physical power cycle to activate 40 Hz — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
+        : "Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
+    }
+  }
+
   // Header badge & footer buttons
   const allDone = !needPw && calDone;
   $("welcbadge").className = "dlpill " + (allDone ? "on" : "lo");
@@ -1544,6 +1562,11 @@ $("welcdone").addEventListener("click", () => {
 });
 $("welcomedlg").addEventListener("click", e => {
   if (e.target === $("welcomedlg")) $("welcomedlg").close();
+});
+$("welcomedlg").addEventListener("close", () => {
+  if (typeof GMODE !== "undefined" && GMODE.supported && GMODE.auto_notice && !GMODE.pending && GMODE.file_mode === "40hz" && typeof gaugeNoticeAck === "function") {
+    gaugeNoticeAck();
+  }
 });
 if ($("welcreopen")) $("welcreopen").addEventListener("click", () => { welcomeShown = true; welcomeOpen(); });
 

@@ -10623,7 +10623,12 @@ async function camStart() {
     camUi("On", "");
     rd = r.body.getReader();
     for (;;) { const {done, value} = await rd.read(); if (done) break; q.push(value); pump(); }
-    camUi("Off", "The stream ended");
+    let endMsg = "The stream ended";
+    try {
+      const sr = await fetch(camBase() + "/status", {signal: ac.signal, cache: "no-store"});
+      if (sr.ok) { const sj = await sr.json(); if (sj && sj.busy) endMsg = "Switched to another device"; }
+    } catch (x) {}
+    camUi("Off", endMsg);
   } catch (e) {
     if (e.name !== "AbortError") camUi("Off", "Camera: " + e.message);
   } finally {

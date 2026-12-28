@@ -9,7 +9,7 @@
  *   GET /status      {"idle":0|1,"busy":0}
  *   GET /            a small test page (MediaSource player)
  * Rules: without ?print=1 live only while the printer is idle (live.json job.active = 0, checked every second: a print
- * that starts ends the stream); with ?print=1 the stream also runs during a print; ONE viewer (a second one gets 409), the RTSP session is always closed with TEARDOWN
+ * that starts ends the stream); with ?print=1 the stream also runs during a print; ONE viewer at a time (a new /cam viewer takes over and stops the previous one), the RTSP session is always closed with TEARDOWN
  * (viewer gone, print started, error, SIGTERM / SIGINT), nothing runs without a viewer.
  * The app's RTSP server (chitu, 127.0.0.1:554) only accepts "Transport: RTP/AVP/UDP;unicast;client_port=A-B" and sends UDP RTP
  * to that port; the packets are an Annex-B byte stream cut into fake FU-A packets (CAMERA): the bytes are
@@ -40,6 +40,7 @@ static const char *g_live = "/tmp/sgweb";
 static const char *g_rtsp = NULL;        /* default: the printer's own address as the viewer reached it (the loopback does not work on this printer) */
 static int g_allow_print;               /* set per viewer from the request */
 static int g_http = 8091, g_udp = 40100, g_ls = -1;
+static int g_next_cli = -1, g_next_allow_print = 0;
 static const char *g_csvdir = "/media/mmcblk0p2/sglog";
 /* the timelapse files: a hidden folder on the big files partition (6 GB; the log partition has ~230 MB). The total of all .h264 files in it is
  * kept under TL_LIMIT_BYTES (2 GiB, the user's value): before each picture the OLDEST files (names start with the job's date, so name order = time order) are
@@ -569,6 +570,7 @@ static void tl_status(char *out, size_t n);
 static int send_all(int fd, const void *d, size_t n);
 static int read_request(int fd, char *req, size_t n, double maxs);
 static void http_reply(int fd, int code, const char *type, const char *body);
+static const char PAGE[];
 
 /* request a large UDP receive buffer; SO_RCVBUFFORCE bypasses net.core.rmem_max when running as root */
 static int set_udp_rcvbuf(int fd, int want)
@@ -583,8 +585,9 @@ static int set_udp_rcvbuf(int fd, int want)
     return got;
 }
 
-/* a second viewer while one is streaming: 409 at once (checked from the stream loop); /status still answers (busy = 1) */
-static void reject_others(void)
+/* handle other HTTP clients while one is streaming: /status, /tl, and / still answer;
+ * a new /cam viewer takes over and stops the current viewer */
+static void check_others(void)
 {
     struct pollfd pf = {g_ls, POLLIN, 0};
     while (poll(&pf, 1, 0) > 0) {
@@ -594,17 +597,35 @@ static void reject_others(void)
             break;
         struct timeval tv = {1, 0};
         setsockopt(x, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-        if (read_request(x, rq, sizeof rq, 0.05) && strncmp(rq, "GET /status ", 12) == 0)
-            http_reply(x, 200, "application/json", "{\"idle\":0,\"busy\":1}");
-        else if (strncmp(rq, "GET /tl ", 8) == 0) {
-            char j[600];
-            tl_status(j, sizeof j);
-            http_reply(x, 200, "application/json", j);
+        if (read_request(x, rq, sizeof rq, 0.15)) {
+            if (strncmp(rq, "GET /status ", 12) == 0)
+                http_reply(x, 200, "application/json", "{\"idle\":0,\"busy\":1}");
+            else if (strncmp(rq, "GET /tl ", 8) == 0) {
+                char j[600];
+                tl_status(j, sizeof j);
+                http_reply(x, 200, "application/json", j);
+            } else if (strncmp(rq, "OPTIONS ", 8) == 0)
+                http_reply(x, 204, "text/plain", "");
+            else if (strncmp(rq, "GET /cam ", 9) == 0 || strncmp(rq, "GET /cam?", 9) == 0) {
+                int allow = strncmp(rq, "GET /cam?print=1 ", 17) == 0;
+                int pr = printing();
+                if (!allow && pr != 0)
+                    http_reply(x, 503, "text/plain", pr < 0 ? "printer state unknown" : "printer is printing: live view only when idle");
+                else {
+                    if (g_next_cli >= 0) {
+                        shutdown(g_next_cli, SHUT_RDWR);
+                        close(g_next_cli);
+                    }
+                    g_next_cli = x;
+                    g_next_allow_print = allow;
+                    fprintf(stderr, "sgcam: new viewer taking over stream\n");
+                    continue;
+                }
+            } else if (strncmp(rq, "GET / ", 6) == 0)
+                http_reply(x, 200, "text/html", PAGE);
+            else
+                fail(x, "409 Conflict", "another viewer is already watching");
         }
-        else if (strncmp(rq, "OPTIONS ", 8) == 0)
-            http_reply(x, 204, "text/plain", "");
-        else
-            fail(x, "409 Conflict", "another viewer is already watching");
         close(x);
     }
 }
@@ -685,7 +706,7 @@ static void serve_stream(int cli)
     uint32_t lastTs = 0;
     unsigned long lost = 0, pk = 0, au = 0;
     uint8_t dg[2048];
-    while (!g_stop && !c.failed) {
+    while (!g_stop && !c.failed && g_next_cli < 0) {
         double t = now_s();
         if (t - t_chk >= 1.0) {                            /* idle only; a viewer that closed the page is seen by the send failing (30 fps) */
             t_chk = t;
@@ -707,7 +728,7 @@ static void serve_stream(int cli)
         struct pollfd pfv[2] = {{us, POLLIN, 0}, {g_ts, POLLIN, 0}};
         int pr = poll(pfv, g_ts >= 0 ? 2 : 1, 50);
         if (pr <= 0) {
-            reject_others();
+            check_others();
             t_rej = now_s();
             continue;
         }
@@ -841,12 +862,14 @@ static void serve_stream(int cli)
             }
         }
         if (t - t_rej >= 0.1) {
-            reject_others();
+            check_others();
             t_rej = now_s();
         }
     }
     fprintf(stderr, "sgcam: viewer done: %lu frames, %lu key frames, %lu packets, %lu lost (au %lu, bad_key %lu)\n",
             c.frames, c.keys, pk, lost, au, c.bad_keys);
+    if (hdr_sent && !c.failed)
+        (void)send(cli, "0\r\n\r\n", 5, MSG_DONTWAIT | MSG_NOSIGNAL);
 out:
     if (rt >= 0) {
         if (playing) {                                     /* ALWAYS close the camera session */
@@ -1794,6 +1817,26 @@ int main(int argc, char **argv)
         }
     }
     while (!g_stop) {
+        if (g_next_cli >= 0) {
+            int cli = g_next_cli;
+            char drain[256];
+            g_next_cli = -1;
+            g_allow_print = g_next_allow_print;
+            struct timeval tv = {3, 0};
+            setsockopt(cli, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+            if (g_child > 0) {
+                int st;
+                waitpid(g_child, &st, 0);
+                g_child = 0;
+            }
+            serve_stream(cli);
+            g_pend = 0;
+            while (g_ts >= 0 && recv(g_ts, drain, sizeof drain, MSG_DONTWAIT) > 0)
+                ;
+            shutdown(cli, SHUT_RDWR);
+            close(cli);
+            continue;
+        }
         struct pollfd pf[2] = {{g_ls, POLLIN, 0}, {g_ts, POLLIN, 0}};
         int pr = poll(pf, g_ts >= 0 ? 2 : 1, 500);
         tl_reap();
@@ -1845,6 +1888,11 @@ int main(int argc, char **argv)
         }
         shutdown(cli, SHUT_RDWR);
         close(cli);
+    }
+    if (g_next_cli >= 0) {
+        shutdown(g_next_cli, SHUT_RDWR);
+        close(g_next_cli);
+        g_next_cli = -1;
     }
     return 0;
 }

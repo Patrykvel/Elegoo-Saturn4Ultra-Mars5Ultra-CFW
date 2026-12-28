@@ -4529,7 +4529,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         </div>
         <button class="btn" id="frefresh" data-tip-t="Refresh">↻</button>
         <label class="btn primary" for="fup" id="fuplabel" data-tip-t="Upload Print File" data-tip-d="Choose a .goo or .ctb file — or drag and drop one anywhere onto this card">Upload</label>
-        <input type="file" id="fup" accept=".ctb,.goo" hidden>
+        <input type="file" id="fup" accept=".ctb,.goo,.lumen" hidden>
       </div>
     </div>
     <div class="ftools" id="ftools">
@@ -14154,8 +14154,10 @@ function ask({title, body = "", checks = [], notes = [], ok = "OK", cancel = tru
 }
 
 // ---------- files on the printer (the web server's directory index) ----------
-const PRINT_EXT = /\.(ctb|goo)$/i, LOCAL = {src: "local", dir: "/media/mmcblk0p3/", pre: "/local/"};
-let files = [], filesT = 0, stores = [LOCAL];
+const PRINT_EXT = /\.(ctb|goo|lumen)$/i, LOCAL = {src: "local", dir: "/media/mmcblk0p3/", pre: "/local/"};
+const isLumenFile = f => /\.lumen(\.goo)?$/i.test(f.name);
+const lumenRealName = n => n.replace(/\.lumen\.goo$/i, ".lumen");
+let files = [], filesRaw = [], filesT = 0, stores = [LOCAL];
 const ICON = {
   print: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>',
@@ -14163,8 +14165,14 @@ const ICON = {
 const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 const dated = f => f.mtime >= 1577836800;      // older = the clock was not set
 const fmtDate = t => t < 1577836800 ? "date unknown" : new Date(t * 1000).toLocaleString([], {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC"});
-const thumbUrl = f => { const i = f.name.lastIndexOf("."), stem = i > 0 ? f.name.slice(0, i) : f.name;
-  return THUMBS + encodeURIComponent(`${stem}_${f.name.slice(i + 1)}.bmp`) + `?m=${f.mtime}`; };
+const thumbUrl = f => {
+  if (isLumenFile(f)) {
+    const st = stores.find(s => s.src === f.src) || LOCAL;
+    return `${HELPER}/api/lumen/prev?path=${encodeURIComponent(st.dir + lumenRealName(f.name))}&m=${f.mtime}`;
+  }
+  const i = f.name.lastIndexOf("."), stem = i > 0 ? f.name.slice(0, i) : f.name;
+  return THUMBS + encodeURIComponent(`${stem}_${f.name.slice(i + 1)}.bmp`) + `?m=${f.mtime}`;
+};
 const fileUrl = f => stores.find(s => s.src === f.src).dir + encodeURIComponent(f.name);
 const printingName = () => status && curStatus() === 1 && status.PrintInfo ? status.PrintInfo.Filename : null;
 const unent = s => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; };
@@ -14193,10 +14201,27 @@ async function loadFiles() {
     for (const s of stores)
       for (const f of await listDir(s.dir))
         if (f.size >= 0 && !f.name.startsWith(".") && PRINT_EXT.test(f.name)) all.push({...f, src: s.src, ord: all.length});
+    filesRaw = all;
+    const lumenSet = new Set(all.filter(isLumenFile).map(f => `${f.src}:${f.name}`));
+    const dedup = all.filter(f => !(/\.lumen\.goo$/i.test(f.name) && lumenSet.has(`${f.src}:${f.name.slice(0, -4)}`)));
+    if (dedup.some(isLumenFile)) {
+      try {
+        const sr = await fetch(`${HELPER}/api/lumen/sizes`, {cache: "no-store"});
+        if (sr.ok) {
+          const sm = await sr.json();
+          for (const f of dedup) {
+            if (!isLumenFile(f)) continue;
+            const st = stores.find(s => s.src === f.src) || LOCAL;
+            const key = st.dir + lumenRealName(f.name);
+            if (typeof sm[key] === "number" && sm[key] > 0) f.size = sm[key];
+          }
+        }
+      } catch (e) {}
+    }
     // newest first. A file saved while the printer clock was unset has the FAT default date (1980): its date is
     // unknown, but the server lists a store in directory order (oldest first), so those files go first,
     // latest added on top, then the dated ones by time.
-    files = all.sort((a, b) => (dated(a) !== dated(b)) ? (dated(a) ? 1 : -1) : dated(a) ? b.mtime - a.mtime : b.ord - a.ord);
+    files = dedup.sort((a, b) => (dated(a) !== dated(b)) ? (dated(a) ? 1 : -1) : dated(a) ? b.mtime - a.mtime : b.ord - a.ord);
     await loadProfiles(); loadResins(); renderFiles(); renderHistory();
   } catch (e) { $("finfo").textContent = "Could not read the file list: " + e.message; }
 }
@@ -14228,10 +14253,12 @@ function renderFiles() {
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
   $("flist").innerHTML = view.length ? view.map(({f, idx}) => {
-    const isNow = now && now === f.name;
+    const isLumen = isLumenFile(f);
+    const dispName = isLumen ? lumenRealName(f.name) : f.name;
+    const isNow = now && (now === f.name || (isLumen && (now === dispName || now === dispName + ".goo")));
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
-      <div><div class="fn" data-tip-t="${esc(f.name)}">${esc(f.name)}${isNow ? '<span class="pill">printing</span>' : ""}</div>
+      <div><div class="fn" data-tip-t="${esc(dispName)}">${esc(dispName)}${isLumen ? '<span class="pill" data-tip-t="LUMEN v1.0" data-tip-d="Open LUMEN print format. Streams layers on the fly via virtual RAM .goo proxy.">LUMEN</span>' : ""}${isNow ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
         ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">
@@ -14258,7 +14285,8 @@ $("flist").addEventListener("click", async e => {
                     ok: "Delete", danger: true})) return;
     try {
       const pi = status && status.PrintInfo;
-      if (curStatus() === 1 && pi && pi.Filename && pi.Filename.split("/").pop() === f.name) throw new Error("that file is being printed");
+      const piBase = pi && pi.Filename ? pi.Filename.split("/").pop() : "";
+      if (curStatus() === 1 && (piBase === f.name || (isLumenFile(f) && piBase === f.name + ".goo"))) throw new Error("that file is being printed");
       await sdcpAck(259, {FileList: [prefix(f) + f.name], FolderList: []}); toast(`Deleted ${f.name}`);
     } catch (err) { toast("Delete failed: " + err.message, true); }
     loadFiles();
@@ -14314,7 +14342,12 @@ $("flist").addEventListener("click", async e => {
         try { await cmd(rsel ? "resin " + rsel : "resin off"); } catch (err) { throw new Error(`resin profile ${rsel}: ${err.message}`); }
       }
       if (rem) { try { await helper("/api/fprof", stem + "\n" + prof); } catch (err) { toast("Profile link not saved: " + err.message, true); } }
-      await sdcpAck(128, {Filename: prefix(f) + f.name, StartLayer: 0}); toast(`Print started: ${f.name}` + (prof ? ` · profile ${prof}` : ""));
+      let printName = f.name;
+      if (isLumenFile(f)) {
+        const realN = lumenRealName(f.name);
+        printName = realN + ".goo";
+      }
+      await sdcpAck(128, {Filename: prefix(f) + printName, StartLayer: 0}); toast(`Print started: ${isLumenFile(f) ? lumenRealName(f.name) : f.name}` + (prof ? ` · profile ${prof}` : ""));
       if (rem) loadProfiles();
     } catch (err) {
       if (/refused \(code /i.test(err.message) && typeof alertShow === "function") {
@@ -14425,9 +14458,10 @@ async function uploadPrintFile(file) {
   if (!file) return;
   if (upl) return toast("Another upload is running", true);
   if (!PRINT_EXT.test(file.name) || /[\/\\]/.test(file.name) || file.name.startsWith("."))
-    return toast("Only .ctb and .goo files can be uploaded", true);
-  const useBig = file.size > BIG_UPLOAD;
-  if (useBig && !AUTH.tok) { loginAsk(); return toast("Log in first to upload files larger than 2 GB", true); }
+    return toast("Only .ctb, .goo and .lumen files can be uploaded", true);
+  const isLumen = /\.lumen$/i.test(file.name);
+  const useBig = isLumen || file.size > BIG_UPLOAD;
+  if (useBig && !AUTH.tok) { loginAsk(); return toast(isLumen ? "Log in first to upload .lumen files" : "Log in first to upload files larger than 2 GB", true); }
   if (files.some(f => f.src === "local" && f.name === file.name) &&
       !await ask({title: "Replace file?", body: `<b>${esc(file.name)}</b> is already on the printer and will be overwritten.`, ok: "Replace", danger: true})) return;
   upl = {name: file.name, size: file.size, phase: "md5", done: 0};
@@ -14456,7 +14490,14 @@ async function uploadPrintFile(file) {
         off += chunk.size; upl.done = off; if (!isLast) renderUpload();
       }
       bigUid = null;
-      toast(`Uploaded ${file.name} (${fmtSize(file.size)}), verified on the printer`);
+      if (isLumen) {
+        const pr = await fetch(HELPER + "/api/lumen/proxy", {method: "POST", headers: {"X-SG-Token": AUTH.tok, "Content-Type": "text/plain"}, body: file.name});
+        let pj = {}; try { pj = await pr.json(); } catch (err) {}
+        if (!pr.ok || !pj.ok) throw new Error(pj.err || `LUMEN proxy failed (HTTP ${pr.status})`);
+        toast(`Uploaded ${file.name} and generated printable proxy (${fmtSize(file.size)})`);
+      } else {
+        toast(`Uploaded ${file.name} (${fmtSize(file.size)}), verified on the printer`);
+      }
     } else {
       for (let off = 0; off < file.size || file.size === 0;) {
         const chunk = file.slice(off, off + CHUNK), fd = new FormData();

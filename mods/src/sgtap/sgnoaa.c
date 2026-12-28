@@ -140,3 +140,43 @@ static int sgefc_json(char *buf, size_t len)
     (void)len;
     return 0;
 }
+
+/* LUMEN runtime bridge (sglumen_rt.c) is part of the AA variant only */
+#define lum_tid 0
+#define lum_active 0
+static int lum_is_watched_dir(const char *path) { (void)path; return 0; }
+static int lum_vgoo_enabled(void) { return 0; }
+static int sglumen_vgoo_match(const char *p, char *r, size_t rc, char *v, size_t vc)
+{ (void)p; (void)r; (void)rc; (void)v; (void)vc; return 0; }
+static int sglumen_vgoo_ensure(const char *r, const char *v)
+{ (void)r; (void)v; return -1; }
+static void sglumen_init(void)
+{
+}
+
+static void sglumen_on_print_file(const char *path)
+{
+    (void)path;
+}
+
+static void sglumen_on_spi_write(const void *buf, size_t n)
+{
+    (void)buf;
+    (void)n;
+}
+
+static int sglumen_busy_wait(void)
+{
+    return 0;
+}
+
+static void sglumen_tick(void)
+{
+}
+
+static int sglumen_json(char *buf, size_t len)
+{
+    (void)buf;
+    (void)len;
+    return 0;
+}

@@ -133,6 +133,8 @@ static int sgmx_json(char *buf, size_t len);
 static void sgefc_cmd(const char *c, char *res, size_t len);
 static void sgefc_tick(void);
 static int sgefc_json(char *buf, size_t len);
+static void sglumen_tick(void);
+static int sglumen_json(char *buf, size_t len);
 struct lp_geom {
     unsigned seq;
     double cm2, ymin, ymax, chord_mm, mono;
@@ -941,6 +943,8 @@ static void write_live(void)
         len += sgmx_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgefc_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sglumen_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sglayer_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

@@ -263,6 +263,22 @@ static void sglayer_capture(const void *buf, size_t n)
     pthread_mutex_unlock(&lp_lock);
 }
 
+/* Feed a complete raw FPGA half-row RLE frame directly (e.g. injected by sglumen_rt). */
+#ifdef SGTAP_AA
+static void sglayer_feed_raw(const uint8_t *buf, size_t n)
+{
+    if (!lp_en || !buf || n == 0)
+        return;
+    pthread_mutex_lock(&lp_lock);
+    lp_reset_burst();
+    if (lp_ok)
+        lp_decode_chunk(buf, n);
+    lp_last_us = now_us();
+    lp_finish_burst();
+    pthread_mutex_unlock(&lp_lock);
+}
+#endif
+
 /* writer thread, every 0.5 s */
 static void sglayer_tick(void)
 {

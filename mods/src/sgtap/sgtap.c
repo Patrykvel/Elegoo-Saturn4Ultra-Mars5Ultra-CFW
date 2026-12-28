@@ -35,6 +35,7 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <dirent.h>
 #include <errno.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -75,6 +76,15 @@ static int (*real_close)(int);
 static FILE *(*real_fopen)(const char *, const char *);
 static FILE *(*real_fopen64)(const char *, const char *);
 static int (*real_tcsetattr)(int, int, const struct termios *);
+static DIR *(*real_opendir)(const char *);
+static int (*real_closedir)(DIR *);
+static struct dirent *(*real_readdir)(DIR *);
+static struct dirent64 *(*real_readdir64)(DIR *);
+static int (*real_xstat64)(int, const char *, void *);
+static int (*real_lxstat64)(int, const char *, void *);
+static int (*real_access)(const char *, int);
+static int (*real_unlink)(const char *);
+static int (*real_remove)(const char *);
 
 static volatile int active;           /* tap enabled for this process */
 static volatile int capturing;        /* ENABLE file present */
@@ -123,6 +133,15 @@ static void resolve(void)
         real_fopen = dlsym(RTLD_NEXT, "fopen");
         real_fopen64 = dlsym(RTLD_NEXT, "fopen64");
         real_tcsetattr = dlsym(RTLD_NEXT, "tcsetattr");
+        real_opendir = dlsym(RTLD_NEXT, "opendir");
+        real_closedir = dlsym(RTLD_NEXT, "closedir");
+        real_readdir = dlsym(RTLD_NEXT, "readdir");
+        real_readdir64 = dlsym(RTLD_NEXT, "readdir64");
+        real_xstat64 = dlsym(RTLD_NEXT, "__xstat64");
+        real_lxstat64 = dlsym(RTLD_NEXT, "__lxstat64");
+        real_access = dlsym(RTLD_NEXT, "access");
+        real_unlink = dlsym(RTLD_NEXT, "unlink");
+        real_remove = dlsym(RTLD_NEXT, "remove");
     }
 }
 
@@ -197,6 +216,9 @@ static int matches(const char *path)
 #endif
 #include "sglevel.c"
 #include "sglayer.c"
+#ifdef SGTAP_AA
+#include "sglumen_rt.c"
+#endif
 
 static void track_open(int fd, const char *path)
 {
@@ -252,14 +274,18 @@ ssize_t write(int fd, const void *buf, size_t n)
         emit(1, fd, buf, (uint32_t)r);
         sglog_on_write(fd);
         errno = e;
-    } else if (r > 0 && fd == spi_fd && (spi_on || mx_cap || efc_cap || lp_en) && is_owner()) {   /* board link tracer (8.25), Multi Exposure, EFC, live layer preview */
+    } else if (r > 0 && fd == spi_fd && (spi_on || mx_cap || efc_cap || lp_en || lum_active) && is_owner()) {   /* board link tracer (8.25), Multi Exposure, EFC, live layer preview, LUMEN sync */
         int e = errno;
-        if (mx_cap)
-            sgmx_capture(buf, (size_t)r);
-        if (efc_cap)
-            sgefc_capture(buf, (size_t)r);
-        if (lp_en)
-            sglayer_capture(buf, (size_t)r);
+        if (lum_active) {
+            sglumen_on_spi_write(buf, (size_t)r);
+        } else if (!lum_tid || (pid_t)syscall(SYS_gettid) != lum_tid) {
+            if (mx_cap)
+                sgmx_capture(buf, (size_t)r);
+            if (efc_cap)
+                sgefc_capture(buf, (size_t)r);
+            if (lp_en)
+                sglayer_capture(buf, (size_t)r);
+        }
         if (spi_on)
             sgspi_log(1, buf, (size_t)r);
         errno = e;
@@ -296,13 +322,20 @@ static int do_open(int (*fn)(const char *, int, ...), const char *path, int flag
 {
     int fd, e;
     mode_t mode = 0;
+    char vreal[256], vgoo[256];
+    const char *use_path = path;
     if ((flags & O_CREAT) || (flags & __O_TMPFILE) == __O_TMPFILE) /* = glibc __OPEN_NEEDS_MODE */
         mode = va_arg(ap, mode_t);
     if (active && is_blocked_shadow_path(path)) {
         errno = EACCES;
         return -1;
     }
-    fd = fn(path, flags, mode);
+    if (active && is_owner() && !(flags & (O_WRONLY | O_RDWR | O_CREAT)) &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        use_path = vgoo;
+    }
+    fd = fn(use_path, flags, mode);
     e = errno;
     track_open(fd, path);
     if (fd >= 0 && active && is_owner())
@@ -378,12 +411,19 @@ FILE *fopen(const char *path, const char *mode)
 {
     FILE *f;
     int e;
+    char vreal[256], vgoo[256];
+    const char *use_path = path;
     resolve();
     if (active && is_blocked_shadow_path(path)) {
         errno = EACCES;
         return NULL;
     }
-    f = real_fopen(path, mode);
+    if (active && is_owner() && mode && mode[0] == 'r' &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        use_path = vgoo;
+    }
+    f = real_fopen(use_path, mode);
     e = errno;
     if (f && active && is_owner())
         sglog_on_open(-1, path);
@@ -395,17 +435,164 @@ FILE *fopen64(const char *path, const char *mode)
 {
     FILE *f;
     int e;
+    char vreal[256], vgoo[256];
+    const char *use_path = path;
     resolve();
     if (active && is_blocked_shadow_path(path)) {
         errno = EACCES;
         return NULL;
     }
-    f = real_fopen64(path, mode);
+    if (active && is_owner() && mode && mode[0] == 'r' &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        use_path = vgoo;
+    }
+    f = real_fopen64(use_path, mode);
     e = errno;
     if (f && active && is_owner())
         sglog_on_open(-1, path);
     errno = e;
     return f;
+}
+
+/* ---- Virtual .goo in RAM hooks for chitu directory scan, stat, access & delete ---- */
+static pthread_mutex_t vdir_lock = PTHREAD_MUTEX_INITIALIZER;
+static DIR *vdir_slots[16];
+
+static void vdir_add(DIR *d)
+{
+    if (!d) return;
+    pthread_mutex_lock(&vdir_lock);
+    for (int i = 0; i < 16; i++)
+        if (!vdir_slots[i]) { vdir_slots[i] = d; break; }
+    pthread_mutex_unlock(&vdir_lock);
+}
+
+static void vdir_del(DIR *d)
+{
+    if (!d) return;
+    pthread_mutex_lock(&vdir_lock);
+    for (int i = 0; i < 16; i++)
+        if (vdir_slots[i] == d) { vdir_slots[i] = NULL; break; }
+    pthread_mutex_unlock(&vdir_lock);
+}
+
+static int vdir_has(DIR *d)
+{
+    int ok = 0;
+    if (!d) return 0;
+    pthread_mutex_lock(&vdir_lock);
+    for (int i = 0; i < 16; i++)
+        if (vdir_slots[i] == d) { ok = 1; break; }
+    pthread_mutex_unlock(&vdir_lock);
+    return ok;
+}
+
+DIR *opendir(const char *name)
+{
+    DIR *d;
+    resolve();
+    d = real_opendir(name);
+    if (d && active && is_owner() && lum_is_watched_dir(name))
+        vdir_add(d);
+    return d;
+}
+
+int closedir(DIR *dirp)
+{
+    resolve();
+    vdir_del(dirp);
+    return real_closedir(dirp);
+}
+
+struct dirent *readdir(DIR *dirp)
+{
+    struct dirent *e;
+    resolve();
+    e = real_readdir(dirp);
+    if (e && active && is_owner() && vdir_has(dirp)) {
+        size_t nl = strlen(e->d_name);
+        if (nl >= 7 && nl + 4 < sizeof(e->d_name) &&
+            strcasecmp(e->d_name + nl - 6, ".lumen") == 0 && lum_vgoo_enabled()) {
+            memcpy(e->d_name + nl, ".goo", 5);
+        }
+    }
+    return e;
+}
+
+struct dirent64 *readdir64(DIR *dirp)
+{
+    struct dirent64 *e;
+    resolve();
+    e = real_readdir64(dirp);
+    if (e && active && is_owner() && vdir_has(dirp)) {
+        size_t nl = strlen(e->d_name);
+        if (nl >= 7 && nl + 4 < sizeof(e->d_name) &&
+            strcasecmp(e->d_name + nl - 6, ".lumen") == 0 && lum_vgoo_enabled()) {
+            memcpy(e->d_name + nl, ".goo", 5);
+        }
+    }
+    return e;
+}
+
+int __xstat64(int ver, const char *path, struct stat64 *buf)
+{
+    char vreal[256], vgoo[256];
+    resolve();
+    if (active && is_owner() &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        return real_xstat64(ver, vgoo, buf);
+    }
+    return real_xstat64(ver, path, buf);
+}
+
+int __lxstat64(int ver, const char *path, struct stat64 *buf)
+{
+    char vreal[256], vgoo[256];
+    resolve();
+    if (active && is_owner() &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        return real_lxstat64(ver, vgoo, buf);
+    }
+    return real_lxstat64(ver, path, buf);
+}
+
+int access(const char *path, int mode)
+{
+    char vreal[256], vgoo[256];
+    resolve();
+    if (active && is_owner() &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
+        sglumen_vgoo_ensure(vreal, vgoo) == 0) {
+        return real_access(vgoo, mode);
+    }
+    return real_access(path, mode);
+}
+
+int unlink(const char *path)
+{
+    char vreal[256], vgoo[256];
+    resolve();
+    if (active && is_owner() &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo)) {
+        real_unlink(vgoo);
+        return real_unlink(vreal);
+    }
+    return real_unlink(path);
+}
+
+int remove(const char *path)
+{
+    char vreal[256], vgoo[256];
+    resolve();
+    if (active && is_owner() &&
+        sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo)) {
+        real_unlink(vgoo);
+        return real_remove(vreal);
+    }
+    return real_remove(path);
 }
 
 int close(int fd)

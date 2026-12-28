@@ -568,7 +568,6 @@ static int tl_parse(char *m, ssize_t r);       /* "T <layer> <lead_ms> <base>" -
 static int au_scan(const uint8_t *d, size_t n, uint8_t *hdr, size_t *hn, size_t hcap);
 static void tl_status(char *out, size_t n);
 static int send_all(int fd, const void *d, size_t n);
-static int read_request(int fd, char *req, size_t n, double maxs);
 static void http_reply(int fd, int code, const char *type, const char *body);
 static const char PAGE[];
 
@@ -587,17 +586,21 @@ static int set_udp_rcvbuf(int fd, int want)
 
 /* handle other HTTP clients while one is streaming: /status, /tl, and / still answer;
  * a new /cam viewer takes over and stops the current viewer */
+static int read_request_ex(int fd, char *req, size_t n, double maxs, size_t *hdr_len, size_t *got_out);
+static void handle_upload(int cli, const char *req, size_t hdr_len, size_t got);
+
 static void check_others(void)
 {
     struct pollfd pf = {g_ls, POLLIN, 0};
     while (poll(&pf, 1, 0) > 0) {
         int x = accept(g_ls, NULL, NULL);
-        char rq[512] = "";
+        char rq[2048] = "";
+        size_t hdr_len = 0, got = 0;
         if (x < 0)
             break;
         struct timeval tv = {1, 0};
         setsockopt(x, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-        if (read_request(x, rq, sizeof rq, 0.15)) {
+        if (read_request_ex(x, rq, sizeof rq, 0.25, &hdr_len, &got)) {
             if (strncmp(rq, "GET /status ", 12) == 0)
                 http_reply(x, 200, "application/json", "{\"idle\":0,\"busy\":1}");
             else if (strncmp(rq, "GET /tl ", 8) == 0) {
@@ -606,6 +609,8 @@ static void check_others(void)
                 http_reply(x, 200, "application/json", j);
             } else if (strncmp(rq, "OPTIONS ", 8) == 0)
                 http_reply(x, 204, "text/plain", "");
+            else if (strncmp(rq, "POST /upload?", 13) == 0)
+                handle_upload(x, rq, hdr_len, got);
             else if (strncmp(rq, "GET /cam ", 9) == 0 || strncmp(rq, "GET /cam?", 9) == 0) {
                 int allow = strncmp(rq, "GET /cam?print=1 ", 17) == 0;
                 int pr = printing();
@@ -1322,7 +1327,11 @@ static int up_name_ok(const char *n)
     if (strstr(n, ".."))
         return 0;
     const char *ext = n + l - 4;
-    return strcasecmp(ext, ".ctb") == 0 || strcasecmp(ext, ".goo") == 0;
+    if (strcasecmp(ext, ".ctb") == 0 || strcasecmp(ext, ".goo") == 0)
+        return 1;
+    if (l >= 7 && strcasecmp(n + l - 6, ".lumen") == 0)
+        return 1;
+    return 0;
 }
 
 static int q_param(const char *q, const char *key, char *out, size_t cap)
@@ -1404,7 +1413,7 @@ static int up_auth_ok(const char *req, size_t hdr_len)
     if (connect(s, (struct sockaddr *)&sa, sizeof sa) == 0) {
         char q[192], resp[512];
         int ql = snprintf(q, sizeof q, "GET /api/session HTTP/1.1\r\nHost: 127.0.0.1\r\nX-SG-Token: %s\r\nConnection: close\r\n\r\n", tok);
-        if (send_all(s, q, (size_t)ql) == 0) {
+        if (send_all(s, q, (size_t)ql)) {
             size_t got = 0;
             while (got < sizeof resp - 1) {
                 ssize_t r = recv(s, resp + got, sizeof resp - 1 - got, 0);
@@ -1758,11 +1767,6 @@ static int read_request_ex(int fd, char *req, size_t n, double maxs, size_t *hdr
         }
     }
     return 0;
-}
-
-static int read_request(int fd, char *req, size_t n, double maxs)
-{
-    return read_request_ex(fd, req, n, maxs, NULL, NULL);
 }
 
 int main(int argc, char **argv)

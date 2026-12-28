@@ -60,6 +60,7 @@ static const char *sgphase_app(const char *cur);    /* sgexpo.c: exact exposure/
 static void sgzmon_csv(char *buf, size_t len);
 static void sgmx_on_print_file(const char *path);   /* sgmx.c / sgnoaa.c: auto-arm CFWMX .goo on reprint */
 static void sgefc_on_print_file(const char *path);  /* sgefc.c / sgnoaa.c: auto-arm CFWEFC .goo on reprint */
+static void sglumen_on_print_file(const char *path);/* sglumen_rt.c / sgnoaa.c: auto-arm CFWLUM .lumen.goo */
 static int sgsys_cpu(double *cpu);
 static int sgheat_out(void);
 
@@ -915,6 +916,7 @@ static void csv_open(void)
     if (*file) {
         sgmx_on_print_file(file);
         sgefc_on_print_file(file);
+        sglumen_on_print_file(file);
     }
     b = strrchr(file, '/');
     snprintf(base, sizeof base, "%s", b ? b + 1 : (*file ? file : "unknown"));

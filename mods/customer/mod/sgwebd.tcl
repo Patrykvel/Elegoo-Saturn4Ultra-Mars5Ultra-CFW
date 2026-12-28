@@ -1194,6 +1194,82 @@ proc handle {c method path query host body origin} {
             $fh close
             catch {file delete $arch}
         }
+        "GET /api/lumen/sizes" {
+            set out "\{"
+            set first 1
+            set dirs [list /media/mmcblk0p3]
+            catch {
+                foreach d [glob -nocomplain /media/sd*] {
+                    if {[file isdirectory $d]} { lappend dirs $d }
+                }
+            }
+            foreach dir $dirs {
+                if {![file isdirectory $dir]} { continue }
+                catch {
+                    foreach lf [glob -nocomplain "$dir/*.lumen"] {
+                        if {![file isfile $lf]} { continue }
+                        set sz [file size $lf]
+                        if {!$first} { append out "," }
+                        set first 0
+                        append out "\"[json_esc $lf]\":$sz"
+                    }
+                }
+            }
+            append out "\}"
+            reply $c 200 $out
+        }
+        "GET /api/lumen/inspect" {
+            if {![file executable /customer/mod/sglumen]} { return [err $c 501 "sglumen not installed"] }
+            if {![regexp {(^|&)path=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing path"] }
+            set fp [lumen_resolve_path [url_dec $raw]]
+            if {$fp eq ""} { return [err $c 400 "bad lumen path"] }
+            if {![file isfile $fp]} { return [err $c 404 "file not found"] }
+            if {[catch {exec /customer/mod/sglumen inspect $fp} out]} {
+                reply $c 400 "{\"ok\":false,\"err\":\"[json_esc $out]\"}"
+            } else {
+                reply $c 200 $out
+            }
+        }
+        "GET /api/lumen/prev" {
+            if {![file executable /customer/mod/sglumen]} { return [err $c 501 "sglumen not installed"] }
+            if {![regexp {(^|&)path=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing path"] }
+            set fp [lumen_resolve_path [url_dec $raw]]
+            if {$fp eq ""} { return [err $c 400 "bad lumen path"] }
+            if {![file isfile $fp]} { return [err $c 404 "file not found"] }
+            set tmp /tmp/sgweb/lumen_prev.png
+            if {[catch {exec /customer/mod/sglumen prev $fp $tmp}]} {
+                return [err $c 404 "no preview"]
+            }
+            if {![file isfile $tmp]} { return [err $c 404 "no preview"] }
+            set sz [file size $tmp]
+            set fh [open $tmp r]
+            $c puts -nonewline "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: $sz\r\n[cors_hdrs]Cache-Control: max-age=60\r\nConnection: close\r\n\r\n"
+            while {![eof $fh]} {
+                set ch [$fh read 65536]
+                if {[string length $ch] > 0} { $c puts -nonewline $ch }
+            }
+            $fh close
+            catch {file delete $tmp}
+        }
+        "POST /api/lumen/proxy" {
+            if {![file executable /customer/mod/sglumen]} { return [err $c 501 "sglumen not installed"] }
+            set fp [lumen_resolve_path [string trim $body]]
+            if {$fp eq ""} { return [err $c 400 "bad lumen path"] }
+            if {![file isfile $fp]} { return [err $c 404 "file not found"] }
+            # Virtual .goo mode: invalidate any cached RAM proxy in /tmp/sgweb/vgoo/ and validate the .lumen file
+            set base [file tail $fp]
+            catch {
+                foreach old [glob -nocomplain "/tmp/sgweb/vgoo/*_$base.goo"] {
+                    file delete $old
+                }
+                file delete "$fp.goo"
+            }
+            if {[catch {exec /customer/mod/sglumen validate $fp} out]} {
+                reply $c 400 "{\"ok\":false,\"err\":\"[json_esc $out]\"}"
+            } else {
+                reply $c 200 "{\"ok\":true,\"virtual\":true,\"out\":\"[json_esc $out]\"}"
+            }
+        }
         "GET /api/pfile" {
             if {![regexp {(^|&)name=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing name"] }
             set fn [url_dec $raw]
@@ -2051,7 +2127,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/lumen/sizes /api/lumen/inspect /api/lumen/prev /api/lumen/proxy /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"
@@ -2317,6 +2393,16 @@ set gauge_auto_tries 0
 proc gauge_auto_check {} {
     global gaugescript gauge_auto_tries
     if {![file exists $gaugescript]} { return }
+    # Only S4U 16K uses the STM32 UART strain-gauge board (12K / M5U are native 40 Hz CS1237)
+    if {[file exists /customer/mod/TARGET]} {
+        set tgt ""
+        catch {
+            set fh [open /customer/mod/TARGET r]
+            set tgt [$fh read]
+            $fh close
+        }
+        if {![regexp {TARGET_ID=s4u16k_} $tgt]} { return }
+    }
     incr gauge_auto_tries
     if {[catch {exec /bin/sh $gaugescript auto} res]} {
         log "gauge auto40 check error: $res"
@@ -2341,6 +2427,37 @@ proc gauge_auto_check {} {
     }
 }
 
+proc lumen_machine_name {} {
+    if {[file exists /customer/mod/TARGET]} {
+        set txt ""
+        catch {
+            set fh [open /customer/mod/TARGET r]
+            set txt [$fh read]
+            $fh close
+        }
+        if {[regexp {TARGET_ID=m5u_} $txt]} { return "Elegoo Mars 5 Ultra" }
+        if {[regexp {TARGET_ID=s4u16k_} $txt]} { return "Elegoo Saturn 4 Ultra 16K" }
+    }
+    return "Elegoo Saturn 4 Ultra"
+}
+
+proc lumen_resolve_path {p} {
+    set p [string trim $p]
+    if {$p eq "" || [string first ".." $p] >= 0 || [string first "\\" $p] >= 0} { return "" }
+    if {![regexp -nocase {\.lumen$} $p]} { return "" }
+    if {[string match "/media/mmcblk0p3/*" $p] || [regexp {^/media/sd[a-z0-9]+/} $p]} {
+        return $p
+    }
+    if {[string first "/" $p] < 0} {
+        return "/media/mmcblk0p3/$p"
+    }
+    return ""
+}
+
+# Virtual .goo proxies now live purely in RAM (/tmp/sgweb/vgoo/) via libsgtap.so;
+# no background disk proxy watcher is needed.
+proc lumen_watch_poll {} {}
+
 ensure_www 1
 foreach port $ports {
     set srv [socket stream.server 0.0.0.0:$port]
@@ -2349,4 +2466,5 @@ foreach port $ports {
 }
 after 1000 sdcp_action_poll
 after 1500 gauge_auto_check
+after 3000 lumen_watch_poll
 vwait forever

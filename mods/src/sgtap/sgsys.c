@@ -235,6 +235,7 @@ static void sgsys_tick(void)
     sgdisp_tick();
     sgmx_tick();
     sgefc_tick();
+    sglumen_tick();
     sglayer_tick();
     if (ticks % 4 == 0)
         s_cpu();

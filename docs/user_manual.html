@@ -329,11 +329,11 @@ tr:last-child td{border-bottom:none}
 
 <div class="layout">
   <aside class="toc" aria-label="Manual sections">
-    <div class="toc-head">OrbitOS Manual</div>
+    <div class="toc-head" style="display:flex;align-items:center;gap:8px"><img src="orbitos_logo.svg" alt="" width="20" height="20" style="border-radius:4px">OrbitOS Manual</div>
 
     <div class="toc-grp">1 · Basics &amp; Install</div>
     <ol>
-      <li><a href="#ch-1">1. What CFW Does &amp; Targets</a></li>
+      <li><a href="#ch-1">1. What OrbitOS Does &amp; Targets</a></li>
       <li><a href="#ch-2">2. First Install (Windows Builder)</a></li>
       <li><a href="#ch-3">3. Wi-Fi OTA &amp; Stock Recovery</a></li>
       <li><a href="#ch-4">4. Dashboard Login &amp; Basics</a></li>
@@ -381,11 +381,11 @@ tr:last-child td{border-bottom:none}
   <main>
     <header class="hero">
       <div class="eyebrow">
-        <span class="pill">OrbitOS User Manual · V1.5.3</span>
+        <span class="pill">OrbitOS User Manual · V1.5.4</span>
         <span class="pill ok">Plain English + Deep Detail</span>
         <span class="pill purple">6 Groups · 22 Guided Chapters</span>
       </div>
-      <h1>OrbitOS User Manual</h1>
+      <h1 style="display:flex;align-items:center;gap:12px"><img src="orbitos_logo.svg" alt="" width="38" height="38" style="border-radius:9px">OrbitOS User Manual</h1>
       <p class="lead">
         Learn not only <em>which button to click</em>, but <strong>how your resin printer actually behaves on every layer</strong> —
         from squeeze-out physics and suction peel forces to live RLE pixel processing, Klipper-style bed leveling, and 40 Hz diagnostics.
@@ -401,14 +401,14 @@ tr:last-child td{border-bottom:none}
 
     <section class="doc-sec" id="ch-1">
       <div class="sec-kicker">Group 1 · Basics</div>
-      <h2><span class="num">1</span> What This CFW Does &amp; Supported Printers</h2>
+      <h2><span class="num">1</span> What OrbitOS Does &amp; Supported Printers</h2>
 
       <div class="box why">
         <strong>Why stock firmware holds your printer back:</strong> Out of the box, Elegoo printers run completely "blind" during a print. Even though your printer already has a high-precision strain-gauge force sensor inside the Z arm, stock firmware ignores it during printing: it waits a fixed slicer timer on every layer (too short on huge bases, way too long on tiny supports) and tilts the vat all the way to <code>140&deg;</code> even when a layer popped free at <code>50&deg;</code>.
       </div>
 
       <p>
-        This Open Custom Firmware (CFW) runs directly on the printer's Linux board alongside the stock print engine. It reads the force sensor at <strong>40 Hz</strong> (40 measurements per second) and inspects every compressed LCD layer stream (<code>RLE</code>) in real time before UV turns on. That unlocks:
+        <strong>OrbitOS</strong> (Open Custom Firmware) runs directly on the printer's Linux board alongside the stock print engine. It reads the force sensor at <strong>40 Hz</strong> (40 measurements per second) and inspects every compressed LCD layer stream (<code>RLE</code>) in real time before UV turns on. That unlocks:
       </p>
       <ul>
         <li><strong>Closed-loop settling &amp; peeling:</strong> Dynamic Wait, Dynamic Lift, Auto-Slow, Suction Cup Protection, Dynamic Tilt, and Z Single Rise.</li>
@@ -446,22 +446,22 @@ tr:last-child td{border-bottom:none}
 
     <section class="doc-sec" id="ch-2">
       <div class="sec-kicker">Group 1 · Installation</div>
-      <h2><span class="num">2</span> First-Time Install (Windows CFW Builder)</h2>
+      <h2><span class="num">2</span> First-Time Install (Windows OrbitOS Builder)</h2>
 
       <div class="box how">
-        <strong>How the install stays brick-safe:</strong> Your printer stores its system in separate flash partitions. This CFW replaces <strong>only</strong> the <code>/customer</code> application partition. The bootloader (U-Boot), partition table, Linux kernel, and base OS (<code>rootfs</code>) remain 100% factory stock. You never open the case, and standard USB flashing always works as an emergency safety net.
+        <strong>How the install stays brick-safe:</strong> Your printer stores its system in separate flash partitions. OrbitOS replaces <strong>only</strong> the <code>/customer</code> application partition. The bootloader (U-Boot), partition table, Linux kernel, and base OS (<code>rootfs</code>) remain 100% factory stock. You never open the case, and standard USB flashing always works as an emergency safety net.
       </div>
 
       <figure class="shot">
-        <img src="screenshots/windows_builder.png" alt="Windows CFW Builder showing automatic LAN printer detection, stock firmware backup, and verified USB image creation" loading="lazy">
-        <figcaption>Windows CFW Builder: auto-discovers your printer on LAN, backs up stock firmware, builds ChituUpgrade.bin, and verifies MD5 on your USB stick.</figcaption>
+        <img src="screenshots/windows_builder.png" alt="Windows OrbitOS Builder showing automatic LAN printer detection, stock firmware backup, and verified USB image creation" loading="lazy">
+        <figcaption>Windows OrbitOS Builder: auto-discovers your printer on LAN, backs up stock firmware, builds ChituUpgrade.bin, and verifies MD5 on your USB stick.</figcaption>
       </figure>
 
       <h3>Step-by-Step First Installation</h3>
       <ol class="steps">
-        <li><strong>Download the Builder:</strong> Grab <code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code> from GitHub Releases. Each time you open it, it automatically downloads the latest lightweight CFW delta patches from GitHub.</li>
+        <li><strong>Download the Builder:</strong> Grab <code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code> from GitHub Releases. Each time you open it, it automatically downloads the latest lightweight OrbitOS delta patches from GitHub.</li>
         <li><strong>Connect to your printer over Wi-Fi:</strong> Enter your printer's IP address (from touchscreen <em>Settings &rarr; Network</em>) or click <strong>Auto-Discover LAN</strong>, then click <strong>Connect &amp; Check</strong>. The builder verifies your exact model, Rev A/B board, and checks for Elegoo's cached stock firmware on the printer.</li>
-        <li><strong>Build verified CFW:</strong> Click <strong>Build</strong> — the builder saves a clean backup of your stock firmware on your PC and generates a verified <code>ChituUpgrade.bin</code>. (Public releases ship with a locked root account — you will set your own dashboard password on first visit to <code>http://&lt;printer-ip&gt;/</code>.)</li>
+        <li><strong>Build verified OrbitOS image:</strong> Click <strong>Build</strong> — the builder saves a clean backup of your stock firmware on your PC and generates a verified <code>ChituUpgrade.bin</code>. (Public releases ship with a locked root account — you will set your own dashboard password on first visit to <code>http://&lt;printer-ip&gt;/</code>.)</li>
         <li><strong>Copy to FAT32 USB &amp; Verify MD5:</strong> Insert a standard <strong>FAT32</strong> USB stick (8&ndash;32 GB works best) and click <strong>Copy to USB &amp; Verify MD5</strong>. Wait for the green MD5 match confirmation.</li>
         <li><strong>Flash on the printer:</strong> Safely eject the USB stick from Windows. <strong>Power off the printer, insert the USB stick, and power on</strong> — wait for the update bar to complete, then <strong>unplug the USB stick</strong> and flip the physical rear power switch <strong>OFF (5 seconds) &rarr; ON</strong>.</li>
       </ol>
@@ -475,7 +475,7 @@ tr:last-child td{border-bottom:none}
       <div class="sec-kicker">Group 1 · Updates &amp; Recovery</div>
       <h2><span class="num">3</span> 1-Click Wi-Fi OTA Updates &amp; Stock Recovery</h2>
       <p>
-        Once CFW is installed, you never need a USB stick or the Windows Builder again for future CFW updates.
+        Once OrbitOS is installed, you never need a USB stick or the Windows Builder again for future OrbitOS updates.
       </p>
 
       <figure class="shot">
@@ -485,10 +485,10 @@ tr:last-child td{border-bottom:none}
 
       <h3>How 1-Click Wi-Fi OTA Works</h3>
       <ul>
-        <li><strong>Your printer stays 100% offline:</strong> Your <em>web browser</em> checks GitHub for a newer release (cached every 5 minutes when <em>Auto-check for CFW updates</em> is ON) and shows a green <strong>Update vX.Y.Z</strong> badge in the header.</li>
-        <li><strong>Safe verification before writing:</strong> Clicking <strong>Download &amp; Install</strong> downloads only the matching <code>cfw_update_&lt;target&gt;.tar.gz</code> bundle, checks your hardware target and board ID, verifies MD5, and installs cleanly over Wi-Fi.</li>
+        <li><strong>Your printer stays 100% offline:</strong> Your <em>web browser</em> checks GitHub for a newer release (cached every 5 minutes when <em>Auto-check for OrbitOS updates</em> is ON) and shows a green <strong>Update vX.Y.Z</strong> badge in the header.</li>
+        <li><strong>Safe verification before writing:</strong> Clicking <strong>Download &amp; Install</strong> downloads only the matching <code>cfw_update_&lt;target&gt;_v&lt;X.Y.Z&gt;.tar.gz</code> bundle, checks your hardware target and board ID, verifies MD5, and installs cleanly over Wi-Fi.</li>
         <li><strong>Nothing gets wiped:</strong> Your dashboard password, Force Sensor calibration, Resin Profiles, EFC/XY tuning, and Configuration Profiles are all preserved automatically.</li>
-        <li><strong>Offline PC fallback:</strong> You can also download <code>cfw_update_&lt;target&gt;.tar.gz</code> manually from GitHub Releases and upload it via <strong>System &rarr; Update CFW &rarr; Upload...</strong>.</li>
+        <li><strong>Offline PC fallback:</strong> You can also download <code>cfw_update_&lt;target&gt;_v&lt;X.Y.Z&gt;.tar.gz</code> manually from GitHub Releases and upload it via <strong>System &rarr; Update OrbitOS &rarr; Upload...</strong>.</li>
         <li><strong>After updating:</strong> Always perform a full rear-switch power cycle (OFF 5 s &rarr; ON).</li>
       </ul>
 
@@ -510,7 +510,7 @@ tr:last-child td{border-bottom:none}
       <ul>
         <li><strong>Printer (Green dot):</strong> Live connection to the printer's main print engine (job progress, files, temperatures, pause/stop).</li>
         <li><strong>Force sensor (Green dot):</strong> Live 40 Hz stream from the strain-gauge board. If red, the printer was soft-rebooted instead of power-cycled, or the logger is stopped.</li>
-        <li><strong>Controls (Green dot):</strong> Connection to the CFW settings &amp; calibration backend.</li>
+        <li><strong>Controls (Green dot):</strong> Connection to the OrbitOS settings &amp; calibration backend.</li>
         <li><strong>Log in / Logged in:</strong> Reading status and telemetry requires no login. Changing settings, starting prints, or running wizards requires logging in once with your password.</li>
         <li><strong>Built-in Tooltips:</strong> Hover over almost any switch, label, or number input (or tap its label on mobile) to read a concise explanation right inside the UI.</li>
         <li><strong>Live Activity Pill:</strong> When you browse another tab while a print is running, a compact floating pill displays live layer progress, remaining time, and force — click it anytime to jump straight back to Overview.</li>
@@ -572,7 +572,7 @@ tr:last-child td{border-bottom:none}
       </figure>
 
       <ul>
-        <li><strong>Upload &gt;2 GB Files Over Wi-Fi:</strong> Stock firmware breaks on large high-resolution files. CFW streams <code>.goo</code> and <code>.ctb</code> files over 2 GB cleanly without running out of memory.</li>
+        <li><strong>Upload &gt;2 GB Files Over Wi-Fi:</strong> Stock firmware breaks on large high-resolution files. OrbitOS streams <code>.goo</code> and <code>.ctb</code> files over 2 GB cleanly without running out of memory.</li>
         <li><strong>Search, Sort &amp; Actions:</strong> Filter files by name, sort by <em>Newest</em>, <em>Name</em>, or <em>Size</em>, and start prints, download files back to your PC, or delete old files in one click.</li>
         <li><strong>Start Print Dialog:</strong> Shows the file thumbnail, confirms your active Resin Profile / settings changes before starting, and lets you start printing remotely.</li>
         <li><strong>History Tab:</strong> Lists past completed print jobs with dates, sizes, and layer counts — click any job to inspect its full 40 Hz recording in Telemetry Studio.</li>
@@ -665,11 +665,11 @@ tr:last-child td{border-bottom:none}
         <figcaption>Tilt Speed tab: Slow start layers (N), Quiet Tilt Motor, Z Single Rise, two-stage release/return speeds, and live Tilt Motion Preview curve.</figcaption>
       </figure>
 
-      <h3>Every Setting Explained (CFW Default vs. Stock Elegoo)</h3>
+      <h3>Every Setting Explained (OrbitOS Default vs. Stock Elegoo)</h3>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Setting</th><th>CFW Default</th><th>Stock Elegoo</th><th>Plain-English Explanation</th></tr>
+            <tr><th>Setting</th><th>OrbitOS Default</th><th>Stock Elegoo</th><th>Plain-English Explanation</th></tr>
           </thead>
           <tbody>
             <tr><td><strong>Custom Tilt Speeds</strong></td><td><code>ON</code></td><td><code>OFF</code></td><td>Replaces factory speeds with 2-stage release/return profiles. Click <strong>Stock values</strong> anytime to compare or restore factory speeds.</td></tr>
@@ -700,7 +700,7 @@ tr:last-child td{border-bottom:none}
       <ol class="steps">
         <li><strong>Dynamic Lift (Max Peel Force ceiling):</strong> You set a comfortable <strong>Max Peel Force</strong> target (for example <code>3000 g</code>). The printer maintains a steady comfort band (<code>75&ndash;100%</code> of your limit). Whenever suction rises above your ceiling, peel starting speed smoothly drops; as layers get easier, speed ramps back up. The moment a layer snaps free from the film, it jumps straight to fast speed!</li>
         <li><strong>Auto-Slow on Area Jump:</strong> Dynamic Lift reacts to the previous layer — but what if layer 200 is tiny support tips (0.5 cm&sup2;) and layer 201 is suddenly a huge solid base (40 cm&sup2;)? <strong>Auto-Slow</strong> looks ahead at the <em>upcoming</em> layer's pixel area before peeling begins and pre-slows the peel speed so the sudden jump never snaps your supports!</li>
-        <li><strong>Suction Cup Protection (Smart Cavity Detector):</strong> Hollow models without proper drain holes trap air/resin like a plunger ("suction cups"), causing exploded walls and blown-out layers. The CFW scans every layer's LCD image for enclosed dark cavities and cross-checks them against real peel stress and retract squish:
+        <li><strong>Suction Cup Protection (Smart Cavity Detector):</strong> Hollow models without proper drain holes trap air/resin like a plunger ("suction cups"), causing exploded walls and blown-out layers. OrbitOS scans every layer's LCD image for enclosed dark cavities and cross-checks them against real peel stress and retract squish:
           <ul>
             <li><strong>Properly vented hollow prints</strong> run at full speed with zero false slowdowns.</li>
             <li><strong>Confirmed unvented suction cups</strong> automatically trigger gentle slow peel starts, extend Back-Plate Guard, and hold Dynamic Wait settling so the walls survive cleanly.</li>
@@ -858,7 +858,7 @@ tr:last-child td{border-bottom:none}
       </ol>
 
       <div class="box warn">
-        <strong>Avoid double compensation:</strong> Turn OFF bottom-tolerance / elephant-foot compensation inside Chitubox or Lychee whenever CFW EFC is enabled.
+        <strong>Avoid double compensation:</strong> Turn OFF bottom-tolerance / elephant-foot compensation inside Chitubox or Lychee whenever OrbitOS EFC is enabled.
       </div>
     </section>
 
@@ -1147,7 +1147,7 @@ tr:last-child td{border-bottom:none}
       <h3>Themes, Privacy, 16K 40 Hz Switch &amp; Diagnostics</h3>
       <ul>
         <li><strong>6 Frosted-Glass Themes + Auto (System):</strong> 3 dark themes (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) and 3 light themes (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>) with crisp 4K scaling.</li>
-        <li><strong>Elegoo Cloud (Matrix App):</strong> Blocked by default for 100% local privacy and to prevent official Elegoo OTA updates from accidentally overwriting CFW. Toggle ON/OFF live without rebooting whenever you need the Matrix mobile app.</li>
+        <li><strong>Elegoo Cloud (Matrix App):</strong> Blocked by default for 100% local privacy and to prevent official Elegoo OTA updates from accidentally overwriting OrbitOS. Toggle ON/OFF live without rebooting whenever you need the Matrix mobile app.</li>
         <li><strong>Force Sensor Telemetry 40 Hz (Saturn 4 Ultra 16K):</strong> Upgrades stock <code>5 Hz</code> sampling to crisp IRQ-safe <code>40 Hz</code> (requires a physical power cycle when switching; switch back to <code>5 Hz</code> before restoring stock Elegoo firmware).</li>
         <li><strong>Job CSV Logging &amp; Telnet (Port 23):</strong> Keep Job CSV Logging ON so Telemetry Studio records every print; keep Telnet OFF unless you are actively debugging over LAN.</li>
         <li><strong>Diagnostic Logs Bundle (<code>/api/diag</code>):</strong> One-click download of printer logs and telemetry with recognized Wi-Fi credentials and cloud IDs automatically redacted — review before sharing publicly, then attach in <code>#help</code> on Discord.</li>
@@ -1167,7 +1167,7 @@ tr:last-child td{border-bottom:none}
             <tr><td><strong>Elegoo Cloud (Matrix App)</strong></td><td><code>OFF</code> (Blocked)</td><td>Blocks telemetry &amp; forced stock OTA by default; toggleable live anytime.</td></tr>
             <tr><td><strong>Force Sensor 40 Hz (16K)</strong></td><td>Stock <code>5 Hz</code></td><td>Switch to <code>40 Hz</code> + power cycle for best accuracy; switch back to <code>5 Hz</code> before stock restore.</td></tr>
             <tr><td><strong>Job CSV Logging</strong></td><td><code>ON</code></td><td>Records <code>sglog/</code> sessions for Telemetry Studio.</td></tr>
-            <tr><td><strong>Auto-check CFW Updates</strong></td><td><code>ON</code></td><td>Browser checks GitHub (5-min cache); printer stays offline.</td></tr>
+            <tr><td><strong>Auto-check OrbitOS Updates</strong></td><td><code>ON</code></td><td>Browser checks GitHub (5-min cache); printer stays offline.</td></tr>
             <tr><td><strong>Telnet (Port 23)</strong></td><td><code>OFF</code></td><td>Keep OFF unless actively debugging over local LAN.</td></tr>
             <tr><td><strong>Color Theme</strong></td><td><code>Auto (System)</code></td><td>3 dark (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) + 3 light (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>).</td></tr>
           </tbody>
@@ -1203,7 +1203,7 @@ tr:last-child td{border-bottom:none}
             </tr>
             <tr>
               <td><strong>Need help debugging a print or want to share settings</strong></td>
-              <td>Export a <strong>4K PNG</strong> from Telemetry Studio and download <strong>Diagnostic Logs</strong> (<code>/api/diag</code>), then post in <code>#help</code> on Discord with your printer model, Rev A/B, and CFW version.</td>
+              <td>Export a <strong>4K PNG</strong> from Telemetry Studio and download <strong>Diagnostic Logs</strong> (<code>/api/diag</code>), then post in <code>#help</code> on Discord with your printer model, Rev A/B, and OrbitOS version.</td>
             </tr>
           </tbody>
         </table>

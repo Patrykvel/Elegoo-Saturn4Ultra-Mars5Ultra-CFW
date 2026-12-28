@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the GitHub Pages site for Elegoo-Saturn4Ultra-Mars5Ultra-CFW.
+"""Generate the GitHub Pages site for OrbitOS (Elegoo-Saturn4Ultra-Mars5Ultra-CFW).
 
 Produces a rich, self-contained, Midnight-Glass documentation landing page
 (index.html), copies repository screenshots and the full user manual
@@ -48,11 +48,11 @@ FAQ_ITEMS = [
         "Yes — 40 Hz mode is recommended for the best Dynamic Wait, Dynamic Lift, Dynamic Tilt, and 40 Hz Telemetry accuracy. You can switch between 5 Hz and 40 Hz live anytime under System -> Diagnostics & Services without re-flashing.",
     ),
     (
-        "Can I still use the Elegoo Matrix mobile app with this CFW?",
+        "Can I still use the Elegoo Matrix mobile app with OrbitOS?",
         "Yes. Elegoo Cloud and forced OTA are blocked by default for local privacy, and you can toggle Elegoo Cloud ON or OFF live without rebooting under System -> Diagnostics & Services.",
     ),
     (
-        "What if the Windows CFW Builder says no cached stock firmware was found?",
+        "What if the Windows OrbitOS Builder says no cached stock firmware was found?",
         "Run the official Wi-Fi OTA update once from the printer touchscreen so Elegoo's stock image is cached on the printer, or select Local Stock .bin in the builder with the exact official stock firmware file for your model and board revision.",
     ),
     (
@@ -68,10 +68,14 @@ def _read_version_fallback(repo_root: Path) -> str:
         m = re.search(r"([0-9]+(?:\.[0-9]+)+)", ver_file.read_text(encoding="utf-8", errors="ignore"))
         if m:
             return m.group(1)
-    return "1.5.3"
+    return "1.5.4"
 
 
 def _copy_assets(repo_root: Path, out_dir: Path) -> tuple[bool, bool]:
+    logo_src = repo_root / "docs" / "orbitos_logo.svg"
+    if logo_src.is_file():
+        shutil.copy2(logo_src, out_dir / "orbitos_logo.svg")
+
     has_shots = False
     shots_src = repo_root / "docs" / "screenshots"
     if shots_src.is_dir():
@@ -262,17 +266,18 @@ def _build_manual(repo_root: Path, out_dir: Path, site_root: str, repo_url: str)
         "<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<meta name="description" content="Complete user manual for Elegoo Saturn 4 Ultra (12K &amp; 16K) and Mars 5 Ultra Open Custom Firmware (CFW): Dynamic Wait, Dynamic Tilt, Smart Peel, Live RLE EFC, XY Shrinkage, Calibration Studio, and Bed Leveling.">\n'
+        '<meta name="description" content="Complete user manual for OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K &amp; 16K) and Mars 5 Ultra: Dynamic Wait, Dynamic Tilt, Smart Peel, Live RLE EFC, XY Shrinkage, Calibration Studio, and Bed Leveling.">\n'
         '<meta name="robots" content="index, follow, max-image-preview:large">\n'
+        '<link rel="icon" type="image/svg+xml" href="orbitos_logo.svg">\n'
         f'<link rel="canonical" href="{manual_url}">\n'
-        f'<meta property="og:title" content="User Manual — Elegoo Saturn 4 Ultra &amp; Mars 5 Ultra CFW">\n'
+        f'<meta property="og:title" content="OrbitOS User Manual — Elegoo Saturn 4 Ultra &amp; Mars 5 Ultra">\n'
         f'<meta property="og:url" content="{manual_url}">\n'
         f'<meta property="og:image" content="{og_img}">\n'
     )
     top_nav = (
         '<div style="background:#0f172a;color:#e2e8f0;padding:10px 18px;font-family:system-ui,-apple-system,sans-serif;'
         'font-size:14px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-bottom:1px solid #1e293b">'
-        f'<a href="{site_root}" style="color:#60a5fa;font-weight:600;text-decoration:none">&larr; CFW Project Home</a>'
+        f'<a href="{site_root}" style="color:#60a5fa;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:7px"><img src="orbitos_logo.svg" alt="" width="20" height="20" style="border-radius:4px">&larr; OrbitOS Home</a>'
         f'<a href="{DISCORD_URL}" target="_blank" rel="noopener" style="color:#a5b4fc;font-weight:600;text-decoration:none">Discord</a>'
         f'<a href="{repo_url}" style="color:#cbd5e1;text-decoration:none">GitHub Repository</a>'
         f'<a href="{repo_url}/releases/latest" style="color:#cbd5e1;text-decoration:none">Latest Release</a>'
@@ -332,9 +337,9 @@ def _build_index_html(
     manual_url = f"{site_root}manual.html"
     og_image = f"{site_root}screenshots/overview.png"
 
-    title = "Elegoo Saturn 4 Ultra (12K & 16K) & Mars 5 Ultra Custom Firmware (CFW) — Patrykvel"
+    title = "OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K & 16K) & Mars 5 Ultra"
     desc = (
-        "Open custom firmware (CFW) for Elegoo Saturn 4 Ultra (12K & 16K) and Mars 5 Ultra "
+        "OrbitOS — open custom firmware (CFW) for Elegoo Saturn 4 Ultra (12K & 16K) and Mars 5 Ultra "
         "(Rev A & B): closed-loop 40 Hz strain-gauge Dynamic Wait/Lift/Tilt, live RLE EFC & XY scaling, "
         "browser STL calibration slicer, and local frosted-glass WebGUI."
     )
@@ -342,8 +347,10 @@ def _build_index_html(
     ld_software = {
         "@context": "https://schema.org",
         "@type": ["SoftwareApplication", "SoftwareSourceCode"],
-        "name": "Elegoo Saturn 4 Ultra & Mars 5 Ultra Open Custom Firmware (CFW)",
+        "name": "OrbitOS — Elegoo Saturn 4 Ultra & Mars 5 Ultra Open Custom Firmware",
         "alternateName": [
+            "OrbitOS",
+            "OrbitOS CFW",
             name,
             "Saturn 4 Ultra CFW",
             "Saturn 4 Ultra 16K Custom Firmware",
@@ -357,7 +364,7 @@ def _build_index_html(
         "softwareVersion": version,
         "dateModified": pub_date or None,
         "applicationCategory": "UtilitiesApplication",
-        "operatingSystem": "Embedded Linux (Elegoo Saturn 4 Ultra / Mars 5 Ultra), Windows (CFW Builder)",
+        "operatingSystem": "Embedded Linux (Elegoo Saturn 4 Ultra / Mars 5 Ultra), Windows (OrbitOS Builder)",
         "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
         "isAccessibleForFree": True,
         "offers": {
@@ -374,7 +381,7 @@ def _build_index_html(
             f"{site_root}screenshots/mobile_cockpit.png",
         ],
         "keywords": (
-            "Elegoo, Saturn 4 Ultra, Saturn 4 Ultra 12K, Saturn 4 Ultra 16K, Mars 5 Ultra, "
+            "OrbitOS, OrbitOS CFW, Elegoo, Saturn 4 Ultra, Saturn 4 Ultra 12K, Saturn 4 Ultra 16K, Mars 5 Ultra, "
             "custom firmware, CFW, Elegoo-Saturn4Ultra-Mars5Ultra-CFW, resin 3D printer, MSLA, "
             "strain gauge, 40 Hz force sensor, Dynamic Wait, Dynamic Tilt, Dynamic Lift, "
             "Elephant Foot Compensation, XY shrinkage, calibration slicer, Patrykvel"
@@ -440,14 +447,15 @@ def _build_index_html(
 <meta name="description" content="{e_desc}">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="author" content="{e_owner}">
+<link rel="icon" type="image/svg+xml" href="orbitos_logo.svg">
 <link rel="canonical" href="{site_root}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{e_title}">
 <meta property="og:description" content="{e_desc}">
 <meta property="og:url" content="{site_root}">
-<meta property="og:site_name" content="{e_name}">
+<meta property="og:site_name" content="OrbitOS">
 <meta property="og:image" content="{og_image}">
-<meta property="og:image:alt" content="Elegoo Saturn 4 Ultra and Mars 5 Ultra Open Custom Firmware Frosted-Glass WebGUI Overview">
+<meta property="og:image:alt" content="OrbitOS Frosted-Glass WebGUI Overview for Elegoo Saturn 4 Ultra and Mars 5 Ultra">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{e_title}">
 <meta name="twitter:description" content="{e_desc}">
@@ -481,7 +489,9 @@ nav.topbar{{
   background:rgba(11,15,23,.8);border-bottom:1px solid var(--rim);
 }}
 .topbar-in{{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;flex-wrap:wrap}}
-.brand{{font-weight:700;color:#fff;font-size:.98rem;letter-spacing:.01em}}
+.brand{{display:inline-flex;align-items:center;gap:9px;font-weight:700;color:#fff;font-size:1.02rem;letter-spacing:.01em}}
+.brand:hover{{text-decoration:none}}
+.brand img{{display:block;border-radius:6px}}
 .brand span{{color:var(--accent-hi)}}
 .navlinks{{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem}}
 .navlinks a{{color:var(--ink2)}}
@@ -563,9 +573,9 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
 
 <nav class="topbar" aria-label="Primary">
   <div class="wrap topbar-in">
-    <a class="brand" href="{site_root}">Elegoo <span>S4U / M5U</span> CFW</a>
+    <a class="brand" href="{site_root}"><img src="orbitos_logo.svg" alt="" width="26" height="26">Orbit<span>OS</span></a>
     <div class="navlinks">
-      <a href="#compare">Stock vs CFW</a>
+      <a href="#compare">Stock vs OrbitOS</a>
       <a href="#features">Modules</a>
       <a href="#printers">Printers</a>
       <a href="#install">Install</a>
@@ -584,7 +594,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <span class="badge">100% Local LAN · No Cloud Required</span>
       <span class="badge">GPL-3.0 Open Source</span>
     </div>
-    <h1>Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra — Open Custom Firmware (CFW)</h1>
+    <h1>OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra</h1>
     <p class="lead">
       Closed-loop 40 Hz strain-gauge resin printing, live LCD RLE Elephant's Foot &amp; XY shrinkage compensation,
       an in-browser STL calibration slicer with 3D nameplates, guided Klipper <code>HH:MM</code> bed leveling,
@@ -592,25 +602,25 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       (<code>{e_repo}</code>).
     </p>
     <div class="cta">
-      <a class="btn green" href="{builder_exe_url}">Download Windows CFW Builder (.exe)</a>
-      <a class="btn primary" href="{latest_url}">Latest CFW Release ({e_tag})</a>
+      <a class="btn green" href="{builder_exe_url}">Download Windows OrbitOS Builder (.exe)</a>
+      <a class="btn primary" href="{latest_url}">Latest OrbitOS Release ({e_tag})</a>
       <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
       <a class="btn" href="{repo_url}">GitHub Repository</a>
       {manual_btn}
     </div>
     <figure class="hero-shot" style="margin:0">
-      <img src="screenshots/overview.png" alt="Frosted-glass local WebGUI dashboard for Elegoo Saturn 4 Ultra and Mars 5 Ultra CFW showing live 40 Hz force chart and layer preview" width="1600" height="900">
-      <figcaption class="caption">Frosted-glass local WebGUI (<code>http://&lt;printer-ip&gt;/</code>) — live 40 Hz force chart, 640&times;360 real-time layer preview, and instant dynamic mode controls.</figcaption>
+      <img src="screenshots/overview.png" alt="OrbitOS frosted-glass local WebGUI dashboard for Elegoo Saturn 4 Ultra and Mars 5 Ultra showing live 40 Hz force chart and layer preview" width="1600" height="900">
+      <figcaption class="caption">OrbitOS frosted-glass local WebGUI (<code>http://&lt;printer-ip&gt;/</code>) — live 40 Hz force chart, 640&times;360 real-time layer preview, and instant dynamic mode controls.</figcaption>
     </figure>
   </header>
 
   <section id="compare">
-    <h2>Stock Elegoo Firmware vs. Open Custom Firmware</h2>
-    <p>Stock firmware runs fixed blind wait timers and full 140&deg; tilt strokes on every layer regardless of model geometry or resin viscosity. This CFW taps the printer's built-in force sensor and live LCD RLE stream to adapt wait times, peel kinematics, exposure, and dimensional accuracy in real time.</p>
+    <h2>Stock Elegoo Firmware vs. OrbitOS</h2>
+    <p>Stock firmware runs fixed blind wait timers and full 140&deg; tilt strokes on every layer regardless of model geometry or resin viscosity. OrbitOS taps the printer's built-in force sensor and live LCD RLE stream to adapt wait times, peel kinematics, exposure, and dimensional accuracy in real time.</p>
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Area</th><th>Stock Elegoo Firmware</th><th>Open Custom Firmware (CFW)</th></tr>
+          <tr><th>Area</th><th>Stock Elegoo Firmware</th><th>OrbitOS (Open Custom Firmware)</th></tr>
         </thead>
         <tbody>
           <tr><td><strong>Wait Before Cure</strong></td><td>Blind fixed timer per slicer profile</td><td><strong>Dynamic Wait</strong> — triggers UV the moment squeeze-out settles (down to <code>0.6 s</code>)</td></tr>
@@ -742,10 +752,10 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <h2>Install &amp; 1-Click Wi-Fi Updates</h2>
     <div class="grid-2">
       <div class="card">
-        <h3>First-Time Install (Windows CFW Builder)</h3>
-        <img src="screenshots/windows_builder.png" alt="Windows CFW Builder application for Elegoo Saturn 4 Ultra and Mars 5 Ultra" loading="lazy">
+        <h3>First-Time Install (Windows OrbitOS Builder)</h3>
+        <img src="screenshots/windows_builder.png" alt="Windows OrbitOS Builder application for Elegoo Saturn 4 Ultra and Mars 5 Ultra" loading="lazy">
         <ol class="steps">
-          <li>Download <a href="{builder_url}"><code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code></a> — it automatically pulls the latest CFW delta patches from GitHub.</li>
+          <li>Download <a href="{builder_url}"><code>Saturn4Ultra-Mars5Ultra-CFW-Builder.exe</code></a> — it automatically pulls the latest OrbitOS delta patches from GitHub.</li>
           <li>Enter your printer IP (or click <strong>Auto-Discover LAN</strong>) and run <strong>Connect &amp; Check</strong> to detect your exact model &amp; board revision.</li>
           <li>Build a verified <code>ChituUpgrade.bin</code> from your printer's cached stock firmware (the builder also saves a stock backup on your PC).</li>
           <li>Insert a <strong>FAT32</strong> USB stick and click <strong>Copy to USB &amp; Verify MD5</strong>.</li>
@@ -756,7 +766,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
         <h3>1-Click Wi-Fi OTA &amp; Safety Guarantees</h3>
         <img src="img/ota_update.png" alt="1-Click WebGUI Wi-Fi OTA Auto-Update modal" loading="lazy">
         <ul>
-          <li><strong>1-Click WebGUI OTA:</strong> Once on CFW, your browser checks GitHub releases while the printer remains 100% offline on your LAN, verifies target &amp; MD5, and preserves passwords, calibration, and profiles.</li>
+          <li><strong>1-Click WebGUI OTA:</strong> Once on OrbitOS, your browser checks GitHub releases while the printer remains 100% offline on your LAN, verifies target &amp; MD5, and preserves passwords, calibration, and profiles.</li>
           <li><strong>Customer-Volume Only:</strong> Only the <code>/customer</code> UBI application volume is modified. Bootloader, partition layout, kernel, and rootfs remain 100% stock.</li>
           <li><strong>No Hardware Mods:</strong> Never open the printer; standard USB update is always available for full stock recovery.</li>
           <li><strong>Privacy First:</strong> Elegoo Cloud &amp; forced OTA are blocked by default, Telnet is off by default, and diagnostic bundles redact Wi-Fi &amp; cloud secrets.</li>
@@ -774,7 +784,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div class="support-card">
       <div>
         <h2 style="margin:0 0 4px">Community &amp; Support the Project</h2>
-        <p>This firmware is 100% free and open-source (<code>GPL-3.0-or-later</code>). Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if this CFW improved your prints or saved you hours.</p>
+        <p>OrbitOS is 100% free and open-source (<code>GPL-3.0-or-later</code>). Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if OrbitOS improved your prints or saved you hours.</p>
       </div>
       <div class="cta" style="margin:0">
         <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
@@ -791,7 +801,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <a href="{DISCORD_URL}" target="_blank" rel="noopener">Discord Community</a> ·
       <a href="{BUYMEACOFFEE_URL}" target="_blank" rel="noopener">Buy Me a Coffee</a> ·
       <a href="{releases_url}">All Releases ({e_ver})</a> ·
-      <a href="{builder_url}">Windows CFW Builder</a> ·
+      <a href="{builder_url}">Windows OrbitOS Builder</a> ·
       <a href="{issues_url}">Issues &amp; Porting</a> ·
       <a href="{discussions_url}">Discussions</a>{manual_footer} ·
       <a href="{profile_url}">Author: {e_owner}</a> ·

@@ -3,7 +3,7 @@
 <img src="docs/orbitos_logo.svg" width="80" height="80" alt="OrbitOS Logo" />
 
 # OrbitOS
-### Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
+### Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) & Mars 5 Ultra
 
 **Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile) for Elegoo Saturn 4 Ultra & Mars 5 Ultra.**
 
@@ -11,7 +11,7 @@
   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.4-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
   <img src="https://img.shields.io/badge/Targets-6%20(16K%20%C2%B7%2012K%20%C2%B7%20M5U%20Rev%20A%2FB)-0f766e?style=flat-square" alt="6 Supported Targets" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20LAN-334155?style=flat-square" alt="100% Local LAN" />
-  <img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=flat-square" alt="GPL-3.0 License" />
+  <img src="https://img.shields.io/badge/License-OrbitOS_Community_1.0-6366f1?style=flat-square" alt="OrbitOS Community License 1.0" />
 </p>
 
 <p>
@@ -51,7 +51,7 @@
 
 Stock firmware runs blind, fixed wait timers and full `140°` tilt strokes on every layer regardless of what is actually on the build plate. This CFW uses your printer's **built-in force sensor (strain gauge)** and **live LCD RLE layer stream** to adapt wait times, peel kinematics, exposure, and dimensional accuracy in real time — **100% locally on your Wi-Fi/LAN, with Elegoo Cloud & forced OTA blocked by default**.
 
-| Area | Stock Elegoo Firmware | Open Custom Firmware |
+| Area | Stock Elegoo Firmware | Custom Firmware |
 |---|---|---|
 | **Wait Before Cure** | Blind fixed timer per slicer profile | **Dynamic Wait** — fires UV the exact moment squeeze-out settles (down to `0.6 s`) |
 | **Tilt Peel & Speed** | Fixed speed & full `140°` stroke on every layer | **Dynamic Lift + Auto-Slow + Dynamic Tilt** — adapts speed to suction & reverses early (`≥ 45°`) |
@@ -444,11 +444,26 @@ python3 tools/analysis/check_addrs.py
 
 ---
 
+## License
+
+OrbitOS is source-available under the [OrbitOS Community License 1.0](LICENSE).
+You can use it for free, including on commercial print farms, sell prints,
+and share free forks with source, attribution and distinct branding.
+
+**Printer manufacturers and resellers** need a [separate written agreement](COMMERCIAL.md)
+for product integration, preinstallation, vendor updates, paid redistribution
+or white-label distribution of code covered by the new terms.
+
+The [preceding revision](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/tree/dfc378bed16167565e6263d54955fe6c72af8326)
+and all material previously offered under [GPL-3.0-or-later](LICENSES/GPL-3.0.txt)
+remain available under those terms. Third-party licenses are unchanged.
+See [contribution terms](COMMERCIAL.md#contributions) before submitting code.
+
 <div align="center">
 
 ### ☕ Support the Project
 
-This firmware is free and open-source (`GPL-3.0-or-later`). If it improved your prints or saved you hours, you can support ongoing development, reverse engineering, and test prints:
+If OrbitOS improved your prints or saved you hours, you can support ongoing development, reverse engineering, and test prints:
 
 <a href="https://www.buymeacoffee.com/patrykvel" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45" />

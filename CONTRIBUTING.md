@@ -1,5 +1,7 @@
 # Contributing
 
+Before submitting a patch, review the [contribution terms](COMMERCIAL.md#contributions). Commercial sublicensing requires separate permission.
+
 Thank you for helping. A few rules keep users' printers safe:
 
 * **No Elegoo files** in pull requests (firmware images, extracted rootfs/kernel, UI images, manuals) and **no

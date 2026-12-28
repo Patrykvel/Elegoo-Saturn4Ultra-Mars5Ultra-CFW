@@ -266,7 +266,7 @@ def _build_manual(repo_root: Path, out_dir: Path, site_root: str, repo_url: str)
         "<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
-        '<meta name="description" content="Complete user manual for OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K &amp; 16K) and Mars 5 Ultra: Dynamic Wait, Dynamic Tilt, Smart Peel, Live RLE EFC, XY Shrinkage, Calibration Studio, and Bed Leveling.">\n'
+        '<meta name="description" content="Complete user manual for OrbitOS — Custom Firmware for Elegoo Saturn 4 Ultra (12K &amp; 16K) and Mars 5 Ultra: Dynamic Wait, Dynamic Tilt, Smart Peel, Live RLE EFC, XY Shrinkage, Calibration Studio, and Bed Leveling.">\n'
         '<meta name="robots" content="index, follow, max-image-preview:large">\n'
         '<link rel="icon" type="image/svg+xml" href="orbitos_logo.svg">\n'
         f'<link rel="canonical" href="{manual_url}">\n'
@@ -337,9 +337,9 @@ def _build_index_html(
     manual_url = f"{site_root}manual.html"
     og_image = f"{site_root}screenshots/overview.png"
 
-    title = "OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K & 16K) & Mars 5 Ultra"
+    title = "OrbitOS — Custom Firmware for Elegoo Saturn 4 Ultra (12K & 16K) & Mars 5 Ultra"
     desc = (
-        "OrbitOS — open custom firmware (CFW) for Elegoo Saturn 4 Ultra (12K & 16K) and Mars 5 Ultra "
+        "OrbitOS — custom firmware (CFW) for Elegoo Saturn 4 Ultra (12K & 16K) and Mars 5 Ultra "
         "(Rev A & B): closed-loop 40 Hz strain-gauge Dynamic Wait/Lift/Tilt, live RLE EFC & XY scaling, "
         "browser STL calibration slicer, and local frosted-glass WebGUI."
     )
@@ -347,7 +347,7 @@ def _build_index_html(
     ld_software = {
         "@context": "https://schema.org",
         "@type": ["SoftwareApplication", "SoftwareSourceCode"],
-        "name": "OrbitOS — Elegoo Saturn 4 Ultra & Mars 5 Ultra Open Custom Firmware",
+        "name": "OrbitOS — Elegoo Saturn 4 Ultra & Mars 5 Ultra Custom Firmware",
         "alternateName": [
             "OrbitOS",
             "OrbitOS CFW",
@@ -365,7 +365,7 @@ def _build_index_html(
         "dateModified": pub_date or None,
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Embedded Linux (Elegoo Saturn 4 Ultra / Mars 5 Ultra), Windows (OrbitOS Builder)",
-        "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+        "license": f"{repo_url}/blob/{tag_name}/LICENSE",
         "isAccessibleForFree": True,
         "offers": {
             "@type": "Offer",
@@ -592,9 +592,9 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <span class="badge ver">Latest Release: {e_tag} ({e_pub})</span>
       <span class="badge ok">6 Targets · 16K · 12K · Mars 5 Ultra</span>
       <span class="badge">100% Local LAN · No Cloud Required</span>
-      <span class="badge">GPL-3.0 Open Source</span>
+      <span class="badge">Source available</span>
     </div>
-    <h1>OrbitOS — Open Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra</h1>
+    <h1>OrbitOS — Custom Firmware for Elegoo Saturn 4 Ultra (12K / 16K) &amp; Mars 5 Ultra</h1>
     <p class="lead">
       Closed-loop 40 Hz strain-gauge resin printing, live LCD RLE Elephant's Foot &amp; XY shrinkage compensation,
       an in-browser STL calibration slicer with 3D nameplates, guided Klipper <code>HH:MM</code> bed leveling,
@@ -620,7 +620,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Area</th><th>Stock Elegoo Firmware</th><th>OrbitOS (Open Custom Firmware)</th></tr>
+          <tr><th>Area</th><th>Stock Elegoo Firmware</th><th>OrbitOS (Custom Firmware)</th></tr>
         </thead>
         <tbody>
           <tr><td><strong>Wait Before Cure</strong></td><td>Blind fixed timer per slicer profile</td><td><strong>Dynamic Wait</strong> — triggers UV the moment squeeze-out settles (down to <code>0.6 s</code>)</td></tr>
@@ -784,7 +784,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div class="support-card">
       <div>
         <h2 style="margin:0 0 4px">Community &amp; Support the Project</h2>
-        <p>OrbitOS is 100% free and open-source (<code>GPL-3.0-or-later</code>). Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if OrbitOS improved your prints or saved you hours.</p>
+        <p>The <a href="{repo_url}/blob/main/LICENSE">OrbitOS Community License</a> allows free use, including commercial printing. <a href="{repo_url}/blob/main/COMMERCIAL.md">OEM integration and paid distribution require separate terms.</a> Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if OrbitOS improved your prints or saved you hours.</p>
       </div>
       <div class="cta" style="margin:0">
         <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
@@ -808,7 +808,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <a href="{hub_root}">Patrykvel Projects</a> ·
       <a href="{pages_base}/latest.json">OTA Manifest (JSON)</a>
     </div>
-    <div>Not affiliated with, endorsed, or supported by Elegoo. Licensed under GPL-3.0-or-later. No Elegoo binaries are hosted in this repository.</div>
+    <div>Not affiliated with, endorsed, or supported by Elegoo. See the <a href="{repo_url}/blob/{e_tag}/LICENSE">license for {e_tag}</a>. Earlier GPL releases retain their original terms. No Elegoo binaries are hosted in this repository.</div>
   </div>
 </footer>
 {_lightbox_snippet(".hero-shot img, .card img, .phone-pair img")}

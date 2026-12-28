@@ -1,4 +1,4 @@
-OrbitOS Community License 1.0
+OrbitOS Non-Commercial License 2.0
 
 Copyright (c) Patrykvel and the respective contributors
 
@@ -9,28 +9,35 @@ artwork offered under this license, in source or compiled form. This grant cover
 only material for which the licensor can grant these rights. Third-party material,
 including printer vendor firmware, remains subject to its own terms.
 
-This license applies starting with the revision that introduces it. The
-preceding upstream revision is dfc378bed16167565e6263d54955fe6c72af8326.
-All rights previously granted under GPL-3.0-or-later remain available for
-the material so licensed, including in forks. See LICENSES/GPL-3.0.txt.
+This license applies from the revision that introduces it, immediately
+after upstream revision 5ba0446dd046e2493a72ebe516e37ae27fe2cc6b.
+Earlier grants remain in effect for the material covered by them, including
+material offered under GPL-3.0-or-later (see LICENSES/GPL-3.0.txt).
 This license does not restrict independent implementations, rights under
 other licenses or acts permitted by applicable law without permission.
 
-2. Community permissions
+2. Non-commercial permissions
 
 Subject to sections 3 and 4, the licensor grants you a worldwide,
 non-exclusive, royalty-free license for the duration of their copyright to
 use, run, study, copy, modify, build and distribute the Software, including
-modified versions. Individuals and organizations may install it on printers
-they own or operate, including commercial print farms. You may charge for
-printing services and sell printed objects. No publication of private
-changes is required.
+modified versions, solely for non-commercial purposes. Examples include
+personal hobbies, gifts, and non-commercial education, research and
+charitable activities. No publication of private changes is required.
 
-3. Uses requiring a separate agreement
+3. Uses requiring a separate written license
 
-The community grant excludes the following activities, whether performed
-directly or through a contractor, even if the Software is supplied for free:
+Obtain a separate written commercial license from the relevant rights
+holders before using the Software for any business purpose, direct or
+indirect commercial advantage, or monetary compensation. This applies
+regardless of printer count, business registration, profitability or
+whether you act through a contractor. Examples include the following.
 
+- Using even one printer to make items intended for sale, operating a
+  commercial print farm or providing paid printing services.
+- Using the Software for internal business operations, commercial
+  prototyping, manufacturing or professional services, even when the
+  customer is not charged separately for printing.
 - Incorporating the Software or any part of it into a product you or your
   client intend to distribute commercially, including development and
   testing for that purpose. Making a free community fork compatible with
@@ -41,15 +48,15 @@ directly or through a contractor, even if the Software is supplied for free:
   or otherwise charging for copies of the Software or modified versions.
 - Supplying the Software as a white-label product for another business.
 
-Obtain a separate written license from the relevant rights holders before
-undertaking these activities. See COMMERCIAL.md for inquiries.
+These conditions govern use of the Software. They grant the licensor no
+ownership of printed objects or designs. See COMMERCIAL.md for inquiries.
 
 4. Sharing and attribution
 
 When distributing source or binaries, do so free of charge. Include this
 license, preserve copyright, attribution and third-party notices, identify
 your modifications and their dates, and license your modifications to
-recipients under these same community terms without additional restrictions.
+recipients under these same non-commercial terms without additional restrictions.
 For binaries, provide the corresponding source, including your changes and
 build scripts, alongside them or via a working free download for as long
 as you distribute them. This applies only to the Software and does not

@@ -784,7 +784,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
     <div class="support-card">
       <div>
         <h2 style="margin:0 0 4px">Community &amp; Support the Project</h2>
-        <p>The <a href="{repo_url}/blob/main/LICENSE">OrbitOS Community License</a> allows free use, including commercial printing. <a href="{repo_url}/blob/main/COMMERCIAL.md">OEM integration and paid distribution require separate terms.</a> Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if OrbitOS improved your prints or saved you hours.</p>
+        <p>The <a href="{repo_url}/blob/main/LICENSE">OrbitOS Non-Commercial License 2.0</a> allows free non-commercial use. <a href="{repo_url}/blob/main/COMMERCIAL.md">Commercial use requires a separate written license</a>, including printing items for sale on one printer, running a commercial farm or integrating OrbitOS into a product. Join the Discord for help, resin profiles, and RayCraft Slicer updates — or buy me a coffee if OrbitOS improved your prints or saved you hours.</p>
       </div>
       <div class="cta" style="margin:0">
         <a class="btn discord" href="{DISCORD_URL}" target="_blank" rel="noopener">Join Discord Community</a>
@@ -808,7 +808,7 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       <a href="{hub_root}">Patrykvel Projects</a> ·
       <a href="{pages_base}/latest.json">OTA Manifest (JSON)</a>
     </div>
-    <div>Not affiliated with, endorsed, or supported by Elegoo. See the <a href="{repo_url}/blob/{e_tag}/LICENSE">license for {e_tag}</a>. Earlier GPL releases retain their original terms. No Elegoo binaries are hosted in this repository.</div>
+    <div>Not affiliated with, endorsed, or supported by Elegoo. See the <a href="{repo_url}/blob/{e_tag}/LICENSE">license for {e_tag}</a>. Earlier releases retain their original terms. No Elegoo binaries are hosted in this repository.</div>
   </div>
 </footer>
 {_lightbox_snippet(".hero-shot img, .card img, .phone-pair img")}

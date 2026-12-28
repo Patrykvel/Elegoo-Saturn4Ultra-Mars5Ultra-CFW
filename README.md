@@ -11,7 +11,7 @@
   <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.4-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
   <img src="https://img.shields.io/badge/Targets-6%20(16K%20%C2%B7%2012K%20%C2%B7%20M5U%20Rev%20A%2FB)-0f766e?style=flat-square" alt="6 Supported Targets" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20LAN-334155?style=flat-square" alt="100% Local LAN" />
-  <img src="https://img.shields.io/badge/License-OrbitOS_Community_1.0-6366f1?style=flat-square" alt="OrbitOS Community License 1.0" />
+  <img src="https://img.shields.io/badge/License-OrbitOS_Non--Commercial_2.0-6366f1?style=flat-square" alt="OrbitOS Non-Commercial License 2.0" />
 </p>
 
 <p>
@@ -446,17 +446,20 @@ python3 tools/analysis/check_addrs.py
 
 ## License
 
-OrbitOS is source-available under the [OrbitOS Community License 1.0](LICENSE).
-You can use it for free, including on commercial print farms, sell prints,
-and share free forks with source, attribution and distinct branding.
+OrbitOS is source-available under the [OrbitOS Non-Commercial License 2.0](LICENSE).
+Hobby use and non-commercial education, research and charity work are free.
+You may share free non-commercial forks with source, attribution, dated
+change notices and distinct branding under the same terms.
 
-**Printer manufacturers and resellers** need a [separate written agreement](COMMERCIAL.md)
-for product integration, preinstallation, vendor updates, paid redistribution
-or white-label distribution of code covered by the new terms.
+**Commercial use requires a [separate written license](COMMERCIAL.md)**,
+even on one printer. This includes printing items for sale, paid printing
+services, commercial farms, internal business use, OEM integration,
+preinstallation and paid distribution.
 
-The [preceding revision](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/tree/dfc378bed16167565e6263d54955fe6c72af8326)
-and all material previously offered under [GPL-3.0-or-later](LICENSES/GPL-3.0.txt)
-remain available under those terms. Third-party licenses are unchanged.
+Earlier grants remain in effect for the material they cover, including
+[GPL-3.0-or-later](LICENSES/GPL-3.0.txt) rights to the
+[GPL revision](https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/tree/dfc378bed16167565e6263d54955fe6c72af8326).
+Third-party licenses are unchanged.
 See [contribution terms](COMMERCIAL.md#contributions) before submitting code.
 
 <div align="center">

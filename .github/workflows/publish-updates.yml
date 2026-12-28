@@ -14,6 +14,11 @@ on:
         type: boolean
         required: false
         default: true
+      announce_discord:
+        description: "Post release announcement to Discord (#announcements & #main-discussion)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -233,3 +238,23 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  announce_discord:
+    needs: [build, deploy]
+    if: ${{ (github.event_name == 'release' && !startsWith(github.event.release.tag_name, 'cfw-builder') && !startsWith(github.event.release.tag_name, 'builder-')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.announce_discord == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Post release announcement to Discord
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+          DISCORD_ANNOUNCE_WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
+          DISCORD_MAIN_WEBHOOK: ${{ secrets.DISCORD_MAIN_WEBHOOK }}
+        run: |
+          python3 tools/discord_announce.py --repo "$REPO" --tag "$TAG"

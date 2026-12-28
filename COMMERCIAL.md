@@ -5,7 +5,8 @@ You can sell prints and operate a print farm under the free
 identified community fork under its sharing conditions.
 
 For OEM integration, preinstallation, vendor updates, paid distribution
-or white-label products, contact **Patrykvel** through the
+or white-label products, contact **Patrykvel** by email at
+[patryk.kiermas@gmail.com](mailto:patryk.kiermas@gmail.com) or via the
 [project Discord](https://discord.gg/8kWVfcQmP5). Ask for a private
 conversation before sharing confidential information.
 

@@ -396,4 +396,121 @@ static enum wup_act wup_step(struct wup_ctl *w, const struct wup_in *in)
     return WUP_ACT_NONE;
 }
 
+/* ---- Viscosity Auto-Heat Boost (opt-in closed-loop thermal trim, 16K) ----
+ * Raises effective print heating target in RAM (+2 C steps, max +6 C above user target,
+ * hard ceiling 40 C and max_c - 1) when Squish Viscosity Index confirms Viscous/Heavy resin
+ * for >= 5 consecutive clean layers. Never lowers target below user setting, never writes flash,
+ * and enforces a 10 min + 10 layer thermal settling cooldown between steps. */
+#ifndef VBOOST_STEP_C
+#define VBOOST_STEP_C          2
+#endif
+#ifndef VBOOST_MAX_ADD_C
+#define VBOOST_MAX_ADD_C       6
+#endif
+#ifndef VBOOST_HARD_CAP_C
+#define VBOOST_HARD_CAP_C      40
+#endif
+#ifndef VBOOST_MIN_SAMPLES
+#define VBOOST_MIN_SAMPLES     4
+#endif
+#ifndef VBOOST_MIN_RUN
+#define VBOOST_MIN_RUN         5
+#endif
+#ifndef VBOOST_COOLDOWN_MS
+#define VBOOST_COOLDOWN_MS     600000ull
+#endif
+#ifndef VBOOST_COOLDOWN_LAYERS
+#define VBOOST_COOLDOWN_LAYERS 10
+#endif
+
+struct vboost_in {
+    uint64_t now_ms;
+    int enabled;       /* user opt-in Viscosity Auto-Heat Boost switch */
+    int heat_armed;    /* Auto-heat for prints enabled & past pre-print phases */
+    int p_valid;
+    int temp_ok;
+    double temp_c;
+    int base_target_c;
+    int max_c;
+    int layer;         /* 0-based current print layer */
+    int visc_n;        /* total valid viscosity samples */
+    int visc_cls;      /* >= 3 means Viscous or Heavy */
+    int visc_thick_run;/* consecutive clean Viscous/Heavy layers */
+    double visc_idx;
+};
+
+struct vboost_ctl {
+    int boost_c;       /* current RAM offset added to base_target_c (0..+6 C) */
+    int last_base_c;   /* tracks manual target edits -> resets boost */
+    int last_layer;    /* layer at last boost step */
+    uint64_t last_ms;  /* timestamp of last boost step */
+    int stepped;       /* 1 on the tick a new +2 C step occurred (for one-shot alert) */
+    int alert_eff_c;
+    double alert_visc;
+};
+
+static void vboost_reset(struct vboost_ctl *v)
+{
+    memset(v, 0, sizeof *v);
+    v->last_layer = -1;
+}
+
+static int vboost_step(struct vboost_ctl *v, const struct vboost_in *in)
+{
+    int cap, eff, next_boost;
+
+    v->stepped = 0;
+    if (!in->enabled || !in->heat_armed || !in->p_valid) {
+        vboost_reset(v);
+        return 0;
+    }
+    if (v->last_base_c != 0 && v->last_base_c != in->base_target_c) {
+        vboost_reset(v);
+        v->last_base_c = in->base_target_c;
+        return 0;
+    }
+    v->last_base_c = in->base_target_c;
+
+    cap = in->base_target_c + VBOOST_MAX_ADD_C;
+    if (cap > VBOOST_HARD_CAP_C)
+        cap = VBOOST_HARD_CAP_C;
+    if (in->max_c > 1 && cap > in->max_c - 1)
+        cap = in->max_c - 1;
+    if (cap <= in->base_target_c) {
+        v->boost_c = 0;
+        return 0;
+    }
+    if (in->base_target_c + v->boost_c > cap)
+        v->boost_c = cap - in->base_target_c;
+
+    if (!in->temp_ok || in->visc_n < VBOOST_MIN_SAMPLES ||
+        in->visc_cls < 3 || in->visc_thick_run < VBOOST_MIN_RUN)
+        return v->boost_c;
+
+    eff = in->base_target_c + v->boost_c;
+    if (eff >= cap)
+        return v->boost_c;
+
+    /* Enforce cooldown between consecutive +2 C steps so resin has time to warm up */
+    if (v->boost_c > 0) {
+        if (in->now_ms <= v->last_ms || (in->now_ms - v->last_ms) < VBOOST_COOLDOWN_MS)
+            return v->boost_c;
+        if (v->last_layer >= 0 && in->layer < v->last_layer + VBOOST_COOLDOWN_LAYERS)
+            return v->boost_c;
+    }
+
+    next_boost = v->boost_c + VBOOST_STEP_C;
+    if (in->base_target_c + next_boost > cap)
+        next_boost = cap - in->base_target_c;
+    if (next_boost > v->boost_c) {
+        v->boost_c = next_boost;
+        v->last_ms = in->now_ms;
+        v->last_layer = in->layer;
+        v->stepped = 1;
+        v->alert_eff_c = in->base_target_c + v->boost_c;
+        v->alert_visc = in->visc_idx;
+    }
+    return v->boost_c;
+}
+
 #endif /* SGHEAT_CTL_H */

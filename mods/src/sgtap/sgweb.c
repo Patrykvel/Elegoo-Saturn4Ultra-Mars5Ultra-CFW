@@ -40,6 +40,8 @@ static void sgset_cmd(const char *c, char *res, size_t len);
 static int sgwait_json(char *buf, size_t len);
 static int sgwait_take_tare(double *raw, int *layer);
 static int sgwait_wt(void);
+static double sgwait_last_squish_g(void);
+static int sgwait_wh_get(void);
 /* sgtilt.c, #included after sgwait.c */
 static void sgtilt_init(void);
 static void sgtilt_tick(int reload);
@@ -87,7 +89,12 @@ static void sgtilt_peel_get(double v[9]);
 static int sgtilt_stress_valid(double v);
 static void sgtilt_auto_cmd(const char *c, char *res, size_t len);
 static void sgtilt_auto_get(int v[3]);
-static int sgtilt_auto_wait(int layer0, double *grad, double *win, double *min_s, double *max_s);
+static void sgtilt_man_cmd(const char *c, char *res, size_t len);
+static void sgtilt_man_get(int v[12]);
+static int sgtilt_man_wait(int layer0, int *in_raft, int *dw_rate, int *dw_win_auto, int *dw_area);
+static int sgtilt_man_json(char *buf, size_t len);
+static void sgtilt_visc_info(double *idx, int *n, int *cls, int *thick_run);
+static int sgtilt_auto_wait(int layer0, double *grad, double *win, double *min_s, double *max_s, int *in_raft);
 static void sgtilt_det_ignore(void);
 static void sgwtest_cmd(const char *c, char *res, size_t len);
 static int sgwtest_json(char *buf, size_t len);
@@ -151,6 +158,7 @@ struct lp_geom {
     double peak_band_cm2, new_area_cm2;
 };
 static void sglayer_tick(void);
+static int sglayer_geom_ex(struct lp_geom *out, int use_envelope);
 static int sglayer_geom(struct lp_geom *out);
 static int sglayer_json(char *buf, size_t len);
 static int sgdisp_json(char *buf, size_t len);
@@ -673,6 +681,8 @@ static void run_cmd(const char *id, char *c)
             set_calskip(c[8] == '1');
     } else if (strncmp(c, "heat ", 5) == 0) {
         sgheat_cmd(c + 5, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "heatboost ", 10) == 0) {
+        sgheat_vboost_cmd(c + 10, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tl ", 3) == 0) {
         sgtl_cmd(c + 3, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "mix ", 4) == 0) {
@@ -752,6 +762,8 @@ static void run_cmd(const char *id, char *c)
         sgtilt_peel_cmd(c + 5, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tiltauto ", 9) == 0) {
         sgtilt_auto_cmd(c + 9, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "manadv ", 7) == 0) {
+        sgtilt_man_cmd(c + 7, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdshow ", 8) == 0) {
         sgdisp_cmd(c + 8, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdswap ", 8) == 0) {

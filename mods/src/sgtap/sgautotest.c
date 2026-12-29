@@ -14,38 +14,39 @@ static void test_limit_geometry_scaling(void)
 
     sgauto_cfg_defaults(&cfg);
     cfg.on = 1;
-    cfg.preset = SGAUTO_PRESET_BALANCED; /* 340 g/cm^2 */
+    cfg.preset = SGAUTO_PRESET_BALANCED; /* 400 g/cm^2 */
     sgauto_cfg_clamp(&cfg);
 
-    /* 1. Support forest (200 tiny tips, max_isl = 0.08 cm^2) clears natural ~1 kg peel without pinning to 10 deg/s */
+    /* 1. Support forest (2.3 cm^2, peak_band 1.1) uses full area <= 6 cm^2, clamped by lim_min = pmin + 3.5*400 */
     lim_sup = sgauto_limit_g(&cfg, 1, 2.3, 1.1, 0.08, 465.0, &eff);
-    assert(eff >= 1.5 && eff <= 1.7);
-    assert(lim_sup >= 1450 && lim_sup <= 1550);
+    assert(eff >= 2.29 && eff <= 2.31);
+    assert(lim_sup >= 1860 && lim_sup <= 1880);
 
-    /* 2. Small body (4.6 cm^2, peak_band 2.7, pmin 470) gets ~1570 g on Balanced, ~2050 g on Tough */
+    /* 2. Small body (4.6 cm^2, peak_band 2.7, pmin 470) gets full 4.6 cm^2 -> 470 + 400*4.6 = 2310 g */
     lim_mini = sgauto_limit_g(&cfg, 1, 4.6, 2.7, 1.9, 470.0, &eff);
-    assert(lim_mini >= 1500 && lim_mini <= 1650);
+    assert(eff >= 4.59 && eff <= 4.61);
+    assert(lim_mini >= 2300 && lim_mini <= 2320);
 
-    /* 3. Full plate arranged in 3 front-to-back rows (cm2 = 60, peak_band = 14) peels sequentially */
-    cfg.preset = SGAUTO_PRESET_DELICATE; /* 220 g/cm^2 to test below 6000 g clamp */
+    /* 3. Large plate (60 cm^2, peak_band 14) scales linearly at 0.75 slope above 6 cm^2 -> eff = 46.5, capped at 8000 g */
+    cfg.preset = SGAUTO_PRESET_DELICATE; /* 260 g/cm^2 */
     lim_3row = sgauto_limit_g(&cfg, 1, 60.0, 14.0, 3.0, 250.0, &eff);
-    assert(eff >= 13.5 && eff <= 14.5);
-    assert(lim_3row >= 3200 && lim_3row <= 3500);
+    assert(eff >= 46.4 && eff <= 46.6);
+    assert(lim_3row == 8000);
 
-    /* 4. Same 60 cm^2 arranged side-by-side in 1 wide Y row (peak_band = 30) gets higher limit */
-    lim_1row = sgauto_limit_g(&cfg, 1, 60.0, 30.0, 3.0, 250.0, &eff);
-    assert(lim_1row > lim_3row + 1500);
-    assert(lim_1row <= 6000);
+    /* 4. Medium-large part (18 cm^2, peak_band 10): eff = 6 + 0.75*12 = 15.0 -> 250 + 260*15 = 4150 g */
+    lim_1row = sgauto_limit_g(&cfg, 1, 18.0, 10.0, 3.0, 250.0, &eff);
+    assert(eff >= 14.9 && eff <= 15.1);
+    assert(lim_1row >= 4140 && lim_1row <= 4160);
 
-    /* 5. Huge solid monolith (35 cm^2 single island) scales sublinearly (A^0.75) to protect FEP */
+    /* 5. Huge solid monolith (50 cm^2 single island): no legacy double A^0.75 cut -> eff = 39.0, capped at 8000 g */
     lim_mono = sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff);
-    assert(lim_mono < lim_1row - 1000);
-    assert(lim_mono >= 4500 && lim_mono <= 5000);
+    assert(eff >= 38.9 && eff <= 39.1);
+    assert(lim_mono == 8000);
 
-    /* 6. Missing RLE image falls back cleanly inside safe clamps */
+    /* 6. Missing RLE image falls back cleanly inside safe clamps (250 + 400*8.5 = 3650 g) */
     cfg.preset = SGAUTO_PRESET_BALANCED;
     lim_blind = sgauto_limit_g(&cfg, 0, 0.0, 0.0, 0.0, 250.0, &eff);
-    assert(lim_blind >= 3000 && lim_blind <= 3300);
+    assert(lim_blind >= 3640 && lim_blind <= 3660);
 
     /* 7. Delicate < Balanced < Tough monotonicity on medium layer (10 cm^2) */
     cfg.preset = SGAUTO_PRESET_DELICATE;
@@ -158,11 +159,14 @@ static void test_fep_lag_viscosity_hinge_and_overhang(void)
     assert((st.flags & SGAUTO_F_OVERHANG) != 0);
     assert((st.flags & SGAUTO_F_SUC_GUARD) != 0);
     assert(st.ret_s2_ds <= 24);
-    assert(st.ret_ang_deg == 50);
-    assert(st.dw_grad >= 2.4 * 2.2 - 0.1 && st.dw_grad <= 6.0);
+    assert(st.ret_ang_deg == 36);
+    assert(st.dw_grad >= 2.4 * 2.2 - 0.1 && st.dw_grad <= 5.5);
 
-    /* Thin support forest on Tough -> fast Return S2 (120 deg/s, 20 deg), 100 deg/s Release S1 & dw_grad capped <= 8.0 g */
+    /* Thin support forest on Fast at normal body height & normal viscosity -> fast Return S2 (120 deg/s, 20 deg), 100 deg/s Release S1 & dw_grad noise-capped <= 6.7 g */
+    st.visc_idx = 1.0;
+    st.visc_n = 0;
     cfg.preset = SGAUTO_PRESET_TOUGH;
+    in.z_mm = 12.0;
     in.cm2 = 2.3;
     in.peak_band_cm2 = 1.5;
     in.max_isl_cm2 = 0.1;
@@ -172,21 +176,21 @@ static void test_fep_lag_viscosity_hinge_and_overhang(void)
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.rel_s1_ds == 100);
     assert(st.ret_s2_ds == 120 && st.ret_ang_deg == 20);
-    assert(st.dw_grad <= 8.0);
+    assert(st.dw_grad <= 6.75);
 
-    /* Quality-safe area-scaled dw_grad: stays tight on <= 3 cm^2, gently rises on 9 cm^2, caps at 4.5 / 6.0 / 8.0 g */
+    /* Quality-safe area-scaled dw_grad: 3-5 / 5-8 / 8-13 g/s on 40 Hz (2.1-3.5 / 2.5-4.0 / 3.2-5.2 g over 0.7/0.5/0.4 s) */
     in.nfloor_g = 0.5;
     cfg.preset = SGAUTO_PRESET_DELICATE;
-    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 2.8 && st.rel_s1_ds == 50);
-    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 3.9 && st.dw_grad <= 4.1);
-    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 4.5);
+    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 2.1 && st.rel_s1_ds == 50);
+    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 2.8 && st.dw_grad <= 2.9);
+    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 3.5);
     cfg.preset = SGAUTO_PRESET_BALANCED;
-    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 3.5 && st.rel_s1_ds == 70);
-    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 6.0);
+    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 2.5 && st.rel_s1_ds == 80);
+    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 4.0);
     cfg.preset = SGAUTO_PRESET_TOUGH;
-    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 4.5 && st.rel_s1_ds == 100);
-    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 5.6 && st.dw_grad <= 5.8);
-    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 8.0);
+    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 3.2 && st.rel_s1_ds == 100);
+    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 4.2 && st.dw_grad <= 4.3);
+    in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.2);
 
     /* Waveform closed-loop feedback: 2 consecutive M-peak + Plateau + Chatter layers trigger auto-adjust */
     in.max_isl_cm2 = 6.0;
@@ -237,8 +241,10 @@ static void test_idle_preview(void)
     assert(st_del.rel_s1_ds < st_bal.rel_s1_ds && st_bal.rel_s1_ds < st_tgh.rel_s1_ds);
     assert(st_del.ret_s2_ds < st_bal.ret_s2_ds && st_bal.ret_s2_ds < st_tgh.ret_s2_ds);
     assert(st_del.win_deg > st_bal.win_deg && st_bal.win_deg > st_tgh.win_deg);
-    assert(st_tgh.dw_min == 0.5 && st_tgh.dw_win == 0.5 && st_tgh.dw_max == 30.0);
-    assert(st_bal.ret_ang_deg == 50);
+    assert(st_tgh.dw_min == 0.4 && st_tgh.dw_win == 0.4 && st_tgh.dw_max == 30.0);
+    assert(st_bal.dw_min == 0.5 && st_bal.dw_win == 0.5 && st_bal.dw_max == 45.0);
+    assert(st_bal.rel_s1_ds == 80 && st_bal.ret_s2_ds == 50);
+    assert(st_bal.ret_ang_deg == 30);
     assert((st_bal.flags & SGAUTO_F_ON) != 0);
 }
 
@@ -273,6 +279,332 @@ static void test_wait_preview_and_profile(void)
     assert(!s.reb_lost_cnt);
 }
 
+static void test_viscous_low_z_and_raft_wait(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    sgauto_state_reset(&st);
+
+    /* Raft phase gets full 60 s wait ceiling (45 s on Tough) so viscous resin isn't cut off at 25 s */
+    memset(&in, 0, sizeof in);
+    in.layer1 = 3;
+    in.bot_layers = 8;
+    in.z_mm = 0.12;
+    in.geom_valid = 1;
+    in.cm2 = 150.0;
+    in.peak_band_cm2 = 50.0;
+    in.max_isl_cm2 = 150.0;
+    in.isl_cnt = 1;
+    in.peak_min = 100.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert((st.flags & SGAUTO_F_RAFT) != 0);
+    assert(st.dw_max == 60.0);
+
+    cfg.preset = SGAUTO_PRESET_TOUGH;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_max == 45.0);
+
+    /* Post-raft low-Z viscous resin with small islands (max_isl < 1 cm^2):
+     * plate proximity (Z = 1.0 mm) + high squish must keep Return S2 soft instead of jumping to 84 deg/s */
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    st.raft_done = 1;
+    for (int i = 0; i < 6; i++)
+        sgauto_update_feedback(&st, 0, 0, 1, 35.0, 0.8, 45.0, 46.0, 0, 0, 6200.0, 3200.0, 45.0);
+    assert(st.visc_idx > 1.8 && st.last_squish_g == 6200.0);
+    in.layer1 = 22;
+    in.z_mm = 1.0;
+    in.cm2 = 35.0;
+    in.peak_band_cm2 = 12.0;
+    in.max_isl_cm2 = 0.6;
+    in.isl_cnt = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert((st.flags & SGAUTO_F_VISC_SLOW) != 0);
+    assert(st.ret_s2_ds <= 26);
+    assert(st.ret_ang_deg == 36);
+
+    /* High Z (15 mm) with calm squish -> small islands return fast again */
+    st.last_squish_g = 600.0;
+    in.layer1 = 300;
+    in.z_mm = 15.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.ret_s2_ds == 96 && st.ret_ang_deg == 20);
+}
+
+static void test_squish_viscosity_index(void)
+{
+    struct sgauto_state st;
+    /* Real 100 ms/bin wait waveforms from KorokDiorama (16K thick) vs Siraya Tech (12K normal) */
+    const int korok_body[16] = {390, 815, 585, 386, 308, 255, 222, 185, 155, 134, 117, 102, 88, 76, 65, 55};
+    const int korok_lowz[16] = {7354, 8094, 8554, 7216, 6593, 6111, 5700, 5350, 5050, 4800, 4550, 4313, 4050, 3800, 3600, 3400};
+    const int thin_splash[10] = {2569, 2847, 2989, 25, 10, 5, 2, 1, 0, 0};
+    const int tiny_pin[8]     = {35, 80, 40, 12, 5, 2, 0, 0};
+    double r500 = -1.0, tt;
+
+    /* 1. Pure viscous tail extraction skips 0..0.3 s inertial spike (308 -> 154 g in ~405 ms) */
+    tt = sgauto_wait_tail_ms(korok_body, 16, &r500);
+    assert(tt >= 380.0 && tt <= 450.0);
+    assert(r500 > 0.20 && r500 < 0.35);
+
+    tt = sgauto_wait_tail_ms(thin_splash, 10, &r500);
+    assert(tt == 0.0 && r500 < 0.02);
+
+    tt = sgauto_wait_tail_ms(tiny_pin, 8, &r500);
+    assert(tt < 0.0); /* too weak -> ignored */
+
+    /* 2. Early low-Z viscous resin registers Viscous/Heavy before body starts */
+    sgauto_state_reset(&st);
+    for (int i = 0; i < 4; i++)
+        sgauto_update_viscosity(&st, 0, 1.0, 23.0, 0.5, 0, 8554.0, 5500.0, 40.0, korok_lowz, 16);
+    assert(st.visc_n == 4 && st.visc_body_n == 0);
+    assert(st.visc_cls >= SGAUTO_VISC_VISCOUS && st.visc_idx > 1.35);
+
+    /* 3. Clean hollow body (large isl = 12.7 cm^2 where hold/isl is small!) STILL detects Viscous via t_tail */
+    for (int i = 0; i < 8; i++)
+        sgauto_update_viscosity(&st, 0, 30.0, 25.6, 12.7, 1, 815.0, 222.0, 5.5, korok_body, 16);
+    assert(st.visc_body_n == 8);
+    assert(st.visc_cls >= SGAUTO_VISC_VISCOUS && st.visc_idx >= 1.35);
+    assert(st.visc_thick_run >= 5);
+    assert(st.visc_base > 1.30);
+
+    /* 4. Suction cup (suction == 2) must NEVER inflate viscosity index */
+    sgauto_state_reset(&st);
+    for (int i = 0; i < 5; i++)
+        sgauto_update_viscosity(&st, 0, 20.0, 10.0, 5.0, 0, 600.0, 15.0, 1.2, thin_splash, 10);
+    assert(st.visc_cls == SGAUTO_VISC_THIN && st.visc_idx < 0.80);
+    double v_before = st.visc_idx;
+    for (int i = 0; i < 5; i++)
+        sgauto_update_viscosity(&st, 0, 25.0, 10.0, 5.0, 2, 4000.0, 2500.0, 20.0, korok_lowz, 16);
+    assert(st.visc_idx == v_before && st.visc_cls == SGAUTO_VISC_THIN);
+
+    /* 5. Tiny pins (< 200 g) must NOT wipe out an established viscosity reading */
+    for (int i = 0; i < 6; i++)
+        sgauto_update_viscosity(&st, 0, 60.0, 0.4, 0.2, 0, 80.0, 5.0, 0.6, tiny_pin, 8);
+    assert(st.visc_idx == v_before);
+}
+
+static void test_physics_v2_support_neck_and_feedforward(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+    int lim_solid, lim_neck;
+
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    sgauto_state_reset(&st);
+    st.raft_done = 1;
+    memset(&in, 0, sizeof in);
+    in.bot_layers = 5;
+    in.z_mm = 10.0;
+    in.geom_valid = 1;
+    in.isl_cnt = 1;
+    in.peak_min = 300.0;
+
+    /* 1. preview=1 must NOT mutate neck window or neck_min_cm2 */
+    in.layer1 = 20; in.cm2 = 1.5; in.max_isl_cm2 = 1.5; in.preview = 1;
+    sgauto_compute_layer(&st, &cfg, &in);
+    sgauto_compute_layer(&st, &cfg, &in);
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.neck_win_n == 0 && st.neck_min_cm2 == 0.0);
+
+    /* 2. Solid base (KorokDiorama-like: 10.6 -> 22.0 cm^2, 1 outlier 0.3 cm^2 ignored by 3-layer median) */
+    in.preview = 0;
+    in.layer1 = 21; in.cm2 = 10.6; in.max_isl_cm2 = 10.6; sgauto_compute_layer(&st, &cfg, &in);
+    in.layer1 = 22; in.cm2 = 0.30; in.max_isl_cm2 = 0.30; sgauto_compute_layer(&st, &cfg, &in);
+    in.layer1 = 23; in.cm2 = 10.6; in.max_isl_cm2 = 10.6; sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.neck_min_cm2 >= 10.59 && st.neck_min_cm2 <= 10.61);
+    in.layer1 = 24; in.cm2 = 22.0; in.max_isl_cm2 = 22.0; in.peak_band_cm2 = 10.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.neck_ratio > 2.0 && st.neck_ratio < 2.15);
+    assert(st.f_neck > 0.98 && st.f_neck < 1.0);
+    assert((st.flags & SGAUTO_F_NECK_GUARD) == 0);
+    lim_solid = st.lim_eff;
+    assert(st.rel_s1_ds == 80);
+
+    /* 3. Lightly supported miniature (1.5 -> 12.0 cm^2 -> neck_ratio = 8.0, f_neck = 0.55) */
+    sgauto_state_reset(&st);
+    st.raft_done = 1;
+    for (int i = 0; i < 3; i++) {
+        in.layer1 = 20 + i; in.cm2 = 1.5; in.max_isl_cm2 = 1.5; in.peak_band_cm2 = 1.5;
+        sgauto_compute_layer(&st, &cfg, &in);
+    }
+    assert(st.neck_min_cm2 == 1.5);
+    in.layer1 = 23; in.cm2 = 12.0; in.max_isl_cm2 = 12.0; in.peak_band_cm2 = 8.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.neck_ratio == 8.0 && st.f_neck == 0.55);
+    assert((st.flags & SGAUTO_F_NECK_GUARD) != 0);
+    lim_neck = st.lim_eff;
+    assert(lim_neck < lim_solid && lim_neck < 3000);
+    assert(st.rel_s1_ds <= 44);
+
+    /* 4. Suction & overhang feed-forward caps on Release S1 */
+    in.suction_state = 2; in.new_area_cm2 = 0.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.rel_s1_ds <= 20);
+    in.suction_state = 0; in.new_area_cm2 = 2.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.rel_s1_ds <= 24);
+
+    /* 5. Immediate post-raft low-Z guard (Z = 2.0 mm, cm2 = 15.0, normal visc = 1.0, squish = 0) */
+    sgauto_state_reset(&st);
+    st.raft_done = 1;
+    in.layer1 = 30; in.z_mm = 2.0; in.cm2 = 15.0; in.max_isl_cm2 = 0.5; in.new_area_cm2 = 0.0; in.suction_state = 0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.ret_s2_ds <= 62 && st.ret_ang_deg >= 30);
+}
+
+static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+    const int l460_bins[14] = {0, 14, 348, 125, 62, 36, 24, 17, 11, 7, 5, 3, 1, 0};
+    double r500 = -1.0, tt;
+
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    sgauto_state_reset(&st);
+    memset(&in, 0, sizeof in);
+    in.bot_layers = 5;
+    in.geom_valid = 1;
+    in.peak_min = 320.0;
+
+    /* 1. 40 Hz vs 5 Hz adaptive dw_win/dw_min on body, raft, and thick resin */
+    st.raft_done = 1;
+    in.layer1 = 100; in.z_mm = 10.0; in.cm2 = 8.0; in.max_isl_cm2 = 2.0; in.isl_cnt = 4;
+
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    in.gauge_hz = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.5 && st.dw_min == 0.5 && st.dw_max == 45.0);
+    in.gauge_hz = 5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.0 && st.dw_min == 1.0);
+
+    cfg.preset = SGAUTO_PRESET_TOUGH;
+    in.gauge_hz = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.4 && st.dw_min == 0.4 && st.dw_max == 30.0);
+    in.gauge_hz = 5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.0 && st.dw_min == 1.0);
+
+    cfg.preset = SGAUTO_PRESET_DELICATE;
+    in.gauge_hz = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.7 && st.dw_min == 0.8);
+    in.gauge_hz = 5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.2 && st.dw_min == 1.4);
+
+    /* Thick resin (visc > 1.45) widens window on both 40 Hz and 5 Hz */
+    st.visc_n = 10; st.visc_idx = 1.65;
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    in.gauge_hz = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.0 && st.dw_min == 1.0 && st.dw_max == 60.0);
+    in.gauge_hz = 5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.5 && st.dw_min == 1.5 && st.dw_max == 60.0);
+    cfg.preset = SGAUTO_PRESET_TOUGH;
+    in.gauge_hz = 40;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.6 && st.dw_min == 0.6 && st.dw_max == 45.0);
+    in.gauge_hz = 5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.0 && st.dw_min == 1.2 && st.dw_max == 45.0);
+
+    /* 2. Scaled raft dw_grad across Delicate / Balanced / Tough (small vs 60 cm^2 raft) */
+    sgauto_state_reset(&st);
+    in.layer1 = 3; in.z_mm = 0.1; in.gauge_hz = 40; in.max_isl_cm2 = 15.0;
+    cfg.preset = SGAUTO_PRESET_DELICATE;
+    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.5 && st.dw_win == 0.8 && st.dw_max == 60.0);
+    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5 && st.dw_max == 60.0);
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 6.5 && st.dw_win == 0.6 && st.dw_max == 60.0);
+    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 11.5 && st.dw_max == 60.0);
+    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 12.0);
+    cfg.preset = SGAUTO_PRESET_TOUGH;
+    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 8.0 && st.dw_win == 0.5 && st.dw_max == 45.0);
+    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 13.0 && st.dw_max == 45.0);
+    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 15.0);
+
+    /* 3. 4-layer smooth post-raft Return S2 ramp prevents 1-layer jump */
+    sgauto_state_reset(&st);
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    st.raft_done = 1;
+    st.raft_end_layer = 30;
+    in.z_mm = 6.0; in.cm2 = 4.0; in.max_isl_cm2 = 0.2; in.isl_cnt = 40; in.gauge_hz = 40;
+    in.layer1 = 31; sgauto_compute_layer(&st, &cfg, &in); int t2_1 = st.ret_s2_ds;
+    in.layer1 = 32; sgauto_compute_layer(&st, &cfg, &in); int t2_2 = st.ret_s2_ds;
+    in.layer1 = 33; sgauto_compute_layer(&st, &cfg, &in); int t2_3 = st.ret_s2_ds;
+    in.layer1 = 34; sgauto_compute_layer(&st, &cfg, &in); int t2_4 = st.ret_s2_ds;
+    assert(t2_1 > 30 && t2_1 < 55);
+    assert(t2_1 < t2_2 && t2_2 < t2_3 && t2_3 < t2_4);
+    assert(t2_4 == 96);
+
+    /* 4. Real L460 Tough fast-wait waveform (bins[pi+3] = 36 < 40) must NOT collapse to 0 ms / Thin */
+    tt = sgauto_wait_tail_ms(l460_bins, 14, &r500);
+    assert(tt >= 160.0 && tt <= 220.0);
+    sgauto_state_reset(&st);
+    for (int i = 0; i < 6; i++)
+        sgauto_update_viscosity(&st, 0, 18.0, 8.76, 3.22, 0, 348.0, 20.0, 1.39, l460_bins, 14);
+    assert(st.visc_cls == SGAUTO_VISC_NORMAL);
+    assert(st.visc_idx >= 0.80 && st.visc_idx < 1.30);
+    /* 5. Manual v2 sgauto_limit_g_ex() with custom stress budget, custom cap, and neck derating */
+    {
+        double eff = 0.0;
+        int l_full = sgauto_limit_g_ex(350.0, 4500.0, 1, 10.0, 8.0, 5.0, 300.0, 1.0, &eff);
+        int l_neck = sgauto_limit_g_ex(350.0, 4500.0, 1, 10.0, 8.0, 5.0, 300.0, 0.65, &eff);
+        int l_cap  = sgauto_limit_g_ex(500.0, 4500.0, 1, 30.0, 20.0, 15.0, 300.0, 1.0, &eff);
+        assert(eff >= 23.9 && eff <= 24.1);
+        assert(l_full == 3450); /* 300 + 350 * 9.0 */
+        assert(l_neck < l_full && l_neck >= 2340 && l_neck <= 2360); /* 300 + 350 * 9.0 * 0.65 */
+        assert(l_cap == 4500);  /* capped cleanly at custom Manual cap */
+    }
+
+    /* 6. Wide raft must NOT inflate visc_idx or raise SGAUTO_F_VISC_SLOW while visc_n < 2 */
+    {
+        const int raft_bins[24] = {0, 100, 4200, 4100, 3900, 3600, 3300, 3000, 2700, 2400, 2100, 1800,
+                                   1500, 1300, 1100, 950, 800, 700, 600, 500, 420, 350, 280, 220};
+        sgauto_state_reset(&st);
+        memset(&in, 0, sizeof in);
+        cfg.preset = SGAUTO_PRESET_BALANCED;
+        in.bot_layers = 5; in.layer1 = 3; in.z_mm = 0.1; in.geom_valid = 1;
+        in.cm2 = 58.0; in.max_isl_cm2 = 15.0; in.isl_cnt = 4; in.peak_min = 320.0;
+        sgauto_update_viscosity(&st, 1, 0.1, 58.0, 15.0, 0, 4200.0, 2800.0, 12.0, raft_bins, 24);
+        assert(st.visc_n == 0);
+        assert(st.last_squish_g == 4200.0);
+        sgauto_compute_layer(&st, &cfg, &in);
+        assert((st.flags & SGAUTO_F_VISC_SLOW) == 0);
+    }
+
+    /* 7. Smooth post-raft low-Z Return S2: no abrupt bang-bang jump across cm2 = 10 cm^2 / squish = 3000 g */
+    {
+        int s_hi, s_lo;
+        sgauto_state_reset(&st);
+        st.raft_done = 1; st.raft_end_layer = 30;
+        st.last_squish_g = 2900.0;
+        memset(&in, 0, sizeof in);
+        cfg.preset = SGAUTO_PRESET_TOUGH;
+        in.bot_layers = 5; in.layer1 = 52; in.z_mm = 1.9; in.geom_valid = 1;
+        in.max_isl_cm2 = 1.3; in.isl_cnt = 20; in.peak_min = 320.0;
+        in.cm2 = 10.3;
+        sgauto_compute_layer(&st, &cfg, &in);
+        s_hi = st.ret_s2_ds;
+        in.layer1 = 53; in.cm2 = 9.8;
+        sgauto_compute_layer(&st, &cfg, &in);
+        s_lo = st.ret_s2_ds;
+        assert(s_lo - s_hi <= 10 && s_hi - s_lo <= 10);
+    }
+}
+
 int main(void)
 {
     test_wait_preview_and_profile();
@@ -280,6 +612,10 @@ int main(void)
     test_auto_n_raft_detection();
     test_fep_lag_viscosity_hinge_and_overhang();
     test_idle_preview();
+    test_viscous_low_z_and_raft_wait();
+    test_squish_viscosity_index();
+    test_physics_v2_support_neck_and_feedforward();
+    test_gauge_rate_window_raft_ramp_and_fast_tail();
     printf("sgautotest: all passed\n");
     return 0;
 }

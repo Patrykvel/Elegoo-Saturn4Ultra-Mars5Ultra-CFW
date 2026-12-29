@@ -77,6 +77,9 @@ static struct {
     int efc_set, efc_mode, efc_inset, efc_edge, efc_dim, efc_taper; /* optional #efc override in profile */
     int xy_set, xy_x, xy_y, xy_aa;                    /* optional #xy sx_x100 sy_x100 aa (9500..10500) */
     int heat_set, heat_on, heat_temp;                 /* optional #heat on(0|1) temp(20..45 C) */
+    int tauto_set, tauto_on, tauto_pre, tauto_st;     /* optional #tauto on pre stress */
+    int man_has;                                      /* 1 if any Manual snapshot directive present */
+    char rp_wait[80], rp_wearly[64], rp_tilt[96], rp_dl[48], rp_peel[80], rp_man[80];
     int counted;                                      /* last layer counted */
     int cur_layer, prev_layer;                        /* thickness tracking: layer numbers latched */
     double cur_zt, prev_zt;
@@ -94,9 +97,27 @@ static int rp_name_ok(const char *n)
     return 1;
 }
 
+static void rp_copy_line(const char **qp, char *dst, size_t dlen)
+{
+    const char *q = *qp;
+    size_t i = 0;
+    while (*q == ' ' || *q == '\t')
+        q++;
+    while (*q && *q != '\n' && *q != '\r' && i + 1 < dlen)
+        dst[i++] = *q++;
+    while (i > 0 && (dst[i - 1] == ' ' || dst[i - 1] == '\t'))
+        i--;
+    dst[i] = 0;
+    while (*q && *q != '\n')
+        q++;
+    if (*q == '\n')
+        q++;
+    *qp = q;
+}
+
 static void rp_load(void)                             /* elock held or at init */
 {
-    char path[200], buf[1024];
+    char path[200], buf[2048];
     int fd;
     ssize_t r;
     rp.n = 0;
@@ -114,6 +135,13 @@ static void rp_load(void)                             /* elock held or at init *
     rp.heat_set = 0;
     rp.heat_on = 1;
     rp.heat_temp = 30;
+    rp.tauto_set = 0;
+    rp.tauto_on = 0;
+    rp.tauto_pre = 1;
+    rp.tauto_st = 0;
+    rp.man_has = 0;
+    rp.rp_wait[0] = rp.rp_wearly[0] = rp.rp_tilt[0] = 0;
+    rp.rp_dl[0] = rp.rp_peel[0] = rp.rp_man[0] = 0;
     if (!rp.name[0])
         return;
     snprintf(path, sizeof path, "%s/resins/%s.txt", sg_csvdir, rp.name);
@@ -254,6 +282,40 @@ static void rp_load(void)                             /* elock held or at init *
                 rp.heat_temp = (int)hv[1];
             }
             continue;
+        }
+        if (strncmp(q, "#tauto", 6) == 0 && (q[6] == ' ' || q[6] == '\t')) {
+            char tmp[48];
+            double tv[3] = {0, 1, 0};
+            int tn;
+            q += 6;
+            rp_copy_line(&q, tmp, sizeof tmp);
+            tn = parse_nums(tmp, tv, 3);
+            if (tn >= 2 && is01(tv[0]) && tv[1] >= 0 && tv[1] <= 2 && tv[1] == (int)tv[1] &&
+                (tn < 3 || sgtilt_stress_valid(tv[2]))) {
+                rp.tauto_set = 1;
+                rp.tauto_on = (int)tv[0];
+                rp.tauto_pre = (int)tv[1];
+                rp.tauto_st = tn >= 3 ? (int)tv[2] : 0;
+            }
+            continue;
+        }
+        if (strncmp(q, "#wait", 5) == 0 && (q[5] == ' ' || q[5] == '\t')) {
+            q += 5; rp_copy_line(&q, rp.rp_wait, sizeof rp.rp_wait); if (rp.rp_wait[0]) rp.man_has = 1; continue;
+        }
+        if (strncmp(q, "#wearly", 7) == 0 && (q[7] == ' ' || q[7] == '\t')) {
+            q += 7; rp_copy_line(&q, rp.rp_wearly, sizeof rp.rp_wearly); if (rp.rp_wearly[0]) rp.man_has = 1; continue;
+        }
+        if (strncmp(q, "#tilt", 5) == 0 && (q[5] == ' ' || q[5] == '\t')) {
+            q += 5; rp_copy_line(&q, rp.rp_tilt, sizeof rp.rp_tilt); if (rp.rp_tilt[0]) rp.man_has = 1; continue;
+        }
+        if (strncmp(q, "#dl", 3) == 0 && (q[3] == ' ' || q[3] == '\t')) {
+            q += 3; rp_copy_line(&q, rp.rp_dl, sizeof rp.rp_dl); if (rp.rp_dl[0]) rp.man_has = 1; continue;
+        }
+        if (strncmp(q, "#peel", 5) == 0 && (q[5] == ' ' || q[5] == '\t')) {
+            q += 5; rp_copy_line(&q, rp.rp_peel, sizeof rp.rp_peel); if (rp.rp_peel[0]) rp.man_has = 1; continue;
+        }
+        if (strncmp(q, "#man", 4) == 0 && (q[4] == ' ' || q[4] == '\t')) {
+            q += 4; rp_copy_line(&q, rp.rp_man, sizeof rp.rp_man); if (rp.rp_man[0]) rp.man_has = 1; continue;
         }
         if (rp.n >= RP_ROWS) {
             while (*q && *q != '\n')
@@ -971,7 +1033,8 @@ static void sgexpo_resin_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: Multi Exposure is on: switch it off first");
         return;
     }
-    int rerr, h_set, h_on, h_temp;
+    int rerr, h_set, h_on, h_temp, ta_set, ta_on, ta_pre, ta_st;
+    char w_s[80], we_s[64], t_s[96], dl_s[48], pl_s[80], mn_s[80];
     pthread_mutex_lock(&elock);
     rp_loaded = 1;
     snprintf(rp.name, sizeof rp.name, "%s", name);
@@ -980,16 +1043,54 @@ static void sgexpo_resin_cmd(const char *c, char *res, size_t len)
     h_set = rp.heat_set;
     h_on = rp.heat_on;
     h_temp = rp.heat_temp;
+    ta_set = rp.tauto_set;
+    ta_on = rp.tauto_on;
+    ta_pre = rp.tauto_pre;
+    ta_st = rp.tauto_st;
+    memcpy(w_s, rp.rp_wait, sizeof w_s);
+    memcpy(we_s, rp.rp_wearly, sizeof we_s);
+    memcpy(t_s, rp.rp_tilt, sizeof t_s);
+    memcpy(dl_s, rp.rp_dl, sizeof dl_s);
+    memcpy(pl_s, rp.rp_peel, sizeof pl_s);
+    memcpy(mn_s, rp.rp_man, sizeof mn_s);
     pthread_mutex_unlock(&elock);
     if (name[0] && rerr) {
         snprintf(res, len, "error: profile has no valid rows");
-    } else if (name[0] && h_set && h_heat && !SG_READONLY) {
-        char hcmd[32], hres[80];
-        snprintf(hcmd, sizeof hcmd, "%u %d %d %d", (unsigned)HB(H_UI + 0x15), h_temp, h_on, h_temp);
-        z_quiet = 1;
-        hres[0] = 0;
-        sgheat_cmd(hcmd, hres, sizeof hres);
-        z_quiet = 0;
+    } else if (name[0] && !SG_READONLY) {
+        if (h_set && h_heat) {
+            char hcmd[32], hres[80];
+            snprintf(hcmd, sizeof hcmd, "%u %d %d %d", (unsigned)HB(H_UI + 0x15), h_temp, h_on, h_temp);
+            z_quiet = 1;
+            hres[0] = 0;
+            sgheat_cmd(hcmd, hres, sizeof hres);
+            z_quiet = 0;
+        }
+        if (ta_set) {
+            char acmd[48], ares[96];
+            snprintf(acmd, sizeof acmd, "%d %d %d", ta_on, ta_pre, ta_st);
+            ares[0] = 0;
+            sgtilt_auto_cmd(acmd, ares, sizeof ares);
+            if (ta_on == 0) {
+                if (mn_s[0]) { ares[0] = 0; sgtilt_man_cmd(mn_s, ares, sizeof ares); }
+                if (w_s[0]) {
+                    double wv[8] = {0, 0, 3.5, 1.0, 1.0, 1, 0, 45.0};
+                    int wn = parse_nums(w_s, wv, 8);
+                    if (wn >= 5) {
+                        char wb[96];
+                        int cur_wh = sgwait_wh_get();
+                        snprintf(wb, sizeof wb, "%d %d %.2f %.2f %.2f %d 0 %.1f",
+                                 (int)wv[0], cur_wh, wv[2], wv[3], wv[4],
+                                 wn >= 6 ? (int)wv[5] : 1, wn >= 8 ? wv[7] : 45.0);
+                        ares[0] = 0;
+                        sgwait_cmd(wb, ares, sizeof ares);
+                    }
+                }
+                if (we_s[0]) { ares[0] = 0; sgwait_early_cmd(we_s, ares, sizeof ares); }
+                if (t_s[0]) { ares[0] = 0; sgtilt_cmd(t_s, ares, sizeof ares); }
+                if (dl_s[0]) { ares[0] = 0; sgtilt_dl_cmd(dl_s, ares, sizeof ares); }
+                if (pl_s[0]) { ares[0] = 0; sgtilt_peel_cmd(pl_s, ares, sizeof ares); }
+            }
+        }
     }
     snprintf(path, sizeof path, "%s/RESIN", sg_csvdir);
     fd = real_open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -1069,9 +1170,16 @@ static int sgexpo_json(char *buf, size_t len)
             n += snprintf(buf + n, len - (size_t)n, "],\"xy\":null");
         if (n < (int)len) {
             if (rp.name[0] && rp.heat_set)
-                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":[%d,%d]}}", rp.heat_on, rp.heat_temp);
+                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":[%d,%d]", rp.heat_on, rp.heat_temp);
             else
-                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":null}}");
+                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":null");
+            if (n < (int)len) {
+                if (rp.name[0] && rp.tauto_set)
+                    n += snprintf(buf + n, len - (size_t)n, ",\"tauto\":[%d,%d,%d],\"man\":%d}}",
+                                  rp.tauto_on, rp.tauto_pre, rp.tauto_st, rp.man_has);
+                else
+                    n += snprintf(buf + n, len - (size_t)n, ",\"tauto\":null,\"man\":%d}}", rp.man_has);
+            }
         }
     }
     pthread_mutex_unlock(&elock);

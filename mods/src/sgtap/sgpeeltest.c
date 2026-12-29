@@ -20,16 +20,18 @@ static void test_single_part_no_slowdown_and_rear_nopeel_guard(void)
     cfg.vis_mode = 1; /* Geometry gate ON */
     sp_cfg_clamp(&cfg);
 
-    /* Case A: Real peel peak (-600 g at 30 deg, rebounds at 36 deg) -> speeds up at 36 deg (NOT delayed to geom_deg ~86 deg!) */
+    /* Case A: Real peel peak (-600 g at 30 deg). Since ymax-ymin=0.53>=0.40 & ymax=0.88 (long_single=1),
+     * 50% rebound (-300 g) holds vfast, and >=60% rebound (-220 g) releases immediately at <=38 deg (NOT 86 deg!) */
     sp_det_start(&d, &cfg, &gm, 25, 0.0, 1.0);
-    assert(d.vfast_gate == 0.0);
+    assert(d.vfast_gate == 0.0 && d.long_single == 1);
     assert(d.gate_deg == 45.0);
     assert(d.nopeel_deg > 45.0);
     sp_det_feed(&d, &cfg, -600.0, 30.0);
     for (int i = 0; i < SP_DL_NRISE; i++)
-        vf |= sp_det_feed(&d, &cfg, -300.0, 35.0 + i);
-    assert((vf & 2) != 0 && d.peak_sep == 1);
-    assert(d.vfast_deg <= 38.0);
+        vf |= sp_det_feed(&d, &cfg, -300.0, 34.0 + 0.3 * i);
+    assert((vf & 2) == 0 && d.peak_sep == 1);
+    vf |= sp_det_feed(&d, &cfg, -220.0, 36.0);
+    assert((vf & 2) != 0 && d.vfast_deg <= 38.0);
     st = sp_det_angle(&d, &cfg, d.vfast_deg + 12.5);
     assert((st & 1) != 0 && d.trig_deg < 52.0);
 
@@ -348,6 +350,16 @@ static void test_multipart_island_nopeel_relaxed(void)
     sp_det_start(&d, &cfg, &gm, 208, 0.0, 1.0);
     assert(d.vfast_gate == d.geom_deg);
     assert(d.nopeel_deg >= d.geom_deg);
+
+    /* Orientation-independent pure_supports: when max_island_cm2 < 1.5, relax even if X-axis mono=0.50 */
+    gm.auto_slow = 0;
+    gm.max_island_cm2 = 0.8;
+    gm.island_count = 3;
+    gm.max_island_ymax = 0.65;
+    gm.mono = 0.50;
+    sp_det_start(&d, &cfg, &gm, 208, 0.0, 1.0);
+    assert(d.vfast_gate < d.geom_deg * 0.80);
+    assert(d.nopeel_deg == d.vfast_gate);
     printf("PASS test_multipart_island_nopeel_relaxed: geom=%.1f np=%.1f trig=%.1f\n",
            d.geom_deg, d.vfast_gate, d.trig_deg);
 }
@@ -967,12 +979,111 @@ static void test_warning_expiry(void)
                               10, 5, 0, 1, 800, 2) & SP_DET_EV_PAUSE);
 }
 
+static void test_long_single_zone_vfast_guard(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm_long  = {1, 14.0, 0.20, 0.90, 1, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0};
+    struct sp_geom gm_short = {1, 14.0, 0.20, 0.50, 1, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0};
+    struct sp_det d;
+    int ev;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1;
+    cfg.base_layers = 10;
+    cfg.rebound_pct = 35.0;
+    sp_cfg_clamp(&cfg);
+
+    /* Long single-zone: 50% rebound at 25 deg holds vfast until >= 0.55 * geom_deg */
+    sp_det_start(&d, &cfg, &gm_long, 30, 0.0, 1.0);
+    d.nrise = 4;
+    assert(d.long_single == 1 && d.geom_deg > 70.0);
+    sp_det_feed(&d, &cfg, -1000.0, 18.0);
+    ev = 0;
+    for (int i = 0; i < 4; i++)
+        ev |= sp_det_feed(&d, &cfg, -500.0, 22.0 + i);
+    assert(d.peak_sep == 1 && (ev & 2) == 0);
+    assert((sp_det_angle(&d, &cfg, d.geom_deg * 0.55 - 1.0) & 2) == 0);
+    assert((sp_det_angle(&d, &cfg, d.geom_deg * 0.55 + 0.5) & 2) != 0);
+
+    /* Short front part: long_single == 0 -> vfast fires right at 35% rebound */
+    sp_det_start(&d, &cfg, &gm_short, 30, 0.0, 1.0);
+    d.nrise = 4;
+    assert(d.long_single == 0);
+    sp_det_feed(&d, &cfg, -1000.0, 18.0);
+    ev = 0;
+    for (int i = 0; i < 4; i++)
+        ev |= sp_det_feed(&d, &cfg, -500.0, 22.0 + i);
+    assert((ev & 2) != 0 && d.vfast_deg <= 26.0);
+    printf("PASS test_long_single_zone_vfast_guard: geom=%.1f\n", d.geom_deg);
+}
+
+static void test_brake_lead_compensation_and_safety(void)
+{
+    struct sp_cfg cfg;
+    struct sp_geom gm = {1, 4.0, 0.10, 0.40, 1, 15.0, 0.80, 0, 4.0, 1, 0.40, 0.0, 0.0, 0.0, 0, 0, 0};
+    struct sp_det d;
+    double lead, deff;
+
+    /* 1. Helper bounds & EMA */
+    assert(sp_brake_lead_deg(10.0, 65.0) == 0.0);
+    lead = sp_brake_lead_deg(50.0, 65.0);
+    assert(lead > 16.0 && lead < 16.6); /* 0.85 * 2500 / 130 = 16.35 deg */
+    assert(sp_brake_lead_deg(120.0, 40.0) == SP_BRAKE_LEAD_MAX);
+    deff = sp_brake_deff_update(65.0, 50.0, 22.7); /* meas ~55.1 -> 0.75*65 + 0.25*55.1 ~ 62.5 */
+    assert(deff > 61.5 && deff < 63.5);
+    assert(sp_brake_deff_update(65.0, 50.0, 0.5) == 65.0);
+    assert(sp_brake_deff_update(65.0, 120.0, 1.0) <= SP_BRAKE_DEFF_MAX);
+
+    /* 2. Early stop fires at stop_target - lead (45 - 16 = 29 deg), never below sep_deg + 3 or 24 deg */
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 10;
+    cfg.win_deg = 12.0;
+    cfg.vis_mode = 0;
+    sp_cfg_clamp(&cfg);
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 2;
+    sp_det_feed(&d, &cfg, -800.0, 12.0);
+    sp_det_feed(&d, &cfg, -300.0, 16.0);
+    assert((sp_det_feed(&d, &cfg, -300.0, 18.0) & 2) != 0 && d.sep_deg == 18.0);
+    d.brake_lead = 16.0;
+    assert((sp_det_angle(&d, &cfg, 28.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, 29.2) & 1) != 0 && d.triggered == 1);
+
+    /* 3. Safety floor: huge lead never triggers before sep_deg + 3 or SP_BRAKE_MIN_TRIG (24 deg) */
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 2;
+    sp_det_feed(&d, &cfg, -800.0, 10.0);
+    sp_det_feed(&d, &cfg, -300.0, 12.0);
+    assert((sp_det_feed(&d, &cfg, -300.0, 14.0) & 2) != 0 && d.sep_deg == 14.0);
+    d.brake_lead = 24.0;
+    assert((sp_det_angle(&d, &cfg, 23.5) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, 24.1) & 1) != 0);
+
+    /* 4. snap=1 disables braking lead */
+    cfg.snap = 1;
+    sp_det_start(&d, &cfg, &gm, 30, 0.0, 1.0);
+    d.nrise = 2;
+    sp_det_feed(&d, &cfg, -800.0, 12.0);
+    sp_det_feed(&d, &cfg, -300.0, 16.0);
+    sp_det_feed(&d, &cfg, -300.0, 18.0);
+    d.brake_lead = 16.0;
+    assert((sp_det_angle(&d, &cfg, 44.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, 45.2) & 1) != 0);
+
+    printf("PASS test_brake_lead_compensation_and_safety: lead=%.1f deff=%.1f\n", lead, deff);
+}
+
 int main(void)
 {
     test_late_pull_and_suction_gate();
     test_warning_expiry();
     test_tilt_reasons();
     test_single_part_no_slowdown_and_rear_nopeel_guard();
+    test_long_single_zone_vfast_guard();
+    test_brake_lead_compensation_and_safety();
     test_multipart_hinge_protection();
     test_invalid_image_fallback();
     test_suction_plateau_blocked();

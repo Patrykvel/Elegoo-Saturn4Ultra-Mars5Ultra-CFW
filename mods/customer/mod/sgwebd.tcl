@@ -1778,15 +1778,21 @@ proc handle {c method path query host body origin} {
                 if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "peel parameter out of range"] }
             } elseif {[regexp {^tiltauto ([01]) ([012])( ([0-9]{1,3}))?$} $cmd -> taon tapre tastx tast]} {
                 if {$tast ne "" && $tast != 0 && ($tast < 80 || $tast > 700)} { return [err $c 400 "tiltauto stress out of range (0 or 80..700 g/cm2)"] }
+            } elseif {[regexp {^manadv ([01]) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-9]{1,4}) ([01]) ([0-9]{2,3}) ([01]) ([01]) ([0-9]{2}) ([0-9]{1,2})$} $cmd -> mra mrr mdwr mdwa mdws mrsq mdlsm mdlst mdln mdlaw mdlm mdlr]} {
+                if {$mrr > 10 || ($mrsq != 0 && ($mrsq < 1500 || $mrsq > 6000)) || $mdlst < 80 || $mdlst > 700 || $mdlm < 10 || $mdlm > 40 || $mdlr < 4 || $mdlr > 15} {
+                    return [err $c 400 "manadv parameter out of range"]
+                }
             } elseif {[regexp {^settings (save|restore) (.+)$} $cmd -> - pn]} {
                 if {![valid_profile $pn]} { return [err $c 400 "bad profile name"] }
             } elseif {[regexp {^waitearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $cmd -> wen weg wem wemx]} {
-                if {$wen > 999 || $weg < 0.05 || $weg > 20 || $wem < 0.5 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "waitearly parameter out of range"] }
+                if {$wen > 999 || $weg < 0.05 || $weg > 30 || $wem < 0.3 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "waitearly parameter out of range"] }
             } elseif {[regexp {^waitmin2 ([0-9]+\.?[0-9]*) ([0-9]{1,5})( ([0-9]+\.?[0-9]*))?( ([0-9]+\.?[0-9]*))?( ([0-9]{1,5}))?$} $cmd -> m2 m2n - g2 - w2 - ng2]} {
                 # MIN2 N [GRAD2 [WIN2 [NG]]]: the page sends all five since the two-set Dynamic wait; ranges as in libsgtap
                 if {$m2 < 0.6 || ($g2 ne "" && ($g2 < 0.05 || $g2 > 20)) || ($w2 ne "" && ($w2 < 0.6 || $w2 > 600))} { return [err $c 400 "waitmin2 parameter out of range"] }
+            } elseif {[regexp {^heatboost [01]$} $cmd]} {
+                # 16K Viscosity Auto-Heat Boost toggle (RAM-only +2 C steps up to +6 C / 40 C)
             } elseif {[regexp {^wait ([01]) ([01]) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)( [01])?( [01])?( ([0-9]+\.?[0-9]*))?$} $cmd -> dw wh wg ww wm db wt - wmax]} {
-                if {$wg < 0.05 || $wg > 20 || $ww < 0.5 || $ww > 600 || $wm < 0.5 || ($wmax ne "" && ($wmax < 2 || $wmax > 300))} { return [err $c 400 "wait parameter out of range"] }
+                if {$wg < 0.05 || $wg > 30 || $ww < 0.3 || $ww > 600 || $wm < 0.3 || ($wmax ne "" && ($wmax < 2 || $wmax > 300))} { return [err $c 400 "wait parameter out of range"] }
             } elseif {![regexp {^(tare|untare|auto [01]|k (-?[0-9.]+)( ([0-9.]+))?|heat [01] ([0-9]+) [01] ([0-9]+)( [01])?|settings (save|restore|defaults))$} $cmd -> - k - pl tpre tprint - -] ||
                 ($k ne "" && ![valid_k $k]) ||
                 ($pl ne "" && ![valid_plate $pl]) ||
@@ -1839,6 +1845,8 @@ proc handle {c method path query host body origin} {
             set efcline ""
             set xyline ""
             set heatline ""
+            set tauline ""
+            set manlines {}
             foreach ln [split [string range $body $i+1 end] \n] {
                 set ln [string trim $ln]
                 if {$ln eq ""} continue
@@ -1858,6 +1866,42 @@ proc handle {c method path query host body origin} {
                     foreach v {hon ht} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
                     if {$ht < 20 || $ht > 45} { return [err $c 400 "heat out of range: $ln"] }
                     set heatline "#heat $hon $ht"
+                    continue
+                }
+                if {[regexp {^#tauto ([01]) ([012])( ([0-9]{1,3}))?$} $ln -> taon tapre - tast]} {
+                    if {$tast eq ""} { set tast 0 }
+                    if {$tast != 0 && ($tast < 80 || $tast > 700)} { return [err $c 400 "tauto stress out of range: $ln"] }
+                    set tauline "#tauto $taon $tapre $tast"
+                    continue
+                }
+                if {[regexp {^#wait ([01]) ([01]) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([01]) ([01]) ([0-9]+\.?[0-9]*)$} $ln -> dw wh wg ww wm db wt wmax]} {
+                    if {$wg < 0.05 || $wg > 30 || $ww < 0.3 || $ww > 600 || $wm < 0.3 || $wmax < 2 || $wmax > 300} { return [err $c 400 "wait out of range: $ln"] }
+                    lappend manlines $ln
+                    continue
+                }
+                if {[regexp {^#wearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $ln -> wen weg wem wemx]} {
+                    if {$wen > 999 || $weg < 0.05 || $weg > 30 || $wem < 0.3 || $wem > 60 || $wemx < 2 || $wemx > 300} { return [err $c 400 "wearly out of range: $ln"] }
+                    lappend manlines $ln
+                    continue
+                }
+                if {[regexp {^#tilt ([0-9][0-9 ]*[0-9])$} $ln -> tv]} {
+                    if {![valid_tilt [split $tv " "]]} { return [err $c 400 "bad tilt values: $ln"] }
+                    lappend manlines $ln
+                    continue
+                }
+                if {[regexp {^#dl ([01]) ([0-9]{3,5})( ([01])( ([01]))?)?$} $ln -> dlo dll - dlas - dlsuc]} {
+                    if {$dll < 100 || $dll > 20000} { return [err $c 400 "dl out of range: $ln"] }
+                    lappend manlines $ln
+                    continue
+                }
+                if {[regexp {^#peel set ([01]) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([01])( ([01]))?$} $ln -> pon pmin_deg pbl pwin - pgrad - pvis - psnap]} {
+                    if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "peel out of range: $ln"] }
+                    lappend manlines $ln
+                    continue
+                }
+                if {[regexp {^#man ([01]) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-9]{1,4}) ([01]) ([0-9]{2,3}) ([01]) ([01]) ([0-9]{2}) ([0-9]{1,2})$} $ln -> mra mrr mdwr mdwa mdws mrsq mdlsm mdlst mdln mdlaw mdlm mdlr]} {
+                    if {$mrr > 10 || ($mrsq != 0 && ($mrsq < 1500 || $mrsq > 6000)) || $mdlst < 80 || $mdlst > 700 || $mdlm < 10 || $mdlm > 40 || $mdlr < 4 || $mdlr > 15} { return [err $c 400 "man out of range: $ln"] }
+                    lappend manlines $ln
                     continue
                 }
                 if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})$} $ln -> um b n wb wn uv botn trn]} {
@@ -1889,6 +1933,8 @@ proc handle {c method path query host body origin} {
             if {$efcline ne ""} { lappend rows $efcline }
             if {$xyline ne ""} { lappend rows $xyline }
             if {$heatline ne ""} { lappend rows $heatline }
+            if {$tauline ne ""} { lappend rows $tauline }
+            foreach ml $manlines { lappend rows $ml }
             file mkdir $csvdir/resins
             set f [open $csvdir/resins/.tmp w]
             puts $f [join $rows \n]

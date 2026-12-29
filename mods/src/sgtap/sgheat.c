@@ -111,6 +111,10 @@ static int g_saved;            /* the app's limit while g_off (under zlim_lock) 
 static int g_val;              /* bounded elevated limit written to Z_LIMIT during mixing (under zlim_lock) */
 static int wt_graised, wt_gsave; /* Wait Times Testing temporary foreign-matter limit override (under zlim_lock) */
 static int wup_spoof, wup_saved, wup_val; /* Warm-Up Plateau Guard temporary RAM target override (under zlim_lock) */
+static int h_vboost;                      /* opt-in Viscosity Auto-Heat Boost switch (persisted in sglog/HEATBOOST) */
+static int h_vboost_c;                    /* live runtime boost (+0..+6 C, RAM only, under zlim_lock) */
+static int h_vboost_eff_t;                /* live effective target = tprint + h_vboost_c (under zlim_lock) */
+static int h_vboost_reset_req;            /* set when user changes target/hp -> sgwait resets vboost_ctl */
 static volatile int z_lastdown; /* the move in progress goes down */
 static volatile int mix_ph;    /* 0 off, 1 first move to Z low, 2 up, 3 down */
 static float mix_hi = Z_PRE_STD + Z_MIX_SPAN; /* adaptive top height (auto-detected resin level + 5 mm, or Z low + Z_MIX_SPAN) */
@@ -130,7 +134,52 @@ static char z_msg[72] = "";
 
 static void z_load(void)
 {
+    char path[160], buf[8];
+    int fd;
+    ssize_t n;
     z_opt = 0;
+    h_vboost = 0;
+    if (!h_heat)
+        return;
+    snprintf(path, sizeof path, "%s/HEATBOOST", sg_csvdir);
+    fd = real_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        n = read(fd, buf, sizeof buf - 1);
+        real_close(fd);
+        if (n > 0 && buf[0] == '1')
+            h_vboost = 1;
+    }
+}
+
+static void sgheat_vboost_cmd(const char *c, char *res, size_t len)
+{
+    char path[160];
+    int on, fd;
+    if (!h_heat) {
+        snprintf(res, len, "error: heating not available");
+        return;
+    }
+    while (*c == ' ')
+        c++;
+    if (c[0] != '0' && c[0] != '1') {
+        snprintf(res, len, "error: bad heatboost command");
+        return;
+    }
+    on = (c[0] == '1');
+    pthread_mutex_lock(&zlim_lock);
+    h_vboost = on;
+    if (!on) {
+        h_vboost_c = 0;
+        h_vboost_eff_t = 0;
+        h_vboost_reset_req = 1;
+    }
+    pthread_mutex_unlock(&zlim_lock);
+    snprintf(path, sizeof path, "%s/HEATBOOST", sg_csvdir);
+    fd = real_open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        if (real_write(fd, on ? "1\n" : "0\n", 2) < 0) { /* ignore */ }
+        real_close(fd);
+    }
 }
 
 /* the Z axis struct when it looks right, else 0 */
@@ -795,19 +844,29 @@ static int sgheat_json(char *buf, size_t len)
     if (!h_heat)
         return snprintf(buf, len, ",\"heat\":{\"has_heater\":0,\"t\":null,\"sensor\":0,\"ready\":0,\"state\":0,\"on\":0,"
                         "\"printing\":%d,\"pre\":0,\"hp\":0,\"tpre\":0,\"tprint\":0,\"max\":0,"
+                        "\"vboost\":0,\"boost\":0,\"eff_t\":0,"
                         "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
                         HW(H_PSTATE) == 10, g_off, mix_ph, mixleft,
                         mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
-    if (sgheat_temp(&t))
-        snprintf(ts, sizeof ts, "%.2f", t);
-    return snprintf(buf, len, ",\"heat\":{\"has_heater\":1,\"t\":%s,\"sensor\":%u,\"ready\":%u,\"state\":%u,\"on\":%d,"
-                    "\"printing\":%d,\"pre\":%u,\"hp\":%u,\"tpre\":%d,\"tprint\":%d,\"max\":%d,"
-                    "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
-                    ts, (unsigned)(HW(H_DEV) != 0), (unsigned)HB(H_DEV + 0x118),
-                    (unsigned)HW(H_DEV + 0x114), lg_heat_on && HW(H_DEV + 0x114) != 0, HW(H_PSTATE) == 10, (unsigned)HB(H_UI + 0x15),
-                    (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + SG_MACH_TANK_PRE), sg_tprint_real(),
-                    (int)HI(H_MACH + SG_MACH_TANK_MAX), g_off, mix_ph, mixleft,
-                    mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
+    {
+        int vb_en, vb_c, vb_eff, tpr = sg_tprint_real();
+        pthread_mutex_lock(&zlim_lock);
+        vb_en = h_vboost;
+        vb_c = h_vboost_c;
+        vb_eff = h_vboost_eff_t > 0 ? h_vboost_eff_t : tpr;
+        pthread_mutex_unlock(&zlim_lock);
+        if (sgheat_temp(&t))
+            snprintf(ts, sizeof ts, "%.2f", t);
+        return snprintf(buf, len, ",\"heat\":{\"has_heater\":1,\"t\":%s,\"sensor\":%u,\"ready\":%u,\"state\":%u,\"on\":%d,"
+                        "\"printing\":%d,\"pre\":%u,\"hp\":%u,\"tpre\":%d,\"tprint\":%d,\"max\":%d,"
+                        "\"vboost\":%d,\"boost\":%d,\"eff_t\":%d,"
+                        "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
+                        ts, (unsigned)(HW(H_DEV) != 0), (unsigned)HB(H_DEV + 0x118),
+                        (unsigned)HW(H_DEV + 0x114), lg_heat_on && HW(H_DEV + 0x114) != 0, HW(H_PSTATE) == 10, (unsigned)HB(H_UI + 0x15),
+                        (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + SG_MACH_TANK_PRE), tpr,
+                        (int)HI(H_MACH + SG_MACH_TANK_MAX), vb_en, vb_c, vb_eff, g_off, mix_ph, mixleft,
+                        mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
+    }
 }
 
 static int parse_int(const char **p, int *v)
@@ -876,6 +935,9 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
     if (HI(H_MACH + SG_MACH_TANK_PRE) != tpre || sg_tprint_real() != tprint) {
         pthread_mutex_lock(&zlim_lock);
         wup_spoof = 0;
+        h_vboost_c = 0;
+        h_vboost_eff_t = tprint;
+        h_vboost_reset_req = 1;
         HI(H_MACH + SG_MACH_TANK_PRE) = tpre;
         HI(H_MACH + SG_MACH_TANK_PRINT) = tprint;
         pthread_mutex_unlock(&zlim_lock);
@@ -884,6 +946,13 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
     }
     if (HB(H_UI + 0x14) != hp) {
         HB(H_UI + 0x14) = (uint8_t)hp;
+        if (!hp) {
+            pthread_mutex_lock(&zlim_lock);
+            h_vboost_c = 0;
+            h_vboost_eff_t = 0;
+            h_vboost_reset_req = 1;
+            pthread_mutex_unlock(&zlim_lock);
+        }
         save_u = 1;
     }
     if (pre && !cur_pre) {

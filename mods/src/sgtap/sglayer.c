@@ -18,6 +18,7 @@
 #define LP_HW         (LP_W / 2u)
 #define LP_BYTES      (LP_W * LP_H)
 #define LP_NBAND      16u              /* front-to-hinge bands for multi-zone peel detection */
+#define LP_MIN_VAL    8u               /* ~6.3% gray floor for geometry (matches new_area px >= 16) */
 
 #define LP_SRC_W      SG_LCD_W
 #define LP_SRC_H      SG_LCD_H
@@ -127,7 +128,7 @@ static void lp_finish_burst(void)      /* lp_lock held */
                 peak_band_cm2 = LP_AREA_CM2 * (double)best_w / tot;
         }
         /* New overhang/bridge area (0 extra RAM): compare lp_work against previous layer lp_ready */
-        if (lp_ready_seq > 0 && lp_lit > 0) {
+        if (lp_ready_seq > 0 && lp_lit > 0 && now_us() - lp_ready_us < 120000000u) {
             unsigned new_px = 0;
             double cur_cm2 = LP_AREA_CM2 * (double)lp_lit / tot;
             for (unsigned i = 0; i < LP_BYTES; i++)
@@ -220,14 +221,16 @@ static void lp_decode_chunk(const uint8_t *p, size_t n) /* lp_lock held */
             unsigned x1 = ((lp_px + run - 1u) * LP_HW) / LP_HALF_W;
             uint8_t pix = (uint8_t)(lp_val >= 124u ? 255u : (lp_val << 1));
             uint8_t *dst = lp_work + lp_row_off;
+            for (unsigned x = x0; x <= x1; x++)
+                if (pix > dst[x])
+                    dst[x] = pix;
+        }
+        if (lp_val >= LP_MIN_VAL) {
             if (lp_seg_len == 0u)
                 lp_seg_x0 = (lp_h & 1u) * LP_HALF_W + lp_px;
             lp_lit += run;
             lp_row_lit += run;
             lp_seg_len += run;
-            for (unsigned x = x0; x <= x1; x++)
-                if (pix > dst[x])
-                    dst[x] = pix;
         } else if (lp_seg_len) {
             cc_add_run(&lp_cc, lp_seg_x0, lp_seg_x0 + lp_seg_len);
             lp_seg_sq += (uint64_t)lp_seg_len * (uint64_t)lp_seg_len;
@@ -336,7 +339,7 @@ static void sglayer_tick(void)
     if (!lp_en)
         return;
     pthread_mutex_lock(&lp_lock);
-    if (lp_inburst && now_us() - lp_last_us > 100000u)
+    if (lp_inburst && now_us() - lp_last_us > 600000u)
         lp_finish_burst();
     if (lp_dirty) {
         memcpy(snap, lp_ready, sizeof snap);
@@ -398,7 +401,7 @@ static void sglayer_tick(void)
 /* Latest decoded layer geometry. If chitu already uploaded layer N+1 right after exposure N ended
  * (< 1.5 s before release N starts), take the conservative envelope of (prev, ready) so an island
  * ending on layer N near the hinge is never underestimated. */
-static int sglayer_geom(struct lp_geom *out)
+static int sglayer_geom_ex(struct lp_geom *out, int use_envelope)
 {
     int ok = 0;
     if (!lp_en || !out)
@@ -424,7 +427,7 @@ static int sglayer_geom(struct lp_geom *out)
         g.cav_cnt = lp_ready_cav_cnt;
         g.peak_band_cm2 = lp_ready_peak_band;
         g.new_area_cm2 = lp_ready_new_area;
-        if (lp_ready_seq > 1 && now_us() - lp_ready_us < 1500000u) {
+        if (use_envelope && lp_ready_seq > 1 && now_us() - lp_ready_us < 1500000u) {
             if (lp_prev_cm2 > g.cm2) g.cm2 = lp_prev_cm2;
             if (lp_prev_ymin < g.ymin) g.ymin = lp_prev_ymin;
             if (lp_prev_ymax > g.ymax) g.ymax = lp_prev_ymax;
@@ -450,6 +453,11 @@ static int sglayer_geom(struct lp_geom *out)
     }
     pthread_mutex_unlock(&lp_lock);
     return ok;
+}
+
+static int sglayer_geom(struct lp_geom *out)
+{
+    return sglayer_geom_ex(out, 1);
 }
 
 static int sglayer_json(char *buf, size_t len)

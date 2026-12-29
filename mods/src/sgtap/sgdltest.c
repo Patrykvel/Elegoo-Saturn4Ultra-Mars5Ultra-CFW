@@ -191,6 +191,117 @@ int main(void)
               "suction=0 keeps full speed: %.2f", dl_start_ds(&c, 50.0));
     }
 
+    /* 12: Full Auto Physics v2 anti-windup (dl_ctl_update_auto):
+     *   A) Clean layer where speed drops >=25% with <12% stress drop holds static_floor_ds (28 deg/s)
+     *   B) Unsafe layer (clean_aw=0: suction/overhang/chatter) still drops to DL_MIN_DS (10 deg/s)
+     *   C) Deadband: 0.95*lim when f < 0.70, 0.82*lim when f >= 0.70 */
+    {
+        struct dl_cfg v2cfg = {1, 3000, 1, 1};
+        /* Case A: static adhesion holds 28 deg/s floor */
+        dl_ctl_reset(&c);
+        c.f = 1.0; /* 70 deg/s */
+        dl_ctl_update_auto(&c, &v2cfg, 70.0, 4500.0, 0, 300.0, 6.0, 28.0, 1); /* anchors 70 deg/s, 700 g/cm^2 */
+        CHECK(c.aw_ref_v1 > 69.0 && c.aw_ref_stress > 695.0, "AW anchored ref");
+        for (int i = 0; i < 6; i++) {
+            double vnow = dl_start_ds(&c, 70.0);
+            double pk = 4500.0 * pow(vnow / 70.0, 0.10);
+            dl_ctl_update_auto(&c, &v2cfg, 70.0, pk, 0, 300.0, 6.0, 28.0, 1);
+        }
+        CHECK(c.aw_active == 1 && fabs(dl_start_ds(&c, 70.0) - 28.0) < 0.1,
+              "AW holds 28 deg/s floor: aw=%d ds=%.2f", c.aw_active, dl_start_ds(&c, 70.0));
+
+        /* Case B: clean_aw=0 drops straight to 10 deg/s */
+        for (int i = 0; i < 8; i++)
+            dl_ctl_update_auto(&c, &v2cfg, 70.0, 4500.0, 0, 300.0, 6.0, 28.0, 0);
+        CHECK(c.aw_active == 0 && fabs(dl_start_ds(&c, 70.0) - 10.0) < 0.1,
+              "unsafe layer drops to 10 deg/s: aw=%d ds=%.2f", c.aw_active, dl_start_ds(&c, 70.0));
+
+        /* Case C: deadband 0.95 (f<0.70) vs 0.82 (f>=0.70) */
+        c.f = 0.50;
+        dl_ctl_update_auto(&c, &v2cfg, 70.0, 2700.0, 0, 300.0, 6.0, 28.0, 1); /* 0.90*lim < 0.95*lim -> raise */
+        CHECK(c.mode == 2 && c.f > 0.53 && c.f < 0.55, "f<0.70 raises at 0.90*lim: mode=%d f=%.3f", c.mode, c.f);
+        c.f = 0.80;
+        dl_ctl_update_auto(&c, &v2cfg, 70.0, 2700.0, 0, 300.0, 6.0, 28.0, 1); /* 0.90*lim >= 0.82*lim -> steady */
+        CHECK(c.mode == 0 && fabs(c.f - 0.80) < 1e-6, "f>=0.70 holds at 0.90*lim: mode=%d f=%.3f", c.mode, c.f);
+    }
+
+    /* 13: Full Auto v2 geometry feed-forward (dl_ctl_geom_auto) & probe recovery:
+     *   A) Moderate solid growth (eff 5->10 cm^2 with max_isl=1.6 < 2.0) does NOT trigger legacy precut
+     *   B) Unconfirmed/vented cavity (suction_state < 2, max_cav=4.0) does NOT drop speed
+     *   C) Confirmed suction (suction_state == 2) caps start_ds <= 20 deg/s
+     *   D) Solid jump (eff 2->10 cm^2, max_isl=10 >= 2.0) still triggers Auto-Slow (as_rem=3)
+     *   E) Probe recovery: <0.75*lim restores saved_f immediately; final probe in 0.75..0.94*lim steps halfway back */
+    {
+        struct dl_cfg acfg = {1, 3000, 1, 1};
+        /* A: no legacy sqrt precut */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 40, 10, 5.0, 10.0, 0.5, 1.6, 4, 0.0, 0);
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 41, 10, 10.0, 10.0, 0.5, 1.6, 8, 0.0, 0);
+        CHECK(fabs(c.f - 1.0) < 1e-6 && c.as_rem == 0,
+              "auto omits legacy precut: f=%.3f rem=%d", c.f, c.as_rem);
+
+        /* B: unconfirmed/vented cavity stays at full speed */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 50, 10, 4.0, 10.0, 0.5, 4.0, 1, 4.0, 1);
+        CHECK(fabs(c.f - 1.0) < 1e-6 && c.as_rem == 0,
+              "auto skips blind cavity probe: f=%.3f rem=%d", c.f, c.as_rem);
+
+        /* C: confirmed suction caps start_ds <= 20 deg/s */
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 51, 10, 4.0, 10.0, 0.5, 4.0, 1, 4.0, 2);
+        CHECK(c.mode == 3 && fabs(dl_start_ds(&c, 70.0) - 20.0) < 0.1,
+              "auto confirmed suction caps 20 deg/s: ds=%.2f", dl_start_ds(&c, 70.0));
+
+        /* D: solid jump still triggers Auto-Slow (as_rem=3) */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 60, 10, 2.0, 6.0, 0.2, 2.0, 1, 0.0, 0);
+        dl_ctl_geom_auto(&c, &acfg, 70.0, 61, 10, 10.0, 18.0, 0.9, 10.0, 1, 0.0, 0);
+        CHECK(c.as_rem == 3 && c.mode == 3 && fabs(dl_start_ds(&c, 70.0) - 20.0) < 0.1,
+              "auto solid jump triggers Auto-Slow: rem=%d ds=%.2f", c.as_rem, dl_start_ds(&c, 70.0));
+
+        /* E1: light peel (<0.75*lim) restores saved_f immediately */
+        dl_ctl_update_auto(&c, &acfg, 70.0, 2100.0, 0, 300.0, 8.0, 28.0, 1); /* 0.70*lim */
+        CHECK(c.as_rem == 0 && fabs(c.f - 1.0) < 1e-6 && c.mode == 0,
+              "probe <0.75*lim restores full f: rem=%d f=%.3f mode=%d", c.as_rem, c.f, c.mode);
+
+        /* E2: final probe in [0.75..0.94]*lim steps halfway back instead of crawling */
+        dl_ctl_reset(&c);
+        c.f = 0.40;
+        c.as_rem = 1;
+        c.as_saved_f = 1.0;
+        dl_ctl_update_auto(&c, &acfg, 70.0, 2550.0, 0, 300.0, 8.0, 28.0, 1); /* 0.85*lim */
+        CHECK(c.as_rem == 0 && fabs(c.f - 0.70) < 1e-6 && c.mode == 2,
+              "final probe steps halfway back: rem=%d f=%.3f mode=%d", c.as_rem, c.f, c.mode);
+    }
+
+    /* 14: Manual v2 custom min_ds, ramp_pct, and anti-windup via _ex helpers */
+    {
+        struct dl_cfg mcfg = {1, 3000, 1, 1};
+        struct dl_ctl c;
+        dl_ctl_reset(&c);
+        CHECK(fabs(dl_start_ds_min(&c, 80.0, 20.0) - 20.0) < 1e-6,
+              "dl_start_ds_min enforces 20 deg/s floor: %.2f", dl_start_ds_min(&c, 80.0, 20.0));
+        c.f = 0.50;
+        dl_ctl_update_ex(&c, &mcfg, 80.0, 1500.0, 0, 20.0, 1.12);
+        CHECK(fabs(c.f - 0.56) < 1e-6 && c.mode == 2,
+              "dl_ctl_update_ex applies 12%% ramp: f=%.3f mode=%d", c.f, c.mode);
+        dl_ctl_update_ex(&c, &mcfg, 80.0, 9000.0, 0, 20.0, 1.12);
+        CHECK(fabs(dl_start_ds_min(&c, 80.0, 20.0) - 20.0) < 1e-6 && c.mode == 1,
+              "dl_ctl_update_ex clamps step-down to min_ds=20: ds=%.2f", dl_start_ds_min(&c, 80.0, 20.0));
+
+        /* Manual anti-windup holds static floor even with custom min_ds=16 and ramp=1.10 */
+        dl_ctl_reset(&c);
+        c.f = 1.0;
+        c.aw_ref_v1 = 80.0;
+        c.aw_ref_stress = 300.0;
+        c.f = 0.50; /* 40 deg/s (-50% speed drop) */
+        dl_ctl_update_auto_ex(&c, &mcfg, 80.0, 3400.0, 0, 300.0, 10.0, 32.0, 1, 16.0, 1.10);
+        CHECK(c.aw_active == 1 && dl_start_ds_min(&c, 80.0, 16.0) >= 31.9,
+              "dl_ctl_update_auto_ex triggers anti-windup floor: aw=%d ds=%.2f", c.aw_active, dl_start_ds_min(&c, 80.0, 16.0));
+    }
+
     printf(fails ? "%d FAILED\n" : "all sgdl tests passed\n", fails);
     return fails != 0;
 }

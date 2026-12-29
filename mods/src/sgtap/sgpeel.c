@@ -58,6 +58,13 @@
 #define SP_DL_NRISE       (SG_GAUGE_CS1237 ? 4 : 2) /* 40 Hz CS1237: 4 samples (~100 ms); 5 Hz UART: 2 samples (~400 ms) */
 #define SP_DL_NOPEEL      20.0              /* base deg with < peak_min = no peel at front edge */
 
+#define SP_BRAKE_DEFF_INIT 65.0             /* deg/s^2 conservative seed for TMC5130 braking lead */
+#define SP_BRAKE_DEFF_MIN  40.0
+#define SP_BRAKE_DEFF_MAX  200.0
+#define SP_BRAKE_LEAD_K    0.85             /* under-predict slightly so we never stop short */
+#define SP_BRAKE_LEAD_MAX  24.0
+#define SP_BRAKE_MIN_TRIG  24.0             /* hard floor before braking lead may fire */
+
 struct sp_cfg {
     int on;            /* 0 = OFF (observe-only), 1 = active dynamic tilt shortening */
     int min_deg;       /* hard minimum tilt angle for normal layers (40..130, default 45) */
@@ -500,6 +507,8 @@ struct sp_det {
     double vfast_deg;          /* angle at which Dynamic Lift vfast fired */
     double sep_min_g;          /* layer_min_g at the moment separation confirmed */
     double snap_reb;           /* rebound % snapshot taken right before snap_fired */
+    int long_single;           /* 1 = long single-zone part stretching near hinge (vfast guard) */
+    double brake_lead;         /* TMC5130 braking lead compensation (deg) for current speed */
     int triggered;             /* 1 = Dynamic Tilt early-stop condition met */
     double trig_deg;           /* angle at which stop triggered */
 };
@@ -699,7 +708,7 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
              * accelerate and clear nopeel sooner while keeping full gdeg for the stop angle. */
             int pure_supports = (gm && gm->valid && !gm->auto_slow &&
                                  (gm->max_island_cm2 > 0.0
-                                     ? (gm->max_island_cm2 < 1.5 && gm->mono < 0.15)
+                                     ? (gm->max_island_cm2 < 1.5)
                                      : (gm->chord_mm > 0.0 && gm->mono < 0.15)));
             if (pure_supports) {
                 double vf = gdeg * 0.75;
@@ -718,6 +727,8 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
         } else if (gm->cm2 > 0.001) {
             /* Single-part (zones == 1): do NOT hold back real force peaks (zero single-layer slowdown!),
              * only scale nopeel_deg by 1/lever so small rear-hinge supports never cut off at 20 deg.
+             * Long single-zone parts reaching near the hinge set long_single to require deeper rebound
+             * (or 0.55 * geom_deg) before engaging vfast.
              * If Auto-Slow is active on a sudden supports->solid jump, also guard the stop angle with gdeg. */
             double lever = sp_hinge_lever(gm);
             double rear_np = SP_DL_NOPEEL / lever;
@@ -726,6 +737,8 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
             if (rear_np > npdeg)
                 npdeg = rear_np;
             d->vfast_gate = 0.0;
+            if (gm->cm2 >= 2.0 && (gm->ymax - gm->ymin) >= 0.40 && gm->ymax >= 0.75)
+                d->long_single = 1;
             if ((gm->auto_slow || (gm->suction_protect && gm->suction_state == 2)) && gdeg > gate) {
                 gate = gdeg;
                 d->gate_reason = gm->suction_protect && gm->suction_state == 2 ? "SUCTION_GATE" : "AUTO_SLOW_GATE";
@@ -813,6 +826,33 @@ static void sp_det_mark_snap(struct sp_det *d)
     }
 }
 
+/* TMC5130 braking-distance lead compensation (deg) and self-calibrating D_eff EMA */
+static double sp_brake_lead_deg(double v_ds, double deff_ds2)
+{
+    double lead;
+    if (v_ds < 12.0 || deff_ds2 <= 0.0)
+        return 0.0;
+    if (deff_ds2 < SP_BRAKE_DEFF_MIN) deff_ds2 = SP_BRAKE_DEFF_MIN;
+    if (deff_ds2 > SP_BRAKE_DEFF_MAX) deff_ds2 = SP_BRAKE_DEFF_MAX;
+    lead = SP_BRAKE_LEAD_K * (v_ds * v_ds) / (2.0 * deff_ds2);
+    if (lead < 0.0) lead = 0.0;
+    if (lead > SP_BRAKE_LEAD_MAX) lead = SP_BRAKE_LEAD_MAX;
+    return lead;
+}
+
+static double sp_brake_deff_update(double prev_deff, double brake_v_ds, double brake_dist_deg)
+{
+    double meas;
+    if (prev_deff < SP_BRAKE_DEFF_MIN || prev_deff > SP_BRAKE_DEFF_MAX)
+        prev_deff = SP_BRAKE_DEFF_INIT;
+    if (brake_v_ds < 15.0 || brake_dist_deg < 1.0 || brake_dist_deg > 45.0)
+        return prev_deff;
+    meas = (brake_v_ds * brake_v_ds) / (2.0 * brake_dist_deg);
+    if (meas < SP_BRAKE_DEFF_MIN) meas = SP_BRAKE_DEFF_MIN;
+    if (meas > SP_BRAKE_DEFF_MAX) meas = SP_BRAKE_DEFF_MAX;
+    return 0.75 * prev_deff + 0.25 * meas;
+}
+
 static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, double deg)
 {
     int ev = 0;
@@ -824,15 +864,34 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
 
     /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
     if (!d->vfast_fired && deg >= d->vfast_gate && (d->peak_sep || d->nopeel) && !sec_pull) {
-        d->vfast_fired = 1;
-        d->vfast_deg = deg;
-        ev |= 2;
+        int vf_ok = (!d->long_single || d->nopeel || sp_rebound_pct(d) >= 60.0 ||
+                     deg >= d->geom_deg * 0.55);
+        if (vf_ok) {
+            d->vfast_fired = 1;
+            d->vfast_deg = deg;
+            ev |= 2;
+        }
     }
 
-    /* Unified Dynamic Tilt early-stop (bit 0): max(gate_deg, sep_deg + follow_through), skipped on full-stroke base layers */
+    /* Unified Dynamic Tilt early-stop (bit 0): max(gate_deg, sep_deg + follow_through),
+     * minus guarded TMC5130 braking lead (disabled when snap-off burst is active). */
     if (!d->full_stroke && !d->triggered && d->vfast_fired && deg < SP_MAX_DEG - SP_STOP_MARGIN && !sec_pull) {
         double stop_target = sp_det_stop_target(d, cfg);
-        if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target) {
+        double lead = cfg->snap ? 0.0 : d->brake_lead;
+        double trig_at;
+        if (lead < 0.0) lead = 0.0;
+        if (lead > SP_BRAKE_LEAD_MAX) lead = SP_BRAKE_LEAD_MAX;
+        trig_at = stop_target - lead;
+        if (lead > 0.0) {
+            double min_trig = ((d->peak_sep || d->nopeel) ? d->sep_deg : d->vfast_deg) + 3.0;
+            if (d->vfast_gate > min_trig)
+                min_trig = d->vfast_gate;
+            if (min_trig < SP_BRAKE_MIN_TRIG)
+                min_trig = SP_BRAKE_MIN_TRIG;
+            if (trig_at < min_trig)
+                trig_at = min_trig;
+        }
+        if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= trig_at) {
             d->triggered = 1;
             d->trig_deg = deg;
             ev |= 1;

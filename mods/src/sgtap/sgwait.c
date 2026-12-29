@@ -71,7 +71,7 @@ static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
 static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
 /* Variant B: optional override for early layers 1..n (n = 0 -> disabled, main wset applies to all layers) */
-static struct { int n; double grad, min, maxw; } wearly = {20, 7.0, 2.0, 25.0};
+static struct { int n; double grad, min, maxw; } wearly = {20, 7.0, 2.0, 45.0};
 
 
 static int w_ok;                       /* code verified */
@@ -123,7 +123,7 @@ static double wait_max_for(int layer0)
 {
     return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, dl_suc, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, has_tauto, tauto[3], ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det, vat_beep;
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, dl_suc, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, has_tauto, tauto[3], has_man, man[12], ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det, vat_beep;
                 double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
@@ -143,6 +143,7 @@ static struct {
     int settle_hits, early, wt;
     uint64_t settle_sample_us, change_timeout_us;
     double win_s, grad_g, min_s;       /* one policy for the whole wait */
+    int rate_mode, win_auto, area_scale; /* Manual v2 Dynamic Wait modes */
     int area_jump;                     /* 1 = major cross-section jump vs previous layer */
     int suction_guard;                 /* 1 = confirmed suction cup protection active on this layer */
     int have_sq_raw, have_sq_hold, have_settle_raw; /* squish peak, +0.5 s sustained hold, & end-of-wait baseline */
@@ -199,7 +200,7 @@ static uint64_t mono_raw_ms(void)      /* the app's clock (0xd2db0) */
 
 static int valid_wait(double grad, double win, double min)
 {
-    return grad >= 0.05 && grad <= 20.0 && win >= 0.5 && win <= 600.0 && min >= 0.5;
+    return grad >= 0.05 && grad <= 30.0 && win >= 0.3 && win <= 600.0 && min >= 0.3;
 }
 
 static int valid_maxw(double maxw)
@@ -340,7 +341,7 @@ static void load_snap_kv(char *buf, wsnap_t *o)
                 } else if (strcmp(k, "wearly") == 0) {
                     n = parse_nums_pfx(val, v, 4);
                     if (n >= 4 && v[0] >= 0 && v[0] <= 999 && v[0] == (double)(int)v[0] &&
-                        v[1] >= 0.05 && v[1] <= 20.0 && v[2] >= 0.5 && v[2] <= 60.0 && valid_maxw(v[3])) {
+                        v[1] >= 0.05 && v[1] <= 30.0 && v[2] >= 0.3 && v[2] <= 60.0 && valid_maxw(v[3])) {
                         o->en = (int)v[0]; o->egrad = v[1]; o->emin = v[2]; o->emax = v[3];
                         o->ext7 = 1;
                     }
@@ -445,6 +446,16 @@ static void load_snap_kv(char *buf, wsnap_t *o)
                         if (n >= 3 && !sgtilt_stress_valid(v[2]))
                             return; /* reject invalid snapshot instead of silently restoring a preset */
                         o->tauto[2] = n >= 3 ? (int)v[2] : 0;
+                    }
+                } else if (strcmp(k, "manadv") == 0) {
+                    n = parse_nums_pfx(val, v, 12);
+                    if (n == 12 && is01(v[0]) && v[1] >= 0 && v[1] <= 10 && is01(v[2]) && is01(v[3]) &&
+                        is01(v[4]) && (v[5] == 0 || (v[5] >= 1500 && v[5] <= 6000)) && is01(v[6]) &&
+                        v[7] >= 80 && v[7] <= 700 && is01(v[8]) && is01(v[9]) &&
+                        v[10] >= 10 && v[10] <= 40 && v[11] >= 4 && v[11] <= 15) {
+                        o->has_man = 1;
+                        for (int i = 0; i < 12; i++)
+                            o->man[i] = (int)v[i];
                     }
                 } else if (strcmp(k, "vat") == 0) {
                     n = parse_nums_pfx(val, v, 3);
@@ -611,7 +622,7 @@ static void sgwait_load(void)
     }
     snprintf(path, sizeof path, "%s/%s", sg_csvdir, WEARLY_FILE);
     int have_we = 0, en = 20;
-    double eg = 7.0, em = 2.0, emx = 25.0;
+    double eg = 7.0, em = 2.0, emx = 45.0;
     if (read_small(path, buf, sizeof buf) > 0) {
         double ev[4];
         if (parse_nums(buf, ev, 4) == 4 && ev[0] >= 0 && ev[0] <= 999 && ev[0] == (double)(int)ev[0] &&
@@ -665,7 +676,7 @@ static void sgwait_early_cmd(const char *c, char *res, size_t len)
         return;
     }
     if (parse_nums(c, v, 4) != 4 || v[0] < 0 || v[0] > 999 || v[0] != (double)(int)v[0] ||
-        v[1] < 0.05 || v[1] > 20.0 || v[2] < 0.5 || v[2] > 60.0 || !valid_maxw(v[3])) {
+        v[1] < 0.05 || v[1] > 30.0 || v[2] < 0.3 || v[2] > 60.0 || !valid_maxw(v[3])) {
         snprintf(res, len, "error: bad waitearly command");
         return;
     }
@@ -828,9 +839,9 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 2000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
-    int has_fan = 0, has_peel = 0, peel_snap = -1, has_tauto = 0, tautov[3] = {0, 1, 0}, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
+    int has_fan = 0, has_peel = 0, peel_snap = -1, has_tauto = 0, tautov[3] = {0, 1, 0}, has_man = 0, manv[12] = {0, 4, 0, 0, 0, 0, 0, 400, 0, 0, 10, 6}, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
-    double egrad = 7.0, emin = 2.0, emax = 25.0;
+    double egrad = 7.0, emin = 2.0, emax = 45.0;
     if (!w_ok) {
         snprintf(res, len, "error: settings not available (unknown app version or disabled)");
         return;
@@ -890,19 +901,23 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         sgfan_get(fanv);
         sgtilt_peel_get(peelv);
         sgtilt_auto_get(tautov);
+        sgtilt_man_get(manv);
         sgvat_get_cfg(&vat_on, &vat_det, &vat_beep);
-        if (n < (int)sizeof line - 180) {
+        if (n < (int)sizeof line - 230) {
             n += snprintf(line + n, sizeof line - (size_t)n,
                           "dl=%d %d %d %d %d %d %d\n"
                           "fan=%d %d %d %d %d %d %d\n"
                           "peel=%d %d %d %d %.1f %.1f %.1f %d %d\n"
                           "tauto=%d %d %d\n"
+                          "manadv=%d %d %d %d %d %d %d %d %d %d %d %d\n"
                           "vat=%d %d %d\n",
                           dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], dlv[5], dlv[6],
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
                           peelv[4], peelv[5], peelv[6], (int)peelv[7], (int)peelv[8],
                           tautov[0], tautov[1], tautov[2],
+                          manv[0], manv[1], manv[2], manv[3], manv[4], manv[5],
+                          manv[6], manv[7], manv[8], manv[9], manv[10], manv[11],
                           vat_on, vat_det, vat_beep);
         }
         if (n >= (int)sizeof line)
@@ -954,6 +969,9 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         has_tauto = ws.has_tauto;
         if (has_tauto)
             memcpy(tautov, ws.tauto, sizeof tautov);
+        has_man = ws.has_man;
+        if (has_man)
+            memcpy(manv, ws.man, sizeof manv);
         ext6 = ws.ext6;
         if (ext6) {
             min2 = ws.min2; min2n = ws.min2n; grad2 = ws.grad2; ng = ws.ng;
@@ -991,7 +1009,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ext3 = 1; dl_as = 0; dl_suc = 1;
         tcon = 0;
         ext4_defaults = 1;
-        has_fan = 1; has_peel = 1; peel_snap = 0; has_tauto = 1;
+        has_fan = 1; has_peel = 1; peel_snap = 0; has_tauto = 1; has_man = 1;
         ext6 = 0;
         has_maxw = 1;
         ext7 = 1;
@@ -1096,6 +1114,13 @@ static void sgset_cmd(const char *c, char *res, size_t len)
             return;
         }
     }
+    if (has_man) {                     /* Manual v2 advanced settings */
+        char b[64], tmpres[96];
+        snprintf(b, sizeof b, "%d %d %d %d %d %d %d %d %d %d %d %d",
+                 manv[0], manv[1], manv[2], manv[3], manv[4], manv[5],
+                 manv[6], manv[7], manv[8], manv[9], manv[10], manv[11]);
+        sgtilt_man_cmd(b, tmpres, sizeof tmpres);
+    }
     if (ext8)
         sgvat_set_cfg(vat_on, vat_det, vat_beep);
 }
@@ -1116,6 +1141,24 @@ static int sgwait_take_tare(double *raw, int *layer)
 static int sgwait_wt(void)
 {
     return w_ok && wset.wt;
+}
+
+static double sgwait_last_squish_g(void)
+{
+    double v;
+    pthread_mutex_lock(&wlock);
+    v = w_last_squish_g;
+    pthread_mutex_unlock(&wlock);
+    return v;
+}
+
+static int sgwait_wh_get(void)
+{
+    int v;
+    pthread_mutex_lock(&wlock);
+    v = wset.wh;
+    pthread_mutex_unlock(&wlock);
+    return v;
 }
 
 static uint64_t read_u64(uintptr_t a)  /* the app writes it as two words: read until stable */
@@ -1251,6 +1294,7 @@ static int heat_start(uint64_t *off_t)
 
 static struct pheat_ctl pheat = { .last_layer = -1, .seen_layer = -1 };
 static struct wup_ctl wup;
+static struct vboost_ctl vboost = { .last_layer = -1 };
 
 static void print_heat_off(void)
 {
@@ -1258,7 +1302,13 @@ static void print_heat_off(void)
         HW(H_DEV + 0x114) = 0;
     sg_tprint_restore();
     wup_reset(&wup);
+    vboost_reset(&vboost);
     pheat_reset(&pheat);
+    pthread_mutex_lock(&zlim_lock);
+    h_vboost_c = 0;
+    h_vboost_eff_t = 0;
+    h_vboost_reset_req = 0;
+    pthread_mutex_unlock(&zlim_lock);
     pthread_mutex_lock(&wlock);
     wstat.heating = 0;
     pthread_mutex_unlock(&wlock);
@@ -1341,8 +1391,44 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
     in.wait_max_ms = wc.max_ms;
     in.temp_ok = win.temp_ok;
     in.temp_c = win.temp_c;
-    in.target_c = sg_tprint_real();
     in.max_c = (int)HI(H_MACH + SG_MACH_TANK_MAX);
+    {
+        struct vboost_in vbin;
+        int vb_en, vb_rst, base_t = sg_tprint_real(), add_c = 0;
+        memset(&vbin, 0, sizeof vbin);
+        pthread_mutex_lock(&zlim_lock);
+        vb_en = h_vboost;
+        vb_rst = h_vboost_reset_req;
+        h_vboost_reset_req = 0;
+        pthread_mutex_unlock(&zlim_lock);
+        if (vb_rst)
+            vboost_reset(&vboost);
+        vbin.now_ms = now_ms;
+        vbin.enabled = vb_en;
+        vbin.heat_armed = (in.enabled && pheat.armed && !in.last_or_done && !in.log_paused_or_idle && !in.pre_print_phase);
+        vbin.p_valid = in.p_valid;
+        vbin.temp_ok = in.temp_ok;
+        vbin.temp_c = in.temp_c;
+        vbin.base_target_c = base_t;
+        vbin.max_c = in.max_c;
+        vbin.layer = in.layer;
+        sgtilt_visc_info(&vbin.visc_idx, &vbin.visc_n, &vbin.visc_cls, &vbin.visc_thick_run);
+        add_c = vboost_step(&vboost, &vbin);
+        in.target_c = base_t + add_c;
+        pthread_mutex_lock(&zlim_lock);
+        h_vboost_c = add_c;
+        h_vboost_eff_t = in.target_c;
+        pthread_mutex_unlock(&zlim_lock);
+        if (vboost.stepped) {
+            char amsg[112], araw[80];
+            snprintf(amsg, sizeof amsg,
+                     "Viscosity Auto-Heat Boost: raised target to %d C (+%d C, resin %.2fx)",
+                     vboost.alert_eff_c, add_c, vboost.alert_visc);
+            snprintf(araw, sizeof araw, "vboost +%d C -> %d C (visc %.2fx)",
+                     add_c, vboost.alert_eff_c, vboost.alert_visc);
+            alert_add(9, "heat", amsg, araw);
+        }
+    }
     act = pheat_step(&pheat, &in);
     if (act == PHEAT_ACT_OFF) {
         if (HW(H_DEV + 0x114) == 2)
@@ -1561,14 +1647,24 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.change_timeout_us = sg_change_timeout_us(sg_gauge_hz());
     int rp_bot = sgexpo_rp_bot(P, layer);
     double ag = 0, aw = 0, am = 0, amx = 0;
-    int auto_dw = sgtilt_auto_wait(wc.layer, &ag, &aw, &am, &amx);
+    int auto_raft = 0;
+    int auto_dw = sgtilt_auto_wait(wc.layer, &ag, &aw, &am, &amx, &auto_raft);
+    int man_raft = 0, man_rate = 0, man_wauto = 0, man_area = 0, use_man_raft = 0;
+    if (!auto_dw)
+        use_man_raft = sgtilt_man_wait(wc.layer, &man_raft, &man_rate, &man_wauto, &man_area);
+    int ghz = sg_gauge_hz();
     pthread_mutex_lock(&wlock);
     wc.bottom = wc.layer < (rp_bot > 0 ? rp_bot : w_bot);
     dw = auto_dw ? 1 : wset.dw;
     db = auto_dw ? 1 : wset.db;
-    wc.early = auto_dw ? 1 : wait_is_early(wc.layer);
+    wc.early = auto_dw ? auto_raft : (use_man_raft ? man_raft : wait_is_early(wc.layer));
+    wc.rate_mode = auto_dw ? 0 : man_rate;
+    wc.win_auto = auto_dw ? 0 : man_wauto;
+    wc.area_scale = auto_dw ? 0 : man_area;
     wc.wt = wset.wt;
-    wc.win_s = auto_dw ? aw : wait_win_for(wc.layer);
+    wc.win_s = auto_dw ? aw : (man_wauto ? ((ghz > 0 && ghz < 15) ? 1.0 : 0.5) : wait_win_for(wc.layer));
+    if (!auto_dw && ghz > 0 && ghz < 15 && wc.win_s < 1.0)
+        wc.win_s = 1.0;
     wc.grad_g = auto_dw ? ag : wait_grad_for(wc.layer);
     wc.min_s = min_s = auto_dw ? am : wait_min_for(wc.layer);
     maxw_s = auto_dw ? amx : wait_max_for(wc.layer);
@@ -1576,6 +1672,19 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
         wc.cm2 = lg.cm2;
         wc.max_isl = lg.max_isl_cm2;
+        if (!auto_dw && wc.area_scale) {
+            double add = 0.0;
+            if (wc.early) {
+                if (lg.cm2 > 10.0) {
+                    add = (lg.cm2 - 10.0) * 0.10;
+                    if (add > 6.0) add = 6.0;
+                }
+            } else if (lg.cm2 > 3.0) {
+                add = (lg.cm2 - 3.0) * 0.20;
+                if (add > 3.0) add = 3.0;
+            }
+            wc.grad_g += wc.rate_mode ? add : (add * wc.win_s);
+        }
         if (!wc.bottom) {
             if (lg.max_isl_cm2 > 0.0) {
                 /* Squeeze-flow settling scales with single-island radius (R^4):
@@ -1747,7 +1856,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         uint64_t changed = 0;
         g = settle_grad(win_eff, &mean, &changed);
         if (g >= 0) {
-            double gw = g * win_eff;
+            double gw = wc.rate_mode ? g : (g * win_eff);
             wc.settle_mean_raw = mean;
             wc.have_settle_raw = 1;
             if (wc.min_gw < 0.0 || gw < wc.min_gw)
@@ -2121,7 +2230,7 @@ static void prearm_wait(uintptr_t P)
     rp_bot = sgexpo_rp_bot(P, layer);
     {
         double ag = 0, aw = 0, am = 0, amx = 0;
-        int auto_dw = sgtilt_auto_wait(layer, &ag, &aw, &am, &amx);
+        int auto_dw = sgtilt_auto_wait(layer, &ag, &aw, &am, &amx, NULL);
         pthread_mutex_lock(&wlock);
         is_bot = layer < (rp_bot > 0 ? rp_bot : w_bot);
         dw = auto_dw ? 1 : wset.dw;
@@ -2355,6 +2464,12 @@ static int sgwait_json(char *buf, size_t len)
         n += snprintf(buf + n, len - (size_t)n, "[%d,%.2f,%d,%d]%s", wstat.last[i].layer,
                       wstat.last[i].used, wstat.last[i].end, wstat.last[i].heated,
                       i + 1 < wstat.nlast ? "," : "");
+    if (n < (int)len - 200) {
+        n += snprintf(buf + n, len - (size_t)n, "],\"wbl\":%d,\"wbu\":%.2f,\"wbins\":[",
+                      w_last_squish_layer, w_last_used_s);
+        for (int i = 0; i < w_last_wait_nbins && i < SGCURVE_WBINS && n < (int)len - 24; i++)
+            n += snprintf(buf + n, len - (size_t)n, "%s%d", i ? "," : "", w_last_wait_bins[i]);
+    }
     pthread_mutex_unlock(&wlock);
     if (n < (int)len)
         n += snprintf(buf + n, len - (size_t)n, "]");

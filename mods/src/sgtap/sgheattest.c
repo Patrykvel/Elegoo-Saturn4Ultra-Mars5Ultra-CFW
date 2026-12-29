@@ -431,6 +431,69 @@ static void test_warmup_plateau_guard(void)
     assert(!w.spoofing && !w.active);
 }
 
+static void test_viscosity_auto_heat_boost(void)
+{
+    struct vboost_ctl vb;
+    struct vboost_in in;
+    vboost_reset(&vb);
+
+    memset(&in, 0, sizeof in);
+    in.now_ms = 10000;
+    in.enabled = 0;
+    in.heat_armed = 1;
+    in.p_valid = 1;
+    in.temp_ok = 1;
+    in.temp_c = 27.0;
+    in.base_target_c = 30;
+    in.max_c = 50;
+    in.layer = 50;
+    in.visc_n = 10;
+    in.visc_cls = 3;
+    in.visc_thick_run = 6;
+    in.visc_idx = 1.45;
+
+    /* 1. Disabled -> always 0 */
+    assert(vboost_step(&vb, &in) == 0 && !vb.stepped);
+
+    /* 2. Enabled but insufficient run (< 5) -> 0 */
+    in.enabled = 1;
+    in.visc_thick_run = 4;
+    assert(vboost_step(&vb, &in) == 0 && !vb.stepped);
+
+    /* 3. Confirmed Viscous (>= 5 layers) -> +2 C first step */
+    in.visc_thick_run = 5;
+    assert(vboost_step(&vb, &in) == 2 && vb.stepped && vb.alert_eff_c == 32);
+
+    /* 4. Cooldown blocks immediate second step (both time & layers required) */
+    in.now_ms += 300000ull; /* only 5 min */
+    in.layer += 20;
+    assert(vboost_step(&vb, &in) == 2 && !vb.stepped);
+
+    in.now_ms += 300000ull; /* now 10 min elapsed, >= 10 layers -> +4 C */
+    assert(vboost_step(&vb, &in) == 4 && vb.stepped && vb.alert_eff_c == 34);
+
+    /* 5. Third step hits +6 C max add cap (36 C), fourth step does not exceed +6 C */
+    in.now_ms += VBOOST_COOLDOWN_MS;
+    in.layer += VBOOST_COOLDOWN_LAYERS;
+    assert(vboost_step(&vb, &in) == 6 && vb.stepped && vb.alert_eff_c == 36);
+    in.now_ms += VBOOST_COOLDOWN_MS;
+    in.layer += VBOOST_COOLDOWN_LAYERS;
+    assert(vboost_step(&vb, &in) == 6 && !vb.stepped);
+
+    /* 6. Hard 40 C cap respected when base_target_c is 38 C (max +2 C -> 40 C) */
+    in.base_target_c = 38;
+    assert(vboost_step(&vb, &in) == 0); /* manual target change resets boost */
+    in.now_ms += 1000;
+    assert(vboost_step(&vb, &in) == 2 && vb.stepped && vb.alert_eff_c == 40);
+    in.now_ms += VBOOST_COOLDOWN_MS;
+    in.layer += VBOOST_COOLDOWN_LAYERS;
+    assert(vboost_step(&vb, &in) == 2 && !vb.stepped);
+
+    /* 7. Disarming (print end / idle) resets boost to 0 */
+    in.heat_armed = 0;
+    assert(vboost_step(&vb, &in) == 0 && vb.boost_c == 0);
+}
+
 int main(void)
 {
     test_pre_print_and_stock_modes();
@@ -440,6 +503,7 @@ int main(void)
     test_thermostat_and_limits();
     test_runaway_and_disable_reset();
     test_warmup_plateau_guard();
-    puts("sgheattest: ALL PASSED (7 suites)");
+    test_viscosity_auto_heat_boost();
+    puts("sgheattest: ALL PASSED (8 suites)");
     return 0;
 }

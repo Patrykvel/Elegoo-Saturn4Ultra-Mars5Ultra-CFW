@@ -561,11 +561,11 @@ $("alertdlg").addEventListener("close", () => {
 const exRow = () => { try { return featRows().flatMap(x => x.rows).find(x => x.key === "mex"); } catch (e) { return null; } };
 const CXD = {
   dwcard:   {fn: [() => { const W = wait(); return !!(W && W.dw); }], sel: [".cx-none"], status: "dwstate", own: true,
-             tog: () => dwToggle(), dis: () => DW.busy || !wait()},
-  dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], sel: [".cx-none"], status: "dlstate",
+             tog: () => dwToggle(), dis: () => DW.busy || !wait() || !!(L && L.tauto && L.tauto.on)},
+  dlcard:   {fn: [() => !!(L && L.dl && L.dl.on)], sel: [".cx-none"], status: "dlstate", own: true,
              tog: () => { const D = L && L.dl; if (D) dlSend(dlLine(!D.on, D), "Dynamic lift " + (!D.on ? "on: the next release uses it" : "off")); },
-             dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix); }},
-  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], sel: [".cx-none"], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled},
+             dis: () => { const D = L && L.dl; return !D || DLS.busy || (!D.on && !D.fix) || !!(L && L.tauto && L.tauto.on); }},
+  spcard:   {fn: [() => !!(L && L.peel && L.peel.on)], sel: [".cx-none"], status: "spstate", own: true, tog: () => $("spon").click(), dis: () => $("spon").disabled || !!(L && L.tauto && L.tauto.on)},
   excard:   {fn: [() => { const E = L && L.expo; return !!(E && (E.bon || E.non)); }], status: "exstate",
              tog: () => { const r = exRow(); if (r && !r.dis) r.go(); },
              dis: () => { const r = exRow(); return !r || !!r.dis; }},
@@ -578,7 +578,7 @@ const CXD = {
                const any = !!(H.pre || H.hp), t = H.tprint || H.tpre || 30, z = H.zopt !== undefined ? ` ${H.zopt}` : "";
                featSend("Resin heating", [`heat 0 ${t} ${any ? 0 : 1} ${t}` + z]
                  .concat(W && W.wh !== (any ? 0 : 1) ? [waitLine(W.dw, any ? 0 : 1, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Auto-heat for prints on"); }},
-  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: [".cx-none"], status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
+  tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: [".cx-none"], status: "tcstate", own: true, tog: () => $("tcon").click(), dis: () => $("tcon").disabled || !!(L && L.tauto && L.tauto.on)},
 };
 for (const [id, c] of Object.entries(CXD)) {
   const card = $(id);

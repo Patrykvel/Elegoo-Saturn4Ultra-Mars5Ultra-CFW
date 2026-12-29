@@ -1,5 +1,5 @@
 // ---------- settings: save / restore saved / restore defaults (sgwait.c "settings ...") ----------
-const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
+const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 45], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
   gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
   fan: [0, 60, 100, 30, 40, 40, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], tauto: [0, 1, 0], vat: [1, 1, 0]};
@@ -28,8 +28,8 @@ function setGroups(x, mask) {
   if (x.dl) tiltRows.push(["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g${hasDlAs ? ` · auto-slow ${onoff(x.dl[5])}` : ""}`]);
   if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
   if (x.tauto) {
-    const pN = ["Delicate", "Balanced", "Tough"][x.tauto[1]] || "Balanced";
-    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[220, 340, 480][x.tauto[1]] || 340} g/cm²`;
+    const pN = ["Delicate", "Balanced", "Fast"][x.tauto[1]] || "Balanced";
+    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[260, 400, 540][x.tauto[1]] || 400} g/cm²`;
     tiltRows.push(["Full Auto Tilt", x.tauto[0] ? `on · ${pN} (${sG})` : "off (Manual)"]);
   }
   const safeRows = [];
@@ -136,7 +136,7 @@ $("pwchange").addEventListener("click", async () => {
   if ($("accdlg").open) $("accdlg").close();
   if (!AUTH.in && !await loginAsk()) return;
   if (!await ask({title: "Change printer password", ok: "Change password",
-      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("ch-4", "Password &amp; Security")}</div></div>` +
+      body: `<div id="pwq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("login", "Password &amp; Security")}</div></div>` +
         pwBox("pwold", "Current password", "current-password") + pwBox("pwnew", "New password", "new-password") + pwBox("pwnew2", "New password again", "new-password") +
         `<div class="sub" style="margin-top: 6px">1 to 64 characters.</div><div class="derr" data-err></div>`,
       init: () => { $("pwold").focus(); pwEnter(["pwold", "pwnew", "pwnew2"]); },

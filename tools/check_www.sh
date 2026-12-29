@@ -56,6 +56,22 @@ if (dups.size) throw new Error("Duplicate HTML IDs: " + [...dups].join(", "));
 const jsSrc = html.slice(mainScriptStart + 8, mainScriptEnd);
 new vm.Script(jsSrc, { filename: "index.html:script" });
 
+// 2b) User Manual chapter anchor check (every manual.html#<slug>, CARD_MANUAL, manualBtnHtml must exist in docs/user_manual.html)
+const manualPath = "docs/user_manual.html";
+if (fs.existsSync(manualPath)) {
+  const manHtml = fs.readFileSync(manualPath, "utf8");
+  const manIds = new Set([...manHtml.matchAll(/<section[^>]*\bid="([^"]+)"/g)].map(m => m[1]));
+  const refs = new Set();
+  for (const m of bodyHtml.matchAll(/manual\.html#([a-z0-9_-]+)/gi)) refs.add(m[1]);
+  const cm = jsSrc.match(/const CARD_MANUAL\s*=\s*\{([\s\S]*?)\};/);
+  if (cm) for (const m of cm[1].matchAll(/:\s*\[\s*"([^"]+)"/g)) refs.add(m[1]);
+  for (const m of jsSrc.matchAll(/manualBtnHtml\(\s*"([^"]+)"/g)) refs.add(m[1]);
+  const missing = [...refs].filter(r => !manIds.has(r));
+  if (missing.length) throw new Error("Broken manual.html anchors (missing in docs/user_manual.html): " + missing.join(", "));
+  const numeric = [...refs].filter(r => /^ch-\d+$/.test(r));
+  if (numeric.length) throw new Error("Numeric #ch-N manual anchors forbidden (use semantic slugs): " + numeric.join(", "));
+}
+
 // 3) Procedural .goo V3.0 RLE smoke tests across all 3 printer targets (12K / 16K / M5U)
 const calSrc = fs.readFileSync("mods/src/www/js/12_calibration.js", "utf8");
 const fakeCtx = () => new Proxy({

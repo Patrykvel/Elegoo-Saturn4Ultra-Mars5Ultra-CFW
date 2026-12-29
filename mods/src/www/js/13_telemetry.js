@@ -881,6 +881,7 @@
     }
 
     $("tk-layers").textContent = ls.length ? String(ls.length) : "–";
+    if ($("tk-range")) $("tk-range").textContent = ls.length ? `L${ls[0].layer}–L${ls[ls.length - 1].layer}` : "";
     setKpiTip("tk-layers-card", "Print Layers", "Total number of layers included in this log (or inside the currently zoomed viewport range).",
       ls.length ? `${isZoomed ? "Zoomed" : "Shown"}: L${ls[0].layer}–L${ls[ls.length - 1].layer} (${ls.length} layers)` : "");
     if (isZoomed) {
@@ -902,11 +903,13 @@
     $("tk-dw").textContent = dwCount ? `avg ${avgWait.toFixed(1)} s · ${dwMax} max` : "–";
     setKpiTip("tk-dw-card", "Dynamic Wait Summary", "Average settling wait per layer and how many layers reached the max wait ceiling.",
       dwCount ? `Total Dynamic Wait: ${fmtS(dwSum)} across ${dwCount} layers (${dwMax} hit max ceiling)` : "");
+    if ($("tk-dwtot")) $("tk-dwtot").textContent = dwCount ? fmtS(dwSum) : "–";
     $("tk-sp").textContent = spCount
-      ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}° (${spShort}/${spCount})`)
+      ? (spSavedS >= 1 ? `avg ${avgSaved.toFixed(0)}° · ~${fmtS(spSavedS)}` : `avg ${avgSaved.toFixed(0)}°`)
       : "–";
     setKpiTip("tk-sp-card", "Dynamic Tilt Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print.",
       spCount ? `Shortened ${spShort}/${spCount} layers · avg ${avgSaved.toFixed(1)}° saved` + (spSavedS >= 1 ? ` (~${fmtS(spSavedS)} est. release + return travel saved)` : "") : "");
+    if ($("tk-short")) $("tk-short").textContent = spCount ? `${spShort} / ${spCount} (${Math.round((spShort / spCount) * 100)}%)` : "–";
     $("tk-dl").textContent = !ls.length ? "–"
       : (dlCut || dlRamp) ? `${dlCut} cut · ${dlRamp} ramp`
       : dlHold ? `${dlHold} holding`
@@ -916,6 +919,21 @@
     $("tk-stress").textContent = stressN ? `${Math.round(maxStress)} g/cm² (L${maxStressL})` : "–";
     setKpiTip("tk-stress-card", "Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately.",
       stressN ? `Max: ${Math.round(maxStress)} g/cm² on L${maxStressL} · avg ${Math.round(avgStress)} g/cm² across ${stressN} layers` : "Requires paired .peel.csv cross-section area data");
+    if ($("tk-avgstress")) $("tk-avgstress").textContent = stressN ? `${Math.round(avgStress)} g/cm²` : "–";
+    const anomEl = $("tk-anom");
+    if (anomEl) {
+      let nAlert = 0, nCrit = 0;
+      for (const l of ls) {
+        const hasSuc = l.suction === 2;
+        const hasNoPeel = l.sepKind === "nopeel" && isSolidLayer(l);
+        const hasWave = Number.isFinite(l.curveFlags) && (l.curveFlags & (2 | 4 | 8 | 16));
+        if (hasSuc || hasNoPeel || (Number.isFinite(l.curveFlags) && (l.curveFlags & (2 | 4)))) { nAlert++; nCrit++; }
+        else if (hasWave || l.waitEnd === "max") nAlert++;
+      }
+      if (!ls.length) { anomEl.textContent = "–"; anomEl.className = ""; }
+      else if (nAlert === 0) { anomEl.textContent = "All clear"; anomEl.className = "ok"; }
+      else { anomEl.textContent = `${nAlert} layer${nAlert === 1 ? "" : "s"}`; anomEl.className = nCrit ? "bad" : "warn"; }
+    }
 
     const tsBox = $("teltsplit");
     const totSplit = cureSum + waitSplitSum + tiltSum;
@@ -2148,7 +2166,8 @@
       const inProg = TEL.mode === "live" && TEL.layers.length >= 2 && !Number.isFinite(last.stopDeg) && !Number.isFinite(last.cm2);
       defL = inProg ? TEL.layers[TEL.layers.length - 2].layer : last.layer;
     }
-    const targetL = TEL.pinLayer !== null ? TEL.pinLayer : (TEL.hoverRow >= 0 && TEL.rows[TEL.hoverRow] ? TEL.rows[TEL.hoverRow].layer : defL);
+    const hovL = (TEL.hoverRow >= 0 && TEL.rows[TEL.hoverRow]) ? TEL.rows[TEL.hoverRow].layer : null;
+    const targetL = TEL.pinLayer !== null ? TEL.pinLayer : (hovL !== null && TEL.layerMap.has(hovL) ? hovL : (TEL.lastInspLayer && TEL.layerMap.has(TEL.lastInspLayer.layer) ? TEL.lastInspLayer.layer : defL));
     const l = targetL !== null ? TEL.layerMap.get(targetL) : null;
     $("telunpin").hidden = TEL.pinLayer === null;
     $("telprev").disabled = !l || !TEL.layers.length;
@@ -2191,31 +2210,42 @@
     const sucHolding = (l.suction === 2 || (prevL && prevL.suction === 2)) && Number.isFinite(curV1) && curV1 <= 20.5;
     let dlReason = "–";
     if (l.isBase && Number.isFinite(curV1) && curV1 <= 25) {
-      dlReason = "Base / slow start layers";
+      dlReason = "Base layers";
     } else if (sucHolding && (l.dlState === "holding" || l.dlState === "slowing")) {
-      dlReason = "Suction Cup Protection (≤ 20 °/s cap)";
+      dlReason = "Suction cap (≤ 20 °/s)";
     } else if (l.dlState === "slowing") {
       const prevCav = prevL && Number.isFinite(prevL.maxCav) ? prevL.maxCav : 0;
       const prevIsl = prevL && Number.isFinite(prevL.maxIsl) ? prevL.maxIsl : (prevL && Number.isFinite(prevL.cm2) ? prevL.cm2 : 0);
       const curIsl = Number.isFinite(l.maxIsl) ? l.maxIsl : (Number.isFinite(l.cm2) ? l.cm2 : 0);
       if (Number.isFinite(l.maxCav) && l.maxCav >= 1.5 && prevCav < 0.5)
-        dlReason = "Auto-Slow (cavity onset probe)";
+        dlReason = "Auto-Slow (cavity probe)";
       else if (prevIsl > 0 && curIsl - prevIsl >= 4.0 && curIsl > prevIsl * 1.6)
-        dlReason = "Auto-Slow (cross-section jump)";
+        dlReason = "Auto-Slow (area jump)";
       else
-        dlReason = "Dynamic Lift (peel force > limit)";
+        dlReason = "Force limit";
     } else if (l.dlState === "holding") {
       if (l.sepKind === "nopeel" && Number.isFinite(l.dlF) && l.dlF >= 0.30 && l.dlF <= 0.38)
-        dlReason = "No-Peel speed cap (35% of base)";
+        dlReason = "No-Peel cap (35%)";
       else if (Number.isFinite(curV1) && curV1 <= 10.5)
-        dlReason = "Minimum safe speed floor (10 °/s)";
+        dlReason = "Min speed floor (10 °/s)";
       else
-        dlReason = "Force deadband (75–100% of limit)";
+        dlReason = "Force deadband (75–100%)";
     } else if (l.dlState === "ramping") {
-      dlReason = "Dynamic Lift (+6%/layer recovery)";
+      dlReason = "Ramping (+6%/layer)";
     } else if (l.dlState === "full") {
-      dlReason = "Configured Tilt Speed (no limit)";
+      dlReason = "Full speed (no limit)";
     }
+    const shortTiltReason = {
+      MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part gate",
+      AUTO_SLOW_GATE: "Auto-Slow gate", SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry",
+      FOLLOW: "Follow-through", LIGHT_FOLLOW: "Light follow-through",
+      RAFT: "Raft protection", BASE: "Base protection",
+      SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples",
+      OBSERVE: "Observe only", STOP_NOT_APPLIED: "Full stroke",
+      REBOUND_LOST: "Rebound lost", SECOND_PULL: "Secondary pull",
+      NO_RELEASE: "Unconfirmed peel", STOP_MARGIN: "Braking margin",
+      LATE_TRIGGER: "Late trigger"
+    };
     const dlBadge = sucHolding && l.dlState === "holding"
       ? `<span class="dlpill red" data-tip-t="Suction Cup Cap" data-tip-d="Suction Cup Protection is holding release start speed at ≤ 20 °/s while the unvented cavity persists.">SUCTION CAP</span>`
       : l.dlState === "slowing"
@@ -2255,23 +2285,56 @@
       : `<div class="tel-irow"><span>CPU load</span><b>${f1(l.cpu, " %")}</b></div>`;
 
     const detReasons = TEL.detReasonMap.get(l.layer) || [];
-    const detRow = detReasons.length
-      ? `<div class="tel-irow" style="color:var(--errtxt)"><span>Detachment signal</span><b style="color:var(--errtxt)">${esc(detReasons.join(" · "))}</b></div>`
-      : "";
+    const fpBadge = detReasons.length
+      ? `<span class="dlpill bad" data-tip-t="Detachment Signal" data-tip-d="${esc(detReasons.join(" · "))}">DETACH</span>`
+      : spBadge;
+    const tiltReasonTxt = tiltReasons.has(l.tiltReason) ? (shortTiltReason[l.tiltReason] || tiltReasons.get(l.tiltReason)) : "–";
+    const tiltReasonTip = tiltReasons.has(l.tiltReason) ? ` data-tip-t="Tilt Stop Reason" data-tip-d="${esc(tiltReasons.get(l.tiltReason) + " (" + l.tiltReason + ")")}"` : "";
+    const anyCurve = TEL.layers.some(x => x.curveBins && x.curveBins.length >= 2) && typeof window.sgBuildWaveSvg === "function";
+    const waitTailMs = bins => {
+      if (!bins || bins.length < 4) return null;
+      let pi = 0, pk = 0;
+      for (let i = 0; i < bins.length; i++) if (bins[i] > pk) { pk = bins[i]; pi = i; }
+      if (pk < 40 || bins.length - pi < 4) return null;
+      if (bins[pi + 3] >= 40) {
+        const v0 = bins[pi + 3], half = v0 * 0.5;
+        for (let i = 4; i < bins.length - pi; i++) {
+          if (bins[pi + i] <= half) {
+            const pv = bins[pi + i - 1], cv = bins[pi + i];
+            const f = pv > cv ? Math.max(0, Math.min(1, (pv - half) / (pv - cv))) : 0;
+            return ((i - 4) + f) * 100;
+          }
+        }
+        return (bins.length - pi - 4) * 100;
+      }
+      return pk >= 250 ? 0 : null;
+    };
+    const tailMs = waitTailMs(l.waitBins);
+    const tailTxt = tailMs !== null ? ` · tail ${Math.round(tailMs)} ms` : "";
+    const squishTxt = Number.isFinite(l.squishG) && l.squishG > 0
+      ? `${Math.round(l.squishG)} g${Number.isFinite(l.squishStress) ? ` (${Math.round(l.squishStress)} g/cm²)` : ""}${tailTxt}${Number.isFinite(l.waitPeaks) && l.waitPeaks >= 2 ? ` · ${l.waitPeaks}-stage` : ""}`
+      : "–";
+    const hf = f => (typeof window.sgHumanCurveFlag === "function" ? window.sgHumanCurveFlag(f) : f);
+    const buildCurveBadge = (layerObj) => {
+      const cfl = Number.isFinite(layerObj.curveFlags) ? layerObj.curveFlags : 0;
+      const fls = typeof window.sgCurveFlagLabels === "function" ? window.sgCurveFlagLabels(cfl) : [];
+      if (fls.length) return `<span class="dlpill ${(cfl & (2 | 4)) ? "bad" : "red"}">${esc(hf(fls[0]))}</span>`;
+      const hasR = Number.isFinite(layerObj.shapeR) && layerObj.shapeR > 0;
+      return `<span class="dlpill on">${hasR ? `Steady · ${Math.round(layerObj.shapeR)}%` : "Light layer"}</span>`;
+    };
 
     $("telinsp-grid").innerHTML = `
       <div class="tel-icard">
-        <div class="tel-icard-h"><span class="label">Force &amp; Peel</span>${spBadge}</div>
+        <div class="tel-icard-h"><span class="label">Force &amp; Peel</span>${fpBadge}</div>
         <div class="tel-irows">
-          ${detRow}
-          <div class="tel-irow"><span>Peak peel force</span><b>${f1(l.peakG, " g")}${fmtDeltaG(l.peakG, prevL && prevL.peakG)}</b></div>
+          <div class="tel-irow"><span>Peak force</span><b>${f1(l.peakG, " g")}${fmtDeltaG(l.peakG, prevL && prevL.peakG)}</b></div>
           <div class="tel-irow" data-tip-t="Specific Peel Stress" data-tip-d="Peak peel force divided by exposed area (for layers ≥ 0.2 cm²). Highlights suction cups, worn FEP, or cold resin independently of part size."><span>Peel stress</span><b>${Number.isFinite(l.stress) ? Math.round(l.stress) + " g/cm²" : (Number.isFinite(l.cm2) && l.cm2 < 0.2 ? "n/a (<0.2 cm²)" : "–")}</b></div>
-          <div class="tel-irow"><span>Layer min .. max</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
-          <div class="tel-irow" data-tip-t="Peak Angle &amp; Rebound %" data-tip-d="Tilt angle where peak peel force occurred, and percentage force drop (rebound) measured at the end of release (≥ 30% confirms clean FEP snap)."><span>Peak angle / Rebound</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "%")}</b></div>
-          ${tiltReasons.has(l.tiltReason) ? `<div class="tel-irow" data-sgtip="spreason"><span>Tilt reason</span><b>${tiltReasons.get(l.tiltReason)} · ${l.tiltReason}</b></div>` : ""}
-          <div class="tel-irow"><span>Peel / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
+          <div class="tel-irow"><span>Layer range</span><b>${f1(l.gMin)} .. ${f1(l.gMax, " g")}</b></div>
+          <div class="tel-irow" data-tip-t="Peak Angle &amp; Rebound %" data-tip-d="Tilt angle where peak peel force occurred, and percentage force drop (rebound) measured at the end of release (≥ 30% confirms clean FEP snap)."><span>Peak ° / Rebound</span><b>${f1(l.peakDeg, "°")} / ${f1(l.rebEnd, "%")}</b></div>
+          <div class="tel-irow"${tiltReasonTip}><span>Tilt reason</span><b>${esc(tiltReasonTxt)}</b></div>
+          <div class="tel-irow"><span>Sep / Stop angle</span><b>${f1(l.sepDeg, "°")} / ${f1(l.stopDeg, "°")}</b></div>
           <div class="tel-irow" data-tip-t="FEP Stretch &amp; Peel Margin" data-tip-d="FEP Stretch = sep_deg − peak_deg (degrees the FEP stretched before releasing). Margin = stop_deg − sep_deg (extra safety travel after confirmed separation)."><span>FEP stretch / Margin</span><b>${f1(l.fepStretch, "°")} / ${f1(l.peelMargin, "°")}</b></div>
-          <div class="tel-irow"><span>Saved tilt travel</span><b>${f1(l.savedDeg, "°")}</b></div>
+          <div class="tel-irow"><span>Saved travel</span><b>${f1(l.savedDeg, "°")}</b></div>
         </div>
       </div>
       <div class="tel-icard">
@@ -2281,72 +2344,61 @@
           <div class="tel-irow" data-tip-t="Max Island &amp; Count" data-tip-d="Largest single connected island area (cm²), total island count, and rear reach (Ymax) of the largest island (0% = front lip, 100% = rear hinge)."><span>Max island / count</span><b>${f2(l.maxIsl, " cm²")} / ${Number.isFinite(l.islCnt) ? l.islCnt : "–"}${Number.isFinite(l.maxIslYm) && l.maxIsl > 0 ? ` (${Math.round(l.maxIslYm * 100)}%)` : ""}</b></div>
           <div class="tel-irow" data-tip-t="Closed Cavity &amp; Suction State" data-tip-d="Largest enclosed unlit cavity not touching LCD borders, cavity count, and gauge-verified state (Vented = normal peel stress; Suction Cup = confirmed vacuum pull)."><span>Closed cavity</span><b>${Number.isFinite(l.maxCav) && l.maxCav > 0 ? `${l.maxCav.toFixed(2)} cm² / ${Number.isFinite(l.cavCnt) ? l.cavCnt : 1}${Number.isFinite(l.maxCavYm) ? ` (${Math.round(l.maxCavYm * 100)}%)` : ""}${l.suction === 2 ? " · Suction Cup" : l.suction === 1 ? " · Vented" : ""}` : "None"}</b></div>
           <div class="tel-irow"><span>Y-bands (zones)</span><b>${Number.isFinite(l.zones) ? l.zones : "–"}</b></div>
-          <div class="tel-irow" data-tip-t="Peel Chord &amp; Rear Reach (Ymax)" data-tip-d="Effective peel chord along the tilt axis (mm) and Ymax position across the LCD (0% = front lip, 100% = rear hinge)."><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${ymaxTxt}</b></div>
+          <div class="tel-irow" data-tip-t="Peel Chord &amp; Rear Reach (Ymax)" data-tip-d="Effective horizontal peel chord across the LCD X-axis (mm) and Ymax position across the LCD (0% = front lip, 100% = rear hinge)."><span>Peel chord / Ymax</span><b>${f1(l.chord, " mm")} / ${ymaxTxt}</b></div>
           <div class="tel-irow" data-tip-t="Area Monotonicity" data-tip-d="Measures how smoothly the layer cross-section grows along the peel direction (0.00 = complex/disjoint islands, 1.00 = single smooth shape). Used by Auto-Slow and Geometry Gate."><span>Monotonicity</span><b>${f2(l.mono)}</b></div>
           <div class="tel-irow" data-tip-t="Geometry Angle vs Active Gate" data-tip-d="Geom = theoretical minimum release angle for this layer's Ymax. Active Gate = enforced minimum stop angle protecting rear-hinge and multi-part prints."><span>Geom / Active Gate</span><b>${f1(l.geomDeg, "°")} / ${f1(l.gateDeg, "°")}</b></div>
         </div>
       </div>
       <div class="tel-icard">
-        <div class="tel-icard-h"><span class="label">Tilt, DL &amp; Auto-Slow</span>${dlBadge}</div>
+        <div class="tel-icard-h"><span class="label">Tilt &amp; Speed</span>${dlBadge}</div>
         <div class="tel-irows">
           <div class="tel-irow"><span>Release V1 → V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
           <div class="tel-irow"><span>Return speed</span><b>${retTxt}</b></div>
-          <div class="tel-irow" data-tip-t="Start Speed (Auto-Slow)" data-tip-d="Initial stage-1 release speed chosen at the start of the layer by Dynamic Lift and Auto-Slow area-jump protection."><span>Start speed (Auto-Slow)</span><b>${f1(l.startDs, " °/s")}</b></div>
+          <div class="tel-irow" data-tip-t="Start Speed (Auto-Slow)" data-tip-d="Initial stage-1 release speed chosen at the start of the layer by Dynamic Lift and Auto-Slow area-jump protection."><span>Start speed</span><b>${f1(l.startDs, " °/s")}</b></div>
           <div class="tel-irow" data-tip-t="Active Speed Governor" data-tip-d="Explains which rule is currently holding, slowing, or ramping the stage-1 release speed on this layer (e.g. Suction Cup cap, Force deadband, Auto-Slow jump, No-Peel cap)."><span>Speed governor</span><b>${esc(dlReason)}</b></div>
-          <div class="tel-irow" data-tip-t="Dynamic Lift Peak &amp; Factor" data-tip-d="Peak peel force seen by Dynamic Lift and its adaptive speed multiplier (1.00 = full speed; &lt; 1.00 = actively slowing release to stay under force limit)."><span>Dynamic Lift peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
+          <div class="tel-irow" data-tip-t="Dynamic Lift Peak &amp; Factor" data-tip-d="Peak peel force seen by Dynamic Lift and its adaptive speed multiplier (1.00 = full speed; &lt; 1.00 = actively slowing release to stay under force limit)."><span>DL peak / factor</span><b>${f1(l.dlPeak, " g")} / ${f2(l.dlF)}</b></div>
         </div>
       </div>
       <div class="tel-icard">
-        <div class="tel-icard-h"><span class="label">Dynamic Wait, Expo &amp; Z</span>${dwBadge}</div>
+        <div class="tel-icard-h"><span class="label">Wait &amp; Exposure</span>${dwBadge}</div>
         <div class="tel-irows">
           <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
-          <div class="tel-irow" data-tip-t="Squish Force &amp; Viscosity Stress" data-tip-d="Peak positive hydraulic retract force (squish_g) measured at wait start and its specific stress per cm² of largest island (viscosity / cold-resin indicator)."><span>Squish force / stress</span><b>${Number.isFinite(l.squishG) && l.squishG > 0 ? `${Math.round(l.squishG)} g${Number.isFinite(l.squishStress) ? ` (${Math.round(l.squishStress)} g/cm²)` : ""}` : "–"}</b></div>
-          <div class="tel-irow"><span>Exposure used / file</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
-          <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle split (C · W · T)</span><b>${splitTxt}</b></div>
+          <div class="tel-irow" data-tip-t="Squish Force &amp; Viscosity Stress" data-tip-d="Peak positive hydraulic retract force (squish_g) measured at wait start and its specific stress per cm² of largest island (viscosity / cold-resin indicator)."><span>Squish force</span><b>${squishTxt}</b></div>
+          <div class="tel-irow"><span>Exposure (used / file)</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
+          <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle (C · W · T)</span><b>${splitTxt}</b></div>
           <div class="tel-irow"><span>Layer thickness</span><b>${f1(l.zStep, " µm")}</b></div>
           ${sysRow}
         </div>
-      </div>` + (l.curveBins && l.curveBins.length >= 2 && typeof window.sgBuildWaveSvg === "function" ? (() => {
+      </div>` + (anyCurve ? (() => {
+        if (!l.curveBins || l.curveBins.length < 2) {
+          return `
+      <div class="tel-icard tel-wave-card">
+        <div class="tel-icard-h"><span class="label">Peel Curve</span><span class="dlpill">No data</span></div>
+        <div class="tel-wave-empty">No peel curve recorded for layer ${l.layer}</div>
+      </div>`;
+        }
         const cfl = Number.isFinite(l.curveFlags) ? l.curveFlags : 0;
         const fls = typeof window.sgCurveFlagLabels === "function" ? window.sgCurveFlagLabels(cfl) : [];
-        const cBadge = fls.length
-          ? `<span class="dlpill ${(cfl & (2 | 4)) ? "bad" : "red"}">${esc(fls.join(" · "))}</span>`
-          : `<span class="dlpill on">${Number.isFinite(l.shapeR) && l.shapeR >= 0 ? `MATCH ${Math.round(l.shapeR)}%` : "NORMAL"}</span>`;
-        const svg = window.sgBuildWaveSvg(l.curveBins, prevL && prevL.curveBins, { sepDeg: l.sepDeg, stopDeg: l.stopDeg, nb: 40 });
-        const wpkTxt = Number.isFinite(l.waitPeaks) ? (l.waitPeaks >= 2 ? `${l.waitPeaks} (M-peak)` : `${l.waitPeaks}`) : "–";
+        const cBadge = buildCurveBadge(l);
+        const svg = window.sgBuildWaveSvg(l.curveBins, prevL && prevL.curveBins, { sepDeg: l.sepDeg, stopDeg: l.stopDeg, nb: 40, tile: true, gid: "sgwgrad-tel" });
+        const avgP = typeof window.sgFmtAvgPull === "function" ? window.sgFmtAvgPull(l.workGdeg, l.stopDeg) : "–";
+        const tipLines = [
+          "Peel force profile as the vat tilts away from the FEP.",
+          "• Cyan — this layer",
+          prevL && prevL.curveBins ? `• Dashed — previous layer (L${prevL.layer})` : "",
+          "• Green — separation angle",
+          "• Purple — vat stop angle",
+          fls.length ? `Active flags: ${fls.map(hf).join(", ")}` : ""
+        ].filter(Boolean).join("\n");
         return `
-      <div class="tel-icard tel-wave-card">
-        <div class="tel-icard-h"><span class="label">Release Waveform F(θ)${prevL && prevL.curveBins ? ` · vs L${prevL.layer} (dashed)` : ""}</span>${cBadge}</div>
-        <svg class="curve-svg" viewBox="0 0 360 94" role="img" aria-label="Per-layer release force waveform">${svg}</svg>
+      <div class="tel-icard tel-wave-card" data-tip-t="Peel Curve — Layer ${l.layer}" data-tip-d="${esc(tipLines)}">
+        <div class="tel-icard-h"><span class="label">Peel Curve${prevL && prevL.curveBins ? ` · vs L${prevL.layer}` : ""}</span>${cBadge}</div>
+        <svg class="curve-svg" viewBox="0 0 260 62" role="img" aria-label="Per-layer release force curve">${svg}</svg>
         <div class="curve-meta">
-          <span>Avg pull: <b>${typeof window.sgFmtAvgPull === "function" ? window.sgFmtAvgPull(l.workGdeg, l.stopDeg) : "–"}</b></span>
-          <span>Shape match: <b>${Number.isFinite(l.shapeR) && l.shapeR >= 0 ? Math.round(l.shapeR) + "%" : "–"}</b></span>
-          <span>Return peaks: <b>${wpkTxt}</b></span>
-          <span>Chatter: <b>${f1(l.chatterG, " g")}</b></span>
-          <span>Green line: <b>Sep ${f1(l.sepDeg, "°")}</b></span>
-          <span>Purple line: <b>Stop ${f1(l.stopDeg, "°")}</b></span>
-        </div>
-      </div>`;
-      })() : "") + (l.waitBins && l.waitBins.length >= 2 && typeof window.sgBuildWaveSvg === "function" ? (() => {
-        const wpk = Number.isFinite(l.waitPeaks) ? l.waitPeaks : 0;
-        const wBadge = wpk >= 2
-          ? `<span class="dlpill red">M-PEAK ×${wpk}</span>`
-          : l.waitEnd === "max"
-            ? `<span class="dlpill bad">MAX WAIT</span>`
-            : `<span class="dlpill on">${Number.isFinite(l.squishG) && l.squishG > 0 ? Math.round(l.squishG) + " g" : "SMOOTH"}</span>`;
-        const wSvg = window.sgBuildWaveSvg(l.waitBins, prevL && prevL.waitBins, { xMode: "time", stepS: 0.1, preS: 0.25, waitS: l.waitS });
-        const wpkTxt = Number.isFinite(l.waitPeaks) ? (l.waitPeaks >= 2 ? `${l.waitPeaks} (M-peak)` : `${l.waitPeaks}`) : "–";
-        return `
-      <div class="tel-icard tel-wave-card">
-        <div class="tel-icard-h"><span class="label" data-sgtip="telwaitwave">Wait / Squish Waveform F(t)${prevL && prevL.waitBins ? ` · vs L${prevL.layer} (dashed)` : ""}</span>${wBadge}</div>
-        <svg class="curve-svg" viewBox="0 0 360 94" role="img" aria-label="Per-layer wait squish force waveform">${wSvg}</svg>
-        <div class="curve-meta">
-          <span>Peak: <b>${Number.isFinite(l.squishG) && l.squishG > 0 ? Math.round(l.squishG) + " g" : "–"}</b></span>
-          <span>Wait: <b>${f1(l.waitS, " s")}</b></span>
-          <span>Return peaks: <b>${wpkTxt}</b></span>
-          <span>Window: <b>${(l.waitBins.length * 0.1).toFixed(1)} s</b></span>
-          <span>Gray line: <b>Wait 0s</b></span>
-          <span>Purple line: <b>Wait end</b></span>
+          <span>Avg pull <b>${avgP}</b></span>
+          <span>Vibration <b>${f1(l.chatterG, " g")}</b></span>
+          <span>Sep <b>${f1(l.sepDeg, "°")}</b></span>
+          <span>Stop <b>${f1(l.stopDeg, "°")}</b></span>
         </div>
       </div>`;
       })() : "");
@@ -2368,14 +2420,16 @@
     const prevL = TEL.layerMap.get(l.layer - 1);
     const cfl = Number.isFinite(l.curveFlags) ? l.curveFlags : 0;
     const fls = typeof window.sgCurveFlagLabels === "function" ? window.sgCurveFlagLabels(cfl) : [];
+    const hf = f => (typeof window.sgHumanCurveFlag === "function" ? window.sgHumanCurveFlag(f) : f);
+    const hasR = Number.isFinite(l.shapeR) && l.shapeR > 0;
     const cBadge = fls.length
-      ? `<span class="dlpill ${(cfl & (2 | 4)) ? "bad" : "red"}">${esc(fls.join(" · "))}</span>`
-      : `<span class="dlpill on">${Number.isFinite(l.shapeR) && l.shapeR >= 0 ? `MATCH ${Math.round(l.shapeR)}%` : "NORMAL"}</span>`;
-    const svg = window.sgBuildWaveSvg(l.curveBins, prevL && prevL.curveBins, { sepDeg: l.sepDeg, stopDeg: l.stopDeg, nb: 40 });
+      ? `<span class="dlpill ${(cfl & (2 | 4)) ? "bad" : "red"}">${esc(hf(fls[0]))}</span>`
+      : `<span class="dlpill on">${hasR ? `Steady · ${Math.round(l.shapeR)}%` : "Light layer"}</span>`;
+    const svg = window.sgBuildWaveSvg(l.curveBins, prevL && prevL.curveBins, { sepDeg: l.sepDeg, stopDeg: l.stopDeg, nb: 40, tile: true, gid: "sgwgrad-pip" });
     const avgP = typeof window.sgFmtAvgPull === "function" ? window.sgFmtAvgPull(l.workGdeg, l.stopDeg) : "–";
     const f1 = (v, u = "") => Number.isFinite(v) ? v.toFixed(1) + u : "–";
-    pip.innerHTML = `<div class="tel-wave-pip-h"><span class="label">Layer ${l.layer} · F(θ)${prevL && prevL.curveBins ? ` vs L${prevL.layer}` : ""}</span>${cBadge}</div>` +
-      `<svg class="curve-svg" viewBox="0 0 360 94" role="img" aria-label="Corner release force waveform">${svg}</svg>` +
+    pip.innerHTML = `<div class="tel-wave-pip-h"><span class="label">Peel Curve · L${l.layer}${prevL && prevL.curveBins ? ` vs L${prevL.layer}` : ""}</span>${cBadge}</div>` +
+      `<svg class="curve-svg" viewBox="0 0 260 62" role="img" aria-label="Corner peel force curve">${svg}</svg>` +
       `<div class="curve-meta"><span>Avg pull <b>${avgP}</b></span><span>Sep <b>${f1(l.sepDeg, "°")}</b></span><span>Stop <b>${f1(l.stopDeg, "°")}</b></span></div>`;
     pip.hidden = false;
   }
@@ -3019,9 +3073,10 @@
     if ($("telscatpane")) { $("telscatpane").open = false; $("telscatpane").hidden = true; }
     TEL.scatOn = false;
     TEL.scatHover = null;
-    for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress"]) {
-      if ($(id)) $(id).textContent = "–";
+    for (const id of ["tk-layers", "tk-dur", "tk-cyc", "tk-peak", "tk-dw", "tk-sp", "tk-dl", "tk-stress", "tk-avgstress", "tk-short", "tk-dwtot", "tk-anom"]) {
+      if ($(id)) { $(id).textContent = "–"; $(id).className = ""; }
     }
+    if ($("tk-range")) $("tk-range").textContent = "";
     $("telanoms").hidden = true;
     $("telanoms").innerHTML = "";
     TEL.detHlOn = false;
@@ -3226,12 +3281,12 @@
     const isLightTheme = curThemeName === "light" || curThemeName === "silver" || curThemeName === "glass-light";
 
     // Read live GUI KPIs, Time Split, titles & badges dynamically from DOM
-    const kpiTiles = Array.from(document.querySelectorAll("#telkpis .stat"))
+    const kpiTiles = Array.from(document.querySelectorAll("#telkpis .tel-krow[data-png-kpi]"))
       .filter(el => !el.hidden)
       .map(el => {
-        const lblEl = el.querySelector(".label"), valEl = el.querySelector("b");
+        const valEl = el.querySelector("b");
         return {
-          label: (lblEl ? lblEl.textContent : "").trim().toUpperCase(),
+          label: (el.getAttribute("data-png-kpi") || "").trim().toUpperCase(),
           value: (valEl ? valEl.textContent : "–").trim(),
           color: valEl ? getComputedStyle(valEl).color : ink
         };

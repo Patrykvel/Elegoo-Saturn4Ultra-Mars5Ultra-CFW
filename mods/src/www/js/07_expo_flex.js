@@ -89,15 +89,27 @@ $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener(
 
 // ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
   const rows = [];
-  let efc = null, xy = null, heat = null;
+  let efc = null, xy = null, heat = null, tauto = null, man = null;
   for (const raw of t.split("\n")) {
     const ln = raw.trim();
     if (!ln) continue;
+    if (ln.startsWith("#tauto ")) {
+      const tp = ln.slice(7).trim().split(/\s+/).map(Number);
+      if (tp.length >= 2 && tp.every(isFinite))
+        tauto = {on: tp[0] ? 1 : 0, pre: Math.max(0, Math.min(2, Math.round(tp[1]))), st: tp[2] ? Math.round(tp[2]) : 0};
+      continue;
+    }
+    if (ln.startsWith("#wait ") || ln.startsWith("#wearly ") || ln.startsWith("#tilt ") || ln.startsWith("#dl ") || ln.startsWith("#peel ") || ln.startsWith("#man ")) {
+      if (!man) man = {};
+      const sp = ln.indexOf(" ");
+      man[ln.slice(1, sp)] = ln.slice(sp + 1).trim();
+      continue;
+    }
     if (ln.startsWith("#efc ")) {
       const ep = ln.slice(5).trim().split(/\s+/).map(Number);
       if (ep.length === 5 && ep.every(isFinite) && ep[0] >= 0 && ep[0] <= 2 && ep[1] >= 0 && ep[1] <= 1000 &&
@@ -128,7 +140,7 @@ function rpParse(t) {
     const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
     rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
   }
-  return {rows, efc, xy, heat};
+  return {rows, efc, xy, heat, tauto, man};
 }
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
@@ -136,7 +148,7 @@ async function loadResins() {
   try { items = await listDir(RDIR); } catch (e) { items = []; }              // the folder does not exist before the first save
   for (const f of items) {
     if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy, heat: parsed.heat}); } } catch (e) {}
+    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy, heat: parsed.heat, tauto: parsed.tauto, man: parsed.man}); } } catch (e) {}
   }
   RP.list = list.sort((a, b) => a.name.localeCompare(b.name));
   if (!RP.isnew && !RP.list.some(p => p.name === RP.name)) rpPick(rpAct() && RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : "");
@@ -185,10 +197,33 @@ function rpSyncHeatUi() {
   const hon = RP.heat.on ? 1 : 0;
   document.querySelectorAll("#rpheaton button[data-hon]").forEach(b => b.classList.toggle("on", +b.dataset.hon === hon));
 }
+function rpSyncTiltUi() {
+  const sw = $("rptiltsw"), box = $("rptiltbox");
+  if (!sw || !box) return;
+  const on = !!RP.tauto;
+  sw.checked = on;
+  box.hidden = !on;
+  if (!on) return;
+  const isAuto = !!RP.tauto.on;
+  $("rptiltmode").querySelectorAll("button[data-rpm]").forEach(b => b.classList.toggle("on", +b.dataset.rpm === (isAuto ? 1 : 0)));
+  $("rptiltauto").hidden = !isAuto;
+  $("rptiltman").hidden = isAuto;
+  $("rptiltpre").querySelectorAll("button[data-rpp]").forEach(b => b.classList.toggle("on", +b.dataset.rpp === (RP.tauto.pre || 0)));
+  if (document.activeElement !== $("rptiltst")) $("rptiltst").value = String(RP.tauto.st || 0);
+  if ($("rpmansum")) {
+    const keys = RP.man ? Object.keys(RP.man) : [];
+    $("rpmansum").textContent = keys.length
+      ? `Captured: ${keys.join(", ")} (applied when this resin is selected)`
+      : "No Manual snapshot captured yet — click Capture below.";
+  }
+}
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null; RP.dirty = false; RP.isnew = !p;
-  rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi();
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}];
+  RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null;
+  RP.tauto = p && p.tauto ? {...p.tauto} : null; RP.man = p && p.man ? {...p.man} : null;
+  RP.dirty = false; RP.isnew = !p;
+  rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi();
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -260,6 +295,16 @@ function rpCheck() {                                   // -> {err, lines}
     if (!(ht >= 20 && ht <= 45)) return {err: "vat heating target must be 20 to 45 °C"};
     lines.push(`#heat ${hon} ${ht}`);
   }
+  if (RP.tauto) {
+    const taon = RP.tauto.on ? 1 : 0, tapre = Math.max(0, Math.min(2, Math.round(RP.tauto.pre || 0))), tast = Math.round(RP.tauto.st || 0);
+    if (tast !== 0 && !(tast >= 80 && tast <= 700)) return {err: "stress override must be 0 or 80 to 700 g/cm²"};
+    lines.push(`#tauto ${taon} ${tapre} ${tast}`);
+    if (!taon && RP.man) {
+      for (const k of ["wait", "wearly", "tilt", "dl", "peel", "man"]) {
+        if (RP.man[k]) lines.push(`#${k} ${RP.man[k]}`);
+      }
+    }
+  }
   return {err: "", lines, name};
 }
 function rpRender() {
@@ -273,11 +318,13 @@ function rpRender() {
   const xyR = R.xy && (R.xy[0] !== 10000 || R.xy[1] !== 10000) ? ` · XY ${(R.xy[0] / 100).toFixed(2)}/${(R.xy[1] / 100).toFixed(2)}%` : "";
   const hasH = typeof hasHeater === "function" && hasHeater(typeof heat === "function" ? heat() : null);
   const htR = hasH && R.heat ? (R.heat[0] ? ` · Heat ${R.heat[1]} °C` : " · Heat off") : "";
+  const taNames = ["Delicate", "Balanced", "Fast"];
+  const taR = R.tauto ? (R.tauto[0] ? ` · Auto: ${taNames[R.tauto[1]] || "Balanced"}` : " · Manual") : "";
   if ($("rpheatgrp")) $("rpheatgrp").hidden = !hasH;
   const hasNow = !!(act && job && th);
   if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}${htR}` : " → no matching thickness, using file time") : "";
+  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}${htR}${taR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -341,7 +388,7 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
@@ -444,6 +491,52 @@ if ($("rpheatsw")) {
     RP.dirty = true; rpSyncHeatUi(); rpRender();
   });
 }
+if ($("rptiltsw")) {
+  $("rptiltsw").addEventListener("change", () => {
+    if ($("rptiltsw").checked) {
+      const TA = tiltAuto();
+      RP.tauto = RP.tauto || {on: TA && TA.on ? 1 : 0, pre: TA ? TA.pre : 1, st: TA ? (TA.st_set || 0) : 0};
+    } else {
+      RP.tauto = null;
+    }
+    RP.dirty = true; rpSyncTiltUi(); rpRender();
+  });
+  $("rptiltmode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-rpm]"); if (!b) return;
+    if (!RP.tauto) RP.tauto = {on: 1, pre: 1, st: 0};
+    RP.tauto.on = +b.dataset.rpm ? 1 : 0;
+    RP.dirty = true; rpSyncTiltUi(); rpRender();
+  });
+  $("rptiltpre").addEventListener("click", e => {
+    const b = e.target.closest("button[data-rpp]"); if (!b) return;
+    if (!RP.tauto) RP.tauto = {on: 1, pre: 1, st: 0};
+    RP.tauto.pre = +b.dataset.rpp;
+    RP.dirty = true; rpSyncTiltUi(); rpRender();
+  });
+  $("rptiltst").addEventListener("input", () => {
+    if (!RP.tauto) RP.tauto = {on: 1, pre: 1, st: 0};
+    const v = parseDec($("rptiltst").value);
+    RP.tauto.st = isFinite(v) ? Math.round(v) : 0;
+    RP.dirty = true; rpRender();
+  });
+  $("rpmancap").addEventListener("click", () => {
+    const W = wait(), D = L && L.dl, P = L && L.peel, T = tiltNow(), M = manAdv();
+    const m = {};
+    if (W) {
+      m.wait = `${W.dw ? 1 : 0} ${W.wh ? 1 : 0} ${W.grad.toFixed(2)} ${W.win.toFixed(1)} ${W.min.toFixed(1)} ${W.db ? 1 : 0} 0 ${(W.maxw || 45).toFixed(1)}`;
+      m.wearly = `${W.en !== undefined ? W.en : 20} ${(W.egrad || 7).toFixed(2)} ${(W.emin || 2).toFixed(1)} ${(W.emax || 45).toFixed(1)}`;
+    }
+    if (T) m.tilt = T.join(" ");
+    if (D) m.dl = `${D.on ? 1 : 0} ${D.lim} ${D.as !== 0 ? 1 : 0} ${D.suc !== 0 ? 1 : 0}`;
+    if (P && P.ok) m.peel = `set ${P.on ? 1 : 0} ${P.min} ${P.bl} ${P.win} ${P.grad} ${P.vis ? 1 : 0} ${P.snap ? 1 : 0}`;
+    m.man = `${M.ra ? 1 : 0} ${M.rr} ${M.dwr ? 1 : 0} ${M.dwa ? 1 : 0} ${M.dws ? 1 : 0} ${M.rsq || 0} ${M.dlsm ? 1 : 0} ${M.dlst} ${M.dln ? 1 : 0} ${M.dlaw ? 1 : 0} ${M.dlm} ${M.dlr}`;
+    RP.tauto = {on: 0, pre: 1, st: 0};
+    RP.man = m;
+    RP.dirty = true;
+    rpSyncTiltUi(); rpRender();
+    toast("Captured current Manual settings — press Save profile to keep");
+  });
+}
 
 // ---------- Flex Plate (sgmach.c "flex on|off"): factory Z values (OFF) or factory + 3.0 mm (ON) ----------
 // live.json "flex": {st: 0 factory | 1 +3.0 | 2 custom, v: [zero, lev_a, lev_b, det_a, det_b, line_max, line_min, heat_e, heat_z, reserved], axz, axs}
@@ -527,7 +620,7 @@ const TTAB = {cur: (() => {
     return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
   } catch (e) { return "dw"; }
 })()};
-const SPU = {open: true, dirty: false, busy: false, d: null};
+const SPU = {open: true, dirty: false, busy: false, d: null, scen: "sim"};
 const SPB = {min: [40, 130, 5], win: [0, 40, 1], grad: [10, 80, 5]};
 const spClamp = (k, v) => {
   const [lo, hi] = SPB[k];
@@ -564,7 +657,7 @@ for (const b of document.querySelectorAll("#ttabs button[data-ttab]"))
   b.addEventListener("click", () => tiltTab(b.dataset.ttab));
 tiltTab(TTAB.cur, false);
 const TAUTO = {busy: false};
-const TAUTO_NAMES = ["Delicate", "Balanced", "Tough"];
+const TAUTO_NAMES = ["Delicate", "Balanced", "Fast"];
 function tiltAuto() {
   const A = L && L.tauto;
   return A && A.ok ? A : null;
@@ -591,6 +684,26 @@ async function tiltAutoSet(on, preset) {
     if (typeof featRender === "function") featRender(true);
   }
 }
+const _autoPrevVals = Object.create(null);
+function sgAutoPulseChanges(taOn) {
+  if (!taOn) {
+    for (const k in _autoPrevVals) delete _autoPrevVals[k];
+    return;
+  }
+  const boxes = document.querySelectorAll("#dwcard.auto-locked .fgrp-box:not(.auto-keep) input[type='number'], #tiltcard.auto-locked .fgrp-box:not(.auto-keep) input[type='number'], #tiltcard.auto-locked .tbar-n input[type='number']");
+  for (let i = 0; i < boxes.length; i++) {
+    const inp = boxes[i], key = inp.id || ("i" + i), val = inp.value;
+    if (key in _autoPrevVals && _autoPrevVals[key] !== val) {
+      const wrap = inp.closest(".step, .vstep");
+      if (wrap) {
+        wrap.classList.remove("auto-changed");
+        void wrap.offsetWidth;
+        wrap.classList.add("auto-changed");
+      }
+    }
+    _autoPrevVals[key] = val;
+  }
+}
 function tiltAutoRender() {
   const A = tiltAuto(), hub = $("tautohub");
   const taOn = !!(A && A.on);
@@ -598,6 +711,7 @@ function tiltAutoRender() {
   if ($("tunhubbar")) $("tunhubbar").classList.toggle("auto-active", taOn);
   if ($("dwcard")) $("dwcard").classList.toggle("auto-locked", taOn);
   if ($("tiltcard")) $("tiltcard").classList.toggle("auto-locked", taOn);
+  sgAutoPulseChanges(taOn);
   if (!A || !hub) return;
   for (const b of document.querySelectorAll("#tautomode button[data-tamode]")) {
     const on = (+b.dataset.tamode === 1) === taOn;
@@ -628,7 +742,9 @@ function tiltAutoRender() {
         parts.push(`lim ${A.lim} g`);
         if (A.fl & 4) parts.push(`FEP margin active`);
         if (A.fl & 8) parts.push("suction");
+        if (A.fl & 128) parts.push(A.fn > 0 && A.fn < 0.99 ? `neck ×${A.fn.toFixed(2)}` : "neck guard");
         if (A.fl & 16) parts.push("overhang");
+        if (A.aw) parts.push("static peel");
       } else {
         parts.push(`${TAUTO_NAMES[A.pre] || "Balanced"} · ${A.st} g/cm²`);
         parts.push(`lim ~${A.lim} g`);
@@ -707,7 +823,10 @@ $("tnm").addEventListener("click", () => setSharedN(sharedN() - 5));
 $("tnp").addEventListener("click", () => setSharedN(sharedN() + 5));
 $("tN").addEventListener("change", () => setSharedN(parseDec($("tN").value)));
 $("tnapply").addEventListener("click", async () => {
-  const n = sharedN(), P = L && L.peel;
+  const n = sharedN(), P = L && L.peel, W = wait();
+  if (W && !manAdv().ra) {
+    try { await cmd(`waitearly ${n} ${(W.egrad || 7).toFixed(2)} ${(W.emin || 2).toFixed(1)} ${(W.emax || 45).toFixed(1)}`); } catch (e) {}
+  }
   if (P && P.ok) {
     const d = SPU.d || {min: P.min, win: P.win, grad: P.grad, vis: P.vis ? 1 : 0};
     if (await spSend(spLine(P.on, {...d, bl: n}), `Layer switch N = ${n} saved (Tilt Speed & Dynamic Tilt)`)) {
@@ -761,8 +880,9 @@ function spRender() {
       : "Full Auto · adaptive hinge + FEP";
     $("spstate").className = "status auto-st";
     const fepTxt = TA.fep > 1.0 ? ` · FEP lag ${TA.fep.toFixed(0)}°` : "";
+    const deffTxt = TA.deff > 0 ? ` · brake ${TA.deff.toFixed(0)} °/s²` : "";
     const raftTxt = TA.raft ? " · Auto-N raft (full 140°)" : "";
-    $("spsub").textContent = `Min ${TA.min}° · +${TA.win.toFixed(1)}° margin · ${TA.reb}% drop · gate ON${fepTxt}${raftTxt}${snapTxt}` +
+    $("spsub").textContent = `Min ${TA.min}° · +${TA.win.toFixed(1)}° margin · ${TA.reb}% drop · gate ON${fepTxt}${deffTxt}${raftTxt}${snapTxt}` +
       (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "");
     SPU.d = {min: TA.min, win: TA.win, grad: TA.reb, vis: 1, snap};
     SPU.dirty = false;
@@ -817,7 +937,23 @@ function spDiagDraw() {
   const TD = (typeof TL !== "undefined" && TL.d) || (typeof tiltNow === "function" && tiltNow()) || (typeof TSTOCK !== "undefined" ? TSTOCK : [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0]);
   const rAng = TD[12], rS1 = Math.max(10, TD[9]), rS2 = Math.max(10, TD[10]);
   const tAng = TD[11], tS1 = Math.max(10, TD[7]), tS2 = Math.max(10, TD[8]);
-  const dkey = `${minA}|${followA}|${rebPct}|${gateOn ? 1 : 0}|${snapOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tAng}|${tS1}|${tS2}`;
+  const C = L && L.curve, hasCur = !!(C && C.ok && C.cur && C.cur.length >= 6);
+  if (!hasCur && SPU.scen === "last") SPU.scen = "sim";
+  if ($("spscenseg")) {
+    $("spscenseg").hidden = !hasCur;
+    if ($("spsc-last")) {
+      $("spsc-last").hidden = !hasCur;
+      if (hasCur) $("spsc-last").textContent = `Last (L${C.l || 0})`;
+    }
+    $("spscenseg").querySelectorAll("button[data-spsc]").forEach(b => {
+      const on = b.dataset.spsc === SPU.scen;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+  const useLast = SPU.scen === "last" && hasCur;
+  const cSig = useLast ? `${C.l}:${C.cur.length}:${C.cur[2] || 0}` : "";
+  const dkey = `${useLast ? "L" + cSig : "S"}|${minA}|${followA}|${rebPct}|${gateOn ? 1 : 0}|${snapOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tAng}|${tS1}|${tS2}`;
   if (svg.dataset.dkey === dkey) return;
   svg.dataset.dkey = dkey;
 
@@ -825,15 +961,30 @@ function spDiagDraw() {
   const xOf = deg => xL + (Math.max(0, Math.min(140, deg)) / 140) * plotW;
   const yOf = norm => yBot - Math.max(0, Math.min(1, norm)) * plotH;
 
-  // Simulated realistic peel force curve (0..1 normalized, smooth crest at 48 deg, crisp detachment snap-off)
-  const degPeak = 48;
-  const fAt = deg => {
-    if (deg <= 8) return 0.03 * (deg / 8);
-    if (deg <= degPeak) return 0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45);
-    return Math.exp(-Math.pow((deg - degPeak) / 15, 1.85));
-  };
+  let degPeak = 48, fAt;
+  if (useLast) {
+    const arr = C.cur, pk = Math.max(50, ...arr), pi = arr.indexOf(pk);
+    degPeak = Math.max(3.5, pi * 3.5 + 1.75);
+    fAt = deg => {
+      const idx = Math.min(arr.length - 1, Math.max(0, Math.floor(deg / 3.5)));
+      return arr[idx] / pk;
+    };
+  } else {
+    fAt = deg => {
+      if (deg <= 8) return 0.03 * (deg / 8);
+      if (deg <= degPeak) return 0.03 + 0.97 * Math.pow(Math.sin(((deg - 8) / (degPeak - 8)) * Math.PI / 2), 1.45);
+      return Math.exp(-Math.pow((deg - degPeak) / 15, 1.85));
+    };
+  }
   const rebLevel = 1 - rebPct / 100;
-  const degReb = degPeak + 15 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.85);
+  let degReb = degPeak + 15 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.85);
+  if (useLast) {
+    const arr = C.cur, pk = Math.max(50, ...arr), pi = arr.indexOf(pk), lvl = pk * rebLevel;
+    degReb = Math.min(140, degPeak + 18);
+    for (let i = pi + 1; i < arr.length; i++) {
+      if (arr[i] <= lvl) { degReb = i * 3.5 + 1.75; break; }
+    }
+  }
   const degGate = gateOn ? Math.max(minA, 58) : minA;
   // Mirror sp_det_stop_target and SP_STOP_MARGIN. The margin starts at separation.
   const target = Math.max(degGate, degReb + followA);
@@ -928,6 +1079,8 @@ function spDiagDraw() {
   }
 }
 $("spcard").addEventListener("click", e => {
+  const scb = e.target.closest("#spscenseg button[data-spsc]");
+  if (scb) { SPU.scen = scb.dataset.spsc; spDiagDraw(); return; }
   const b = e.target.closest("button[data-sp]");
   if (!b || b.disabled) return;
   spStep(b.dataset.sp, +b.dataset.d);

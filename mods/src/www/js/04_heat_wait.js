@@ -1,8 +1,21 @@
 // ---------- resin heating (sgheat.c + sgheat_ctl.h, single target 20-45 C, instant switches) ----------
 // One unified target temperature controls both Pre-heat now and Auto-heat for prints (writes tpre = tprint).
 // Turning Pre-heat now ON also enables Auto-heat for prints so starting a print always waits for target.
-const HT = {open: false, busy: false, timer: 0, last: null};
+const HT = {open: false, busy: false, timer: 0, last: null, bumpT: 0};
 const HMIN = 20, HMAX = 45, PRE_WARN = 30;
+const VISC_NAMES = ["Learning", "Thin", "Normal", "Viscous", "Heavy"];
+window.sgViscLabel = cls => VISC_NAMES[cls] || "Learning";
+window.sgViscInfo = function (TA) {
+  if (!TA) return null;
+  const cls = Number.isFinite(TA.visc_cls) ? TA.visc_cls : 0;
+  const n = Number.isFinite(TA.visc_n) ? TA.visc_n : 0;
+  const idx = Number.isFinite(TA.visc) ? TA.visc : 1.0;
+  const tail = Number.isFinite(TA.visc_tail) ? TA.visc_tail : 0;
+  const tr = Number.isFinite(TA.visc_tr) ? TA.visc_tr : 0;
+  const run = Number.isFinite(TA.visc_run) ? TA.visc_run : 0;
+  const arrow = Math.abs(tr) >= 0.10 ? (tr > 0 ? " ↑" : " ↓") : "";
+  return {cls, label: VISC_NAMES[cls] || "Learning", n, idx, tail, tr, arrow, run};
+};
 const clampT = (id, v) => Math.min(+(($(id) && $(id).max) || HMAX), Math.max(HMIN, Math.round(v)));
 const curHeatTemp = () => clampT("htemp", +$("htemp").value || 30);
 
@@ -18,6 +31,7 @@ function heatOpen(open) {
   if (open) {
     if (hasHeater(H)) {
       $("hpre").checked = !!H.pre; $("hhp").checked = !!H.hp;
+      if ($("hvboost")) $("hvboost").checked = !!H.vboost;
       $("htemp").value = clampT("htemp", H.tprint || H.tpre || 30);
     }
     HT.last = null;
@@ -78,15 +92,18 @@ function heatRender() {
     return;
   }
   const curTemp = H.tprint || H.tpre || 30;
-  const cur = {pre: !!H.pre, hp: !!H.hp, temp: curTemp}, was = HT.last || cur;
+  const cur = {pre: !!H.pre, hp: !!H.hp, vb: !!H.vboost, temp: curTemp}, was = HT.last || cur;
   if (!HT.busy) {
     if (cur.pre !== was.pre) $("hpre").checked = cur.pre;
     if (cur.hp !== was.hp) $("hhp").checked = cur.hp;
+    if ($("hvboost") && cur.vb !== was.vb) $("hvboost").checked = cur.vb;
     if (cur.temp !== was.temp && document.activeElement !== $("htemp") && !HT.timer) $("htemp").value = clampT("htemp", cur.temp);
   }
   HT.last = cur;
+  const boostC = H.boost > 0 ? H.boost : 0;
   const tgt = heatTarget();
-  $("hstate").textContent = H.state === 3 ? "Pre-heating" : H.printing && H.hp ? "Heating during print" :
+  const effTgt = boostC > 0 && H.eff_t > 0 ? H.eff_t : tgt;
+  $("hstate").textContent = H.state === 3 ? "Pre-heating" : H.printing && H.hp ? (boostC > 0 ? `Heating (+${boostC} °C boost)` : "Heating during print") :
     H.state ? "Heating" : H.pre || H.hp ? "Armed" : "Off";
   $("hstate").className = "status" + (H.state || (H.printing && H.hp) ? " warm" : H.pre || H.hp ? " printing" : "");
   if ($("hpill")) {
@@ -95,14 +112,37 @@ function heatRender() {
     $("hpill").className = "dlpill honly" + (isHeating ? " red" : (H.pre || H.hp) ? " on" : "");
   }
   $("hsub").innerHTML = H.t == null ? "Vat temperature: no sensor reading" :
-    `Vat ${H.t.toFixed(1)} °C` + (tgt != null ? ` → <span class="warm">${tgt} °C</span>` : "");
-  const f = H.t != null && tgt != null ? (H.t - HMIN) / (tgt - HMIN) : 0;
+    `Vat ${H.t.toFixed(1)} °C` + (effTgt != null ? ` → <span class="warm">${effTgt} °C</span>` + (boostC > 0 ? ` (+${boostC} °C viscosity boost)` : "") : "");
+  const f = H.t != null && effTgt != null ? (H.t - HMIN) / (effTgt - HMIN) : 0;
   $("hbar").style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
-  $("hscalet").textContent = tgt != null ? `${tgt} °C` : "no target";
+  $("hscalet").textContent = effTgt != null ? `${effTgt} °C` : "no target";
   $("hpre").disabled = HT.busy || (H.printing && !H.pre);
   $("hhp").disabled = HT.busy;
+  if ($("hvboost")) $("hvboost").disabled = HT.busy;
+  if ($("hvboostsub")) {
+    $("hvboostsub").textContent = boostC > 0
+      ? `Active: boosted ${curTemp} °C → ${effTgt} °C (+${boostC} °C, resets when print ends)`
+      : (H.vboost && !H.hp
+        ? "Armed (enable Auto-heat for prints above to allow automatic +2 °C steps)"
+        : "Automatically raises print target (+2 °C steps, max +6 °C / 40 °C) when resin measures Viscous or Heavy");
+  }
   if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Now", $("hpre").disabled ? (H.printing ? "Pre-heat is not possible while printing." : "Updating…") : "Starts warming the vat immediately while idle and enables Auto-heat so any print waits until target temperature is reached.");
   $("hwarn").hidden = !(+$("htemp").value > PRE_WARN && $("hpre").checked);
+  const TA = L && L.tauto && L.tauto.ok ? L.tauto : null;
+  const vi = window.sgViscInfo ? window.sgViscInfo(TA) : null;
+  const maxSafe = Math.min(40, H.max > 1 ? H.max - 1 : 40);
+  const bumpBase = H.hp ? (effTgt || curTemp) : Math.max(curTemp, H.t != null ? Math.round(H.t) : 25);
+  const bumpT = Math.min(maxSafe, bumpBase + 3);
+  const showSuggest = !!(H.printing && vi && vi.cls >= 3 && vi.run >= 5 && H.t != null && H.t < 35 && (!H.vboost || !H.hp) && bumpT > (H.hp ? (effTgt || curTemp) : Math.round(H.t)));
+  if ($("hvwrap")) {
+    $("hvwrap").hidden = !showSuggest;
+    if (showSuggest) {
+      HT.bumpT = bumpT;
+      $("hvmsg").textContent = `${vi.label} (${vi.idx.toFixed(2)}×) at ${H.t.toFixed(1)} °C — warm vat to ${bumpT} °C?`;
+      $("hvbump").textContent = `+3 °C → ${bumpT} °C`;
+      $("hvbump").disabled = HT.busy;
+    }
+  }
   for (const p of document.querySelectorAll("#heatcard .presets")) {
     const v = +$(p.dataset.t).value;
     for (const b of p.children) b.classList.toggle("on", +b.textContent === v);
@@ -157,6 +197,27 @@ $("hpre").addEventListener("change", () => {
 $("hhp").addEventListener("change", () => {
   const on = $("hhp").checked, t = curHeatTemp();
   heatSend($("hpre").checked ? 1 : 0, on ? 1 : 0, t, on ? `Auto-heat for prints on (${t} °C)` : "Auto-heat for prints off");
+});
+if ($("hvboost")) $("hvboost").addEventListener("change", async () => {
+  const on = $("hvboost").checked;
+  HT.busy = true; heatRender();
+  try {
+    await cmd(`heatboost ${on ? 1 : 0}`);
+    toast(on ? "Viscosity Auto-Heat Boost enabled (+2 °C steps, max +6 °C / 40 °C)" : "Viscosity Auto-Heat Boost off");
+  } catch (e) {
+    toast("Auto-Heat Boost: " + e.message, true);
+    const H = heat();
+    if (H) $("hvboost").checked = !!H.vboost;
+  }
+  HT.busy = false; HT.last = null; heatRender();
+});
+if ($("hvbump")) $("hvbump").addEventListener("click", () => {
+  const H = heat();
+  if (!H || !HT.bumpT) return;
+  const t = clampT("htemp", HT.bumpT);
+  $("htemp").value = t;
+  $("hhp").checked = true;
+  heatSend($("hpre").checked ? 1 : 0, 1, t, `Target raised to ${t} °C for viscous resin (Auto-heat on)`);
 });
 $("hmin").addEventListener("change", () => { $("hmin").value = Math.max(1, Math.floor(+$("hmin").value) || 10); try { localStorage.sgmixmin = $("hmin").value; } catch (e) {} });
 try { if (localStorage.sgmixmin) $("hmin").value = localStorage.sgmixmin; } catch (e) {}
@@ -242,11 +303,23 @@ $("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
 $("pcstop").addEventListener("click", () => plateSend("zstop"));
 
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
-const DW = {open: false, busy: false, hov: null, vmode: null, diagBlk: "norm", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
+const DW = {open: false, busy: false, hov: null, vmode: null, diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
+function manAdv() {
+  const M = L && L.man;
+  return M ? M : {ra: 0, rr: 4, dwr: 0, dwa: 0, dws: 0, rsq: 0, dlsm: 0, dlst: 400, dln: 0, dlaw: 0, dlm: 10, dlr: 6, raft: 0, rn: 0, fn: 1, nk: 0};
+}
+async function sendManAdv(patch, msg) {
+  const c = {...manAdv(), ...(patch || {})};
+  const line = `manadv ${c.ra ? 1 : 0} ${Math.max(0, Math.min(10, Math.round(c.rr)))} ${c.dwr ? 1 : 0} ${c.dwa ? 1 : 0} ${c.dws ? 1 : 0} ${c.rsq > 0 ? Math.max(1500, Math.min(6000, Math.round(c.rsq))) : 0} ${c.dlsm ? 1 : 0} ${Math.max(80, Math.min(700, Math.round(c.dlst)))} ${c.dln ? 1 : 0} ${c.dlaw ? 1 : 0} ${Math.max(10, Math.min(40, Math.round(c.dlm)))} ${Math.max(4, Math.min(15, Math.round(c.dlr)))}`;
+  await cmd(line);
+  if (msg) toast(msg);
+}
+window.manAdv = manAdv;
+window.sendManAdv = sendManAdv;
 const DW_PRESETS = {
-  fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 20},
-  bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 25},
-  thick: {g: 3.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 7.50, em: 3.0, emx: 35}
+  fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 30},
+  bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 45},
+  thick: {g: 3.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 7.50, em: 3.0, emx: 75}
 };
 function dwPresetMatch() {
   const g = parseDec($("dwg").value), w = parseDec($("dww").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
@@ -266,7 +339,7 @@ const isEarlyLayer = (W, layer0) => (W.en || 0) > 0 && (layer0 | 0) + 1 <= W.en;
 const effGrad = (W, layer0) => isEarlyLayer(W, layer0) ? (W.egrad || 7) : W.grad;
 const effWin = W => W.win;
 const effMin = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emin || 2) : W.min;
-const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 25) : (W.maxw || 45);
+const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 45) : (W.maxw || 45);
 const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };
 const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
 const fmtS = s => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`;
@@ -452,6 +525,12 @@ function waitRender() {
     if (nfWarn) $("dwnfwarn").textContent = `Sensor noise (~${W.nf.toFixed(2)} g) is close to your ${W.grad.toFixed(2)} g threshold (${W.nm} layers hit the max wait cap) — try raising Settle threshold.`;
   }
   if (taOn) {
+    if ($("dwratemod")) $("dwratemod").hidden = true;
+    if ($("dwwautorow")) $("dwwautorow").hidden = true;
+    if ($("dwarearow")) $("dwarearow").hidden = true;
+    if ($("dwenrow")) $("dwenrow").hidden = false;
+    if ($("dwgunit")) $("dwgunit").textContent = "g";
+    if ($("dwegunit")) $("dwegunit").textContent = "g";
     $("dwstate").textContent = "Full Auto";
     $("dwstate").className = "status auto-st";
     const raftTxt = TA.raft ? "Auto-N raft · " : "";
@@ -490,6 +569,19 @@ function waitRender() {
     $("dwemax").value = emx.toFixed(0);
     $("dwdb").checked = !!W.db;
   }
+  if ($("dwratemod")) $("dwratemod").hidden = false;
+  if ($("dwwautorow")) $("dwwautorow").hidden = false;
+  if ($("dwarearow")) $("dwarearow").hidden = false;
+  const M = manAdv(), isRate = !!M.dwr, winAuto = !!M.dwa, areaOn = !!M.dws, raftAuto = !!M.ra;
+  const hzNow = L && L.gauge ? (L.gauge.hz || 40) : 40;
+  const effAutoW = hzNow > 0 && hzNow < 15 ? 1.0 : 0.5;
+  if ($("dwgunit")) $("dwgunit").textContent = isRate ? "g/s" : "g";
+  if ($("dwegunit")) $("dwegunit").textContent = isRate ? "g/s" : "g";
+  if ($("dwrate")) $("dwrate").querySelectorAll("button[data-dwr]").forEach(b => b.classList.toggle("on", +b.dataset.dwr === (isRate ? 1 : 0)));
+  if ($("dwwauto")) { $("dwwauto").checked = winAuto; $("dwwauto").disabled = DW.busy; }
+  if ($("dwarea")) { $("dwarea").checked = areaOn; $("dwarea").disabled = DW.busy; }
+  if ($("dwenrow")) $("dwenrow").hidden = raftAuto;
+  if ($("dwensub")) $("dwensub").textContent = raftAuto ? "Managed by Auto-N raft detection" : "Synced with Slow start layers (0 = off)";
   $("dwapply").hidden = false;
   $("dwstate").textContent = W.dw ? "On" : "Off";
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
@@ -514,10 +606,12 @@ function waitRender() {
     $("dwdb").checked = !!W.db;
   }
   if ($("dwgrate")) {
-    const gCur = parseDec($("dwg").value), wCur = parseDec($("dww").value);
-    $("dwgrate").textContent = Number.isFinite(gCur) && Number.isFinite(wCur) && wCur > 0 ? `· ${(gCur / wCur).toFixed(2)} g/s` : "";
+    const gCur = parseDec($("dwg").value), wCur = winAuto ? effAutoW : parseDec($("dww").value);
+    $("dwgrate").textContent = isRate
+      ? `· rate mode`
+      : (Number.isFinite(gCur) && Number.isFinite(wCur) && wCur > 0 ? `· ${(gCur / wCur).toFixed(2)} g/s` : "");
   }
-  const earlyOff = !(+$("dwen").value > 0);
+  const earlyOff = !raftAuto && !(+$("dwen").value > 0);
   const preExact = dwPresetMatch();
   if (preExact && preExact !== DW.base) { DW.base = preExact; try { localStorage.setItem("sgdwpre", preExact); } catch (e) {} }
   for (const b of document.querySelectorAll("[data-dwpre]")) {
@@ -526,8 +620,10 @@ function waitRender() {
     b.classList.toggle("mod", !preExact && k === DW.base);
     b.disabled = DW.busy;
   }
-  for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
-  document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy; });
+  for (const id of ["dwg", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
+  $("dww").disabled = DW.busy || winAuto;
+  if (winAuto && document.activeElement !== $("dww")) $("dww").value = effAutoW.toFixed(1);
+  document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy || (winAuto && b.dataset.w === "dww"); });
   $("dwearlygrid").hidden = earlyOff;
   for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
   document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
@@ -563,6 +659,27 @@ function dwSyncView(W) {
       b.setAttribute("aria-selected", on ? "true" : "false");
     }
   }
+  const hasBins = !!(W && W.wbins && W.wbins.length >= 4);
+  if (!hasBins && DW.scen === "last") DW.scen = "sim";
+  if ($("dwscenseg")) {
+    $("dwscenseg").hidden = mode !== "sim" || !hasBins;
+    if ($("dwsc-last")) {
+      $("dwsc-last").hidden = !hasBins;
+      if (hasBins) $("dwsc-last").textContent = `Last (L${sessionLayerNumber(W.wbl >= 0 ? W.wbl : 0)})`;
+    }
+    for (const b of document.querySelectorAll("#dwscenseg button[data-dwsc]")) {
+      const on = b.dataset.dwsc === DW.scen;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  }
+}
+for (const b of document.querySelectorAll("#dwscenseg button[data-dwsc]")) {
+  b.addEventListener("click", () => {
+    DW.scen = b.dataset.dwsc;
+    dwSyncView(wait());
+    dwDiagDraw();
+  });
 }
 for (const b of document.querySelectorAll("#dwvseg button[data-dwv]")) {
   b.addEventListener("click", () => {
@@ -640,30 +757,57 @@ function dwDiagDraw() {
   const earlyN = Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
   const isEarly = earlyN > 0 && DW.diagBlk === "early";
   const thr = isEarly
-    ? Math.max(0.05, Math.min(20, num("dweg", W ? (W.egrad || 7) : 7)))
-    : Math.max(0.05, Math.min(20, num("dwg", W ? W.grad : 3.5)));
-  const win = Math.max(0.5, Math.min(30, num("dww", W ? W.win : 0.5)));
+    ? Math.max(0.05, Math.min(30, num("dweg", W ? (W.egrad || 7) : 7)))
+    : Math.max(0.05, Math.min(30, num("dwg", W ? W.grad : 3.5)));
+  const win = Math.max(0.3, Math.min(30, num("dww", W ? W.win : 0.5)));
   const minW = isEarly
-    ? Math.max(0.5, Math.min(60, num("dwem", W ? (W.emin || 2) : 2)))
-    : Math.max(0.5, Math.min(60, num("dwm", W ? W.min : 0.5)));
+    ? Math.max(0.3, Math.min(60, num("dwem", W ? (W.emin || 2) : 2)))
+    : Math.max(0.3, Math.min(60, num("dwm", W ? W.min : 0.5)));
   const maxW = isEarly
     ? Math.max(2, Math.min(300, num("dwemax", W ? (W.emax || 25) : 25)))
     : Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 30) : 30)));
-  const dkey = `${isEarly ? "E" : "N"}|${thr}|${win}|${minW}|${maxW}|${earlyN}`;
+  const isRate = !!(manAdv().dwr && !(L && L.tauto && L.tauto.on));
+  const useLast = DW.scen === "last" && W && W.wbins && W.wbins.length >= 4;
+  const binSig = useLast ? W.wbins.length + ":" + W.wbins[0] + ":" + W.wbins[2] : "";
+  const dkey = `${isEarly ? "E" : "N"}|${isRate ? "R" : "W"}|${useLast ? "L" + binSig : "S"}|${thr}|${win}|${minW}|${maxW}|${earlyN}`;
   if (svg.dataset.dkey === dkey) return;
   svg.dataset.dkey = dkey;
 
-  // Normalized visual timeline so small Min/Settle and large Max remain readable together
+  const thrWin = isRate ? thr * win : thr;
   const xL = 44, xR = 442, yTop = 28, yBot = 162, plotW = xR - xL, plotH = yBot - yTop;
-  const fPeak = isEarly ? 32 : 22;  // simulated initial pressure drift peak (Δg per window)
-  const tau = isEarly ? 1.65 : 1.15; // raft layers relax slower than normal layers
-  const fAt = t => fPeak * Math.exp(-t / tau);
-  // Time when pressure drift drops below threshold
-  const tCross = Math.max(0, -tau * Math.log(Math.min(0.98, thr / fPeak)));
-  const tSettleEnd = Math.max(minW, tCross + win);
-  const hitMax = tSettleEnd >= maxW;
-  const tUv = hitMax ? maxW : tSettleEnd;
-  const tMaxPlot = Math.max(maxW, tUv * 1.15, 12);
+  let fPeak, tCross, tSettleEnd, hitMax, tUv, tMaxPlot, fAt;
+  if (useLast) {
+    const bins = W.wbins;
+    const nB = bins.length;
+    fPeak = Math.max(20, ...bins);
+    const durS = Math.max(nB * 0.1, win + 0.5);
+    tMaxPlot = Math.max(durS * 1.15, maxW > 0 && durS > maxW ? durS : 4.0);
+    fAt = t => {
+      const idx = Math.min(nB - 1, Math.max(0, Math.floor(t / 0.1)));
+      return bins[idx];
+    };
+    const wB = Math.max(2, Math.round(win * 10));
+    let found = -1;
+    for (let i = wB; i < nB; i++) {
+      const ts = (i + 1) * 0.1;
+      if (ts < minW || ts < win) continue;
+      const drop = Math.abs(bins[i - wB] - bins[i]);
+      if (drop < thrWin) { found = ts; break; }
+    }
+    tSettleEnd = found >= 0 ? found : Math.max(minW, nB * 0.1);
+    tCross = Math.max(0, tSettleEnd - win);
+    hitMax = tSettleEnd >= maxW;
+    tUv = hitMax ? maxW : tSettleEnd;
+  } else {
+    fPeak = isEarly ? 32 : 22;
+    const tau = isEarly ? 1.65 : 1.15;
+    fAt = t => fPeak * Math.exp(-t / tau);
+    tCross = Math.max(0, -tau * Math.log(Math.min(0.98, thrWin / fPeak)));
+    tSettleEnd = Math.max(minW, tCross + win);
+    hitMax = tSettleEnd >= maxW;
+    tUv = hitMax ? maxW : tSettleEnd;
+    tMaxPlot = Math.max(maxW, tUv * 1.15, 12);
+  }
 
   // Piecewise-compressed X mapping: gives comfortable room to early seconds + max ceiling
   const xOf = t => {
@@ -679,7 +823,7 @@ function dwDiagDraw() {
   const xCross = xOf(Math.min(tCross, tMaxPlot));
   const xUv = xOf(Math.min(tUv, tMaxPlot));
   const xMax = xOf(Math.min(maxW, tMaxPlot));
-  const yThr = yOf(thr);
+  const yThr = yOf(Math.min(fPeak, thrWin));
 
   // Build crisp exponential decay polyline (denser sampling near t=0 for a sharp initial drop)
   const pts = [];
@@ -768,6 +912,38 @@ for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax
   });
   $(id).addEventListener("input", waitRender);
 }
+if ($("dwrate")) $("dwrate").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-dwr]");
+  if (!b || DW.busy) return;
+  const want = +b.dataset.dwr ? 1 : 0, M = manAdv(), W = wait();
+  if (want === (M.dwr ? 1 : 0) || !W) return;
+  const wVal = Math.max(0.3, parseDec($("dww").value) || W.win || 0.5);
+  const curG = parseDec($("dwg").value) || W.grad;
+  const curEg = parseDec($("dweg").value) || (W.egrad || 7);
+  const newG = Math.max(0.05, Math.min(30, want ? curG / wVal : curG * wVal));
+  const newEg = Math.max(0.05, Math.min(30, want ? curEg / wVal : curEg * wVal));
+  DW.busy = true; waitRender();
+  try {
+    await sendManAdv({dwr: want}, want ? "Threshold switched to Rate (g/s)" : "Threshold switched to Per window (g)");
+    await cmd(waitLine(W.dw, W.wh, newG, W.win, W.min, W.db, 0, W.maxw || 45));
+    await cmd(`waitearly ${W.en !== undefined ? W.en : 20} ${newEg.toFixed(2)} ${(W.emin || 2).toFixed(1)} ${(W.emax || 45).toFixed(1)}`);
+    $("dwg").value = newG.toFixed(2);
+    $("dweg").value = newEg.toFixed(2);
+  } catch (err) { toast("Threshold mode: " + err.message, true); }
+  DW.busy = false; waitRender();
+});
+if ($("dwwauto")) $("dwwauto").addEventListener("change", async () => {
+  DW.busy = true; waitRender();
+  try { await sendManAdv({dwa: $("dwwauto").checked ? 1 : 0}, $("dwwauto").checked ? "Auto hold window enabled" : "Manual hold window enabled"); }
+  catch (err) { toast("Auto window: " + err.message, true); }
+  DW.busy = false; waitRender();
+});
+if ($("dwarea")) $("dwarea").addEventListener("change", async () => {
+  DW.busy = true; waitRender();
+  try { await sendManAdv({dws: $("dwarea").checked ? 1 : 0}, $("dwarea").checked ? "Area-scaled threshold enabled" : "Area-scaled threshold disabled"); }
+  catch (err) { toast("Area scaling: " + err.message, true); }
+  DW.busy = false; waitRender();
+});
 $("dwdb").addEventListener("change", waitRender);
 for (const b of document.querySelectorAll("[data-dwpre]")) b.addEventListener("click", () => {
   const k = b.dataset.dwpre, p = DW_PRESETS[k]; if (!p) return;

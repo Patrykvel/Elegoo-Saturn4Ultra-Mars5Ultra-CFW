@@ -344,7 +344,10 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwd
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#alertdismiss", "#zchkfix",
-  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest"].join(",");
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest",
+  "#dwrate button", "#dwwauto", "label:has(#dwwauto)", "#dwarea", "label:has(#dwarea)", "#traftmode button", "#tmanload button", "#tramp", "#trm", "#trp", "#tret-sq", "#tretsqm", "#tretsqp",
+  "#dlsmode button", "#dl-stress", "#dlstm", "#dlstp", "#dlneck", "label:has(#dlneck)", "#dlaw", "label:has(#dlaw)", "#dlmin", "#dlminm", "#dlminp", "#dlramp", "#dlrmpm", "#dlrmpp",
+  "#rptiltsw", "label:has(#rptiltsw)", "#rptiltmode button", "#rptiltpre button", "#rpmancap"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
 const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #awcard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";
@@ -396,7 +399,7 @@ async function loginAsk() {                                // true = logged in
     }
     for (;;) {
       if (!await ask({title: "Log in", ok: "Log in",
-          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("ch-4", "Login &amp; Password")}</div>` +
+          body: `<div id="lgq"><div style="display: flex; justify-content: flex-end">${manualBtnHtml("login", "Login &amp; Password")}</div>` +
             pwBox("lpw", "Printer password", "current-password") + `<div class="derr" data-err></div>` +
             `<label style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px"><input type="checkbox" id="lstay"> Stay logged in on this computer</label></div>`,
           init: () => { $("lpw").focus(); pwEnter(["lpw"]); if (msg) $("dbody").querySelector("[data-err]").textContent = msg; },

@@ -283,6 +283,10 @@ function tiltRender() {
     $("tcstate").textContent = TA.raft ? "Full Auto · Raft" : "Full Auto";
     $("tcstate").className = "status auto-st";
     if ($("tblockseg")) $("tblockseg").hidden = true;
+    if ($("tmanload")) $("tmanload").hidden = true;
+    if ($("traftmode")) $("traftmode").hidden = true;
+    if ($("trampwrap")) $("trampwrap").hidden = true;
+    if ($("tretsqbox")) $("tretsqbox").hidden = true;
     if ($("tN")) { $("tN").value = autoN; $("tN").disabled = true; }
     $("tnm").disabled = $("tnp").disabled = true;
     $("tnapply").hidden = true;
@@ -300,6 +304,20 @@ function tiltRender() {
     return;
   }
   if ($("tblockseg")) $("tblockseg").hidden = false;
+  if ($("tmanload")) $("tmanload").hidden = false;
+  if ($("traftmode")) $("traftmode").hidden = false;
+  if ($("tretsqbox")) $("tretsqbox").hidden = false;
+  const M = typeof manAdv === "function" ? manAdv() : {ra: 0, rr: 4, rsq: 0};
+  if ($("traftmode")) $("traftmode").querySelectorAll("button[data-traft]").forEach(b => {
+    const on = +b.dataset.traft === (M.ra ? 1 : 0);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  if ($("tnstepwrap")) $("tnstepwrap").hidden = !!M.ra;
+  if ($("tnmodesub")) $("tnmodesub").textContent = M.ra ? "Auto-N raft detector active for Wait, Tilt Speed & Dynamic Tilt" : "Shared base/raft phase for Wait, Tilt Speed, and Dynamic Tilt";
+  if ($("trampwrap")) $("trampwrap").hidden = false;
+  if ($("tramp") && document.activeElement !== $("tramp")) $("tramp").value = M.rr;
+  if ($("tret-sq") && document.activeElement !== $("tret-sq")) $("tret-sq").value = M.rsq || 0;
   $("tapply").hidden = $("tstock").hidden = $("treload").hidden = false;
   if (TL.sent && !T.pend) { TL.sent = false; TL.dirty = false; TL.nDirty = false; TL.nVal = null; }
   if (!TL.dirty || !TL.d) TL.d = now.slice();
@@ -310,6 +328,8 @@ function tiltRender() {
     TL.d[0] = TL.nVal;
   }
   const D = TL.d, fix = !!(T.on && T.inst), dlOn = !!(L.dl && L.dl.on);
+  $("tcstate").textContent = T.cust ? "On" : "Off";
+  $("tcstate").className = "status" + (T.cust ? " printing" : "");
   $("tcon").checked = !!T.cust;
   $("tcnote").textContent = T.cust ? "· on: custom speeds active" : dlOn ? "· off, but Dynamic Lift uses these speeds" : "· off: stock speeds";
   if (document.activeElement !== $("tN")) $("tN").value = D[0];
@@ -466,9 +486,28 @@ function dlRender(fix) {
   const effLim = taOn ? TA.lim : d.lim;
   if (document.activeElement !== $("dl-lim") || taOn) $("dl-lim").value = effLim;
   const bandLo = dlLow(effLim);
+  const M = typeof manAdv === "function" ? manAdv() : {dlsm: 0, dlst: 400, dln: 0, dlaw: 0, dlm: 10, dlr: 6};
+  const smOn = !taOn && !!M.dlsm;
+  if ($("dllimlbl")) $("dllimlbl").textContent = smOn ? "Max force cap" : "Max peel force";
+  if ($("dlsmwrap")) $("dlsmwrap").hidden = taOn;
+  if ($("dlstressrow")) $("dlstressrow").hidden = taOn || !smOn;
+  if ($("dlneckwrap")) $("dlneckwrap").hidden = taOn;
+  if ($("dlawwrap")) $("dlawwrap").hidden = taOn;
+  if ($("dlminrow")) $("dlminrow").hidden = taOn;
+  if ($("dlramprow")) $("dlramprow").hidden = taOn;
+  if (!taOn) {
+    if ($("dlsmode")) $("dlsmode").querySelectorAll("button[data-dlsm]").forEach(b => b.classList.toggle("on", +b.dataset.dlsm === (smOn ? 1 : 0)));
+    if ($("dl-stress") && document.activeElement !== $("dl-stress")) $("dl-stress").value = M.dlst;
+    if ($("dlneck")) { $("dlneck").checked = !!M.dln; $("dlneck").disabled = busy; }
+    if ($("dlaw")) { $("dlaw").checked = !!M.dlaw; $("dlaw").disabled = busy; }
+    if ($("dlmin") && document.activeElement !== $("dlmin")) $("dlmin").value = M.dlm;
+    if ($("dlramp") && document.activeElement !== $("dlramp")) $("dlramp").value = M.dlr;
+  }
   $("dlband").textContent = taOn
     ? `Full Auto (${TA.st} g/cm² · front ${TA.ec.toFixed(1)} cm²) · sweet spot ${bandLo}–${effLim} g`
-    : `Sweet spot: ${bandLo}–${effLim} g · slows down above ${effLim} g, speeds up below ${bandLo} g`;
+    : smOn
+      ? `Stress budget ${M.dlst} g/cm² · cap ${effLim} g${M.dln ? " · Neck guard ON" : ""}`
+      : `Sweet spot: ${bandLo}–${effLim} g · slows down above ${effLim} g, speeds up below ${bandLo} g`;
   if ($("dlstate")) {
     $("dlstate").textContent = taOn ? "Full Auto" : (D.on ? "On" : "Off");
     $("dlstate").className = "status" + (taOn ? " auto-st" : D.on ? " printing" : "");
@@ -716,6 +755,78 @@ $("dlas").addEventListener("change", () => {
 if ($("dlsuc")) $("dlsuc").addEventListener("change", () => {
   const on = $("dlsuc").checked ? 1 : 0;
   dlSend("dynlift suction " + on, on ? "Suction Cup Protection enabled" : "Suction Cup Protection disabled (observe-only)");
+});
+if ($("traftmode")) $("traftmode").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-traft]"); if (!b) return;
+  const ra = +b.dataset.traft ? 1 : 0;
+  try { await sendManAdv({ra}, ra ? "Shared Auto-N raft detector enabled" : "Fixed N raft count enabled"); }
+  catch (err) { toast("Raft mode: " + err.message, true); }
+});
+const wireManStep = (mId, pId, iId, key, lo, hi, stp, label) => {
+  const apply = async v => {
+    const val = Math.max(lo, Math.min(hi, Math.round(v)));
+    if ($(iId)) $(iId).value = val;
+    try { await sendManAdv({[key]: val}, `${label}: ${val}`); }
+    catch (err) { toast(`${label}: ` + err.message, true); }
+  };
+  if ($(mId)) $(mId).addEventListener("click", () => apply((parseFloat($(iId).value) || lo) - stp));
+  if ($(pId)) $(pId).addEventListener("click", () => apply((parseFloat($(iId).value) || lo) + stp));
+  if ($(iId)) $(iId).addEventListener("change", () => apply(parseFloat($(iId).value) || lo));
+};
+wireManStep("trm", "trp", "tramp", "rr", 0, 10, 1, "Post-raft ramp (layers)");
+wireManStep("dlstm", "dlstp", "dl-stress", "dlst", 80, 700, 20, "Stress budget (g/cm²)");
+wireManStep("dlminm", "dlminp", "dlmin", "dlm", 10, 40, 2, "Min peel speed (°/s)");
+wireManStep("dlrmpm", "dlrmpp", "dlramp", "dlr", 4, 15, 1, "Ramp-up speed (%)");
+if ($("tretsqm") && $("tretsqp") && $("tret-sq")) {
+  const applySq = async v => {
+    let val = Math.round(v);
+    if (val > 0 && val < 1500) val = v > (manAdv().rsq || 0) ? 1500 : 0;
+    if (val > 6000) val = 6000;
+    $("tret-sq").value = val;
+    try { await sendManAdv({rsq: val}, val ? `Max return squish: ${val} g` : "Max return squish off"); }
+    catch (err) { toast("Return squish: " + err.message, true); }
+  };
+  $("tretsqm").addEventListener("click", () => applySq((parseFloat($("tret-sq").value) || 0) - 250));
+  $("tretsqp").addEventListener("click", () => applySq((parseFloat($("tret-sq").value) || 0) + 250));
+  $("tret-sq").addEventListener("change", () => applySq(parseFloat($("tret-sq").value) || 0));
+}
+if ($("dlsmode")) $("dlsmode").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-dlsm]"); if (!b) return;
+  const sm = +b.dataset.dlsm ? 1 : 0;
+  try { await sendManAdv({dlsm: sm}, sm ? "Dynamic Lift: Stress budget mode (g/cm²)" : "Dynamic Lift: Fixed force mode (g)"); }
+  catch (err) { toast("Force mode: " + err.message, true); }
+});
+if ($("dlneck")) $("dlneck").addEventListener("change", async () => {
+  try { await sendManAdv({dln: $("dlneck").checked ? 1 : 0}, $("dlneck").checked ? "Support-Neck Guard enabled" : "Support-Neck Guard disabled"); }
+  catch (err) { toast("Neck guard: " + err.message, true); }
+});
+if ($("dlaw")) $("dlaw").addEventListener("change", async () => {
+  try { await sendManAdv({dlaw: $("dlaw").checked ? 1 : 0}, $("dlaw").checked ? "Static-peel Anti-Windup enabled" : "Static-peel Anti-Windup disabled"); }
+  catch (err) { toast("Anti-Windup: " + err.message, true); }
+});
+if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-mload]"); if (!b) return;
+  const pre = +b.dataset.mload;
+  const presets = [
+    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 0.8, dwmx: 45, egrad: 7.0, emx: 60},
+    {name: "Balanced", st: 400, r1: 80, r2: 136, t1: 140, t2: 50, min: 45, win: 11, reb: 35, dwg: 5.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60},
+    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.4, dwm: 0.4, dwmx: 30, egrad: 14.0, emx: 45}
+  ];
+  const p = presets[pre]; if (!p) return;
+  if (!await ask({title: `Load ${p.name} base into Manual?`, body: `Replaces your Manual Tilt, Dynamic Wait, Dynamic Lift, and Dynamic Tilt values with the <b>${p.name} (${p.st} g/cm²)</b> Physics v2 starting profile. Stays 100% Manual afterward.`, ok: `Load ${p.name}`})) return;
+  const W = wait(), P = L && L.peel, n = sharedN();
+  try {
+    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: 8});
+    if (W) {
+      await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
+      await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);
+    }
+    const tv = [n, 100, 30, 30, 90, 30, 50, p.t1, p.t2, p.r1, p.r2, 30, 50];
+    await cmd("tilt " + tv.join(" "));
+    await cmd(`dynlift 1 8000 1 1`);
+    if (P && P.ok) await cmd(spLine(1, {min: p.min, bl: n, win: p.win, grad: p.reb, vis: 1, snap: P.snap ? 1 : 0}));
+    toast(`${p.name} base loaded into Manual`);
+  } catch (err) { toast("Load base: " + err.message, true); }
 });
 function dlOpen(open) {
   if (open && !(L && L.dl)) return toast("Dynamic lift is not available (an older library)", true);

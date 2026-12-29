@@ -10,32 +10,33 @@
 
   if ($("setbody")) $("setbody").hidden = false;
 
-  // Per-card online User Manual chapter shortcuts ("?" button in every card header)
+  // Per-card online User Manual chapter shortcuts ("?" button in every card header; permanent semantic slugs)
   const CARD_MANUAL = {
-    forcecard:   ["ch-5",  "Overview & Live Force Graph"],
-    featcard:    ["ch-5",  "Overview & Quick Features"],
-    camcard:     ["ch-21", "Live Camera & Timelapse"],
-    filescard:   ["ch-6",  "Files & Wi-Fi Uploads"],
-    histcard:    ["ch-6",  "Print Job History"],
-    rpcard:      ["ch-7",  "Resin Profiles & UV Power"],
-    excard:      ["ch-7",  "Manual Exposure"],
-    dwcard:      ["ch-8",  "Dynamic Wait"],
-    wtcard:      ["ch-8",  "Wait Times Testing"],
-    tiltcard:    ["ch-9",  "Tilt Speeds, Slow Start & Quiet Tilt"],
-    xmcard:      ["ch-9",  "Tilt Move Test Tool"],
-    dlcard:      ["ch-10", "Dynamic Lift & Suction Protection"],
-    spcard:      ["ch-11", "Dynamic Tilt"],
-    calstudio:   ["ch-12", "Exposure Calibration Studio"],
-    efccard:     ["ch-13", "Elephant's Foot Compensation"],
-    lvlcard:     ["ch-15", "Guided Bed Leveling"],
-    calforcehub: ["ch-16", "Force Sensor Calibration"],
-    heatcard:    ["ch-19", "Vat Heating, Mixing & UV Fan"],
-    telstudio:   ["ch-20", "Telemetry Studio"],
-    setcard:     ["ch-22", "Profiles & Full Backups"],
-    fwcard:      ["ch-3",  "OTA Updates & Stock Recovery"],
-    machcard:    ["ch-22", "Machine Settings"],
-    devcard:     ["ch-22", "Diagnostics & Services"],
-    zmcard:      ["ch-22", "Z-Axis Monitor & Troubleshooting"]
+    forcecard:   ["overview",           "Overview & Live Force Graph"],
+    featcard:    ["overview",           "Overview & Quick Features"],
+    camcard:     ["camera",             "Live Camera & Timelapse"],
+    filescard:   ["files",              "Files & Wi-Fi Uploads"],
+    histcard:    ["files",              "Print Job History"],
+    rpcard:      ["resin-profiles",     "Resin Profiles & UV Power"],
+    excard:      ["resin-profiles",     "Manual Exposure"],
+    dwcard:      ["dynamic-wait",       "Dynamic Wait"],
+    wtcard:      ["dynamic-wait",       "Wait Times Testing"],
+    tiltcard:    ["tilt-speed",         "Tilt Speeds, Slow Start & Quiet Tilt"],
+    xmcard:      ["tilt-speed",         "Tilt Move Test Tool"],
+    dlcard:      ["dynamic-lift",       "Dynamic Lift & Suction Protection"],
+    spcard:      ["dynamic-tilt",       "Dynamic Tilt"],
+    calstudio:   ["calibration-studio", "Exposure Calibration Studio"],
+    awcard:      ["anti-warp",          "Anti-Warp"],
+    efccard:     ["efc",                "Elephant's Foot Compensation"],
+    lvlcard:     ["bed-leveling",       "Guided Bed Leveling"],
+    calforcehub: ["force-sensor",       "Force Sensor Calibration"],
+    heatcard:    ["heating",            "Vat Heating, Mixing & UV Fan"],
+    telstudio:   ["telemetry",          "Telemetry Studio"],
+    setcard:     ["system",             "Profiles & Full Backups"],
+    fwcard:      ["ota-updates",        "OTA Updates & Stock Recovery"],
+    machcard:    ["system",             "Machine Settings"],
+    devcard:     ["system",             "Diagnostics & Services"],
+    zmcard:      ["system",             "Z-Axis Monitor & Troubleshooting"]
   };
   const makeManualLink = (ch, topic) => {
     const a = document.createElement("a");
@@ -119,8 +120,10 @@
 
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
+    fherobox: ["Live Force Sensor", "Real-time strain-gauge reading in grams, sensor sample rate, and load bar relative to the active Peel Limit."],
+    fload:    ["Peak Layer Load", "Current layer peel peak as a percentage of the active Peel Limit, alongside estimated peel stress (g/cm²) when layer geometry is available."],
     awtab: ["Anti-Warp", "Split normal layers into complementary passes to cut resin shrinkage and run an A/B flatness test."],
-    awsw: ["Enable Anti-Warp", "Turning on also applies pending settings. This experimental mode stays enabled until switched off and adds time to each normal layer."],
+    awsw: ["Enable Anti-Warp", "Turning on also applies pending settings. Can also be toggled mid-print after confirmation (takes effect cleanly from the next layer). This experimental mode stays enabled until switched off and adds time to each normal layer."],
     awtune: ["Anti-Warp Settings", "Choose the exposure pattern, grid pitch, dark interval, and layer options."],
     awcal: ["A/B Flatness Test (.goo)", "Auto-slice and print three supported 100 × 15 mm strips using your active Resin Profile."],
     awtwo: ["2-Pass Checkerboard", "Expose alternating squares first and the complementary squares second."],
@@ -156,7 +159,7 @@
     dlreset: ["Reset Start Speed", "Resets the adaptive starting speed back to the slowest, safest speed (10 °/s)."],
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
     spreason: ["Dynamic Tilt stop reason", "Shows what set the last layer’s stop angle or prevented an early stop. Monitoring only means the angle is a prediction. See Tilt reason in Telemetry for the logged code."],
-    spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster."],
+    spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster. Brake shows the estimated deceleration in °/s² used to time the stop."],
     spvis:   ["Back-Plate Guard (Geometry Gate)", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
     spsnap:  ["Snap-off Finish", "Adds a quick fast flick during the last 12° before returning to cleanly break off any tiny hanging resin edges."],
     spmin:   ["Minimum Tilt (°)", "The smallest tilt angle allowed. Even if a layer peels very early, the vat always tilts at least this far before going back up. Your slow start layers always tilt the full 140°."],
@@ -174,6 +177,26 @@
     dwem:    ["Base Minimum Wait (s)", "Shortest pause on the first raft layers so thick squished resin always gets a moment to escape."],
     dwemax:  ["Base Maximum Wait (s)", "Safety time cap for the first raft layers so wide bases never hold up the start of a print."],
     dwdb:    ["Wait on Bottom Layers Too", "Uses Dynamic Wait on the first bottom burn-in layers too. Turn this off if you want bottom layers to use the fixed wait time from your slicer."],
+    dwrate:  ["Threshold Mode", "Switch between legacy grams-over-window (g) and physical settling rate (g/s). In Rate mode, changing hold time never silently changes how strict settling is."],
+    dwwauto: ["Auto Hold Window", "Automatically picks a responsive sliding window matched to your sensor rate: 0.5 s at 40 Hz (12K / M5U / 16K 40 Hz) or 1.0 s at 5 Hz (stock 16K)."],
+    dwarea:  ["Area-Scaled Threshold", "Gently relaxes the settling threshold on larger layers and wide rafts so big cross-sections settle cleanly without excessive waiting."],
+    dwscenseg:["Curve Source", "Preview your settings on a simulated relaxation curve or replay the real wait curve from the latest printed layer."],
+    traftmode:["Raft Detection Mode", "Fixed N uses the same manual starting-layer count for Dynamic Wait, Tilt Speed, and Dynamic Tilt. Auto-N detects when the raft ends automatically."],
+    tramp:   ["Post-Raft Transition Ramp", "Gradually blends Return S2 speed across 0–10 layers after the raft ends to avoid a sudden squish jump."],
+    tmanload:["Load Auto Preset as Base", "One-time copy of Delicate, Balanced, or Fast Physics v2 numbers into your Manual controls as a starting point. Stays 100% Manual afterward."],
+    "tret-sq":["Max Return Squish (g)", "Optional closed-loop return guard in Manual mode: keeps your fast return speed, and slows landing only if the previous layer's retract squish exceeded this limit (0 = off)."],
+    dlsmode: ["Force Limit Mode", "Fixed uses one constant gram limit for all layers. Stress Budget scales the peel limit dynamically with active peeling front (g/cm²) up to your Max Force Cap."],
+    "dl-stress":["Stress Budget (g/cm²)", "Target peel stress allowed per cm² of active peeling front when Stress mode is selected (80–700 g/cm²)."],
+    dlneck:  ["Support-Neck Guard", "Tracks the narrowest carrying cross-section after the raft and automatically lowers the peel force limit when wide sections print on thin supports."],
+    dlaw:    ["Static-Peel Anti-Windup", "Stops Dynamic Lift from needlessly crawling down when adhesion stays high regardless of peel speed."],
+    dlmin:   ["Min Peel Speed (°/s)", "Lowest Stage 1 peel start speed Dynamic Lift may drop to (10–40 °/s)."],
+    dlramp:  ["Ramp-Up Speed (%)", "How quickly Dynamic Lift speeds back up after light layers below the target band (+4% to +15% per layer)."],
+    spscenseg:["Peel Curve Source", "Preview Dynamic Tilt on a simulated curve or replay the real peel waveform captured from the latest printed layer."],
+    rptiltsw:["Save Tilt & Wait Profile", "Stores either a Full Auto preset or a snapshot of your current Manual Tilt & Wait settings inside this Resin Profile, applied automatically when selected."],
+    rptiltmode:["Resin Control Mode", "Choose whether selecting this resin activates a Full Auto preset (Delicate / Balanced / Fast) or restores your captured Manual snapshot."],
+    rptiltpre:["Resin Auto Preset", "Full Auto strength preset automatically activated when this resin profile is selected."],
+    rptiltst:["Resin Stress Override", "Optional custom stress budget (80–700 g/cm²) stored with this resin profile in Full Auto mode. Set to 0 to use the preset default."],
+    rpmancap:["Capture Current Manual Settings", "Copies your current Dynamic Wait, Raft, Tilt Speed, Dynamic Lift, Dynamic Tilt, and Manual v2 settings into this Resin Profile (press Save profile to keep)."],
     fanstate:["Smart Auto UV Fan Control", "Drives the UV cooling fan with silent 25 kHz PWM on a smooth temperature curve (symmetric 25 s average), with a hard 40 °C thermal safety override to 100% and 60 s post-print cool-down."],
     fanen:   ["Auto Fan Minimum Speed", "Baseline PWM percentage used while the averaged UV LED temperature is at or below the ramp start temperature."],
     vatgo:   ["Run Test", "Runs a gentle 0.6 mm/s descent that stops at ~0.9 kg, compares detected Z against your saved baseline, and lifts back up."],
@@ -251,6 +274,8 @@
     htemp:   ["Target Temperature (20–45 °C)", "Single unified target temperature used for both idle pre-heating and printing. Raising it clears the 30 s thermal-inertia hold immediately."],
     hhp:     ["Auto-heat for Prints", "Warms the vat to target temperature before layer 1 starts, then keeps heating continuously between UV exposures (shuts off on UV, pause, or completion)."],
     hpre:    ["Pre-heat Now", "Starts warming the vat immediately while idle and automatically enables Auto-heat so any print waits until target temperature is reached."],
+    hvboost: ["Viscosity Auto-Heat Boost", "Optional 16K closed-loop trim: if the Squish Viscosity Index confirms Viscous or Heavy resin for 5+ clean layers, automatically raises the active print heating target in +2 °C steps (max +6 °C above target, hard ceiling 40 °C, 10 min cooldown). Resets to your saved target when the print ends."],
+    hvbump:  ["1-Click Temperature Boost (+3 °C)", "Raises the target vat temperature by +3 °C (capped at 40 °C) and enables Auto-heat for prints to help thin out viscous or cool resin."],
     auto:    ["Auto-Tare When Idle", "Automatically zeroes the live force sensor readout while the printer is idle so drift never skews your readings."],
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],
@@ -340,7 +365,7 @@
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
     cfgbackup:["Full Config Backup (.json)", "Downloads a verified backup file (.json, wrapping an MD5-checked archive) of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
     cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup file (.json or legacy .tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
-    tautostat:["Full Auto Live Status", "Real-time closed-loop summary for the current layer: active peel-front area (cm²), adaptive Dynamic Lift force limit (g), Auto-N raft state, and live FEP stretch / viscosity compensation."]
+    tautostat:["Full Auto Live Status", "Shows the peel area, force limit, raft state, FEP stretch and resin viscosity. Neck guard lowers the force limit to protect narrow supports. Static peel raises the minimum release speed when slowing down barely reduces stress."]
   };
 
   const tipEl = document.createElement("div");

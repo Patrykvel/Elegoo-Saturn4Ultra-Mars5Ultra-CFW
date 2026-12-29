@@ -6,7 +6,8 @@ const awRender = (() => {
 
   const conflict = () => L?.mx?.on ? "Multi Exposure" : L?.efc?.cal ? "Elephant Foot calibration" : "";
   const printing = () => L?.job?.active || cfwIsPrinting() || !!L?.aw?.st;
-  const writable = () => !!L?.aw?.avail && ST.sensor.ok && !printing();
+  const toggleable = () => !!L?.aw?.avail && ST.sensor.ok;
+  const writable = () => toggleable() && !printing();
   const fT = v => (+v.toFixed(2)).toString();
   const rpInfo = () => typeof window.efcResolveCalParams === "function"
     ? window.efcResolveCalParams()
@@ -308,7 +309,7 @@ const awRender = (() => {
     const reason = !L ? "Waiting for printer data"
       : !aw?.avail ? "Anti-Warp is unavailable on this firmware."
       : !ST.sensor.ok ? "Waiting for live printer readings."
-      : printing() ? "Settings are locked during a print."
+      : printing() ? "Parameters are locked during a print. You can still toggle Anti-Warp ON/OFF (takes effect from the next layer)."
       : conflict() ? "Turn off " + conflict() + " before enabling Anti-Warp." : "";
     $("awban").hidden = !reason;
     $("awban").textContent = reason;
@@ -321,7 +322,7 @@ const awRender = (() => {
         ? `${aw.stages}-Pass · ${aw.pitch} µm · ${pct}% time · ${aw.dwell} ms dark · ${aw.from > 0 ? `from layer ${aw.from}` : "after bottom & transition layers"}`
         : "Off · Splits normal layers into complementary passes to cut resin shrinkage";
     if (!busy) $("awsw").checked = on;
-    $("awsw").disabled = locked || (!on && !!conflict());
+    $("awsw").disabled = !toggleable() || busy || (!on && !!conflict());
     if (!dirty && !busy && aw?.avail) {
       stages = aw.stages;
       [aw.pitch, pct, aw.dwell, aw.from].forEach((val, i) => setVal(fields[i], val));
@@ -366,25 +367,39 @@ const awRender = (() => {
   $("awreset").onclick = () => { dirty = false; error = ""; render(); };
 
   async function save(toggle) {
-    if (busy || !AUTH.in || !writable()) return render();
+    const canRun = toggle ? toggleable() : writable();
+    if (busy || !AUTH.in || !canRun) return render();
     const enable = $("awsw").checked;
     if (toggle && enable && conflict()) return render();
-    const sendSettings = dirty && (!toggle || enable);
+    const isPrinting = printing();
+    const sendSettings = !isPrinting && dirty && (!toggle || enable);
     if (sendSettings && !fields.every(el => el.reportValidity())) return render();
     busy = true;
     error = "";
     render();
     try {
+      if (toggle && isPrinting) {
+        const ok = await ask({
+          title: enable ? "Enable Anti-Warp during print?" : "Disable Anti-Warp during print?",
+          body: enable
+            ? "Starting from the <b>next normal layer</b>, Anti-Warp will split each layer using the currently saved settings. Multi-pass exposure adds time per layer."
+            : "The current layer will finish cleanly. Starting from the <b>next layer</b>, normal single-pass exposure will be used.",
+          ok: enable ? "Enable from next layer" : "Disable from next layer"
+        });
+        if (!ok) return;
+      }
       if (sendSettings) {
         const d = readDraft();
         await cmd(`aw set ${d.stages} ${d.pitch} ${+d.phase} ${d.dwell} ${+d.prev} ${d.from} ${d.pct}`);
         dirty = false;
       }
       if (toggle) {
-        if (!writable() || (enable && conflict())) throw new Error("Printer state changed — check settings and try again.");
+        if (!toggleable() || (enable && conflict())) throw new Error("Printer state changed — check settings and try again.");
         await cmd(enable ? "aw on" : "aw off");
       }
-      toast(toggle ? "Anti-Warp " + (enable ? "on" : "off") : "Anti-Warp settings saved");
+      toast(toggle
+        ? (isPrinting ? "Anti-Warp " + (enable ? "enabled" : "disabled") + " (next layer)" : "Anti-Warp " + (enable ? "on" : "off"))
+        : "Anti-Warp settings saved");
     } catch (e) { error = e.message; }
     finally { busy = false; render(); }
   }

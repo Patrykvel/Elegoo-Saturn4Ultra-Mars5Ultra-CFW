@@ -421,7 +421,23 @@ function render() {
   const gTxt = dispG !== null ? fmtG(dispG) : "–";
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
-  $("raw").innerHTML = last ? `raw ${last[2].toLocaleString("en-US")}<br>${clock(last[1])}` : "";
+  if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
+  $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("fhz")) {
+    const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
+    $("fhz").textContent = hz ? `${hz} Hz` : "–";
+  }
+  const activeLim = L && ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.on && L.dl.lim > 0 ? L.dl.lim : 0));
+  if ($("fherofill")) {
+    const fill = $("fherofill"), hb = $("fherobox");
+    const pct = dispG !== null && activeLim > 0 ? Math.min(100, Math.round(Math.abs(dispG) / activeLim * 100)) : 0;
+    fill.style.width = pct + "%";
+    fill.className = pct >= 100 ? "bad" : pct >= 75 ? "warn" : "";
+    if (hb) {
+      hb.classList.toggle("is-bad", pct >= 100);
+      hb.classList.toggle("is-warn", pct >= 75 && pct < 100);
+    }
+  }
   const jobCsv = L && L.job.csv;
   const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
   if (L && L.ref && jobR.length) {
@@ -434,13 +450,34 @@ function render() {
     if (jb && jb.active && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
     if (!e && ext.size) e = [...ext.values()].pop();
     const ok = e && L && L.ref;
-    $("lmx").textContent = ok ? fmtG(grams(e.mx[2])) + " g" : "–"; $("lmn").textContent = ok ? fmtG(grams(e.mn[2])) + " g" : "–";
-    $("lmxl").textContent = ok ? `Layer ${sessionLayerNumber(e.layer)} max` : "Layer max"; $("lmnl").textContent = ok ? `Layer ${sessionLayerNumber(e.layer)} min` : "Layer min"; }
+    const mxG = ok ? grams(e.mx[2]) : null;
+    const mnG = ok ? grams(e.mn[2]) : null;
+    $("lmx").textContent = ok ? fmtG(mxG) + " g" : "–"; $("lmn").textContent = ok ? fmtG(mnG) + " g" : "–";
+    $("lmxl").textContent = ok ? `L${sessionLayerNumber(e.layer)}` : "–";
+    const fl = $("fload");
+    if (fl) {
+      const dlH = L && L.dl && Array.isArray(L.dl.h) && L.dl.h.length ? L.dl.h[L.dl.h.length - 1] : null;
+      const pkG = (dlH && typeof dlH[1] === "number" && dlH[1] > 0) ? dlH[1] : (ok ? Math.max(Math.abs(mxG), Math.abs(mnG)) : null);
+      const ec = L && L.tauto && L.tauto.ec > 0 ? L.tauto.ec : (L && L.limg && L.limg.cm2 > 0 ? L.limg.cm2 : 0);
+      if (pkG !== null && activeLim > 0) {
+        const pct = Math.round(pkG / activeLim * 100);
+        const stTxt = ec >= 0.5 ? ` · ${Math.round(pkG / ec)} g/cm²` : "";
+        fl.textContent = `${pct}%${stTxt}`;
+        fl.className = pct >= 100 ? "bad" : pct >= 85 ? "warn" : "";
+      } else if (pkG !== null && ec >= 0.5) {
+        fl.textContent = `${Math.round(pkG / ec)} g/cm²`;
+        fl.className = "";
+      } else {
+        fl.textContent = "–";
+        fl.className = "";
+      }
+    }
+  }
   { const lt = layerTimings(), lc = lt.last;
     $("lcyc").textContent = lc ? lc.sec.toFixed(1) + " s" : "–";
-    $("lcycl").textContent = lc ? `Layer ${sessionLayerNumber(lc.layer)} cycle` : "Layer cycle"; }
+    $("lcyc").dataset.tipT = lc ? `Layer ${sessionLayerNumber(lc.layer)} Cycle` : "Layer Cycle"; }
   const job = L && L.job;
-  $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + sessionLayerNumber(job.layer) : "") : "–";
+  $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + sessionLayerNumber(job.layer) : "") : "Idle";
   const r = L && L.ref, k = L ? L.k : "";
   $("ref").textContent = !L ? "" : !r ? "Zero: none yet (auto-tare after 10 s idle)" :
     r.src === "calibrate" ? `Zero: calibrate average of the last job · ${k} raw/g` :

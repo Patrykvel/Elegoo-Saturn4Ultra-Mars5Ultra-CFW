@@ -184,6 +184,43 @@
           <div class="sub" id="rpheatsum">Applied automatically when this resin profile is selected (Pre-heat now stays manual).</div>
         </div>
       </div>
+      <div id="rptiltgrp">
+        <label class="hsw tune-row">
+          <span>Tilt &amp; Wait Profile <span class="sub sub-xs">Store Full Auto preset or Manual Tilt/Wait settings in this resin profile</span></span>
+          <input type="checkbox" id="rptiltsw" role="switch">
+        </label>
+        <div class="sg-stack rp-xy-pad" id="rptiltbox" hidden>
+          <div class="sg-cap-row">
+            <span class="sg-cap-name">Control mode</span>
+            <div class="seg" id="rptiltmode" role="group" aria-label="Resin Tilt Control mode">
+              <button type="button" data-rpm="1" class="on">Full Auto</button>
+              <button type="button" data-rpm="0">Manual snapshot</button>
+            </div>
+          </div>
+          <div class="sg-stack" id="rptiltauto">
+            <div class="sg-cap-row">
+              <span class="sg-cap-name">Auto preset</span>
+              <div class="seg" id="rptiltpre" role="group" aria-label="Resin Full Auto preset">
+                <button type="button" data-rpp="0">Delicate</button>
+                <button type="button" data-rpp="1" class="on">Balanced</button>
+                <button type="button" data-rpp="2">Fast</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <span class="sg-cap-name">Stress override (0 = preset)</span>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease stress override">−</button>
+                <span class="sg-step-val"><input id="rptiltst" type="number" step="20" min="0" max="700" value="0" data-step="20" data-min="0" data-max="700" data-def="0" inputmode="numeric" aria-label="Stress override"><em>g/cm²</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase stress override">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="sg-stack" id="rptiltman" hidden>
+            <div class="sub" id="rpmansum">No Manual snapshot captured yet.</div>
+            <div class="fbtns"><button type="button" class="btn sm" id="rpmancap">Capture current Manual settings</button></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="tfoot">
@@ -246,6 +283,18 @@
           <div class="sub">Start warming immediately while idle (also enables Auto-heat so a print waits until ready)</div>
         </div>
         <label class="hsw hsw-bare"><input type="checkbox" id="hpre" role="switch"></label>
+      </div>
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="hvboost">Viscosity Auto-Heat Boost</label>
+          <div class="sub" id="hvboostsub">Automatically raises print target (+2 °C steps, max +6 °C / 40 °C) when resin measures Viscous or Heavy</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="hvboost" role="switch"></label>
+      </div>
+      <div class="rp-xy-pad" id="hvwrap" hidden>
+        <div class="wbox" id="hvbox">
+          <div class="wrow"><span><span class="wtag h">VISCOUS RESIN</span><b id="hvmsg">–</b></span><button type="button" class="btn primary" id="hvbump">+3 °C</button></div>
+        </div>
       </div>
       <div class="rp-xy-pad" id="hwwrap" hidden>
         <div class="wbox" id="hwbox" hidden>

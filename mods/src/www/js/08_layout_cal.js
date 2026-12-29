@@ -464,7 +464,10 @@ function featRows() {
           featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${min}`], H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }} : null,
       go: () => featSend("Pre-heat now", [`heat ${H.pre ? 0 : 1} ${ht} ${H.pre ? H.hp : 1} ${ht}` + z]
         .concat(!H.pre && W && !W.wh ? [wl(W.dw, 1)] : []), H.pre ? "Pre-heat off" : `Pre-heating to ${ht} °C (Auto-heat enabled)`)});
-    heating.push({key: "hp", name: "Auto-heat for prints", on: !!H.hp, val: `${ht} °C · off on UV`, open: () => heatOpen(true),
+    const hpVal = H.boost > 0
+      ? `${ht} → ${H.eff_t || (ht + H.boost)} °C (+${H.boost}° boost)`
+      : `${ht} °C · off on UV${H.vboost ? " · auto-boost" : ""}`;
+    heating.push({key: "hp", name: "Auto-heat for prints", on: !!H.hp, val: hpVal, open: () => heatOpen(true),
       go: () => featSend("Auto-heat for prints", [`heat ${H.pre} ${ht} ${H.hp ? 0 : 1} ${ht}` + z]
         .concat(W && W.wh !== (H.hp ? 0 : 1) ? [wl(W.dw, H.hp ? 0 : 1)] : []),
                          "Auto-heat for prints " + (H.hp ? "off" : "on"))});
@@ -491,6 +494,19 @@ function featRows() {
   const taOn = !!(TA && TA.on);
   const printingNow = !!(J && J.active);
   const DLv = L && L.dl, SPv = L && L.peel;
+  if (W) {
+    if (taOn) {
+      const viscTxt = printingNow && TA.visc > 1.15 ? ` · visc ${TA.visc.toFixed(1)}×` : "";
+      const val = `< ${TA.dwg.toFixed(2)} g / ${TA.dww.toFixed(1)} s · ${TA.dwm.toFixed(1)}–${TA.dwmx} s${viscTxt}`;
+      tilt.push({key: "dw", name: "Dynamic Wait", on: true, auto: true, val,
+        open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); }});
+    } else {
+      const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
+      tilt.push({key: "dw", name: "Dynamic Wait", on: !!W.dw,
+        val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); },
+        go: () => featSend("Dynamic Wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic Wait " + (W.dw ? "off" : "on"))});
+    }
+  }
   if (T && T.cv && !T.cnone) {       // custom speeds: ON = the values of the Tilt speed card (or Dynamic lift on), OFF = stock
     const cv = T.cv;
     if (taOn) {
@@ -500,37 +516,24 @@ function featRows() {
         : printingNow
           ? `S1 ${curS1}/${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`
           : `Auto-N raft · S1 ${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`;
-      tilt.push({key: "tcs", name: "Tilt Custom Speed", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: tcard});
+      tilt.push({key: "tcs", name: "Tilt Speed", on: true, auto: true, val, open: tcard});
     } else {
       tilt.push({key: "tcs", name: "Tilt Custom Speed", on: !!T.cust, val: `N ${cv[0]} · ${cv[1]}/${cv[2]} · ${cv[3]}/${cv[4]} deg/s`, open: tcard,
         go: () => featSend("Tilt Custom Speed", ["tiltmode " + (T.cust ? 0 : 1)], "Tilt Custom Speed " + (T.cust ? "off: stock speeds" : "on"))});
     }
   }
-  if (W) {
-    if (taOn) {
-      const viscTxt = printingNow && TA.visc > 1.15 ? ` · visc ${TA.visc.toFixed(1)}×` : "";
-      const val = `< ${TA.dwg.toFixed(2)} g / ${TA.dww.toFixed(1)} s · ${TA.dwm.toFixed(1)}–${TA.dwmx} s${viscTxt}`;
-      tilt.push({key: "dw", name: "Dynamic wait", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val,
-        open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); }});
-    } else {
-      const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
-      tilt.push({key: "dw", name: "Dynamic wait", on: !!W.dw,
-        val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); },
-        go: () => featSend("Dynamic wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic wait " + (W.dw ? "off" : "on"))});
-    }
-  }
   if (DLv) {
     if (taOn) {
-      const pName = ["Delicate", "Balanced", "Tough"][TA.pre] || "Balanced";
-      const tagExtra = (TA.fl & 8) ? " · suction" : (TA.fl & 16) ? " · overhang" : "";
+      const pName = ["Delicate", "Balanced", "Fast"][TA.pre] || "Balanced";
+      const tagExtra = (TA.fl & 8) ? " · suction" : (TA.fl & 128) ? " · neck guard" : (TA.fl & 16) ? " · overhang" : TA.aw ? " · static peel" : "";
       const val = printingNow
         ? `lim ${TA.lim} g (${TA.st} g/cm² · ${TA.ec.toFixed(1)} cm²)${tagExtra}`
         : `${pName} (${TA.st} g/cm²) · Auto-Slow + Suction`;
-      tilt.push({key: "dl", name: "Dynamic lift", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: () => tiltTab("dl", true)});
+      tilt.push({key: "dl", name: "Dynamic Lift", on: true, auto: true, val, open: () => tiltTab("dl", true)});
     } else {
-      tilt.push({key: "dl", name: "Dynamic lift", on: !!DLv.on, val: `max ${DLv.lim} g (steady ${dlLow(DLv.lim)}–${DLv.lim} g)`, open: () => tiltTab("dl", true),
+      tilt.push({key: "dl", name: "Dynamic Lift", on: !!DLv.on, val: `max ${DLv.lim} g (steady ${dlLow(DLv.lim)}–${DLv.lim} g)`, open: () => tiltTab("dl", true),
         dis: !DLv.on && !DLv.fix ? "Needs the two-stage fix" : "",
-        go: () => featSend("Dynamic lift", [dlLine(!DLv.on, DLv)], "Dynamic lift " + (DLv.on ? "off" : "on"))});
+        go: () => featSend("Dynamic Lift", [dlLine(!DLv.on, DLv)], "Dynamic Lift " + (DLv.on ? "off" : "on"))});
     }
   }
   if (SPv && SPv.ok) {
@@ -540,7 +543,7 @@ function featRows() {
       const val = printingNow
         ? `min ${TA.min}° · +${TA.win.toFixed(1)}°${fepTxt}` + (lastP ? ` · last ${(lastP[2] ? lastP[5] : 140).toFixed(0)}°` : "")
         : `min ${TA.min}° · +${TA.win.toFixed(0)}° · hinge + FEP adaptive`;
-      tilt.push({key: "sp", name: "Dynamic Tilt", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: () => spOpen(true)});
+      tilt.push({key: "sp", name: "Dynamic Tilt", on: true, auto: true, val, open: () => spOpen(true)});
     } else {
       const spVisTxt = SPv.vis ? "on" : "off";
       const spval = SPv.on
@@ -706,18 +709,30 @@ function vatRender() {
   const stEl = $("vatstatus");
   const metaEl = $("vatmeta");
   if (busy) {
-    stEl.textContent = V.st === 5 ? "Lifting the build plate back up…" : "Checking the vat — lowering the build plate gently…";
+    stEl.textContent = V.st === 5
+      ? "Lifting the build plate back up…"
+      : (V.st === 3 && V.vp > 0
+        ? "Thick resin detected — slowing probe to reach bottom…"
+        : "Checking the vat — lowering the build plate gently…");
     stEl.style.color = "var(--warn)";
-    metaEl.textContent = "Stops automatically as soon as gentle contact is felt.";
+    metaEl.textContent = V.st === 3 && V.vp > 0
+      ? "Force relaxed on stop (fluid drag), stepping down probe speed."
+      : "Stops automatically as soon as gentle contact is felt.";
   } else if (V.has_res) {
     if (V.verdict === "debris" || V.verdict === "warn") {
       stEl.textContent = `⚠ Something was detected in the vat (${V.dz >= 0 ? "+" : ""}${V.dz.toFixed(2)} mm higher than usual).`;
       stEl.style.color = V.verdict === "debris" ? "var(--bad)" : "var(--warn)";
       metaEl.textContent = "Inspect the vat for leftover resin or supports, or run Vat Clean before printing.";
+    } else if (V.verdict === "viscous") {
+      stEl.textContent = `~ Thick resin prevented reaching the bottom (${V.dz >= 0 ? "+" : ""}${V.dz.toFixed(2)} mm — force relaxed on stop).`;
+      stEl.style.color = "var(--warn)";
+      metaEl.textContent = `Fluid drag peaked at ${V.g_peak.toFixed(0)} g then relaxed to ${V.g_set.toFixed(0)} g without rigid contact. Warm the resin or inspect visually.`;
     } else {
       stEl.textContent = "✓ Vat is clean — no debris detected.";
       stEl.style.color = "var(--gtxt)";
-      metaEl.textContent = "Safe to start your next print.";
+      metaEl.textContent = V.vp > 0
+        ? `Slowed for thick resin (${V.vp}×) and reached bottom cleanly — safe to print.`
+        : "Safe to start your next print.";
     }
   } else {
     stEl.textContent = "Press Run Test to check if anything is left in the vat.";
@@ -832,7 +847,9 @@ function featRender(force) {
     const tip = FEAT_TIPS[r.key] || [r.name, ""];
     const swTipD = r.dis ? r.dis : `Toggle ${r.name} ${r.on ? "off" : "on"}.`;
     const act = r.act ? `<button class="btn sm" type="button" data-act="${r.key}" data-tip-t="${esc(r.act.tipT)}" data-tip-d="${esc(r.act.tipD)}">${esc(r.act.label)}</button>` : "";
-    const right = r.tag ? `<span class="ftag ${r.tag}">${esc(r.tagTxt || r.tag.toUpperCase())}</span>` :
+    const right = r.auto
+      ? `<svg class="fauto-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4.25 2.5 7.75 6 4.25 9.5"/></svg>`
+      : r.tag ? `<span class="ftag ${r.tag}">${esc(r.tagTxt || r.tag.toUpperCase())}</span>` :
       `${act}<button class="fsw ${r.on ? "on" : "off"}" role="switch" aria-checked="${r.on}" data-sw="${r.key}" aria-label="${esc(r.name)} ${r.on ? "on" : "off"}"` +
       ` data-tip-t="${esc(r.name)}" data-tip-d="${esc(swTipD)}"${r.dis ? " disabled" : ""}><i></i></button>`;
     const ntip = r.note ? (NOTE_TIPS[r.key] || [r.note.label, ""]) : null;
@@ -882,23 +899,31 @@ function featRender(force) {
     return `<div class="frow${r.auto ? " fauto" : r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
       `<b>${esc(r.name)}${chev}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}${drawer}</div>`;
   };
-  const autoFoot = ta => {
+  const autoHead = ta => {
     if (!ta) return "";
     const on = !!ta.on;
+    const pName = ["Delicate", "Balanced", "Fast"][ta.pre] || "Balanced";
+    const flags = [];
+    if (on && L && L.job && L.job.active && ta.raft) flags.push("Raft");
+    if (on && (ta.fl & 8)) flags.push("Suction");
+    if (on && (ta.fl & 128)) flags.push("Neck");
+    if (on && (ta.fl & 16)) flags.push("Overhang");
+    if (on && ta.aw) flags.push("Static");
+    const sub = on ? `${pName} · ${ta.st} g/cm²${flags.length ? " · " + flags.join(" · ") : ""}` : "Adaptive tilt, lift & wait";
     const preRow = on
-      ? `<div class="seg full" role="group" aria-label="Full Auto stress budget">`
-        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (220 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.1–2.2 kg).">Delicate</button>`
-        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (340 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.5–3.2 kg on typical layers).">Balanced</button>`
-        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Tough (480 g/cm²)" data-tip-d="Fast mode with higher peel stress budget for ABS-like/tough resins and sturdy supports (~2.0–4.6 kg).">Tough</button>`
-        + `</div>`
+      ? `<div class="fauto-pre"><div class="seg full" role="group" aria-label="Full Auto stress budget">`
+        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (260 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.2–2.6 kg).">Delicate</button>`
+        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>`
+        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>`
+        + `</div></div>`
       : "";
-    return `<div class="fauto-foot">`
-      + `<div class="seg full" role="group" aria-label="Tilt Control mode">`
-      + `<button type="button" class="${!on ? "on" : ""}" data-tamode="0" data-tip-t="Manual Mode" data-tip-d="Use your saved manual settings for all 4 Tilt Control tools.">Manual</button>`
-      + `<button type="button" class="${on ? "on" : ""}" data-tamode="1" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay across Dynamic Wait, Tilt Speed, Dynamic Lift, and Dynamic Tilt. Your manual settings stay safely preserved.">Full Auto</button>`
+    return `<div class="frow fauto-head${on ? " on" : " off"}"><div class="ftop">`
+      + `<button class="fname" data-open="tcs" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay across Dynamic Wait, Tilt Speed, Dynamic Lift, and Dynamic Tilt. Your manual settings stay safely preserved.">`
+      + `<b>${on ? `<i class="fauto-dot" aria-hidden="true"></i>` : ""}Full Auto</b><span>${esc(sub)}</span></button>`
+      + `<button class="fsw ${on ? "on" : "off"}" role="switch" aria-checked="${on}" data-tamode="${on ? 0 : 1}" aria-label="Full Auto ${on ? "on" : "off"}" data-tip-t="Full Auto Mode" data-tip-d="${on ? "Switch back to your saved manual Tilt Control settings." : "Enable closed-loop Full Auto across all 4 Tilt Control tools."}"><i></i></button>`
       + `</div>${preRow}</div>`;
   };
-  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box${x.tauto && x.tauto.on ? " fauto-grp" : ""}">${x.rows.map(rowHtml).join("")}${autoFoot(x.tauto)}</div></div>`;
+  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box${x.tauto && x.tauto.on ? " fauto-grp" : ""}">${autoHead(x.tauto)}${x.rows.map(rowHtml).join("")}</div></div>`;
   const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
   const editingMix = document.activeElement && document.activeElement.id === "mixmin";
   if (!FANU.dragging && !editingMix && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }

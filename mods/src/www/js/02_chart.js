@@ -333,7 +333,17 @@ function chartModeSync() {
   if (!isLive) $("stglg").hidden = true;
 }
 
-let curveOpen = false;
+function humanCurveFlag(f) {
+  return ({
+    "M-peak": "2-stage peel",
+    "Work drop": "Weak pull",
+    "Shape shift": "Shape changed",
+    "Chatter": "Sticky peel",
+    "Plateau": "Slow release"
+  })[f] || f;
+}
+window.sgHumanCurveFlag = humanCurveFlag;
+
 function curveFlagLabels(fl) {
   const out = [];
   if (fl & 1) out.push("M-peak");
@@ -356,22 +366,27 @@ window.sgFmtAvgPull = fmtAvgPull;
 
 window.sgBuildWaveSvg = function(cur, ref, opts) {
   const o = opts || {};
-  const W = 360, H = 94, pL = 42, pR = 8, pT = 8, pB = 18;
+  const tile = !!o.tile;
+  const W = tile ? 260 : 360, H = tile ? 62 : 94;
+  const pL = tile ? 3 : 42, pR = tile ? 3 : 8, pT = tile ? 6 : 8, pB = tile ? 4 : 18;
   const pw = W - pL - pR, ph = H - pT - pB;
   const isTime = o.xMode === "time";
   const stepX = isTime ? (o.stepS > 0 ? o.stepS : 0.1) : ((o.nb && o.nb > 0) ? (140 / o.nb) : (140 / 40));
   const arrC = Array.isArray(cur) ? cur : [];
   const arrR = Array.isArray(ref) ? ref : [];
-  let maxG = isTime ? 100 : 200;
-  for (let i = 0; i < arrC.length; i++) if (arrC[i] > maxG) maxG = arrC[i];
-  for (let i = 0; i < arrR.length; i++) if (arrR[i] > maxG) maxG = arrR[i];
-  maxG = Math.ceil((maxG * 1.12) / 100) * 100;
+  let peakG = 0;
+  for (let i = 0; i < arrC.length; i++) if (arrC[i] > peakG) peakG = arrC[i];
+  for (let i = 0; i < arrR.length; i++) if (arrR[i] > peakG) peakG = arrR[i];
+  let maxG = tile ? Math.max(20, peakG * 1.18) : Math.max(isTime ? 100 : 200, peakG);
+  if (!tile) maxG = Math.ceil((maxG * 1.12) / 100) * 100;
   const useKg = maxG >= 2000;
   const fmtY = v => useKg ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
   const rawMaxX = Math.max(arrC.length, arrR.length) * stepX;
   const maxX = isTime
     ? Math.max(0.8, Math.min(1.6, Math.ceil(rawMaxX * 5) / 5))
-    : Math.max(70, Math.min(140, Math.ceil(rawMaxX / 10) * 10));
+    : tile
+      ? Math.max(24, Math.min(140, Math.max(rawMaxX, Number.isFinite(o.stopDeg) ? o.stopDeg : 0) * 1.04))
+      : Math.max(70, Math.min(140, Math.ceil(rawMaxX / 10) * 10));
   const xAt = xv => pL + (Math.max(0, Math.min(maxX, xv)) / maxX) * pw;
   const yAt = g => pT + ph - (Math.max(0, Math.min(maxG, g)) / maxG) * ph;
 
@@ -391,24 +406,33 @@ window.sgBuildWaveSvg = function(cur, ref, opts) {
     areaC = `${dC}L${x1},${yb}L${x0},${yb}Z`;
   }
   let grid = "";
-  [0, 0.5, 1].forEach(f => {
-    const y = (pT + ph * (1 - f)).toFixed(1);
-    grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
-    if (f > 0) grid += `<text x="${pL - 4}" y="${(+y + 3).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="8.5">${fmtY(maxG * f)}</text>`;
-  });
-  if (isTime) {
-    const preS = Number.isFinite(o.preS) ? o.preS : 0.25;
-    const tStep = 0.25;
-    for (let t = 0; t <= maxX + 1e-6; t += tStep) {
-      const x = xAt(t).toFixed(1);
-      const rel = t - preS;
-      const lbl = Math.abs(rel) < 0.03 ? "0s" : `${rel > 0 ? "+" : ""}${+rel.toFixed(2)}s`;
-      grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${lbl}</text>`;
+  if (tile) {
+    const yb = (pT + ph).toFixed(1), ym = (pT + ph * 0.5).toFixed(1);
+    grid += `<line x1="${pL}" y1="${ym}" x2="${W - pR}" y2="${ym}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,4" opacity=".55"/>`;
+    grid += `<line x1="${pL}" y1="${yb}" x2="${W - pR}" y2="${yb}" stroke="var(--line)" stroke-width="1" opacity=".8"/>`;
+    if (peakG > 0.5) {
+      grid += `<text x="${pL + 2}" y="${pT + 7}" text-anchor="start" fill="var(--muted)" font-size="9" font-weight="500">${fmtY(peakG)}</text>`;
     }
   } else {
-    for (let deg = 0; deg <= maxX; deg += (maxX <= 90 ? 20 : 30)) {
-      const x = xAt(deg).toFixed(1);
-      grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${deg}°</text>`;
+    [0, 0.5, 1].forEach(f => {
+      const y = (pT + ph * (1 - f)).toFixed(1);
+      grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
+      if (f > 0) grid += `<text x="${pL - 4}" y="${(+y + 3).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="8.5">${fmtY(maxG * f)}</text>`;
+    });
+    if (isTime) {
+      const preS = Number.isFinite(o.preS) ? o.preS : 0.25;
+      const tStep = 0.25;
+      for (let t = 0; t <= maxX + 1e-6; t += tStep) {
+        const x = xAt(t).toFixed(1);
+        const rel = t - preS;
+        const lbl = Math.abs(rel) < 0.03 ? "0s" : `${rel > 0 ? "+" : ""}${+rel.toFixed(2)}s`;
+        grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${lbl}</text>`;
+      }
+    } else {
+      for (let deg = 0; deg <= maxX; deg += (maxX <= 90 ? 20 : 30)) {
+        const x = xAt(deg).toFixed(1);
+        grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${deg}°</text>`;
+      }
     }
   }
   let marks = "";
@@ -425,21 +449,25 @@ window.sgBuildWaveSvg = function(cur, ref, opts) {
   } else {
     if (Number.isFinite(o.sepDeg) && o.sepDeg > 0 && o.sepDeg <= maxX) {
       const x = xAt(o.sepDeg).toFixed(1);
-      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="2,2"/>`;
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="2,2" opacity=".85"/>`;
     }
     if (Number.isFinite(o.stopDeg) && o.stopDeg > 0 && o.stopDeg <= maxX) {
       const x = xAt(o.stopDeg).toFixed(1);
-      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--pu)" stroke-width="1" stroke-dasharray="2,2"/>`;
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--pu)" stroke-width="1" stroke-dasharray="2,2" opacity=".85"/>`;
     }
   }
+  const gid = o.gid || "sgwgrad";
   const strokeCol = o.stroke || (isTime ? "var(--cgreen)" : "var(--cblue)");
-  const areaAttrs = isTime
-    ? `fill="var(--cgreen)" fill-opacity=".16"`
-    : `fill="var(--area-tint)"`;
-  return grid + marks
-    + (dR ? `<path d="${dR}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="3,2.5" opacity=".8"/>` : "")
+  const defs = tile
+    ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${strokeCol}" stop-opacity=".34"/><stop offset="100%" stop-color="${strokeCol}" stop-opacity=".02"/></linearGradient></defs>`
+    : "";
+  const areaAttrs = tile
+    ? `fill="url(#${gid})"`
+    : (isTime ? `fill="var(--cgreen)" fill-opacity=".16"` : `fill="var(--area-tint)"`);
+  return defs + grid + marks
+    + (dR ? `<path d="${dR}" fill="none" stroke="var(--muted)" stroke-width="${tile ? "1.3" : "1.4"}" stroke-dasharray="3,2.5" opacity=".75"/>` : "")
     + (areaC ? `<path d="${areaC}" ${areaAttrs} stroke="none"/>` : "")
-    + (dC ? `<path d="${dC}" fill="none" stroke="${strokeCol}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>` : "");
+    + (dC ? `<path d="${dC}" fill="none" stroke="${strokeCol}" stroke-width="${tile ? "2.1" : "1.8"}" stroke-linejoin="round" stroke-linecap="round"/>` : "");
 };
 
 let _curveKey = "";
@@ -447,7 +475,7 @@ function renderCurvePanel() {
   const box = $("curvebox");
   if (!box) return;
   const C = L && L.curve && L.curve.ok ? L.curve : null;
-  box.hidden = !curveOpen || !C;
+  box.hidden = !C;
   if (box.hidden) { _curveKey = ""; return; }
   const waveAdj = !!(L && L.tauto && L.tauto.on && (L.tauto.fl & 64));
   const last = L.peel && L.peel.h && L.peel.h.length ? L.peel.h[L.peel.h.length - 1] : null;
@@ -457,99 +485,275 @@ function renderCurvePanel() {
   if (key === _curveKey) return;
   _curveKey = key;
   const fls = curveFlagLabels(C.fl || 0);
-  $("curvetitle").textContent = `Layer ${C.l} · ${fls.length ? fls.join(", ") : "Normal shape"}${waveAdj ? " · Auto-tuned" : ""}`;
-  $("curvesub").textContent = C.en >= 3 ? `Blue: current · Dashed: ${Math.min(C.en, 5)}L baseline` : "Blue: current layer F(θ)";
-  const waveOpts = { nb: C.nb || 40 };
+  const bad = (C.fl & (2 | 4)) !== 0;
+  const humanFlag = f => ({
+    "M-peak": "2-stage peel",
+    "Work drop": "Weak pull",
+    "Shape shift": "Shape changed",
+    "Chatter": "Sticky peel",
+    "Plateau": "Slow release"
+  })[f] || f;
+  $("curvetitle").textContent = `Peel Curve · L${C.l}`;
+  const sub = $("curvesub");
+  sub.textContent = fls.length
+    ? humanFlag(fls[0])
+    : waveAdj
+      ? "Auto-adjusted"
+      : C.r >= 70
+        ? `Steady · ${C.r}%`
+        : C.r > 0
+          ? `Match ${C.r}%`
+          : (C.en < 2 ? "Learning" : "Light layer");
+  sub.className = "fstat-sub" + (!fls.length && !waveAdj ? " ok" : bad ? " bad" : " warn");
+  const waveOpts = { nb: C.nb || 40, tile: true };
   if (P) { waveOpts.sepDeg = P[10]; waveOpts.stopDeg = stop; }
   $("curvesvg").innerHTML = window.sgBuildWaveSvg(C.cur, C.en >= 2 ? C.ema : null, waveOpts);
-  const wpkTxt = C.wpk >= 2 ? `${C.wpk} (M-peak)` : C.wpk === 1 ? "1 (smooth)" : "0";
+  const wpkTxt = C.wpk >= 2 ? `${C.wpk} peaks` : C.wpk === 1 ? "1 clean peak" : "flat";
+  const avgPull = fmtAvgPull(C.wk, C.md || stop);
+  box.dataset.tipT = `Peel Force Curve · Layer ${C.l}`;
+  box.dataset.tipD = [
+    "• Cyan — this layer's pull off the film",
+    C.en >= 3 ? `• Dashed — average of last ${Math.min(C.en, 5)} layers` : "• Dashed — baseline (building…)",
+    "• Green — layer released from film",
+    "• Purple — tilt stopped",
+    "",
+    `Avg pull: ${avgPull} · Vibration: ${(C.cht || 0).toFixed(1)} g`,
+    `Consistency: ${C.r > 0 ? C.r + "%" : "light/flat layer"} · Shape: ${wpkTxt}`
+  ].join("\n");
   $("curvemeta").innerHTML =
-    `<span>Shape match: <b>${C.r >= 0 ? C.r + "%" : "learning…"}</b></span>` +
-    `<span>Avg pull: <b>${fmtAvgPull(C.wk, C.md || stop)}</b></span>` +
-    `<span>Return peaks: <b>${wpkTxt}</b></span>` +
-    `<span>Chatter: <b>${(C.cht || 0).toFixed(1)} g</b></span>` +
-    `<span>Plateau: <b>${(C.plt || 0).toFixed(0)}°</b></span>`;
+    `<span>Avg pull <b>${avgPull}</b></span>` +
+    `<span>Vibration <b>${(C.cht || 0).toFixed(1)} g</b></span>` +
+    (stop > 0 ? `<span>Stop <b>${stop.toFixed(0)}°</b></span>` : (C.plt > 0 ? `<span>Hold <b>${C.plt.toFixed(0)}°</b></span>` : ""));
 }
 
-if ($("clpills")) {
-  $("clpills").addEventListener("click", e => {
-    if (e.target.closest("#curvepill")) {
-      curveOpen = !curveOpen;
-      renderClosedLoopPills();
+let _sigKey = "";
+function renderPrintSignals() {
+  const box = $("sigbox"), st = $("sigst"), ch = $("sigchips"), sub = $("sigsub");
+  const flim = $("flim"), phm = $("phmode");
+  if (!box || !st || !ch || !sub) return;
+  if (!L) {
+    if (_sigKey !== "none") {
+      delete box.dataset.tipT; delete box.dataset.tipD;
+      _sigKey = "none"; st.textContent = "–"; st.className = "fstat-sub"; ch.innerHTML = ""; sub.innerHTML = "";
+      box.classList.remove("is-bad", "is-warn");
+      if (flim) flim.textContent = "–";
+      if (phm) { phm.textContent = "–"; phm.className = "fstat-mode"; }
     }
-  });
+    return;
+  }
+  const flags = [];
+  const TA = L.tauto && L.tauto.ok ? L.tauto : null;
+  const taOn = !!(TA && TA.on);
+  const C = L.curve && L.curve.ok ? L.curve : null;
+  const printing = !!(L.job && L.job.active);
+  const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+  if (flim) {
+    if (taOn && TA.lim > 0) flim.textContent = `${fmtG(TA.lim)} g`;
+    else if (L.dl && L.dl.on && L.dl.lim > 0) flim.textContent = `${fmtG(L.dl.lim)} g`;
+    else flim.textContent = "Off";
+  }
+  if (phm) {
+    if (taOn) {
+      const pName = ["Delicate", "Balanced", "Fast"][TA.pre] || "Balanced";
+      phm.textContent = `Full Auto · ${pName}`;
+      phm.className = "fstat-mode auto";
+    } else {
+      phm.textContent = "Manual Tilt";
+      phm.className = "fstat-mode";
+    }
+  }
+  const vi = TA && typeof window.sgViscInfo === "function" ? window.sgViscInfo(TA) : null;
+  const H = typeof heat === "function" ? heat() : null;
+  if (taOn) {
+    if (TA.fl & 8) flags.push(["Suction guard", "bad"]);
+    if (TA.fl & 128) flags.push([TA.fn > 0 && TA.fn < 0.99 ? `Neck ×${TA.fn.toFixed(2)}` : "Neck guard", "warn"]);
+    if (TA.fl & 64) flags.push(["Wave tune", "info"]);
+    if (TA.fl & 16) flags.push(["Overhang", "warn"]);
+    if (TA.fl & 4) flags.push([`FEP +${(TA.fep || 0).toFixed(0)}°`, "warn"]);
+    if (TA.fl & 32) flags.push([`${vi && vi.cls >= 4 ? "Heavy" : "Viscous"} ${(TA.visc || 1).toFixed(1)}×`, "warn"]);
+    if (TA.aw) flags.push(["Static peel", "info"]);
+    if (TA.fl & 2) flags.push(["Raft", "info"]);
+  } else if (printing && vi && vi.cls >= 3) {
+    flags.push([`${vi.label} ${vi.idx.toFixed(1)}×${vi.arrow}`, "warn"]);
+  }
+  if (H && hasHeater(H) && H.boost > 0) flags.push([`Heat +${H.boost}°`, "info"]);
+  if (C && C.fl) {
+    if (C.fl & 2) flags.push(["Work drop", "bad"]);
+    if (C.fl & 4) flags.push(["Shape shift", "bad"]);
+    if (C.fl & 1) flags.push(["M-peak", "warn"]);
+    if (C.fl & 8) flags.push(["Chatter", "warn"]);
+    if (C.fl & 16) flags.push(["Plateau", "warn"]);
+  }
+  if (L.dl && L.dl.mode === 3) flags.push(["Auto-slow", "info"]);
+  if (L.limg && L.limg.cav >= 0.5) {
+    if (sucSt === 2 && !(taOn && (TA.fl & 8))) flags.push(["Suction cup", "bad"]);
+    else if (sucSt !== 2) flags.push([`Cavity ${L.limg.cav.toFixed(1)} cm²`, "info"]);
+  }
+  const viscValTxt = vi
+    ? (vi.n >= 2 ? `${vi.label} ${vi.idx.toFixed(2)}×${vi.arrow}` : (printing ? "Learning" : `${vi.idx.toFixed(2)}×`))
+    : "–";
+  const fepTxt = TA ? `${(TA.fep || 0) >= 0 ? "+" : ""}${(TA.fep || 0).toFixed(1)}°` : "–";
+  const frontTxt = TA && TA.ec > 0 ? `${TA.ec.toFixed(1)} cm²` : (L.limg && L.limg.cm2 > 0 ? `${L.limg.cm2.toFixed(1)} cm²` : "–");
+  const brakeTxt = TA && TA.deff > 0 ? `${TA.deff.toFixed(0)} °/s²` : "–";
+  const physHtml = TA
+    ? `<span>Resin <b>${viscValTxt}</b></span><span>FEP <b>${fepTxt}</b></span><span>Front <b>${frontTxt}</b></span><span>Brake <b>${brakeTxt}</b></span>`
+    : (C
+      ? `<span>Match <b>${C.r >= 0 ? C.r + "%" : "…"}</b></span><span>Pull <b>${fmtAvgPull(C.wk, C.md)}</b></span><span>Area <b>${frontTxt}</b></span><span>Islands <b>${L.limg && L.limg.isl > 0 ? L.limg.isl : "–"}</b></span>`
+      : `<span>Resin <b>–</b></span><span>Area <b>${frontTxt}</b></span>`);
+  // Keep alerts visible even when several Full Auto guards share the three slots.
+  const priority = {bad: 0, warn: 1, info: 2};
+  flags.sort((a, b) => priority[a[1]] - priority[b[1]]);
+  const viscHint = vi && vi.cls >= 3
+    ? (H && hasHeater(H) ? " Open Resin Heating to bump target (+3 °C) or enable Auto-Heat Boost." : " Consider warming resin or giving extra Max Wait / softer Return S2.")
+    : "";
+  const tailTxt = vi && vi.n >= 2 && vi.tail > 0 ? ` (drainage tail ${Math.round(vi.tail)} ms)` : "";
+  const neckTxt = taOn && (TA.fl & 128) && TA.nk > 0 ? ` Neck guard reduces the peel force limit to protect narrow supports (${TA.nk.toFixed(1)} cm²).` : "";
+  const awTxt = taOn && TA.aw ? " Static peel raises the minimum release speed because slowing down had little effect on peel stress." : "";
+  const deffTxt = taOn && TA.deff > 0 ? `, estimated braking deceleration ${TA.deff.toFixed(0)} °/s²` : "";
+  const tip = (flags.length ? `Active: ${flags.map(f => f[0]).join(", ")}. ` : "No anomalies or guard overrides active. ") +
+    (TA ? `Squish Viscosity Index: ${viscValTxt}${tailTxt}, FEP stretch lag ${(TA.fep || 0).toFixed(1)}°${deffTxt}.${neckTxt}${awTxt}${viscHint}` : "Monitors Auto Tilt guards, suction cups, and waveform anomalies.");
+  const key = `${printing ? 1 : 0}|${physHtml}|${tip}`;
+  if (key === _sigKey) return;
+  _sigKey = key;
+  const hasBad = flags.some(f => f[1] === "bad");
+  const hasWarn = flags.some(f => f[1] === "warn");
+  box.classList.toggle("is-bad", hasBad);
+  box.classList.toggle("is-warn", !hasBad && hasWarn);
+  if (flags.length) {
+    st.textContent = hasBad ? `${flags.length} alert` : `${flags.length} active`;
+    st.className = "fstat-sub " + (hasBad ? "bad" : hasWarn ? "warn" : "info");
+    const shown = flags.slice(0, 3);
+    const extra = flags.length - shown.length;
+    ch.innerHTML = shown.map(([t, c]) => `<span class="sig-chip ${c}">${esc(t)}</span>`).join("") +
+      (extra > 0 ? `<span class="sig-chip neu">+${extra}</span>` : "");
+  } else {
+    st.textContent = printing ? "All clear" : "Idle";
+    st.className = "fstat-sub" + (printing ? " ok" : "");
+    ch.innerHTML = `<span class="sig-chip neu">${printing ? "Normal peel" : "No active flags"}</span>`;
+  }
+  sub.innerHTML = physHtml;
+  box.dataset.tipT = "Live Print Signals";
+  box.dataset.tipD = tip;
 }
 
 function renderClosedLoopPills() {
   const el = $("clpills");
   if (!el) return;
-  if (!L) { el.hidden = true; renderCurvePanel(); return; }
-  const pills = [];
+  if (!L) { el.hidden = true; renderCurvePanel(); renderPrintSignals(); return; }
+  const TA = L.tauto && L.tauto.ok ? L.tauto : null;
+  const autoTilt = !!(TA && TA.on);
+  const inRaft = !!(autoTilt && (TA.fl & 2));
+  const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+  const cells = [];
+
+  // 1. Geometry cell
   if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     const li = L.limg;
     let detail;
-    if (li.isl > 1) {
-      detail = `max ${(li.max_isl || 0).toFixed(1)} cm² · ${li.isl} isl`;
-    } else if (li.isl === 1) {
-      detail = `${li.pct.toFixed(1)}% · 1 isl`;
-    } else {
+    if (li.isl > 1) detail = `max ${(li.max_isl || 0).toFixed(1)} cm² · ${li.isl} islands`;
+    else if (li.isl === 1) detail = `${li.pct.toFixed(1)}% · 1 island`;
+    else {
       const mt = li.chord > 0 ? (li.mono >= 0.55 ? " · Solid" : li.mono <= 0.15 ? " · Islands" : " · Mixed") : "";
       detail = `${li.pct.toFixed(1)}%${mt}`;
     }
-    pills.push(`<span class="clpill area" data-tip-t="Layer Area &amp; Islands" data-tip-d="Total exposed cross-section area vs largest single connected island (primary suction driver) and total island count decoded directly from the LCD RLE stream.">Area <b>${li.cm2.toFixed(1)} cm²</b> (${detail})</span>`);
-    if (li.cav >= 0.5) {
-      const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
-      const isSuc = sucSt === 2;
-      pills.push(`<span class="clpill ${isSuc ? "bad" : "wait"}" data-tip-t="${isSuc ? "Confirmed Suction Cup" : "Closed Interior Cavity"}" data-tip-d="${isSuc ? "Enclosed black cavity confirmed by elevated peel stress / hydraulic squish. Suction Cup Protection is slowing peel and guarding settling." : "Enclosed black cavity detected in the LCD RLE stream. Peel stress is normal so far (vented hollow part or still monitoring)."}">${isSuc ? "Suction Cup" : "Cavity"} <b>${li.cav.toFixed(1)} cm²</b>${li.cav_n > 1 ? ` · ${li.cav_n}` : ""}</span>`);
+    let gTag = "Solid body", gCls = "info", cellSt = "";
+    if (li.cav >= 0.5 && sucSt === 2) { gTag = `Suction ${li.cav.toFixed(1)} cm²`; gCls = "bad"; cellSt = " is-bad"; }
+    else if (li.cav >= 0.5) { gTag = `Cavity ${li.cav.toFixed(1)} cm²`; gCls = "warn"; cellSt = " is-warn"; }
+    else if (inRaft) { gTag = "Raft layer"; gCls = "info"; }
+    else if (li.max_isl > 0 && li.max_isl < 1.5) { gTag = "Thin supports"; gCls = "ok"; }
+    cells.push(`<div class="logic-cell geom${cellSt}" data-tip-t="Layer Geometry &amp; Classification" data-tip-d="Decoded directly from the LCD RLE stream. Largest connected island drives suction and chooses between Thin supports shortcut (&lt; 1.5 cm²) and Solid body gate.">` +
+      `<div class="logic-head"><span class="logic-k">Geometry</span><span class="sig-chip ${gCls}">${gTag}</span></div>` +
+      `<div class="logic-main"><span class="logic-val">${li.cm2.toFixed(1)} cm²</span><span class="logic-det">${detail}</span></div></div>`);
+  } else {
+    cells.push(`<div class="logic-cell geom"><div class="logic-head"><span class="logic-k">Geometry</span><span class="sig-chip neu">Waiting</span></div>` +
+      `<div class="logic-main"><span class="logic-val">–</span><span class="logic-det">No layer decoded</span></div></div>`);
+  }
+
+  // 2. Dynamic Wait cell
+  const W = L.wait;
+  const lw = W && Array.isArray(W.last) && W.last.length ? W.last[W.last.length - 1] : null;
+  if (W && (W.dw || autoTilt)) {
+    const wSec = lw && typeof lw[1] === "number" ? lw[1] : null;
+    const hitMax = !!(lw && lw[2]);
+    const wWin = autoTilt ? TA.dww : (W.win || 0);
+    const wGrad = autoTilt ? TA.dwg : (W.grad || 0);
+    let wTag = "Ready", wCls = "neu", cellSt = "";
+    if (hitMax) { wTag = "Hit max"; wCls = "warn"; cellSt = " is-warn"; }
+    else if (inRaft) { wTag = "Raft settle"; wCls = "info"; }
+    else if (wSec !== null) {
+      wTag = wSec <= 1.0 ? "Fast settle" : "Settling";
+      wCls = wSec <= 1.0 ? "ok" : "info";
     }
+    const det = wWin > 0 ? `${wWin.toFixed(1)} s win · ${wGrad.toFixed(1)} g` : "Closed-loop";
+    cells.push(`<div class="logic-cell wait${cellSt}" data-tip-t="Dynamic Wait Settling" data-tip-d="Holds before UV exposure until squish force stops decaying below the active threshold over the hold window.">` +
+      `<div class="logic-head"><span class="logic-k">Dynamic Wait</span><span class="sig-chip ${wCls}">${wTag}</span></div>` +
+      `<div class="logic-main"><span class="logic-val">${wSec !== null ? wSec.toFixed(1) + " s" : "–"}</span><span class="logic-det">${det}</span></div></div>`);
   } else {
-    pills.push(`<span class="clpill area">Area <b>–</b></span>`);
+    cells.push(`<div class="logic-cell wait"><div class="logic-head"><span class="logic-k">Dynamic Wait</span><span class="sig-chip neu">Off</span></div>` +
+      `<div class="logic-main"><span class="logic-val">Stock</span><span class="logic-det">Fixed slicer wait</span></div></div>`);
   }
-  const lw = L.wait && Array.isArray(L.wait.last) && L.wait.last.length ? L.wait.last[L.wait.last.length - 1] : null;
-  if (lw && typeof lw[1] === "number") {
-    pills.push(`<span class="clpill wait">Last wait <b>${lw[1].toFixed(1)} s</b></span>`);
-  } else {
-    pills.push(`<span class="clpill wait">Last wait <b>–</b></span>`);
-  }
-  const autoTilt = L.tauto && L.tauto.ok && L.tauto.on;
+
+  // 3. Dynamic Lift cell
   if (L.dl && (L.dl.on || autoTilt)) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
-    const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
-    const st = D.mode === 3 ? "auto-slow" : D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
-    pills.push(`<span class="clpill lift">Dynamic Lift <b>${spd ? Math.round(spd) + " °/s" : "ON"}</b> · ${st}</span>`);
+    const spd = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * D.f))) : 0;
+    let lTag = "Steady", lCls = "ok", cellSt = "";
+    if (autoTilt && TA.aw) { lTag = "Static peel"; lCls = "info"; }
+    else if (D.mode === 3) { lTag = "Auto-slow"; lCls = "warn"; cellSt = " is-warn"; }
+    else if (D.mode === 1) { lTag = "Reducing"; lCls = "warn"; cellSt = " is-warn"; }
+    else if (D.mode === 2 && D.f < 0.999) { lTag = "Ramping ↑"; lCls = "info"; }
+    else if (D.f >= 0.999) { lTag = "Max speed"; lCls = "ok"; }
+    const dlLast = Array.isArray(D.h) && D.h.length ? D.h[D.h.length - 1] : null;
+    const dlPk = dlLast && typeof dlLast[1] === "number" && dlLast[1] > 0 ? dlLast[1] : 0;
+    const det = dlPk > 0 ? `last ${fmtG(dlPk)} g` : `${Math.round(D.f * 100)}% base`;
+    cells.push(`<div class="logic-cell lift${cellSt}" data-tip-t="Dynamic Lift Speed Controller" data-tip-d="Closed-loop peel speed controller. Slows down when peel force exceeds Peel Limit and ramps back up when layers peel cleanly.">` +
+      `<div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip ${lCls}">${lTag}</span></div>` +
+      `<div class="logic-main"><span class="logic-val">${spd ? spd + " °/s" : "ON"}</span><span class="logic-det">${det}</span></div></div>`);
   } else {
-    pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);
+    cells.push(`<div class="logic-cell lift"><div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip neu">Off</span></div>` +
+      `<div class="logic-main"><span class="logic-val">Fixed</span><span class="logic-det">Static release speed</span></div></div>`);
   }
+
+  // 4. Dynamic Tilt cell
   const P = L.peel;
   if (P && P.ok && (P.on || autoTilt)) {
     const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
-    const reason = last && tiltReasons.get(P.tilt_reason);
-    const min = autoTilt ? L.tauto.min : P.min;
-    let txt = `min ${min}°`;
+    const r = P.tilt_reason || "";
+    const reason = last && tiltReasons.get(r);
+    const min = autoTilt ? TA.min : P.min;
+    const tone = (r === "SENSOR_LOST" || r === "NO_SAMPLES" || r === "NO_GEOMETRY" || r === "STOP_NOT_APPLIED") ? "bad"
+      : (r === "AUTO_SLOW_GATE" || r === "SUCTION_GATE" || r === "SECOND_PULL" || r === "REBOUND_LOST" || r === "NO_RELEASE" || r === "LATE_TRIGGER") ? "warn"
+      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE") ? "info" : "ok";
+    const shortRule = {
+      MIN_ANGLE: "Min angle", MULTI_GATE: "Multi-part gate", AUTO_SLOW_GATE: "Auto-Slow gate",
+      SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry", FOLLOW: "Follow-through",
+      LIGHT_FOLLOW: "Light follow", RAFT: "Raft 140°", BASE: "Base 140°",
+      SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples", OBSERVE: "Observing",
+      STOP_NOT_APPLIED: "Not applied", REBOUND_LOST: "Rebound lost", SECOND_PULL: "2nd pull",
+      NO_RELEASE: "No release", STOP_MARGIN: "Brake margin", LATE_TRIGGER: "Late trigger"
+    }[r] || (last ? "Active" : `Min ${min}°`);
+    let valTxt = `min ${min}°`, detTxt = "Ready";
     if (last) {
-      const angle = last[5].toFixed(0);
-      txt = last[2] ? `${angle}° <span class="clpill-dim">(saved ${(140 - last[5]).toFixed(0)}°)</span>`
-        : P.tilt_reason === "OBSERVE" ? `~${angle}° estimated` : "140°";
+      const ang = last[5].toFixed(0);
+      if (last[2]) { valTxt = `${ang}°`; detTxt = `saved ${(140 - last[5]).toFixed(0)}°`; }
+      else if (r === "OBSERVE") { valTxt = `~${ang}°`; detTxt = "estimated"; }
+      else { valTxt = "140°"; detTxt = "full stroke"; }
     }
-    const detail = reason ? `<span class="d-blk clpill-dim">Layer ${Number(last[0])} · ${reason}</span>` : "";
-    const tip = reason ? ` data-tip-t="Dynamic Tilt · ${P.tilt_reason}" data-tip-d="Last completed release on layer ${Number(last[0])}. ${reason}. The layer currently printing may be different."` : "";
-    pills.push(`<span class="clpill tilt"${tip}><span>Dynamic Tilt <b>${txt}</b>${detail}</span></span>`);
+    const cellSt = tone === "bad" ? " is-bad" : tone === "warn" ? " is-warn" : "";
+    const tip = reason ? ` data-tip-t="Dynamic Tilt · ${r}" data-tip-d="Active rule on layer ${Number(last[0])}: ${reason}."` : "";
+    cells.push(`<div class="logic-cell tilt${cellSt}"${tip}>` +
+      `<div class="logic-head"><span class="logic-k">Dynamic Tilt</span><span class="sig-chip ${last ? tone : "neu"}">${shortRule}</span></div>` +
+      `<div class="logic-main"><span class="logic-val">${valTxt}</span><span class="logic-det">${detTxt}</span></div></div>`);
   } else {
-    pills.push(`<span class="clpill tilt">Dynamic Tilt <b>Off</b></span>`);
+    cells.push(`<div class="logic-cell tilt"><div class="logic-head"><span class="logic-k">Dynamic Tilt</span><span class="sig-chip neu">Off</span></div>` +
+      `<div class="logic-main"><span class="logic-val">140°</span><span class="logic-det">Fixed full stroke</span></div></div>`);
   }
-  if (L.curve && L.curve.ok) {
-    const C = L.curve, fls = curveFlagLabels(C.fl || 0);
-    const waveAdj = !!(L.tauto && L.tauto.on && (L.tauto.fl & 64));
-    const bad = (C.fl & (2 | 4)) !== 0;
-    const cls = !fls.length && !waveAdj ? "ok" : bad ? "bad" : "wait";
-    const lbl = fls.length ? fls[0] : (waveAdj ? "Auto-tuned" : (C.r >= 0 ? `OK ${C.r}%` : "OK"));
-    const tipD = `Avg pull ${fmtAvgPull(C.wk, C.md)} · Match ${C.r >= 0 ? C.r + "%" : "learning"} · Return peaks ${C.wpk || 0} · Chatter ${(C.cht || 0).toFixed(1)} g · Plateau ${(C.plt || 0).toFixed(0)}°${waveAdj ? " · Full Auto waveform correction active" : ""}. Click to ${curveOpen ? "hide" : "inspect"} live F(θ) waveform vs baseline.`;
-    pills.push(`<button type="button" class="clpill btn-pill ${cls}" id="curvepill" aria-expanded="${curveOpen ? "true" : "false"}" data-tip-t="Force Waveform Scanner" data-tip-d="${esc(tipD)}">Curve <b>${esc(lbl)}</b></button>`);
-  }
+
   el.hidden = false;
-  const html = pills.join("");
+  const html = cells.join("");
   if (el.innerHTML !== html) el.innerHTML = html;
   renderCurvePanel();
+  renderPrintSignals();
 }
 
 function drawChart() {

@@ -22,7 +22,7 @@
  *     safety override, sensor fail-safe, and post-print cool-down
  *     (if > 33 C at print end, runs at 40% until <= 30 C or 60 s max).
  *
- * Kickstart: drives 100% for 1 tick (0.5 s) when spinning up from 0% to < 60%.
+ * Kickstart: drives 100% for 1 tick (0.5 s) when spinning up from rest to < 60%.
  * Idle test: 10 s auto-off manual test while not printing.
  */
 
@@ -47,6 +47,7 @@
 #define FAN_EMA_ALPHA    0.02f                  /* symmetric EMA: dt=0.5s / tau=25s */
 #define FAN_HYST_PCT     0.7f                   /* +/-0.7% (~0.11 C) hysteresis to prevent 1% chatter */
 #define FAN_SLEW_TICKS   3                      /* max 1% step every 3 ticks (1.5 s) for smooth ramp */
+#define FAN_KICK_TICKS   1                      /* 1 x 0.5 s = 0.5 s at 100% kickstart from rest */
 
 static int fan_ok = -1;            /* -1 unchecked, 0 disabled/mismatch, 1 ready */
 static int fan_en = 0;             /* 0 = OFF (stock), 1 = Manual, 2 = Auto (30..40 C curve) */
@@ -346,19 +347,23 @@ static void sgfan_tick(void)
             }
         } else {
             fan_state = "test";
-            if (cur == 0 && fan_test_pct < 60 && fan_kick_ticks == 0 && fan_applied <= 0) {
-                fan_kick_ticks = 1;
+            if (fan_kick_ticks == 0 && fan_test_pct < 60 && !fan_we_drove && cur < 60) {
+                fan_kick_ticks = FAN_KICK_TICKS;
                 fan_hw_ensure_ultrasonic(100);
                 fan_cur_pct = 100;
                 fan_applied = 100;
                 fan_we_drove = 1;
             } else {
-                if (fan_kick_ticks > 0)
+                int t_apply = fan_test_pct;
+                if (fan_kick_ticks > 0) {
                     fan_kick_ticks--;
-                if (!fan_hz_set || fan_applied != fan_test_pct || cur != fan_test_pct) {
-                    fan_hw_ensure_ultrasonic(fan_test_pct);
-                    fan_cur_pct = fan_test_pct;
-                    fan_applied = fan_test_pct;
+                    if (fan_kick_ticks > 0)
+                        t_apply = 100;
+                }
+                if (!fan_hz_set || fan_applied != t_apply || cur != t_apply) {
+                    fan_hw_ensure_ultrasonic(t_apply);
+                    fan_cur_pct = t_apply;
+                    fan_applied = t_apply;
                     fan_we_drove = 1;
                 }
             }
@@ -426,10 +431,11 @@ static void sgfan_tick(void)
     }
 
     /* Post-print cool-down (Auto mode only): triggered on printing 1 -> 0 edge if UV LED is warm */
+    int was_printing = fan_prev_printing;
     if (fan_en != 2 || printing) {
         fan_cool_until = 0;
     } else {
-        if (fan_prev_printing && (!t_ok || uv_t > FAN_COOL_START))
+        if (was_printing && (!t_ok || uv_t > FAN_COOL_START))
             fan_cool_until = now + FAN_COOL_US;
         if (fan_cool_until && (now >= fan_cool_until || (t_ok && uv_t <= FAN_COOL_STOP && !fan_hot)))
             fan_cool_until = 0;
@@ -491,10 +497,10 @@ static void sgfan_tick(void)
         fan_state = "idle";
     }
 
-    /* Keep SG_MACH + SG_MS_FAN_PWM synced while enabled so chitu's layer hooks never spike to 100% */
-    fan_mach_set(tgt > 0 ? tgt : (fan_en == 2 ? FAN_MIN_PCT : fan_speed));
-
     if (tgt == 0) {
+        /* Keep SG_MS_FAN_PWM at 100% while idle so chitu's print-start pwm_set()
+         * naturally kickstarts the blower at 100% instead of stalling it at 35%. */
+        fan_mach_set(100);
         fan_kick_ticks = 0;
         fan_slew_cnt = 0;
         if (fan_we_drove || cur != 0) {
@@ -512,15 +518,25 @@ static void sgfan_tick(void)
         return;
     }
 
-    /* Kickstart when spinning up from 0% to a low duty cycle (< 60%) */
+    /* Kickstart when spinning up from rest to a low duty cycle (< 60%).
+     * Trigger on !fan_we_drove (not cur == 0) so even if chitu writes pwm_set()
+     * before our first tick, the fan still gets a 0.5 s 100% spin-up. */
     apply = tgt;
-    if (cur == 0 && fan_applied <= 0 && tgt < 60 && fan_kick_ticks == 0) {
-        fan_kick_ticks = 1;
+    if (fan_kick_ticks == 0 && tgt < 60 && !fan_we_drove &&
+        (cur < 60 || !was_printing)) {
+        fan_kick_ticks = FAN_KICK_TICKS;
         apply = 100;
         fan_state = "kick";
     } else if (fan_kick_ticks > 0) {
         fan_kick_ticks--;
+        if (fan_kick_ticks > 0) {
+            apply = 100;
+            fan_state = "kick";
+        }
     }
+
+    /* Keep SG_MACH + SG_MS_FAN_PWM synced with active duty so chitu's layer hooks never fight us */
+    fan_mach_set(apply);
 
     if (!fan_hz_set || fan_applied != apply || cur != apply) {
         fan_hw_ensure_ultrasonic(apply);

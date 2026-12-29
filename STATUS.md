@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.5.4` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
+**Branch:** `feat/full-auto-tilt` (rebased onto `main` `16176a2`) | **Mod version:** `RELEASE V1.5.4` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
 **Plan:** [`docs/plans/project-plan.md`](docs/plans/project-plan.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
 **Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.
 
@@ -8,11 +8,11 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,372/1,372 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
-- **LUMEN v1.0 Format Support (`mods/src/sgtap/sglumen/`, `sglumen_rt.c`, `sgtap.c`, `sglayer.c`, `sgcam.c`, `sgwebd.tcl`, `09_files_hist.js`, `05_files_sys.html`)** — streaming pure-C LUMEN codec (`sglumen`, 66 KB stripped, glibc 2.28 safe, `ZSTD_d_windowLogMax=23`, `PREV` PNG + `LUMEN` badge RGB565 thumbnails, full `MULTI_SECTOR` + `META.sectors[]` §8 blending), zero-clutter virtual `.goo` in RAM (`/tmp/sgweb/vgoo/` via `libsgtap.so` `opendir`/`readdir64`/`__xstat64`/`open`/`fopen`/`unlink` hooks), burst-synced `sglumen_rt.c` SPI injection + in-layer `MULTI_SECTOR` sequential exposure (`fan_first=0`, `sglayer_feed_raw()`, `sglumen_busy_wait()`, kill switch `sglumen_disable`, `AA=0` stubs), `sgcam` 64-bit upload fixes, `/api/lumen/*`, and WebGUI integration; verified on 10/10 unencrypted `LumenFormat` vectors (`multi-sector`, `sector-blend-ranges`) + live `support_mk16a1_body.lumen` on `192.168.1.42`.
-- **OrbitOS Non-Commercial License 2.0** — commercial printing (even one printer), business use and OEM distribution require a written license for covered material. README, commercial terms and Pages updated. Earlier grants preserved. Rights clearance and legal review pending.
-- **Camera Stream Auto-Takeover Across Devices (`sgcam.c`, `06_sys_tilt.js`)** — replaced `409 Conflict` rejection for a second `/cam` viewer with clean handoff (`g_next_cli`): opening the stream on a new device immediately stops the previous viewer (non-blocking chunked EOF `0\r\n\r\n` + RTSP `TEARDOWN` + reconnect) and shows `Switched to another device` on the old device.
-- **Automatic 16K 40 Hz Force Sensor Unlock & Launch Notice (`gauge_mode.sh`, `cfw_update.sh`, `sgwebd.tcl`, `build_mod.sh`, `build_release_patches.py`, WebGUI, `test_sgwebd_host.py`)** — baked 40 Hz (`GAUGE40=1`) directly into 16K release patches (hiding the Windows CFW Builder gauge selector via omitted `gauge_variants`), added safe `gauge_mode.sh auto` + `ack` invoked on every WebGUI update (`cfw_update.sh apply`) and `sgwebd.tcl` startup to auto-upgrade untouched stock 5 Hz (`<= v1.1.5`) 16K printers while permanently respecting manual 5 Hz opt-outs (`gauge_keep_5hz`, `v1.1.7+`, `GAUGE_VER`), and added WebGUI 40 Hz launch/welcome annotations noting full sensor speed is unlocked and reversible in *System → Diagnostics & Services*.
-- **OrbitOS Rebrand, First-Time Welcome Modal, Per-Card Manual Links & Smooth 1% UV Fan Ramp (`mods/src/www/`, `sgfan.c`, `docs/`, `tools/win_builder/`, `README.md`, `tools/release.sh`)** — branded firmware as **OrbitOS** with new Orbit + Force Pulse SVG/PWA/ICO icon (`docs/orbitos_logo.svg`, `tools/win_builder/icon.ico`), added guided `#welcomedlg` first-time setup popup (inline locked-root password setup without current password, Force Sensor calibration prompt, User Manual link, and System reopen button), replaced all legacy `.qbtn`/`.qnote` toggles with direct per-card `?` manual-chapter links (`#ch-3..22`), and replaced `sgfan.c` `±3%` deadband jumps with `±0.7%` fractional hysteresis + smooth `1% / 1.5 s` slew-rate ramp.
+- **Rebased `feat/full-auto-tilt` onto `main` `16176a2` (V1.5.4+) (2026-12-28)** — fast-forwarded branch base to `main` (LUMEN v1.0, OrbitOS Non-Commercial License 2.0, camera auto-takeover, 16K 40 Hz auto-unlock, OrbitOS V1.5.4) and re-applied all local Full Auto Tilt / Waveform / audit edits cleanly.
+- **Tilt automation fixes** — [audit and follow-up](docs/tilt_automation_audit.md). ADC freshness, late pull, Auto-N/profile and RLE timing, suction gate, soft return, Wait and FEP feedback. Job-bound Auto-Pause, SDCP confirmation in WebGUI.
+- **Tilt diagnostics** — 18 decision codes in CSV and WebGUI, consistent Layer 381 across Overview, Wait and Telemetry. Wait/Squish waveform up to 35 × 100 ms from −250 ms to Wait end or +3.2 s. Partial detachment deferred to plan B.2 pending 2–3 clean logs.
+- **Full Auto Tilt Control** — Manual/Full Auto overlay, Delicate/Balanced/Tough (50/70/100 °/s), adaptive wait, raft exit, overhang guard and return. 40-bin release waveform, Chatter fix, live curve and peel limit, printer-tagged compressed logs.
+- **LUMEN v1.0 Format Support (`main`)** — streaming pure-C LUMEN codec (`sglumen`), virtual `.goo` in RAM, burst-synced `sglumen_rt.c` SPI injection + `MULTI_SECTOR`, `/api/lumen/*`, and WebGUI integration.
 
 ## Known Gaps
 - **`/customer` free-space budget (`s4u12k_revB`):** `828 KB` free measured live (`df -k /customer`); UBIFS already compresses text internally, while `app.gz.bin` (`~189 KB`) → `/tmp/sgweb/index.html` (`58 MB` free tmpfs) drops `cfw_update.sh` `need_kb` from `~853 KB` to `~393 KB` (`~435 KB` headroom).
@@ -20,5 +20,5 @@
 
 ## Next Steps
 1. Live print on `192.168.1.42` after power cycle: verify `640×360` preview, `max_isl_cm2`/`isl_cnt`/`max_isl_ymax`/`chord_mm`/`mono` in `peel_log.csv`, Auto-Slow transitions, Resin Profile `UV %`.
-2. Package 6-target release bundles only when explicitly requested.
-3. **Rebuild Windows CFW Builder `.exe` (`cfw-builder` release)** after publishing the next signed CFW release (`v1.5.4+`): run `gh workflow run build-windows-app.yml -f patches_release_tag=v<X.Y.Z>` (do **not** rebuild against unsigned `v1.5.3`) so the `.exe` ships with Ed25519 signature verification (`manifest.json.sig` + OTA), versioned `cfw_update_<target>_v<X.Y.Z>.tar.gz` parsing, and locked-root first-visit password instructions.
+2. Rebuild/test the 6-target Full Auto Tilt bundles on the new `V1.5.4+` base when requested.
+3. **Rebuild Windows CFW Builder `.exe` (`cfw-builder` release)** after publishing the next signed CFW release (`v1.5.5+`): run `gh workflow run build-windows-app.yml -f patches_release_tag=v<X.Y.Z>`.

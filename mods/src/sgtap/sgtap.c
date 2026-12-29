@@ -194,6 +194,7 @@ static int matches(const char *path)
 #include "sglog.c"
 #include "sgheat.c"
 #include "sgweb.c"
+#include "sgcurve.h"
 #include "sgwait.c"
 #include "sgexpo.c"
 #include "sgzlift.c"
@@ -201,6 +202,7 @@ static int matches(const char *path)
 #include "sgvat.c"
 #include "sgdl.c"
 #include "sgpeel.c"
+#include "sgauto.h"
 #include "sgtilt.c"
 #include "sgwtest.c"
 #include "sgsys.c"
@@ -709,8 +711,8 @@ static void *writer(void *arg)
     (void)arg;
     snprintf(flag, sizeof flag, "%s/ENABLE", dir);
     clock_gettime(CLOCK_MONOTONIC, &next);
-    for (unsigned half = 0;; half ^= 1) {
-        if (!half) {
+    for (unsigned step = 0;; step = (step + 1u) % 5u) {
+        if (step == 0) {
             int want = access(flag, F_OK) == 0;
             sglog_tick();                 /* every 0.5 s: app log follower + CSV row + full web tick */
             if (want && out_fd < 0)
@@ -723,9 +725,9 @@ static void *writer(void *arg)
                 out_fd = -1;
             }
         } else {
-            sglog_fast_tick();            /* intermediate 0.25 s: 4 Hz live.json + cmd poll */
+            sglog_fast_tick();            /* intermediate 0.1 s: 10 Hz live.json + snappy cmd poll */
         }
-        next.tv_nsec += 250000000;        /* fixed 0.25 s grid (4 Hz live.json, 2 Hz CSV), no drift */
+        next.tv_nsec += 100000000;        /* fixed 0.1 s grid (10 Hz live.json, 2 Hz CSV), no drift */
         if (next.tv_nsec >= 1000000000) {
             next.tv_nsec -= 1000000000;
             next.tv_sec++;

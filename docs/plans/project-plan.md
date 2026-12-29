@@ -94,6 +94,9 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
   - Nieinwazyjna nakładka **`Full Auto | Manual`** (bez nadpisywania zapisanych ustawień `Manual`), sterowana jednym wyborem wytrzymałości żywicy/podpór (`Delicate / Balanced / Tough` lub docelowe `g/cm²`).
   - Dynamiczny limit siły per warstwa: **`lim_eff = clamp(peak_min + stress_g_cm2 × eff_peel_cm2)`**, gdzie `eff_peel_cm2` korzysta z aktywnego pasa frontu Y (`peak_band_cm2` z istniejącego `lp_band_lit[16]`) + korekty ssawki `max_island_cm2` (bez zawyżania przez las drobnych podpór), skalibrowany na realnych logach `peel_log.csv`.
   - Pełna automatyzacja podparametrów: `Auto-N` (detekcja końca raftu z `BottomLayerCount` + RLE + Z mm, wspólna z Dynamic Wait), SNR-adaptacyjne `grad_g`, kompensowane dźwignią zawiasu i zużyciem FEP (`reb_lost`/`sec_pull`) `win_deg`, adaptacyjne prędkości Release S1/S2 i 2-stopniowy miękki Return z piku squish, koordynacja z Suction Cup Detector oraz automatyczna podłoga szumu `nfloor` w Dynamic Wait.
+- [ ] **B.2 Wykrywanie częściowego oderwania (*Partial Detachment*) z fali `F(θ)` (`sgcurve.h`, `sgpeel.c`, `sgtilt.c`, WebGUI)**
+  - Wykorzystanie liczonych już przez Waveform Scanner flag `SGCURVE_F_WORK_DROP` (spadek pracy rwania `work/cm² > 45%` przy stabilnym RLE) i `SGCURVE_F_SHAPE_SHIFT` (`shape_r < 72%`) do wykrywania oderwania części obiektów ze stołu wieloczęściowego (gdy pozostałe modele nadal generują 1–2 kg oporu i klasyczny Detachment Guard nie widzi „pustego stołu”).
+  - **Warunek wdrożenia:** zebrać najpierw 2–3 czyste logi `.peel.csv.gz` z aktualnego buildu i zweryfikować odporność na fałszywe alarmy (m.in. wyjazd stołu ponad taflę żywicy przy `Z ≈ 12 mm` i zmiany proporcji wysp) przed podpięciem alertu do WebGUI.
 
 ### Faza C — Powiadomienia, Smart ETA, historia wydruków i PWA *(Priorytet: P1)*
 - [ ] **C.1 Lokalne powiadomienia i webhooki (`sgwebd.tcl`, WebGUI System)**
@@ -104,6 +107,8 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
   - Lekki dziennik JSON po każdym wydruku (czas rzeczywisty, czas zaoszczędzony, szacowane zużycie żywicy `∑ cm² × h` w `ml`, max `peak_g`, średni `Sep°`, status `OK / Aborted / Alert`) + widok porównawczy w WebGUI.
 - [ ] **C.4 Wsparcie PWA i podgląd timelapse w przeglądarce (`mods/src/www/`)**
   - `manifest.json` i ikony trybu standalone (iOS/Android) oraz odtwarzanie zapisanych timelapse'ów bezpośrednio w WebGUI.
+- [x] **C.5 Kompresja logów telemetrii `.csv.gz` po zakończeniu wydruku (`sglog.c`, `sgwebd.tcl`, WebGUI)**
+  - Automatyczna kompresja `gzip` ukończonych plików `*.csv` i `*.peel.csv` po `session_end()` (6–8× mniejszy rozmiar, ~350 KB zamiast ~2,4 MB, zero obciążenia CPU w trakcie druku) + bezpośrednie serwowanie z nagłówkiem `Content-Encoding: gzip` w `sgwebd.tcl` dla 6× szybszego ładowania zakładki `Telemetry` i ~500 wydruków w limicie retencji 200 MB.
 
 ### Faza D — Diagnostyka fizyki druku i materiały eksploatacyjne *(Priorytet: P1–P2)*
 - [ ] **D.1 Wskaźnik lepkości żywicy na żywo (*Squish Viscosity Index*) (`sgwait.c`, `sgweb.c`, WebGUI)**

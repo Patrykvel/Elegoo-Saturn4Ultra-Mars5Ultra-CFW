@@ -2,7 +2,7 @@
 const SET_DEF = {dw: 0, wh: 0, grad: 3.5, win: 1, min: 1, maxw: 45, we: [20, 7, 2, 25], db: 1, wt: 0, auto: 1, hp: 1, tpre: 30, tprint: 40,
   slow: [18, 18, 18, 18, 0, 0], ui: [50, 200],
   gs: [1, 1, 0], ov: 0, beep: 0, zo: 0, tcs: 0, sen: 1, jl: 1, dl: [0, 2000, 1500, 20, 5, 0],
-  fan: [0, 60, 100, 30, 40, 40, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], vat: [1, 1, 0]};
+  fan: [0, 60, 100, 30, 40, 40, 1], peel: [0, 45, 140, 30, 12, 35, 0, 1, 0], tauto: [0, 1, 0], vat: [1, 1, 0]};
 // tilt [N, A..Y] in one line: release angle stage1/stage2 | after N, return the same (one stage: the speed)
 const fmtTilt = t => { const rel = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s2}`, ret = (a, s1, s2) => a > 0 ? `${a}° ${s1}/${s2}` : `${s1}`;
   return `N ${t[0]} · release ${rel(t[6], t[3], t[4])} | ${rel(t[12], t[9], t[10])} · return ${ret(t[5], t[1], t[2])} | ${ret(t[11], t[7], t[8])}`; };
@@ -28,6 +28,11 @@ function setGroups(x, mask) {
   if (x.tcs !== undefined && x.tcs !== null) tiltRows.push(["Custom tilt speeds", onoff(x.tcs)]);
   if (x.dl) tiltRows.push(["Dynamic lift", `${onoff(x.dl[0])} · max ${x.dl[1]} g${hasDlAs ? ` · auto-slow ${onoff(x.dl[5])}` : ""}`]);
   if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
+  if (x.tauto) {
+    const pN = ["Delicate", "Balanced", "Tough"][x.tauto[1]] || "Balanced";
+    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[220, 340, 480][x.tauto[1]] || 340} g/cm²`;
+    tiltRows.push(["Full Auto Tilt", x.tauto[0] ? `on · ${pN} (${sG})` : "off (Manual)"]);
+  }
   const safeRows = [];
   if (x.vat) {
     safeRows.push(["Vat Debris Guard", onoff(x.vat[0])]);
@@ -80,6 +85,7 @@ function setNow() {
     dl: L.dl ? [L.dl.on, L.dl.lim, L.dl.low || 1500, 20, 6, L.dl.as ? 1 : 0, L.dl.suc !== 0 ? 1 : 0] : null,
     fan: L.fan && L.fan.ok ? [L.fan.en, L.fan.speed, 100, 30, 40, 40, L.fan.en === 2 ? 1 : 0] : null,
     peel: L.peel && L.peel.ok ? [L.peel.on, L.peel.min, 140, L.peel.bl, L.peel.win, L.peel.grad, 0, L.peel.vis ? 1 : 0, L.peel.snap ? 1 : 0] : null,
+    tauto: L.tauto && L.tauto.ok ? [L.tauto.on, L.tauto.pre, L.tauto.st_set || 0] : null,
     vat: L.vat && L.vat.ok ? [L.vat.on, L.vat.det, L.vat.det_beep ? 1 : 0] : null};
 }
 const setList = x => "<ul>" + setRows(x).map(r => `<li>${r[0]}: <b>${r[1]}</b></li>`).join("") + "</ul>";
@@ -1017,6 +1023,7 @@ function snapParse(text) {                               // v2 "#sgprof 2" key=v
       else if (k === "dl" && v.length >= 5) x.dl = v.length >= 6 ? v.slice(0, 6) : v.slice(0, 5);
       else if (k === "fan" && v.length >= 7) x.fan = v.slice(0, 7);
       else if (k === "peel" && v.length >= 8) x.peel = v.length >= 9 ? v.slice(0, 9) : v.slice(0, 8);
+      else if (k === "tauto" && v.length >= 2) x.tauto = [v[0], v[1], v.length >= 3 ? v[2] : 0];
       else if (k === "vat" && v.length >= 2) x.vat = v.length >= 3 ? [v[0], v[1], v[2]] : [v[0], v[1]];
       // unknown keys & extra trailing values are intentionally ignored for forward compatibility
     }

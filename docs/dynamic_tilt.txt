@@ -1,7 +1,7 @@
 DYNAMIC TILT, DYNAMIC LIFT & UNIFIED OPTION A PEEL DETECTOR
 ===========================================================
 Sources: mods/src/sgtap/sgpeel.c, mods/src/sgtap/sgdl.c, mods/src/sgtap/sgtilt.c
-Host unit tests: mods/src/sgtap/sgpeeltest.c, mods/src/sgtap/sgdltest.c
+Host unit tests: sgpeeltest.c, sgdltest.c, sgautotest.c, sgcurvetest.c and tools/test_tilt_pause.py
 Related docs: docs/tilt_motor.txt, docs/tilt_best_settings.txt, docs/layer_preview.txt, docs/printers/README.md
 
 1. OVERVIEW
@@ -23,8 +23,8 @@ SG_T_PROFPTR redirect):
          * Area jump feed-forward (dl_ctl_area from sglayer.c cm^2): pre-reduces speed by sqrt(prev_cm2 / cm2)
            when lit layer area jumps > 1.8x (and >= 10 cm^2) before heavy overhang floors peel.
      - Switches to stage-2 fast speed (DLU) once the unified peel detector confirms separation
-       (suppressed when Dynamic Tilt is active and already within 22 deg of its planned braking stop,
-       eliminating short vfast bursts right before VMAX=0 deceleration).
+       (within 45 deg of an eligible early stop, cap at 50 deg/s or skip if already at
+       49.5 deg/s or higher. Skip the switch entirely within the last 12 deg).
   3. Dynamic Tilt (sgpeel.c + sgtilt.c):
      - Shortens the release stroke (< 140 deg eccentric crank rotation) once separation +
        follow-through is confirmed, using smooth fq6630 VMAX=0 ramp braking and axis->cur_steps sync.
@@ -58,8 +58,9 @@ Switchable Geometry Gate (vis_mode: 0 = Off, 1 = On [default]):
       * Multi-part plates (zones >= 2) or missing image: full hinge protection
         (vfast_gate = theta, gate_deg = max(min_deg, theta), nopeel_deg = max(20, theta)) so an
         early front-part peel never accelerates or stops before the rear hinge part peels.
-      * Single-part layers (zones == 1): keeps vfast_gate = 0 and gate_deg = min_deg for real force
-        peaks so single-part layers are NEVER artificially slowed down, while scaling
+      * Single-zone layers normally keep vfast_gate = 0. Staggered islands can use the multi-zone
+        guard. Auto-Slow or confirmed suction with protection enabled raises the stop gate to
+        max(min_deg, theta). Otherwise the minimum applies. The below-floor check uses
         nopeel_deg = clamp(20.0 / lever, 20.0, theta) so tiny rear-hinge supports below the
         buoyancy floor are never cut off prematurely at 20 deg.
 
@@ -74,6 +75,13 @@ Calibrated & fallback buoyancy floors (sgpeel.c / sgweb.c):
   - Before calibration, SP_DL_PEAKMIN falls back to SG_PEEL_PEAKMIN (350 g on 12K, 180 g on M5U,
     100 g on 16K) with SP_DL_NRISE consecutive rebounded samples (4 at 40 Hz CS1237, 2 at 5 Hz UART).
 
+Sample validity:
+  - Require two changed ADC readings in this release. Evaluate motion events only after the
+    final reading in a batch. Reject a backlog of more than eight changed readings.
+  - Expire unchanged signals after 150 ms for fast gauges or 500 ms for slow gauges.
+    An invalid baseline caps Dynamic Lift start at 10 deg/s. Invalid or interrupted releases
+    do not advance Dynamic Lift feedback. A completed invalid release skips model updates.
+
 Algorithm per release move:
   1. Force g = (raw - base_raw) / k. Track layer_min_g (most negative force) and peak_deg.
   2. Rebound check:
@@ -82,7 +90,8 @@ Algorithm per release move:
   3. Peak-separation confirmation (peak_sep = 1):
      -layer_min_g >= peak_min AND reb_hold >= SP_DL_NRISE consecutive rebounded samples.
   4. No-peel confirmation (nopeel = 1):
-     deg >= nopeel_deg AND -layer_min_g < peak_min.
+     deg >= nopeel_deg AND -layer_min_g < peak_min, with a recent sample near that angle.
+     Before snap, crossing peak_min revokes nopeel and blocks braking until confirmed rebound.
   5. Buoyancy-proof secondary-pull guard:
        sec_pull = !snap_fired && (peak_sep || nopeel) && (-layer_min_g >= peak_min) && (layer_min_g < sep_min_g - 150.0)
      (requires full SP_DL_NRISE rebound samples to release; also suppresses optional snap-off burst while active;
@@ -124,3 +133,58 @@ Files under /media/mmcblk0p2/sglog/:
   K, PLATE, CAL_SKIP, SMARTPEEL, DYNLIFT, TILTCUSTOM, QUIETTILT, peel_log.csv
 
 Kill switches: /customer/mod/sgtilt_disable, /customer/mod/sgpeel_disable.
+
+DYNAMIC TILT REASON CODES
+-------------------------
+Each logged release adds tilt_reason to peel_log.csv and the job peel CSV.
+Overview and Tilt Control show the last completed release, e.g. Layer 381.
+That is session CSV index 380 and peel CSV layer 381. Telemetry converts
+the session index once on import. The raw CSV numbering stays unchanged.
+If shortened is 0, the UI counts zero travel saved even when stop_deg
+contains a simulated trigger. A missing release record has no reason code.
+live.json exposes the latest code in peel.tilt_reason. Merged CSV uses
+peel_tilt_reason. Older logs have no reason. The kind field still describes
+the force event (sep, nopeel, none). Read active and shortened alongside it.
+
+For a shortened stroke the larger of gate_deg and sep_deg + cfg_follow
+sets the planned stop. The gate wins ties. Braking may add travel.
+  MIN_ANGLE       Configured or automatic minimum angle
+  MULTI_GATE      Multiple zones or staggered islands raised the gate
+  AUTO_SLOW_GATE  Single-part Auto-Slow geometry guard raised the gate
+  SUCTION_GATE    Confirmed suction raised the single-zone geometry gate
+  NO_GEOMETRY     Missing image raised the gate to the fallback angle
+  FOLLOW          Follow-through after peak separation
+  LIGHT_FOLLOW    Follow-through after below-threshold detection
+
+Other outcomes in priority order
+  SENSOR_LOST      Gauge unavailable or frozen
+  OBSERVE          Shortening inactive. Any trigger angle is simulated.
+  RAFT / BASE      Automatic raft flag or base-layer full stroke
+  STOP_NOT_APPLIED Detector fired but the early stop was not executed
+  NO_SAMPLES       No gauge samples during the stroke
+  REBOUND_LOST     Rebound guard still blocking at completion
+  SECOND_PULL      Secondary pull still blocking at completion
+  NO_RELEASE       Neither separation nor below-threshold event confirmed
+  STOP_MARGIN      Planned stop at or beyond 134 degrees
+  LATE_TRIGGER     No eligible stop before the braking cutoff
+
+The code describes the final decision. It does not record transient guards
+that cleared during the stroke or identify the physical cause of a failure.
+
+
+WAIT, WAVEFORM AND AUTO-PAUSE
+----------------------------
+Wait freezes its settings at entry and needs two qualifying windows ending on distinct
+changed samples. Auto-N previews geometry during Wait and commits it during Lift, using
+the effective resin profile. Wait results must match the release layer exactly.
+The wait_bins CSV field has up to 35 bins of 100 ms from -250 ms to the earlier of
+Wait end and +3200 ms. Three changed conversions are needed to judge double peaks.
+Release feedback for chatter and plateau needs at least ten samples.
+
+Cross-rule confirmation uses six contiguous layers. A missing +450..750 ms hold
+cannot erase a strong initial squish. det.st=2 and det.requested indicate a request.
+The daemon checks job start, retries up to five times and requires Ack=0 for delivery.
+det.failed reports failed delivery. Persistent evidence can retry after three layers.
+The WebGUI offers Resume only with SDCP PrintInfo.Status=6, matching file and job
+start, and a status no older than five seconds. Deploy the C library, sgwebd.tcl
+and the generated WebGUI together.

@@ -100,7 +100,9 @@ function tCtrl(lbl, sub, cls, i, txt, unit, aria, attr = "f") {
     `<button type="button" data-${attr}="${i}" data-d="1" aria-label="${aria} plus">+</button></div></div>`;
 }
 function tmPanel(key) {
-  const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t", auto = !ret && !!(L && L.dl && L.dl.on);
+  const [ia, i1, i2] = TDIAL[key], D = TL.d, ret = key[0] === "t";
+  const taOn = !!(L && L.tauto && L.tauto.ok && L.tauto.on);
+  const auto = !ret && (!!(L && L.dl && L.dl.on) || taOn);
   const blk = key[1] === "0" ? `Layers 1-${D[0]}` : `Layers after ${D[0]}`;
   return dialSvg(D, ia, i1, i2, ret, blk, "f", auto);
 }
@@ -146,16 +148,19 @@ function tCurveDraw() {
   if (!svg || !TL.d) return;
   const D = TL.d, b = TL.blk ? 1 : 0;
   const [rAngI, rS1I, rS2I] = TDIAL["r" + b], [tAngI, tS1I, tS2I] = TDIAL["t" + b];
-  const auto = !!(L && L.dl && L.dl.on);
+  const taOn = !!(L && L.tauto && L.tauto.ok && L.tauto.on);
+  const auto = !!(L && L.dl && L.dl.on) || taOn;
   const rAng = auto ? 55 : D[rAngI], rTwo = rAng > 0;
   const rS1 = D[rS1I], rS2 = D[rS2I], tS1 = D[tS1I], tAng = D[tAngI], tS2 = D[tS2I];
-  const dkey = `${b}|${D[0]}|${auto ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tS1}|${tAng}|${tS2}`;
+  const dkey = `${b}|${D[0]}|${auto ? 1 : 0}|${taOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tS1}|${tAng}|${tS2}`;
   if (svg.dataset.dkey === dkey) return;
   svg.dataset.dkey = dkey;
   const lbl = $("tcurvelbl"), badge = $("tcurvebadge");
-  if (lbl) lbl.textContent = b === 0
-    ? (D[0] > 0 ? `Tilt motion preview · First layers (1–${D[0]})` : "Tilt motion preview · First layers (off)")
-    : `Tilt motion preview · Rest of print (> ${D[0]})`;
+  if (lbl) lbl.textContent = taOn
+    ? (L.tauto.raft ? `Full Auto live curve · Auto-N raft (L${L.tauto.l || 1})` : `Full Auto live curve${L.tauto.l > 0 ? ` · Layer ${L.tauto.l}` : ""}`)
+    : b === 0
+      ? (D[0] > 0 ? `Tilt motion preview · First layers (1–${D[0]})` : "Tilt motion preview · First layers (off)")
+      : `Tilt motion preview · Rest of print (> ${D[0]})`;
 
   // Compute proportional horizontal durations so faster speeds visibly look steeper
   // Return moves 140° -> tAng° at tS1 (fast), then tAng° -> 0° at tS2 (soft landing)
@@ -261,12 +266,41 @@ function setSharedN(v) {
 }
 function tiltRender() {
   const T = L && L.tilt, now = tiltNow();
+  const TA = typeof tiltAuto === "function" ? tiltAuto() : null, taOn = !!(TA && TA.on);
   const pane = $("tspdpanel");
   if (!now) {
     pane.querySelectorAll("button").forEach(b => b.disabled = true);
     $("tres").textContent = T === undefined || !L ? "" : "Not available (logger not running, or unknown app version)";
     return;
   }
+  if (taOn) {
+    const autoN = TA.raft ? (TA.l || 1) : (TA.rn || 0);
+    const liveD = [autoN, TA.t1, TA.t2, TA.r1, TA.r2, TA.ta, 50, TA.t1, TA.t2, TA.r1, TA.r2, TA.ta, 50];
+    TL.d = liveD;
+    TL.dirty = false;
+    TL.nDirty = false;
+    TL.sent = false;
+    $("tcstate").textContent = TA.raft ? "Full Auto · Raft" : "Full Auto";
+    $("tcstate").className = "status auto-st";
+    if ($("tblockseg")) $("tblockseg").hidden = true;
+    if ($("tN")) { $("tN").value = autoN; $("tN").disabled = true; }
+    $("tnm").disabled = $("tnp").disabled = true;
+    $("tnapply").hidden = true;
+    if ($("tblk0")) $("tblk0").textContent = TA.raft ? `Auto-N raft (L${autoN})` : (autoN > 0 ? `Auto-N raft (1–${autoN})` : "Auto-N raft");
+    if ($("tblk1")) $("tblk1").textContent = TA.l > 0 ? `Live layer (L${TA.l})` : "Adaptive profile";
+    for (const k of Object.keys(TDIAL)) {
+      const html = tmPanel(k);
+      if (TL.html[k] !== html) { $("dial-" + k).innerHTML = html; TL.html[k] = html; }
+    }
+    tCurveDraw();
+    pane.querySelectorAll("button:not(.cxbar):not([data-tblk])").forEach(b => b.disabled = true);
+    $("tcon").disabled = true;
+    $("tapply").hidden = $("tstock").hidden = $("treload").hidden = true;
+    $("tres").textContent = "Managed by Full Auto · switches back to your saved speeds in Manual";
+    return;
+  }
+  if ($("tblockseg")) $("tblockseg").hidden = false;
+  $("tapply").hidden = $("tstock").hidden = $("treload").hidden = false;
   if (TL.sent && !T.pend) { TL.sent = false; TL.dirty = false; TL.nDirty = false; TL.nVal = null; }
   if (!TL.dirty || !TL.d) TL.d = now.slice();
   if (!TL.nDirty) {
@@ -321,8 +355,10 @@ function dlStep(k, dir) {
 }
 // the release speeds of the block the next layer uses: [stage 1, stage 2] °/s
 function dlSpeeds() {
+  const TA = typeof tiltAuto === "function" ? tiltAuto() : null;
+  if (TA && TA.on) return [TA.r1, TA.r2];
   const T = L && L.tilt, p = T && T.prof; if (!p) return null;
-  const lay = L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0, b = lay < T.n ? 0 : 1;
+  const lay = L.job && L.job.layer >= 0 ? L.job.layer + 1 : 0, b = lay <= T.n ? 0 : 1;
   return b === 0 ? [p[2], p[3]] : [p[8], p[9]];
 }
 function dlTip(D, w, padL, sw) {
@@ -330,10 +366,12 @@ function dlTip(D, w, padL, sw) {
   const e = DLS.hov != null && h[DLS.hov] ? h[DLS.hov] : null;
   if (!tip) return;
   if (!e) { tip.style.display = "none"; return; }
-  const low = D.low || dlLow(D.lim);
-  const band = e[1] > D.lim ? `<span class="warm">above limit</span>` : e[1] < low ? `ramping up` : `<span class="ok-txt">steady band</span>`;
+  const lim = e[5] > 0 ? e[5] : D.lim;
+  const low = e[5] > 0 ? dlLow(lim) : (D.low || dlLow(D.lim));
+  const band = e[1] > lim ? `<span class="warm">above limit</span>` : e[1] < low ? `ramping up` : `<span class="ok-txt">steady band</span>`;
   const sep = e[4] === 0 ? ` · sep ${e[3]}°` : e[4] === 1 ? ` · light (${e[3]}°)` : "";
-  tip.innerHTML = `<b>Layer ${e[0]}</b><br>Peak <b>−${e[1]} g</b> · ${band}<br>Start <b>${+e[2].toFixed(1)} °/s</b>${sep}`;
+  const limTxt = e[5] > 0 && D.adaptive ? ` · limit <b>${lim} g</b>` : "";
+  tip.innerHTML = `<b>Layer ${e[0]}</b><br>Peak <b>−${e[1]} g</b> · ${band}${limTxt}<br>Start <b>${+e[2].toFixed(1)} °/s</b>${sep}`;
   tip.style.display = "block";
   const slot = 14 - h.length + DLS.hov, cx = padL + slot * sw + sw / 2, tw = tip.offsetWidth || 140;
   tip.style.left = Math.min(Math.max(cx + 12 + tw > w ? cx - tw - 12 : cx + 12, 6), Math.max(6, w - tw - 6)) + "px";
@@ -346,11 +384,15 @@ function dlDrawChart(D) {
   const w = Math.max(240, svg.clientWidth || 520), h = 144;
   const padL = 6, padR = 66, top = 16, base = 104, pw = w - padL - padR, ph = base - top;
   const low = D.low || dlLow(D.lim), arr = D.h || [];
-  const ymax = Math.max(D.lim * 1.25, ...arr.map(e => e[1] * 1.12), 100);
+  const adaptive = !!(D.adaptive || arr.some(e => e[5] > 0 && e[5] !== D.lim));
+  const limVals = arr.map(e => e[5] > 0 ? e[5] : D.lim);
+  const ymax = Math.max(D.lim * 1.25, ...limVals.map(v => v * 1.15), ...arr.map(e => e[1] * 1.12), 100);
   const yOf = v => Math.max(top, Math.min(base, base - (v / ymax) * ph));
-  const col = v => v > D.lim ? "var(--orange)" : v < low ? "var(--cblue)" : "var(--cgreen)";
+  const col = (v, limI, lowI) => v > limI ? "var(--orange)" : v < lowI ? "var(--cblue)" : "var(--cgreen)";
   const sw = pw / 14, bw = Math.max(6, Math.min(28, sw * 0.62)), bxOff = (sw - bw) / 2;
-  const yLim = yOf(D.lim), yLow = yOf(low), yMid = top + ph / 2;
+  const lastLim = arr.length && arr[arr.length - 1][5] > 0 ? arr[arr.length - 1][5] : D.lim;
+  const lastLow = dlLow(lastLim);
+  const yLim = yOf(lastLim), yLow = yOf(lastLow), yMid = top + ph / 2;
   // Spread right-axis threshold labels if they are too close vertically so they never collide
   let yLimLbl = yLim, yLowLbl = yLow;
   const minGap = 17;
@@ -360,18 +402,31 @@ function dlDrawChart(D) {
     yLowLbl = Math.min(base - 14, yLimLbl + minGap);
     if (yLowLbl - yLimLbl < minGap) yLimLbl = Math.max(top + 3, yLowLbl - minGap);
   }
-  let o = `<rect x="${padL}" y="${yLim.toFixed(1)}" width="${pw.toFixed(1)}" height="${Math.max(1, yLow - yLim).toFixed(1)}" fill="var(--cgreen)" fill-opacity="0.08"/>` +
-    `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>` +
-    `<line x1="${padL}" y1="${yLim.toFixed(1)}" x2="${padL + pw}" y2="${yLim.toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 3" stroke-width="1.2"/>` +
-    `<line x1="${padL}" y1="${yLow.toFixed(1)}" x2="${padL + pw}" y2="${yLow.toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".65" stroke-dasharray="3 3" stroke-width="1.1"/>` +
-    `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
-    `<text x="${w - 4}" y="${(yLimLbl + 4).toFixed(1)}" fill="var(--orange)" font-size="12.5" font-weight="600" text-anchor="end">${D.lim} g</text>` +
-    `<text x="${w - 4}" y="${(yLowLbl + 4).toFixed(1)}" fill="var(--cgreen)" font-size="12.5" font-weight="500" text-anchor="end">${low} g</text>` +
+  let o = `<line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${padL + pw}" y2="${yMid.toFixed(1)}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+  if (!adaptive || !arr.length) {
+    o += `<rect x="${padL}" y="${yLim.toFixed(1)}" width="${pw.toFixed(1)}" height="${Math.max(1, yLow - yLim).toFixed(1)}" fill="var(--cgreen)" fill-opacity="0.08"/>` +
+      `<line x1="${padL}" y1="${yLim.toFixed(1)}" x2="${padL + pw}" y2="${yLim.toFixed(1)}" stroke="var(--orange)" stroke-opacity=".8" stroke-dasharray="4 3" stroke-width="1.2"/>` +
+      `<line x1="${padL}" y1="${yLow.toFixed(1)}" x2="${padL + pw}" y2="${yLow.toFixed(1)}" stroke="var(--cgreen)" stroke-opacity=".65" stroke-dasharray="3 3" stroke-width="1.1"/>`;
+  } else {
+    const ptsLim = [], ptsLow = [];
+    arr.forEach((e, i) => {
+      const slot = 14 - arr.length + i, x0 = padL + slot * sw, x1 = x0 + sw;
+      const li = e[5] > 0 ? e[5] : D.lim, lo = dlLow(li);
+      ptsLim.push(`${x0.toFixed(1)},${yOf(li).toFixed(1)}`, `${x1.toFixed(1)},${yOf(li).toFixed(1)}`);
+      ptsLow.push(`${x0.toFixed(1)},${yOf(lo).toFixed(1)}`, `${x1.toFixed(1)},${yOf(lo).toFixed(1)}`);
+    });
+    o += `<polyline points="${ptsLim.join(" ")}" fill="none" stroke="var(--orange)" stroke-opacity=".85" stroke-dasharray="4 2" stroke-width="1.4"/>` +
+      `<polyline points="${ptsLow.join(" ")}" fill="none" stroke="var(--cgreen)" stroke-opacity=".55" stroke-dasharray="2 3" stroke-width="1.0"/>`;
+  }
+  o += `<line x1="${padL}" y1="${base + .5}" x2="${padL + pw}" y2="${base + .5}" stroke="var(--line)"/>` +
+    `<text x="${w - 4}" y="${(yLimLbl + 4).toFixed(1)}" fill="var(--orange)" font-size="12.5" font-weight="600" text-anchor="end">${lastLim} g</text>` +
+    `<text x="${w - 4}" y="${(yLowLbl + 4).toFixed(1)}" fill="var(--cgreen)" font-size="12.5" font-weight="500" text-anchor="end">${lastLow} g</text>` +
     `<text x="${w - 4}" y="${(base + 4).toFixed(1)}" fill="var(--muted)" font-size="12" text-anchor="end">0 g</text>`;
   arr.forEach((e, i) => {
     const slot = 14 - arr.length + i, xx = padL + slot * sw + bxOff, yy = yOf(e[1]), bh = Math.max(2, base - yy);
+    const li = e[5] > 0 ? e[5] : D.lim, lo = dlLow(li);
     const isHov = DLS.hov === i;
-    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3.5)}" fill="${col(e[1])}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>` +
+    o += `<path d="${sgBarPath(xx, yy, bw, bh, 3.5)}" fill="${col(e[1], li, lo)}" fill-opacity="${isHov ? "1" : "0.86"}"${isHov ? ` stroke="var(--ink)" stroke-width="1.2"` : ""}/>` +
       `<text x="${(xx + bw / 2).toFixed(1)}" y="128" fill="${isHov ? "var(--ink)" : "var(--ink2)"}" font-size="12.5" font-weight="${isHov ? "600" : "400"}" text-anchor="middle">${+e[2].toFixed(1)}</text>`;
   });
   if (DLS.hov != null && arr[DLS.hov]) {
@@ -401,32 +456,43 @@ $("dlstat").addEventListener("pointerleave", () => {
 addEventListener("resize", () => { if (DLS.lastD && !$("dlcard").hidden) dlDrawChart(DLS.lastD); });
 function dlRender(fix) {
   const D = L && L.dl, P = L && L.peel, box = $("dlcard");
+  const TA = typeof tiltAuto === "function" ? tiltAuto() : null, taOn = !!(TA && TA.on);
   $("dlopen").hidden = !D;
   if (!D) { if (DLS.open) dlOpen(false); return; }
   if (!DLS.open) return;
-  if (!DLS.dirty || !DLS.d) DLS.d = {lim: D.lim};
+  if (!DLS.dirty || !DLS.d || taOn) DLS.d = {lim: taOn ? TA.lim : D.lim};
   const d = DLS.d, busy = DLS.busy || TL.busy;
-  if (document.activeElement !== $("dl-lim")) $("dl-lim").value = d.lim;
-  const bandLo = dlLow(d.lim);
-  $("dlband").textContent = `Sweet spot: ${bandLo}–${d.lim} g · slows down above ${d.lim} g, speeds up below ${bandLo} g`;
-  const autoSlow = D.on && D.mode === 3, red = D.on && D.mode === 1, rising = D.on && D.mode === 2 && D.f < 0.999;
-  $("dlpill").hidden = !D.on;
-  $("dlpill").textContent = !D.on ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? "AT SET SPEED" : "IN RANGE";
-  $("dlpill").className = "dlpill" + (!D.on ? "" : (red || autoSlow) ? " red" : " on");
-  box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy);
-  $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !D.on;
+  const effOn = !!(D.on || taOn);
+  const effLim = taOn ? TA.lim : d.lim;
+  if (document.activeElement !== $("dl-lim") || taOn) $("dl-lim").value = effLim;
+  const bandLo = dlLow(effLim);
+  $("dlband").textContent = taOn
+    ? `Full Auto (${TA.st} g/cm² · front ${TA.ec.toFixed(1)} cm²) · sweet spot ${bandLo}–${effLim} g`
+    : `Sweet spot: ${bandLo}–${effLim} g · slows down above ${effLim} g, speeds up below ${bandLo} g`;
+  if ($("dlstate")) {
+    $("dlstate").textContent = taOn ? "Full Auto" : (D.on ? "On" : "Off");
+    $("dlstate").className = "status" + (taOn ? " auto-st" : D.on ? " printing" : "");
+  }
+  const autoSlow = effOn && D.mode === 3, red = effOn && D.mode === 1, rising = effOn && D.mode === 2 && D.f < 0.999;
+  $("dlpill").hidden = !effOn;
+  $("dlpill").textContent = !effOn ? "OFF" : autoSlow ? "AUTO-SLOW" : red ? "REDUCING" : rising ? "RAISING" : D.f >= 0.999 ? (taOn ? "AUTO MAX" : "AT SET SPEED") : (taOn ? "AUTO" : "IN RANGE");
+  $("dlpill").className = "dlpill" + (!effOn ? "" : (red || autoSlow) ? " red" : taOn ? " lo" : " on");
+  $("dl-lim").disabled = busy || taOn;
+  box.querySelectorAll("button[data-dl]").forEach(b => b.disabled = busy || taOn);
+  $("dlapply").hidden = taOn;
+  $("dlapply").disabled = busy || !DLS.dirty; $("dlreset").disabled = busy || !effOn;
   dlSyncView(D);
   const st = $("dlstat"); st.hidden = false;
   if (!$("dllivepane").hidden) {
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
     let next = sp ? sp[0] * D.f : 0;
     if (sp) next = Math.min(sp[0], Math.max(10, next));
-    const headTxt = `Peel peak and ${D.on ? "start speed" : "speed"}, last ${D.h.length || 14} layers`;
+    const headTxt = `Peel peak and ${effOn ? "start speed" : "speed"}, last ${D.h.length || 14} layers`;
     const sumHtml = (e ? `Layer ${e[0]} · peak <b>−${e[1]} g</b> · ` +
-      (e[4] === 0 ? `separation seen at <b>${e[3]}°</b>` : D.on ? (e[4] === 1 ? `light peel: fast from <b>${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
-      (D.on ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at the set speed" : "holding steady speed"}` : "") : "No release measured in this print yet") +
-      (sp && D.on ? `<br>Next release: <b>${+next.toFixed(1)} °/s</b> until separation, then <b>${sp[1]} °/s</b> (set in the dials)` +
-        (sp[1] <= next ? `<br><span class="c-warn">The stage 2 speed set in the dials is not above the start speed: there is nothing faster to switch to.</span>` : "") : "");
+      (e[4] === 0 ? `separation seen at <b>${e[3]}°</b>` : effOn ? (e[4] === 1 ? `light peel: fast from <b>${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
+      (effOn ? ` · ${autoSlow ? "auto-slow transition" : red ? "proportional step-down" : rising ? "gently raising speed" : D.f >= 0.999 ? "at set ceiling" : "holding steady speed"}` : "") : "No release measured in this print yet") +
+      (sp && effOn ? `<br>Next release: <b>${+next.toFixed(1)} °/s</b> until separation, then <b>${sp[1]} °/s</b>${taOn ? " (Full Auto)" : " (set in the dials)"}` +
+        (sp[1] <= next ? `<br><span class="c-warn">The stage 2 speed is not above the start speed: there is nothing faster to switch to.</span>` : "") : "");
     if (!$("dlbars")) {
       st.innerHTML = `<div class="dlhead"><span class="label" id="dlchtitle"></span>` +
         `<span class="dlleg"><span><i style="background:var(--orange)"></i>above limit</span><span><i style="background:var(--cgreen)"></i>steady band</span><span><i style="background:var(--cblue)"></i>ramping up</span></span></div>` +
@@ -435,11 +501,11 @@ function dlRender(fix) {
     }
     if ($("dlchtitle").textContent !== headTxt) $("dlchtitle").textContent = headTxt;
     if ($("dlsum").innerHTML !== sumHtml) $("dlsum").innerHTML = sumHtml;
-    const chartData = {...D, lim: d.lim, low: bandLo};
-    const chartKey = JSON.stringify([d.lim, bandLo, D.h, DLS.hov, $("dlbars").clientWidth || 0]);
+    const chartData = {...D, lim: effLim, low: bandLo, adaptive: taOn};
+    const chartKey = JSON.stringify([effLim, bandLo, taOn, D.h, DLS.hov, $("dlbars").clientWidth || 0]);
     if (DLS.html !== chartKey) { dlDrawChart(chartData); DLS.html = chartKey; }
   }
-  $("dlres").textContent = !D.fix && !D.on ? "Needs the two-stage tilt mod to run" : DLS.dirty ? "Changed, not applied" : "";
+  $("dlres").textContent = taOn ? "Managed by Full Auto · adaptive per-layer limit active" : !D.fix && !D.on ? "Needs the two-stage tilt mod to run" : DLS.dirty ? "Changed, not applied" : "";
   dlDiagDraw();
 }
 function dlSyncView(D) {

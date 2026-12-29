@@ -50,7 +50,7 @@ the other files into one translation unit (static, no headers).
 | `sgheat.c` | vat resin heating (16K only, `SG_HAS_HEATER=1`), Z-axis resin mixing (16K & 12K), Z axis access |
 | `sgwait.c` | dynamic wait, wait & heat, tare in the wait, settings snapshot, the 20 Hz wait thread |
 | `sgexpo.c` | exposure time override per layer class (also armed before a job) |
-| `sgtilt.c`, `sgdl.c`, `sgpeel.c` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`: safe `10 °/s` ramp-up start, adaptive start speed), Dynamic Tilt (`sgpeel.c`: Option A unified separation detector shared with Lift — `Peel rebound %`, `Follow-through °`, 3-mode Geometry Gate, buoyancy-proof guard, `VMAX=0` braking, `peel_log.csv`), slow layers, X move (`sgdl.c` and `sgpeel.c` are pure C, host-tested) |
+| `sgtilt.c`, `sgdl.c`, `sgpeel.c`, `sgauto.h` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`), Dynamic Tilt (`sgpeel.c`), **Full Auto Tilt Control** (`sgauto.h`: non-destructive overlay computing `g/cm² × peak_band_cm2` limit, Auto-N raft exit, 2-stage soft return, FEP stretch lag, Resin Viscosity Index, overhang `new_area_cm2` pre-guard, and Dynamic Wait noise-floor), slow layers, X move (`sgdl.c`, `sgpeel.c`, `sgauto.h` are pure C, host-tested) |
 | `sglayer.c` | SPI RLE layer stream tap producing live layer preview and print geometry (`cm2`, `ymin`, `ymax`, `zones`) for Dynamic Tilt |
 | `sgfan.c` | Smart UV Fan PWM controller (25 kHz ultrasonic, OFF by default) |
 | `sgzmon.c` | Z monitor: print height per layer from the Z step counter and the app's Z targets; `LEVELS.csv` (Z zero found by each job's levelling) |
@@ -89,13 +89,13 @@ the other files into one translation unit (static, no headers).
 
 ## Settings and data files (`/media/mmcblk0p2/sglog/`)
 See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, PLATE, CAL_SKIP, TILTCUSTOM, DYNLIFT, SMARTPEEL,
-QUIETTILT, FAN, GSYNC, MULTIEXPO, layertilt/, UISLEEP, machine_backups/, mod_backup/, LEVELS.csv, peel_log.csv,
+TILTAUTO, QUIETTILT, FAN, GSYNC, MULTIEXPO, layertilt/, UISLEEP, machine_backups/, mod_backup/, LEVELS.csv, peel_log.csv,
 the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by convention.
 
 ## Kill switches
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
 `sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `sgdet_disable`, `sglevel_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`,
-`sgtilt_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
+`sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the vat out): `touch /media/mmcblk0p2/sglog/DRYRUN` before the print; deleted ~5 s after the job ends (`sgmx.c`, `live.json` `mx.dry`).
 

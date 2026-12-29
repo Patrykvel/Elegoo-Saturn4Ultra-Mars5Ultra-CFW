@@ -84,6 +84,10 @@ static void sgtilt_xmove_cmd(const char *c, char *res, size_t len);
 static void sgtilt_quiet_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_cmd(const char *c, char *res, size_t len);
 static void sgtilt_peel_get(double v[9]);
+static int sgtilt_stress_valid(double v);
+static void sgtilt_auto_cmd(const char *c, char *res, size_t len);
+static void sgtilt_auto_get(int v[3]);
+static int sgtilt_auto_wait(int layer0, double *grad, double *win, double *min_s, double *max_s);
 static void sgtilt_det_ignore(void);
 static void sgwtest_cmd(const char *c, char *res, size_t len);
 static int sgwtest_json(char *buf, size_t len);
@@ -143,6 +147,7 @@ struct lp_geom {
     int isl_cnt;
     double max_cav_cm2, tot_cav_cm2, max_cav_ymin, max_cav_ymax;
     int cav_cnt;
+    double peak_band_cm2, new_area_cm2;
 };
 static void sglayer_tick(void);
 static int sglayer_geom(struct lp_geom *out);
@@ -549,7 +554,7 @@ static int cq_n, cq_flushing;
 
 static int cmd_class(const char *c)
 {
-    static const char *const c1[] = {"gsync ", "mx ", "slowset ", "slowlayers ", "dynlift ", "peel "};
+    static const char *const c1[] = {"gsync ", "mx ", "slowset ", "slowlayers ", "dynlift ", "peel ", "tiltauto "};
     static const char *const c2[] = {"wait ", "waitmin2 ", "waitearly ", "waitov "};
     for (unsigned i = 0; i < sizeof c1 / sizeof c1[0]; i++)
         if (strncmp(c, c1[i], strlen(c1[i])) == 0)
@@ -744,6 +749,8 @@ static void run_cmd(const char *id, char *c)
         sgfan_cmd(c + 4, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "peel ", 5) == 0) {
         sgtilt_peel_cmd(c + 5, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "tiltauto ", 9) == 0) {
+        sgtilt_auto_cmd(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdshow ", 8) == 0) {
         sgdisp_cmd(c + 8, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdswap ", 8) == 0) {
@@ -832,7 +839,7 @@ static int sgalerts_json(char *buf, size_t len)
 
 static void write_live(void)
 {
-    static char buf[20 * 1024];
+    static char buf[24 * 1024];
     char path[160], tmp[168], csv[128], file[160];
     struct { unsigned seq; uint64_t ts; int32_t raw; uint8_t phase; int16_t layer; } r[LIVE_N];
     unsigned seq, frames, bad;

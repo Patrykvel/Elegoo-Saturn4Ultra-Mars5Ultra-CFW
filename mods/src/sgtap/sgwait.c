@@ -119,7 +119,7 @@ static double wait_max_for(int layer0)
 {
     return wait_is_early(layer0) ? wearly.maxw : wset.maxw;
 }
-typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, dl_suc, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det, vat_beep;
+typedef struct { int have, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p, ext, gs_on, gs_au, gs_off, ov, beep, ext2, zo, t2, sen, jl, ext3, dl[5], dl_as, dl_suc, ext4, tcon, has_fan, fan[7], has_peel, peel_snap, has_tauto, tauto[3], ext6, min2n, ng, has_maxw, ext7, en, ext8, vat_on, vat_det, vat_beep;
                 double grad, win, min, maxw, tv[13], sv[6], peel[8], min2, grad2, win2, egrad, emin, emax; long t; } wsnap_t;
 static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTINGS (live.json "snap"); named profiles are read when used */
 
@@ -135,7 +135,9 @@ static struct {
     int ovd;                           /* the override was applied to this wait */
     int rp;                            /* 1 = wait ceiling came from active resin profile */
     int wrote;                         /* 1 = P+W_WAIT was overwritten with wc.written */
-    int settle_hits;                   /* consecutive 20 Hz ticks passing settle test */
+    int settle_hits, early, wt;
+    uint64_t settle_sample_us, change_timeout_us;
+    double win_s, grad_g, min_s;       /* one policy for the whole wait */
     int area_jump;                     /* 1 = major cross-section jump vs previous layer */
     int suction_guard;                 /* 1 = confirmed suction cup protection active on this layer */
     int have_sq_raw, have_sq_hold, have_settle_raw; /* squish peak, +0.5 s sustained hold, & end-of-wait baseline */
@@ -156,6 +158,10 @@ static double w_last_squish_g = 0.0;     /* peak positive retract squish force (
 static double w_last_squish_hold_g = -1.0; /* sustained hydraulic squish +0.45..0.75 s after peak (g, <0 = not measured) */
 static double w_last_used_s = 0.0;     /* last finished wait duration (s) */
 static int w_last_wait_max = 0;        /* 1 = last finished wait hit max ceiling */
+static int w_last_wait_peaks = 0;      /* hydraulic squish peak count (2+ = "M" double-peak wave) */
+static int w_last_wait_bins[SGCURVE_WBINS]; /* 35-bin (100 ms/bin) Wait/Squish hydraulic waveform (g) */
+static int w_last_wait_nbins = 0;
+static int w_last_wave_valid;
 static int w_last_squish_layer = -1;   /* 0-based layer index of last finished wait */
 static struct {
     int active, layer;
@@ -253,9 +259,12 @@ static int write_small(const char *path, const char *line, int n)
         real_close(fd);
         return 0;
     }
-    fsync(fd);
+    int synced = fsync(fd) == 0;
     real_close(fd);
-    return rename(tmp, path) == 0;
+    if (synced && rename(tmp, path) == 0)
+        return 1;
+    unlink(tmp);
+    return 0;
 }
 
 /* up to max space-separated numbers on one line; extra trailing tokens are ignored (forward-compat), -1 on invalid token */
@@ -421,6 +430,16 @@ static void load_snap_kv(char *buf, wsnap_t *o)
                             o->peel[i] = v[i];
                         if (n >= 9 && is01(v[8]))
                             o->peel_snap = (int)v[8];
+                    }
+                } else if (strcmp(k, "tauto") == 0) {
+                    n = parse_nums_pfx(val, v, 3);
+                    if (n >= 2 && is01(v[0]) && v[1] >= 0 && v[1] <= 2 && v[1] == (int)v[1]) {
+                        o->has_tauto = 1;
+                        o->tauto[0] = (int)v[0];
+                        o->tauto[1] = (int)v[1];
+                        if (n >= 3 && !sgtilt_stress_valid(v[2]))
+                            return; /* reject invalid snapshot instead of silently restoring a preset */
+                        o->tauto[2] = n >= 3 ? (int)v[2] : 0;
                     }
                 } else if (strcmp(k, "vat") == 0) {
                     n = parse_nums_pfx(val, v, 3);
@@ -804,7 +823,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
     int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 2000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
-    int has_fan = 0, has_peel = 0, peel_snap = -1, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
+    int has_fan = 0, has_peel = 0, peel_snap = -1, has_tauto = 0, tautov[3] = {0, 1, 0}, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
     double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
     double egrad = 7.0, emin = 2.0, emax = 25.0;
     if (!w_ok) {
@@ -865,17 +884,20 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         sgtilt_dl_get(dlv);
         sgfan_get(fanv);
         sgtilt_peel_get(peelv);
+        sgtilt_auto_get(tautov);
         sgvat_get_cfg(&vat_on, &vat_det, &vat_beep);
-        if (n < (int)sizeof line - 160) {
+        if (n < (int)sizeof line - 180) {
             n += snprintf(line + n, sizeof line - (size_t)n,
                           "dl=%d %d %d %d %d %d %d\n"
                           "fan=%d %d %d %d %d %d %d\n"
                           "peel=%d %d %d %d %.1f %.1f %.1f %d %d\n"
+                          "tauto=%d %d %d\n"
                           "vat=%d %d %d\n",
                           dlv[0], dlv[1], dlv[2], dlv[3], dlv[4], dlv[5], dlv[6],
                           fanv[0], fanv[1], fanv[2], fanv[3], fanv[4], fanv[5], fanv[6],
                           (int)peelv[0], (int)peelv[1], (int)peelv[2], (int)peelv[3],
                           peelv[4], peelv[5], peelv[6], (int)peelv[7], (int)peelv[8],
+                          tautov[0], tautov[1], tautov[2],
                           vat_on, vat_det, vat_beep);
         }
         if (n >= (int)sizeof line)
@@ -924,6 +946,9 @@ static void sgset_cmd(const char *c, char *res, size_t len)
             memcpy(peelv, ws.peel, sizeof ws.peel);
             peel_snap = ws.peel_snap;
         }
+        has_tauto = ws.has_tauto;
+        if (has_tauto)
+            memcpy(tautov, ws.tauto, sizeof tautov);
         ext6 = ws.ext6;
         if (ext6) {
             min2 = ws.min2; min2n = ws.min2n; grad2 = ws.grad2; ng = ws.ng;
@@ -961,7 +986,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ext3 = 1; dl_as = 0; dl_suc = 1;
         tcon = 0;
         ext4_defaults = 1;
-        has_fan = 1; has_peel = 1; peel_snap = 0;
+        has_fan = 1; has_peel = 1; peel_snap = 0; has_tauto = 1;
         ext6 = 0;
         has_maxw = 1;
         ext7 = 1;
@@ -1052,6 +1077,15 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         int leg_n = ng > 0 ? ng : min2n;
         snprintf(b, sizeof b, "%d %.2f %.1f %.1f", leg_n, ng > 0 ? g : grad2, min2n > 0 ? m : min2, 20.0);
         sgwait_early_cmd(b, tmpres, sizeof tmpres);
+    }
+    if (has_tauto) {                   /* Full Auto Tilt Control */
+        char b[32], tmpres[96];
+        snprintf(b, sizeof b, "%d %d %d", tautov[0], tautov[1], tautov[2]);
+        sgtilt_auto_cmd(b, tmpres, sizeof tmpres);
+        if (strncmp(tmpres, "error:", 6) == 0) {
+            snprintf(res, len, "%s", tmpres);
+            return;
+        }
     }
     if (ext8)
         sgvat_set_cfg(vat_on, vat_det, vat_beep);
@@ -1236,7 +1270,7 @@ static double wait_sqrt(double x)
  * so white noise averages down as 1/sqrt(N) while a squeeze-peak apex or wave is still caught sharply).
  * Falls back to trimmed RMS residual (dropping the single largest outlier for n >= 6) when a third has < 2 samples.
  * Returns -1 when fewer than max(3, 3*win) readings or elapsed time has not reached win. */
-static double settle_grad(double win, double *mean_raw)
+static double settle_grad(double win, double *mean_raw, uint64_t *change_us)
 {
     uint64_t now = now_us(), from, win_us;
     double st = 0, sv = 0, stt = 0, stv = 0, svv = 0, sr = 0;
@@ -1253,12 +1287,16 @@ static double settle_grad(double win, double *mean_raw)
     if (now < win_us || now <= wc.us0 + win_us)
         return -1;
     from = now - win_us;
+    int changes = 0;
+    *change_us = 0;
     pthread_mutex_lock(&glock);
     for (unsigned i = 0; i < HIST && i < hpos; i++) {
         unsigned j = (hpos - 1 - i) % HIST;
         double t, v;
         if (hist[j].ts < from)
             break;
+        if (hist[j].uniq && changes++ == 0)
+            *change_us = hist[j].ts;
         if (n == 0)
             raw0 = (double)hist[j].raw;
         t = (double)(hist[j].ts - from) / 1e6;
@@ -1274,7 +1312,7 @@ static double settle_grad(double win, double *mean_raw)
         else { sc += v; nc++; }
         n++;
     }
-    if (n >= need) {
+    if (n >= need && changes >= 2 && now >= *change_us && now - *change_us <= wc.change_timeout_us) {
         dt2 = stt - (st * st) / (double)n;
         if (dt2 > 1e-9) {
             dtv = stv - (st * sv) / (double)n;
@@ -1373,6 +1411,9 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         w_last_squish_hold_g = -1.0;
         w_last_used_s = 0.0;
         w_last_wait_max = 0;
+        w_last_wait_peaks = 0;
+        w_last_wait_nbins = 0;
+        w_last_wave_valid = 0;
         w_last_squish_layer = -1;
         w_bot_file = 0;
         pthread_mutex_unlock(&wlock);
@@ -1403,14 +1444,21 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.t0 = t0;
     wc.us0 = now_us() - (now_ms > t0 ? (now_ms - t0) * 1000u : 0);
     wc.layer = layer;
+    wc.change_timeout_us = sg_change_timeout_us(sg_gauge_hz());
     int rp_bot = sgexpo_rp_bot(P, layer);
+    double ag = 0, aw = 0, am = 0, amx = 0;
+    int auto_dw = sgtilt_auto_wait(wc.layer, &ag, &aw, &am, &amx);
     pthread_mutex_lock(&wlock);
     wc.bottom = wc.layer < (rp_bot > 0 ? rp_bot : w_bot);
-    dw = wset.dw;
+    dw = auto_dw ? 1 : wset.dw;
     wh = wset.wh;
-    db = wset.db;
-    min_s = wait_min_for(wc.layer);
-    maxw_s = wait_max_for(wc.layer);
+    db = auto_dw ? 1 : wset.db;
+    wc.early = auto_dw ? 1 : wait_is_early(wc.layer);
+    wc.wt = wset.wt;
+    wc.win_s = auto_dw ? aw : wait_win_for(wc.layer);
+    wc.grad_g = auto_dw ? ag : wait_grad_for(wc.layer);
+    wc.min_s = min_s = auto_dw ? am : wait_min_for(wc.layer);
+    maxw_s = auto_dw ? amx : wait_max_for(wc.layer);
     prev_s = w_prev_s;
     ema_s = w_ema_s;
     pthread_mutex_unlock(&wlock);
@@ -1509,15 +1557,8 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
 static void step_wait(uintptr_t P, uint64_t now_ms)
 {
     double el = now_ms > wc.t0 ? (double)(now_ms - wc.t0) : 0, g = -1, mean = 0;
-    double win_eff, grad_eff, min_eff;
-    int wt_on, is_early, watch;
-    pthread_mutex_lock(&wlock);
-    wt_on = wset.wt;
-    is_early = wait_is_early(wc.layer);
-    win_eff = wait_win_for(wc.layer);
-    grad_eff = wait_grad_for(wc.layer);
-    min_eff = wait_min_for(wc.layer);
-    pthread_mutex_unlock(&wlock);
+    double win_eff = wc.win_s, grad_eff = wc.grad_g, min_eff = wc.min_s;
+    int wt_on = wc.wt, is_early = wc.early, watch;
     watch = wc.dyn || (wt_on && !wc.handsoff);  /* the settle test is needed */
     if (wc.heating && !wc.settled)
         heat_govern(&w_gov_off);
@@ -1583,7 +1624,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
                     h_n++;
                 }
             }
-            if (h_n > 0) {
+            if (h_n > 0 && now_us() >= h_hi) {
                 wc.sq_hold_raw = h_sum / (double)h_n;
                 wc.have_sq_hold = 1;
             }
@@ -1591,7 +1632,8 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
         pthread_mutex_unlock(&glock);
     }
     if (watch && !wc.settled && el >= win_eff * 1000) {
-        g = settle_grad(win_eff, &mean);
+        uint64_t changed = 0;
+        g = settle_grad(win_eff, &mean, &changed);
         if (g >= 0) {
             double gw = g * win_eff;
             wc.settle_mean_raw = mean;
@@ -1599,8 +1641,11 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
             if (wc.min_gw < 0.0 || gw < wc.min_gw)
                 wc.min_gw = gw;
             if (gw < grad_eff && el >= min_eff * 1000) {   /* force change over the window (g) = rate * window */
-                wc.settle_hits++;
-                if (wc.settle_hits >= 2) {  /* 2 consecutive 20 Hz ticks (100 ms) confirm settled */
+                if (changed != wc.settle_sample_us) {
+                    wc.settle_sample_us = changed;
+                    wc.settle_hits++;
+                }
+                if (wc.settle_hits >= 2) {  /* two windows with distinct new conversions */
                     wc.settled = 1;
                     wc.settle_ms = el;
                     if (wt_on) {            /* tare in the wait: new zero at the settled level */
@@ -1620,7 +1665,9 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
             } else {
                 wc.settle_hits = 0;
             }
-        } else {
+        } else if (changed != wc.settle_sample_us || !changed ||
+                   now_us() > changed + wc.change_timeout_us) {
+            /* At 5 Hz the same sample can span several 20 Hz ticks. */
             wc.settle_hits = 0;
         }
     }
@@ -1650,8 +1697,11 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     int end = !wc.dyn ? 2 : wc.settled ? 0 : 1, heated = wc.heat;
     double base_ms = (wc.ovd && wc.slicer_ms > 0) ? wc.slicer_ms : wc.max_ms;
     double squish_g = 0.0, squish_hold_g = -1.0;
+    int wait_peaks = 0, wnbins = 0, wave_changes = 0;
+    int wbins[SGCURVE_WBINS];
+    memset(wbins, 0, sizeof wbins);
     heater_off(used * 1000);
-    if (wc.have_sq_raw && w_k != 0.0) {
+    if (wc.have_sq_raw && w_k != 0.0 && sg_hist_changing(wc.change_timeout_us)) {
         double base_raw = 0.0;
         int have_base = 0;
         if (wc.have_settle_raw) {
@@ -1668,6 +1718,40 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
                 double dh = (wc.sq_hold_raw - base_raw) / w_k;
                 squish_hold_g = dh > 0.0 ? dh : 0.0;
             }
+            {
+                double wg[180];
+                int wdt[180];
+                int wn = 0;
+                uint64_t t_lo = wc.us0 > (uint64_t)SGCURVE_WPRE_MS * 1000u
+                              ? wc.us0 - (uint64_t)SGCURVE_WPRE_MS * 1000u : 0u;
+                uint64_t t_hi = wc.us0 + (uint64_t)((used < 3.2 ? used : 3.2) * 1e6);
+                pthread_mutex_lock(&glock);
+                for (unsigned i = 0; i < HIST && i < hpos && wn < 180; i++) {
+                    unsigned j = (hpos - 1 - i) % HIST;
+                    if (hist[j].ts < t_lo)
+                        break;
+                    if (hist[j].ts < t_hi) {
+                        if (hist[j].uniq)
+                            wave_changes++;
+                        wg[wn] = ((double)hist[j].raw - base_raw) / w_k;
+                        wdt[wn] = (int)((hist[j].ts - t_lo) / 1000u);
+                        wn++;
+                    }
+                }
+                pthread_mutex_unlock(&glock);
+                for (int l = 0, r = wn - 1; l < r; l++, r--) {
+                    double tmp = wg[l];
+                    int tdt = wdt[l];
+                    wg[l] = wg[r];
+                    wg[r] = tmp;
+                    wdt[l] = wdt[r];
+                    wdt[r] = tdt;
+                }
+                if (wave_changes >= 3) /* two peaks require at least a high, a low and another high */
+                    wait_peaks = sgcurve_count_wait_peaks(wg, wn);
+                sgcurve_bin_wait(wg, wdt, wn, (int)((t_hi - t_lo) / 1000u),
+                                 wbins, &wnbins);
+            }
         }
     }
     if (P && wc.wrote && HF(P + W_WAIT) == wc.written)
@@ -1681,6 +1765,11 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
     w_last_squish_hold_g = squish_hold_g;
     w_last_used_s = used;
     w_last_wait_max = (end == 1) ? 1 : 0;
+    w_last_wait_peaks = wait_peaks;
+    w_last_wait_nbins = wnbins;
+    w_last_wave_valid = wave_changes >= 3 && wnbins > 0;
+    if (wnbins > 0)
+        memcpy(w_last_wait_bins, wbins, (size_t)wnbins * sizeof(int));
     w_last_squish_layer = wc.layer;
     if (wc.max_ms > 0) {
         double cur_s = wc.dyn && wc.settled ? wc.settle_ms / 1000 : used;
@@ -1721,21 +1810,43 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
 }
 
 /* Expose latest wait squish peak, +0.5 s sustained hold & duration for sgtilt.c suction & detachment checks */
-static int sgwait_last_squish(int layer1, double *squish_g, double *squish_hold_g, double *wait_s, double *ema_s, int *hit_max)
+static int sgwait_last_result(int layer1, double *squish, double *hold, double *wait_s,
+                              double *ema, int *hit_max, int *peaks, int *bins, int *wave_valid)
 {
-    int ok = 0;
+    int n = 0;
+    *wave_valid = 0;
     pthread_mutex_lock(&wlock);
-    if (w_last_squish_layer >= 0 &&
-        (layer1 <= 0 || w_last_squish_layer == layer1 - 1 || w_last_squish_layer == layer1)) {
-        if (squish_g) *squish_g = w_last_squish_g;
-        if (squish_hold_g) *squish_hold_g = w_last_squish_hold_g;
-        if (wait_s) *wait_s = w_last_used_s;
-        if (ema_s) *ema_s = w_ema_s > 0.0 ? w_ema_s : 0.0;
-        if (hit_max) *hit_max = w_last_wait_max;
-        ok = 1;
+    if (layer1 > 0 && w_last_squish_layer == layer1 - 1) {
+        *squish = w_last_squish_g;
+        *hold = w_last_squish_hold_g;
+        *wait_s = w_last_used_s;
+        *ema = w_ema_s > 0.0 ? w_ema_s : 0.0;
+        *hit_max = w_last_wait_max;
+        *peaks = w_last_wait_peaks;
+        *wave_valid = w_last_wave_valid;
+        n = w_last_wait_nbins;
+        memcpy(bins, w_last_wait_bins, (size_t)n * sizeof(int));
     }
     pthread_mutex_unlock(&wlock);
-    return ok;
+    return n;
+}
+
+static double sgwait_nfloor_g(void)
+{
+    double nf;
+    pthread_mutex_lock(&wlock);
+    nf = wstat.nfloor;
+    pthread_mutex_unlock(&wlock);
+    return nf;
+}
+
+static int sgwait_bot_layers(void)
+{
+    int b;
+    pthread_mutex_lock(&wlock);
+    b = w_bot;
+    pthread_mutex_unlock(&wlock);
+    return b;
 }
 
 /* ---- TIMELAPSE trigger: in each wait the app starts (plate at rest after the retract) one datagram "T <layer> <job base>" goes to
@@ -1893,12 +2004,16 @@ static void prearm_wait(uintptr_t P)
     }
 
     rp_bot = sgexpo_rp_bot(P, layer);
-    pthread_mutex_lock(&wlock);
-    is_bot = layer < (rp_bot > 0 ? rp_bot : w_bot);
-    dw = wset.dw;
-    db = wset.db;
-    maxw_s = wait_max_for(layer);
-    pthread_mutex_unlock(&wlock);
+    {
+        double ag = 0, aw = 0, am = 0, amx = 0;
+        int auto_dw = sgtilt_auto_wait(layer, &ag, &aw, &am, &amx);
+        pthread_mutex_lock(&wlock);
+        is_bot = layer < (rp_bot > 0 ? rp_bot : w_bot);
+        dw = auto_dw ? 1 : wset.dw;
+        db = auto_dw ? 1 : wset.db;
+        maxw_s = auto_dw ? amx : wait_max_for(layer);
+        pthread_mutex_unlock(&wlock);
+    }
 
     if (wov.on && dw && (!is_bot || db)) {
         want_ms = (valid_maxw(maxw_s) ? maxw_s : WOV_CEIL_DEF) * 1000.0;
@@ -2170,6 +2285,9 @@ static int sgwait_json(char *buf, size_t len)
         else if (n < (int)len && wsaved.ext6)
             n += snprintf(buf + n, len - (size_t)n, ",\"w2\":[%.2f,%d,%.2f,%.2f,%d]",
                           wsaved.min2, wsaved.min2n, wsaved.grad2, wsaved.win2, wsaved.ng);
+        if (n < (int)len && wsaved.has_tauto)
+            n += snprintf(buf + n, len - (size_t)n, ",\"tauto\":[%d,%d,%d]",
+                          wsaved.tauto[0], wsaved.tauto[1], wsaved.tauto[2]);
         if (n < (int)len && wsaved.ext8) {
             if (wsaved.vat_beep >= 0)
                 n += snprintf(buf + n, len - (size_t)n, ",\"vat\":[%d,%d,%d]", wsaved.vat_on, wsaved.vat_det, wsaved.vat_beep);

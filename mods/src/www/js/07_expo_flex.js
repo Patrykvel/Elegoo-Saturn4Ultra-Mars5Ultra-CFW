@@ -508,35 +508,138 @@ function tiltTab(tab, scroll) {
 for (const b of document.querySelectorAll("#ttabs button[data-ttab]"))
   b.addEventListener("click", () => tiltTab(b.dataset.ttab));
 tiltTab(TTAB.cur, false);
+const TAUTO = {busy: false};
+const TAUTO_NAMES = ["Delicate", "Balanced", "Tough"];
+function tiltAuto() {
+  const A = L && L.tauto;
+  return A && A.ok ? A : null;
+}
+async function tiltAutoSet(on, preset) {
+  if (TAUTO.busy) return;
+  const A = tiltAuto();
+  const pre = preset !== undefined ? preset : (A ? A.pre : 1);
+  TAUTO.busy = true;
+  tiltAutoRender();
+  try {
+    const stress = A && pre === A.pre ? (A.st_set || 0) : 0;
+    await cmd(`tiltauto ${on ? 1 : 0} ${pre} ${stress}`);
+    toast(on ? `Full Auto Tilt: ${TAUTO_NAMES[pre] || "Balanced"}` : "Tilt Control switched to Manual (your saved settings restored)");
+  } catch (e) {
+    toast("Full Auto: " + e.message, true);
+  } finally {
+    TAUTO.busy = false;
+    tiltTabsSync();
+    if (typeof waitRender === "function") waitRender();
+    if (typeof tiltRender === "function") tiltRender();
+    if (typeof dlRender === "function") dlRender();
+    spRender();
+    if (typeof featRender === "function") featRender(true);
+  }
+}
+function tiltAutoRender() {
+  const A = tiltAuto(), hub = $("tautohub");
+  const taOn = !!(A && A.on);
+  if (hub) hub.hidden = !A;
+  if ($("tunhubbar")) $("tunhubbar").classList.toggle("auto-active", taOn);
+  if ($("dwcard")) $("dwcard").classList.toggle("auto-locked", taOn);
+  if ($("tiltcard")) $("tiltcard").classList.toggle("auto-locked", taOn);
+  if (!A || !hub) return;
+  for (const b of document.querySelectorAll("#tautomode button[data-tamode]")) {
+    const on = (+b.dataset.tamode === 1) === taOn;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.disabled = TAUTO.busy;
+  }
+  const preWrap = $("tautopre");
+  if (preWrap) {
+    preWrap.hidden = !taOn;
+    for (const b of preWrap.querySelectorAll("button[data-tapre]")) {
+      const on = +b.dataset.tapre === A.pre;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = TAUTO.busy;
+    }
+  }
+  const st = $("tautostat");
+  if (st) {
+    st.hidden = !taOn;
+    if (taOn) {
+      const printing = !!(L && L.job && L.job.active);
+      const parts = [];
+      if (printing && A.l > 0) {
+        parts.push(`Layer ${A.l}`);
+        if (A.raft) parts.push("Auto-N raft");
+        if (A.pb > 0.1) parts.push(`front ${A.pb.toFixed(1)} cm²`);
+        parts.push(`lim ${A.lim} g`);
+        if (A.fl & 4) parts.push(`FEP margin active`);
+        if (A.fl & 8) parts.push("suction");
+        if (A.fl & 16) parts.push("overhang");
+      } else {
+        parts.push(`${TAUTO_NAMES[A.pre] || "Balanced"} · ${A.st} g/cm²`);
+        parts.push(`lim ~${A.lim} g`);
+      }
+      st.textContent = parts.join(" · ");
+    }
+  }
+}
+for (const b of document.querySelectorAll("#tautomode button[data-tamode]")) {
+  b.addEventListener("click", () => {
+    const A = tiltAuto();
+    const want = +b.dataset.tamode === 1;
+    if (A && !!A.on === want) return;
+    tiltAutoSet(want, A ? A.pre : 1);
+  });
+}
+for (const b of document.querySelectorAll("#tautopre button[data-tapre]")) {
+  b.addEventListener("click", () => {
+    const A = tiltAuto();
+    const pre = +b.dataset.tapre;
+    if (A && A.on && A.pre === pre) return;
+    tiltAutoSet(true, pre);
+  });
+}
 function tiltTabsSync() {
-  const T = L && L.tilt, D = L && L.dl, P = L && L.peel, W = wait();
-  $("tdot-spd").classList.toggle("live", !!(T && T.cust));
-  $("tdot-dl").classList.toggle("live", !!(D && D.on));
-  $("tdot-sp").classList.toggle("live", !!(P && P.on));
-  if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !!(W && W.dw));
+  const T = L && L.tilt, D = L && L.dl, P = L && L.peel, W = wait(), TA = tiltAuto();
+  const taOn = !!(TA && TA.on);
+  tiltAutoRender();
+  $("tdot-spd").classList.toggle("live", !taOn && !!(T && T.cust));
+  $("tdot-dl").classList.toggle("live", !taOn && !!(D && D.on));
+  $("tdot-sp").classList.toggle("live", !taOn && !!(P && P.on));
+  if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !taOn && !!(W && W.dw));
+  for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp"]) {
+    if ($(id)) $(id).classList.toggle("auto", taOn);
+  }
   const nSlow = liveSharedN();
-  const parts = [nSlow > 0 ? `First ${nSlow} layers slow` : "No slow start"];
-  parts.push(T && T.cust ? "Speed: Custom" : "Speed: Stock");
-  const lastD = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
-  parts.push(D && D.on ? (lastD ? `Lift: ON (${lastD[2].toFixed(0)} °/s)` : "Lift: ON") : "Lift: Off");
-  const lastP = P && P.h && P.h.length ? P.h[P.h.length - 1] : null;
-  parts.push(P && P.on ? (lastP ? `Tilt: ON (${lastP[5].toFixed(0)}°)` : "Tilt: ON") : "Tilt: Off");
-  $("tpillsum").textContent = parts.join(" · ");
-  const hasLift = !!(D && D.on), hasTilt = !!(P && P.on), authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
+  if (taOn) {
+    const parts = [`Full Auto (${TAUTO_NAMES[TA.pre] || "Balanced"} · ${TA.st} g/cm²)`];
+    parts.push(TA.raft ? `Auto-N raft (Layer ${TA.l || 1})` : `Lim ${TA.lim} g`);
+    parts.push(`S1 ${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`);
+    parts.push(`Min ${TA.min}° · +${TA.win.toFixed(1)}°`);
+    $("tpillsum").textContent = parts.join(" · ");
+  } else {
+    const parts = [nSlow > 0 ? `First ${nSlow} layers slow` : "No slow start"];
+    parts.push(T && T.cust ? "Speed: Custom" : "Speed: Stock");
+    const lastD = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
+    parts.push(D && D.on ? (lastD ? `Lift: ON (${lastD[2].toFixed(0)} °/s)` : "Lift: ON") : "Lift: Off");
+    const lastP = P && P.h && P.h.length ? P.h[P.h.length - 1] : null;
+    parts.push(P && P.on ? (lastP ? `Tilt: ON (${(lastP[2] ? lastP[5] : 140).toFixed(0)}°)` : "Tilt: ON") : "Tilt: Off");
+    $("tpillsum").textContent = parts.join(" · ");
+  }
+  const hasLift = !!(D && D.on) || taOn, hasTilt = !!(P && P.on) || taOn, authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
   if ($("spvis") && P) {
     const en = hasLift || hasTilt;
-    $("spvis").checked = !!P.vis;
-    $("spvis").disabled = !en || SPU.busy || !authed;
-    $("spviswrap").classList.toggle("dis", !en);
+    $("spvis").checked = taOn ? true : !!P.vis;
+    $("spvis").disabled = taOn || !en || SPU.busy || !authed;
+    $("spviswrap").classList.toggle("dis", !taOn && !en);
   }
   if ($("dlas") && D) {
-    $("dlas").checked = D.as !== 0;
-    $("dlas").disabled = !hasLift || DLS.busy || TL.busy || !authed;
-    $("dlaswrap").classList.toggle("dis", !hasLift);
+    $("dlas").checked = taOn ? true : D.as !== 0;
+    $("dlas").disabled = taOn || !hasLift || DLS.busy || TL.busy || !authed;
+    $("dlaswrap").classList.toggle("dis", !taOn && !hasLift);
   }
   if ($("dlsuc") && D) {
-    $("dlsuc").checked = D.suc !== 0;
-    $("dlsuc").disabled = DLS.busy || TL.busy || !authed;
+    $("dlsuc").checked = taOn ? true : D.suc !== 0;
+    $("dlsuc").disabled = taOn || DLS.busy || TL.busy || !authed;
   }
   if ($("spsnap") && P) {
     $("spsnap").checked = !!P.snap;
@@ -573,15 +676,57 @@ function spStep(k, dir) {
   SPU.dirty = true;
   spRender();
 }
+const tiltReasons = new Map(Object.entries({
+  MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part geometry gate",
+  AUTO_SLOW_GATE: "Auto-Slow geometry gate", SUCTION_GATE: "Suction cup geometry gate", NO_GEOMETRY: "Missing geometry fallback",
+  FOLLOW: "Follow-through after separation", LIGHT_FOLLOW: "Follow-through below force threshold",
+  RAFT: "Automatic raft protection", BASE: "Base layer protection",
+  SENSOR_LOST: "Force signal lost or frozen", NO_SAMPLES: "No force samples",
+  OBSERVE: "Monitoring only", STOP_NOT_APPLIED: "Early stop not applied",
+  REBOUND_LOST: "Force rebound lost", SECOND_PULL: "Secondary pull",
+  NO_RELEASE: "Release unconfirmed", STOP_MARGIN: "Target inside braking margin",
+  LATE_TRIGGER: "Stop conditions met too late or incomplete"
+}));
+
 function spRender() {
-  const P = L && L.peel, box = $("spcard");
+  const P = L && L.peel, box = $("spcard"), TA = tiltAuto(), taOn = !!(TA && TA.on);
   if (!P || !P.ok) return;
   const vis = P.vis ? 1 : 0, snap = P.snap ? 1 : 0;
   const visTxt = vis ? "ON" : "OFF", snapTxt = snap ? " · snap ON" : "";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
+  const reason = last && tiltReasons.get(P.tilt_reason);
+  const lastStop = last && (last[2]
+    ? `last stopped at ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)`
+    : "last stroke 140°");
+  $("spreason").hidden = !reason;
+  $("spreason").textContent = reason ? `Layer ${last[0]} · ${reason}` : "";
+  if (taOn) {
+    $("spstate").textContent = last
+      ? `Full Auto · ${lastStop}`
+      : "Full Auto · adaptive hinge + FEP";
+    $("spstate").className = "status auto-st";
+    const fepTxt = TA.fep > 1.0 ? ` · FEP lag ${TA.fep.toFixed(0)}°` : "";
+    const raftTxt = TA.raft ? " · Auto-N raft (full 140°)" : "";
+    $("spsub").textContent = `Min ${TA.min}° · +${TA.win.toFixed(1)}° margin · ${TA.reb}% drop · gate ON${fepTxt}${raftTxt}${snapTxt}` +
+      (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "");
+    SPU.d = {min: TA.min, win: TA.win, grad: TA.reb, vis: 1, snap};
+    SPU.dirty = false;
+    $("spon").checked = true;
+    $("spon").disabled = true;
+    $("spmin").value = TA.min; $("spmin").disabled = true;
+    $("spwin").value = TA.win; $("spwin").disabled = true;
+    $("spgrad").value = TA.reb; $("spgrad").disabled = true;
+    box.querySelectorAll("button[data-sp]").forEach(b => b.disabled = true);
+    $("spsave").hidden = true;
+    $("spres").textContent = "Managed by Full Auto · Snap-off finish stays selectable";
+    spDiagDraw();
+    return;
+  }
+  $("spsave").hidden = false;
+  $("spstate").className = "status" + (P.on ? " printing" : "");
   $("spstate").textContent = P.on
-    ? (last ? `On · last stopped at ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)` : "On · ready for next print")
-    : (last ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
+    ? (last ? `On · ${lastStop}` : "On · ready for next print")
+    : (last && P.tilt_reason === "OBSERVE" ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
   const blTxt = P.bl > 0 ? ` · first ${P.bl} layers full 140°` : "";
   $("spsub").textContent = P.on
     ? `Min ${P.min}° · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
@@ -594,13 +739,14 @@ function spRender() {
   $("spon").disabled = SPU.busy;
   for (const k of ["min", "win", "grad"]) {
     const el = $("sp" + k);
+    el.disabled = SPU.busy;
     if (document.activeElement !== el) el.value = d[k];
   }
   box.querySelectorAll("button[data-sp]").forEach(b => b.disabled = SPU.busy);
   const canSave = SPU.dirty || TL.nDirty;
   $("spsave").disabled = SPU.busy || !canSave;
   if (canSave && !SPU.busy) $("spres").textContent = "Changed, not applied";
-  else if (!SPU.busy && (!$("spres").textContent || $("spres").textContent === "Changed, not applied")) $("spres").textContent = "Applies from the next layer · saved on the printer";
+  else if (!SPU.busy && (!$("spres").textContent || $("spres").textContent === "Changed, not applied" || $("spres").textContent.startsWith("Managed by Full Auto"))) $("spres").textContent = "Applies from the next layer · saved on the printer";
   spDiagDraw();
 }
 function spDiagDraw() {
@@ -634,8 +780,9 @@ function spDiagDraw() {
   const rebLevel = 1 - rebPct / 100;
   const degReb = degPeak + 15 * Math.pow(-Math.log(Math.max(0.05, rebLevel)), 1 / 1.85);
   const degGate = gateOn ? Math.max(minA, 58) : minA;
-  const degBase = Math.max(degGate, degReb);
-  const degStop = Math.min(140, degBase + followA);
+  // Mirror sp_det_stop_target and SP_STOP_MARGIN. The margin starts at separation.
+  const target = Math.max(degGate, degReb + followA);
+  const degStop = target >= 134 ? 140 : target;
   const saved = Math.max(0, 140 - degStop);
   const fullStroke = saved < 1;
 
@@ -646,7 +793,7 @@ function spDiagDraw() {
   const tSaved = Math.max(0, tFull - tShort);
   const pctSaved = tFull > 0 ? Math.round((tSaved / tFull) * 100) : 0;
 
-  const xMin = xOf(minA), xGate = xOf(degGate), xReb = xOf(degReb), xBase = xOf(degBase), xStop = xOf(degStop);
+  const xMin = xOf(minA), xGate = xOf(degGate), xReb = xOf(degReb), xStop = xOf(degStop);
   const yReb = yOf(rebLevel);
   const pts = [];
   for (let i = 0; i <= 96; i++) {
@@ -660,10 +807,10 @@ function spDiagDraw() {
   const pillLbl = fullStroke ? "FULL 140°" : `RETURN ~${Math.round(degStop)}°`;
   const pillW = fullStroke ? 90 : 102;
   const pillX = Math.max(xL + 2, Math.min(xR - pillW - 2, xStop - pillW / 2));
-  const snapDeg1 = Math.max(degBase, degStop - 12);
+  const snapDeg1 = Math.max(degReb, degStop - 12);
   const xSnap1 = xOf(snapDeg1);
   const hasSnap = snapOn && !fullStroke && xStop > xSnap1;
-  const followEndX = hasSnap ? xSnap1 : xStop;
+  const followEndX = Math.min(xOf(degReb + followA), hasSnap ? xSnap1 : xStop);
 
   const stopTrigSvg = `<line class="dg-stroke" x1="${xStop.toFixed(1)}" y1="25" x2="${xStop.toFixed(1)}" y2="${yBot}" stroke="${stopLine}" stroke-width="1.6" stroke-linecap="round"/>`
     + sgDgDot(xStop, yOf(fAt(degStop)), stopCol)
@@ -689,7 +836,7 @@ function spDiagDraw() {
     + `</g>`
     // Part 2: Peel rebound + follow-through (+ labeled snap-off without overlapping muddy tint)
     + `<g class="dg-p" data-p="2">`
-    + (followA > 0 && followEndX > xBase ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xBase.toFixed(1)}" y="${yTop}" width="${Math.max(2, followEndX - xBase).toFixed(1)}" height="${plotH}" fill="url(#sp-g)" opacity=".24"/>` : "")
+    + (followA > 0 && followEndX > xReb ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xReb.toFixed(1)}" y="${yTop}" width="${Math.max(2, followEndX - xReb).toFixed(1)}" height="${plotH}" fill="url(#sp-g)" opacity=".24"/>` : "")
     + (hasSnap ? `<rect class="dg-zone" clip-path="url(#sp-clip)" x="${xSnap1.toFixed(1)}" y="${yTop}" width="${Math.max(3, xStop - xSnap1).toFixed(1)}" height="${plotH}" fill="url(#sp-w)" opacity=".24"/>`
       + `<text x="${((xSnap1 + xStop) / 2).toFixed(1)}" y="${(yTop + 14)}" text-anchor="middle" fill="var(--warn)" font-size="8.6" font-weight="600">Snap</text>` : "")
     + `<line class="dg-stroke" x1="${xL}" y1="${yReb.toFixed(1)}" x2="${xStop.toFixed(1)}" y2="${yReb.toFixed(1)}" stroke="var(--gfill)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".82"/>`
@@ -717,7 +864,7 @@ function spDiagDraw() {
     el.className = "dlpill" + (fullStroke ? " red" : "");
   }
   if ($("spsteps")) {
-    const snapTxt = snapOn ? " + 12° snap" : "";
+    const snapTxt = hasSnap ? " with a final speed boost" : "";
     const gateTxt = gateOn ? "back-plate guard ON" : "back-plate guard OFF";
     $("spsteps").innerHTML =
       `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--cblue)"></i>1. Minimum tilt (${minA.toFixed(0)}°)</div><small>Never turns back earlier · ${gateTxt}.</small></div>`

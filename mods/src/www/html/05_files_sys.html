@@ -1038,12 +1038,14 @@
         <div class="tel-pane-head">
           <span class="label">Force Sensor, Geometry &amp; Layer Timing</span>
           <span class="tel-pane-r">
+            <button type="button" class="btn sm tel-wave-tog" id="telwavetog" hidden aria-pressed="true" data-tip-t="Release Waveform Overlay" data-tip-d="Show or hide the compact F(θ) release waveform box in the top-right corner of the main chart for the hovered or pinned layer.">F(θ) Wave</button>
             <span class="dlpill" id="telwinlbl" data-tip-t="Chart Controls" data-tip-d="Drag on either chart to zoom in · Shift+drag to pan · Click to pin a layer · Double-click to reset zoom">No log loaded</span>
             <button type="button" class="btn sm tel-fs-trig" id="telp1fs" aria-label="Full screen chart"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg></button>
           </span>
         </div>
         <div class="tel-cwrap" id="telc1wrap">
           <canvas id="telc1" role="img" aria-label="Primary print force, geometry and timing telemetry chart"></canvas>
+          <div class="tel-wave-pip" id="telwavepip" hidden></div>
         </div>
         <div class="tel-leg" id="telleg1"></div>
       </div>

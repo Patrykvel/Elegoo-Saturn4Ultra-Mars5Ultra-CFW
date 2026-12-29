@@ -34,6 +34,7 @@ function sdcpConnect() {
       SD.pending.get(d.RequestID).res(d.Data || {}); SD.pending.delete(d.RequestID);
     }
     if (m.Status) {
+      SD.jobStart = L && L.job && L.job.active ? L.job.start : null;
       status = m.Status; SD.t = Date.now(); ST.sdcp = {ok: true};
       render(); calRender(); renderPrintCtl(); alertsStatus();
     } else if (m.Attributes) attrs = m.Attributes;
@@ -61,12 +62,12 @@ function layerTrendSave(force) {
   ltSaved = n;
   try {
     const arr = Array.from(layerTrend.values()).slice(-400);
-    sessionStorage.setItem("sgLayerTrend", JSON.stringify({csv: layerTrendCsv, d: arr}));
+    sessionStorage.setItem("sgLayerTrendV2", JSON.stringify({csv: layerTrendCsv, d: arr}));
   } catch (e) {}
 }
 window.addEventListener("pagehide", () => layerTrendSave(true));
 try {
-  const lt = JSON.parse(sessionStorage.getItem("sgLayerTrend") || "null");
+  const lt = JSON.parse(sessionStorage.getItem("sgLayerTrendV2") || "null");
   if (lt && Array.isArray(lt.d)) {
     layerTrendCsv = lt.csv || null;
     for (const o of lt.d) if (o && typeof o.layer === "number") layerTrend.set(o.layer, o);
@@ -130,9 +131,12 @@ async function pollLive() {
     }
     if (j.dl && Array.isArray(j.dl.h)) {
       for (const h of j.dl.h) {
-        if (!h || h[0] < 0) continue;
-        let e = layerTrend.get(h[0]);
-        if (!e) { e = {layer: h[0], peak: 0, min: -h[1], peel: h[1], cm2: null, wait: null}; layerTrend.set(h[0], e); trendDirty = true; }
+        // dl.h is 1-based. Keep the same 0-based key as readings, job and wait.last.
+        if (!h || !Number.isInteger(h[0]) || h[0] < 1) continue;
+        const layer = h[0] - 1;
+        if (jb && jb.active && layer > jb.layer) continue;
+        let e = layerTrend.get(layer);
+        if (!e) { e = {layer, peak: 0, min: -h[1], peel: h[1], cm2: null, wait: null}; layerTrend.set(layer, e); trendDirty = true; }
         else if (e.peel == null || h[1] > e.peel) { e.peel = h[1]; trendDirty = true; }
       }
     }
@@ -156,7 +160,7 @@ async function pollLive() {
       temps.push([j.now, j.heat.t]);
       if (temps[0][0] < j.now - 900) temps = temps.filter(p => p[0] >= j.now - 900);
     }
-    ST.sensor = liveSame >= 20 ? {ok: false, err: "the logger stopped updating"} :
+    ST.sensor = liveSame >= 40 ? {ok: false, err: "the logger stopped updating"} :
       !j.have ? {ok: false, err: "no readings from the gauge board yet"} : {ok: true};
   } catch (e) {
     ST.sensor = {ok: false, err: e && e.name === "AbortError" ? "live feed timed out, retrying" : (e && e.message) || "fetch error"};
@@ -164,9 +168,11 @@ async function pollLive() {
     if (abortTid) clearTimeout(abortTid);
     if (liveAc === ac) liveAc = null;
     liveInFlight = false;
-    try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
-    try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
-    if (!liveTimer) liveTimer = setTimeout(pollLive, 250);
+    if (liveSame === 0 || !ST.sensor.ok) {
+      try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
+      try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
+    }
+    if (!liveTimer) liveTimer = setTimeout(pollLive, Math.max(25, 125 - (Date.now() - liveStartMs)));
   }
 }
 // Wake stalled keep-alive fetches immediately when Chrome brings a backgrounded/throttled tab back to foreground
@@ -337,7 +343,7 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:ha
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
-  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#detbeep", "#detbeeptest"].join(",");
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
 const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";

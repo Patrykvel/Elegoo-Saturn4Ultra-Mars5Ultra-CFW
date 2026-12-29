@@ -849,8 +849,129 @@ static void test_detachment_guard_2tier_and_vetoes(void)
     printf("PASS test_detachment_guard_2tier_and_vetoes\n");
 }
 
+static void test_tilt_reasons(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+    struct sp_geom gm = {.valid=1, .cm2=14, .ymin=0.35, .ymax=0.88, .zones=1};
+    sp_cfg_defaults(&cfg);
+    cfg.base_layers = 6;
+    cfg.vis_mode = 1;
+    cfg.min_deg = 45;
+    cfg.win_deg = 12;
+    sp_det_start(&d, &cfg, &gm, 1, 0, 1);
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 1), "RAFT"));
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "BASE"));
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 0, 0, 1, 0), "SENSOR_LOST"));
+    sp_det_start(&d, &cfg, &gm, 7, 0, 1);
+#define CHECK_REASON(shortened, code) assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, shortened, 0, 0), code))
+    CHECK_REASON(0, "NO_SAMPLES");
+    d.n = 5;
+    CHECK_REASON(0, "NO_RELEASE");
+    d.peak_sep = 1;
+    d.sep_deg = 33;
+    CHECK_REASON(1, "MIN_ANGLE"); /* exact tie */
+    d.sep_deg = 34;
+    CHECK_REASON(1, "FOLLOW");
+    d.peak_sep = 0;
+    d.nopeel = 1;
+    CHECK_REASON(1, "LIGHT_FOLLOW");
+    CHECK_REASON(0, "LATE_TRIGGER");
+    d.sep_deg = SP_MAX_DEG - SP_STOP_MARGIN - cfg.win_deg;
+    CHECK_REASON(0, "STOP_MARGIN");
+    d.layer_min_g = -3000;
+    CHECK_REASON(0, "SECOND_PULL");
+    d.reb_lost = 1;
+    CHECK_REASON(0, "REBOUND_LOST");
+    d.triggered = 1;
+    CHECK_REASON(0, "STOP_NOT_APPLIED");
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 0, 0, 0, 0), "OBSERVE"));
+    gm.auto_slow = 1;
+    sp_det_start(&d, &cfg, &gm, 7, 0, 1);
+    d.peak_sep = 1;
+    CHECK_REASON(1, "AUTO_SLOW_GATE");
+    gm.zones = 2;
+    sp_det_start(&d, &cfg, &gm, 7, 0, 1);
+    d.peak_sep = 1;
+    CHECK_REASON(1, "MULTI_GATE");
+    sp_det_start(&d, &cfg, NULL, 7, 0, 1);
+    d.peak_sep = 1;
+    CHECK_REASON(1, "NO_GEOMETRY");
+#undef CHECK_REASON
+}
+
+static void test_late_pull_and_suction_gate(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+    struct sp_geom gm = {.valid=1, .zones=1, .island_count=1, .cm2=0.5,
+                         .max_island_cm2=0.5, .ymax=0.02, .max_island_ymax=0.02};
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1;
+    cfg.min_deg = 44;
+    cfg.win_deg = 9;
+    sp_det_start(&d, &cfg, &gm, 50, 0, 1);
+    d.peak_min = 350;
+    d.nrise = 4;
+    assert(sp_det_feed(&d, &cfg, -330, 21) & 2);
+    assert(d.nopeel);
+    sp_det_feed(&d, &cfg, -450, 42);
+    assert(!d.nopeel && sp_det_sec_pull(&d));
+    assert(!sp_det_angle(&d, &cfg, 44));
+    for (int i = 0; i < 4; ++i)
+        assert(!sp_det_feed(&d, &cfg, -120, 45 + i));
+    assert(d.peak_sep && !sp_det_sec_pull(&d) && d.sep_deg == 48);
+    assert(!sp_det_angle(&d, &cfg, 56));
+    assert(sp_det_angle(&d, &cfg, 57) & 1);
+
+    /* A queued late pull must be seen before acting on the earlier reading. */
+    sp_det_start(&d, &cfg, &gm, 51, 0, 1);
+    d.peak_min = 350;
+    sp_det_feed(&d, &cfg, -300, 22);
+    d.defer_events = 1;
+    assert(!sp_det_feed(&d, &cfg, -320, 45));
+    d.defer_events = 0;
+    assert(!sp_det_feed(&d, &cfg, -420, 45));
+    assert(!d.triggered && sp_det_sec_pull(&d));
+
+    gm.cm2 = gm.max_island_cm2 = 4;
+    gm.ymax = gm.max_island_ymax = 0.95;
+    gm.max_cav_cm2 = gm.tot_cav_cm2 = 12;
+    gm.suction_protect = 1;
+    gm.suction_state = 2;
+    sp_det_start(&d, &cfg, &gm, 52, 0, 1);
+    assert(d.gate_deg == d.geom_deg && d.gate_deg > cfg.min_deg);
+    assert(!strcmp(d.gate_reason, "SUCTION_GATE"));
+}
+
+static void test_warning_expiry(void)
+{
+    struct sp_det_fail d;
+    sp_det_fail_reset(&d);
+    for (int l = 21; l <= 128; l++) {
+        int np = l >= 126;
+        int ev = sp_det_fail_update(&d, 2, l, 5, np, np ? 250 : l <= 25 ? 600 : 2000,
+                                    350, np ? 20 : 52, 50, 45, 75, 10, 5, 0, np, 0, 0);
+        if (l == 25) assert(ev == SP_DET_EV_WARN);
+        assert(!(ev & SP_DET_EV_PAUSE));
+    }
+    assert(d.np_run == 3 && !d.auto_paused);
+    /* A missing release splits runs. A large but incomplete squish vetoes a pause. */
+    for (int l = 130; l <= 135; l++) {
+        int ev = sp_det_fail_update(&d, 2, l, 5, 1, 200, 350, 25, 50, 45, 75,
+                                    10, 5, 0, 1, 800, -1);
+        assert(d.np_run == l - 129 && !(ev & SP_DET_EV_PAUSE));
+    }
+    assert(sp_det_fail_update(&d, 2, 136, 5, 1, 200, 350, 25, 50, 45, 75,
+                              10, 5, 0, 1, 800, 2) & SP_DET_EV_PAUSE);
+}
+
 int main(void)
 {
+    test_late_pull_and_suction_gate();
+    test_warning_expiry();
+    test_tilt_reasons();
     test_single_part_no_slowdown_and_rear_nopeel_guard();
     test_multipart_hinge_protection();
     test_invalid_image_fallback();

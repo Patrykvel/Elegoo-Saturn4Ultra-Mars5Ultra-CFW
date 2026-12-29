@@ -333,10 +333,157 @@ function chartModeSync() {
   if (!isLive) $("stglg").hidden = true;
 }
 
+let curveOpen = false;
+function curveFlagLabels(fl) {
+  const out = [];
+  if (fl & 1) out.push("M-peak");
+  if (fl & 2) out.push("Work drop");
+  if (fl & 4) out.push("Shape shift");
+  if (fl & 8) out.push("Chatter");
+  if (fl & 16) out.push("Plateau");
+  return out;
+}
+window.sgCurveFlagLabels = curveFlagLabels;
+
+function fmtAvgPull(wk, spanDeg) {
+  if (!Number.isFinite(wk)) return "–";
+  const deg = (Number.isFinite(spanDeg) && spanDeg >= 5) ? spanDeg : 60;
+  const g = wk / deg;
+  if (g >= 1000) return `${(g / 1000).toFixed(2)} kg`;
+  return `${Math.round(g)} g`;
+}
+window.sgFmtAvgPull = fmtAvgPull;
+
+window.sgBuildWaveSvg = function(cur, ref, opts) {
+  const o = opts || {};
+  const W = 360, H = 94, pL = 42, pR = 8, pT = 8, pB = 18;
+  const pw = W - pL - pR, ph = H - pT - pB;
+  const isTime = o.xMode === "time";
+  const stepX = isTime ? (o.stepS > 0 ? o.stepS : 0.1) : ((o.nb && o.nb > 0) ? (140 / o.nb) : (140 / 40));
+  const arrC = Array.isArray(cur) ? cur : [];
+  const arrR = Array.isArray(ref) ? ref : [];
+  let maxG = isTime ? 100 : 200;
+  for (let i = 0; i < arrC.length; i++) if (arrC[i] > maxG) maxG = arrC[i];
+  for (let i = 0; i < arrR.length; i++) if (arrR[i] > maxG) maxG = arrR[i];
+  maxG = Math.ceil((maxG * 1.12) / 100) * 100;
+  const useKg = maxG >= 2000;
+  const fmtY = v => useKg ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
+  const rawMaxX = Math.max(arrC.length, arrR.length) * stepX;
+  const maxX = isTime
+    ? Math.max(0.8, Math.min(1.6, Math.ceil(rawMaxX * 5) / 5))
+    : Math.max(70, Math.min(140, Math.ceil(rawMaxX / 10) * 10));
+  const xAt = xv => pL + (Math.max(0, Math.min(maxX, xv)) / maxX) * pw;
+  const yAt = g => pT + ph - (Math.max(0, Math.min(maxG, g)) / maxG) * ph;
+
+  const mkPath = arr => {
+    if (!arr.length) return "";
+    let d = "";
+    for (let i = 0; i < arr.length; i++) {
+      const xv = (i + 0.5) * stepX;
+      d += (i ? "L" : "M") + xAt(xv).toFixed(1) + "," + yAt(arr[i]).toFixed(1);
+    }
+    return d;
+  };
+  const dC = mkPath(arrC), dR = mkPath(arrR);
+  let areaC = "";
+  if (arrC.length) {
+    const x0 = xAt(0.5 * stepX).toFixed(1), x1 = xAt((arrC.length - 0.5) * stepX).toFixed(1), yb = (pT + ph).toFixed(1);
+    areaC = `${dC}L${x1},${yb}L${x0},${yb}Z`;
+  }
+  let grid = "";
+  [0, 0.5, 1].forEach(f => {
+    const y = (pT + ph * (1 - f)).toFixed(1);
+    grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
+    if (f > 0) grid += `<text x="${pL - 4}" y="${(+y + 3).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="8.5">${fmtY(maxG * f)}</text>`;
+  });
+  if (isTime) {
+    const preS = Number.isFinite(o.preS) ? o.preS : 0.25;
+    const tStep = 0.25;
+    for (let t = 0; t <= maxX + 1e-6; t += tStep) {
+      const x = xAt(t).toFixed(1);
+      const rel = t - preS;
+      const lbl = Math.abs(rel) < 0.03 ? "0s" : `${rel > 0 ? "+" : ""}${+rel.toFixed(2)}s`;
+      grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${lbl}</text>`;
+    }
+  } else {
+    for (let deg = 0; deg <= maxX; deg += (maxX <= 90 ? 20 : 30)) {
+      const x = xAt(deg).toFixed(1);
+      grid += `<text x="${x}" y="${H - 4}" text-anchor="middle" fill="var(--muted)" font-size="8.5">${deg}°</text>`;
+    }
+  }
+  let marks = "";
+  if (isTime) {
+    const preS = Number.isFinite(o.preS) ? o.preS : 0.25;
+    if (preS > 0 && preS <= maxX) {
+      const x = xAt(preS).toFixed(1);
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2,2"/>`;
+    }
+    if (Number.isFinite(o.waitS) && o.waitS > 0 && preS + o.waitS <= maxX) {
+      const x = xAt(preS + o.waitS).toFixed(1);
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--pu)" stroke-width="1" stroke-dasharray="2,2"/>`;
+    }
+  } else {
+    if (Number.isFinite(o.sepDeg) && o.sepDeg > 0 && o.sepDeg <= maxX) {
+      const x = xAt(o.sepDeg).toFixed(1);
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--gfill)" stroke-width="1" stroke-dasharray="2,2"/>`;
+    }
+    if (Number.isFinite(o.stopDeg) && o.stopDeg > 0 && o.stopDeg <= maxX) {
+      const x = xAt(o.stopDeg).toFixed(1);
+      marks += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${pT + ph}" stroke="var(--pu)" stroke-width="1" stroke-dasharray="2,2"/>`;
+    }
+  }
+  const strokeCol = o.stroke || (isTime ? "var(--cgreen)" : "var(--cblue)");
+  const areaAttrs = isTime
+    ? `fill="var(--cgreen)" fill-opacity=".16"`
+    : `fill="var(--area-tint)"`;
+  return grid + marks
+    + (dR ? `<path d="${dR}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="3,2.5" opacity=".8"/>` : "")
+    + (areaC ? `<path d="${areaC}" ${areaAttrs} stroke="none"/>` : "")
+    + (dC ? `<path d="${dC}" fill="none" stroke="${strokeCol}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>` : "");
+};
+
+let _curveKey = "";
+function renderCurvePanel() {
+  const box = $("curvebox");
+  if (!box) return;
+  const C = L && L.curve && L.curve.ok ? L.curve : null;
+  box.hidden = !curveOpen || !C;
+  if (box.hidden) { _curveKey = ""; return; }
+  const waveAdj = !!(L && L.tauto && L.tauto.on && (L.tauto.fl & 64));
+  const last = L.peel && L.peel.h && L.peel.h.length ? L.peel.h[L.peel.h.length - 1] : null;
+  const P = last && last[0] === C.l ? last : null;
+  const stop = P ? (P[2] ? P[5] : 140) : 0;
+  const key = `${C.l}|${C.fl}|${C.wk}|${C.r}|${C.en}|${C.nb}|${waveAdj ? 1 : 0}|${P ? stop + "," + P[10] : ""}`;
+  if (key === _curveKey) return;
+  _curveKey = key;
+  const fls = curveFlagLabels(C.fl || 0);
+  $("curvetitle").textContent = `Layer ${C.l} · ${fls.length ? fls.join(", ") : "Normal shape"}${waveAdj ? " · Auto-tuned" : ""}`;
+  $("curvesub").textContent = C.en >= 3 ? `Blue: current · Dashed: ${Math.min(C.en, 5)}L baseline` : "Blue: current layer F(θ)";
+  const waveOpts = { nb: C.nb || 40 };
+  if (P) { waveOpts.sepDeg = P[10]; waveOpts.stopDeg = stop; }
+  $("curvesvg").innerHTML = window.sgBuildWaveSvg(C.cur, C.en >= 2 ? C.ema : null, waveOpts);
+  const wpkTxt = C.wpk >= 2 ? `${C.wpk} (M-peak)` : C.wpk === 1 ? "1 (smooth)" : "0";
+  $("curvemeta").innerHTML =
+    `<span>Shape match: <b>${C.r >= 0 ? C.r + "%" : "learning…"}</b></span>` +
+    `<span>Avg pull: <b>${fmtAvgPull(C.wk, C.md || stop)}</b></span>` +
+    `<span>Return peaks: <b>${wpkTxt}</b></span>` +
+    `<span>Chatter: <b>${(C.cht || 0).toFixed(1)} g</b></span>` +
+    `<span>Plateau: <b>${(C.plt || 0).toFixed(0)}°</b></span>`;
+}
+
+if ($("clpills")) {
+  $("clpills").addEventListener("click", e => {
+    if (e.target.closest("#curvepill")) {
+      curveOpen = !curveOpen;
+      renderClosedLoopPills();
+    }
+  });
+}
+
 function renderClosedLoopPills() {
   const el = $("clpills");
   if (!el) return;
-  if (!L) { el.hidden = true; return; }
+  if (!L) { el.hidden = true; renderCurvePanel(); return; }
   const pills = [];
   if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     const li = L.limg;
@@ -364,7 +511,8 @@ function renderClosedLoopPills() {
   } else {
     pills.push(`<span class="clpill wait">Last wait <b>–</b></span>`);
   }
-  if (L.dl && L.dl.on) {
+  const autoTilt = L.tauto && L.tauto.ok && L.tauto.on;
+  if (L.dl && (L.dl.on || autoTilt)) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
     const spd = sp ? Math.min(sp[0], Math.max(10, sp[0] * D.f)) : 0;
     const st = D.mode === 3 ? "auto-slow" : D.mode === 1 ? "reducing" : D.mode === 2 && D.f < 0.999 ? "ramping" : D.f >= 0.999 ? "max speed" : "steady";
@@ -372,16 +520,36 @@ function renderClosedLoopPills() {
   } else {
     pills.push(`<span class="clpill lift">Dynamic Lift <b>Off</b></span>`);
   }
-  if (L.peel && L.peel.ok && L.peel.on) {
-    const P = L.peel, last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
-    const txt = last ? `${last[5].toFixed(0)}° <span class="clpill-dim">(saved ${(140 - last[5]).toFixed(0)}°)</span>` : `min ${P.min}°`;
-    pills.push(`<span class="clpill tilt">Dynamic Tilt <b>${txt}</b></span>`);
+  const P = L.peel;
+  if (P && P.ok && (P.on || autoTilt)) {
+    const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
+    const reason = last && tiltReasons.get(P.tilt_reason);
+    const min = autoTilt ? L.tauto.min : P.min;
+    let txt = `min ${min}°`;
+    if (last) {
+      const angle = last[5].toFixed(0);
+      txt = last[2] ? `${angle}° <span class="clpill-dim">(saved ${(140 - last[5]).toFixed(0)}°)</span>`
+        : P.tilt_reason === "OBSERVE" ? `~${angle}° estimated` : "140°";
+    }
+    const detail = reason ? `<span class="d-blk clpill-dim">Layer ${Number(last[0])} · ${reason}</span>` : "";
+    const tip = reason ? ` data-tip-t="Dynamic Tilt · ${P.tilt_reason}" data-tip-d="Last completed release on layer ${Number(last[0])}. ${reason}. The layer currently printing may be different."` : "";
+    pills.push(`<span class="clpill tilt"${tip}><span>Dynamic Tilt <b>${txt}</b>${detail}</span></span>`);
   } else {
     pills.push(`<span class="clpill tilt">Dynamic Tilt <b>Off</b></span>`);
+  }
+  if (L.curve && L.curve.ok) {
+    const C = L.curve, fls = curveFlagLabels(C.fl || 0);
+    const waveAdj = !!(L.tauto && L.tauto.on && (L.tauto.fl & 64));
+    const bad = (C.fl & (2 | 4)) !== 0;
+    const cls = !fls.length && !waveAdj ? "ok" : bad ? "bad" : "wait";
+    const lbl = fls.length ? fls[0] : (waveAdj ? "Auto-tuned" : (C.r >= 0 ? `OK ${C.r}%` : "OK"));
+    const tipD = `Avg pull ${fmtAvgPull(C.wk, C.md)} · Match ${C.r >= 0 ? C.r + "%" : "learning"} · Return peaks ${C.wpk || 0} · Chatter ${(C.cht || 0).toFixed(1)} g · Plateau ${(C.plt || 0).toFixed(0)}°${waveAdj ? " · Full Auto waveform correction active" : ""}. Click to ${curveOpen ? "hide" : "inspect"} live F(θ) waveform vs baseline.`;
+    pills.push(`<button type="button" class="clpill btn-pill ${cls}" id="curvepill" aria-expanded="${curveOpen ? "true" : "false"}" data-tip-t="Force Waveform Scanner" data-tip-d="${esc(tipD)}">Curve <b>${esc(lbl)}</b></button>`);
   }
   el.hidden = false;
   const html = pills.join("");
   if (el.innerHTML !== html) el.innerHTML = html;
+  renderCurvePanel();
 }
 
 function drawChart() {
@@ -398,10 +566,21 @@ function drawChart() {
   const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
   const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
   const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
-  const pts = L && L.ref ? srcReadings.filter(r => r[1] >= t0 && r[1] <= tEnd + 1).map(r => [r[1], grams(r[2]), r]).sort((a, b) => a[0] - b[0]) : [];
+  const pts = [];
+  if (L && L.ref && srcReadings.length) {
+    let prevT = -Infinity, needSort = false;
+    for (let i = 0; i < srcReadings.length; i++) {
+      const r = srcReadings[i], t = r[1];
+      if (t < t0 || t > tEnd + 1) continue;
+      if (t < prevT) needSort = true;
+      prevT = t;
+      pts.push([t, grams(r[2]), r]);
+    }
+    if (needSort) pts.sort((a, b) => a[0] - b[0]);
+  }
   const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
-  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+  const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
 
   const fAx = SGChartFx.fontPx(-0.5);
   const L_ = Math.max(50, Math.round(fAx * 4.5)), R = showTempAxis ? Math.max(38, Math.round(fAx * 3.4)) : 14, T = 10, B = Math.max(22, Math.round(fAx * 2.1)), pw = W - L_ - R, ph = H - T - B;
@@ -501,9 +680,31 @@ function drawChart() {
   // Dual-color subtle gradient fill (+g emerald above 0, -g cyan below 0) + glowing 2px force curve
   c.save(); c.beginPath(); c.rect(L_, T, pw, ph); c.clip();
   const runs = [[]];
-  for (let i = 0; i < pts.length; i++) {
-    if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
-    runs[runs.length - 1].push([X(pts[i][0]), Y(pts[i][1])]);
+  if (pts.length > pw * 2.5) {
+    // Min/max decimation per pixel column so 5m/15m windows render in <1 ms without losing peel peaks
+    const nCol = Math.max(1, Math.ceil(pw));
+    let curCol = -1, cMin = null, cMax = null, prevT = null;
+    const flushCol = () => {
+      if (!cMin) return;
+      if (cMin === cMax) runs[runs.length - 1].push([X(cMin[0]), Y(cMin[1])]);
+      else if (cMin[0] <= cMax[0]) { runs[runs.length - 1].push([X(cMin[0]), Y(cMin[1])], [X(cMax[0]), Y(cMax[1])]); }
+      else { runs[runs.length - 1].push([X(cMax[0]), Y(cMax[1])], [X(cMin[0]), Y(cMin[1])]); }
+      cMin = cMax = null;
+    };
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (prevT !== null && p[0] - prevT > 3) { flushCol(); runs.push([]); curCol = -1; }
+      prevT = p[0];
+      const col = Math.floor(((p[0] - t0) / winS) * nCol);
+      if (col !== curCol) { flushCol(); curCol = col; cMin = cMax = p; }
+      else { if (p[1] < cMin[1]) cMin = p; if (p[1] > cMax[1]) cMax = p; }
+    }
+    flushCol();
+  } else {
+    for (let i = 0; i < pts.length; i++) {
+      if (i && pts[i][0] - pts[i - 1][0] > 3) runs.push([]);
+      runs[runs.length - 1].push([X(pts[i][0]), Y(pts[i][1])]);
+    }
   }
   SGChartFx.drawForceCurve(c, plotR, runs, Y(0), {posCol: TH.cforce, negCol: TH.cblue, strokeCol: TH.cforce, lineWidth: 2, fill: CFILL_ON});
   c.restore();
@@ -516,7 +717,7 @@ function drawChart() {
       const ln = pts[i][2][4];
       if (ln === "" || ln === prevL) continue;
       prevL = ln;
-      if (i > 0) bounds.push([X(pts[i][0]), ln]);
+      if (i > 0) bounds.push([X(pts[i][0]), sessionLayerNumber(ln)]);
     }
     SGChartFx.drawLayerBounds(c, plotR, bounds, TH.axis2, TH.muted, TH.fontMono, TH.canvasBg);
   }
@@ -538,6 +739,7 @@ function drawChart() {
   // per layer: ▲ at the highest and ▼ at the lowest reading (only layers with a clear spread, so the idle noise stays clean)
   { const ext = layerExt(), items = [];
     for (const e of ext.values()) {
+      if (e.mx[1] < t0 && e.mn[1] < t0) continue;
       if (e.mx[2] - e.mn[2] < 2 * (L && L.k ? L.k : 100)) continue;                  // spread under ~2 g: no marks
       items.push({xMx: X(e.mx[1]), yMx: Y(grams(e.mx[2])), xMn: X(e.mn[1]), yMn: Y(grams(e.mn[2]))});
     }
@@ -570,7 +772,7 @@ function drawChart() {
     if (tc) SGChartFx.glowDot(c, x, YT(tc[1]), TH.cyellow, 4.2, TH.canvasBg);
 
     const phTxt = r[3] ? (STG_ON && STAGE_OF[r[3]] !== undefined ? STAGES[STAGE_OF[r[3]]][0] : PHASE[r[3]] || r[3]) : "";
-    const hdL = (r[4] !== "" ? `Layer ${r[4]}` : "Live") + (phTxt ? ` · ${phTxt}` : "");
+    const hdL = (r[4] !== "" ? `Layer ${sessionLayerNumber(r[4])}` : "Live") + (phTxt ? ` · ${phTxt}` : "");
     let rowsHtml = `<div class="tip-r"><span><i class="tip-dot g"></i>Force</span><b class="ok-txt">${fmtG(best[1])} g</b></div>`;
     if (tc) rowsHtml += `<div class="tip-r"><span><i class="tip-dot w"></i>Vat temp</span><b class="warm">${tc[1].toFixed(1)} °C</b></div>`;
     const key = r[5] && r[4] !== "" ? r[5] + "|" + r[4] : null;
@@ -606,7 +808,7 @@ function drawLayerChart(c, W, H) {
   $("lg-t").hidden = true; $("lg-tt").hidden = true;
   const all = Array.from(layerTrend.values()).sort((a, b) => a.layer - b.layer);
   const slice = winL >= all.length ? all : all.slice(all.length - winL);
-  const dlLim = CDL_ON && L && L.dl && L.dl.lim > 0 ? L.dl.lim : 0;
+  const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
   $("lg-lim").hidden = !(dlLim > 0);
   if (slice.length < 2) {
     c.fillStyle = TH.muted; c.font = `${SGChartFx.fontPx(0.5)}px ${TH.fontSans}`;
@@ -649,8 +851,8 @@ function drawLayerChart(c, W, H) {
   // X layer ticks
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
   const ls = Math.max(1, Math.round(niceStep(lSpan, 5)));
-  const firstL = Math.ceil(lMin / ls) * ls;
-  for (let l = firstL; l <= lMax; l += ls) c.fillText("L" + l, X(l), H - B + 6);
+  const firstL = Math.ceil((lMin + 1) / ls) * ls - 1;
+  for (let l = firstL; l <= lMax; l += ls) c.fillText("L" + sessionLayerNumber(l), X(l), H - B + 6);
 
   // Shaded Area (cm²) silhouette
   if (hasArea) {
@@ -703,7 +905,7 @@ function drawLayerChart(c, W, H) {
       `<div class="tip-r"><span><i class="tip-dot a"></i>Squeeze</span><b>${Math.round(best.peak || 0)} g</b></div>`;
     if (best.cm2 != null) rowsHtml += `<div class="tip-r"><span><i class="tip-dot b"></i>Area</span><b class="c-blue">${best.cm2.toFixed(1)} cm²</b></div>`;
     if (best.wait != null) rowsHtml += `<div class="tip-r"><span><i class="tip-dot p"></i>Dynamic Wait</span><b>${best.wait.toFixed(2)} s</b></div>`;
-    tip.innerHTML = `<div class="tip-h"><span>Layer ${best.layer}</span><span>Per-layer trend</span></div>` + rowsHtml;
+    tip.innerHTML = `<div class="tip-h"><span>Layer ${sessionLayerNumber(best.layer)}</span><span>Per-layer trend</span></div>` + rowsHtml;
     tip.style.display = "block";
     tip.style.left = Math.min(Math.max(x + 12, 4), W - tip.offsetWidth - 4) + "px";
     tip.style.top = Math.max(4, Math.min(H - tip.offsetHeight - 4, yG - tip.offsetHeight - 10)) + "px";

@@ -114,10 +114,11 @@ static void dl_ctl_geom_cav(struct dl_ctl *c, const struct dl_cfg *cfg, double b
     (void)island_count;
     if (layer1 > 0 && layer1 == c->prev_layer)
         return;
-    /* 1-layer soft-handoff when stage-1 speed jumps up (e.g. L <= N -> L > N or GUI speed increase):
+    /* 1-layer soft-handoff when stage-1 speed jumps up >22% (e.g. L <= N -> L > N or GUI speed increase;
+     * threshold 1.22 avoids false mode=3 blips when a 0.85x waveform correction clears):
      * preserve continuous start_ds for 1 probe layer; dl_ctl_update() unlocks saved f immediately
      * if peak_g < 55% of limit (supports/light peel), or keeps closed-loop control if heavy. */
-    if (c->prev_base_ds > 0.0 && base_ds > c->prev_base_ds * 1.15 && base_ds > DL_MIN_DS) {
+    if (c->prev_base_ds > 0.0 && base_ds > c->prev_base_ds * 1.22 && base_ds > DL_MIN_DS) {
         double cur_ds = dl_start_ds(c, c->prev_base_ds);
         double old_f = c->f;
         double new_f = cur_ds / base_ds;
@@ -297,10 +298,13 @@ static void dl_ctl_update(struct dl_ctl *c, const struct dl_cfg *cfg, double bas
         c->f *= ratio;
         c->mode = 1;
     } else if (nopeel) {
-        if (c->f < DL_NOPEEL_CAP) {
+        /* When Auto-Slow is enabled, geometry feed-forward + overhang guard already drop speed
+         * before any solid floor/body starts, so thin support layers can ramp up to full base_ds. */
+        double np_cap = (cfg && cfg->auto_slow) ? 1.0 : DL_NOPEEL_CAP;
+        if (c->f < np_cap) {
             c->f *= DL_STEP_UP;
-            if (c->f > DL_NOPEEL_CAP)
-                c->f = DL_NOPEEL_CAP;
+            if (c->f > np_cap)
+                c->f = np_cap;
             c->mode = 2;
         } else {
             c->mode = 0;

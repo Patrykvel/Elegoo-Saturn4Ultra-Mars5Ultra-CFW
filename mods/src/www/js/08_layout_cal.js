@@ -481,35 +481,74 @@ function featRows() {
   }
   const tilt = [];
   const tcard = () => tiltTab("spd", true);
+  const TA = L && L.tauto && L.tauto.ok ? L.tauto : null;
+  const taOn = !!(TA && TA.on);
+  const printingNow = !!(J && J.active);
+  const DLv = L && L.dl, SPv = L && L.peel;
   if (T && T.cv && !T.cnone) {       // custom speeds: ON = the values of the Tilt speed card (or Dynamic lift on), OFF = stock
     const cv = T.cv;
-    tilt.push({key: "tcs", name: "Tilt Custom Speed", on: !!T.cust, val: `N ${cv[0]} · ${cv[1]}/${cv[2]} · ${cv[3]}/${cv[4]} deg/s`, open: tcard,
-      go: () => featSend("Tilt Custom Speed", ["tiltmode " + (T.cust ? 0 : 1)], "Tilt Custom Speed " + (T.cust ? "off: stock speeds" : "on"))});
+    if (taOn) {
+      const curS1 = DLv && DLv.h && DLv.h.length ? Math.round(DLv.h[DLv.h.length - 1][2]) : TA.r1;
+      const val = printingNow && TA.raft
+        ? `Auto-N raft (Layer ${TA.l || 1}) · S1 ${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`
+        : printingNow
+          ? `S1 ${curS1}/${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`
+          : `Auto-N raft · S1 ${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`;
+      tilt.push({key: "tcs", name: "Tilt Custom Speed", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: tcard});
+    } else {
+      tilt.push({key: "tcs", name: "Tilt Custom Speed", on: !!T.cust, val: `N ${cv[0]} · ${cv[1]}/${cv[2]} · ${cv[3]}/${cv[4]} deg/s`, open: tcard,
+        go: () => featSend("Tilt Custom Speed", ["tiltmode " + (T.cust ? 0 : 1)], "Tilt Custom Speed " + (T.cust ? "off: stock speeds" : "on"))});
+    }
   }
   if (W) {
-    const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
-    tilt.push({key: "dw", name: "Dynamic wait", on: !!W.dw,
-      val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); },
-      go: () => featSend("Dynamic wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic wait " + (W.dw ? "off" : "on"))});
+    if (taOn) {
+      const viscTxt = printingNow && TA.visc > 1.15 ? ` · visc ${TA.visc.toFixed(1)}×` : "";
+      const val = `< ${TA.dwg.toFixed(2)} g / ${TA.dww.toFixed(1)} s · ${TA.dwm.toFixed(1)}–${TA.dwmx} s${viscTxt}`;
+      tilt.push({key: "dw", name: "Dynamic wait", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val,
+        open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); }});
+    } else {
+      const weSum = W.en > 0 ? ` · L1–${W.en}: ${(W.emin || 2).toFixed(1)}–${(W.emax || 20).toFixed(0)} s` : "";
+      tilt.push({key: "dw", name: "Dynamic wait", on: !!W.dw,
+        val: `< ${W.grad.toFixed(2)} g over ${W.win.toFixed(1)} s · ${W.min.toFixed(1)}–${(W.maxw || 45).toFixed(0)} s${weSum}`, open: () => { if (typeof tiltTab === "function") tiltTab("dw", true); else waitOpen(true); },
+        go: () => featSend("Dynamic wait", [wl(W.dw ? 0 : 1, W.wh)], "Dynamic wait " + (W.dw ? "off" : "on"))});
+    }
   }
-  const DLv = L && L.dl;
-  if (DLv) tilt.push({key: "dl", name: "Dynamic lift", on: !!DLv.on, val: `max ${DLv.lim} g (steady ${dlLow(DLv.lim)}–${DLv.lim} g)`, open: () => tiltTab("dl", true),
-    dis: !DLv.on && !DLv.fix ? "Needs the two-stage fix" : "",
-    go: () => featSend("Dynamic lift", [dlLine(!DLv.on, DLv)], "Dynamic lift " + (DLv.on ? "off" : "on"))});
-  const SPv = L && L.peel;
+  if (DLv) {
+    if (taOn) {
+      const pName = ["Delicate", "Balanced", "Tough"][TA.pre] || "Balanced";
+      const tagExtra = (TA.fl & 8) ? " · suction" : (TA.fl & 16) ? " · overhang" : "";
+      const val = printingNow
+        ? `lim ${TA.lim} g (${TA.st} g/cm² · ${TA.ec.toFixed(1)} cm²)${tagExtra}`
+        : `${pName} (${TA.st} g/cm²) · Auto-Slow + Suction`;
+      tilt.push({key: "dl", name: "Dynamic lift", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: () => tiltTab("dl", true)});
+    } else {
+      tilt.push({key: "dl", name: "Dynamic lift", on: !!DLv.on, val: `max ${DLv.lim} g (steady ${dlLow(DLv.lim)}–${DLv.lim} g)`, open: () => tiltTab("dl", true),
+        dis: !DLv.on && !DLv.fix ? "Needs the two-stage fix" : "",
+        go: () => featSend("Dynamic lift", [dlLine(!DLv.on, DLv)], "Dynamic lift " + (DLv.on ? "off" : "on"))});
+    }
+  }
   if (SPv && SPv.ok) {
-    const spVisTxt = SPv.vis ? "on" : "off";
-    const spval = SPv.on
-      ? `min ${SPv.min}° · base 140° (${SPv.bl}L) · gate ${spVisTxt} · +${SPv.win}° / ${SPv.grad}%` + (SPv.sn > 0 ? ` · −${SPv.sav.toFixed(0)}° avg` : "")
-      : `stock 140° · gate ${spVisTxt} (observe)`;
-    tilt.push({key: "sp", name: "Dynamic Tilt", on: !!SPv.on, val: spval, open: () => spOpen(true),
-      go: async () => {
-        if (!await featConfirmMidPrint(SPv.on ? "Turn Dynamic Tilt off mid-print?" : "Turn Dynamic Tilt on mid-print?",
-            SPv.on ? "Tilt will revert to full 140° strokes." : "Dynamic Tilt will shorten peel strokes dynamically.")) return;
-        featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)], "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"));
-      }});
+    if (taOn) {
+      const lastP = SPv.h && SPv.h.length ? SPv.h[SPv.h.length - 1] : null;
+      const fepTxt = TA.fep > 1.0 ? ` (FEP lag ${TA.fep.toFixed(0)}°)` : "";
+      const val = printingNow
+        ? `min ${TA.min}° · +${TA.win.toFixed(1)}°${fepTxt}` + (lastP ? ` · last ${(lastP[2] ? lastP[5] : 140).toFixed(0)}°` : "")
+        : `min ${TA.min}° · +${TA.win.toFixed(0)}° · hinge + FEP adaptive`;
+      tilt.push({key: "sp", name: "Dynamic Tilt", on: true, auto: true, tag: "auto", tagTxt: "AUTO", val, open: () => spOpen(true)});
+    } else {
+      const spVisTxt = SPv.vis ? "on" : "off";
+      const spval = SPv.on
+        ? `min ${SPv.min}° · base 140° (${SPv.bl}L) · gate ${spVisTxt} · +${SPv.win}° / ${SPv.grad}%` + (SPv.sn > 0 ? ` · −${SPv.sav.toFixed(0)}° avg` : "")
+        : `stock 140° · gate ${spVisTxt} (observe)`;
+      tilt.push({key: "sp", name: "Dynamic Tilt", on: !!SPv.on, val: spval, open: () => spOpen(true),
+        go: async () => {
+          if (!await featConfirmMidPrint(SPv.on ? "Turn Dynamic Tilt off mid-print?" : "Turn Dynamic Tilt on mid-print?",
+              SPv.on ? "Tilt will revert to full 140° strokes." : "Dynamic Tilt will shorten peel strokes dynamically.")) return;
+          featSend("Dynamic Tilt", [spLine(!SPv.on, SPv)], "Dynamic Tilt " + (SPv.on ? "off (stock 140°)" : "on"));
+        }});
+    }
   }
-  if (tilt.length) g.push({t: "Tilt", rows: tilt});
+  if (tilt.length) g.push({t: "Tilt", rows: tilt, tauto: TA});
   const E = L && L.expo, M = L && L.mx, exrows = [];
   if (M && M.on) {
     exrows.push({key: "mx", name: "Multi Exposure", on: true,
@@ -593,10 +632,10 @@ function featRows() {
   const detBeep = !!(V && V.ok && V.det_beep);
   if (detMode > 0) DETU.lastOn = detMode;
   const detOn = detMode > 0;
-  const detVal = (D && D.ok && D.st === 2)
-    ? `AUTO-PAUSED L${D.pl || D.l}${D.rule ? " · " + D.rule : ""}`
+  const detVal = (D && D.ok && (D.st === 2 || D.failed))
+    ? `${detPauseConfirmed(L.job) ? "PAUSED" : D.failed ? "Pause delivery failed" : "PAUSE REQUESTED"} · Layer ${D.pl || D.l}`
     : (D && D.ok && D.st === 1)
-      ? `ALERT L${D.l}${D.rule ? " · " + D.rule : ""}`
+      ? `ALERT · Layer ${D.l}${D.rule ? " · " + D.rule : ""}`
       : (D && D.ok && D.st === 3)
         ? "Ignored for this print"
         : (detMode === 2
@@ -822,10 +861,26 @@ function featRender(force) {
             + `</div>`)
       : "";
     const chev = r.inline ? `<svg class="fchev${r.expanded ? " on" : ""}" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5 4.25 6 7.75 9.5 4.25"/></svg>` : "";
-    return `<div class="frow${r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
+    return `<div class="frow${r.auto ? " fauto" : r.on === false ? " off" : ""}${r.expanded ? " exp" : ""}"><div class="ftop"><button class="fname" data-open="${r.key}"${r.inline ? ` aria-expanded="${r.expanded ? "true" : "false"}"` : ""} data-tip-t="${esc(tip[0])}" data-tip-d="${esc(tip[1])}">` +
       `<b>${esc(r.name)}${chev}</b>${r.val ? `<span>${esc(r.val)}</span>` : ""}</button>${right}</div>${note}${drawer}</div>`;
   };
-  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box">${x.rows.map(rowHtml).join("")}</div></div>`;
+  const autoFoot = ta => {
+    if (!ta) return "";
+    const on = !!ta.on;
+    const preRow = on
+      ? `<div class="seg full" role="group" aria-label="Full Auto stress budget">`
+        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (220 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.1–2.2 kg).">Delicate</button>`
+        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (340 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.5–3.2 kg on typical layers).">Balanced</button>`
+        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Tough (480 g/cm²)" data-tip-d="Fast mode with higher peel stress budget for ABS-like/tough resins and sturdy supports (~2.0–4.6 kg).">Tough</button>`
+        + `</div>`
+      : "";
+    return `<div class="fauto-foot">`
+      + `<div class="seg full" role="group" aria-label="Tilt Control mode">`
+      + `<button type="button" class="${!on ? "on" : ""}" data-tamode="0" data-tip-t="Manual Mode" data-tip-d="Use your saved manual settings for all 4 Tilt Control tools.">Manual</button>`
+      + `<button type="button" class="${on ? "on" : ""}" data-tamode="1" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay across Dynamic Wait, Tilt Speed, Dynamic Lift, and Dynamic Tilt. Your manual settings stay safely preserved.">Full Auto</button>`
+      + `</div>${preRow}</div>`;
+  };
+  const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box${x.tauto && x.tauto.on ? " fauto-grp" : ""}">${x.rows.map(rowHtml).join("")}${autoFoot(x.tauto)}</div></div>`;
   const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
   if (!FANU.dragging && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
@@ -847,6 +902,20 @@ $("featlist").addEventListener("change", e => {
   }
 });
 $("featlist").addEventListener("click", e => {
+  const tam = e.target.closest("[data-tamode]");
+  if (tam && typeof tiltAutoSet === "function") {
+    const A = typeof tiltAuto === "function" ? tiltAuto() : null;
+    const want = +tam.dataset.tamode === 1;
+    if (!A || !!A.on !== want) tiltAutoSet(want, A ? A.pre : 1);
+    return;
+  }
+  const tap = e.target.closest("[data-tapre]");
+  if (tap && typeof tiltAutoSet === "function") {
+    const A = typeof tiltAuto === "function" ? tiltAuto() : null;
+    const pre = +tap.dataset.tapre;
+    if (!A || !A.on || A.pre !== pre) tiltAutoSet(true, pre);
+    return;
+  }
   const fm = e.target.closest("[data-fanm]");
   if (fm) {
     fanSetCfg(+fm.dataset.fanm, FANU.val);
@@ -1470,7 +1539,6 @@ function welcomeRender() {
         : "Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
     }
   }
-
   // Header badge & footer buttons
   const allDone = !needPw && calDone;
   $("welcbadge").className = "dlpill " + (allDone ? "on" : "lo");

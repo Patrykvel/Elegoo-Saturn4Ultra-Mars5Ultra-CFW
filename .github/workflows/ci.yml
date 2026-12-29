@@ -36,6 +36,10 @@ jobs:
           /tmp/sgdltest
           gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm
           /tmp/sgpeeltest
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgautotest mods/src/sgtap/sgautotest.c
+          /tmp/sgautotest
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgcurvetest mods/src/sgtap/sgcurvetest.c
+          /tmp/sgcurvetest
           gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm
           /tmp/sgefctest
           gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm

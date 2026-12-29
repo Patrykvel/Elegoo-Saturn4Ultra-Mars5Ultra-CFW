@@ -943,7 +943,7 @@ if ($("bldlbtn")) $("bldlbtn").addEventListener("click", async () => {
     a.href = URL.createObjectURL(blob);
     a.download = "stm32_bl.bin";
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     toast("Downloaded stm32_bl.bin (" + blob.size + " B)");
   } catch (err) {
     toast("Download BL: " + err.message, true);
@@ -969,7 +969,7 @@ if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
     const a = document.createElement("a");
     a.href = u; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(`Diagnostic logs downloaded (${(blob.size / 1024).toFixed(0)} KB)`);
   } catch (err) {
     toast("Diagnostic logs: " + err.message, true);
@@ -1143,13 +1143,22 @@ $("cfgbackup").addEventListener("click", async () => {
     }
     const cd = r.headers.get("Content-Disposition") || "";
     const m = cd.match(/filename="([^"]+)"/);
-    const fname = m ? m[1] : "cfw_backup.tar.gz";
-    const blob = await r.blob();
+    const rawName = m ? m[1] : "cfw_backup.tar.gz";
+    const ab = await r.arrayBuffer();
+    const fname = rawName.replace(/\.(tar\.gz|tgz|gz)$/i, "") + ".json";
+    const payload = JSON.stringify({
+      format: "cfw-backup-v1",
+      encoding: "tar.gz+base64",
+      filename: rawName,
+      size: ab.byteLength,
+      data: bufToB64(ab)
+    });
+    const blob = new Blob([payload], {type: "application/json"});
     const u = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = u; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(`Full backup downloaded (${(blob.size / 1024).toFixed(1)} KB)`);
   } catch (err) {
     toast("Backup: " + err.message, true);
@@ -1166,13 +1175,27 @@ $("cfgfile").addEventListener("change", async () => {
   const f = $("cfgfile").files && $("cfgfile").files[0];
   $("cfgfile").value = "";
   if (!f) return;
-  if (f.size > 3145728) return toast("Backup file is too large (max 3 MB)", true);
+  if (f.size > 4194304) return toast("Backup file is too large (max 4 MB)", true);
   const b = $("cfgrestore"), orig = b.textContent;
   b.disabled = true; b.textContent = "Verifying…";
   let staged = false;
   try {
     const ab = await f.arrayBuffer();
-    const st = await helper("/api/config/stage", bufToB64(ab));
+    const u8 = new Uint8Array(ab);
+    let i = 0;
+    while (i < u8.length && (u8[i] === 0x20 || u8[i] === 0x09 || u8[i] === 0x0a || u8[i] === 0x0d)) i++;
+    let b64;
+    if (i < u8.length && u8[i] === 0x7b) {
+      let j;
+      try { j = JSON.parse(new TextDecoder().decode(u8)); } catch (e) { throw new Error("invalid JSON backup file"); }
+      if (!j || j.format !== "cfw-backup-v1" || typeof j.data !== "string" || j.data.length < 16) {
+        throw new Error("unrecognized CFW backup JSON");
+      }
+      b64 = j.data;
+    } else {
+      b64 = bufToB64(ab);
+    }
+    const st = await helper("/api/config/stage", b64);
     staged = true;
     const machOk = !!(st.has_machine && st.machine_crc_ok && st.target_match);
     const items = [];

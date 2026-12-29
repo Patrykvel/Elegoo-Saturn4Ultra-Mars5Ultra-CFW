@@ -338,8 +338,8 @@
     rpxyaa:  ["Edge Resampling Mode", "Area AA uses box-filter area resampling on scaled run edges to keep sub-pixel precision and preserve slicer AA gradients. Nearest snaps edges to whole pixels without adding gray levels."],
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
-    cfgbackup:["Full Config Backup (.tar.gz)", "Downloads a verified archive of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
-    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup archive (.tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
+    cfgbackup:["Full Config Backup (.json)", "Downloads a verified backup file (.json, wrapping an MD5-checked archive) of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
+    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup file (.json or legacy .tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
     tautostat:["Full Auto Live Status", "Real-time closed-loop summary for the current layer: active peel-front area (cm²), adaptive Dynamic Lift force limit (g), Auto-N raft state, and live FEP stretch / viscosity compensation."]
   };
 

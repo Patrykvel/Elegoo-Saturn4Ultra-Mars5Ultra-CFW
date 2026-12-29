@@ -5992,7 +5992,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
           <span class="set-foot-lbl">Backup</span>
           <button class="btn" id="cfgbackup">Full backup…</button>
           <button class="btn" id="cfgrestore">Restore backup…</button>
-          <input type="file" id="cfgfile" accept=".tar.gz,.tgz,.gz" hidden>
+          <input type="file" id="cfgfile" accept=".json,.tar.gz,.tgz,.gz" hidden>
         </div>
         <div class="set-foot-grp" id="setfoot_r">
           <button class="btn" id="setrestore" hidden>Restore saved</button>
@@ -10198,7 +10198,7 @@ if ($("bldlbtn")) $("bldlbtn").addEventListener("click", async () => {
     a.href = URL.createObjectURL(blob);
     a.download = "stm32_bl.bin";
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     toast("Downloaded stm32_bl.bin (" + blob.size + " B)");
   } catch (err) {
     toast("Download BL: " + err.message, true);
@@ -10224,7 +10224,7 @@ if ($("diagdl")) $("diagdl").addEventListener("click", async () => {
     const a = document.createElement("a");
     a.href = u; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(`Diagnostic logs downloaded (${(blob.size / 1024).toFixed(0)} KB)`);
   } catch (err) {
     toast("Diagnostic logs: " + err.message, true);
@@ -10398,13 +10398,22 @@ $("cfgbackup").addEventListener("click", async () => {
     }
     const cd = r.headers.get("Content-Disposition") || "";
     const m = cd.match(/filename="([^"]+)"/);
-    const fname = m ? m[1] : "cfw_backup.tar.gz";
-    const blob = await r.blob();
+    const rawName = m ? m[1] : "cfw_backup.tar.gz";
+    const ab = await r.arrayBuffer();
+    const fname = rawName.replace(/\.(tar\.gz|tgz|gz)$/i, "") + ".json";
+    const payload = JSON.stringify({
+      format: "cfw-backup-v1",
+      encoding: "tar.gz+base64",
+      filename: rawName,
+      size: ab.byteLength,
+      data: bufToB64(ab)
+    });
+    const blob = new Blob([payload], {type: "application/json"});
     const u = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = u; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 2000);
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
     toast(`Full backup downloaded (${(blob.size / 1024).toFixed(1)} KB)`);
   } catch (err) {
     toast("Backup: " + err.message, true);
@@ -10421,13 +10430,27 @@ $("cfgfile").addEventListener("change", async () => {
   const f = $("cfgfile").files && $("cfgfile").files[0];
   $("cfgfile").value = "";
   if (!f) return;
-  if (f.size > 3145728) return toast("Backup file is too large (max 3 MB)", true);
+  if (f.size > 4194304) return toast("Backup file is too large (max 4 MB)", true);
   const b = $("cfgrestore"), orig = b.textContent;
   b.disabled = true; b.textContent = "Verifying…";
   let staged = false;
   try {
     const ab = await f.arrayBuffer();
-    const st = await helper("/api/config/stage", bufToB64(ab));
+    const u8 = new Uint8Array(ab);
+    let i = 0;
+    while (i < u8.length && (u8[i] === 0x20 || u8[i] === 0x09 || u8[i] === 0x0a || u8[i] === 0x0d)) i++;
+    let b64;
+    if (i < u8.length && u8[i] === 0x7b) {
+      let j;
+      try { j = JSON.parse(new TextDecoder().decode(u8)); } catch (e) { throw new Error("invalid JSON backup file"); }
+      if (!j || j.format !== "cfw-backup-v1" || typeof j.data !== "string" || j.data.length < 16) {
+        throw new Error("unrecognized CFW backup JSON");
+      }
+      b64 = j.data;
+    } else {
+      b64 = bufToB64(ab);
+    }
+    const st = await helper("/api/config/stage", b64);
     staged = true;
     const machOk = !!(st.has_machine && st.machine_crc_ok && st.target_match);
     const items = [];
@@ -17407,8 +17430,8 @@ themeSet(curTheme(), false);
     rpxyaa:  ["Edge Resampling Mode", "Area AA uses box-filter area resampling on scaled run edges to keep sub-pixel precision and preserve slicer AA gradients. Nearest snaps edges to whole pixels without adding gray levels."],
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
-    cfgbackup:["Full Config Backup (.tar.gz)", "Downloads a verified archive of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
-    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup archive (.tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
+    cfgbackup:["Full Config Backup (.json)", "Downloads a verified backup file (.json, wrapping an MD5-checked archive) of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
+    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup file (.json or legacy .tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
     tautostat:["Full Auto Live Status", "Real-time closed-loop summary for the current layer: active peel-front area (cm²), adaptive Dynamic Lift force limit (g), Auto-N raft state, and live FEP stretch / viscosity compensation."]
   };
 

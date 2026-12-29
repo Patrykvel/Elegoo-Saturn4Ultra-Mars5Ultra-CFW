@@ -455,18 +455,19 @@ function featRows() {
   const g = [];
   const heating = [];
   if (H && hasHeater(H)) {
-    heating.push({key: "pre", name: "Pre-heat", on: !!H.pre, val: `${H.tpre} °C` + (H.state === 3 ? " · heating" : ""),
+    const ht = H.tprint || H.tpre || 30;
+    heating.push({key: "pre", name: "Pre-heat now", on: !!H.pre, val: `${ht} °C` + (H.state === 3 ? " · heating" : ""),
       dis: H.printing && !H.pre ? "Pre-heat is not possible while printing" : "", open: () => heatOpen(true),
       note: H.mix !== undefined ? {label: "Resin mixing", on: !!H.mix, dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
         go: async () => { const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
           if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(min, H)) return;
           featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${min}`], H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }} : null,
-      go: () => featSend("Pre-heat", [hl(H.pre ? 0 : 1, H.hp)], "Pre-heat " + (H.pre ? "off" : "on"))});
-    heating.push({key: "hp", name: "Heating during print", on: !!H.hp, val: `${H.tprint} °C`, open: () => heatOpen(true),
-      note: W ? {label: "Wait & heat", on: !!W.wh, dis: !H.hp ? "Switch heating during print on to change this" : !W.heat_ok ? "Heating control is not available" : "",
-        go: () => featSend("Wait & heat", [wl(W.dw, W.wh ? 0 : 1)], "Wait & heat " + (W.wh ? "off" : "on"))} : null,
-      go: () => featSend("Heating during print", [hl(H.pre, H.hp ? 0 : 1)].concat(H.hp && W && W.wh ? [wl(W.dw, 0)] : []),
-                         "Heating during print " + (H.hp ? "off" : "on"))});
+      go: () => featSend("Pre-heat now", [`heat ${H.pre ? 0 : 1} ${ht} ${H.pre ? H.hp : 1} ${ht}` + z]
+        .concat(!H.pre && W && !W.wh ? [wl(W.dw, 1)] : []), H.pre ? "Pre-heat off" : `Pre-heating to ${ht} °C (Auto-heat enabled)`)});
+    heating.push({key: "hp", name: "Auto-heat for prints", on: !!H.hp, val: `${ht} °C · off on UV`, open: () => heatOpen(true),
+      go: () => featSend("Auto-heat for prints", [`heat ${H.pre} ${ht} ${H.hp ? 0 : 1} ${ht}` + z]
+        .concat(W && W.wh !== (H.hp ? 0 : 1) ? [wl(W.dw, H.hp ? 0 : 1)] : []),
+                         "Auto-heat for prints " + (H.hp ? "off" : "on"))});
     g.push({t: "Heating", rows: heating});
   } else if (H && H.mix !== undefined) {
     const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
@@ -765,8 +766,8 @@ function featRender(force) {
   if ($("fxm")) $("fxm").hidden = !(L && L.xm);
   const FEAT_TIPS = {
     mx:   ["Multi Exposure", "Per-zone calibration exposure is active for normal layers (auto-disables when the print ends). Toggle off to abort multi-zone masking, or click to open Calibration Studio."],
-    pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
-    hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
+    pre:  ["Pre-heat now", "Starts warming the resin vat immediately while idle and enables Auto-heat for prints so starting a job always waits until target temperature is reached."],
+    hp:   ["Auto-heat for prints", "Warms the resin to your target temperature before layer 1 starts, then keeps heating continuously between UV exposures (off on UV, pause, or completion)."],
     mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
     tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
     dw:   ["Dynamic wait", "Uses the force sensor to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
@@ -780,8 +781,7 @@ function featRender(force) {
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
   const NOTE_TIPS = {
-    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
-    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."]
+    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."]
   };
   const rowHtml = r => {
     const tip = FEAT_TIPS[r.key] || [r.name, ""];

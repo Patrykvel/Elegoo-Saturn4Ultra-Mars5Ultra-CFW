@@ -216,12 +216,16 @@
   .sv input { width: 5.5ch; min-width: 3ch; max-width: 100%; padding: 0; background: transparent; border: 0; color: var(--ink);
     font: inherit; font-weight: 400; line-height: 1; text-align: center; }
   .sv input:focus { outline: none; }
-  .presets { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-  .presets button { min-width: 50px; height: 44px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--glass-pill);
+  .presets { display: flex; gap: var(--sp-2); margin-top: 0; flex-wrap: wrap; justify-content: center; }
+  .presets button { min-width: 44px; height: var(--ctl-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--glass-pill);
     color: var(--ink2); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
   .presets button:hover:not(.on) { color: var(--ink); background: var(--btnhov); }
   .presets button::after { content: " °C"; }
   .presets button.on { background: var(--act-bg); border: 1px solid var(--act-bd); color: var(--act-txt); font-weight: 600; box-shadow: var(--act-sh); }
+  #heatcard .heat-pad { padding-top: var(--sp-md); }
+  #heatcard .heat-div { border-top: 1px solid var(--line); }
+  #mixbox .sg-step { width: auto; min-width: 132px; }
+  #heatcard .wbox { margin-top: 0; }
   .hwarn { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px;
     border-radius: var(--r-ctl); background: var(--warnbgb); color: var(--warn); font-size: var(--fs-sm); }
   .hwarn svg { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor;

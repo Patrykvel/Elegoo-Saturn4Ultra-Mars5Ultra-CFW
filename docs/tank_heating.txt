@@ -102,4 +102,19 @@ FORK UPDATE: 12K NO-HEATER TARGETS & RESIN MIXING FALLBACK
 - Live-Z-position fallback (v1.12): sgheat_tick() now falls back to reading the live Z
   axis position when the app log buffer does not report a recent homing/move event,
   fixing Resin Mixing reliability on 12K.
+- Continuous print heating (sgheat_ctl.h + sgwait.c): always active on 16K whenever
+  "Auto-heat for prints" (HB(H_UI + 0x14), stock tank_heat_switch) is ON, using pure-C
+  host-tested 20 Hz thermostat-governed continuous heating across the entire print cycle
+  (peel, tilt, Z lift/retract, and waits), capped at 20-45 C target (hard safety ceiling
+  min(tank_max - 1, 50 C)). Single unified target temperature (tpre = tprint) in WebGUI;
+  enabling "Pre-heat now" also enables "Auto-heat for prints" so starting a print always
+  waits until target is reached before layer 1.
+  Safety guards: never heats during pre-print phases (calibrate/probe/level/start/heat);
+  leaves stock warm-up (mode 1) and pre-heat (mode 3) untouched; arms only once actual
+  layer printing starts; turns OFF immediately on last layer / print complete, pause,
+  idle (tracked even when CSV DISABLE is set), or 120 s print-activity stall watchdog;
+  12 min thermal runaway guard (no >= 0.4 C rise -> latched OFF + alert); pre-UV shutoff
+  in prearm_wait() (0 s slicer wait), short-wait early shutoff (<= 2.5 s) for zero
+  strain-gauge drift and zero extra delay, 350 ms release margin (PHEAT_REL_MS), and
+  real UV PWM readback (SG_DSP_PWM_GET) alongside HB(P + W_EXPO).
 - See docs/port_12k.txt for 12K hardware differences.

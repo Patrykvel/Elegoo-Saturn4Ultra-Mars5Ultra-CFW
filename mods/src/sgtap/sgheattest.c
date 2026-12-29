@@ -1,0 +1,344 @@
+/*
+ * sgheattest.c - host unit tests for sgheat_ctl.h (Continuous Print Heating controller).
+ * Build & run:
+ *   gcc -O2 -Wall -Wextra -Werror -o /tmp/sgheattest mods/src/sgtap/sgheattest.c -lm && /tmp/sgheattest
+ */
+#include <assert.h>
+#include <stdio.h>
+#include "sgheat_ctl.h"
+
+static struct pheat_in base_in(uint64_t ms)
+{
+    struct pheat_in in;
+    memset(&in, 0, sizeof in);
+    in.now_ms = ms;
+    in.now_us = ms * 1000ull;
+    in.enabled = 1;
+    in.p_valid = 1;
+    in.layer = 0;
+    in.temp_ok = 1;
+    in.temp_c = 25.0;
+    in.target_c = 35;
+    in.max_c = 60;
+    return in;
+}
+
+static void test_pre_print_and_stock_modes(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    in = base_in(1000);
+    in.pre_print_phase = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    assert(!c.armed && !c.ours);
+
+    /* Even if wait_active somehow appeared during calibrate/probe/level, pre_print_phase blocks heating */
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    assert(!c.armed && !c.ours);
+
+    /* Stock warm-up (mode 1) and pre-heat (mode 3) are untouched */
+    in = base_in(2000);
+    in.hw_mode = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    in.hw_mode = 3;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+
+    /* Before first layer wait/UV/increment, controller stays unarmed */
+    in = base_in(3000);
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    assert(!c.armed);
+}
+
+static void test_arm_and_continuous_cycle(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    /* Arm via layer 0 wait */
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.wait_el_ms = 100.0;
+    in.wait_t0 = 900;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    assert(c.armed && c.ours && c.layer_heated);
+
+    /* Continuous heating through peel / tilt / Z lift / retract (wait_active=0, exposing=0) */
+    in.now_ms = 6000;
+    in.now_us = 6000000ull;
+    in.wait_active = 0;
+    in.layer = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    assert(c.ours);
+
+    /* Arming via layer increment from seen_layer */
+    pheat_reset(&c);
+    in = base_in(1000);
+    in.layer = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    in.now_ms = 2000;
+    in.now_us = 2000000ull;
+    in.layer = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    assert(c.armed && c.ours);
+}
+
+static void test_uv_guard_and_preuv_latch(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    /* Arm & heat in wait */
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 4000.0;
+    in.wait_el_ms = 100.0;
+    in.wait_t0 = 900;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Approaching wait end (max - (GAP + POLL) = 4000 - 450 = 3550 ms) latches pre_uv OFF */
+    in.now_ms = 4500;
+    in.now_us = 4500000ull;
+    in.wait_el_ms = 3600.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(c.pre_uv && !c.ours);
+
+    /* Gap between wait end and UV start stays OFF */
+    in.now_ms = 4900;
+    in.now_us = 4900000ull;
+    in.wait_active = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* UV exposure via exposing flag stays OFF */
+    in.now_ms = 5100;
+    in.now_us = 5100000ull;
+    in.exposing = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* UV ends (1 -> 0): resumes immediately */
+    in.now_ms = 7500;
+    in.now_us = 7500000ull;
+    in.exposing = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    assert(!c.pre_uv && c.ours);
+
+    /* Real UV PWM readback alone also forces OFF */
+    in.now_ms = 8000;
+    in.now_us = 8000000ull;
+    in.uv_pwm_on = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    in.now_ms = 8200;
+    in.now_us = 8200000ull;
+    in.uv_pwm_on = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Manual pheat_block_uv holds OFF and clears via 15 s fallback if UV never starts */
+    assert(pheat_block_uv(&c, 10000) == 1);
+    in.now_ms = 24000;
+    in.now_us = 24000000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    in.now_ms = 25050;
+    in.now_us = 25050000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+}
+
+static void test_finish_pause_and_watchdog(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.wait_t0 = 900;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Print Finished screen: p_valid still 1, last_or_done=1 -> OFF & full reset */
+    in.wait_active = 0;
+    in.last_or_done = 1;
+    in.now_ms = 2000;
+    in.now_us = 2000000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(!c.armed && !c.ours && c.gov_off_us == 0 && c.last_tgt == 0);
+
+    /* Pause/idle shuts OFF and cleanly re-arms on next layer */
+    in = base_in(10000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.wait_t0 = 9900;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    in.log_paused_or_idle = 1;
+    in.now_ms = 11000;
+    in.now_us = 11000000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(!c.armed && !c.ours);
+    in.log_paused_or_idle = 0;
+    in.layer = 1;
+    in.wait_t0 = 12000;
+    in.now_ms = 12100;
+    in.now_us = 12100000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Activity watchdog: > 120 s with no layer/wait/UV change shuts OFF */
+    in.wait_active = 0;
+    in.now_ms = 12100 + PHEAT_STALL_MS - 1000;
+    in.now_us = in.now_ms * 1000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    in.now_ms = 12100 + PHEAT_STALL_MS;
+    in.now_us = in.now_ms * 1000ull;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(!c.armed && !c.ours);
+}
+
+static void test_thermostat_and_limits(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.wait_t0 = 900;
+    in.target_c = 35;
+    in.temp_c = 33.9;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Inside deadband (34.4 C) while already ON -> stays ON */
+    in.now_ms = 1500;
+    in.now_us = 1500000ull;
+    in.temp_c = 34.4;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Hits target - 0.5 (34.5 C) -> OFF + 30 s hold */
+    in.now_ms = 2000;
+    in.now_us = 2000000ull;
+    in.temp_c = 34.5;
+    in.hw_mode = 2;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(c.gov_off_us != 0 && !c.ours);
+
+    /* Drops below target - 1.0 (34.0 C) during hold -> still OFF */
+    in.now_ms = 20000;
+    in.now_us = 20000000ull;
+    in.temp_c = 33.8;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* After 30 s hold expires -> back ON */
+    in.now_ms = 32000;
+    in.now_us = 32000000ull;
+    in.temp_c = 34.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Raising target clears hold immediately */
+    in.now_ms = 33000;
+    in.now_us = 33000000ull;
+    in.temp_c = 34.6;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    in.now_ms = 34000;
+    in.now_us = 34000000ull;
+    in.target_c = 40;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Target above 45 C rejected -> OFF */
+    in.now_ms = 35000;
+    in.now_us = 35000000ull;
+    in.target_c = 46;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* Temp >= hard ceiling (50 C or max_c - 1) -> OFF */
+    in.target_c = 45;
+    in.max_c = 48;
+    in.temp_c = 47.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    in.max_c = 60;
+    in.temp_c = 50.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* Starting already warm (> target - 1.0) stays OFF until <= target - 1.0 */
+    pheat_reset(&c);
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.target_c = 35;
+    in.temp_c = 34.2;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    in.now_ms = 2000;
+    in.now_us = 2000000ull;
+    in.temp_c = 34.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+}
+
+static void test_runaway_and_disable_reset(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in;
+    pheat_reset(&c);
+
+    in = base_in(1000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    in.target_c = 40;
+    in.temp_c = 25.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    /* Rise by >= 0.4 C within 12 min resets runaway timer */
+    in.now_ms = 600000;
+    in.now_us = 600000000ull;
+    in.wait_t0 = in.now_ms;
+    in.temp_c = 25.4;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    assert(!c.runaway && !c.runaway_alert);
+
+    /* Keep updating wait_t0 so activity watchdog does not fire; stay flat for 12 min */
+    in.now_ms = 600000 + 400000;
+    in.now_us = in.now_ms * 1000ull;
+    in.wait_t0 = in.now_ms;
+    in.temp_c = 25.7; /* only +0.3 C */
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+
+    in.now_ms = 600000 + 720000;
+    in.now_us = in.now_ms * 1000ull;
+    in.wait_t0 = in.now_ms;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(c.runaway && c.runaway_alert && !c.ours);
+
+    /* Stays latched OFF even if temperature stays low */
+    in.now_ms += 1000;
+    in.now_us = in.now_ms * 1000ull;
+    in.wait_t0 = in.now_ms;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+
+    /* Disabling resets everything (including runaway) cleanly */
+    in.enabled = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+    assert(!c.runaway && !c.armed && c.gov_off_us == 0 && c.last_tgt == 0);
+
+    /* Turning off while actively heating returns PHEAT_ACT_OFF once, then NONE */
+    in = base_in(2000000);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000.0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+    in.enabled = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+    assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
+}
+
+int main(void)
+{
+    test_pre_print_and_stock_modes();
+    test_arm_and_continuous_cycle();
+    test_uv_guard_and_preuv_latch();
+    test_finish_pause_and_watchdog();
+    test_thermostat_and_limits();
+    test_runaway_and_disable_reset();
+    puts("sgheattest: ALL PASSED (6 suites)");
+    return 0;
+}

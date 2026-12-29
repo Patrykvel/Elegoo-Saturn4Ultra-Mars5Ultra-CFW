@@ -20,8 +20,7 @@ function setGroups(x, mask) {
     ["Auto-tare when idle", onoff(x.auto)]
   ];
   if (hasHeat) {
-    wtRows.push(["Wait & heat", onoff(x.wh)]);
-    wtRows.push(["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]);
+    wtRows.push(["Vat heating", x.hp === 0 || x.hp === 1 ? `${onoff(x.hp)} · ${x.tprint} °C (continuous off UV)` : "not available"]);
   }
   const tiltRows = [];
   if (x.tilt) tiltRows.push(["Tilt", fmtTilt(x.tilt)]);

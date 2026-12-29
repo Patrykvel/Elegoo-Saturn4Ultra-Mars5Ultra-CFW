@@ -176,78 +176,82 @@
 
   <section class="card" id="heatcard" hidden>
     <div class="cal-head">
-      <div>
-        <div class="label" id="hlabel">Resin heating</div>
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label" id="hlabel">Resin heating</span>
+          <span class="dlpill honly" id="hpill">OFF</span>
+        </div>
         <div class="status" id="hstate">–</div>
-        <div class="phase" id="hsub"></div>
+        <div class="sub" id="hsub"></div>
       </div>
-      <span class="hbtns"><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+      <span class="hbtns"><button type="button" class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
     </div>
     <div class="prog hbar honly"><div id="hbar"></div></div>
     <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
 
-    <label class="hsw honly"><span>Pre-heat</span><input type="checkbox" id="hpre" role="switch"></label>
-    <div class="cxa hrow honly">
-      <div class="hbox">
-        <label class="label" for="htpre">Pre-heat temperature</label>
-        <div class="step">
-          <button class="sb" data-t="htpre" data-d="-1" aria-label="Lower pre-heat temperature">−</button>
-          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
-          <button class="sb" data-t="htpre" data-d="1" aria-label="Raise pre-heat temperature">+</button>
-        </div>
-      </div>
-      <div class="hbox"><span class="label">Presets</span>
-        <div class="presets" data-t="htpre"><button>25</button><button>30</button></div></div>
-    </div>
-    <div class="cxa hwarn honly" id="hwarn" hidden role="note">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>
-      <span>With a pre-heat temperature above 30 °C, also use the Resin Mixing function: otherwise the resin is not stirred and the VAT can get very hot.</span>
-    </div>
-
-    <div id="mixbox" hidden class="cxa">
-      <div class="hrow">
-        <div class="hbox">
-          <label class="label" for="hmin">Resin mixing</label>
-          <div class="step">
-            <button class="sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
-            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10"><small>min</small></span>
-            <button class="sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
+    <div class="fgrp-box mt-3 honly">
+      <div class="sg-stack rp-xy-pad heat-pad">
+        <div class="sg-cap-grid cols-2">
+          <div class="sg-cap">
+            <span class="sg-cap-name">Target temperature</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn sb" data-t="htemp" data-d="-1" aria-label="Lower target temperature">−</button>
+              <span class="sg-step-val"><input id="htemp" type="number" min="20" max="45" step="1" inputmode="numeric" aria-label="Target vat temperature"><em>°C</em></span>
+              <button type="button" class="sg-step-btn sb" data-t="htemp" data-d="1" aria-label="Raise target temperature">+</button>
+            </div>
+          </div>
+          <div class="sg-cap">
+            <span class="sg-cap-name">Quick presets</span>
+            <div class="presets" data-t="htemp"><button type="button">25</button><button type="button">30</button><button type="button">35</button><button type="button">40</button><button type="button">45</button></div>
           </div>
         </div>
-        <div class="hbox"><button class="btn" id="mixgo">Start mixing</button></div>
+        <div class="fxwarn" id="hwarn" hidden role="note">Above 30 °C while idle: also run Resin Mixing so the vat heats evenly and does not overheat at the bottom.</div>
       </div>
-      <div class="wnote">
-        <span class="sub" id="mixz"></span>
-        <span id="hzmsg" class="sub"></span>
+      <div class="tune-row heat-div">
+        <div class="minw0">
+          <label class="tune-title" for="hhp">Auto-heat for prints</label>
+          <div class="sub">Warms resin to target before layer 1 starts, then heats continuously (off only during UV)</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="hhp" role="switch"></label>
       </div>
-    </div>
-
-    <label class="hsw honly"><span>Heating during print</span><input type="checkbox" id="hhp" role="switch"></label>
-    <button class="cxbar honly" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cxb hrow honly">
-      <div class="hbox">
-        <label class="label" for="htprint">Print temperature</label>
-        <div class="step">
-          <button class="sb" data-t="htprint" data-d="-1" aria-label="Lower print temperature">−</button>
-          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
-          <button class="sb" data-t="htprint" data-d="1" aria-label="Raise print temperature">+</button>
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="hpre">Pre-heat now</label>
+          <div class="sub">Start warming immediately while idle (also enables Auto-heat so a print waits until ready)</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="hpre" role="switch"></label>
+      </div>
+      <div class="rp-xy-pad" id="hwwrap" hidden>
+        <div class="wbox" id="hwbox" hidden>
+          <div class="wrow"><span><span class="wtag h">CONTINUOUS HEAT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
+          <div class="wrow"><span id="hwcount"></span></div>
         </div>
       </div>
-      <div class="hbox"><span class="label">Presets</span>
-        <div class="presets" data-t="htprint"><button>25</button><button>30</button><button>35</button><button>40</button></div></div>
     </div>
 
-    <label class="cxb hsw honly"><span>Wait &amp; heat <span class="sub fw4">· heat the vat during the wait after retract</span></span><input type="checkbox" id="hwait" role="switch"></label>
-    <div class="cxb wbox honly" id="hwbox" hidden>
-      <div class="wrow"><span><span class="wtag h">HEAT IN WAIT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
-      <div class="wrow"><span id="hwcount"></span></div>
+    <div class="fgrp-box mt-3" id="mixgrp">
+      <div id="mixbox" hidden>
+        <div class="tune-row">
+          <div class="minw0">
+            <label class="tune-title" for="hmin">Resin Mixing</label>
+            <div class="sub" id="mixz"></div>
+            <div class="sub" id="hzmsg"></div>
+          </div>
+          <div class="fbtns">
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
+              <span class="sg-step-val"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10" aria-label="Mixing minutes"><em>min</em></span>
+              <button type="button" class="sg-step-btn sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
+            </div>
+            <button type="button" class="btn" id="mixgo">Start mixing</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="cxb wnote honly">
-      <span id="hwneed" class="warm" hidden></span>
-    </div>
-    <div class="cxf hfoot honly">
-      <span class="sub">The print starts when the vat reaches the target temperature · settings saved on the printer</span>
-      <button class="btn primary" id="heatapply">Apply</button>
+
+    <div class="tune-about honly mt-sm">
+      <b>How Vat Heating Works</b>
+      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion.
     </div>
   </section>
 

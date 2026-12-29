@@ -1730,12 +1730,16 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .sv input { width: 5.5ch; min-width: 3ch; max-width: 100%; padding: 0; background: transparent; border: 0; color: var(--ink);
     font: inherit; font-weight: 400; line-height: 1; text-align: center; }
   .sv input:focus { outline: none; }
-  .presets { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-  .presets button { min-width: 50px; height: 44px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--glass-pill);
+  .presets { display: flex; gap: var(--sp-2); margin-top: 0; flex-wrap: wrap; justify-content: center; }
+  .presets button { min-width: 44px; height: var(--ctl-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--glass-pill);
     color: var(--ink2); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
   .presets button:hover:not(.on) { color: var(--ink); background: var(--btnhov); }
   .presets button::after { content: " °C"; }
   .presets button.on { background: var(--act-bg); border: 1px solid var(--act-bd); color: var(--act-txt); font-weight: 600; box-shadow: var(--act-sh); }
+  #heatcard .heat-pad { padding-top: var(--sp-md); }
+  #heatcard .heat-div { border-top: 1px solid var(--line); }
+  #mixbox .sg-step { width: auto; min-width: 132px; }
+  #heatcard .wbox { margin-top: 0; }
   .hwarn { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px;
     border-radius: var(--r-ctl); background: var(--warnbgb); color: var(--warn); font-size: var(--fs-sm); }
   .hwarn svg { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor;
@@ -3901,78 +3905,82 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
   <section class="card" id="heatcard" hidden>
     <div class="cal-head">
-      <div>
-        <div class="label" id="hlabel">Resin heating</div>
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label" id="hlabel">Resin heating</span>
+          <span class="dlpill honly" id="hpill">OFF</span>
+        </div>
         <div class="status" id="hstate">–</div>
-        <div class="phase" id="hsub"></div>
+        <div class="sub" id="hsub"></div>
       </div>
-      <span class="hbtns"><button class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
+      <span class="hbtns"><button type="button" class="x" id="heatclose" aria-label="Close heating set-up">×</button></span>
     </div>
     <div class="prog hbar honly"><div id="hbar"></div></div>
     <div class="hscale honly"><span>20 °C</span><span id="hscalet">target</span></div>
 
-    <label class="hsw honly"><span>Pre-heat</span><input type="checkbox" id="hpre" role="switch"></label>
-    <div class="cxa hrow honly">
-      <div class="hbox">
-        <label class="label" for="htpre">Pre-heat temperature</label>
-        <div class="step">
-          <button class="sb" data-t="htpre" data-d="-1" aria-label="Lower pre-heat temperature">−</button>
-          <span class="sv"><input id="htpre" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
-          <button class="sb" data-t="htpre" data-d="1" aria-label="Raise pre-heat temperature">+</button>
-        </div>
-      </div>
-      <div class="hbox"><span class="label">Presets</span>
-        <div class="presets" data-t="htpre"><button>25</button><button>30</button></div></div>
-    </div>
-    <div class="cxa hwarn honly" id="hwarn" hidden role="note">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5"/><path d="M12 18h.01"/></svg>
-      <span>With a pre-heat temperature above 30 °C, also use the Resin Mixing function: otherwise the resin is not stirred and the VAT can get very hot.</span>
-    </div>
-
-    <div id="mixbox" hidden class="cxa">
-      <div class="hrow">
-        <div class="hbox">
-          <label class="label" for="hmin">Resin mixing</label>
-          <div class="step">
-            <button class="sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
-            <span class="sv"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10"><small>min</small></span>
-            <button class="sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
+    <div class="fgrp-box mt-3 honly">
+      <div class="sg-stack rp-xy-pad heat-pad">
+        <div class="sg-cap-grid cols-2">
+          <div class="sg-cap">
+            <span class="sg-cap-name">Target temperature</span>
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn sb" data-t="htemp" data-d="-1" aria-label="Lower target temperature">−</button>
+              <span class="sg-step-val"><input id="htemp" type="number" min="20" max="45" step="1" inputmode="numeric" aria-label="Target vat temperature"><em>°C</em></span>
+              <button type="button" class="sg-step-btn sb" data-t="htemp" data-d="1" aria-label="Raise target temperature">+</button>
+            </div>
+          </div>
+          <div class="sg-cap">
+            <span class="sg-cap-name">Quick presets</span>
+            <div class="presets" data-t="htemp"><button type="button">25</button><button type="button">30</button><button type="button">35</button><button type="button">40</button><button type="button">45</button></div>
           </div>
         </div>
-        <div class="hbox"><button class="btn" id="mixgo">Start mixing</button></div>
+        <div class="fxwarn" id="hwarn" hidden role="note">Above 30 °C while idle: also run Resin Mixing so the vat heats evenly and does not overheat at the bottom.</div>
       </div>
-      <div class="wnote">
-        <span class="sub" id="mixz"></span>
-        <span id="hzmsg" class="sub"></span>
+      <div class="tune-row heat-div">
+        <div class="minw0">
+          <label class="tune-title" for="hhp">Auto-heat for prints</label>
+          <div class="sub">Warms resin to target before layer 1 starts, then heats continuously (off only during UV)</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="hhp" role="switch"></label>
       </div>
-    </div>
-
-    <label class="hsw honly"><span>Heating during print</span><input type="checkbox" id="hhp" role="switch"></label>
-    <button class="cxbar honly" type="button" aria-expanded="false"><span>Settings</span><i>▾</i></button>
-    <div class="cxb hrow honly">
-      <div class="hbox">
-        <label class="label" for="htprint">Print temperature</label>
-        <div class="step">
-          <button class="sb" data-t="htprint" data-d="-1" aria-label="Lower print temperature">−</button>
-          <span class="sv"><input id="htprint" type="number" min="20" max="50" step="1" inputmode="numeric"><small>°C</small></span>
-          <button class="sb" data-t="htprint" data-d="1" aria-label="Raise print temperature">+</button>
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="hpre">Pre-heat now</label>
+          <div class="sub">Start warming immediately while idle (also enables Auto-heat so a print waits until ready)</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="hpre" role="switch"></label>
+      </div>
+      <div class="rp-xy-pad" id="hwwrap" hidden>
+        <div class="wbox" id="hwbox" hidden>
+          <div class="wrow"><span><span class="wtag h">CONTINUOUS HEAT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
+          <div class="wrow"><span id="hwcount"></span></div>
         </div>
       </div>
-      <div class="hbox"><span class="label">Presets</span>
-        <div class="presets" data-t="htprint"><button>25</button><button>30</button><button>35</button><button>40</button></div></div>
     </div>
 
-    <label class="cxb hsw honly"><span>Wait &amp; heat <span class="sub fw4">· heat the vat during the wait after retract</span></span><input type="checkbox" id="hwait" role="switch"></label>
-    <div class="cxb wbox honly" id="hwbox" hidden>
-      <div class="wrow"><span><span class="wtag h">HEAT IN WAIT</span><b id="hwnow">–</b></span><span id="hwprev"></span></div>
-      <div class="wrow"><span id="hwcount"></span></div>
+    <div class="fgrp-box mt-3" id="mixgrp">
+      <div id="mixbox" hidden>
+        <div class="tune-row">
+          <div class="minw0">
+            <label class="tune-title" for="hmin">Resin Mixing</label>
+            <div class="sub" id="mixz"></div>
+            <div class="sub" id="hzmsg"></div>
+          </div>
+          <div class="fbtns">
+            <div class="sg-step">
+              <button type="button" class="sg-step-btn sb" data-t="hmin" data-d="-1" aria-label="Fewer minutes">−</button>
+              <span class="sg-step-val"><input id="hmin" type="number" min="1" step="1" inputmode="numeric" value="10" aria-label="Mixing minutes"><em>min</em></span>
+              <button type="button" class="sg-step-btn sb" data-t="hmin" data-d="1" aria-label="More minutes">+</button>
+            </div>
+            <button type="button" class="btn" id="mixgo">Start mixing</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="cxb wnote honly">
-      <span id="hwneed" class="warm" hidden></span>
-    </div>
-    <div class="cxf hfoot honly">
-      <span class="sub">The print starts when the vat reaches the target temperature · settings saved on the printer</span>
-      <button class="btn primary" id="heatapply">Apply</button>
+
+    <div class="tune-about honly mt-sm">
+      <b>How Vat Heating Works</b>
+      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion.
     </div>
   </section>
 
@@ -7766,7 +7774,7 @@ async function authPoll() {
 // Every control that writes to the printer (through sgwebd): greyed while logged out, a click opens the login dialog instead.
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
-const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
+const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
@@ -7862,13 +7870,13 @@ $("auto").addEventListener("change", async e => {
   catch (err) { toast("Auto-tare: " + err.message, true); e.target.checked = !e.target.checked; }
 });
 
-// ---------- resin heating (sgheat.c in libsgtap, via "heat P TPRE H TPRINT") ----------
-// The card edits a draft taken from live.json when it opens; Apply sends it all at once and
-// closes the card, × drops it. Range per field = the input's max (pre-heat 50 C, print 50 C),
-// same as sgwebd.tcl and sgheat.c. Pre-heat above 30 C is allowed but warned about (no stirring).
-const HT = {open: false, busy: false};
-const HMIN = 20, PRE_WARN = 30;
-const clampT = (id, v) => Math.min(+$(id).max, Math.max(HMIN, Math.round(v)));
+// ---------- resin heating (sgheat.c + sgheat_ctl.h, single target 20-45 C, instant switches) ----------
+// One unified target temperature controls both Pre-heat now and Auto-heat for prints (writes tpre = tprint).
+// Turning Pre-heat now ON also enables Auto-heat for prints so starting a print always waits for target.
+const HT = {open: false, busy: false, timer: 0, last: null};
+const HMIN = 20, HMAX = 45, PRE_WARN = 30;
+const clampT = (id, v) => Math.min(+(($(id) && $(id).max) || HMAX), Math.max(HMIN, Math.round(v)));
+const curHeatTemp = () => clampT("htemp", +$("htemp").value || 30);
 
 function heatOpen(open) {
   const H = heat();
@@ -7878,12 +7886,39 @@ function heatOpen(open) {
   if (open) {
     if (hasHeater(H)) {
       $("hpre").checked = !!H.pre; $("hhp").checked = !!H.hp;
-      $("htpre").value = H.tpre; $("htprint").value = H.tprint;
-      const W = wait(); $("hwait").checked = !!(W && W.wh);
+      $("htemp").value = clampT("htemp", H.tprint || H.tpre || 30);
     }
     HT.last = null;
     heatRender();
   }
+}
+
+async function heatSend(pre, hp, temp, msg) {
+  const t = clampT("htemp", temp);
+  const p = pre ? 1 : 0;
+  const h = p ? 1 : (hp ? 1 : 0);
+  clearTimeout(HT.timer);
+  HT.timer = 0;
+  HT.busy = true;
+  heatRender();
+  try {
+    await cmd(`heat ${p} ${t} ${h} ${t}`);
+    const W = wait();
+    if (W && W.heat_ok && W.wh !== h)
+      await cmd(waitLine(W.dw, h, W.grad, W.win, W.min, W.db, 0));
+    if (msg) toast(msg);
+  } catch (e) {
+    toast("Heating: " + e.message, true);
+    const H = heat();
+    if (H && hasHeater(H)) {
+      $("hpre").checked = !!H.pre;
+      $("hhp").checked = !!H.hp;
+      $("htemp").value = clampT("htemp", H.tprint || H.tpre || 30);
+    }
+  }
+  HT.busy = false;
+  HT.last = null;
+  heatRender();
 }
 
 function heatRender() {
@@ -7895,6 +7930,7 @@ function heatRender() {
   $("hlabel").textContent = hasH ? "Resin heating" : "Resin mixing";
   const mixing = !!H.mix;                                   // live.json heat.mix: 0 off, 1 going to Z low, 2 up, 3 down
   $("mixbox").hidden = H.mix === undefined;
+  if ($("mixgrp")) $("mixgrp").hidden = H.mix === undefined;
   $("hmin").disabled = mixing;
   for (const b of document.querySelectorAll('#mixbox .sb')) b.disabled = mixing;
   $("mixgo").textContent = mixing ? "Stop mixing" : "Start mixing";
@@ -7909,49 +7945,47 @@ function heatRender() {
       H.printing ? "Paused · printing" : "Build plate stirring (no built-in vat heater)";
     return;
   }
-  // a change made elsewhere (Features list, the status line switch, Settings restore) moves the card's switches; a field the user is
-  // editing (draft) is only overwritten when the live value of that field itself changed
-  const Wl = wait(), cur = {pre: !!H.pre, hp: !!H.hp, wh: !!(Wl && Wl.wh), tpre: H.tpre, tprint: H.tprint}, was = HT.last || cur;
-  if (cur.pre !== was.pre) $("hpre").checked = cur.pre;
-  if (cur.hp !== was.hp) $("hhp").checked = cur.hp;
-  if (cur.wh !== was.wh) $("hwait").checked = cur.wh;
-  if (cur.tpre !== was.tpre && document.activeElement !== $("htpre")) $("htpre").value = cur.tpre;
-  if (cur.tprint !== was.tprint && document.activeElement !== $("htprint")) $("htprint").value = cur.tprint;
+  const curTemp = H.tprint || H.tpre || 30;
+  const cur = {pre: !!H.pre, hp: !!H.hp, temp: curTemp}, was = HT.last || cur;
+  if (!HT.busy) {
+    if (cur.pre !== was.pre) $("hpre").checked = cur.pre;
+    if (cur.hp !== was.hp) $("hhp").checked = cur.hp;
+    if (cur.temp !== was.temp && document.activeElement !== $("htemp") && !HT.timer) $("htemp").value = clampT("htemp", cur.temp);
+  }
   HT.last = cur;
   const tgt = heatTarget();
   $("hstate").textContent = H.state === 3 ? "Pre-heating" : H.printing && H.hp ? "Heating during print" :
-    H.state ? "Heating" : H.pre || H.hp ? "On" : "Off";
+    H.state ? "Heating" : H.pre || H.hp ? "Armed" : "Off";
   $("hstate").className = "status" + (H.state || (H.printing && H.hp) ? " warm" : H.pre || H.hp ? " printing" : "");
+  if ($("hpill")) {
+    const isHeating = !!(H.on || H.state > 0);
+    $("hpill").textContent = isHeating ? "HEATING" : (H.pre || H.hp) ? "ARMED" : "OFF";
+    $("hpill").className = "dlpill honly" + (isHeating ? " red" : (H.pre || H.hp) ? " on" : "");
+  }
   $("hsub").innerHTML = H.t == null ? "Vat temperature: no sensor reading" :
     `Vat ${H.t.toFixed(1)} °C` + (tgt != null ? ` → <span class="warm">${tgt} °C</span>` : "");
   const f = H.t != null && tgt != null ? (H.t - HMIN) / (tgt - HMIN) : 0;
   $("hbar").style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
   $("hscalet").textContent = tgt != null ? `${tgt} °C` : "no target";
-  $("hpre").disabled = H.printing && !H.pre;
-  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Vat", $("hpre").disabled ? "Pre-heat is not possible while printing." : "Warms the resin vat to your target temperature before starting a print job (16K heater models).");
-  $("hwarn").hidden = !(+$("htpre").value > PRE_WARN);
+  $("hpre").disabled = HT.busy || (H.printing && !H.pre);
+  $("hhp").disabled = HT.busy;
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Now", $("hpre").disabled ? (H.printing ? "Pre-heat is not possible while printing." : "Updating…") : "Starts warming the vat immediately while idle and enables Auto-heat so any print waits until target temperature is reached.");
+  $("hwarn").hidden = !(+$("htemp").value > PRE_WARN && $("hpre").checked);
   for (const p of document.querySelectorAll("#heatcard .presets")) {
     const v = +$(p.dataset.t).value;
     for (const b of p.children) b.classList.toggle("on", +b.textContent === v);
   }
-  // Wait & heat: needs heating during print (draft) and the heater; with or without the dynamic wait
-  const W = wait(), why = !W ? "Not available (logger not running, or unknown app version)" :
-    !$("hhp").checked ? "Needs Heating during print on" : !W.heat_ok ? "Heating control is not available" : "";
-  $("hwait").disabled = !!why;
-  if (typeof window.sgSetTip === "function") window.sgSetTip("hwait", "Wait & Heat", why || "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins.");
-  if (!W || !W.heat_ok) $("hwait").checked = false;
-  $("hwneed").hidden = !why; $("hwneed").textContent = why;
-  $("hwbox").hidden = !(W && W.wh);
-  if (W && W.wh) {
-    $("hwnow").textContent = W.active ? `Layer ${W.layer}: ${W.heating ? "heating" : "not heating"} · ${W.el.toFixed(1)} s` :
-      H.printing ? "between waits" : "waiting for a print";
+  const W = wait();
+  const showLive = !!(H.hp && H.printing && W);
+  if ($("hwwrap")) $("hwwrap").hidden = !showLive;
+  $("hwbox").hidden = !showLive;
+  if (showLive) {
+    const tot = W.ntot || W.n;
+    $("hwnow").textContent = W.active ? `Layer ${W.layer}: ${W.heating ? "heating" : "off (UV guard / at target)"} · ${W.el.toFixed(1)} s` :
+      (W.heating ? "heating (between exposures)" : "off (UV / at target)");
     $("hwprev").textContent = W.prev >= 0 ? `last wait ${W.prev.toFixed(1)} s` : "";
-    $("hwcount").textContent = W.n ? `Heated ${W.nh} of ${W.n} layers this job` : "No layers yet this job";
+    $("hwcount").textContent = tot ? `Heated ${W.nh} of ${tot} layers this job` : "No layers yet this job";
   }
-  // Apply is faded out while the card shows what the printer runs (same as the Dynamic wait and Tilt speed cards)
-  const dirtyH = $("hpre").checked !== cur.pre || $("hhp").checked !== cur.hp ||
-    ($("hwait").checked && $("hhp").checked) !== cur.wh || clampT("htpre", +$("htpre").value || HMIN) !== cur.tpre || clampT("htprint", +$("htprint").value || HMIN) !== cur.tprint;
-  $("heatapply").disabled = HT.busy || !dirtyH;
 }
 
 $("heatclose").addEventListener("click", () => heatOpen(false));
@@ -7962,15 +7996,36 @@ for (const b of document.querySelectorAll("#heatcard .sb")) b.addEventListener("
     try { localStorage.sgmixmin = i.value; } catch (e) {}
     return;
   }
-  i.value = clampT(b.dataset.t, (+i.value || HMIN) + +b.dataset.d); heatRender(); });
+  const v = clampT(b.dataset.t, (+i.value || 30) + +b.dataset.d);
+  i.value = v;
+  heatRender();
+  clearTimeout(HT.timer);
+  HT.timer = setTimeout(() => {
+    HT.timer = 0;
+    heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+  }, 450);
+});
 for (const p of document.querySelectorAll("#heatcard .presets")) p.addEventListener("click", e => {
   if (e.target.tagName !== "BUTTON") return;
-  $(p.dataset.t).value = +e.target.textContent; heatRender(); });
-for (const id of ["htpre", "htprint"]) {
-  $(id).addEventListener("input", heatRender);
-  $(id).addEventListener("change", () => { $(id).value = clampT(id, +$(id).value || HMIN); heatRender(); });
-}
-$("hpre").addEventListener("change", heatRender);
+  const v = clampT(p.dataset.t, +e.target.textContent);
+  $(p.dataset.t).value = v;
+  heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+});
+$("htemp").addEventListener("input", heatRender);
+$("htemp").addEventListener("change", () => {
+  const v = curHeatTemp();
+  $("htemp").value = v;
+  heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+});
+$("hpre").addEventListener("change", () => {
+  const on = $("hpre").checked, t = curHeatTemp();
+  if (on) $("hhp").checked = true;
+  heatSend(on ? 1 : 0, on ? 1 : ($("hhp").checked ? 1 : 0), t, on ? `Pre-heating to ${t} °C (Auto-heat enabled)` : "Pre-heat off");
+});
+$("hhp").addEventListener("change", () => {
+  const on = $("hhp").checked, t = curHeatTemp();
+  heatSend($("hpre").checked ? 1 : 0, on ? 1 : 0, t, on ? `Auto-heat for prints on (${t} °C)` : "Auto-heat for prints off");
+});
 $("hmin").addEventListener("change", () => { $("hmin").value = Math.max(1, Math.floor(+$("hmin").value) || 10); try { localStorage.sgmixmin = $("hmin").value; } catch (e) {} });
 try { if (localStorage.sgmixmin) $("hmin").value = localStorage.sgmixmin; } catch (e) {}
 async function mixConfirm(min, H) {
@@ -7995,23 +8050,6 @@ $("mixgo").addEventListener("click", async () => {
   HT.busy = true; heatRender();
   try { await cmd(H.mix ? "mix 0" : `mix ${min}`); toast(H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }
   catch (e) { toast("Mixing: " + e.message, true); }
-  HT.busy = false; heatRender();
-});
-$("hhp").addEventListener("change", heatRender);
-$("hwait").addEventListener("change", heatRender);
-
-$("heatapply").addEventListener("click", async () => {
-  const tpre = clampT("htpre", +$("htpre").value || HMIN), tprint = clampT("htprint", +$("htprint").value || HMIN);
-  const line = `heat ${$("hpre").checked ? 1 : 0} ${tpre} ${$("hhp").checked ? 1 : 0} ${tprint}`;
-  HT.busy = true; heatRender();
-  try {
-    await cmd(line);
-    const W = wait(), wh = $("hwait").checked && $("hhp").checked ? 1 : 0;
-    if (W && W.wh !== wh) await cmd(waitLine(W.dw, wh, W.grad, W.win, W.min, W.db, 0));
-    heatOpen(false);
-    toast(`Heating saved: pre-heat ${$("hpre").checked ? "on" : "off"} (${tpre} °C), ` +
-          `during print ${$("hhp").checked ? "on" : "off"} (${tprint} °C)` + (W ? `, Wait & heat ${wh ? "on" : "off"}` : ""));
-  } catch (e) { toast("Heating: " + e.message, true); }
   HT.busy = false; heatRender();
 });
 
@@ -8238,7 +8276,7 @@ function waitRender() {
     const printing = H ? H.printing : L && L.job.active;
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
     const earlyAct = printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
-    const cooling = !!(W.active && W.settled && !W.fixed);
+    const cooling = !!(H && H.hp && W.active && W.settled && !W.fixed);
     liveNow = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
       cooling ? `Layer ${W.layer}: settled · cooling before UV · ${W.el.toFixed(1)} s` :
       `Layer ${W.layer}: settling… ${W.el.toFixed(1)} s`) : printing ? "On · between waits" : "On · waiting for a print";
@@ -8623,8 +8661,7 @@ function setGroups(x, mask) {
     ["Auto-tare when idle", onoff(x.auto)]
   ];
   if (hasHeat) {
-    wtRows.push(["Wait & heat", onoff(x.wh)]);
-    wtRows.push(["Heating", x.hp === 0 || x.hp === 1 ? `pre-heat ${x.tpre} °C · during print ${onoff(x.hp)} ${x.tprint} °C` : "not available"]);
+    wtRows.push(["Vat heating", x.hp === 0 || x.hp === 1 ? `${onoff(x.hp)} · ${x.tprint} °C (continuous off UV)` : "not available"]);
   }
   const tiltRows = [];
   if (x.tilt) tiltRows.push(["Tilt", fmtTilt(x.tilt)]);
@@ -10932,7 +10969,7 @@ function wtRender() {
   if (run && ph === "wait") $("wtlive").innerHTML = `<div><b>${T.el.toFixed(1)}</b><small>s since the retract</small></div><div><b style="font-size:22px">${T.g >= 0 ? T.g.toFixed(2) : "–"}</b><small>g between the last two ${Math.min(T.win, 380).toFixed(0)} s averages (needs &lt; ${T.grad.toFixed(2)})${T.g < 0 ? " · needs " + (2 * Math.min(T.win, 380)).toFixed(0) + " s of readings" : ""}</small></div>`;
   const showChart = run || T.st === 2 || T.st === 3 && T.res.length;
   $("wtchart").style.display = showChart ? "block" : "none"; if (showChart) { const c = wtChart(T); if ($("wtchart").innerHTML !== c) $("wtchart").innerHTML = c; }
-  $("wtset").textContent = `Settled when the average of the last ${Math.min(T.win, 380).toFixed(0)} s differs from the average of the ${Math.min(T.win, 380).toFixed(0)} s before by less than ${T.grad.toFixed(2)} g (the Dynamic wait window and change values) · at least ${(2 * Math.min(T.win, 380)).toFixed(0)} s · no maximum wait · the minimum wait is not used · tilt always 36°/s, Wait & heat as set` + (run && T.file ? ` · log ${T.file}` : "");
+  $("wtset").textContent = `Settled when the average of the last ${Math.min(T.win, 380).toFixed(0)} s differs from the average of the ${Math.min(T.win, 380).toFixed(0)} s before by less than ${T.grad.toFixed(2)} g (the Dynamic wait window and change values) · at least ${(2 * Math.min(T.win, 380)).toFixed(0)} s · no maximum wait · the minimum wait is not used · tilt always 36°/s, Continuous heating as set` + (run && T.file ? ` · log ${T.file}` : "");
   const off = run || locked || WT.busy;
   for (const id of ["wth", "wtn", "wthm", "wthp", "wtnm", "wtnp"]) $(id).disabled = run;
   for (const b of $("wtpre").querySelectorAll("button")) { b.disabled = run; b.classList.toggle("on", Math.abs(+b.dataset.h - wtH()) < 0.0005); }
@@ -12955,18 +12992,19 @@ function featRows() {
   const g = [];
   const heating = [];
   if (H && hasHeater(H)) {
-    heating.push({key: "pre", name: "Pre-heat", on: !!H.pre, val: `${H.tpre} °C` + (H.state === 3 ? " · heating" : ""),
+    const ht = H.tprint || H.tpre || 30;
+    heating.push({key: "pre", name: "Pre-heat now", on: !!H.pre, val: `${ht} °C` + (H.state === 3 ? " · heating" : ""),
       dis: H.printing && !H.pre ? "Pre-heat is not possible while printing" : "", open: () => heatOpen(true),
       note: H.mix !== undefined ? {label: "Resin mixing", on: !!H.mix, dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
         go: async () => { const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
           if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(min, H)) return;
           featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${min}`], H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }} : null,
-      go: () => featSend("Pre-heat", [hl(H.pre ? 0 : 1, H.hp)], "Pre-heat " + (H.pre ? "off" : "on"))});
-    heating.push({key: "hp", name: "Heating during print", on: !!H.hp, val: `${H.tprint} °C`, open: () => heatOpen(true),
-      note: W ? {label: "Wait & heat", on: !!W.wh, dis: !H.hp ? "Switch heating during print on to change this" : !W.heat_ok ? "Heating control is not available" : "",
-        go: () => featSend("Wait & heat", [wl(W.dw, W.wh ? 0 : 1)], "Wait & heat " + (W.wh ? "off" : "on"))} : null,
-      go: () => featSend("Heating during print", [hl(H.pre, H.hp ? 0 : 1)].concat(H.hp && W && W.wh ? [wl(W.dw, 0)] : []),
-                         "Heating during print " + (H.hp ? "off" : "on"))});
+      go: () => featSend("Pre-heat now", [`heat ${H.pre ? 0 : 1} ${ht} ${H.pre ? H.hp : 1} ${ht}` + z]
+        .concat(!H.pre && W && !W.wh ? [wl(W.dw, 1)] : []), H.pre ? "Pre-heat off" : `Pre-heating to ${ht} °C (Auto-heat enabled)`)});
+    heating.push({key: "hp", name: "Auto-heat for prints", on: !!H.hp, val: `${ht} °C · off on UV`, open: () => heatOpen(true),
+      go: () => featSend("Auto-heat for prints", [`heat ${H.pre} ${ht} ${H.hp ? 0 : 1} ${ht}` + z]
+        .concat(W && W.wh !== (H.hp ? 0 : 1) ? [wl(W.dw, H.hp ? 0 : 1)] : []),
+                         "Auto-heat for prints " + (H.hp ? "off" : "on"))});
     g.push({t: "Heating", rows: heating});
   } else if (H && H.mix !== undefined) {
     const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
@@ -13265,8 +13303,8 @@ function featRender(force) {
   if ($("fxm")) $("fxm").hidden = !(L && L.xm);
   const FEAT_TIPS = {
     mx:   ["Multi Exposure", "Per-zone calibration exposure is active for normal layers (auto-disables when the print ends). Toggle off to abort multi-zone masking, or click to open Calibration Studio."],
-    pre:  ["Pre-heat", "Warms the resin vat to your target temperature before starting a print job (16K built-in heater). Click to open Heater settings."],
-    hp:   ["Heating during print", "Maintains the target resin temperature throughout the print job by pulsing the built-in heater when needed. Click to open Heater settings."],
+    pre:  ["Pre-heat now", "Starts warming the resin vat immediately while idle and enables Auto-heat for prints so starting a job always waits until target temperature is reached."],
+    hp:   ["Auto-heat for prints", "Warms the resin to your target temperature before layer 1 starts, then keeps heating continuously between UV exposures (off on UV, pause, or completion)."],
     mix:  ["Resin mixing", "Cycles the build plate smoothly through the vat for the chosen duration to stir settled pigments before printing."],
     tcs:  ["Tilt Custom Speed", "Replaces the printer's stock tilt speeds with your custom two-stage release and return profiles for early (1–N) and normal layers."],
     dw:   ["Dynamic wait", "Uses the force sensor to start UV exposure the moment resin squish settles below your threshold instead of waiting a fixed slicer delay."],
@@ -13280,8 +13318,7 @@ function featRender(force) {
     vat:  ["Vat Debris Guard", "Monitors the first descent (probe & levelling) of every print against your auto-learned LEVELS.csv Z baseline and halts Z immediately if cured resin debris is detected before it can crush the PFA or LCD."]
   };
   const NOTE_TIPS = {
-    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."],
-    hp:   ["Wait & heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."]
+    pre:  ["Resin mixing", "Cycles the build plate smoothly through the vat to stir settled pigments before printing."]
   };
   const rowHtml = r => {
     const tip = FEAT_TIPS[r.key] || [r.name, ""];
@@ -15318,13 +15355,13 @@ const CXD = {
              dis: () => { const r = exRow(); return !r || !!r.dis; }},
   // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
   // off = Heating during print on (never a pre-heat or a plate move by accident)
-  heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cxa", ".cxb"], foot: ".cxf",
+  heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cx-none"],
              status: "hstate", own: true, dis: () => { const H = heat(); return !H || FEAT.busy || (!hasHeater(H) && (HT.busy || (!H.mix && (H.printing || !!H.zmove)))); },
              tog: () => { const H = heat(), W = wait(); if (!H) return;
                if (!hasHeater(H)) { $("mixgo").click(); return; }
-               const any = !!(H.pre || H.hp), z = H.zopt !== undefined ? ` ${H.zopt}` : "";
-               featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
-                 .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Heating during print on"); }},
+               const any = !!(H.pre || H.hp), t = H.tprint || H.tpre || 30, z = H.zopt !== undefined ? ` ${H.zopt}` : "";
+               featSend("Resin heating", [`heat 0 ${t} ${any ? 0 : 1} ${t}` + z]
+                 .concat(W && W.wh !== (any ? 0 : 1) ? [waitLine(W.dw, any ? 0 : 1, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Auto-heat for prints on"); }},
   tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: [".cx-none"], status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
 };
 for (const [id, c] of Object.entries(CXD)) {
@@ -15760,9 +15797,10 @@ themeSet(curTheme(), false);
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
     fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],
     hstate:  ["Vat Heater & Resin Mixing", "Pre-heats the resin vat before printing (16K built-in heater) or cycles the build plate through the vat to stir settled pigments (all models)."],
-    hpre:    ["Pre-heat Vat", "Warms the resin vat to your target temperature before starting a print job (16K heater models)."],
-    hhp:     ["Heating During Print", "Maintains vat temperature throughout the print job by pulsing the built-in heater when needed."],
-    hwait:   ["Wait & Heat", "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins."],
+    hpill:   ["Heater Status", "Shows live heater state: HEATING when power is actively applied, ARMED when Auto-heat is enabled and waiting/holding target, or OFF."],
+    htemp:   ["Target Temperature (20–45 °C)", "Single unified target temperature used for both idle pre-heating and printing. Raising it clears the 30 s thermal-inertia hold immediately."],
+    hhp:     ["Auto-heat for Prints", "Warms the vat to target temperature before layer 1 starts, then keeps heating continuously between UV exposures (shuts off on UV, pause, or completion)."],
+    hpre:    ["Pre-heat Now", "Starts warming the vat immediately while idle and automatically enables Auto-heat so any print waits until target temperature is reached."],
     auto:    ["Auto-Tare When Idle", "Automatically zeroes the live force sensor readout while the printer is idle so drift never skews your readings."],
     stg:     ["Show Layer Stages", "Shades the background of the live force chart by print phase (wait, exposure, release, return) for easier troubleshooting."],
     cfill:   ["Force Gradient Fill", "Shades a dual-color gradient (+g green, −g cyan) under the force curve. Turn off to inspect the clean bare force line (synced with Telemetry)."],

@@ -10,7 +10,7 @@ static const char *const csv_cols[][2] = {
     {"tank_c", "Vat temperature, °C (empty if no heating)"},
     {"wait_s", "Wait after retract used, s (first row after each wait)"},
     {"wait_end", "How the wait ended: settled | max | off"},
-    {"heat_w", "1 = resin heated during the wait"},
+    {"heat_w", "1 = vat heated during this layer"},
     {"cpu", "Printer CPU use, % (last 2 s)"},
     {"rel_v1", "Tilt release speed, stage 1, °/s (Dynamic lift: start speed)"},
     {"rel_v2", "Tilt release speed, stage 2, °/s (empty = one stage)"},

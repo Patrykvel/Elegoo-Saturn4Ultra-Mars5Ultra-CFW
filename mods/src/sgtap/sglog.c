@@ -732,6 +732,7 @@ static void sglog_on_read(int fd, const unsigned char *p, size_t n)
 static int s_active, s_pending;       /* pending: CSV opens 1 s after the start line */
 static volatile int lg_heat_on;                 /* the app's tank heater output: 1 after "heat_control on", 0 after "heat_control off" (shown as the yellow dot in the Status card) */
 static volatile int lg_last_layer, lg_print_done; /* post-print fan guard: chitu turns fan off after last-layer Z lift ~36 s before printer_main_routine exit */
+static volatile int lg_print_paused, lg_print_idle; /* pause/idle tracking independent of CSV logging DISABLE */
 static volatile unsigned lg_z_idle, lg_x_idle, lg_z_trig;   /* app log: "axis 0 is idle" / "sg_trig" lines seen (sgheat.c plate move) */
 static uint64_t lg_z_top_ms, lg_cal_done_ms;                /* tick_ms of "index 0 max stop" / "sg_calibrate done" (top-Z deadlock guard) */
 static void z_clear_deadlock(const char *why);              /* sgheat.c: disarm Z_ARMED on top-of-Z false sg_trig deadlock */
@@ -1154,6 +1155,8 @@ static void log_line(char *l)
         char flag[160];
         lg_last_layer = 0;
         lg_print_done = 0;
+        lg_print_paused = 0;
+        lg_print_idle = 0;
         if (s_active)
             session_end();
         snprintf(flag, sizeof flag, "%s/DISABLE", sg_csvdir);
@@ -1190,6 +1193,23 @@ static void log_line(char *l)
     else if (strstr(m, "printer start exposure")) {
         lg_last_layer = 0;
         lg_print_done = 0;
+        lg_print_paused = 0;
+        lg_print_idle = 0;
+    }
+    if (strstr(m, "curr : printer->")) {
+        if (strstr(m, "printer->PAUSE"))
+            lg_print_paused = 1;
+        else if (strstr(m, "printer->IDLE")) {
+            lg_print_idle = 1;
+            lg_print_paused = 0;
+        } else if (strstr(m, "printer->PRINT") || strstr(m, "printer->RUN")) {
+            lg_print_paused = 0;
+            lg_print_idle = 0;
+        }
+    } else if (strstr(m, "pause print") || strstr(m, "printer_pause")) {
+        lg_print_paused = 1;
+    } else if (strstr(m, "resume print") || strstr(m, "printer_resume")) {
+        lg_print_paused = 0;
     }
     if (!s_active)
         return;

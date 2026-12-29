@@ -31,7 +31,7 @@ Hardware, stock firmware, and binary reference for the **Elegoo Saturn 4 Ultra 1
     * Black half-row (`sgmxmask.h`): **`106 bytes`** (`0x80` + `104 × 72` + `71` = `7560 px`).
 * **Built-In Vat Resin Heater (`SG_HAS_HEATER = 1`):**
   * Only printer family in the fleet with a built-in vat heater (`SG_H_DEV = 0x2fed38`, `SG_H_SETSTATE = 0x8aae0` Rev A / `0x8ac10` Rev B).
-  * Supports pre-print vat heating, print temperature maintenance, *Wait & Heat* (`sgwait.c`), and Z-axis Resin Mixing (`sgheat.c`).
+  * Supports pre-print vat heating, print temperature maintenance, *Continuous Print Heating* (`sgheat_ctl.h` / `sgwait.c`, 20–45 °C), and Z-axis Resin Mixing (`sgheat.c`).
   * `SG_MACH` includes `tank_*` heater fields, shifting fields above `+0x198` by `+0x2c` compared to heater-less printers (`12K` / `Mars 5 Ultra`).
 * **External UART Strain Gauge (`SG_GAUGE_CS1237 = 0`):**
   * External strain-gauge MCU board connected over **`/dev/ttyS1`** (`115200 8N1`, 9-byte frames with CRC-16/KERMIT; ~100 counts/g scale). The stock mode runs at ~5 Hz; the optional IRQ-safe [**40 Hz mode**](../strain_gauge_board_fw.txt) (switched live via `gauge_mode.sh` / WebGUI) uses the same UART path.

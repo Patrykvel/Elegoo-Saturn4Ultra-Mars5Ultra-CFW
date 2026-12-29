@@ -571,13 +571,13 @@ const CXD = {
              dis: () => { const r = exRow(); return !r || !!r.dis; }},
   // the status line (Pre-heating / Heating during print / On / Off, own text) is one switch for both functions: on = off for both in one command,
   // off = Heating during print on (never a pre-heat or a plate move by accident)
-  heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cxa", ".cxb"], foot: ".cxf",
+  heatcard: {fn: [() => { const H = heat(); return !!(H && (hasHeater(H) ? H.pre : H.mix)); }, () => { const H = heat(); return !!(H && hasHeater(H) && H.hp); }], sel: [".cx-none"],
              status: "hstate", own: true, dis: () => { const H = heat(); return !H || FEAT.busy || (!hasHeater(H) && (HT.busy || (!H.mix && (H.printing || !!H.zmove)))); },
              tog: () => { const H = heat(), W = wait(); if (!H) return;
                if (!hasHeater(H)) { $("mixgo").click(); return; }
-               const any = !!(H.pre || H.hp), z = H.zopt !== undefined ? ` ${H.zopt}` : "";
-               featSend("Resin heating", [`heat ${any ? 0 : H.pre} ${H.tpre} ${any ? 0 : 1} ${H.tprint}` + z]
-                 .concat(any && H.hp && W && W.wh ? [waitLine(W.dw, 0, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Heating during print on"); }},
+               const any = !!(H.pre || H.hp), t = H.tprint || H.tpre || 30, z = H.zopt !== undefined ? ` ${H.zopt}` : "";
+               featSend("Resin heating", [`heat 0 ${t} ${any ? 0 : 1} ${t}` + z]
+                 .concat(W && W.wh !== (any ? 0 : 1) ? [waitLine(W.dw, any ? 0 : 1, W.grad, W.win, W.min, W.db, 0)] : []), any ? "Resin heating off" : "Auto-heat for prints on"); }},
   tiltcard: {fn: [() => !!(L && L.tilt && L.tilt.cust)], sel: [".cx-none"], status: "tcstate", tog: () => $("tcon").click(), dis: () => $("tcon").disabled},
 };
 for (const [id, c] of Object.entries(CXD)) {

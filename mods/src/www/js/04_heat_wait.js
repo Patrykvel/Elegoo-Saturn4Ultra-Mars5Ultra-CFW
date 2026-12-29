@@ -1,10 +1,10 @@
-// ---------- resin heating (sgheat.c in libsgtap, via "heat P TPRE H TPRINT") ----------
-// The card edits a draft taken from live.json when it opens; Apply sends it all at once and
-// closes the card, × drops it. Range per field = the input's max (pre-heat 50 C, print 50 C),
-// same as sgwebd.tcl and sgheat.c. Pre-heat above 30 C is allowed but warned about (no stirring).
-const HT = {open: false, busy: false};
-const HMIN = 20, PRE_WARN = 30;
-const clampT = (id, v) => Math.min(+$(id).max, Math.max(HMIN, Math.round(v)));
+// ---------- resin heating (sgheat.c + sgheat_ctl.h, single target 20-45 C, instant switches) ----------
+// One unified target temperature controls both Pre-heat now and Auto-heat for prints (writes tpre = tprint).
+// Turning Pre-heat now ON also enables Auto-heat for prints so starting a print always waits for target.
+const HT = {open: false, busy: false, timer: 0, last: null};
+const HMIN = 20, HMAX = 45, PRE_WARN = 30;
+const clampT = (id, v) => Math.min(+(($(id) && $(id).max) || HMAX), Math.max(HMIN, Math.round(v)));
+const curHeatTemp = () => clampT("htemp", +$("htemp").value || 30);
 
 function heatOpen(open) {
   const H = heat();
@@ -14,12 +14,39 @@ function heatOpen(open) {
   if (open) {
     if (hasHeater(H)) {
       $("hpre").checked = !!H.pre; $("hhp").checked = !!H.hp;
-      $("htpre").value = H.tpre; $("htprint").value = H.tprint;
-      const W = wait(); $("hwait").checked = !!(W && W.wh);
+      $("htemp").value = clampT("htemp", H.tprint || H.tpre || 30);
     }
     HT.last = null;
     heatRender();
   }
+}
+
+async function heatSend(pre, hp, temp, msg) {
+  const t = clampT("htemp", temp);
+  const p = pre ? 1 : 0;
+  const h = p ? 1 : (hp ? 1 : 0);
+  clearTimeout(HT.timer);
+  HT.timer = 0;
+  HT.busy = true;
+  heatRender();
+  try {
+    await cmd(`heat ${p} ${t} ${h} ${t}`);
+    const W = wait();
+    if (W && W.heat_ok && W.wh !== h)
+      await cmd(waitLine(W.dw, h, W.grad, W.win, W.min, W.db, 0));
+    if (msg) toast(msg);
+  } catch (e) {
+    toast("Heating: " + e.message, true);
+    const H = heat();
+    if (H && hasHeater(H)) {
+      $("hpre").checked = !!H.pre;
+      $("hhp").checked = !!H.hp;
+      $("htemp").value = clampT("htemp", H.tprint || H.tpre || 30);
+    }
+  }
+  HT.busy = false;
+  HT.last = null;
+  heatRender();
 }
 
 function heatRender() {
@@ -31,6 +58,7 @@ function heatRender() {
   $("hlabel").textContent = hasH ? "Resin heating" : "Resin mixing";
   const mixing = !!H.mix;                                   // live.json heat.mix: 0 off, 1 going to Z low, 2 up, 3 down
   $("mixbox").hidden = H.mix === undefined;
+  if ($("mixgrp")) $("mixgrp").hidden = H.mix === undefined;
   $("hmin").disabled = mixing;
   for (const b of document.querySelectorAll('#mixbox .sb')) b.disabled = mixing;
   $("mixgo").textContent = mixing ? "Stop mixing" : "Start mixing";
@@ -45,49 +73,47 @@ function heatRender() {
       H.printing ? "Paused · printing" : "Build plate stirring (no built-in vat heater)";
     return;
   }
-  // a change made elsewhere (Features list, the status line switch, Settings restore) moves the card's switches; a field the user is
-  // editing (draft) is only overwritten when the live value of that field itself changed
-  const Wl = wait(), cur = {pre: !!H.pre, hp: !!H.hp, wh: !!(Wl && Wl.wh), tpre: H.tpre, tprint: H.tprint}, was = HT.last || cur;
-  if (cur.pre !== was.pre) $("hpre").checked = cur.pre;
-  if (cur.hp !== was.hp) $("hhp").checked = cur.hp;
-  if (cur.wh !== was.wh) $("hwait").checked = cur.wh;
-  if (cur.tpre !== was.tpre && document.activeElement !== $("htpre")) $("htpre").value = cur.tpre;
-  if (cur.tprint !== was.tprint && document.activeElement !== $("htprint")) $("htprint").value = cur.tprint;
+  const curTemp = H.tprint || H.tpre || 30;
+  const cur = {pre: !!H.pre, hp: !!H.hp, temp: curTemp}, was = HT.last || cur;
+  if (!HT.busy) {
+    if (cur.pre !== was.pre) $("hpre").checked = cur.pre;
+    if (cur.hp !== was.hp) $("hhp").checked = cur.hp;
+    if (cur.temp !== was.temp && document.activeElement !== $("htemp") && !HT.timer) $("htemp").value = clampT("htemp", cur.temp);
+  }
   HT.last = cur;
   const tgt = heatTarget();
   $("hstate").textContent = H.state === 3 ? "Pre-heating" : H.printing && H.hp ? "Heating during print" :
-    H.state ? "Heating" : H.pre || H.hp ? "On" : "Off";
+    H.state ? "Heating" : H.pre || H.hp ? "Armed" : "Off";
   $("hstate").className = "status" + (H.state || (H.printing && H.hp) ? " warm" : H.pre || H.hp ? " printing" : "");
+  if ($("hpill")) {
+    const isHeating = !!(H.on || H.state > 0);
+    $("hpill").textContent = isHeating ? "HEATING" : (H.pre || H.hp) ? "ARMED" : "OFF";
+    $("hpill").className = "dlpill honly" + (isHeating ? " red" : (H.pre || H.hp) ? " on" : "");
+  }
   $("hsub").innerHTML = H.t == null ? "Vat temperature: no sensor reading" :
     `Vat ${H.t.toFixed(1)} °C` + (tgt != null ? ` → <span class="warm">${tgt} °C</span>` : "");
   const f = H.t != null && tgt != null ? (H.t - HMIN) / (tgt - HMIN) : 0;
   $("hbar").style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
   $("hscalet").textContent = tgt != null ? `${tgt} °C` : "no target";
-  $("hpre").disabled = H.printing && !H.pre;
-  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Vat", $("hpre").disabled ? "Pre-heat is not possible while printing." : "Warms the resin vat to your target temperature before starting a print job (16K heater models).");
-  $("hwarn").hidden = !(+$("htpre").value > PRE_WARN);
+  $("hpre").disabled = HT.busy || (H.printing && !H.pre);
+  $("hhp").disabled = HT.busy;
+  if (typeof window.sgSetTip === "function") window.sgSetTip("hpre", "Pre-heat Now", $("hpre").disabled ? (H.printing ? "Pre-heat is not possible while printing." : "Updating…") : "Starts warming the vat immediately while idle and enables Auto-heat so any print waits until target temperature is reached.");
+  $("hwarn").hidden = !(+$("htemp").value > PRE_WARN && $("hpre").checked);
   for (const p of document.querySelectorAll("#heatcard .presets")) {
     const v = +$(p.dataset.t).value;
     for (const b of p.children) b.classList.toggle("on", +b.textContent === v);
   }
-  // Wait & heat: needs heating during print (draft) and the heater; with or without the dynamic wait
-  const W = wait(), why = !W ? "Not available (logger not running, or unknown app version)" :
-    !$("hhp").checked ? "Needs Heating during print on" : !W.heat_ok ? "Heating control is not available" : "";
-  $("hwait").disabled = !!why;
-  if (typeof window.sgSetTip === "function") window.sgSetTip("hwait", "Wait & Heat", why || "Pulses the vat heater specifically during the wait-after-retract pause and switches it off cleanly before UV exposure begins.");
-  if (!W || !W.heat_ok) $("hwait").checked = false;
-  $("hwneed").hidden = !why; $("hwneed").textContent = why;
-  $("hwbox").hidden = !(W && W.wh);
-  if (W && W.wh) {
-    $("hwnow").textContent = W.active ? `Layer ${W.layer}: ${W.heating ? "heating" : "not heating"} · ${W.el.toFixed(1)} s` :
-      H.printing ? "between waits" : "waiting for a print";
+  const W = wait();
+  const showLive = !!(H.hp && H.printing && W);
+  if ($("hwwrap")) $("hwwrap").hidden = !showLive;
+  $("hwbox").hidden = !showLive;
+  if (showLive) {
+    const tot = W.ntot || W.n;
+    $("hwnow").textContent = W.active ? `Layer ${W.layer}: ${W.heating ? "heating" : "off (UV guard / at target)"} · ${W.el.toFixed(1)} s` :
+      (W.heating ? "heating (between exposures)" : "off (UV / at target)");
     $("hwprev").textContent = W.prev >= 0 ? `last wait ${W.prev.toFixed(1)} s` : "";
-    $("hwcount").textContent = W.n ? `Heated ${W.nh} of ${W.n} layers this job` : "No layers yet this job";
+    $("hwcount").textContent = tot ? `Heated ${W.nh} of ${tot} layers this job` : "No layers yet this job";
   }
-  // Apply is faded out while the card shows what the printer runs (same as the Dynamic wait and Tilt speed cards)
-  const dirtyH = $("hpre").checked !== cur.pre || $("hhp").checked !== cur.hp ||
-    ($("hwait").checked && $("hhp").checked) !== cur.wh || clampT("htpre", +$("htpre").value || HMIN) !== cur.tpre || clampT("htprint", +$("htprint").value || HMIN) !== cur.tprint;
-  $("heatapply").disabled = HT.busy || !dirtyH;
 }
 
 $("heatclose").addEventListener("click", () => heatOpen(false));
@@ -98,15 +124,36 @@ for (const b of document.querySelectorAll("#heatcard .sb")) b.addEventListener("
     try { localStorage.sgmixmin = i.value; } catch (e) {}
     return;
   }
-  i.value = clampT(b.dataset.t, (+i.value || HMIN) + +b.dataset.d); heatRender(); });
+  const v = clampT(b.dataset.t, (+i.value || 30) + +b.dataset.d);
+  i.value = v;
+  heatRender();
+  clearTimeout(HT.timer);
+  HT.timer = setTimeout(() => {
+    HT.timer = 0;
+    heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+  }, 450);
+});
 for (const p of document.querySelectorAll("#heatcard .presets")) p.addEventListener("click", e => {
   if (e.target.tagName !== "BUTTON") return;
-  $(p.dataset.t).value = +e.target.textContent; heatRender(); });
-for (const id of ["htpre", "htprint"]) {
-  $(id).addEventListener("input", heatRender);
-  $(id).addEventListener("change", () => { $(id).value = clampT(id, +$(id).value || HMIN); heatRender(); });
-}
-$("hpre").addEventListener("change", heatRender);
+  const v = clampT(p.dataset.t, +e.target.textContent);
+  $(p.dataset.t).value = v;
+  heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+});
+$("htemp").addEventListener("input", heatRender);
+$("htemp").addEventListener("change", () => {
+  const v = curHeatTemp();
+  $("htemp").value = v;
+  heatSend($("hpre").checked ? 1 : 0, $("hhp").checked ? 1 : 0, v, `Target temperature set to ${v} °C`);
+});
+$("hpre").addEventListener("change", () => {
+  const on = $("hpre").checked, t = curHeatTemp();
+  if (on) $("hhp").checked = true;
+  heatSend(on ? 1 : 0, on ? 1 : ($("hhp").checked ? 1 : 0), t, on ? `Pre-heating to ${t} °C (Auto-heat enabled)` : "Pre-heat off");
+});
+$("hhp").addEventListener("change", () => {
+  const on = $("hhp").checked, t = curHeatTemp();
+  heatSend($("hpre").checked ? 1 : 0, on ? 1 : 0, t, on ? `Auto-heat for prints on (${t} °C)` : "Auto-heat for prints off");
+});
 $("hmin").addEventListener("change", () => { $("hmin").value = Math.max(1, Math.floor(+$("hmin").value) || 10); try { localStorage.sgmixmin = $("hmin").value; } catch (e) {} });
 try { if (localStorage.sgmixmin) $("hmin").value = localStorage.sgmixmin; } catch (e) {}
 async function mixConfirm(min, H) {
@@ -131,23 +178,6 @@ $("mixgo").addEventListener("click", async () => {
   HT.busy = true; heatRender();
   try { await cmd(H.mix ? "mix 0" : `mix ${min}`); toast(H.mix ? "Mixing stopped" : `Mixing for ${min} min`); }
   catch (e) { toast("Mixing: " + e.message, true); }
-  HT.busy = false; heatRender();
-});
-$("hhp").addEventListener("change", heatRender);
-$("hwait").addEventListener("change", heatRender);
-
-$("heatapply").addEventListener("click", async () => {
-  const tpre = clampT("htpre", +$("htpre").value || HMIN), tprint = clampT("htprint", +$("htprint").value || HMIN);
-  const line = `heat ${$("hpre").checked ? 1 : 0} ${tpre} ${$("hhp").checked ? 1 : 0} ${tprint}`;
-  HT.busy = true; heatRender();
-  try {
-    await cmd(line);
-    const W = wait(), wh = $("hwait").checked && $("hhp").checked ? 1 : 0;
-    if (W && W.wh !== wh) await cmd(waitLine(W.dw, wh, W.grad, W.win, W.min, W.db, 0));
-    heatOpen(false);
-    toast(`Heating saved: pre-heat ${$("hpre").checked ? "on" : "off"} (${tpre} °C), ` +
-          `during print ${$("hhp").checked ? "on" : "off"} (${tprint} °C)` + (W ? `, Wait & heat ${wh ? "on" : "off"}` : ""));
-  } catch (e) { toast("Heating: " + e.message, true); }
   HT.busy = false; heatRender();
 });
 
@@ -374,7 +404,7 @@ function waitRender() {
     const printing = H ? H.printing : L && L.job.active;
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
     const earlyAct = printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
-    const cooling = !!(W.active && W.settled && !W.fixed);
+    const cooling = !!(H && H.hp && W.active && W.settled && !W.fixed);
     liveNow = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
       cooling ? `Layer ${W.layer}: settled · cooling before UV · ${W.el.toFixed(1)} s` :
       `Layer ${W.layer}: settling… ${W.el.toFixed(1)} s`) : printing ? "On · between waits" : "On · waiting for a print";

@@ -1,0 +1,260 @@
+/*
+ * sgheat_ctl.h - pure-C Continuous Print Heating controller & safety state machine.
+ * Included by sgwait.c (inside libsgtap.so) and standalone by sgheattest.c on host.
+ * Zero chitu globals, zero malloc, zero libc calls beyond <stdint.h> / <string.h>.
+ *
+ * Guarantees:
+ *   - Never heats during pre-print phases (calibrate, probe, level, start, heat).
+ *   - Leaves stock warm-up (mode 1) and pre-heat (mode 3) completely untouched.
+ *   - Arms only once actual layer printing starts (wait, UV, or layer increment).
+ *   - Turns OFF on last layer / print complete, pause, idle, or 120 s activity stall.
+ *   - Guarantees OFF before & throughout UV exposure (both W_EXPO flag and UV PWM readback).
+ *   - Thermostat hysteresis (OFF at target - 0.5 C, 30 s hold, ON at <= target - 1.0 C).
+ *   - Target capped to [PHEAT_TMIN, PHEAT_TMAX] (20..45 C); hard ceiling min(max_c - 1, 50 C).
+ *   - Thermal runaway guard: 12 min continuous heating without >= 0.4 C rise -> latched OFF + alert.
+ */
+#ifndef SGHEAT_CTL_H
+#define SGHEAT_CTL_H
+
+#include <stdint.h>
+#include <string.h>
+
+#ifndef PHEAT_TMIN
+#define PHEAT_TMIN            20
+#endif
+#ifndef PHEAT_TMAX
+#define PHEAT_TMAX            45
+#endif
+#ifndef PHEAT_HARD_CAP_C
+#define PHEAT_HARD_CAP_C      50.0
+#endif
+#ifndef PHEAT_OFF_BELOW
+#define PHEAT_OFF_BELOW       0.5
+#endif
+#ifndef PHEAT_ON_BELOW
+#define PHEAT_ON_BELOW        1.0
+#endif
+#ifndef PHEAT_HOLD_US
+#define PHEAT_HOLD_US         30000000ull
+#endif
+#ifndef PHEAT_GAP_MS
+#define PHEAT_GAP_MS          350.0
+#endif
+#ifndef PHEAT_POLL_MS
+#define PHEAT_POLL_MS         100.0
+#endif
+#ifndef PHEAT_REL_MS
+#define PHEAT_REL_MS          350.0
+#endif
+#ifndef PHEAT_SHORT_WAIT_MS
+#define PHEAT_SHORT_WAIT_MS   2500.0
+#endif
+#ifndef PHEAT_STALL_MS
+#define PHEAT_STALL_MS        120000ull
+#endif
+#ifndef PHEAT_RUNAWAY_US
+#define PHEAT_RUNAWAY_US      720000000ull
+#endif
+#ifndef PHEAT_RUNAWAY_MIN_C
+#define PHEAT_RUNAWAY_MIN_C   0.4
+#endif
+#ifndef PHEAT_PREUV_TIMEOUT_MS
+#define PHEAT_PREUV_TIMEOUT_MS 15000ull
+#endif
+
+enum pheat_act {
+    PHEAT_ACT_NONE = 0,
+    PHEAT_ACT_OFF  = 1,
+    PHEAT_ACT_ON   = 2
+};
+
+struct pheat_in {
+    uint64_t now_ms;
+    uint64_t now_us;
+    int enabled;
+    int p_valid;
+    int last_or_done;
+    int log_paused_or_idle;
+    int pre_print_phase;
+    uint32_t hw_mode;
+    int exposing;
+    int uv_pwm_on;
+    int wait_active;
+    int wait_settled;
+    double wait_el_ms;
+    double wait_max_ms;
+    int layer;
+    uint64_t wait_t0;
+    int temp_ok;
+    double temp_c;
+    int target_c;
+    int max_c;
+};
+
+struct pheat_ctl {
+    int ours;
+    int armed;
+    int pre_uv;
+    int uv_prev;
+    int layer_heated;
+    int last_tgt;
+    int last_layer;
+    int seen_layer;
+    int runaway;
+    int runaway_alert;
+    uint64_t pre_uv_ms;
+    uint64_t act_ms;
+    uint64_t last_t0;
+    uint64_t gov_off_us;
+    uint64_t run_us;
+    double run_start_c;
+};
+
+static void pheat_reset(struct pheat_ctl *c)
+{
+    memset(c, 0, sizeof *c);
+    c->last_layer = -1;
+    c->seen_layer = -1;
+}
+
+static int pheat_block_uv(struct pheat_ctl *c, uint64_t now_ms)
+{
+    int was_on = c->ours;
+    c->ours = 0;
+    c->pre_uv = 1;
+    c->pre_uv_ms = now_ms;
+    c->run_us = 0;
+    return was_on;
+}
+
+static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
+{
+    int uv_now, max_c;
+    double hard_cap;
+
+    /* 1. Disabled / invalid job / finished / paused / idle */
+    if (!in->p_valid || !in->enabled || in->last_or_done || in->log_paused_or_idle) {
+        int was_ours = c->ours;
+        pheat_reset(c);
+        return was_ours ? PHEAT_ACT_OFF : PHEAT_ACT_NONE;
+    }
+
+    /* 2. Stock print warm-up (1) or pre-heat (3): hands off */
+    if (in->hw_mode == 1u || in->hw_mode == 3u) {
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_NONE;
+    }
+
+    /* 3. Pre-print phases (calibrate, probe, level, start, heat) */
+    if (in->pre_print_phase) {
+        int was_ours = c->ours;
+        c->ours = 0;
+        c->armed = 0;
+        c->run_us = 0;
+        return was_ours ? PHEAT_ACT_OFF : PHEAT_ACT_NONE;
+    }
+
+    /* 4. Job arming & print-activity watchdog */
+    uv_now = in->exposing || in->uv_pwm_on;
+    if (in->wait_active || uv_now || (c->seen_layer >= 0 && in->layer >= 0 && in->layer != c->seen_layer))
+        c->armed = 1;
+    if (in->layer >= 0 && c->seen_layer < 0)
+        c->seen_layer = in->layer;
+    if (in->wait_active || uv_now || in->layer != c->last_layer || in->wait_t0 != c->last_t0) {
+        c->act_ms = in->now_ms;
+        c->last_layer = in->layer;
+        c->last_t0 = in->wait_t0;
+    }
+    if (!c->armed) {
+        int was_ours = c->ours;
+        c->ours = 0;
+        c->run_us = 0;
+        return was_ours ? PHEAT_ACT_OFF : PHEAT_ACT_NONE;
+    }
+    if (c->act_ms && in->now_ms > c->act_ms && (in->now_ms - c->act_ms) >= PHEAT_STALL_MS) {
+        c->armed = 0;
+        c->ours = 0;
+        c->run_us = 0;
+        c->pre_uv = 0;
+        return PHEAT_ACT_OFF;
+    }
+
+    /* 5. UV & pre-UV guard */
+    if (c->uv_prev && !uv_now)
+        c->pre_uv = 0;
+    c->uv_prev = uv_now;
+    if (c->pre_uv && !uv_now && in->now_ms > c->pre_uv_ms &&
+        (in->now_ms - c->pre_uv_ms) >= PHEAT_PREUV_TIMEOUT_MS)
+        c->pre_uv = 0;
+    if (!uv_now && !c->pre_uv && in->wait_active &&
+        (in->wait_settled || in->wait_el_ms >= in->wait_max_ms - PHEAT_GAP_MS - PHEAT_POLL_MS)) {
+        c->pre_uv = 1;
+        c->pre_uv_ms = in->now_ms;
+    }
+    if (uv_now || c->pre_uv) {
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_OFF;
+    }
+
+    /* 6. Hard ceiling & thermal runaway guard */
+    if (c->runaway) {
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_OFF;
+    }
+    max_c = (in->max_c >= 25 && in->max_c <= 65) ? in->max_c : 60;
+    hard_cap = (double)max_c - 1.0;
+    if (hard_cap > PHEAT_HARD_CAP_C)
+        hard_cap = PHEAT_HARD_CAP_C;
+    if (!in->temp_ok || in->target_c < PHEAT_TMIN || in->target_c > PHEAT_TMAX || in->temp_c >= hard_cap) {
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_OFF;
+    }
+    if (c->ours) {
+        if (!c->run_us) {
+            c->run_us = in->now_us ? in->now_us : 1ull;
+            c->run_start_c = in->temp_c;
+        } else if (in->temp_c >= c->run_start_c + PHEAT_RUNAWAY_MIN_C) {
+            c->run_us = in->now_us ? in->now_us : 1ull;
+            c->run_start_c = in->temp_c;
+        } else if (in->now_us > c->run_us && (in->now_us - c->run_us) >= PHEAT_RUNAWAY_US) {
+            c->runaway = 1;
+            c->runaway_alert = 1;
+            c->ours = 0;
+            c->run_us = 0;
+            return PHEAT_ACT_OFF;
+        }
+    }
+
+    /* 7. Thermostat hysteresis (OFF at target - 0.5 C, 30 s hold, ON at <= target - 1.0 C) */
+    if (in->target_c != c->last_tgt) {
+        if (c->last_tgt > 0 && in->target_c > c->last_tgt)
+            c->gov_off_us = 0;
+        c->last_tgt = in->target_c;
+    }
+    if (!c->gov_off_us && in->temp_c >= (double)in->target_c - PHEAT_OFF_BELOW) {
+        c->gov_off_us = in->now_us ? in->now_us : 1ull;
+    } else if (c->gov_off_us && in->now_us >= c->gov_off_us &&
+               (in->now_us - c->gov_off_us) >= PHEAT_HOLD_US &&
+               in->temp_c <= (double)in->target_c - PHEAT_ON_BELOW) {
+        c->gov_off_us = 0;
+    }
+    if (c->gov_off_us || (!c->ours && in->temp_c > (double)in->target_c - PHEAT_ON_BELOW)) {
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_OFF;
+    }
+
+    if (!c->ours) {
+        c->run_us = in->now_us ? in->now_us : 1ull;
+        c->run_start_c = in->temp_c;
+    }
+    c->ours = 1;
+    c->layer_heated = 1;
+    return PHEAT_ACT_ON;
+}
+
+#endif /* SGHEAT_CTL_H */

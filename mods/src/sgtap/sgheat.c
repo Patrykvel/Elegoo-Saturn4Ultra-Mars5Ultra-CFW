@@ -39,8 +39,8 @@ static volatile uint32_t h_dev_none;   /* 12K: no heater object; never dereferen
 #define H_SAVEMACH SG_SAVE_MACH /* int save_machine_params(void), app mutex inside */
 #define H_SAVEUI   SG_SAVE_UI  /* int save_ui_params(void), app mutex inside */
 #define H_TMIN     20
-#define H_TPREMAX  50         /* pre-heat (raised from 40 to the print limit: pre-heat 1-2 C above the print target); the page warns above 30 */
-#define H_TPRTMAX  50
+#define H_TPREMAX  45         /* pre-heat max target (C); the page warns above 30 */
+#define H_TPRTMAX  45         /* print max target (C) */
 
 #define HW(a)  (*(volatile uint32_t *)(uintptr_t)(a))
 #define HB(a)  (*(volatile uint8_t *)(uintptr_t)(a))

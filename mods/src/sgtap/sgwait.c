@@ -13,13 +13,15 @@
  * slicer wait); their count comes from the print file's settings (CTB v5 "BottomLayerCount";
  * the app keeps the decrypted settings on its heap, found by their 0xCAFEBABE marker and checked
  * against the header the app itself uses, P+0x108), else W_BOTDEF.
- * Wait & heat (needs "heating during print" and the heater ready; works with or without the
- * dynamic wait): heater mode 2 (the app's own print pulse, H_DEV+0x114; the app's heater
- * thread still applies the target, the allowed error and its time limit) from the start of
- * the wait. Dynamic wait: only if the previous wait was >= 3 s; when settled: heater off,
- * exposure W_REL_MS later. Fixed wait (dynamic off, or a bottom layer with DB = 0): if the
- * wait is > 3 s, until W_GAP_MS + W_POLL_MS before it ends. The heater is never left on when a
- * wait ends (exposure, pause, stop).
+ * Continuous print heating (wset.wh; needs "heating during print" and the heater ready; works
+ * with or without the dynamic wait): keeps heater mode 2 (H_DEV+0x114) active across the entire
+ * layer (peel, tilt, Z lift, Z retract, and waits) under our thermostat (off at target - 0.5 C,
+ * 30 s thermal-inertia hold, on at <= target - 1.0 C, hard ceiling at tank_max - 1.0 C), and
+ * switches it OFF cleanly before UV exposure (W_GAP_MS + W_POLL_MS before wait end, or on
+ * Dynamic Wait settle with W_REL_MS release margin when actively heating) and keeps it OFF for
+ * the entire UV exposure (HB(P + W_EXPO) != 0). Resumes immediately when UV turns off. Stock
+ * print warm-up (mode 1) and pre-heat (mode 3) are untouched, and heater is always turned off on
+ * pause/stop/finish.
  * Tare in the wait (WT): the first time a wait is settled (same test and settings), the live
  * zero (sgweb.c) moves to the mean of those readings; with or without the dynamic wait.
  * Settings: <csvdir>/WAIT "DW WH GRAD WIN MIN [DB [WT]]" (default: off; DB missing = 1, WT = 0).
@@ -96,8 +98,9 @@ static void sgefc_init(void);                            /* sgefc.c (stand-in in
 static void sglumen_init(void);                          /* sglumen_rt.c (stand-in in sgnoaa.c) */
 static int sgefc_busy_wait(void);
 static int sglumen_busy_wait(void);
+static int e_uv_sig_ok(void);                            /* sgexpo.c */
 static volatile pid_t w_pid;           /* process running the wait thread */
-static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 3.5, 1.0, 1.0, WOV_CEIL_DEF};
+static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, SG_HAS_HEATER, 1, 0, 3.5, 1.0, 1.0, WOV_CEIL_DEF};
 static int wait_is_early(int layer0)
 {
     return wearly.n > 0 && layer0 + 1 <= wearly.n;
@@ -168,7 +171,7 @@ static pthread_mutex_t wlock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     int active, layer, bottom, fixed, heating, rpw, settled;
     double el, max, grad, diff, nfloor;/* s, s, g/s (grad < 0 = not known yet), diff (g), noise floor (g) */
-    int n, ns, nm, nh;                 /* layers, settled, reached max, heated (this job) */
+    int n, ntot, ns, nm, nh;           /* dynamic layers, total layers, settled, reached max, heated (this job) */
     double saved;                      /* s */
     struct { int layer; float used; int end, heated; } last[W_LAST];
     int nlast;
@@ -948,7 +951,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                     tcon = 1;
         }
     } else if (strncmp(c, "defaults", 8) == 0) {
-        dw = 0; wh = 0; db = 1; wt = 0; au = 1;
+        dw = 0; wh = h_heat ? 1 : 0; db = 1; wt = 0; au = 1;
         g = 3.5; w = 1.0; m = 1.0;
         hp = 1; tpre = 30; tprint = 40;
         tilt = 0;                      /* the stored custom values stay: only the switch goes off (below) */
@@ -976,6 +979,10 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         return;
     set_auto(au);
     if (h_heat && (hp == 0 || hp == 1)) {      /* pre-heat now: left as it is */
+        if (tpre < H_TMIN) tpre = H_TMIN;
+        if (tpre > H_TPREMAX) tpre = H_TPREMAX;
+        if (tprint < H_TMIN) tprint = H_TMIN;
+        if (tprint > H_TPRTMAX) tprint = H_TPRTMAX;
         if (ext2)                      /* the 5th number = the plate move option; the pre-heat state is unchanged: no plate move */
             snprintf(h, sizeof h, "%d %d %d %d %d", HB(H_UI + 0x15), tpre, hp, tprint, zo);
         else
@@ -1183,11 +1190,7 @@ static void heat_release(void)
     gov_mode = 2;
 }
 
-static uint64_t w_gov_off;             /* us: the dynamic wait's heater was switched off by the thermostat (0 = not) */
-
-/* the heater of a heated wait at its start (it switches on only at or below TARGET - 1.0 C): 1 = the wait is heated. A vat that is warmer
- * than that does not get the heater at once: the thermostat takes over in the "off for 30 s already" state and switches it on when the vat has cooled
- * to TARGET - 1.0 C. *off_t = the thermostat's switch-off time (set here). Without a working sensor / target the heater is switched on as before. */
+/* Used by Wait Times Testing (sgwtest.c) when starting a heated test wait */
 static int heat_start(uint64_t *off_t)
 {
     double c;
@@ -1208,16 +1211,86 @@ static int heat_start(uint64_t *off_t)
     return heater_on();
 }
 
-static void heater_off(double el)
+#include "sgheat_ctl.h"
+
+static struct pheat_ctl pheat = { .last_layer = -1, .seen_layer = -1 };
+
+static void print_heat_off(void)
 {
-    w_gov_off = 0;
-    heat_release();
-    if (!wc.heating)
-        return;
-    if (h_heat && HW(H_DEV + 0x114) == 2)
+    if (pheat.ours && h_heat && !SG_READONLY && HW(H_DEV + 0x114) == 2)
         HW(H_DEV + 0x114) = 0;
-    wc.heating = 0;
-    wc.off_ms = el;
+    pheat_reset(&pheat);
+    pthread_mutex_lock(&wlock);
+    wstat.heating = 0;
+    pthread_mutex_unlock(&wlock);
+}
+
+static int print_heat_block_uv(uint64_t now_ms, double el)
+{
+    int was_on = pheat_block_uv(&pheat, now_ms) || wc.heating;
+    if (h_heat && !SG_READONLY && HW(H_DEV + 0x114) == 2)
+        HW(H_DEV + 0x114) = 0;
+    if (wc.heating) {
+        wc.heating = 0;
+        wc.off_ms = el;
+    }
+    return was_on;
+}
+
+static void print_heat_step(uintptr_t P, uint64_t now_ms)
+{
+    struct pheat_in in;
+    enum pheat_act act;
+    uint8_t ph;
+    if (!h_heat || SG_READONLY)
+        return;
+    memset(&in, 0, sizeof in);
+    in.now_ms = now_ms;
+    in.now_us = now_us();
+    in.p_valid = (P != 0 && !(P & 3));
+    in.enabled = (HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118));
+    in.last_or_done = (lg_last_layer || lg_print_done);
+    in.log_paused_or_idle = (lg_print_paused || lg_print_idle);
+    ph = s_phase_code;
+    in.pre_print_phase = (ph == 7 || ph == 8 || ph == 9 || ph == 10 || ph == 11);
+    in.hw_mode = HW(H_DEV + 0x114);
+    if (in.p_valid) {
+        in.exposing = (HB(P + W_EXPO) != 0);
+        if (in.enabled && !in.exposing && e_uv_sig_ok())
+            in.uv_pwm_on = (((int (*)(int))(uintptr_t)SG_DSP_PWM_GET)(SG_PWM_UV_CH) > 0);
+        in.layer = HI(P + W_LAYER);
+        in.wait_t0 = read_u64(P + W_START);
+    }
+    in.wait_active = wc.active;
+    in.wait_settled = wc.settled;
+    in.wait_el_ms = (wc.active && now_ms > wc.t0) ? (double)(now_ms - wc.t0) : 0.0;
+    in.wait_max_ms = wc.max_ms;
+    in.temp_ok = sgheat_temp(&in.temp_c);
+    in.target_c = (int)HI(H_MACH + SG_MACH_TANK_PRINT);
+    in.max_c = (int)HI(H_MACH + SG_MACH_TANK_MAX);
+    act = pheat_step(&pheat, &in);
+    if (act == PHEAT_ACT_OFF) {
+        if (HW(H_DEV + 0x114) == 2)
+            HW(H_DEV + 0x114) = 0;
+        if (wc.active)
+            wc.heating = 0;
+    } else if (act == PHEAT_ACT_ON) {
+        if (HW(H_DEV + 0x114) == 0)
+            HW(H_DEV + 0x114) = 2;
+        if (wc.active) {
+            wc.heating = 1;
+            wc.heat = 1;
+        }
+    }
+    if (pheat.runaway_alert) {
+        pheat.runaway_alert = 0;
+        alert_add(8, "heat",
+                  "Vat heater stopped: temperature did not rise — check vat sensor",
+                  "pheat thermal runaway guard");
+    }
+    pthread_mutex_lock(&wlock);
+    wstat.heating = pheat.ours;
+    pthread_mutex_unlock(&wlock);
 }
 
 static double wait_sqrt(double x)
@@ -1356,13 +1429,13 @@ static double settle_diff(double win)
 static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
 {
     int layer = HI(P + W_LAYER);
-    int dw, wh, db, bot_known;
-    double min_s, maxw_s, prev_s, ema_s;
+    int dw, db, bot_known;
+    double min_s, maxw_s;
     struct lp_geom lg;
     /* a new job: the layer went down, or no wait for 10 min -> fresh statistics */
     if (layer < w_last_layer - 1 || !w_last_end || now_ms - w_last_end > 600000) {
         pthread_mutex_lock(&wlock);
-        wstat.n = wstat.ns = wstat.nm = wstat.nh = wstat.nlast = 0;
+        wstat.n = wstat.ntot = wstat.ns = wstat.nm = wstat.nh = wstat.nlast = 0;
         wstat.saved = 0;
         wstat.nfloor = -1;
         w_prev_s = -1;
@@ -1407,12 +1480,9 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     pthread_mutex_lock(&wlock);
     wc.bottom = wc.layer < (rp_bot > 0 ? rp_bot : w_bot);
     dw = wset.dw;
-    wh = wset.wh;
     db = wset.db;
     min_s = wait_min_for(wc.layer);
     maxw_s = wait_max_for(wc.layer);
-    prev_s = w_prev_s;
-    ema_s = w_ema_s;
     pthread_mutex_unlock(&wlock);
     if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
         wc.cm2 = lg.cm2;
@@ -1481,23 +1551,28 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.handsoff = off;
     wc.dyn = !off && dw && (!wc.bottom || db) && wc.max_ms > min_s * 1000;
     wc.fixed = !wc.dyn;                /* the app's own wait (or resin profile fixed wait) runs to its end */
-    if (!off && wh && h_heat && HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118)) {
-        double ref_s = prev_s >= 0 ? prev_s : wc.max_ms / 1000;
-        if (ema_s > ref_s)
-            ref_s = ema_s;
-        if (wc.dyn ? (ref_s >= W_HEATMIN || wc.area_jump) : wc.max_ms > W_HEATMIN * 1000)
+    if (pheat.ours) {
+        double prev_s;
+        pthread_mutex_lock(&wlock);
+        prev_s = w_prev_s;
+        pthread_mutex_unlock(&wlock);
+        if (wc.max_ms <= PHEAT_SHORT_WAIT_MS ||
+            (wc.dyn && !wc.area_jump && prev_s >= 0.0 && prev_s < PHEAT_SHORT_WAIT_MS / 1000.0)) {
+            print_heat_block_uv(now_ms, 0.0);
+        } else {
+            wc.heating = 1;
             wc.heat = 1;
+        }
     }
-    if (wc.heat && wc.max_ms > W_GAP_MS + W_POLL_MS)
-        wc.heating = heat_start(&w_gov_off);
-    wc.heat = wc.heating;              /* = this wait was heated */
+    if (pheat.layer_heated)
+        wc.heat = 1;
     pthread_mutex_lock(&wlock);
     wstat.active = 1;
     wstat.settled = 0;
     wstat.layer = wc.layer;
     wstat.bottom = wc.bottom;
     wstat.fixed = wc.fixed;
-    wstat.heating = wc.heating;
+    wstat.heating = pheat.ours || wc.heating;
     wstat.rpw = wc.rp;
     wstat.el = 0;
     wstat.max = wc.max_ms / 1000.0;    /* actual ceiling in force (Resin Profile wait, explicit Max wait, or slicer wait) */
@@ -1519,10 +1594,6 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
     min_eff = wait_min_for(wc.layer);
     pthread_mutex_unlock(&wlock);
     watch = wc.dyn || (wt_on && !wc.handsoff);  /* the settle test is needed */
-    if (wc.heating && !wc.settled)
-        heat_govern(&w_gov_off);
-    if (wc.heating && el >= wc.max_ms - W_GAP_MS - W_POLL_MS)  /* slicer wait about to end */
-        heater_off(el);
     if (wc.area_jump || wc.suction_guard) {
         double boost = win_eff + (wc.suction_guard ? 1.5 : 1.0);
         if (boost < 2.5)
@@ -1611,10 +1682,10 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
                         pthread_mutex_unlock(&wlock);
                     }
                     if (wc.dyn) {
-                        heater_off(el);
+                        int was_heating = print_heat_block_uv(now_ms, el);
                         wc.target_ms = el;
-                        if (wc.heat && wc.target_ms < wc.off_ms + W_REL_MS)
-                            wc.target_ms = wc.off_ms + W_REL_MS;  /* UV >= 1 s after the heater off */
+                        if (was_heating && wc.target_ms < wc.off_ms + PHEAT_REL_MS)
+                            wc.target_ms = wc.off_ms + PHEAT_REL_MS;  /* UV >= 350 ms after heater off */
                     }
                 }
             } else {
@@ -1637,7 +1708,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
     }
     pthread_mutex_lock(&wlock);
     wstat.el = el / 1000;
-    wstat.heating = wc.heating;
+    wstat.heating = pheat.ours || wc.heating;
     wstat.settled = wc.settled;
     if (g >= 0)
         wstat.grad = g;
@@ -1647,10 +1718,12 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
 static void finish_wait(uintptr_t P, uint64_t now_ms)
 {
     double used = now_ms > wc.t0 ? (now_ms - wc.t0) / 1000.0 : 0;
-    int end = !wc.dyn ? 2 : wc.settled ? 0 : 1, heated = wc.heat;
+    int end = !wc.dyn ? 2 : wc.settled ? 0 : 1, heated = wc.heat || pheat.layer_heated;
     double base_ms = (wc.ovd && wc.slicer_ms > 0) ? wc.slicer_ms : wc.max_ms;
     double squish_g = 0.0, squish_hold_g = -1.0;
-    heater_off(used * 1000);
+    pheat.layer_heated = 0;
+    if (pheat.ours || wc.heating)
+        print_heat_block_uv(now_ms, used * 1000);
     if (wc.have_sq_raw && w_k != 0.0) {
         double base_raw = 0.0;
         int have_base = 0;
@@ -1701,6 +1774,7 @@ static void finish_wait(uintptr_t P, uint64_t now_ms)
         else if (base_ms / 1000.0 > used)
             wstat.saved += base_ms / 1000.0 - used;
     }
+    wstat.ntot++;
     wstat.nh += heated;
     if (wstat.nlast == W_LAST) {
         memmove(wstat.last, wstat.last + 1, sizeof wstat.last[0] * (W_LAST - 1));
@@ -1907,6 +1981,14 @@ static void prearm_wait(uintptr_t P)
         if (rp_w >= 500.0)
             want_ms = rp_w;
     }
+    {
+        double eff_ms = want_ms > (double)orig + (double)extra ? want_ms : (double)orig + (double)extra;
+        if (h_heat && !SG_READONLY && pheat.ours && eff_ms < PHEAT_GAP_MS + PHEAT_POLL_MS) {
+            pheat_block_uv(&pheat, mono_raw_ms());
+            if (HW(H_DEV + 0x114) == 2)
+                HW(H_DEV + 0x114) = 0;
+        }
+    }
     if (want_ms < 500.0 || want_ms <= (double)orig + (double)extra)
         return;
 
@@ -1934,6 +2016,7 @@ static void *wait_thread(void *arg)
             w_done_layer = -1;
             if (wc.active)
                 finish_wait(0, now_ms);
+            print_heat_off();
             sgexpo_idle(now_ms);
             sgzl_idle(now_ms);
             sgzmon_idle(now_ms);
@@ -2014,6 +2097,7 @@ static void *wait_thread(void *arg)
             }
             if (wc.active)
                 step_wait(P, now_ms);
+            print_heat_step(P, now_ms);
             sgexpo_step(P, now_ms);
             sgzl_step(P, now_ms);
             sgzmon_step(P, now_ms);
@@ -2098,13 +2182,13 @@ static int sgwait_json(char *buf, size_t len)
                  "\"en\":%d,\"egrad\":%.2f,\"emin\":%.1f,\"emax\":%.1f,"
                  "\"min2\":%.2f,\"min2n\":%d,\"grad2\":%.2f,\"win2\":%.2f,\"ng\":%d,"
                  "\"db\":%d,\"wt\":%d,\"ov\":%d,\"pf\":1,\"heat_ok\":%d,\"botn\":%d,\"botf\":%d,\"active\":%d,\"settled\":%d,\"layer\":%d,\"bottom\":%d,\"fixed\":%d,\"heating\":%d,\"rpw\":%d,"
-                 "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"nf\":%.2f,\"prev\":%.2f,\"n\":%d,\"ns\":%d,\"nm\":%d,"
+                 "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"nf\":%.2f,\"prev\":%.2f,\"n\":%d,\"ntot\":%d,\"ns\":%d,\"nm\":%d,"
                  "\"nh\":%d,\"saved\":%.1f,\"last\":[",
                  wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.maxw,
                  wearly.n, wearly.grad, wearly.min, wearly.maxw,
                  wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active, wstat.settled,
                  wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.grad, wstat.diff, wstat.nfloor,
-                 w_prev_s, wstat.n, wstat.ns, wstat.nm, wstat.nh, wstat.saved);
+                 w_prev_s, wstat.n, wstat.ntot, wstat.ns, wstat.nm, wstat.nh, wstat.saved);
     for (int i = 0; i < wstat.nlast && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "[%d,%.2f,%d,%d]%s", wstat.last[i].layer,
                       wstat.last[i].used, wstat.last[i].end, wstat.last[i].heated,

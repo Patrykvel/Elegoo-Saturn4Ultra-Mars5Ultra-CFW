@@ -12,8 +12,9 @@
  *   - Probe     (s_phase_code == 8): instant SG_Z_STOP if force >= 600 g (2 ticks) or >= 1200 g spike.
  *   - Heat      (s_phase_code == 11): instant SG_Z_STOP if force >= 1800 g (0.10 s) above Z_base + 10 mm
  *                                     or >= 3200 g (0.10 s) above Z_base + 0.85 mm (filters cold-resin drag).
- *   - Level     (s_phase_code == 9): instant SG_Z_STOP if force >= 1500 g sustained (0.70 s, filters
- *                                    cold-resin spikes) or >= 3200 g (0.10 s) while Z > Z_base + 0.85 mm.
+ *   - Level     (s_phase_code == 9): instant SG_Z_STOP if force >= 1800 g sustained (1.20 s, filters
+ *                                    cold-resin spikes) while Z > Z_base + 1.50 mm, or >= 3200 g (0.10 s)
+ *                                    while Z > Z_base + 0.85 mm.
  *   - End level (first wait/expo):   alerts if zero_machine > Z_base + 0.35 mm.
  *
  * Manual Vat Debris Test ("vatcheck start" | "vatcheck stop"):
@@ -28,7 +29,6 @@
 #define VAT_FILE         "VATGUARD"
 #define VAT_REC_MAX      600      /* 30 s at 20 Hz */
 #define VAT_FAST_SPD     5.0f     /* mm/s approach down to z_base + 12 mm */
-#define VAT_PROBE_SPD    0.6f     /* mm/s gentle probe (0.03 mm per 50 ms tick) */
 #define VAT_LIFT_SPD     5.0f     /* mm/s retract back to safe Z */
 #define VAT_LIFT_CLR     20.0     /* mm minimum upward clearance above hit Z on debris stop */
 #define VAT_TOP_MARGIN   2.0      /* mm margin below Z_max so retract never hits top endstop */
@@ -37,23 +37,18 @@
 #define VAT_STOP_G       900.0    /* g sustained (2 ticks) during slow probe -> stop */
 #define VAT_STOP_PEAK_G  1200.0   /* g single-tick spike during slow probe -> stop */
 #define VAT_TARE_TICKS   20       /* 1.0 s tare in air */
-#define VAT_HOLD_TICKS   12       /* 0.6 s motionless hold after stop to measure relaxation */
 
-/* Print-start guard thresholds */
+#include "sgvat_ctl.h"
+
+/* Print-start guard thresholds (leveling thresholds live in sgvat_ctl.h) */
 #define VAT_G_PROBE_G    600.0    /* g sustained during probe (normal median 70 g, max 227 g) */
 #define VAT_G_PROBE_PK   1200.0   /* g single-tick spike during probe */
 #define VAT_G_HEAT_OPEN_DZ 10.0   /* mm above z_base: open resin during 16K pre-heat (no squeeze film) */
 #define VAT_G_HEAT_OPEN_G 1800.0  /* g (0.10 s) impact stop during 16K pre-heat above open-resin DZ */
 #define VAT_G_HEAT_PK    3200.0   /* g (0.10 s) hard-impact stop during 16K pre-heat near bottom (matches level) */
-#define VAT_G_LVL_G      1500.0   /* g sustained (0.70 s) early stop during level if Z is too high */
-#define VAT_G_LVL_PK     3200.0   /* g hard-impact fast stop (0.10 s) during level if Z is too high */
-#define VAT_G_LVL_TICKS  14       /* 0.70 s at 20 Hz: filters viscous cold-resin spikes (~0.15-0.35 s) */
-#define VAT_G_LVL_DZ     0.85     /* mm above z_base for early level stop */
 #define VAT_G_FINAL_DZ   0.35     /* mm above z_base for end-of-level zero_machine check */
 
-/* Test verdict thresholds (z_hit at ~900 g vs LEVELS.csv zero_machine) */
-#define VAT_TEST_WARN_DZ 0.55     /* mm above z_base -> elevated */
-#define VAT_TEST_BAD_DZ  0.75     /* mm above z_base -> debris detected */
+/* Test verdict thresholds are defined in sgvat_ctl.h (VAT_TEST_WARN_DZ / VAT_TEST_BAD_DZ) */
 
 /* Boot / pre-print strain-gauge zero guard (SG_Z_ARMED + 4 = chitu's calibrated zero in raw/100) */
 #define ZCHK_ZERO        (SG_Z_ARMED + 4u)
@@ -412,8 +407,12 @@ static struct {
     double z_now, g_now;
     double g_tare, g_tare_sum;
     int g_tare_n;
-    double g_peak, g_set_sum;
+    double g_peak, hold_peak, g_set_sum;
+    double hold_ring[8];
+    int hold_rn;
     int g_set_n;
+    float probe_spd;
+    int visc_pauses;
     double z_hit, g_set, dz, ramp;
     double z_300, z_600, z_1000;
     int has_300, has_600, has_1000;
@@ -427,6 +426,7 @@ static struct {
     int g_job_tripped;
     int g_hit_ticks;
     int g_pk_ticks;
+    double g_hit_peak;
     double g_trip_z;
     double g_trip_high_z;
     uint64_t g_trip_lift_ms;
@@ -707,6 +707,8 @@ static void vat_begin_hold(uint64_t now_ms, int kind, double z, double g_rel)
     vat.hit_kind = kind;
     vat.stage_ms = now_ms;
     vat.z_hit = z;
+    vat.hold_peak = g_rel;
+    vat.hold_rn = 0;
     vat.g_set_sum = 0.0;
     vat.g_set_n = 0;
     snprintf(vat.msg, sizeof vat.msg, "Stopped (%.0f g), measuring contact...", g_rel);
@@ -870,8 +872,11 @@ static void sgvat_cmd(const char *c, char *res, size_t len)
     vat.g_tare_sum = 0.0;
     vat.g_tare_n = 0;
     vat.g_peak = 0.0;
+    vat.hold_peak = 0.0;
     vat.g_set_sum = 0.0;
     vat.g_set_n = 0;
+    vat.probe_spd = VAT_PROBE_SPD;
+    vat.visc_pauses = 0;
     vat.has_300 = vat.has_600 = vat.has_1000 = 0;
     vat_rec_n = 0;
     snprintf(vat.msg, sizeof vat.msg, "Taring gauge in air...");
@@ -955,6 +960,7 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
         vat.g_pk_ticks = 0;
+        vat.g_hit_peak = 0.0;
         vat.g_trip_z = 0.0;
         vat.g_trip_high_z = 0.0;
         vat.g_trip_lift_ms = 0;
@@ -1061,29 +1067,20 @@ static void sgvat_step(uintptr_t P, uint64_t now_ms)
             vat.g_pk_ticks = 0;
         }
     } else if (ph == 9) {
-        /* Phase 9 = level (0.05 mm steps, ~1 s apart):
-         * Cold/viscous resin produces 1500-2500 g hydrodynamic spikes for ~0.15-0.35 s
-         * that relax between steps, whereas solid debris holds force continuously.
-         * Require VAT_G_LVL_TICKS (0.70 s) sustained >= VAT_G_LVL_G, with a fast
-         * 0.10 s hard-impact backstop at VAT_G_LVL_PK (3200 g). */
+        /* Phase 9 = level (2-zone guard in sgvat_ctl.h):
+         * High zone (dz > 1.50 mm): >= 1800 g sustained 1.20 s without fluid relaxation.
+         * Near-bottom transition (0.85 < dz <= 1.50 mm): >= 3200 g fast backstop (0.10 s),
+         * allowing normal 4-spring compression + cold viscous squeeze (1500-2200 g around +0.90 mm). */
         if (gok && zok && vat.g_job_tare_n >= 5) {
             double g_rel = g - vat.g_job_tare;
             double dz = z - vat.z_base;
-            if (dz > VAT_G_LVL_DZ && g_rel >= VAT_G_LVL_G) {
-                vat.g_hit_ticks++;
-                if (g_rel >= VAT_G_LVL_PK)
-                    vat.g_pk_ticks++;
-                else
-                    vat.g_pk_ticks = 0;
-                if (vat.g_hit_ticks >= VAT_G_LVL_TICKS || vat.g_pk_ticks >= 2) {
-                    char msg[96], raw[104];
-                    snprintf(msg, sizeof msg, "Vat Debris Guard: early hit at Z=%.2f mm (+%.2f mm, %.0f g) — inspect vat!", z, dz, g_rel);
-                    snprintf(raw, sizeof raw, "Sustained %.0f g resistance +%.2f mm above expected bottom (%.2f mm). Inspect FEP for debris.", g_rel, dz, vat.z_base);
-                    vat_guard_trip(1, z, now_ms, msg, raw);
-                }
-            } else {
-                vat.g_hit_ticks = 0;
-                vat.g_pk_ticks = 0;
+            int trip = vat_lvl_guard_step(dz, g_rel, &vat.g_hit_ticks, &vat.g_pk_ticks, &vat.g_hit_peak);
+            if (trip) {
+                char msg[96], raw[104];
+                snprintf(msg, sizeof msg, "Vat Debris Guard: early hit at Z=%.2f mm (+%.2f mm, %.0f g) — inspect vat!", z, dz, g_rel);
+                snprintf(raw, sizeof raw, "%s %.0f g resistance +%.2f mm above expected bottom (%.2f mm). Inspect FEP for debris.",
+                         trip == 2 ? "Hard" : "Sustained", g_rel, dz, vat.z_base);
+                vat_guard_trip(1, z, now_ms, msg, raw);
             }
         }
     } else if ((ph == 4 || ph == 5) && !vat.g_job_checked) {
@@ -1136,6 +1133,7 @@ static void sgvat_idle(uint64_t now_ms)
         vat.g_job_tripped = 0;
         vat.g_hit_ticks = 0;
         vat.g_pk_ticks = 0;
+        vat.g_hit_peak = 0.0;
         vat.g_trip_z = 0.0;
         vat.g_trip_high_z = 0.0;
         vat.g_trip_lift_ms = 0;
@@ -1306,36 +1304,77 @@ static void sgvat_idle(uint64_t now_ms)
             vat_rec_add(now_ms, VAT_HOLD, z, g_rel);
             if (g_rel > vat.g_peak)
                 vat.g_peak = g_rel;
-            if (vat.ticks >= VAT_HOLD_TICKS - 4) {
-                vat.g_set_sum += g_rel;
-                vat.g_set_n++;
-            }
+            if (g_rel > vat.hold_peak)
+                vat.hold_peak = g_rel;
+            vat.hold_ring[vat.hold_rn & 7] = g_rel;
+            vat.hold_rn++;
             vat.z_hit = z;
         }
-        if (vat.ticks >= VAT_HOLD_TICKS) {
-            vat.g_set = vat.g_set_n > 0 ? (vat.g_set_sum / vat.g_set_n) : vat.g_now;
-            vat.dz = vat.z_hit - vat.z_base;
-            vat.ramp = (vat.has_300 && vat.has_1000) ? (vat.z_300 - vat.z_1000) : 0.0;
-            vat.has_res = 1;
-            if (vat.hit_kind == 1 || vat.hit_kind == 4 || vat.dz > VAT_TEST_BAD_DZ)
-                snprintf(vat.verdict, sizeof vat.verdict, "debris");
-            else if (vat.dz > VAT_TEST_WARN_DZ)
-                snprintf(vat.verdict, sizeof vat.verdict, "warn");
-            else
-                snprintf(vat.verdict, sizeof vat.verdict, "clean");
-            vat_save_logs();
-            vat.z_ret = vat_safe_lift_z(vat.z_hit, vat.z_ret);
-            if (vat.z_ret > vat.z_hit + 0.1) {
-                vat.st = VAT_LIFT;
-                vat.ticks = 0;
-                vat.idle0 = lg_z_idle;
-                vat.stage_ms = now_ms;
-                snprintf(vat.msg, sizeof vat.msg, "Lifting to %.0f mm...", vat.z_ret);
-                move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+        if (vat.ticks >= VAT_HOLD_MIN_TICKS) {
+            double g_cur = vat.g_now, recent_drop = 0.0;
+            if (vat.hold_rn >= 4) {
+                double s_new = 0.0;
+                for (int i = 0; i < 4; i++)
+                    s_new += vat.hold_ring[(vat.hold_rn - 1 - i) & 7];
+                g_cur = s_new * 0.25;
+                if (vat.hold_rn >= 8) {
+                    double s_old = 0.0;
+                    for (int i = 4; i < 8; i++)
+                        s_old += vat.hold_ring[(vat.hold_rn - 1 - i) & 7];
+                    recent_drop = (s_old * 0.25) - g_cur;
+                }
+            }
+            double dz_now = vat.z_hit - vat.z_base;
+            if (vat_hold_should_extend(vat.hit_kind, dz_now, vat.hold_peak, g_cur,
+                                       recent_drop, vat.visc_pauses, vat.ticks)) {
+                if (vat.ticks == VAT_HOLD_MIN_TICKS)
+                    snprintf(vat.msg, sizeof vat.msg, "Thick resin — waiting for force to settle...");
             } else {
-                vat.st = VAT_IDLE;
-                vat_busy = 0;
-                snprintf(vat.msg, sizeof vat.msg, "Z=%.2f mm (dZ %+.2f mm)", vat.z_hit, vat.dz);
+                vat.g_set = g_cur;
+                vat.dz = dz_now;
+                float next_spd = vat.probe_spd;
+                const char *verd = "clean";
+                int at_max = (vat.ticks >= VAT_HOLD_MAX_TICKS) ? 1 : 0;
+                enum vat_hold_act act = vat_eval_hold(
+                    vat.hit_kind, vat.dz, vat.hold_peak, vat.g_set,
+                    recent_drop, vat.visc_pauses, at_max,
+                    (int)(now_ms - vat.t0_ms), VAT_TEST_MAX_MS,
+                    &next_spd, &verd);
+                if (act == VAT_ACT_RETRY) {
+                    float floor_z = (float)(vat.z_base - 1.0);
+                    if (floor_z < -3.0f)
+                        floor_z = -3.0f;
+                    vat.visc_pauses++;
+                    vat.probe_spd = next_spd;
+                    vat.st = VAT_PROBE;
+                    vat.ticks = 0;
+                    vat.hit_ticks = 0;
+                    vat.stale_ticks = 0;
+                    vat.hold_peak = 0.0;
+                    vat.hold_rn = 0;
+                    vat.has_300 = vat.has_600 = vat.has_1000 = 0;
+                    vat.stage_ms = now_ms;
+                    snprintf(vat.msg, sizeof vat.msg, "Viscous resin — slowing probe to %.2f mm/s...", (double)vat.probe_spd);
+                    move(0, 0, floor_z, vat.probe_spd);
+                } else {
+                    vat.ramp = (vat.has_300 && vat.has_1000) ? (vat.z_300 - vat.z_1000) : 0.0;
+                    vat.has_res = 1;
+                    snprintf(vat.verdict, sizeof vat.verdict, "%s", verd);
+                    vat_save_logs();
+                    vat.z_ret = vat_safe_lift_z(vat.z_hit, vat.z_ret);
+                    if (vat.z_ret > vat.z_hit + 0.1) {
+                        vat.st = VAT_LIFT;
+                        vat.ticks = 0;
+                        vat.idle0 = lg_z_idle;
+                        vat.stage_ms = now_ms;
+                        snprintf(vat.msg, sizeof vat.msg, "Lifting to %.0f mm...", vat.z_ret);
+                        move(0, 0, (float)vat.z_ret, VAT_LIFT_SPD);
+                    } else {
+                        vat.st = VAT_IDLE;
+                        vat_busy = 0;
+                        snprintf(vat.msg, sizeof vat.msg, "Z=%.2f mm (dZ %+.2f mm)", vat.z_hit, vat.dz);
+                    }
+                }
             }
         }
     } else if (vat.st == VAT_LIFT) {
@@ -1355,7 +1394,7 @@ static int sgvat_json(char *buf, size_t len)
     if (!vat_ok)
         return snprintf(buf, len, ",\"vat\":null");
     char msg[160], verd[24], tmsg[160];
-    int st, nb, hr, hk, gon, gdet, gbeep, gtrip;
+    int st, nb, hr, hk, gon, gdet, gbeep, gtrip, vp;
     double zb, zn, gn, zh, dz, gp, gs, rm;
     pthread_mutex_lock(&vat_lock);
     st = vat.st;
@@ -1363,6 +1402,7 @@ static int sgvat_json(char *buf, size_t len)
     gdet = vat_det_on < 0 ? 0 : (vat_det_on > 2 ? 2 : (int)vat_det_on);
     gbeep = vat_det_beep ? 1 : 0;
     gtrip = vat.g_job_tripped ? 1 : 0;
+    vp = vat.visc_pauses;
     zb = vat.z_base;
     nb = vat.n_base;
     zn = vat.z_now;
@@ -1380,7 +1420,7 @@ static int sgvat_json(char *buf, size_t len)
     pthread_mutex_unlock(&vat_lock);
     return snprintf(buf, len,
         ",\"vat\":{\"ok\":1,\"on\":%d,\"det\":%d,\"det_beep\":%d,\"trip\":%d,\"tmsg\":\"%s\",\"st\":%d,\"z_base\":%.3f,\"n_base\":%d,"
-        "\"z_now\":%.2f,\"g_now\":%.0f,\"has_res\":%d,\"kind\":%d,\"verdict\":\"%s\","
+        "\"z_now\":%.2f,\"g_now\":%.0f,\"has_res\":%d,\"kind\":%d,\"vp\":%d,\"verdict\":\"%s\","
         "\"z_hit\":%.3f,\"dz\":%.3f,\"g_peak\":%.0f,\"g_set\":%.0f,\"ramp\":%.3f,\"msg\":\"%s\"}",
-        gon, gdet, gbeep, gtrip, tmsg, st, zb, nb, zn, gn, hr, hk, verd, zh, dz, gp, gs, rm, msg);
+        gon, gdet, gbeep, gtrip, tmsg, st, zb, nb, zn, gn, hr, hk, vp, verd, zh, dz, gp, gs, rm, msg);
 }

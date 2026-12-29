@@ -135,6 +135,7 @@ static void sgmx_cmd(const char *c, char *res, size_t len);
 static void sgmx_tick(void);
 static int sgmx_json(char *buf, size_t len);
 static void sgefc_cmd(const char *c, char *res, size_t len);
+static void sgaw_cmd(const char *c, char *res, size_t len);
 static void sgefc_tick(void);
 static int sgefc_json(char *buf, size_t len);
 static void sglumen_tick(void);
@@ -554,7 +555,7 @@ static int cq_n, cq_flushing;
 
 static int cmd_class(const char *c)
 {
-    static const char *const c1[] = {"gsync ", "mx ", "slowset ", "slowlayers ", "dynlift ", "peel ", "tiltauto "};
+    static const char *const c1[] = {"gsync ", "mx ", "aw ", "slowset ", "slowlayers ", "dynlift ", "peel ", "tiltauto "};
     static const char *const c2[] = {"wait ", "waitmin2 ", "waitearly ", "waitov "};
     for (unsigned i = 0; i < sizeof c1 / sizeof c1[0]; i++)
         if (strncmp(c, c1[i], strlen(c1[i])) == 0)
@@ -765,6 +766,8 @@ static void run_cmd(const char *id, char *c)
         sgmx_cmd(c + 3, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "efc ", 4) == 0) {
         sgefc_cmd(c + 4, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "aw ", 3) == 0) {
+        sgaw_cmd(c + 3, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "lcdoff", 6) == 0) {
         sglevel_blink_stop();
         sgdisp_cmd("off", cmd_res, sizeof cmd_res);

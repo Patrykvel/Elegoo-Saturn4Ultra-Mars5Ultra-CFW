@@ -4660,6 +4660,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       <div class="seg" id="calhubseg" role="tablist" aria-label="Calibration tools">
         <button type="button" role="tab" data-csub="exposure" class="on">Exposure Calibration</button>
         <button type="button" role="tab" data-csub="efc"><span class="ttdot" id="cdot-efc"></span>Elephant Foot</button>
+        <button type="button" role="tab" data-csub="aw" id="awtab"><span class="ttdot" id="cdot-aw"></span>Anti-Warp</button>
         <button type="button" role="tab" data-csub="leveling">Bed Leveling</button>
         <button type="button" role="tab" data-csub="sensor">Force Sensor</button>
       </div>
@@ -4675,6 +4676,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         </div>
         <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> / <code>.ctb</code> across 1–8 independent exposure zones with raised nameplate tabs</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-12" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Exposure Calibration Studio" data-tip-t="User Manual · Exposure Calibration" data-tip-d="Opens the online guide for Exposure Calibration Studio in a new tab.">?</a>
     </div>
 
     <div class="lvl-modebar" id="calviewbar" role="tablist" aria-label="Exposure calibration workspace">
@@ -4926,6 +4928,235 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     </div>
   </section>
 
+  <section class="card" id="awcard" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Anti-Warp</span>
+          <span class="dlpill" id="awpill">OFF</span>
+          <span class="dlpill red">Experimental</span>
+        </div>
+        <div class="sub" id="awstate">Off · Splits normal layers into complementary passes to cut resin shrinkage</div>
+      </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-23" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Anti-Warp" data-tip-t="User Manual · Anti-Warp" data-tip-d="Opens the online guide for Anti-Warp multi-pass exposure and the A/B flatness test in a new tab.">?</a>
+    </div>
+
+    <div class="fgrp-box mt-3">
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="awsw">Enable Anti-Warp</label>
+          <div class="sub">Splits normal layers into separate exposures without lifting between passes</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="awsw" role="switch"></label>
+      </div>
+    </div>
+    <div class="mxban" id="awban" hidden></div>
+
+    <div class="lvl-modebar" role="tablist" aria-label="Anti-Warp workspace">
+      <button type="button" role="tab" id="awtune" class="lvl-mbtn on" aria-selected="true" aria-controls="awsettings">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="4" y="4" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="15.5" y="4" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6" opacity=".45"/>
+            <rect x="4" y="15.5" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6" opacity=".45"/>
+            <rect x="15.5" y="15.5" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Anti-Warp Settings</b>
+          <small>Exposure pattern, grid pitch &amp; dark interval</small>
+        </span>
+      </button>
+      <button type="button" role="tab" id="awcal" class="lvl-mbtn" aria-selected="false" aria-controls="awtest">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="3.5" y="5.5" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="12" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="18.5" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>A/B Flatness Test (.goo)</b>
+          <small>Generate &amp; print supported test strips from your Resin Profile</small>
+        </span>
+      </button>
+    </div>
+
+    <!-- VIEW 1: ANTI-WARP SETTINGS -->
+    <div class="lvl-shell" id="awsettings" role="tabpanel" aria-labelledby="awtune">
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="awvtag">3-Pass · Islands → Bridges → Fill</span>
+            <span class="dlpill" id="awbadge">300 µm · 1000 ms</span>
+          </div>
+          <div class="tcurve-wrap"><svg id="awdiag" viewBox="0 0 620 306" role="img" aria-label="Visual diagram of Anti-Warp multi-pass exposure"></svg></div>
+          <div class="dw-steps" id="awsteps" data-for="awdiag"></div>
+          <div class="tune-about" id="awguide"></div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">Exposure Settings</h3>
+
+            <div class="lvl-panel">
+              <div>
+                <div class="label mb-1">Pattern</div>
+                <div class="seg full" id="awmode" role="group" aria-label="Exposure pattern">
+                  <button type="button" id="awtwo" data-passes="2">2-Pass (Checkerboard)</button>
+                  <button type="button" id="awthree" data-passes="3" class="on">3-Pass (Islands)</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awpitch">Grid pitch</label>
+                  <span class="sg-cap-sub">Pattern repeat spacing (300–3,000 µm)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease grid pitch">−</button>
+                  <span class="sg-step-val"><input id="awpitch" type="number" min="300" max="3000" step="1" value="300" data-inc="50" inputmode="numeric" required><em>µm</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase grid pitch">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awpct">Pass exposure</label>
+                  <span class="sg-cap-sub">Per-pass UV time to offset UV bleed (50–100%)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease pass exposure">−</button>
+                  <span class="sg-step-val"><input id="awpct" type="number" min="50" max="100" step="1" value="100" data-inc="5" inputmode="numeric" required><em>%</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase pass exposure">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awdwell">Min dark interval</label>
+                  <span class="sg-cap-sub">Pause between passes incl. transfer (0–5,000 ms)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease minimum dark interval">−</button>
+                  <span class="sg-step-val"><input id="awdwell" type="number" min="0" max="5000" step="1" value="1000" data-inc="100" inputmode="numeric" required><em>ms</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase minimum dark interval">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awfrom">Start layer</label>
+                  <span class="sg-cap-sub">0 = Auto after bottom &amp; transition layers</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease start layer">−</button>
+                  <span class="sg-step-val"><input id="awfrom" type="number" min="0" max="1000" step="1" value="0" data-inc="1" inputmode="numeric" required><em>L</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase start layer">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fgrp-box">
+              <div class="tune-row">
+                <div class="minw0">
+                  <label class="tune-title" for="awphase">Shift pattern</label>
+                  <div class="sub">Alternates half-cell offset each layer to stagger seams</div>
+                </div>
+                <label class="hsw hsw-bare"><input type="checkbox" id="awphase" role="switch" checked></label>
+              </div>
+              <div class="tune-row">
+                <div class="minw0">
+                  <label class="tune-title" for="awprev">Check previous layer</label>
+                  <div class="sub">Defers unsupported overhangs to the final pass</div>
+                </div>
+                <label class="hsw hsw-bare"><input type="checkbox" id="awprev" role="switch" checked></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="awstat" role="status">Ready · each pixel receives 1× normal exposure with no extra lift.</div>
+            <div class="err-line" id="awerr" role="alert" hidden></div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="awapply">Apply</button>
+              <button type="button" class="btn" id="awreset">Revert</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: A/B FLATNESS TEST (.GOO) -->
+    <div class="lvl-shell" id="awtest" role="tabpanel" aria-labelledby="awcal" hidden>
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="awcalvtag">Build Plate · Flatness Test Preview</span>
+            <span class="dlpill" id="awcalbadge">3 × 100×15 mm · Print B</span>
+          </div>
+          <div class="tcurve-wrap"><svg id="awcalsvg" viewBox="0 0 620 340" role="img" aria-label="Build plate and support profile preview of three flatness test strips"></svg></div>
+          <div class="tune-about">
+            <b>Integrated breakaway supports</b>
+            Generates a ready-to-print <code>.goo</code> sliced with your active Resin Profile. All three strips (1.0, 1.5, and 2.0 mm) sit on tapered supports above bottom and transition layers so 100% of each strip prints as normal layers and snaps off without bending.
+          </div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">A/B Flatness Test Print</h3>
+
+            <div class="lvl-panel">
+              <div>
+                <div class="label mb-1">Test run</div>
+                <div class="seg full" id="awrunmode" role="group" aria-label="Flatness test run mode">
+                  <button type="button" id="awruna" data-run="a">Print A · Standard (OFF)</button>
+                  <button type="button" id="awrunb" data-run="b" class="on">Print B · Anti-Warp (ON)</button>
+                </div>
+              </div>
+
+              <div class="label">Test print layers</div>
+              <div class="sg-cap-grid">
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Bottom layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" data-caldelta="-1" data-for="awcalbot" aria-label="Decrease bottom layers">−</button>
+                    <span class="sg-step-val"><input id="awcalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" data-caldelta="1" data-for="awcalbot" aria-label="Increase bottom layers">+</button>
+                  </div>
+                </div>
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Transition layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" data-caldelta="-1" data-for="awcaltrans" aria-label="Decrease transition layers">−</button>
+                    <span class="sg-step-val"><input id="awcaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" data-caldelta="1" data-for="awcaltrans" aria-label="Increase transition layers">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mxban" id="awcalrp"></div>
+            </div>
+
+            <ol class="cal-wiz-list">
+              <li><span>Run <b>Print A (Standard)</b> and <b>Print B (Anti-Warp)</b> with the same resin and temperature — Generate &amp; Print switches Anti-Warp automatically for each run.</span></li>
+              <li><span>Wash, dry, and snap strips off the supports without flexing. Thickness and <b>STD / AW</b> tags are engraved flush into the top face.</span></li>
+              <li><span>Lay the flat top face on glass and measure the max gap with a feeler gauge after drying, after 24 h, and after 3–7 days.</span></li>
+            </ol>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="awcalprog" role="status">Ready — uses your active Resin Profile &amp; integrated supports.</div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="awgencal">Generate &amp; Print Test (.goo)</button>
+              <button type="button" class="btn" id="awdlcal">Download .goo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="card" id="efccard" hidden>
     <div class="cal-head">
       <div class="minw0">
@@ -4935,6 +5166,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         </div>
         <div class="sub" id="efcstate">Off · Stops the first layers from flaring out · works with any slicer</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-13" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Elephant Foot Compensation" data-tip-t="User Manual · Elephant Foot Compensation" data-tip-d="Opens the online guide for Live 2-Stage EFC and the 6-zone cube test in a new tab.">?</a>
     </div>
 
     <div class="fgrp-box mt-3">
@@ -5162,6 +5394,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         </div>
         <div class="sub">Measures your build plate gently below spring preload — run the 7-step puck wizard or a quick 4-paper check</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-15" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Bed Leveling" data-tip-t="User Manual · Bed Leveling" data-tip-d="Opens the online guide for the 7-step puck Bed Leveling wizard in a new tab.">?</a>
     </div>
 
     <!-- Clean 2-card mode selector directly under header -->
@@ -5419,6 +5652,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         </div>
         <div class="sub" id="calcur">Calibrate sensor sensitivity and build-plate weight for accurate live force, Dynamic Wait, Lift, and Tilt</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-16" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Force Sensor Calibration" data-tip-t="User Manual · Force Sensor Calibration" data-tip-d="Opens the online guide for 5-step Force Sensor Calibration in a new tab.">?</a>
     </div>
 
     <div class="lvl-shell">
@@ -6658,6 +6892,7 @@ function render() {
   if (typeof lvlRender === "function") lvlRender();
   exRender(); rpRender();
   efcRender();
+  awRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   if (typeof msQuickRender === "function") msQuickRender();
@@ -8070,11 +8305,12 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#heatapply", "#dwdb", "label:ha
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
+  "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
-const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";
+const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #awcard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";
 const GFX = 'canvas, svg[role="img"]', GREY = "opacity: .45; filter: grayscale(.8);";
 document.head.insertAdjacentHTML("beforeend", `<style>
   body.out :is(${WRITE_SEL}):not(:is(${WRITE_CARDS}) *) { opacity: .45; cursor: default; }
@@ -11413,6 +11649,498 @@ $("wtdel").addEventListener("click", async () => {
   WT.sel.clear(); wtLoadLogs();
 });
 
+// Calibration Zone — Anti-Warp Settings, Live Pass Diagram & A/B Flatness .goo Test
+const awRender = (() => {
+  const card = $("awcard"), fields = ["awpitch", "awpct", "awdwell", "awfrom"].map($);
+  let stages = 3, dirty = false, busy = false, error = "";
+  let testRun = "b", calLayDirty = false, calRpSig = "";
+
+  const conflict = () => L?.mx?.on ? "Multi Exposure" : L?.efc?.cal ? "Elephant Foot calibration" : "";
+  const printing = () => L?.job?.active || cfwIsPrinting() || !!L?.aw?.st;
+  const writable = () => !!L?.aw?.avail && ST.sensor.ok && !printing();
+  const fT = v => (+v.toFixed(2)).toString();
+  const rpInfo = () => typeof window.efcResolveCalParams === "function"
+    ? window.efcResolveCalParams()
+    : {lhUm: 50, botExpo: 25, normExpo: 2.5, waitS: 2.0, botWaitS: 2.0, uvPct: 100, botN: 4, transN: 6, rpName: "", fromProfile: false};
+
+  function setVal(el, v) {
+    if (el && document.activeElement !== el && el.value !== String(v)) el.value = String(v);
+  }
+
+  function readDraft() {
+    const pitch = Math.max(300, Math.min(3000, Math.round(fields[0].valueAsNumber || 300)));
+    const pct = Math.max(50, Math.min(100, Math.round(isFinite(fields[1].valueAsNumber) ? fields[1].valueAsNumber : 100)));
+    const dwell = Math.max(0, Math.min(5000, Math.round(isFinite(fields[2].valueAsNumber) ? fields[2].valueAsNumber : 1000)));
+    const from = Math.max(0, Math.min(1000, Math.round(isFinite(fields[3].valueAsNumber) ? fields[3].valueAsNumber : 0)));
+    return {stages, pitch, pct, dwell, from, phase: $("awphase").checked, prev: $("awprev").checked};
+  }
+
+  // ---------- View 1: Apple/OrbitOS Multi-Pass Schematic (620 × 306, matches #efcdiag) ----------
+  function renderSettingsSvg() {
+    const svg = $("awdiag");
+    if (!svg) return;
+    const d = readDraft();
+    const rp = rpInfo();
+    const tNorm = rp.normExpo > 0 ? rp.normExpo : 2.5;
+    const tPass = Math.max(0.1, tNorm * (d.pct / 100));
+    const dwellS = d.dwell / 1000;
+    const tTotal = d.stages * tPass + (d.stages - 1) * dwellS;
+    const livePass = !dirty && L?.aw?.st === 2 ? (L.aw.pass || 0) : 0;
+    const rpTag = rp.fromProfile ? (rp.rpName.length > 22 ? rp.rpName.slice(0, 21) + "…" : rp.rpName) : "";
+    const key = `${d.stages}|${d.pitch}|${d.pct}|${d.dwell}|${d.from}|${d.phase ? 1 : 0}|${d.prev ? 1 : 0}|${fT(tNorm)}|${rp.fromProfile ? 1 : 0}|${rpTag}|${livePass}`;
+    if (svg.dataset.dkey === key) return;
+    svg.dataset.dkey = key;
+
+    const two = d.stages === 2;
+    if ($("awvtag")) $("awvtag").textContent = two ? "2-Pass · Checkerboard Split" : "3-Pass · Islands → Bridges → Fill";
+    if ($("awbadge")) $("awbadge").textContent = `${d.pitch} µm · ${d.pct}% · ${d.dwell} ms`;
+
+    const srcNote = rp.fromProfile
+      ? `${esc(rpTag)} · ${d.pct < 100 ? d.pct + "% · " : ""}${fT(tPass)}s/pass`
+      : `Example · ${d.pct < 100 ? d.pct + "% · " : ""}${fT(tPass)}s/pass`;
+    const per = Math.round((two ? 14 : 10) + ((d.pitch - 300) / 2700) * (two ? 14 : 10));
+    const core = two ? per * 0.5 : per * (2 / 3);
+    const gap = per - core;
+    const r = (x, y, w, h) => `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}"/>`;
+    const mA = r(0, 0, core, core), mB = r(core, 0, gap, core) + r(0, core, core, gap), mC = r(core, core, gap, gap);
+
+    const defs = `<defs>` +
+      `<linearGradient id="aw-bad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--bad)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--bad)" stop-opacity=".30"/></linearGradient>` +
+      `<linearGradient id="aw-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cblue)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--cblue)" stop-opacity=".32"/></linearGradient>` +
+      `<linearGradient id="aw-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".32"/></linearGradient>` +
+      `<linearGradient id="aw-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--warn)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--warn)" stop-opacity=".30"/></linearGradient>` +
+      `<pattern id="aw-p1" width="${per}" height="${per}" patternUnits="userSpaceOnUse"><g fill="var(--cblue)" fill-opacity=".55">${two ? mA + mC : mA}</g></pattern>` +
+      `<pattern id="aw-p2" width="${per}" height="${per}" patternUnits="userSpaceOnUse"><g fill="var(--gfill)" fill-opacity=".55">${mB}</g></pattern>` +
+      `<pattern id="aw-p3" width="${per}" height="${per}" patternUnits="userSpaceOnUse"><g fill="var(--warn)" fill-opacity=".62">${mC}</g></pattern>` +
+      `</defs>`;
+
+    // Top-right: segmented flat cured bar (linked to hover spotlight data-p="1|2|3")
+    const segs = two
+      ? [[0, 30, 1], [30, 30, 2], [60, 30, 1], [90, 30, 2], [120, 30, 1], [150, 30, 2]]
+      : [[0, 28, 1], [28, 14, 2], [42, 18, 3], [60, 28, 1], [88, 14, 2], [102, 18, 3], [120, 28, 1], [148, 14, 2], [162, 18, 3]];
+    const fills = ["", "url(#aw-b)", "url(#aw-g)", "url(#aw-a)"];
+    const cols = ["", "var(--cblue)", "var(--gfill)", "var(--warn)"];
+    const rightSegs = segs.map(([ox, sw, p]) =>
+      `<g class="dg-p" data-p="${p}">` +
+        `<rect class="dg-zone" x="${375 + ox}" y="88" width="${sw}" height="28" rx="2" fill="${fills[p]}" opacity=".34"/>` +
+        `<rect class="dg-stroke" x="${375 + ox}" y="88" width="${sw}" height="28" rx="2" fill="none" stroke="${cols[p]}" stroke-width="1.3"/>` +
+      `</g>`
+    ).join("");
+
+    // Bottom: mini frosted LCD masks + proportional horizontal timeline
+    const passes = two
+      ? [{p: 1, lbl: "1 · Checks A", pat: "url(#aw-p1)", grad: "url(#aw-b)", col: "var(--cblue)", txt: "var(--cblue)"},
+         {p: 2, lbl: "2 · Checks B", pat: "url(#aw-p2)", grad: "url(#aw-g)", col: "var(--gfill)", txt: "var(--gtxt)"}]
+      : [{p: 1, lbl: "1 · Islands", pat: "url(#aw-p1)", grad: "url(#aw-b)", col: "var(--cblue)", txt: "var(--cblue)"},
+         {p: 2, lbl: "2 · Bridges", pat: "url(#aw-p2)", grad: "url(#aw-g)", col: "var(--gfill)", txt: "var(--gtxt)"},
+         {p: 3, lbl: "3 · Fill",    pat: "url(#aw-p3)", grad: "url(#aw-a)", col: "var(--warn)",  txt: "var(--ambertxt)"}];
+
+    const barX = 24, barW = 572, barY = 256, barH = 26;
+    const darkGap = d.dwell > 0 ? (two ? 54 : 42) : 12;
+    const segW = Math.floor((barW - darkGap * (passes.length - 1)) / passes.length);
+    const mW = two ? 132 : 108, mH = 44, mY = 198;
+
+    let bottomSec = "";
+    passes.forEach((ps, i) => {
+      const bx = barX + i * (segW + darkGap);
+      const cx = bx + segW / 2;
+      const mx = Math.round(cx - mW / 2);
+      const isLive = livePass === ps.p;
+      bottomSec +=
+        `<g class="dg-p" data-p="${ps.p}">` +
+          `<rect x="${mx}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="var(--card2)" fill-opacity=".55"/>` +
+          `<rect class="dg-zone" x="${mx + 2}" y="${mY + 2}" width="${mW - 4}" height="${mH - 4}" rx="5" fill="${ps.pat}" opacity="${isLive ? ".95" : ".80"}"/>` +
+          `<rect class="dg-stroke" x="${mx}" y="${mY}" width="${mW}" height="${mH}" rx="7" fill="none" stroke="${isLive ? "var(--ink)" : ps.col}" stroke-width="${isLive ? "2.2" : "1.5"}"/>` +
+          `<rect x="${(cx - 38).toFixed(1)}" y="${mY + 13}" width="76" height="18" rx="9" fill="var(--canvas-bg)" fill-opacity=".86" stroke="${ps.col}" stroke-width="1"/>` +
+          `<text x="${cx.toFixed(1)}" y="${mY + 25.5}" text-anchor="middle" fill="${ps.txt}" font-size="9.5" font-weight="700" font-family="var(--font-sans)">${ps.lbl}</text>` +
+          `<line x1="${cx.toFixed(1)}" y1="${mY + mH + 2}" x2="${cx.toFixed(1)}" y2="${barY - 2}" stroke="${ps.col}" stroke-width="1" stroke-dasharray="2 2" opacity=".45"/>` +
+          `<rect class="dg-zone" x="${bx}" y="${barY}" width="${segW}" height="${barH}" rx="6" fill="${ps.grad}" opacity=".28"/>` +
+          `<rect class="dg-stroke" x="${bx}" y="${barY}" width="${segW}" height="${barH}" rx="6" fill="none" stroke="${ps.col}" stroke-width="1.5"/>` +
+          `<text x="${cx.toFixed(1)}" y="${barY + 17}" text-anchor="middle" fill="${ps.txt}" font-size="10.5" font-weight="600" font-family="var(--font-mono)">Pass ${ps.p} · ${fT(tPass)} s</text>` +
+        `</g>`;
+      if (i < passes.length - 1) {
+        const gx = bx + segW + darkGap / 2;
+        bottomSec +=
+          `<path d="M${(gx - 12).toFixed(1)} ${mY + 22} H${(gx + 10).toFixed(1)} M${(gx + 5).toFixed(1)} ${mY + 17} L${(gx + 11).toFixed(1)} ${mY + 22} L${(gx + 5).toFixed(1)} ${mY + 27}" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+          (d.dwell > 0
+            ? `<text x="${gx.toFixed(1)}" y="${barY + 16}" text-anchor="middle" fill="var(--muted)" font-size="9" font-family="var(--font-mono)">${dwellS >= 1 ? fT(dwellS) + "s" : d.dwell + "ms"}</text>`
+            : "");
+      }
+    });
+
+    const optLine = `Shift ${d.phase ? "ON" : "OFF"} · Prev ${d.prev ? "ON" : "OFF"} · Start ${d.from > 0 ? "L" + d.from : "Auto"}`;
+    svg.innerHTML = defs +
+      `<line x1="310" y1="14" x2="310" y2="158" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>` +
+      `<line x1="20" y1="168" x2="600" y2="168" stroke="var(--line)" stroke-width="1" opacity=".7"/>` +
+
+      // Top-left: Without Anti-Warp (bowing bar)
+      `<text x="155" y="24" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITHOUT ANTI-WARP</text>` +
+      `<line x1="54" y1="124" x2="256" y2="124" stroke="var(--bd3)" stroke-width="1.5" stroke-dasharray="3 3" opacity=".65"/>` +
+      `<path d="M65 72 Q155 104 245 72 L245 98 Q155 128 65 98 Z" fill="url(#aw-bad)" opacity=".28"/>` +
+      `<path d="M65 72 Q155 104 245 72 L245 98 Q155 128 65 98 Z" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linejoin="round"/>` +
+      `<path d="M84 62 H126 M121 58 L127 62 L121 66 M226 62 H184 M189 58 L183 62 L189 66" stroke="var(--errtxt)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` +
+      `<text x="155" y="65" text-anchor="middle" fill="var(--errtxt)" font-size="9.5" font-weight="600" font-family="var(--font-sans)">shrink</text>` +
+      `<text x="155" y="152" text-anchor="middle" fill="var(--errtxt)" font-size="10.5" font-family="var(--font-sans)">Single ${fT(tNorm)} s flash · cumulative warp</text>` +
+
+      // Top-right: With Anti-Warp (flat segmented bar)
+      `<g class="dg-p" data-p="3">` +
+        `<text x="465" y="24" text-anchor="middle" fill="var(--gtxt)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">WITH ANTI-WARP</text>` +
+        `<line class="dg-stroke" x1="364" y1="124" x2="566" y2="124" stroke="var(--gfill)" stroke-width="1.5" stroke-dasharray="3 3" opacity=".55"/>` +
+      `</g>` +
+      rightSegs +
+      `<text x="465" y="68" text-anchor="middle" fill="var(--ink2)" font-size="10.5" font-weight="500" font-family="var(--font-sans)">Isolated stress cells · flat plane</text>` +
+      `<text x="465" y="152" text-anchor="middle" fill="var(--gtxt)" font-size="10.5" font-weight="600" font-family="var(--font-mono)">${d.stages}-Pass · ${d.pitch} µm · ${d.pct < 100 ? d.pct + "% time" : "1× dose/px"}</text>` +
+
+      // Bottom: Sequence header + masks + timeline
+      `<text x="24" y="186" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="0.8" font-family="var(--font-sans)">NORMAL LAYER SEQUENCE · NO LIFT BETWEEN PASSES</text>` +
+      `<text x="596" y="186" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">${srcNote}</text>` +
+      bottomSec +
+      `<text x="${barX}" y="297" fill="var(--muted)" font-size="9.5" font-family="var(--font-mono)">0 s</text>` +
+      `<text x="310" y="297" text-anchor="middle" fill="var(--ink2)" font-size="9.5" font-family="var(--font-mono)">${optLine}</text>` +
+      `<g class="dg-p" data-p="3">` +
+        `<text x="${barX + barW}" y="297" text-anchor="end" fill="var(--gtxt)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${fT(tTotal)} s → 1 peel</text>` +
+      `</g>`;
+
+    if ($("awsteps")) {
+      $("awsteps").innerHTML = two
+        ? `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="b"></i>1. Checks A (${fT(tPass)} s)</div><small>Cures alternating squares first, breaking continuous shrinkage across the layer.</small></div>` +
+          `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Checks B (${fT(tPass)} s)</div><small>Fills the complementary squares after a ${d.dwell} ms dark pause.</small></div>` +
+          `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. Single peel (${fT(tTotal)} s)</div><small>Each pixel cures once at ${d.pct}% time · zero extra lift or tilt motion.</small></div>`
+        : `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="b"></i>1. Islands (${fT(tPass)} s)</div><small>Isolated ${d.pitch} µm cores cure first and shrink freely without pulling neighbors.</small></div>` +
+          `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Bridges (${fT(tPass)} s)</div><small>Short bridges join cured islands after a ${d.dwell} ms dark relaxation pause.</small></div>` +
+          `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i class="w"></i>3. Fill (${fT(tPass)} s)</div><small>Remaining gaps${d.prev ? " & overhangs" : ""} finish the layer before a single peel.</small></div>`;
+    }
+    if ($("awguide")) {
+      $("awguide").innerHTML =
+        `<b>About Anti-Warp &amp; Pass Exposure</b>` +
+        `Splits each normal layer into mutually exclusive masks with no lift between passes so resin shrinks in small isolated cells instead of bowing the whole part. ` +
+        `Start at <b>100%</b> pass exposure (${fT(tNorm)} s); if fine grids (300–500 µm) or translucent resins show slight overexposure from UV bleed across cell borders, reduce <b>Pass exposure</b> to <b>85–95%</b> instead of lowering UV PWM.`;
+    }
+  }
+
+  // ---------- View 2: Apple/OrbitOS Build Plate + Breakaway Support Preview (620 × 340, matches #efccalsvg) ----------
+  function calOpts() {
+    const d = readDraft();
+    const botRaw = parseDec($("awcalbot") && $("awcalbot").value);
+    const transRaw = parseDec($("awcaltrans") && $("awcaltrans").value);
+    return {
+      run: testRun,
+      stages: d.stages,
+      pct: d.pct,
+      dwell: d.dwell,
+      botN: isFinite(botRaw) ? Math.max(1, Math.min(20, Math.round(botRaw))) : null,
+      transN: isFinite(transRaw) ? Math.max(0, Math.min(30, Math.round(transRaw))) : null
+    };
+  }
+
+  function renderCalSvg() {
+    const svg = $("awcalsvg");
+    if (!svg) return;
+    const opts = calOpts();
+    const tgt = window.SG_TARGET || {tid: "s4u12k_revB", mmW: 218.88, mmH: 122.88};
+    const plan = typeof window.awCalcFlatnessStats === "function" ? window.awCalcFlatnessStats(opts) : null;
+    const isB = opts.run === "b";
+    const estMin = plan ? Math.max(1, Math.round(plan.estSec / 60)) : 12;
+    const liftZ = plan ? plan.liftZ : 3.5;
+    const liftL = plan ? plan.liftLayers : 70;
+    const totalL = plan ? plan.totalLayers : 110;
+    const btL = plan ? (plan.botN + plan.transN) : 10;
+    const key = `${tgt.tid}|${isB ? "b" : "a"}|${liftL}|${totalL}|${btL}|${estMin}|${opts.stages}`;
+    if (svg.dataset.dkey === key) return;
+    svg.dataset.dkey = key;
+
+    if ($("awcalbadge")) $("awcalbadge").textContent = `3 × 100×15 mm · ${isB ? "Print B (AW)" : "Print A (STD)"}`;
+
+    const accent = isB ? "var(--gfill)" : "var(--cblue)";
+    const accentTxt = isB ? "var(--gtxt)" : "var(--cblue)";
+    const gradId = isB ? "ac-g" : "ac-b";
+    const tag = isB ? "AW" : "STD";
+
+    // Fit real printer build plate proportionally inside (36..584, 30..234)
+    const boxW = 548, boxH = 200;
+    const sc = Math.min(boxW / tgt.mmW, boxH / tgt.mmH);
+    const pw = tgt.mmW * sc, ph = tgt.mmH * sc;
+    const px0 = (620 - pw) * 0.5, py0 = 30 + (boxH - ph) * 0.5;
+    const sw = 100 * sc, sh = 15 * sc, pitch = 21 * sc;
+    const sx = px0 + (pw - sw) * 0.5;
+    const syStart = py0 + (ph - (3 * sh + 2 * (pitch - sh))) * 0.5;
+    const rm = 1.0 * sc;
+
+    const defs = `<defs>` +
+      `<linearGradient id="ac-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cblue)" stop-opacity=".34"/><stop offset="100%" stop-color="var(--cblue)" stop-opacity=".12"/></linearGradient>` +
+      `<linearGradient id="ac-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--gfill)" stop-opacity=".34"/><stop offset="100%" stop-color="var(--gfill)" stop-opacity=".12"/></linearGradient>` +
+      `<linearGradient id="ac-surf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--fill1)" stop-opacity=".95"/><stop offset="100%" stop-color="var(--card2)" stop-opacity=".55"/></linearGradient>` +
+      `<pattern id="ac-grid" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="4" height="4" rx="1" fill="var(--gfill)" fill-opacity=".24"/></pattern>` +
+      `</defs>`;
+
+    const labels = ["2.0 mm", "1.5 mm", "1.0 mm"];
+    const stripsSvg = labels.map((lbl, i) => {
+      const sy = syStart + i * pitch;
+      return `<rect x="${(sx - rm).toFixed(1)}" y="${(sy - rm).toFixed(1)}" width="${(sw + rm * 2).toFixed(1)}" height="${(sh + rm * 2).toFixed(1)}" rx="5" fill="var(--card2)" fill-opacity=".38" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 2"/>` +
+        `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" rx="3.5" fill="url(#${gradId})" stroke="${accent}" stroke-width="1.5"/>` +
+        (isB ? `<rect x="${(sx + 1).toFixed(1)}" y="${(sy + 1).toFixed(1)}" width="${(sw - 2).toFixed(1)}" height="${(sh - 2).toFixed(1)}" rx="2.5" fill="url(#ac-grid)"/>` : "") +
+        `<text x="${(sx + 10).toFixed(1)}" y="${(sy + sh * 0.5 + 3.5).toFixed(1)}" fill="var(--ink)" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${lbl.replace(" ", "")} · ${tag}</text>` +
+        `<rect x="${(sx + sw - 54).toFixed(1)}" y="${(sy + sh * 0.5 - 8.5).toFixed(1)}" width="48" height="17" rx="8.5" fill="var(--canvas-bg)" fill-opacity=".86" stroke="${accent}" stroke-width="1"/>` +
+        `<text x="${(sx + sw - 30).toFixed(1)}" y="${(sy + sh * 0.5 + 3.2).toFixed(1)}" text-anchor="middle" fill="${accentTxt}" font-size="9.5" font-weight="700" font-family="var(--font-mono)">${lbl}</text>`;
+    }).join("");
+
+    // Side-elevation diagram of breakaway supports & strip (y = 266..332)
+    let pillars = "";
+    for (let i = 0; i < 11; i++) {
+      const px = 42 + i * 31.6;
+      pillars += `<path d="M${(px - 3.5).toFixed(1)} 321 L${(px - 2.2).toFixed(1)} 314 L${(px - 2.2).toFixed(1)} 297 L${(px - 0.9).toFixed(1)} 290 H${(px + 0.9).toFixed(1)} L${(px + 2.2).toFixed(1)} 297 L${(px + 2.2).toFixed(1)} 314 L${(px + 3.5).toFixed(1)} 321 Z" fill="var(--ink2)" fill-opacity=".42"/>`;
+    }
+
+    svg.innerHTML = defs +
+      `<text x="310" y="17" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">BACK OF PLATE (Z COLUMN)</text>` +
+      `<rect x="${px0.toFixed(1)}" y="${py0.toFixed(1)}" width="${pw.toFixed(1)}" height="${ph.toFixed(1)}" rx="12" fill="var(--card2)" fill-opacity=".22" stroke="var(--bd3)" stroke-width="1.3" stroke-dasharray="4 3"/>` +
+      `<line x1="${(px0 + pw / 2).toFixed(1)}" y1="${(py0 + 6).toFixed(1)}" x2="${(px0 + pw / 2).toFixed(1)}" y2="${(py0 + ph - 6).toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>` +
+      `<line x1="${(px0 + 6).toFixed(1)}" y1="${(py0 + ph / 2).toFixed(1)}" x2="${(px0 + pw - 6).toFixed(1)}" y2="${(py0 + ph / 2).toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>` +
+      stripsSvg +
+      `<text x="${(px0 + pw - 8).toFixed(1)}" y="${(py0 + ph - 6).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="9" font-family="var(--font-mono)">${tgt.mmW.toFixed(0)}×${tgt.mmH.toFixed(0)} mm</text>` +
+      `<text x="310" y="249" text-anchor="middle" fill="var(--ink2)" font-size="10" font-weight="700" letter-spacing="1.1" font-family="var(--font-sans)">▲ FRONT OF PRINTER (TOUCHSCREEN) ▲</text>` +
+
+      // Bottom architectural side-profile strip
+      `<line x1="24" y1="260" x2="596" y2="260" stroke="var(--line)" stroke-width="1" opacity=".7"/>` +
+      `<text x="28" y="274" fill="var(--muted)" font-size="9.5" font-weight="700" letter-spacing="0.7" font-family="var(--font-sans)">SIDE PROFILE · SUPPORTED ABOVE BOTTOM &amp; TRANSITION (${btL} L)</text>` +
+      `<line x1="28" y1="327" x2="372" y2="327" stroke="var(--bd3)" stroke-width="2" stroke-linecap="round"/>` +
+      `<polygon points="36,327 364,327 368,321 32,321" fill="url(#ac-surf)" stroke="var(--bd2)" stroke-width="1"/>` +
+      `<line x1="28" y1="311" x2="372" y2="311" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3" opacity=".65"/>` +
+      pillars +
+      `<rect x="36" y="278" width="328" height="12" rx="2.5" fill="url(#${gradId})" stroke="${accent}" stroke-width="1.5"/>` +
+      `<text x="200" y="287" text-anchor="middle" fill="var(--ink)" font-size="8.5" font-weight="700" font-family="var(--font-mono)">100 mm strip · 100% normal layers · flush engraved top</text>` +
+
+      // Right-hand spec readout
+      `<rect x="392" y="272" width="200" height="58" rx="9" fill="var(--card2)" fill-opacity=".48" stroke="var(--line)" stroke-width="1"/>` +
+      `<text x="404" y="288" fill="var(--ink2)" font-size="10" font-family="var(--font-mono)">Support lift: <tspan fill="var(--ink)" font-weight="700">${liftZ.toFixed(1)} mm (${liftL} L)</tspan></text>` +
+      `<text x="404" y="304" fill="var(--ink2)" font-size="10" font-family="var(--font-mono)">Total height: <tspan fill="var(--ink)" font-weight="700">${totalL} layers</tspan></text>` +
+      `<text x="404" y="320" fill="var(--ink2)" font-size="10" font-family="var(--font-mono)">Est. print: <tspan fill="${accentTxt}" font-weight="700">~${estMin} min (${tag})</tspan></text>`;
+  }
+
+  function renderCalPanel() {
+    const rpEl = $("awcalrp");
+    if (!rpEl || typeof window.efcResolveCalParams !== "function") return;
+    const baseP = window.efcResolveCalParams();
+    const sig = `${baseP.rpName}:${baseP.botN}:${baseP.transN}`;
+    if (calRpSig !== sig) {
+      calRpSig = sig;
+      calLayDirty = false;
+    }
+    if (!calLayDirty) {
+      setVal($("awcalbot"), baseP.botN);
+      setVal($("awcaltrans"), baseP.transN);
+    }
+    const p = window.efcResolveCalParams(calOpts());
+    const wStr = p.botWaitS !== p.waitS ? `${p.botWaitS.toFixed(1)}/${p.waitS.toFixed(1)}s` : `${p.waitS.toFixed(1)}s`;
+    if (p.fromProfile) {
+      rpEl.className = "mxban";
+      rpEl.textContent = `Resin Profile "${p.rpName}": ${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%`;
+    } else {
+      rpEl.className = "mxban warn";
+      rpEl.textContent = `No active Resin Profile — fallback defaults will be used (${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%). Activate a Resin Profile first to match your resin.`;
+    }
+    for (const b of $("awrunmode").querySelectorAll("button[data-run]")) {
+      const sel = b.dataset.run === testRun;
+      b.classList.toggle("on", sel);
+      b.setAttribute("aria-pressed", sel);
+    }
+    $("awgencal").textContent = testRun === "b" ? "Generate & Print B (AW ON)" : "Generate & Print A (AW OFF)";
+    $("awgencal").disabled = busy || !writable() || (testRun === "b" && !!conflict());
+    $("awdlcal").disabled = busy;
+    renderCalSvg();
+  }
+
+  function render() {
+    const aw = L?.aw, on = !!aw?.on;
+    $("cdot-aw").classList.toggle("live", on);
+    if (card.hidden) return;
+    const locked = !writable() || busy;
+    if (printing() && !busy && dirty) { dirty = false; error = "Print started — unsaved edits were discarded."; }
+    const reason = !L ? "Waiting for printer data"
+      : !aw?.avail ? "Anti-Warp is unavailable on this firmware."
+      : !ST.sensor.ok ? "Waiting for live printer readings."
+      : printing() ? "Settings are locked during a print."
+      : conflict() ? "Turn off " + conflict() + " before enabling Anti-Warp." : "";
+    $("awban").hidden = !reason;
+    $("awban").textContent = reason;
+    $("awpill").textContent = !aw?.avail ? "N/A" : on ? `${aw.stages}-PASS ${aw.pitch}µm` : "OFF";
+    $("awpill").className = "dlpill" + (on ? " on" : "");
+    const pct = aw?.pct >= 50 && aw?.pct <= 100 ? aw.pct : 100;
+    $("awstate").textContent = !aw?.avail
+      ? "Unavailable on this firmware"
+      : on
+        ? `${aw.stages}-Pass · ${aw.pitch} µm · ${pct}% time · ${aw.dwell} ms dark · ${aw.from > 0 ? `from layer ${aw.from}` : "after bottom & transition layers"}`
+        : "Off · Splits normal layers into complementary passes to cut resin shrinkage";
+    if (!busy) $("awsw").checked = on;
+    $("awsw").disabled = locked || (!on && !!conflict());
+    if (!dirty && !busy && aw?.avail) {
+      stages = aw.stages;
+      [aw.pitch, pct, aw.dwell, aw.from].forEach((val, i) => setVal(fields[i], val));
+      $("awphase").checked = !!aw.phase;
+      $("awprev").checked = !!aw.prev;
+    }
+    for (const b of $("awmode").querySelectorAll("button")) {
+      const selected = stages === +b.dataset.passes;
+      b.classList.toggle("on", selected);
+      b.setAttribute("aria-pressed", selected);
+    }
+    for (const el of $("awsettings").querySelectorAll("input,button")) el.disabled = locked;
+    $("awapply").disabled = locked || !dirty;
+    $("awreset").disabled = locked || !dirty;
+
+    const liveTxt = aw?.layer && (aw.st || aw.ok || aw.skip || aw.fail)
+      ? `${aw.st ? "Layer" : "Last layer"} ${aw.layer} · ${aw.st === 1 ? "Preparing" : "Pass " + aw.pass + "/" + aw.stages} · ${aw.tx_ms} ms transfer · ${aw.ok} ok · ${aw.skip} skip · ${aw.fail} fail`
+      : "";
+    $("awstat").textContent = busy ? "Saving…" : dirty ? "Unsaved changes — press Apply to save." : liveTxt || "Ready · each pixel receives 1× normal exposure with no extra lift.";
+    $("awerr").textContent = error || aw?.err || "";
+    $("awerr").hidden = !$("awerr").textContent;
+
+    renderSettingsSvg();
+    renderCalPanel();
+  }
+
+  function changed() { dirty = true; error = ""; render(); }
+  $("awsettings").addEventListener("input", changed);
+  $("awsettings").addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.passes) {
+      stages = +btn.dataset.passes;
+      changed();
+    } else if (btn.dataset.delta) {
+      const input = btn.closest(".sg-step").querySelector("input");
+      const next = (+input.value || 0) + (+btn.dataset.delta) * (+input.dataset.inc || 1);
+      input.value = Math.max(+input.min, Math.min(+input.max, next));
+      changed();
+    }
+  });
+  $("awreset").onclick = () => { dirty = false; error = ""; render(); };
+
+  async function save(toggle) {
+    if (busy || !AUTH.in || !writable()) return render();
+    const enable = $("awsw").checked;
+    if (toggle && enable && conflict()) return render();
+    const sendSettings = dirty && (!toggle || enable);
+    if (sendSettings && !fields.every(el => el.reportValidity())) return render();
+    busy = true;
+    error = "";
+    render();
+    try {
+      if (sendSettings) {
+        const d = readDraft();
+        await cmd(`aw set ${d.stages} ${d.pitch} ${+d.phase} ${d.dwell} ${+d.prev} ${d.from} ${d.pct}`);
+        dirty = false;
+      }
+      if (toggle) {
+        if (!writable() || (enable && conflict())) throw new Error("Printer state changed — check settings and try again.");
+        await cmd(enable ? "aw on" : "aw off");
+      }
+      toast(toggle ? "Anti-Warp " + (enable ? "on" : "off") : "Anti-Warp settings saved");
+    } catch (e) { error = e.message; }
+    finally { busy = false; render(); }
+  }
+  $("awapply").onclick = () => save(false);
+  $("awsw").onchange = () => save(true);
+
+  for (const btn of [$("awtune"), $("awcal")]) btn.onclick = () => {
+    for (const tab of [$("awtune"), $("awcal")]) {
+      tab.classList.toggle("on", tab === btn);
+      tab.setAttribute("aria-selected", tab === btn);
+      $(tab.getAttribute("aria-controls")).hidden = tab !== btn;
+    }
+    render();
+  };
+
+  // Calibration tab interactions
+  $("awrunmode").addEventListener("click", e => {
+    const b = e.target.closest("button[data-run]");
+    if (!b) return;
+    testRun = b.dataset.run;
+    renderCalPanel();
+  });
+  $("awtest").addEventListener("click", e => {
+    const b = e.target.closest("button[data-caldelta]");
+    if (!b || b.disabled) return;
+    const inp = $(b.dataset.for);
+    if (!inp) return;
+    const next = (+inp.value || 0) + (+b.dataset.caldelta);
+    inp.value = Math.max(+inp.min, Math.min(+inp.max, Math.round(next)));
+    calLayDirty = true;
+    renderCalPanel();
+  });
+  for (const id of ["awcalbot", "awcaltrans"]) {
+    $(id).addEventListener("input", () => { calLayDirty = true; renderCalPanel(); });
+  }
+
+  async function runFlatnessGen(doUpload) {
+    if (busy || typeof window.awGenFlatnessGOO !== "function") return;
+    const opts = calOpts();
+    const isB = opts.run === "b";
+    if (doUpload && (!AUTH.in || !writable() || (isB && conflict()))) return render();
+    if (typeof window.efcResolveCalParams === "function") {
+      const p = window.efcResolveCalParams(opts);
+      if (!p.fromProfile) {
+        const ok = await ask({
+          title: "No active Resin Profile",
+          body: `No Resin Profile is currently active. The flatness test will use fallback defaults (<b>${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)} s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)} s · UV ${p.uvPct}%</b>), which may not match your resin.<br><br>Activate a Resin Profile first, or continue with fallback defaults?`,
+          ok: "Continue anyway"
+        });
+        if (!ok) return;
+      }
+    }
+    const prog = $("awcalprog");
+    busy = true;
+    render();
+    try {
+      if (doUpload) {
+        if (isB) {
+          if (dirty && fields.every(el => el.reportValidity())) {
+            const d = readDraft();
+            if (prog) prog.textContent = "Applying Anti-Warp settings…";
+            await cmd(`aw set ${d.stages} ${d.pitch} ${+d.phase} ${d.dwell} ${+d.prev} ${d.from} ${d.pct}`);
+            dirty = false;
+          }
+          if (prog) prog.textContent = "Enabling Anti-Warp for Print B…";
+          await cmd("aw on");
+        } else {
+          if (L?.aw?.on) {
+            if (prog) prog.textContent = "Turning Anti-Warp OFF for Print A…";
+            await cmd("aw off");
+          }
+        }
+      }
+      const fname = await window.awGenFlatnessGOO(opts, doUpload, (_p, msg) => { if (prog) prog.textContent = msg; });
+      if (doUpload) {
+        let started = false, lastErr = null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await new Promise(r => setTimeout(r, attempt === 0 ? 2000 : 1500));
+          if (prog) prog.textContent = attempt === 0 ? `Starting ${fname}…` : `Waiting for printer ready (${attempt + 1}/6)…`;
+          try {
+            await sdcpAck(128, {Filename: "/local/" + fname, StartLayer: 0});
+            started = true;
+            break;
+          } catch (e1) { lastErr = e1; }
+        }
+        if (!started) throw lastErr || new Error("the printer refused to start");
+        if (prog) prog.textContent = `Print started: ${fname}`;
+        toast(`Anti-Warp flatness test started (${isB ? "Print B · ON" : "Print A · OFF"}): ${fname}`);
+      } else {
+        if (prog) prog.textContent = `Downloaded ${fname}`;
+        toast(`Downloaded ${fname}`);
+      }
+    } catch (e) {
+      if (prog) prog.textContent = e.message;
+      toast("Anti-Warp Test: " + e.message, true);
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  $("awgencal").onclick = () => runFlatnessGen(true);
+  $("awdlcal").onclick = () => runFlatnessGen(false);
+
+  return render;
+})();
 // ---------- Exposure times (sgexpo.c): "expo B N" (ms, "-" = the file's value) / "expo off" ----------
 let exMem = null; try { exMem = localStorage.getItem("sgexmem"); } catch (e) {}              // the last "expo B N" line the user applied (survives a reload and the end of a job: the override itself ends with the job, the times are remembered)
 const exMemMs = () => { const m = exMem && exMem.match(/^expo (\S+) (\S+)$/); return m ? [m[1], m[2]].map(x => /^\d+$/.test(x) ? +x / 1000 : null) : [null, null]; };
@@ -13076,12 +13804,12 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
     if (!el.hidden && WIDE.active && el.parentNode === WIDE.work) WIDE.work.insertBefore(el, $("tiltcard").nextSibling); } });   // after Dynamic wait + Tilt & Peel, which stay first
-  for (const id of ZW) if (id !== "tiltcard" && id !== "tunhubbar" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+  for (const id of ZW) if (id !== "tiltcard" && id !== "tunhubbar" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "awcard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
   // masonry: the row span of every card follows its height (4 px rows, 12 px gap under a card)
   const masSpan = el => {
     if (!WIDE.active || el.hidden) { el.style.gridRowEnd = ""; return; }
@@ -13200,7 +13928,7 @@ const TAB_CARDS = {
   telemetry:   ["telstudio"],
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
   files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
-  calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
+  calibration: ["calhubbar", "calstudio", "efccard", "awcard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
   camera:      ["camcard"]
 };
@@ -13209,7 +13937,7 @@ const CARD_PRIMARY_TAB = {
   telstudio: "telemetry",
   tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
   fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
-  calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
+  calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", awcard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system"
 };
@@ -16297,6 +17025,26 @@ themeSet(curTheme(), false);
 
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
+    awtab: ["Anti-Warp", "Split normal layers into complementary passes to cut resin shrinkage and run an A/B flatness test."],
+    awsw: ["Enable Anti-Warp", "Turning on also applies pending settings. This experimental mode stays enabled until switched off and adds time to each normal layer."],
+    awtune: ["Anti-Warp Settings", "Choose the exposure pattern, grid pitch, dark interval, and layer options."],
+    awcal: ["A/B Flatness Test (.goo)", "Auto-slice and print three supported 100 × 15 mm strips using your active Resin Profile."],
+    awtwo: ["2-Pass Checkerboard", "Expose alternating squares first and the complementary squares second."],
+    awthree: ["3-Pass Islands", "Expose isolated cores first, connect them with short bridges, then fill the remaining gaps."],
+    awpitch: ["Grid pitch", "Pattern repeat spacing in micrometres. Finer grids break stress into smaller cells but increase LCD transfer time."],
+    awpct: ["Pass exposure", "Scales each pass's UV time (50–100% of normal exposure) to compensate for optical UV bleed across cell borders on fine grids or translucent resins. Start at 100%; try 85–95% if small holes close up."],
+    awdwell: ["Minimum dark interval", "Minimum pause between passes, including LCD image transfer. Zero adds no extra delay."],
+    awfrom: ["Start layer", "0 = Auto after bottom and transition layers. A higher number delays Anti-Warp to that 1-based layer."],
+    awphase: ["Shift pattern", "Offset the pattern by half a cell on alternate layers to stagger vertical seams."],
+    awprev: ["Check previous layer", "Use the previous layer to defer newly appearing overhangs to the final pass."],
+    awapply: ["Apply settings", "Save the current Anti-Warp parameters without changing the on/off switch."],
+    awreset: ["Revert", "Discard unsaved edits and reload the printer's current Anti-Warp settings."],
+    awruna: ["Print A · Standard (AW OFF)", "Baseline control run — automatically turns Anti-Warp OFF before printing and engraves STD on the strips."],
+    awrunb: ["Print B · Anti-Warp (AW ON)", "Test run — applies your Anti-Warp settings, turns Anti-Warp ON before printing, and engraves AW on the strips."],
+    awcalbot: ["Test Bottom Layers", "Number of bottom exposure layers for the strip rafts (synced from your active Resin Profile)."],
+    awcaltrans: ["Test Transition Layers", "Number of transition layers below the breakaway supports (synced from your active Resin Profile)."],
+    awgencal: ["Generate & Print Test (.goo)", "Slices three supported 100 × 15 mm strips with your active Resin Profile, sets Anti-Warp ON/OFF for the selected run, uploads the .goo, and starts printing."],
+    awdlcal: ["Download .goo", "Generate and download the ready-to-print supported .goo file sliced with your active Resin Profile."],
     tcstate: ["Custom Tilt Speeds", "Replaces the factory tilt speeds with your own slower starting speeds (layers 1–N) and faster normal speeds (after layer N)."],
     tN:      ["Layer Switch (N)", "Sets how many starting layers use the slow, safe profile and full 140° tilt. After layer N, the printer switches to your faster normal speeds and Dynamic Tilt."],
     tcon:    ["Custom Tilt Speeds", "Switches between your custom tilt speeds and the factory defaults."],
@@ -18499,6 +19247,74 @@ themeSet(curTheme(), false);
     for (let i = 0; i < Math.min(maxLen - 1, s.length); i++) u8[off + i] = s.charCodeAt(i) & 0x7f;
   }
 
+  // Shared Elegoo .goo V3.0 builders (used by Exposure, EFC, Leveling Puck, Anti-Warp)
+  const GOO_V3_HDR_SZ = 0x2fb95;
+  const GOO_V3_EOF = new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]);
+
+  function buildGooV3Header(o) {
+    const hdr = new Uint8Array(GOO_V3_HDR_SZ), hdv = new DataView(hdr.buffer);
+    writeStr(hdr, 0, 5, "V3.0");
+    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    writeStr(hdr, 0x0c, 32, o.software);
+    writeStr(hdr, 0x2c, 24, o.version);
+    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
+    const gooMachine = /^m5u_/i.test(o.tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(o.tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
+    writeStr(hdr, 0x5c, 32, gooMachine);
+    writeStr(hdr, 0x7c, 32, gooMachine);
+    writeStr(hdr, 0x9c, 32, o.profile);
+    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
+    hdr.set(makeRGB565Thumb(o.thumb116, 116, 116), 0xc2);
+    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
+    hdr.set(makeRGB565Thumb(o.thumb290 || o.thumb116, 290, 290), 0x69e4);
+    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
+    hdv.setUint32(0x2faee, o.totalLayers, false);
+    hdv.setUint16(0x2faf2, o.lcdW, false); hdv.setUint16(0x2faf4, o.lcdH, false);
+    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
+    hdv.setFloat32(0x2faf8, o.mmW, false); hdv.setFloat32(0x2fafc, o.mmH, false); hdv.setFloat32(0x2fb00, o.zMax, false);
+    hdv.setFloat32(0x2fb04, o.lhMm, false);
+    hdv.setFloat32(0x2fb08, o.normExpo, false);
+    hdr[0x2fb0c] = 1;
+    hdv.setFloat32(0x2fb19, o.botWaitS, false);
+    hdv.setFloat32(0x2fb25, o.waitS, false);
+    hdv.setFloat32(0x2fb29, o.botExpo, false);
+    hdv.setUint32(0x2fb2d, o.botN, false);
+    hdv.setUint16(0x2fb71, o.pwm, false); hdv.setUint16(0x2fb73, o.pwm, false);
+    hdv.setUint32(0x2fb76, o.estSec, false);
+    writeStr(hdr, 0x2fb86, 8, "USD");
+    hdv.setUint32(0x2fb8e, GOO_V3_HDR_SZ, false);
+    hdr[0x2fb92] = 1;
+    hdv.setUint16(0x2fb93, o.transN, false);
+    return hdr;
+  }
+
+  function gooFinalizeRle(rle) {
+    let sum = 0;
+    for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
+    return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+  }
+
+  function gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo) {
+    if (layerIdx < botN) return botExpo;
+    if (transN > 0 && layerIdx < botN + transN) return botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+    return normExpo;
+  }
+
+  function buildGooLayerRec(zMm, expoS, waitS, pwm, rleBytes, chk) {
+    const dataSize = 1 + rleBytes.length + 1;
+    const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
+    rdv.setFloat32(6, zMm, false);
+    rdv.setFloat32(10, expoS, false);
+    rdv.setFloat32(26, waitS, false);
+    rdv.setUint16(62, pwm, false);
+    rec[64] = 0x0d; rec[65] = 0x0a;
+    rdv.setUint32(66, dataSize, false);
+    rec[70] = 0x55;
+    rec.set(rleBytes, 71);
+    rec[71 + rleBytes.length] = chk;
+    rec[72 + rleBytes.length] = 0x0d; rec[73 + rleBytes.length] = 0x0a;
+    return rec;
+  }
+
   async function buildCalibrationGOO(onProg) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
@@ -18538,49 +19354,20 @@ themeSet(curTheme(), false);
     }
 
     // Build V3.0 file header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    let swInfo = "CFW Calibration Studio", swVer = "1.49";
     if (CAL.n > 1) {
       const fmtT = v => { const c = Math.max(0.1, Math.min(999.9, +v || 0.1)); return c >= 100 ? c.toFixed(1) : c.toFixed(2); };
-      const ts = calMxTimes(CAL.n, CAL.times);
-      const nz = ts.length;
-      writeStr(hdr, 0x0c, 32, `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`);
-      writeStr(hdr, 0x2c, 24, nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49");
-    } else {
-      writeStr(hdr, 0x0c, 32, "CFW Calibration Studio");
-      writeStr(hdr, 0x2c, 24, "1.49");
+      const ts = calMxTimes(CAL.n, CAL.times), nz = ts.length;
+      swInfo = `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`;
+      swVer = nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49";
     }
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, $("calprof").value || "Calibration");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    const thumb290 = renderCalibrationThumb(290);
-    const thumb116 = renderCalibrationThumb(116);
-    hdr.set(makeRGB565Thumb(thumb116, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(thumb290, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, maxExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, waitS, false); // bottom_after_retract
-    hdv.setFloat32(0x2fb25, waitS, false); // after_retract
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(totalLayers * (maxExpo + waitS + 4)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, transN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: swInfo, version: swVer, profile: $("calprof").value || "Calibration",
+      thumb116: renderCalibrationThumb(116), thumb290: renderCalibrationThumb(290),
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo: maxExpo, botExpo, botN, transN, botWaitS: waitS, waitS, pwm,
+      estSec: Math.round(totalLayers * (maxExpo + waitS + 4))
+    });
 
     const parts = [hdr];
     const baseTile = new Uint8Array(tw * th);
@@ -18668,28 +19455,11 @@ themeSet(curTheme(), false);
       }
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
 
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      const chk = (~sum) & 0xff;
-      const dataSize = 1 + rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (L + 1) * lhMm, false);
-      let lexpo = maxExpo;
-      if (L < botN) lexpo = botExpo;
-      else if (transN > 0 && L < botN + transN) lexpo = botExpo - (botExpo - maxExpo) * ((L - botN + 1) / (transN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(rle, 71);
-      rec[71 + rle.length] = chk;
-      rec[72 + rle.length] = 0x0d; rec[73 + rle.length] = 0x0a;
-      parts.push(rec);
+      const enc = gooFinalizeRle(rle);
+      parts.push(buildGooLayerRec((L + 1) * lhMm, gooLayerExpo(L, botN, transN, botExpo, maxExpo), waitS, pwm, enc.rle, enc.chk));
     }
     // End-of-file trailer (Elegoo .goo V3.0 exact 11-byte magic)
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -19061,40 +19831,14 @@ themeSet(curTheme(), false);
     }
 
     // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
     const czClamped = [0, 1, 2, 3, 4, 5].map(i => Math.max(0, Math.min(1000, Math.round(+czUm[i] || 0))));
-    writeStr(hdr, 0x0c, 32, `CFWEFC ${czClamped.slice(0, 4).join(" ")}`);
-    writeStr(hdr, 0x2c, 24, `${czClamped[4]} ${czClamped[5]}`);
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, "EFC 10mm Cubes");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, normExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, botWaitS, false);
-    hdv.setFloat32(0x2fb25, waitS, false);
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, transN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: `CFWEFC ${czClamped.slice(0, 4).join(" ")}`, version: `${czClamped[4]} ${czClamped[5]}`,
+      profile: "EFC 10mm Cubes", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm,
+      estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
+    });
 
     // Pre-encode the two unique layer RLE payloads: (1) solid 6 cubes, (2) embossed top text
     const encodePlane = (isText) => {
@@ -19130,9 +19874,7 @@ themeSet(curTheme(), false);
         }
       }
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+      return gooFinalizeRle(rle);
     };
 
     onProg(0.2, "Encoding 6× 10mm cubes…");
@@ -19145,24 +19887,9 @@ themeSet(curTheme(), false);
     const parts = [hdr];
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = layerIdx < bodyLayers ? bodyEnc : textEnc;
-      const dataSize = 1 + enc.rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
-      let lexpo = normExpo;
-      if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(enc.rle, 71);
-      rec[71 + enc.rle.length] = enc.chk;
-      rec[72 + enc.rle.length] = 0x0d; rec[73 + enc.rle.length] = 0x0a;
-      parts.push(rec);
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
     }
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -19253,39 +19980,13 @@ themeSet(curTheme(), false);
       }
     }
     // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
-    writeStr(hdr, 0x0c, 32, "CFW Bed Leveling Puck");
-    writeStr(hdr, 0x2c, 24, "24x5.5mm Domed");
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, "Leveling Puck 5.5mm");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, normExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, botWaitS, false);
-    hdv.setFloat32(0x2fb25, waitS, false);
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, puckTransN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: "CFW Bed Leveling Puck", version: "24x5.5mm Domed",
+      profile: "Leveling Puck 5.5mm", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN: puckTransN, botWaitS, waitS, pwm,
+      estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
+    });
 
     // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome),
     // optionally with 6× Ø8.0/6.25×3.0 mm leveling spacers (4 + 2 spares) at (cx ± 22, cy + {-14,0,+14}) mm.
@@ -19380,9 +20081,7 @@ themeSet(curTheme(), false);
       }
       if (yMax < lcdH - 1) emit(0, (lcdH - 1 - yMax) * lcdW);
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+      return gooFinalizeRle(rle);
     };
 
     onProg(0.2, withSpacers ? "Encoding puck base + 6× 3mm spacers…" : "Encoding Ø24×3.5 mm puck base…");
@@ -19404,24 +20103,9 @@ themeSet(curTheme(), false);
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = (withSpacers && layerIdx < spacerLayers) ? baseSpacersEnc
         : layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
-      const dataSize = 1 + enc.rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
-      let lexpo = normExpo;
-      if (layerIdx < botN) lexpo = botExpo;
-      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(enc.rle, 71);
-      rec[71 + enc.rle.length] = enc.chk;
-      rec[72 + enc.rle.length] = 0x0d; rec[73 + enc.rle.length] = 0x0a;
-      parts.push(rec);
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, puckTransN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
     }
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -19497,6 +20181,304 @@ themeSet(curTheme(), false);
     }
     if (onProg) onProg(1, `Uploaded ${LVL_PUCK_FILE} — starting print…`);
     return LVL_PUCK_FILE;
+  };
+
+  // ---------- Auto-generated Anti-Warp A/B Flatness Test Strips (.goo with breakaway supports) ----------
+  function awFlatnessPlan(opts) {
+    const p = efcResolveParams(opts);
+    const lhMm = p.lhUm / 1000;
+    const isB = !(opts && opts.run === "a");
+    const stages = Math.max(2, Math.min(3, Math.round((opts && opts.stages) || 3)));
+    const dwellS = Math.max(0, Math.min(5000, Math.round((opts && opts.dwell != null) ? opts.dwell : 1000))) / 1000;
+    const raftH = Math.max(0.50, p.botN * lhMm + 0.15);
+    const raftLayers = Math.max(p.botN + 2, Math.round(raftH / lhMm));
+    const bevelLayers = Math.min(raftLayers - 1, Math.max(2, Math.round(0.30 / lhMm)));
+    const liftZ = Math.max(3.50, (p.botN + p.transN) * lhMm + 2.50);
+    const liftLayers = Math.max(raftLayers + 16, Math.round(liftZ / lhMm));
+    const flareLayers = Math.max(2, Math.round(0.40 / lhMm));
+    const coneLayers = Math.max(4, Math.round(0.80 / lhMm));
+    const shaftEnd = Math.max(raftLayers + flareLayers, liftLayers - coneLayers);
+    const engraveLayers = Math.max(3, Math.round(0.25 / lhMm));
+    const stripSpecs = [
+      {h: 2.0, lbl: "2.0mm"},
+      {h: 1.5, lbl: "1.5mm"},
+      {h: 1.0, lbl: "1.0mm"}
+    ].map(s => ({...s, endL: liftLayers + Math.max(engraveLayers + 2, Math.round(s.h / lhMm))}));
+    const totalLayers = stripSpecs[0].endL;
+    const normStartL = p.botN + p.transN;
+    const awLayers = isB ? Math.max(0, totalLayers - normStartL) : 0;
+    const stdLayers = Math.max(0, totalLayers - p.botN - awLayers);
+    const pct = (opts && opts.pct >= 50 && opts.pct <= 100) ? opts.pct : 100;
+    const awCycleS = stages * Math.max(0.1, p.normExpo * (pct / 100)) + (stages - 1) * dwellS + p.waitS + 3.5;
+    const estSec = Math.round(
+      p.botN * (p.botExpo + p.botWaitS + 3.5) +
+      stdLayers * (p.normExpo + p.waitS + 3.5) +
+      awLayers * awCycleS
+    );
+    return {
+      ...p, lhMm, isB, stages, dwellS,
+      raftH: raftLayers * lhMm, raftLayers, bevelLayers,
+      liftZ: liftLayers * lhMm, liftLayers, flareLayers, coneLayers, shaftEnd,
+      engraveLayers, stripSpecs, totalLayers, estSec
+    };
+  }
+  window.awCalcFlatnessStats = awFlatnessPlan;
+
+  async function buildAwFlatnessGOO(opts, onProg) {
+    const tgt = calTarget();
+    const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
+    const pxX = mmW / lcdW, pxY = mmH / lcdH;
+    const plan = awFlatnessPlan(opts);
+    const {
+      lhMm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, isB,
+      raftLayers, bevelLayers, liftLayers, flareLayers, coneLayers, shaftEnd,
+      engraveLayers, stripSpecs, totalLayers, estSec
+    } = plan;
+    const pwm = Math.round(uvPct * 255 / 100);
+
+    const stripW = 100.0, stripH = 15.0, rowPitch = 21.0;
+    const totalY = stripSpecs.length * stripH + (stripSpecs.length - 1) * (rowPitch - stripH);
+    const x0Mm = (mmW - stripW) * 0.5;
+    const yStartMm = (mmH - totalY) * 0.5;
+    const runTag = isB ? "AW" : "STD";
+
+    // Precompute pixel bounding boxes and flush-engraved top text masks per strip
+    const prevRot = CAL.tabRot;
+    CAL.tabRot = 0;
+    const lblWMm = 28.0, lblHMm = 11.0;
+    const lwPx = Math.max(16, Math.round(lblWMm / pxX));
+    const lhPx = Math.max(16, Math.round(lblHMm / pxY));
+    const lxPx = Math.max(0, Math.round((x0Mm + 4.0) / pxX));
+    const strips = stripSpecs.map((s, idx) => {
+      const y0Mm = yStartMm + idx * rowPitch;
+      const x0 = Math.max(0, Math.round(x0Mm / pxX));
+      const x1 = Math.min(lcdW, Math.round((x0Mm + stripW) / pxX));
+      const y0 = Math.max(0, Math.round(y0Mm / pxY));
+      const y1 = Math.min(lcdH, Math.round((y0Mm + stripH) / pxY));
+      const lyPx = Math.max(0, Math.round((y0Mm + (stripH - lblHMm) * 0.5) / pxY));
+      const tmask = makeTabTextMask(lwPx, lhPx, lblWMm, lblHMm, false, s.lbl, runTag);
+      return {...s, idx, y0Mm, x0, x1, y0, y1, lyPx, tmask};
+    });
+    CAL.tabRot = prevRot;
+
+    // 20 columns × 3 rows of tapered breakaway pillars per strip
+    const nCol = 20;
+    const pillarXs = [];
+    for (let c = 0; c < nCol; c++) pillarXs.push((x0Mm + 1.5 + c * ((stripW - 3.0) / (nCol - 1))) / pxX);
+    const pillarYs = [];
+    for (const s of strips) {
+      for (const dy of [1.5, 7.5, 13.5]) pillarYs.push((s.y0Mm + dy) / pxY);
+    }
+    pillarYs.sort((a, b) => a - b);
+
+    // Preview thumbnail (290x290)
+    const prevCv = document.createElement("canvas");
+    prevCv.width = 290; prevCv.height = 290;
+    const pctx = prevCv.getContext("2d");
+    pctx.fillStyle = "#0b0e14";
+    pctx.fillRect(0, 0, 290, 290);
+    pctx.strokeStyle = "#334155";
+    pctx.lineWidth = 2;
+    pctx.strokeRect(14, 52, 262, 186);
+    const accent = isB ? "#4ade80" : "#38bdf8";
+    strips.forEach((s, idx) => {
+      const sy = 76 + idx * 54;
+      pctx.fillStyle = accent;
+      pctx.fillRect(46, sy, 198, 30);
+      pctx.fillStyle = "#0b0e14";
+      pctx.font = "bold 12px sans-serif";
+      pctx.textAlign = "left"; pctx.textBaseline = "middle";
+      pctx.fillText(`${s.lbl} · ${runTag}`, 56, sy + 15);
+    });
+    pctx.fillStyle = "#94a3b8";
+    pctx.font = "bold 11px sans-serif";
+    pctx.textAlign = "center";
+    pctx.fillText(isB ? "ANTI-WARP TEST · RUN B (ON)" : "ANTI-WARP TEST · RUN A (STD)", 145, 32);
+    pctx.fillText("100 × 15 mm · Supported", 145, 262);
+
+    // Elegoo .goo V3.0 header (0x2FB95 bytes)
+    const hdr = buildGooV3Header({
+      tgt, software: isB ? "OrbitOS AW Flatness B" : "OrbitOS AW Flatness A", version: `100x15mm ${runTag}`,
+      profile: isB ? "AW Flatness B (ON)" : "AW Flatness A (STD)", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm, estSec
+    });
+    const finalizeRle = gooFinalizeRle;
+
+    // Fast O(rects) raft encoder (3 chamfered pads, one under each strip)
+    const encodeRaft = marginMm => {
+      const mx = Math.round(marginMm / pxX), my = Math.round(marginMm / pxY);
+      const pads = strips.map(s => ({
+        x0: Math.max(0, s.x0 - mx), x1: Math.min(lcdW, s.x1 + mx),
+        y0: Math.max(0, s.y0 - my), y1: Math.min(lcdH, s.y1 + my)
+      }));
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      for (let y = 0; y < lcdH; y++) {
+        let hit = null;
+        for (let i = 0; i < pads.length; i++) if (y >= pads[i].y0 && y < pads[i].y1) { hit = pads[i]; break; }
+        if (!hit) { emit(0, lcdW); continue; }
+        emit(0, hit.x0);
+        emit(1, hit.x1 - hit.x0);
+        emit(0, lcdW - hit.x1);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      return finalizeRle(rle);
+    };
+
+    // Fast O(pillars) circular support layer encoder
+    const encodePillars = radiusMm => {
+      const rx = radiusMm / pxX, ry = radiusMm / pxY, ryCeil = Math.ceil(ry);
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      let pyIdx = 0;
+      for (let y = 0; y < lcdH; y++) {
+        while (pyIdx < pillarYs.length && y > pillarYs[pyIdx] + ryCeil) pyIdx++;
+        const cy = pyIdx < pillarYs.length ? pillarYs[pyIdx] : -1e9;
+        const dy = y - cy;
+        if (Math.abs(dy) > ry) { emit(0, lcdW); continue; }
+        const u = dy / ry;
+        const hw = Math.max(1, Math.round(rx * Math.sqrt(Math.max(0, 1 - u * u))));
+        let prevX = 0;
+        for (let c = 0; c < nCol; c++) {
+          const cx = pillarXs[c];
+          const xa = Math.max(prevX, Math.round(cx - hw));
+          const xb = Math.min(lcdW, Math.round(cx + hw));
+          if (xb > xa) {
+            emit(0, xa - prevX);
+            emit(1, xb - xa);
+            prevX = xb;
+          }
+        }
+        emit(0, lcdW - prevX);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      return finalizeRle(rle);
+    };
+
+    // Cached strip layer encoder (0=done, 1=solid, 2=solid with flush debossed label)
+    const rowPix = new Uint8Array(lcdW);
+    const stripCache = new Map();
+    const encodeStrips = states => {
+      const key = states.join("");
+      if (stripCache.has(key)) return stripCache.get(key);
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      for (let y = 0; y < lcdH; y++) {
+        let hit = null, st = 0;
+        for (let i = 0; i < strips.length; i++) {
+          if (states[i] > 0 && y >= strips[i].y0 && y < strips[i].y1) { hit = strips[i]; st = states[i]; break; }
+        }
+        if (!hit) { emit(0, lcdW); continue; }
+        const ly = y - hit.lyPx;
+        if (st !== 2 || ly < 0 || ly >= lhPx) {
+          emit(0, hit.x0);
+          emit(1, hit.x1 - hit.x0);
+          emit(0, lcdW - hit.x1);
+          continue;
+        }
+        rowPix.fill(0);
+        rowPix.fill(1, hit.x0, hit.x1);
+        const mOff = ly * lwPx;
+        const ex0 = Math.max(hit.x0, lxPx), ex1 = Math.min(hit.x1, lxPx + lwPx);
+        for (let x = ex0; x < ex1; x++) if (hit.tmask[mOff + (x - lxPx)]) rowPix[x] = 0;
+        for (let x = 0; x < lcdW; x++) emit(rowPix[x], 1);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      const enc = finalizeRle(rle);
+      stripCache.set(key, enc);
+      return enc;
+    };
+
+    onProg(0.15, "Encoding chamfered rafts & breakaway supports…");
+    await new Promise(r => setTimeout(r, 0));
+    const raftFlatEnc = encodeRaft(1.0);
+    const shaftEnc = encodePillars(0.65);
+
+    const parts = [hdr];
+    for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
+      let enc;
+      if (layerIdx < bevelLayers) {
+        const f = bevelLayers > 1 ? layerIdx / (bevelLayers - 1) : 1;
+        enc = encodeRaft(0.55 + 0.45 * f);
+      } else if (layerIdx < raftLayers) {
+        enc = raftFlatEnc;
+      } else if (layerIdx < raftLayers + flareLayers) {
+        const f = (layerIdx - raftLayers + 0.5) / flareLayers;
+        enc = encodePillars(1.05 - 0.40 * f);
+      } else if (layerIdx < shaftEnd) {
+        enc = shaftEnc;
+      } else if (layerIdx < liftLayers) {
+        const f = (layerIdx - shaftEnd + 1) / Math.max(1, liftLayers - shaftEnd);
+        enc = encodePillars(0.65 - 0.41 * f);
+      } else {
+        const states = strips.map(s => layerIdx >= s.endL ? 0 : layerIdx >= s.endL - engraveLayers ? 2 : 1);
+        enc = encodeStrips(states);
+      }
+
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), layerIdx < botN ? botWaitS : waitS, pwm, enc.rle, enc.chk));
+
+      if (layerIdx === liftLayers) {
+        onProg(0.55, "Encoding 1.0 / 1.5 / 2.0 mm flatness strips…");
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    return new Blob(parts, {type: "application/octet-stream"});
+  }
+
+  window.awGenFlatnessGOO = async function (opts, doUpload, onProg) {
+    const isB = !(opts && opts.run === "a");
+    const plan = awFlatnessPlan(opts);
+    const fname = doUpload
+      ? (isB ? "_cfw_aw_flatness_B.goo" : "_cfw_aw_flatness_A.goo")
+      : `AW_Flatness_${isB ? "B_ON" : "A_STD"}_${plan.lhUm}um.goo`;
+    const blob = await buildAwFlatnessGOO(opts, onProg || (() => {}));
+    if (!doUpload) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return fname;
+    }
+    const file = new File([blob], fname, {type: "application/octet-stream"});
+    const CHUNK = 1024 * 1024;
+    if (onProg) onProg(0.70, `Uploading ${fname} (${(file.size / 1048576).toFixed(2)} MB)…`);
+    const m = MD5();
+    for (let o = 0; o < file.size; o += CHUNK)
+      m.update(new Uint8Array(await file.slice(o, o + CHUNK).arrayBuffer()));
+    const hash = m.hex(), uid = hex32();
+    for (let off = 0; off < file.size; off += CHUNK) {
+      const sl = file.slice(off, off + CHUNK);
+      const fd = new FormData();
+      fd.append("S-File-MD5", hash); fd.append("Check", "1"); fd.append("Offset", String(off));
+      fd.append("Uuid", uid); fd.append("TotalSize", String(file.size));
+      fd.append("File", sl, fname);
+      const r = await fetch("/uploadFile/upload", {method: "POST", body: fd});
+      if (!r.ok) throw new Error(`Upload failed (HTTP ${r.status})`);
+    }
+    for (let i = 0; i < 20; i++) {
+      if ((await listDir(LOCAL.dir)).some(f => f.name === fname && f.size === file.size)) break;
+      await new Promise(r => setTimeout(r, 300));
+    }
+    if (onProg) onProg(1, `Uploaded ${fname} — starting print…`);
+    return fname;
   };
 
   // Initial render
@@ -23652,6 +24634,7 @@ themeSet(curTheme(), false);
   const CAL_SUBS = {
     exposure: "calstudio",
     efc:      "efccard",
+    aw:       "awcard",
     leveling: "lvlcard",
     sensor:   "calforcehub"
   };
@@ -23674,6 +24657,7 @@ themeSet(curTheme(), false);
       const el = $(cid);
       if (el) el.hidden = k !== curCalSub;
     }
+    if (curCalSub === "aw") awRender();
     if (curCalSub === "leveling") {
       if (typeof calClose === "function") calClose();
       if (typeof efcOpen === "function") efcOpen(false, true);

@@ -10,12 +10,12 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
     if (!el.hidden && WIDE.active && el.parentNode === WIDE.work) WIDE.work.insertBefore(el, $("tiltcard").nextSibling); } });   // after Dynamic wait + Tilt & Peel, which stay first
-  for (const id of ZW) if (id !== "tiltcard" && id !== "tunhubbar" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
+  for (const id of ZW) if (id !== "tiltcard" && id !== "tunhubbar" && id !== "calhubbar" && id !== "calstudio" && id !== "efccard" && id !== "awcard" && id !== "lvlcard" && id !== "calforcehub") openObs.observe($(id), {attributes: true, attributeFilter: ["hidden"]});
   // masonry: the row span of every card follows its height (4 px rows, 12 px gap under a card)
   const masSpan = el => {
     if (!WIDE.active || el.hidden) { el.style.gridRowEnd = ""; return; }
@@ -134,7 +134,7 @@ const TAB_CARDS = {
   telemetry:   ["telstudio"],
   tuning:      ["tunhubbar", "tiltcard", "dwcard"],
   files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
-  calibration: ["calhubbar", "calstudio", "efccard", "lvlcard", "calforcehub"],
+  calibration: ["calhubbar", "calstudio", "efccard", "awcard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
   camera:      ["camcard"]
 };
@@ -143,7 +143,7 @@ const CARD_PRIMARY_TAB = {
   telstudio: "telemetry",
   tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
   fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
-  calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
+  calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", awcard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
   zmcard: "system", wtcard: "system"
 };

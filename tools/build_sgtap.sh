@@ -29,6 +29,12 @@ $CC $CFLAGS -Wno-format-truncation -fPIC -shared -nostdlib -Wl,-z,defs -o "$OUT/
     "$LIB/libc.so.6" "$LIB/libdl.so.2" "$LIB/libpthread.so.0" -lgcc
 if [ "${SGTAP_LIB_ONLY:-0}" != 1 ]; then
     CRT="$(dirname "$($CC -print-file-name=crt1.o)")"
+    if [ "${AW_TEST:-0}" = 1 ]; then
+        $CC $CFLAGS -Wno-unused-function -nostdlib -o "$OUT/sgawtest" \
+            "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgawtest.c" \
+            "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \
+            -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3
+    fi
     $CC $CFLAGS -Wno-format-truncation -nostdlib -o "$OUT/sgtest" \
         "$CRT/crt1.o" "$CRT/crti.o" "$SRC/sgtest.c" \
         "$LIB/libc.so.6" "$CRT/libc_nonshared.a" -lgcc "$CRT/crtn.o" \

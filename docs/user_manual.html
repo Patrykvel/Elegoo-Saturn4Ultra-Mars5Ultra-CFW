@@ -358,6 +358,7 @@ tr:last-child td{border-bottom:none}
     <ol>
       <li><a href="#ch-12">12. Exposure Calibration Studio</a></li>
       <li><a href="#ch-13">13. Elephant's Foot (Live EFC)</a></li>
+      <li><a href="#ch-23">23. Anti-Warp (Multi-Pass)</a></li>
       <li><a href="#ch-14">14. XY Shrinkage Compensation</a></li>
       <li><a href="#ch-15">15. Guided Bed Leveling (HH:MM)</a></li>
       <li><a href="#ch-16">16. Force Sensor Calibration</a></li>
@@ -383,7 +384,7 @@ tr:last-child td{border-bottom:none}
       <div class="eyebrow">
         <span class="pill">OrbitOS User Manual · V1.5.4</span>
         <span class="pill ok">Plain English + Deep Detail</span>
-        <span class="pill purple">6 Groups · 22 Guided Chapters</span>
+        <span class="pill purple">6 Groups · 23 Guided Chapters</span>
       </div>
       <h1 style="display:flex;align-items:center;gap:12px"><img src="orbitos_logo.svg" alt="" width="38" height="38" style="border-radius:9px">OrbitOS User Manual</h1>
       <p class="lead">
@@ -859,6 +860,73 @@ tr:last-child td{border-bottom:none}
 
       <div class="box warn">
         <strong>Avoid double compensation:</strong> Turn OFF bottom-tolerance / elephant-foot compensation inside Chitubox or Lychee whenever OrbitOS EFC is enabled.
+      </div>
+    </section>
+
+    <section class="doc-sec" id="ch-23">
+      <div class="sec-kicker">Group 4 · Flatness &amp; Stress Relief · Experimental</div>
+      <h2><span class="num">23</span> Anti-Warp (Multi-Pass Partial Exposure)</h2>
+
+      <div class="box why">
+        <strong>Why flat parts bow after printing:</strong> Resin shrinks slightly as it cures from liquid into solid polymer. When an entire wide layer cures in a single UV flash, the shrinkage pulls continuously across the whole cross-section at once — locking in internal stress that bows thin plates, housings, and long walls (often getting even worse hours or days later). Anti-Warp breaks each normal layer into mutually exclusive masks with a short dark pause between passes, so resin cures and relaxes in small isolated cells instead of pulling the whole part together.
+      </div>
+
+      <figure class="shot">
+        <img src="screenshots/mod_anti_warp.png" alt="Anti-Warp Settings panel showing 3-Pass Islands, Bridges, and Fill schematic, Pass exposure percentage, and live pass status" loading="lazy">
+        <figcaption>Anti-Warp Settings: 3-Pass (Islands &rarr; Bridges &rarr; Fill) live diagram linked to your active Resin Profile, with zero Z-lift or tilt motion between passes.</figcaption>
+      </figure>
+
+      <h3>How It Works (No Extra Lift Between Passes)</h3>
+      <p>
+        Anti-Warp runs dynamically inside the printer's compressed RLE display stream — you slice your model normally with no duplicated layers or custom motion commands. Unlike older slicer scripts that re-expose the entire layer on the final pass (giving earlier dots 2&ndash;3&times; UV dose), OrbitOS uses <strong>mutually exclusive masks</strong>: every pixel is exposed during exactly one pass at its original grayscale/anti-aliasing value, followed by a single normal peel/tilt cycle.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Pattern</th><th>Pass Sequence</th><th>When to use</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>2-Pass (Checkerboard)</strong></td><td><strong>Pass 1:</strong> alternating squares &rarr; dark pause &rarr; <strong>Pass 2:</strong> complementary squares &rarr; single peel.</td><td>Faster cycle time (1 fewer swap &amp; exposure per layer) for moderately flat parts.</td></tr>
+            <tr><td><strong>3-Pass (Islands)</strong></td><td><strong>Pass 1:</strong> isolated cores &rarr; dark pause &rarr; <strong>Pass 2:</strong> connecting bridges &rarr; dark pause &rarr; <strong>Pass 3:</strong> remaining fill &amp; overhangs &rarr; single peel.</td><td><strong>Recommended for maximum stress relief</strong> on long thin plates, enclosures, and parts prone to bowing after drying or curing.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Anti-Warp Settings &amp; Firmware Defaults</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Setting</th><th>Default</th><th>Range</th><th>What it controls</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Enable Anti-Warp</strong></td><td><code>OFF</code></td><td><code>OFF / ON</code></td><td>Master switch. Stays enabled across prints until turned off (mutually exclusive with Multi Exposure and EFC calibration).</td></tr>
+            <tr><td><strong>Pattern</strong></td><td><code>3-Pass (Islands)</code></td><td><code>2-Pass</code> / <code>3-Pass</code></td><td>Checkerboard split (2 passes) or Islands &rarr; Bridges &rarr; Fill (3 passes).</td></tr>
+            <tr><td><strong>Grid pitch</strong></td><td><code>1000 &micro;m</code></td><td><code>300&ndash;3000 &micro;m</code></td><td>Pattern repeat spacing. Finer grids (e.g. <code>300 &micro;m</code>) break stress into smaller cells at the cost of longer LCD transfer time.</td></tr>
+            <tr><td><strong>Pass exposure</strong></td><td><code>100%</code></td><td><code>50&ndash;100%</code></td><td>Scales each pass's UV time relative to normal layer exposure. Reduces slight overexposure from optical UV bleed across cell borders without lowering UV PWM.</td></tr>
+            <tr><td><strong>Min dark interval</strong></td><td><code>1000 ms</code></td><td><code>0&ndash;5000 ms</code></td><td>Minimum dark relaxation pause between passes, including the LCD image transfer time. <code>0</code> adds no extra wait beyond the SPI swap.</td></tr>
+            <tr><td><strong>Start layer</strong></td><td><code>0</code> (Auto)</td><td><code>0&ndash;1000</code></td><td><code>0</code> starts automatically after all bottom &amp; transition layers. A higher number delays Anti-Warp to that 1-based layer (never runs on bottom/transition layers).</td></tr>
+            <tr><td><strong>Shift pattern</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td>Offsets the mask grid by half a cell on alternate layers to stagger vertical seam lines.</td></tr>
+            <tr><td><strong>Check previous layer</strong></td><td><code>ON</code></td><td><code>OFF / ON</code></td><td>Checks the previous complete layer and defers newly appearing unsupported overhangs to the final pass.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Built-In A/B Flatness Test (.goo)</h3>
+      <figure class="shot">
+        <img src="screenshots/mod_anti_warp_test.png" alt="Anti-Warp A/B Flatness Test generator showing three 100 x 15 mm strips on integrated tapered breakaway supports" loading="lazy">
+        <figcaption>Built-in A/B Flatness Test generator slices three supported 100 &times; 15 mm strips (1.0, 1.5, and 2.0 mm) straight from your active Resin Profile.</figcaption>
+      </figure>
+
+      <ol class="steps">
+        <li>Switch to the <strong>A/B Flatness Test (.goo)</strong> tab inside <em>Calibration Zone &rarr; Anti-Warp</em> and confirm your active Resin Profile banner matches the resin in the vat.</li>
+        <li>Select <strong>Print A &middot; Standard (OFF)</strong> and click <strong>Generate &amp; Print A</strong>. The printer automatically turns Anti-Warp OFF and prints three <code>100&times;15 mm</code> strips (<code>1.0</code>, <code>1.5</code>, and <code>2.0 mm</code> thick) lifted <code>3.5 mm</code> on tapered breakaway supports above bottom &amp; transition layers.</li>
+        <li>Select <strong>Print B &middot; Anti-Warp (ON)</strong> and click <strong>Generate &amp; Print B</strong> (applies your Anti-Warp settings and switches it ON automatically). Both runs use identical geometry, supports, resin, and exposure.</li>
+        <li>Wash, dry, and snap off the supports without flexing. Thickness and <code>STD</code> / <code>AW</code> tags are engraved flush into the top face so nothing protrudes — lay the flat top face on glass and measure the maximum gap with a feeler gauge after drying, after 24 h, and after 3&ndash;7 days.</li>
+      </ol>
+
+      <div class="box tip">
+        <strong>Tip &mdash; UV bleed &amp; Pass exposure:</strong> Start testing at <strong>100%</strong> pass exposure (for opaque ABS-like resins this is often ideal). On fine <code>300&ndash;500 &micro;m</code> grids or translucent resins, light scattering across cell borders can pre-dose adjacent gaps slightly &mdash; if small holes close up or walls thicken, lower <strong>Pass exposure</strong> to <strong>85&ndash;95%</strong> instead of reducing UV PWM.
       </div>
     </section>
 

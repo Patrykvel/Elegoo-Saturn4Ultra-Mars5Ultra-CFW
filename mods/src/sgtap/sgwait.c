@@ -95,6 +95,7 @@ static void sgmx_init(void);                             /* sgmx.c (stand-in in 
 static void sgefc_init(void);                            /* sgefc.c (stand-in in sgnoaa.c) */
 static void sglumen_init(void);                          /* sglumen_rt.c (stand-in in sgnoaa.c) */
 static int sgefc_busy_wait(void);
+static int sgefc_need_prearm(int layer, int bot, int trans);
 static int sglumen_busy_wait(void);
 static volatile pid_t w_pid;           /* process running the wait thread */
 static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, 0, 1, 0, 3.5, 1.0, 1.0, WOV_CEIL_DEF};
@@ -126,6 +127,7 @@ static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTING
 /* the wait in progress (wait thread only, except the copy in wstat) */
 static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom);
 static int sgexpo_rp_bot(uintptr_t P, int layer);
+static void sgexpo_eff_layers(uintptr_t P, int *bot_out, int *trans_out);
 static struct {
     int active, layer, bottom, dyn, fixed, handsoff, heat, heating, released, settled;
     uint64_t t0;                       /* app wait start, ms */
@@ -2021,6 +2023,12 @@ static void prearm_wait(uintptr_t P)
         rp_w = sgexpo_rp_wait_ms(P, layer, is_bot);
         if (rp_w >= 500.0)
             want_ms = rp_w;
+    }
+    if (want_ms < 500.0) {
+        int eff_bot = 0, eff_trans = 0;
+        sgexpo_eff_layers(P, &eff_bot, &eff_trans);
+        if (sgefc_need_prearm(layer, eff_bot, eff_trans))
+            want_ms = 500.0;
     }
     if (want_ms < 500.0 || want_ms <= (double)orig + (double)extra)
         return;

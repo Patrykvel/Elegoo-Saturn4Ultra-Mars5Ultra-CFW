@@ -1734,6 +1734,9 @@ proc handle {c method path query host body origin} {
                 if {$ei > 1000 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "efc parameter out of range"] }
             } elseif {[regexp {^efc cal 1 ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4})$} $cmd -> c0 c1 c2 c3 c4 c5]} {
                 foreach cz [list $c0 $c1 $c2 $c3 $c4 $c5] { if {$cz > 1000} { return [err $c 400 "efc calibration inset out of range (0..1000)"] } }
+            } elseif {$cmd eq "aw on" || $cmd eq "aw off"} {
+            } elseif {[regexp {^aw set ([23]) ([0-9]{3,4}) ([01]) ([0-9]{1,4}) ([01]) ([0-9]{1,4})(?: ([0-9]{2,3}))?$} $cmd -> aws awp awph awd awpr awfr awpc]} {
+                if {$awp < 300 || $awp > 3000 || $awd > 5000 || $awfr > 1000 || ($awpc ne "" && ($awpc < 50 || $awpc > 100))} { return [err $c 400 "aw parameter out of range"] }
             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
             } elseif {[regexp {^zlift (on|off)$} $cmd]} {
             } elseif {[regexp {^zlift (speed|[01]) ([0-9]+(\.[0-9]{1,3})?)$} $cmd -> - zsp]} {

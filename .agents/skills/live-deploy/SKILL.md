@@ -21,7 +21,8 @@ TPW=<pw> python3 tools/deploy_live.py --bg            # detached watcher (--stat
 
 - Run `--build-only` locally; run live deploy outside the sandbox (LAN telnet).
 - Password comes from `TPW`, optional `~/.config/s4u-cfw/deploy.env` (`chmod 600`), or prompt — never store it in the repo.
-- **WebGUI packaging (`app.gz.bin` + stub):** raw `mods/customer/mod/www/index.html` (~1.27 MB) exceeds `/customer` free space (~828 KB on `s4u12k_revB`). `deploy_live.py` runs `tools/minify_www.py --gz-stub` into `build/www/`, deploys the tiny stub `index.html` **first** to free flash, uploads `app.gz.bin` (~189 KB), checks that `/customer/mod/sgwebd.tcl` supports `app.gz.bin`, and unpacks `app.gz.bin` atomically to `/tmp/sgweb/index.html` (58 MB tmpfs).
+- **WebGUI packaging (`app.gz.bin` + stub):** raw `mods/customer/mod/www/index.html` (~1.5 MB) exceeds `/customer` free space on `s4u12k_revB`. `deploy_live.py` runs `tools/minify_www.py --gz-stub` into `build/www/`, deploys the tiny stub `index.html` **first** to free flash, uploads `app.gz.bin` (~323 KB), checks that `/customer/mod/sgwebd.tcl` supports `app.gz.bin`, and unpacks `app.gz.bin` atomically to `/tmp/sgweb/index.html` (58 MB tmpfs).
+- **Deploying during a print:** WebGUI-only deploys (`index.html` + `app.gz.bin`, listed in `SAFE_PRINT_REMOTES`) are **allowed automatically while printing** (no `sgwebd` restart or `chitu` impact). All other files (`libsgtap.so`, `sgwebd.tcl`, `sgcam`, `hook.sh`, etc.) remain blocked during an active print unless `--allow-printing` is explicitly passed.
 
 ## Hard Rules
 

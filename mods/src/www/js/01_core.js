@@ -514,6 +514,7 @@ function render() {
   if (typeof lvlRender === "function") lvlRender();
   exRender(); rpRender();
   efcRender();
+  awRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   if (typeof msQuickRender === "function") msQuickRender();

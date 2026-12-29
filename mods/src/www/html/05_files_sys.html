@@ -76,6 +76,7 @@
       <div class="seg" id="calhubseg" role="tablist" aria-label="Calibration tools">
         <button type="button" role="tab" data-csub="exposure" class="on">Exposure Calibration</button>
         <button type="button" role="tab" data-csub="efc"><span class="ttdot" id="cdot-efc"></span>Elephant Foot</button>
+        <button type="button" role="tab" data-csub="aw" id="awtab"><span class="ttdot" id="cdot-aw"></span>Anti-Warp</button>
         <button type="button" role="tab" data-csub="leveling">Bed Leveling</button>
         <button type="button" role="tab" data-csub="sensor">Force Sensor</button>
       </div>
@@ -91,6 +92,7 @@
         </div>
         <div class="sub">Slice an <code>.stl</code> or tile an existing <code>.goo</code> / <code>.ctb</code> across 1–8 independent exposure zones with raised nameplate tabs</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-12" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Exposure Calibration Studio" data-tip-t="User Manual · Exposure Calibration" data-tip-d="Opens the online guide for Exposure Calibration Studio in a new tab.">?</a>
     </div>
 
     <div class="lvl-modebar" id="calviewbar" role="tablist" aria-label="Exposure calibration workspace">
@@ -342,6 +344,235 @@
     </div>
   </section>
 
+  <section class="card" id="awcard" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Anti-Warp</span>
+          <span class="dlpill" id="awpill">OFF</span>
+          <span class="dlpill red">Experimental</span>
+        </div>
+        <div class="sub" id="awstate">Off · Splits normal layers into complementary passes to cut resin shrinkage</div>
+      </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-23" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Anti-Warp" data-tip-t="User Manual · Anti-Warp" data-tip-d="Opens the online guide for Anti-Warp multi-pass exposure and the A/B flatness test in a new tab.">?</a>
+    </div>
+
+    <div class="fgrp-box mt-3">
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="awsw">Enable Anti-Warp</label>
+          <div class="sub">Splits normal layers into separate exposures without lifting between passes</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="awsw" role="switch"></label>
+      </div>
+    </div>
+    <div class="mxban" id="awban" hidden></div>
+
+    <div class="lvl-modebar" role="tablist" aria-label="Anti-Warp workspace">
+      <button type="button" role="tab" id="awtune" class="lvl-mbtn on" aria-selected="true" aria-controls="awsettings">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="4" y="4" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="15.5" y="4" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6" opacity=".45"/>
+            <rect x="4" y="15.5" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6" opacity=".45"/>
+            <rect x="15.5" y="15.5" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>Anti-Warp Settings</b>
+          <small>Exposure pattern, grid pitch &amp; dark interval</small>
+        </span>
+      </button>
+      <button type="button" role="tab" id="awcal" class="lvl-mbtn" aria-selected="false" aria-controls="awtest">
+        <span class="lvl-mico" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="3.5" y="5.5" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="12" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="3.5" y="18.5" width="21" height="4" rx="1.2" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </span>
+        <span class="lvl-mtxt">
+          <b>A/B Flatness Test (.goo)</b>
+          <small>Generate &amp; print supported test strips from your Resin Profile</small>
+        </span>
+      </button>
+    </div>
+
+    <!-- VIEW 1: ANTI-WARP SETTINGS -->
+    <div class="lvl-shell" id="awsettings" role="tabpanel" aria-labelledby="awtune">
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="awvtag">3-Pass · Islands → Bridges → Fill</span>
+            <span class="dlpill" id="awbadge">300 µm · 1000 ms</span>
+          </div>
+          <div class="tcurve-wrap"><svg id="awdiag" viewBox="0 0 620 306" role="img" aria-label="Visual diagram of Anti-Warp multi-pass exposure"></svg></div>
+          <div class="dw-steps" id="awsteps" data-for="awdiag"></div>
+          <div class="tune-about" id="awguide"></div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">Exposure Settings</h3>
+
+            <div class="lvl-panel">
+              <div>
+                <div class="label mb-1">Pattern</div>
+                <div class="seg full" id="awmode" role="group" aria-label="Exposure pattern">
+                  <button type="button" id="awtwo" data-passes="2">2-Pass (Checkerboard)</button>
+                  <button type="button" id="awthree" data-passes="3" class="on">3-Pass (Islands)</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awpitch">Grid pitch</label>
+                  <span class="sg-cap-sub">Pattern repeat spacing (300–3,000 µm)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease grid pitch">−</button>
+                  <span class="sg-step-val"><input id="awpitch" type="number" min="300" max="3000" step="1" value="300" data-inc="50" inputmode="numeric" required><em>µm</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase grid pitch">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awpct">Pass exposure</label>
+                  <span class="sg-cap-sub">Per-pass UV time to offset UV bleed (50–100%)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease pass exposure">−</button>
+                  <span class="sg-step-val"><input id="awpct" type="number" min="50" max="100" step="1" value="100" data-inc="5" inputmode="numeric" required><em>%</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase pass exposure">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awdwell">Min dark interval</label>
+                  <span class="sg-cap-sub">Pause between passes incl. transfer (0–5,000 ms)</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease minimum dark interval">−</button>
+                  <span class="sg-step-val"><input id="awdwell" type="number" min="0" max="5000" step="1" value="1000" data-inc="100" inputmode="numeric" required><em>ms</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase minimum dark interval">+</button>
+                </div>
+              </div>
+
+              <div class="sg-cap-row">
+                <div class="sg-cap-label">
+                  <label class="sg-cap-name" for="awfrom">Start layer</label>
+                  <span class="sg-cap-sub">0 = Auto after bottom &amp; transition layers</span>
+                </div>
+                <div class="sg-step">
+                  <button type="button" class="sg-step-btn" data-delta="-1" aria-label="Decrease start layer">−</button>
+                  <span class="sg-step-val"><input id="awfrom" type="number" min="0" max="1000" step="1" value="0" data-inc="1" inputmode="numeric" required><em>L</em></span>
+                  <button type="button" class="sg-step-btn" data-delta="1" aria-label="Increase start layer">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fgrp-box">
+              <div class="tune-row">
+                <div class="minw0">
+                  <label class="tune-title" for="awphase">Shift pattern</label>
+                  <div class="sub">Alternates half-cell offset each layer to stagger seams</div>
+                </div>
+                <label class="hsw hsw-bare"><input type="checkbox" id="awphase" role="switch" checked></label>
+              </div>
+              <div class="tune-row">
+                <div class="minw0">
+                  <label class="tune-title" for="awprev">Check previous layer</label>
+                  <div class="sub">Defers unsupported overhangs to the final pass</div>
+                </div>
+                <label class="hsw hsw-bare"><input type="checkbox" id="awprev" role="switch" checked></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="awstat" role="status">Ready · each pixel receives 1× normal exposure with no extra lift.</div>
+            <div class="err-line" id="awerr" role="alert" hidden></div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="awapply">Apply</button>
+              <button type="button" class="btn" id="awreset">Revert</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: A/B FLATNESS TEST (.GOO) -->
+    <div class="lvl-shell" id="awtest" role="tabpanel" aria-labelledby="awcal" hidden>
+      <div class="lvl-grid">
+        <div class="lvl-visual">
+          <div class="lvl-vbar">
+            <span class="lvl-vtag" id="awcalvtag">Build Plate · Flatness Test Preview</span>
+            <span class="dlpill" id="awcalbadge">3 × 100×15 mm · Print B</span>
+          </div>
+          <div class="tcurve-wrap"><svg id="awcalsvg" viewBox="0 0 620 340" role="img" aria-label="Build plate and support profile preview of three flatness test strips"></svg></div>
+          <div class="tune-about">
+            <b>Integrated breakaway supports</b>
+            Generates a ready-to-print <code>.goo</code> sliced with your active Resin Profile. All three strips (1.0, 1.5, and 2.0 mm) sit on tapered supports above bottom and transition layers so 100% of each strip prints as normal layers and snaps off without bending.
+          </div>
+        </div>
+
+        <div class="lvl-dock">
+          <div class="sg-stack">
+            <h3 class="lvl-h3">A/B Flatness Test Print</h3>
+
+            <div class="lvl-panel">
+              <div>
+                <div class="label mb-1">Test run</div>
+                <div class="seg full" id="awrunmode" role="group" aria-label="Flatness test run mode">
+                  <button type="button" id="awruna" data-run="a">Print A · Standard (OFF)</button>
+                  <button type="button" id="awrunb" data-run="b" class="on">Print B · Anti-Warp (ON)</button>
+                </div>
+              </div>
+
+              <div class="label">Test print layers</div>
+              <div class="sg-cap-grid">
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Bottom layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" data-caldelta="-1" data-for="awcalbot" aria-label="Decrease bottom layers">−</button>
+                    <span class="sg-step-val"><input id="awcalbot" type="number" min="1" max="20" step="1" value="4" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" data-caldelta="1" data-for="awcalbot" aria-label="Increase bottom layers">+</button>
+                  </div>
+                </div>
+                <div class="sg-cap">
+                  <span class="sg-cap-name">Transition layers</span>
+                  <div class="sg-step compact">
+                    <button type="button" class="sg-step-btn" data-caldelta="-1" data-for="awcaltrans" aria-label="Decrease transition layers">−</button>
+                    <span class="sg-step-val"><input id="awcaltrans" type="number" min="0" max="30" step="1" value="6" inputmode="numeric"><em>L</em></span>
+                    <button type="button" class="sg-step-btn" data-caldelta="1" data-for="awcaltrans" aria-label="Increase transition layers">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mxban" id="awcalrp"></div>
+            </div>
+
+            <ol class="cal-wiz-list">
+              <li><span>Run <b>Print A (Standard)</b> and <b>Print B (Anti-Warp)</b> with the same resin and temperature — Generate &amp; Print switches Anti-Warp automatically for each run.</span></li>
+              <li><span>Wash, dry, and snap strips off the supports without flexing. Thickness and <b>STD / AW</b> tags are engraved flush into the top face.</span></li>
+              <li><span>Lay the flat top face on glass and measure the max gap with a feeler gauge after drying, after 24 h, and after 3–7 days.</span></li>
+            </ol>
+          </div>
+
+          <div class="lvl-dockfoot">
+            <div class="lvl-statusline" id="awcalprog" role="status">Ready — uses your active Resin Profile &amp; integrated supports.</div>
+            <div class="lvl-btnrow">
+              <button type="button" class="btn primary lvl-grow" id="awgencal">Generate &amp; Print Test (.goo)</button>
+              <button type="button" class="btn" id="awdlcal">Download .goo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="card" id="efccard" hidden>
     <div class="cal-head">
       <div class="minw0">
@@ -351,6 +582,7 @@
         </div>
         <div class="sub" id="efcstate">Off · Stops the first layers from flaring out · works with any slicer</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-13" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Elephant Foot Compensation" data-tip-t="User Manual · Elephant Foot Compensation" data-tip-d="Opens the online guide for Live 2-Stage EFC and the 6-zone cube test in a new tab.">?</a>
     </div>
 
     <div class="fgrp-box mt-3">
@@ -578,6 +810,7 @@
         </div>
         <div class="sub">Measures your build plate gently below spring preload — run the 7-step puck wizard or a quick 4-paper check</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-15" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Bed Leveling" data-tip-t="User Manual · Bed Leveling" data-tip-d="Opens the online guide for the 7-step puck Bed Leveling wizard in a new tab.">?</a>
     </div>
 
     <!-- Clean 2-card mode selector directly under header -->
@@ -835,6 +1068,7 @@
         </div>
         <div class="sub" id="calcur">Calibrate sensor sensitivity and build-plate weight for accurate live force, Dynamic Wait, Lift, and Tilt</div>
       </div>
+      <a class="qbtn" href="https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#ch-16" target="_blank" rel="noopener noreferrer" aria-label="Open User Manual: Force Sensor Calibration" data-tip-t="User Manual · Force Sensor Calibration" data-tip-d="Opens the online guide for 5-step Force Sensor Calibration in a new tab.">?</a>
     </div>
 
     <div class="lvl-shell">

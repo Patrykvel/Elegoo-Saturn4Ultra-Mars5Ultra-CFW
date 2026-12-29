@@ -59,6 +59,10 @@ SGTAP_OUT = "build/sgtap/libsgtap.stripped.so"
 SGCAM_OUT = "build/sgcam/sgcam.stripped"
 
 EXEC_NAMES = {"libsgtap.so", "sgcam"}
+SAFE_PRINT_REMOTES = {
+    "/customer/mod/www/index.html",
+    "/customer/mod/www/app.gz.bin",
+}
 BLOCKED_RE = re.compile(r"(^|/)(shadow(_.*)?|\..*)$")
 
 
@@ -514,26 +518,6 @@ def deploy_items(
                 f"TARGET mismatch on {host}: got '{actual_target or 'unknown'}', expected '{expected_target}'"
             )
 
-        if not allow_printing:
-            if not live_lines:
-                log_line(f"WARN  /tmp/sgweb/live.json missing/empty on {host} — cannot verify print state")
-            else:
-                import json as _json
-                try:
-                    live = _json.loads("\n".join(live_lines))
-                except _json.JSONDecodeError as e:
-                    raise RuntimeError(
-                        f"Failed to parse /tmp/sgweb/live.json on {host} ({e}) — refusing live deploy "
-                        "(pass --allow-printing to override)"
-                    )
-                heat = live.get("heat") or {}
-                job = live.get("job") or {}
-                if heat.get("printing") or job.get("active"):
-                    raise RuntimeError(
-                        f"Printer {host} is currently printing — refusing live deploy "
-                        "(pass --allow-printing to override)"
-                    )
-
         md5_cmds = []
         for idx, it in enumerate(items):
             qrem = shlex.quote(it["remote"])
@@ -561,6 +545,34 @@ def deploy_items(
             log_line(f"DONE  0 deployed, {skipped} skipped ({time.monotonic() - t0:.1f}s)")
             return
 
+        todo_remotes = {it["remote"] for it in todo}
+        unsafe_during_print = sorted(r for r in todo_remotes if r not in SAFE_PRINT_REMOTES)
+        if not allow_printing:
+            if not live_lines:
+                log_line(f"WARN  /tmp/sgweb/live.json missing/empty on {host} — cannot verify print state")
+            else:
+                import json as _json
+                try:
+                    live = _json.loads("\n".join(live_lines))
+                except _json.JSONDecodeError as e:
+                    if unsafe_during_print:
+                        raise RuntimeError(
+                            f"Failed to parse /tmp/sgweb/live.json on {host} ({e}) — refusing live deploy "
+                            "(pass --allow-printing to override)"
+                        )
+                    log_line(f"WARN  /tmp/sgweb/live.json parse failed ({e}); allowing safe WebGUI-only deploy")
+                    live = {}
+                heat = live.get("heat") or {}
+                job = live.get("job") or {}
+                if heat.get("printing") or job.get("active"):
+                    if unsafe_during_print:
+                        raise RuntimeError(
+                            f"Printer {host} is currently printing — refusing live deploy of "
+                            f"{', '.join(unsafe_during_print)} (WebGUI-only index.html/app.gz.bin is allowed; "
+                            "pass --allow-printing to override)"
+                        )
+                    log_line(f"INFO  printer {host} is printing — allowing safe WebGUI-only deploy")
+
         # 2) Idempotent backup before upload
         bdir = f"/media/mmcblk0p2/sglog/live_backup_{dt.datetime.now().strftime('%Y%m%d')}"
         qbdir = shlex.quote(bdir)
@@ -572,7 +584,6 @@ def deploy_items(
         sess.run("; ".join(bk_cmds))
 
         # 2.5) If deploying app.gz.bin, confirm printer's sgwebd.tcl supports it (or is being deployed now)
-        todo_remotes = {it["remote"] for it in todo}
         if "/customer/mod/www/app.gz.bin" in todo_remotes and "/customer/mod/sgwebd.tcl" not in todo_remotes:
             chk = sess.run("grep -q 'app\\.gz\\.bin' /customer/mod/sgwebd.tcl 2>/dev/null && printf '%s%s\\n' '@@GZ' '_OK' || printf '%s%s\\n' '@@GZ' '_OLD'")
             if "@@GZ_OK" not in chk:

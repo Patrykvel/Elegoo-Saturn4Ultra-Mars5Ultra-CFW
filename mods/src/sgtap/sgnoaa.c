@@ -115,6 +115,20 @@ static int sgefc_busy_wait(void)
     return 0;
 }
 
+static int sgefc_need_prearm(int layer, int bot, int trans)
+{
+    (void)layer;
+    (void)bot;
+    (void)trans;
+    return 0;
+}
+
+static void sgaw_cmd(const char *c, char *res, size_t len)
+{
+    (void)c;
+    snprintf(res, len, "error: not in this build (Anti-Warp is in the AA variant)");
+}
+
 static void sgefc_init(void)
 {
 }

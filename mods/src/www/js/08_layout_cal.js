@@ -471,10 +471,15 @@ function featRows() {
     g.push({t: "Heating", rows: heating});
   } else if (H && H.mix !== undefined) {
     const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
-    heating.push({key: "mix", name: "Resin mixing", on: !!H.mix,
-      val: H.mix ? (H.mix === 1 ? "going to Z low" : `${fmtT(Math.max(0, H.mixleft) * 1000)} left · stroke ${H.mixn + 1}`) : `${min} min · Z ${H.mixlo.toFixed(0)}–${H.mixhi.toFixed(0)} mm`,
-      dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
-      open: () => heatOpen(true),
+    const mixing = !!H.mix;
+    const mixSub = mixing
+      ? (H.mix === 1 ? "Moving to Z low…" : `Stroke ${H.mixn + 1} · ${fmtT(Math.max(0, H.mixleft) * 1000)} left`)
+      : (H.zmsg ? `Plate: ${H.zmsg}` : `Z low ${H.mixlo.toFixed(1)} mm · Z high ${H.mixhi.toFixed(1)} mm`);
+    heating.push({key: "mix", name: "Resin mixing", on: mixing, inline: true, expanded: !!MIXU.open,
+      mixMin: min, mixSub, mixBtnDis: !!(!mixing && (H.printing || H.zmove)),
+      val: mixing ? (H.mix === 1 ? "going to Z low" : `${fmtT(Math.max(0, H.mixleft) * 1000)} left · stroke ${H.mixn + 1}`) : `${min} min · Z ${H.mixlo.toFixed(0)}–${H.mixhi.toFixed(0)} mm`,
+      dis: !mixing && H.printing ? "Mixing is not possible while printing" : !mixing && H.zmove ? "The plate is moving" : "",
+      open: () => { MIXU.open = !MIXU.open; featRender(true); },
       go: async () => { const m = Math.max(1, Math.floor(+$("hmin").value) || 10);
         if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(m, H)) return;
         featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${m}`], H.mix ? "Mixing stopped" : `Mixing for ${m} min`); }});
@@ -679,6 +684,7 @@ function featRows() {
   return g;
 }
 const DETU = {open: false, lastOn: 1};
+const MIXU = {open: false};
 let vatTripStopped = false;
 function vatRender() {
   const V = L && L.vat;
@@ -833,7 +839,19 @@ function featRender(force) {
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
     const drawer = (r.inline && r.expanded)
-      ? (r.key === "det"
+      ? (r.key === "mix"
+          ? `<div class="fdrawer" id="mixdrawer">`
+            + `<div class="fslider-row fmix-row">`
+            + `<div class="sg-step" data-tip-t="Mixing Duration" data-tip-d="How many minutes to cycle the build plate up and down in the vat to stir resin.">`
+            + `<button type="button" class="sg-step-btn" data-mixd="-1" aria-label="Fewer minutes"${r.on ? " disabled" : ""}>−</button>`
+            + `<span class="sg-step-val"><input id="mixmin" type="number" min="1" step="1" inputmode="numeric" value="${r.mixMin}" aria-label="Mixing minutes"${r.on ? " disabled" : ""}><em>min</em></span>`
+            + `<button type="button" class="sg-step-btn" data-mixd="1" aria-label="More minutes"${r.on ? " disabled" : ""}>+</button>`
+            + `</div>`
+            + `<button type="button" class="btn${r.on ? " danger" : ""}" id="mixinlinego" data-tip-t="${r.on ? "Stop Mixing" : "Start Mixing"}" data-tip-d="${r.on ? "Stops resin mixing and raises the build plate to Z = 50 mm." : "Starts build-plate stirring for the chosen duration with active debris guard."}"${r.mixBtnDis ? " disabled" : ""}>${r.on ? "Stop mixing" : "Start mixing"}</button>`
+            + `</div>`
+            + (r.mixSub ? `<div class="sub mt-2">${esc(r.mixSub)}</div>` : "")
+            + `</div>`
+          : r.key === "det"
           ? `<div class="fdrawer" id="detdrawer">`
             + `<div class="seg full" id="detseg">`
             + `<button type="button" class="${r.detMode === 0 ? "on" : ""}" data-detm="0" data-tip-t="Failed Print Guard Off" data-tip-d="Disables on-printer detachment alerts and auto-pause. Telemetry Studio still highlights detachment layers when reviewing logs.">Off</button>`
@@ -882,7 +900,8 @@ function featRender(force) {
   };
   const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box${x.tauto && x.tauto.on ? " fauto-grp" : ""}">${x.rows.map(rowHtml).join("")}${autoFoot(x.tauto)}</div></div>`;
   const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
-  if (!FANU.dragging && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
+  const editingMix = document.activeElement && document.activeElement.id === "mixmin";
+  if (!FANU.dragging && !editingMix && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
 $("featlist").addEventListener("input", e => {
@@ -899,9 +918,28 @@ $("featlist").addEventListener("change", e => {
   } else if (e.target && e.target.id === "detbeep") {
     const on = e.target.checked ? 1 : 0;
     featSend("Detachment Buzzer", [`vatguard det beep ${on}`], "Detachment buzzer " + (on ? "on" : "off"));
+  } else if (e.target && e.target.id === "mixmin") {
+    const v = Math.max(1, Math.floor(+e.target.value) || 10);
+    e.target.value = v;
+    if ($("hmin")) $("hmin").value = v;
+    try { localStorage.sgmixmin = String(v); } catch (err) {}
+    featRender(true);
   }
 });
 $("featlist").addEventListener("click", e => {
+  const md = e.target.closest("[data-mixd]");
+  if (md && !md.disabled) {
+    const v = Math.max(1, Math.floor((+$("hmin").value || 10)) + +md.dataset.mixd);
+    if ($("hmin")) $("hmin").value = v;
+    try { localStorage.sgmixmin = String(v); } catch (err) {}
+    featRender(true);
+    return;
+  }
+  if (e.target && e.target.id === "mixinlinego" && !e.target.disabled) {
+    const r = (FEAT.rows || []).find(x => x.key === "mix");
+    if (r && r.go) r.go();
+    return;
+  }
   const tam = e.target.closest("[data-tamode]");
   if (tam && typeof tiltAutoSet === "function") {
     const A = typeof tiltAuto === "function" ? tiltAuto() : null;
@@ -942,7 +980,7 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {

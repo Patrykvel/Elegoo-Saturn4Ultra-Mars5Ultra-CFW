@@ -117,4 +117,23 @@ FORK UPDATE: 12K NO-HEATER TARGETS & RESIN MIXING FALLBACK
   in prearm_wait() (0 s slicer wait), short-wait early shutoff (<= 2.5 s) for zero
   strain-gauge drift and zero extra delay, 350 ms release margin (PHEAT_REL_MS), and
   real UV PWM readback (SG_DSP_PWM_GET) alongside HB(P + W_EXPO).
+- Stock 16K HEAT phase timeout RE (s4u16k_v159, 0x7790c..0x77e3c / 0x8a868 / 0x4d89c):
+  chitu runs state 1 waiting to reach SG_MACH_TANK_PRINT (+ I7 X/Y/Z compensation via
+  0x8aaf4 when target - start_temp > 1/10/20 C) up to I7 P35 (SG_MACH + 0x1a4, 35 min).
+  On timeout: logs "heat once time limit TANK_HEAT_STATE_PRINT", sets mode=0 and flag
+  [H_DEV + 0x128]=1; UI thread (0x4d89c) clears & saves tank_heat_switch=0 to
+  ui_param_ref.bin, and the print handler (0x77e34) halts at wait_reason=18 instead of
+  starting. Because 0x77af8 reads SG_MACH + 0x198 live every iteration, our Warm-Up
+  Plateau Guard (wup_step() in sgheat_ctl.h, wired in sgwait.c) detects a plateau
+  (5 min without >= 0.3 C rise after 8 min warm-up) or pre-timeout (P35 - 2 min),
+  temporarily spoofs SG_MACH_TANK_PRINT = 0 in RAM only (max 5 s, never saved via
+  sg_save_mach() or shown in live.json) so chitu proceeds cleanly to print start, then
+  restores the real target immediately and posts an alert.
+- Per-resin profile heating (`#heat <0|1> <20..45>` in `sglog/resins/<name>.txt`):
+  optional directive validated by `sgwebd.tcl` (`POST /api/resin`) and parsed by
+  `sgexpo.c` (`rp_load()`, exposed as `expo.rp.heat: [on, temp] | null`). Selecting a
+  profile with `#heat` on a heater-equipped target (`h_heat == 1`) calls `sgheat_cmd`
+  to apply Auto-heat (`HB(H_UI + 0x14)`) and target temperature (`tpre = tprint`)
+  while leaving `Pre-heat now` (`HB(H_UI + 0x15)`) untouched; silently ignored on
+  12K/M5U (`h_heat == 0`) so resin profiles remain portable across models.
 - See docs/port_12k.txt for 12K hardware differences.

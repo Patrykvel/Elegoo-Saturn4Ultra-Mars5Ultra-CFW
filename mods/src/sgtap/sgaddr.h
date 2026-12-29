@@ -1082,6 +1082,7 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_MACH_TANK_MAX    0x194u /* int32:  max tank temp (C) */
 #define SG_MACH_TANK_PRINT  0x198u /* int32:  print tank temp target (C) */
 #define SG_MACH_TANK_PRE    0x1a0u /* int32:  pre-heat tank temp target (C) */
+#define SG_MACH_TANK_ONCE   0x1a4u /* int32:  single-cycle heat timeout (min, I7 P35) */
 /* Probe / auto-levelling fields in SG_MACH (shifted by -0x2c when SG_HAS_HEATER == 0). */
 #if !SG_HAS_HEATER
 #define SG_MACH_DET_A       0x1c8u /* float,  I204 A resin detection start (mm) */

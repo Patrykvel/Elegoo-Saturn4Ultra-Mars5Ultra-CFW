@@ -87,14 +87,14 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
   const rows = [];
-  let efc = null, xy = null;
+  let efc = null, xy = null, heat = null;
   for (const raw of t.split("\n")) {
     const ln = raw.trim();
     if (!ln) continue;
@@ -114,6 +114,13 @@ function rpParse(t) {
       }
       continue;
     }
+    if (ln.startsWith("#heat ")) {
+      const hp = ln.slice(6).trim().split(/\s+/).map(Number);
+      if (hp.length === 2 && hp.every(isFinite) && (hp[0] === 0 || hp[0] === 1) && hp[1] >= 20 && hp[1] <= 45) {
+        heat = {on: Math.round(hp[0]), temp: Math.round(hp[1])};
+      }
+      continue;
+    }
     const p = ln.split(/\s+/);
     if (!((p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))) continue;
     const a = p.slice(0, 6).map(Number);
@@ -121,7 +128,7 @@ function rpParse(t) {
     const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
     rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
   }
-  return {rows, efc, xy};
+  return {rows, efc, xy, heat};
 }
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
@@ -129,7 +136,7 @@ async function loadResins() {
   try { items = await listDir(RDIR); } catch (e) { items = []; }              // the folder does not exist before the first save
   for (const f of items) {
     if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy}); } } catch (e) {}
+    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy, heat: parsed.heat}); } } catch (e) {}
   }
   RP.list = list.sort((a, b) => a.name.localeCompare(b.name));
   if (!RP.isnew && !RP.list.some(p => p.name === RP.name)) rpPick(rpAct() && RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : "");
@@ -164,10 +171,24 @@ function rpSyncXyUi() {
   const aa = RP.xy.aa ? 1 : 0;
   document.querySelectorAll("#rpxyaa button[data-aa]").forEach(b => b.classList.toggle("on", +b.dataset.aa === aa));
 }
+function rpSyncHeatUi() {
+  const grp = $("rpheatgrp"), sw = $("rpheatsw"), box = $("rpheatbox");
+  if (!grp || !sw || !box) return;
+  const hasH = typeof hasHeater === "function" && hasHeater(typeof heat === "function" ? heat() : null);
+  grp.hidden = !hasH;
+  const on = !!RP.heat;
+  sw.checked = on;
+  box.hidden = !on;
+  if (!on) return;
+  const t = Math.max(20, Math.min(45, Math.round(RP.heat.temp || 30)));
+  if (document.activeElement !== $("rpheattemp")) $("rpheattemp").value = String(t);
+  const hon = RP.heat.on ? 1 : 0;
+  document.querySelectorAll("#rpheaton button[data-hon]").forEach(b => b.classList.toggle("on", +b.dataset.hon === hon));
+}
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.dirty = false; RP.isnew = !p;
-  rpSyncEfcUi(); rpSyncXyUi();
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null; RP.dirty = false; RP.isnew = !p;
+  rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi();
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -234,6 +255,11 @@ function rpCheck() {                                   // -> {err, lines}
     if (!(sx >= 9500 && sx <= 10500 && sy >= 9500 && sy <= 10500)) return {err: "XY scale must be 95.00% to 105.00%"};
     lines.push(`#xy ${sx} ${sy} ${aa}`);
   }
+  if (RP.heat) {
+    const hon = RP.heat.on ? 1 : 0, ht = Math.round(RP.heat.temp || 0);
+    if (!(ht >= 20 && ht <= 45)) return {err: "vat heating target must be 20 to 45 °C"};
+    lines.push(`#heat ${hon} ${ht}`);
+  }
   return {err: "", lines, name};
 }
 function rpRender() {
@@ -245,10 +271,13 @@ function rpRender() {
   $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
   const xyR = R.xy && (R.xy[0] !== 10000 || R.xy[1] !== 10000) ? ` · XY ${(R.xy[0] / 100).toFixed(2)}/${(R.xy[1] / 100).toFixed(2)}%` : "";
+  const hasH = typeof hasHeater === "function" && hasHeater(typeof heat === "function" ? heat() : null);
+  const htR = hasH && R.heat ? (R.heat[0] ? ` · Heat ${R.heat[1]} °C` : " · Heat off") : "";
+  if ($("rpheatgrp")) $("rpheatgrp").hidden = !hasH;
   const hasNow = !!(act && job && th);
   if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
+  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}${htR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -312,7 +341,7 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
@@ -387,6 +416,32 @@ if ($("rpxysw")) {
     if (!RP.xy) RP.xy = {sx: 10000, sy: 10000, aa: 1};
     RP.xy.aa = +b.dataset.aa ? 1 : 0;
     RP.dirty = true; rpSyncXyUi(); rpRender();
+  });
+}
+if ($("rpheatsw")) {
+  $("rpheatsw").addEventListener("change", () => {
+    if ($("rpheatsw").checked) {
+      const H = typeof heat === "function" ? heat() : null;
+      const curT = H && H.tprint >= 20 && H.tprint <= 45 ? Math.round(H.tprint) : 30;
+      const curOn = H ? (H.hp ? 1 : 0) : 1;
+      RP.heat = RP.heat || {on: curOn, temp: curT};
+    } else {
+      RP.heat = null;
+    }
+    RP.dirty = true; rpSyncHeatUi(); rpRender();
+  });
+  $("rpheattemp").addEventListener("input", () => {
+    if (!RP.heat) RP.heat = {on: 1, temp: 30};
+    const v = parseDec($("rpheattemp").value);
+    RP.heat.temp = isFinite(v) ? Math.round(v) : 0;
+    RP.dirty = true; rpRender();
+  });
+  $("rpheaton").addEventListener("click", e => {
+    const b = e.target.closest("button[data-hon]");
+    if (!b) return;
+    if (!RP.heat) RP.heat = {on: 1, temp: 30};
+    RP.heat.on = +b.dataset.hon ? 1 : 0;
+    RP.dirty = true; rpSyncHeatUi(); rpRender();
   });
 }
 
@@ -606,7 +661,7 @@ function tiltTabsSync() {
   $("tdot-dl").classList.toggle("live", !taOn && !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !taOn && !!(P && P.on));
   if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !taOn && !!(W && W.dw));
-  for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp"]) {
+  for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp", "tdot-auto"]) {
     if ($(id)) $(id).classList.toggle("auto", taOn);
   }
   const nSlow = liveSharedN();
@@ -1467,6 +1522,7 @@ async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
   });
   lines.push(`#efc ${mode} ${insetUm} ${edgePct} ${dimPct} ${taper}`);
   if (prof.xy) lines.push(`#xy ${prof.xy.sx} ${prof.xy.sy} ${prof.xy.aa ? 1 : 0}`);
+  if (prof.heat) lines.push(`#heat ${prof.heat.on ? 1 : 0} ${Math.max(20, Math.min(45, Math.round(prof.heat.temp || 30)))}`);
   await helper("/api/resin", act + "\n" + lines.join("\n"));
   await cmd("resin " + act);
   await loadResins();

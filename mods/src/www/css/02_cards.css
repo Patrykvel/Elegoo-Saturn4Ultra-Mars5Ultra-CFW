@@ -422,6 +422,8 @@
   .fdrawer { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); animation: fdrawIn .16s cubic-bezier(.22, 1, .36, 1) both; }
   @keyframes fdrawIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
   .fslider-row { display: flex; align-items: center; gap: 10px; }
+  .fmix-row { justify-content: space-between; flex-wrap: wrap; }
+  .fmix-row .sg-step { width: auto; min-width: 132px; }
   .fslider { flex: 1 1 auto; min-width: 0; height: 6px; margin: 0; cursor: pointer; accent-color: var(--swon); touch-action: pan-y; }
   .fslider-val { flex: none; min-width: 38px; text-align: right; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
   .fname span { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; line-height: 1.3; }

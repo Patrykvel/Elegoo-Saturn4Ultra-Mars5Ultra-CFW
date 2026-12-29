@@ -9,6 +9,10 @@ const curHeatTemp = () => clampT("htemp", +$("htemp").value || 30);
 function heatOpen(open) {
   const H = heat();
   if (open && !H) return toast("Heating / mixing control is not available (logger not running, or unknown app version)", true);
+  if (open && !hasHeater(H)) {
+    if (typeof MIXU === "object") { MIXU.open = true; if (typeof featRender === "function") featRender(true); }
+    return;
+  }
   HT.open = open;
   $("heatcard").hidden = !open;
   if (open) {

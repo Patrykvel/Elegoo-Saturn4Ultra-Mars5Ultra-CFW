@@ -1936,6 +1936,8 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .fdrawer { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); animation: fdrawIn .16s cubic-bezier(.22, 1, .36, 1) both; }
   @keyframes fdrawIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
   .fslider-row { display: flex; align-items: center; gap: 10px; }
+  .fmix-row { justify-content: space-between; flex-wrap: wrap; }
+  .fmix-row .sg-step { width: auto; min-width: 132px; }
   .fslider { flex: 1 1 auto; min-width: 0; height: 6px; margin: 0; cursor: pointer; accent-color: var(--swon); touch-action: pan-y; }
   .fslider-val { flex: none; min-width: 38px; text-align: right; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
   .fname span { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; line-height: 1.3; }
@@ -3947,6 +3949,32 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         <div class="fxwarn">Disable XY shrinkage compensation in your slicer when using this option — otherwise shrinkage is applied twice. Scales around the build plate center (Z is not scaled).</div>
         <div class="sub" id="rpxyst" hidden></div>
       </div>
+      <div id="rpheatgrp" hidden>
+        <label class="hsw tune-row">
+          <span>Vat Heating <span class="sub sub-xs">Store Auto-heat &amp; target temperature in this resin profile (off = global heater setting)</span></span>
+          <input type="checkbox" id="rpheatsw" role="switch">
+        </label>
+        <div class="sg-stack rp-xy-pad" id="rpheatbox" hidden>
+          <div class="sg-cap-grid cols-2">
+            <div class="sg-cap">
+              <span class="sg-cap-name">Target temperature</span>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease target temperature">−</button>
+                <span class="sg-step-val"><input id="rpheattemp" type="number" step="1" min="20" max="45" value="30" data-step="1" data-min="20" data-max="45" data-def="30" inputmode="numeric" aria-label="Target temperature"><em>°C</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase target temperature">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <span class="sg-cap-name">Auto-heat for prints</span>
+              <div class="seg full" id="rpheaton">
+                <button type="button" data-hon="0">Off</button>
+                <button type="button" data-hon="1" class="on">On</button>
+              </div>
+            </div>
+          </div>
+          <div class="sub" id="rpheatsum">Applied automatically when this resin profile is selected (Pre-heat now stays manual).</div>
+        </div>
+      </div>
     </div>
 
     <div class="tfoot">
@@ -4040,7 +4068,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
     <div class="tune-about honly mt-sm">
       <b>How Vat Heating Works</b>
-      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion.
+      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion. If the vat hits its physical thermal ceiling during warm-up, the print starts automatically instead of timing out.
     </div>
   </section>
 
@@ -8314,8 +8342,8 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwd
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
-  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#popdismiss", "#alertdismiss", "#zchkfix",
-  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest"].join(",");
+  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#alertdismiss", "#zchkfix",
+  "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card
 // that holds no graph is greyed, the graph and the path to it stay. The other controls (Force card, Features list) are greyed one by one.
 const WRITE_CARDS = "#platecard, #xmcard, #wtcard, #excard, #rpcard, #efccard, #awcard, #heatcard, #dwcard, #dlcard, #spcard, #tiltcard, #setcard, #machcard, #lvlcard";
@@ -8417,6 +8445,10 @@ const curHeatTemp = () => clampT("htemp", +$("htemp").value || 30);
 function heatOpen(open) {
   const H = heat();
   if (open && !H) return toast("Heating / mixing control is not available (logger not running, or unknown app version)", true);
+  if (open && !hasHeater(H)) {
+    if (typeof MIXU === "object") { MIXU.open = true; if (typeof featRender === "function") featRender(true); }
+    return;
+  }
   HT.open = open;
   $("heatcard").hidden = !open;
   if (open) {
@@ -12267,14 +12299,14 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
   const rows = [];
-  let efc = null, xy = null;
+  let efc = null, xy = null, heat = null;
   for (const raw of t.split("\n")) {
     const ln = raw.trim();
     if (!ln) continue;
@@ -12294,6 +12326,13 @@ function rpParse(t) {
       }
       continue;
     }
+    if (ln.startsWith("#heat ")) {
+      const hp = ln.slice(6).trim().split(/\s+/).map(Number);
+      if (hp.length === 2 && hp.every(isFinite) && (hp[0] === 0 || hp[0] === 1) && hp[1] >= 20 && hp[1] <= 45) {
+        heat = {on: Math.round(hp[0]), temp: Math.round(hp[1])};
+      }
+      continue;
+    }
     const p = ln.split(/\s+/);
     if (!((p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))) continue;
     const a = p.slice(0, 6).map(Number);
@@ -12301,7 +12340,7 @@ function rpParse(t) {
     const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
     rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
   }
-  return {rows, efc, xy};
+  return {rows, efc, xy, heat};
 }
 const rpAct = () => { const R = L && L.expo && L.expo.rp; return R ? R.name : ""; };
 async function loadResins() {
@@ -12309,7 +12348,7 @@ async function loadResins() {
   try { items = await listDir(RDIR); } catch (e) { items = []; }              // the folder does not exist before the first save
   for (const f of items) {
     if (f.size < 0 || !/\.txt$/i.test(f.name)) continue;
-    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy}); } } catch (e) {}
+    try { const r = await fetch(RDIR + encodeURIComponent(f.name) + "?m=" + f.mtime, {cache: "no-store"}); if (r.ok) { const parsed = rpParse(await r.text()); list.push({name: f.name.slice(0, -4), rows: parsed.rows, efc: parsed.efc, xy: parsed.xy, heat: parsed.heat}); } } catch (e) {}
   }
   RP.list = list.sort((a, b) => a.name.localeCompare(b.name));
   if (!RP.isnew && !RP.list.some(p => p.name === RP.name)) rpPick(rpAct() && RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : "");
@@ -12344,10 +12383,24 @@ function rpSyncXyUi() {
   const aa = RP.xy.aa ? 1 : 0;
   document.querySelectorAll("#rpxyaa button[data-aa]").forEach(b => b.classList.toggle("on", +b.dataset.aa === aa));
 }
+function rpSyncHeatUi() {
+  const grp = $("rpheatgrp"), sw = $("rpheatsw"), box = $("rpheatbox");
+  if (!grp || !sw || !box) return;
+  const hasH = typeof hasHeater === "function" && hasHeater(typeof heat === "function" ? heat() : null);
+  grp.hidden = !hasH;
+  const on = !!RP.heat;
+  sw.checked = on;
+  box.hidden = !on;
+  if (!on) return;
+  const t = Math.max(20, Math.min(45, Math.round(RP.heat.temp || 30)));
+  if (document.activeElement !== $("rpheattemp")) $("rpheattemp").value = String(t);
+  const hon = RP.heat.on ? 1 : 0;
+  document.querySelectorAll("#rpheaton button[data-hon]").forEach(b => b.classList.toggle("on", +b.dataset.hon === hon));
+}
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.dirty = false; RP.isnew = !p;
-  rpSyncEfcUi(); rpSyncXyUi();
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null; RP.dirty = false; RP.isnew = !p;
+  rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi();
 }
 function rpOpen(open) {
   if (open && !(L && L.expo && L.expo.rp)) return toast("Resin profiles are not available (an older library)", true);
@@ -12414,6 +12467,11 @@ function rpCheck() {                                   // -> {err, lines}
     if (!(sx >= 9500 && sx <= 10500 && sy >= 9500 && sy <= 10500)) return {err: "XY scale must be 95.00% to 105.00%"};
     lines.push(`#xy ${sx} ${sy} ${aa}`);
   }
+  if (RP.heat) {
+    const hon = RP.heat.on ? 1 : 0, ht = Math.round(RP.heat.temp || 0);
+    if (!(ht >= 20 && ht <= 45)) return {err: "vat heating target must be 20 to 45 °C"};
+    lines.push(`#heat ${hon} ${ht}`);
+  }
   return {err: "", lines, name};
 }
 function rpRender() {
@@ -12425,10 +12483,13 @@ function rpRender() {
   $("rppill").textContent = act ? "ON" : "OFF"; $("rppill").className = "dlpill" + (act ? " on" : "");
   const cur = E.cs >= 0 ? E.cs : E.cf, th = R.th, uvTxt = R.uv >= 30 && R.uv < 100 ? ` · UV ${R.uv}%` : "";
   const xyR = R.xy && (R.xy[0] !== 10000 || R.xy[1] !== 10000) ? ` · XY ${(R.xy[0] / 100).toFixed(2)}/${(R.xy[1] / 100).toFixed(2)}%` : "";
+  const hasH = typeof hasHeater === "function" && hasHeater(typeof heat === "function" ? heat() : null);
+  const htR = hasH && R.heat ? (R.heat[0] ? ` · Heat ${R.heat[1]} °C` : " · Heat off") : "";
+  if ($("rpheatgrp")) $("rpheatgrp").hidden = !hasH;
   const hasNow = !!(act && job && th);
   if ($("rpnowwrap")) $("rpnowwrap").hidden = !hasNow;
   $("rpnow").hidden = !hasNow;
-  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}` : " → no matching thickness, using file time") : "";
+  $("rpnow").textContent = hasNow ? `${Math.round(th)} µm` + (R.row >= 0 ? ` → ${exFmt(cur)}${uvTxt}${xyR}${htR}` : " → no matching thickness, using file time") : "";
   const xst = $("rpxyst"), XY = L && L.xy;
   if (xst) {
     if (XY && XY.on && (XY.ok > 0 || XY.sk > 0 || XY.err)) {
@@ -12492,7 +12553,7 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
@@ -12567,6 +12628,32 @@ if ($("rpxysw")) {
     if (!RP.xy) RP.xy = {sx: 10000, sy: 10000, aa: 1};
     RP.xy.aa = +b.dataset.aa ? 1 : 0;
     RP.dirty = true; rpSyncXyUi(); rpRender();
+  });
+}
+if ($("rpheatsw")) {
+  $("rpheatsw").addEventListener("change", () => {
+    if ($("rpheatsw").checked) {
+      const H = typeof heat === "function" ? heat() : null;
+      const curT = H && H.tprint >= 20 && H.tprint <= 45 ? Math.round(H.tprint) : 30;
+      const curOn = H ? (H.hp ? 1 : 0) : 1;
+      RP.heat = RP.heat || {on: curOn, temp: curT};
+    } else {
+      RP.heat = null;
+    }
+    RP.dirty = true; rpSyncHeatUi(); rpRender();
+  });
+  $("rpheattemp").addEventListener("input", () => {
+    if (!RP.heat) RP.heat = {on: 1, temp: 30};
+    const v = parseDec($("rpheattemp").value);
+    RP.heat.temp = isFinite(v) ? Math.round(v) : 0;
+    RP.dirty = true; rpRender();
+  });
+  $("rpheaton").addEventListener("click", e => {
+    const b = e.target.closest("button[data-hon]");
+    if (!b) return;
+    if (!RP.heat) RP.heat = {on: 1, temp: 30};
+    RP.heat.on = +b.dataset.hon ? 1 : 0;
+    RP.dirty = true; rpSyncHeatUi(); rpRender();
   });
 }
 
@@ -12786,7 +12873,7 @@ function tiltTabsSync() {
   $("tdot-dl").classList.toggle("live", !taOn && !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !taOn && !!(P && P.on));
   if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !taOn && !!(W && W.dw));
-  for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp"]) {
+  for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp", "tdot-auto"]) {
     if ($(id)) $(id).classList.toggle("auto", taOn);
   }
   const nSlow = liveSharedN();
@@ -13647,6 +13734,7 @@ async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
   });
   lines.push(`#efc ${mode} ${insetUm} ${edgePct} ${dimPct} ${taper}`);
   if (prof.xy) lines.push(`#xy ${prof.xy.sx} ${prof.xy.sy} ${prof.xy.aa ? 1 : 0}`);
+  if (prof.heat) lines.push(`#heat ${prof.heat.on ? 1 : 0} ${Math.max(20, Math.min(45, Math.round(prof.heat.temp || 30)))}`);
   await helper("/api/resin", act + "\n" + lines.join("\n"));
   await cmd("resin " + act);
   await loadResins();
@@ -14302,10 +14390,15 @@ function featRows() {
     g.push({t: "Heating", rows: heating});
   } else if (H && H.mix !== undefined) {
     const min = Math.max(1, Math.floor(+$("hmin").value) || 10);
-    heating.push({key: "mix", name: "Resin mixing", on: !!H.mix,
-      val: H.mix ? (H.mix === 1 ? "going to Z low" : `${fmtT(Math.max(0, H.mixleft) * 1000)} left · stroke ${H.mixn + 1}`) : `${min} min · Z ${H.mixlo.toFixed(0)}–${H.mixhi.toFixed(0)} mm`,
-      dis: !H.mix && H.printing ? "Mixing is not possible while printing" : !H.mix && H.zmove ? "The plate is moving" : "",
-      open: () => heatOpen(true),
+    const mixing = !!H.mix;
+    const mixSub = mixing
+      ? (H.mix === 1 ? "Moving to Z low…" : `Stroke ${H.mixn + 1} · ${fmtT(Math.max(0, H.mixleft) * 1000)} left`)
+      : (H.zmsg ? `Plate: ${H.zmsg}` : `Z low ${H.mixlo.toFixed(1)} mm · Z high ${H.mixhi.toFixed(1)} mm`);
+    heating.push({key: "mix", name: "Resin mixing", on: mixing, inline: true, expanded: !!MIXU.open,
+      mixMin: min, mixSub, mixBtnDis: !!(!mixing && (H.printing || H.zmove)),
+      val: mixing ? (H.mix === 1 ? "going to Z low" : `${fmtT(Math.max(0, H.mixleft) * 1000)} left · stroke ${H.mixn + 1}`) : `${min} min · Z ${H.mixlo.toFixed(0)}–${H.mixhi.toFixed(0)} mm`,
+      dis: !mixing && H.printing ? "Mixing is not possible while printing" : !mixing && H.zmove ? "The plate is moving" : "",
+      open: () => { MIXU.open = !MIXU.open; featRender(true); },
       go: async () => { const m = Math.max(1, Math.floor(+$("hmin").value) || 10);
         if (!H.mix && typeof mixConfirm === "function" && !await mixConfirm(m, H)) return;
         featSend("Resin mixing", [H.mix ? "mix 0" : `mix ${m}`], H.mix ? "Mixing stopped" : `Mixing for ${m} min`); }});
@@ -14510,6 +14603,7 @@ function featRows() {
   return g;
 }
 const DETU = {open: false, lastOn: 1};
+const MIXU = {open: false};
 let vatTripStopped = false;
 function vatRender() {
   const V = L && L.vat;
@@ -14664,7 +14758,19 @@ function featRender(force) {
     const note = r.note ? `<label class="fnote${r.note.dis ? " dis" : ""}" data-tip-t="${esc(ntip[0])}" data-tip-d="${esc(r.note.dis ? r.note.dis : ntip[1])}"><span>${esc(r.note.label)}</span>` +
       `<input type="checkbox" role="switch" data-note="${r.key}"${r.note.on ? " checked" : ""}${r.note.dis ? " disabled" : ""}></label>` : "";
     const drawer = (r.inline && r.expanded)
-      ? (r.key === "det"
+      ? (r.key === "mix"
+          ? `<div class="fdrawer" id="mixdrawer">`
+            + `<div class="fslider-row fmix-row">`
+            + `<div class="sg-step" data-tip-t="Mixing Duration" data-tip-d="How many minutes to cycle the build plate up and down in the vat to stir resin.">`
+            + `<button type="button" class="sg-step-btn" data-mixd="-1" aria-label="Fewer minutes"${r.on ? " disabled" : ""}>−</button>`
+            + `<span class="sg-step-val"><input id="mixmin" type="number" min="1" step="1" inputmode="numeric" value="${r.mixMin}" aria-label="Mixing minutes"${r.on ? " disabled" : ""}><em>min</em></span>`
+            + `<button type="button" class="sg-step-btn" data-mixd="1" aria-label="More minutes"${r.on ? " disabled" : ""}>+</button>`
+            + `</div>`
+            + `<button type="button" class="btn${r.on ? " danger" : ""}" id="mixinlinego" data-tip-t="${r.on ? "Stop Mixing" : "Start Mixing"}" data-tip-d="${r.on ? "Stops resin mixing and raises the build plate to Z = 50 mm." : "Starts build-plate stirring for the chosen duration with active debris guard."}"${r.mixBtnDis ? " disabled" : ""}>${r.on ? "Stop mixing" : "Start mixing"}</button>`
+            + `</div>`
+            + (r.mixSub ? `<div class="sub mt-2">${esc(r.mixSub)}</div>` : "")
+            + `</div>`
+          : r.key === "det"
           ? `<div class="fdrawer" id="detdrawer">`
             + `<div class="seg full" id="detseg">`
             + `<button type="button" class="${r.detMode === 0 ? "on" : ""}" data-detm="0" data-tip-t="Failed Print Guard Off" data-tip-d="Disables on-printer detachment alerts and auto-pause. Telemetry Studio still highlights detachment layers when reviewing logs.">Off</button>`
@@ -14713,7 +14819,8 @@ function featRender(force) {
   };
   const grp = x => `<div class="fgrp"><div class="flabel">${esc(x.t)}</div><div class="fgrp-box${x.tauto && x.tauto.on ? " fauto-grp" : ""}">${x.rows.map(rowHtml).join("")}${autoFoot(x.tauto)}</div></div>`;
   const html = `<div class="fcol">${g.map(grp).join("")}</div>`;
-  if (!FANU.dragging && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
+  const editingMix = document.activeElement && document.activeElement.id === "mixmin";
+  if (!FANU.dragging && !editingMix && (force || html !== FEAT.html)) { $("featlist").innerHTML = html; FEAT.html = html; }
   FEAT.rows = rows;
 }
 $("featlist").addEventListener("input", e => {
@@ -14730,9 +14837,28 @@ $("featlist").addEventListener("change", e => {
   } else if (e.target && e.target.id === "detbeep") {
     const on = e.target.checked ? 1 : 0;
     featSend("Detachment Buzzer", [`vatguard det beep ${on}`], "Detachment buzzer " + (on ? "on" : "off"));
+  } else if (e.target && e.target.id === "mixmin") {
+    const v = Math.max(1, Math.floor(+e.target.value) || 10);
+    e.target.value = v;
+    if ($("hmin")) $("hmin").value = v;
+    try { localStorage.sgmixmin = String(v); } catch (err) {}
+    featRender(true);
   }
 });
 $("featlist").addEventListener("click", e => {
+  const md = e.target.closest("[data-mixd]");
+  if (md && !md.disabled) {
+    const v = Math.max(1, Math.floor((+$("hmin").value || 10)) + +md.dataset.mixd);
+    if ($("hmin")) $("hmin").value = v;
+    try { localStorage.sgmixmin = String(v); } catch (err) {}
+    featRender(true);
+    return;
+  }
+  if (e.target && e.target.id === "mixinlinego" && !e.target.disabled) {
+    const r = (FEAT.rows || []).find(x => x.key === "mix");
+    if (r && r.go) r.go();
+    return;
+  }
   const tam = e.target.closest("[data-tamode]");
   if (tam && typeof tiltAutoSet === "function") {
     const A = typeof tiltAuto === "function" ? tiltAuto() : null;
@@ -14773,7 +14899,7 @@ $("featlist").addEventListener("click", e => {
 // a feature clicked in the Features card: the page scrolls to its card and the card takes the green of the "on" switches, fading out in
 // 10 s (CSS animation fselfade; class removed at its end); the card of a feature that is OFF is greyed instead (.fsoff, no fade). The open
 // handlers above run first: this listener sits on the parent.
-const FEAT_CARD = {pre: "heatcard", hp: "heatcard", mix: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
+const FEAT_CARD = {pre: "heatcard", hp: "heatcard", sp: "tiltcard", tcs: "tiltcard", dw: "dwcard", dl: "tiltcard", mex: "excard", rpr: "rpcard", efc: "efccard", log: "histcard",
                    xmopen: "xmcard", zmopen: "zmcard"}, FEAT_KEY = {};
 let FSEL = null;                                           // {id, key}: the card in focus is greyed because its feature is off
 function featFocus(id, key, off) {
@@ -17259,6 +17385,9 @@ themeSet(curTheme(), false);
     rpxysw:  ["XY Shrinkage Compensation", "Applies on-printer X/Y scaling to every layer in the RLE stream around the build plate center, saved per Resin Profile. Leave XY shrinkage off in your slicer when enabled."],
     rpxyx:   ["X Scale (%)", "Horizontal scale factor (95.00% – 105.00%, default 100.00%). Use > 100% (e.g. 100.25%) to compensate for resin shrinkage along X."],
     rpxyy:   ["Y Scale (%)", "Depth scale factor (95.00% – 105.00%, default 100.00%). Use > 100% (e.g. 100.25%) to compensate for resin shrinkage along Y."],
+    rpheatsw:["Save Vat Heating in Resin Profile", "When on, this Resin Profile stores its own Auto-heat for prints setting and target temperature (20–45 °C), applied automatically whenever this resin is selected on a 16K printer. When off, uses the printer's global heater setting."],
+    rpheattemp:["Profile Target Temperature", "Vat target temperature (20–45 °C) applied to the heater automatically when this Resin Profile is selected."],
+    rpheaton:["Profile Auto-heat for Prints", "Turns Auto-heat for prints On or Off automatically when this Resin Profile is selected. Pre-heat now stays manual."],
     lvlhome: ["Home Z Axis", "Homes the Z axis to the optical endstop so Z coordinates are referenced cleanly before probing."],
     lvllift40:["Lift Plate to 100 mm", "Raises the build plate to Z = 100 mm to give plenty of hand clearance to remove the vat, clean the LCD, and place or move the calibration puck."],
     lvlblinkbtn:["2 Hz No-UV LCD Targets", "Blinks 5 puck placement rings on the LCD at 2 Hz with UV LEDs completely OFF (0%) and fan off, so you can position the calibration puck accurately without guesswork."],

@@ -257,4 +257,143 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
     return PHEAT_ACT_ON;
 }
 
+/* ---- Warm-Up Plateau Guard (stock HEAT phase, mode == 1) ----
+ * Stock chitu runs I7 P35 (35 min) in state 1 waiting to reach SG_MACH_TANK_PRINT (+ I7 X/Y/Z comp).
+ * On timeout, UI thread clears tank_heat_switch = 0 in ui_param_ref.bin and halts at wait_reason 18.
+ * This guard detects a physical thermal ceiling (5 min without >= 0.3 C rise after 8 min warm-up)
+ * or pre-timeout (P35 - 2 min) and briefly spoofs SG_MACH_TANK_PRINT = 0 in RAM only so chitu
+ * proceeds cleanly to print start, then restores the real target immediately. */
+#ifndef PHEAT_WUP_MIN_MS
+#define PHEAT_WUP_MIN_MS      480000ull
+#endif
+#ifndef PHEAT_WUP_WIN_MS
+#define PHEAT_WUP_WIN_MS      300000ull
+#endif
+#ifndef PHEAT_WUP_RISE_C
+#define PHEAT_WUP_RISE_C      0.3
+#endif
+#ifndef PHEAT_WUP_NOHEAT_C
+#define PHEAT_WUP_NOHEAT_C    0.5
+#endif
+#ifndef PHEAT_WUP_MARGIN_MS
+#define PHEAT_WUP_MARGIN_MS   120000ull
+#endif
+#ifndef PHEAT_WUP_DEF_LIM_MIN
+#define PHEAT_WUP_DEF_LIM_MIN 35
+#endif
+#ifndef PHEAT_WUP_SPOOF_MS
+#define PHEAT_WUP_SPOOF_MS    5000ull
+#endif
+
+enum wup_act {
+    WUP_ACT_NONE    = 0,
+    WUP_ACT_RELEASE = 1,
+    WUP_ACT_RESTORE = 2
+};
+
+enum wup_reason {
+    WUP_WHY_NONE    = 0,
+    WUP_WHY_PLATEAU = 1,
+    WUP_WHY_NOHEAT  = 2,
+    WUP_WHY_TIMEOUT = 3
+};
+
+struct wup_in {
+    uint64_t now_ms;
+    int enabled;
+    int p_valid;
+    int in_warmup;
+    int temp_ok;
+    double temp_c;
+    int target_c;
+    int once_lim_min;
+};
+
+struct wup_ctl {
+    int active;
+    int spoofing;
+    int released;
+    enum wup_reason alert_why;
+    double alert_temp_c;
+    int alert_target_c;
+    uint64_t start_ms;
+    uint64_t spoof_ms;
+    uint64_t peak_ms;
+    double start_c;
+    double peak_c;
+};
+
+static void wup_reset(struct wup_ctl *w)
+{
+    memset(w, 0, sizeof *w);
+}
+
+static enum wup_act wup_step(struct wup_ctl *w, const struct wup_in *in)
+{
+    uint64_t el_ms, flat_ms, lim_ms, deadline_ms;
+    int lim_min;
+    enum wup_reason why = WUP_WHY_NONE;
+
+    if (w->spoofing) {
+        if (!in->p_valid || !in->enabled || !in->in_warmup ||
+            (in->now_ms > w->spoof_ms && (in->now_ms - w->spoof_ms) >= PHEAT_WUP_SPOOF_MS)) {
+            w->spoofing = 0;
+            if (!in->in_warmup || !in->p_valid || !in->enabled) {
+                w->active = 0;
+                w->released = 0;
+            }
+            return WUP_ACT_RESTORE;
+        }
+        return WUP_ACT_NONE;
+    }
+
+    if (!in->p_valid || !in->enabled || !in->in_warmup) {
+        w->active = 0;
+        w->released = 0;
+        return WUP_ACT_NONE;
+    }
+
+    if (!w->active) {
+        if (!in->temp_ok)
+            return WUP_ACT_NONE;
+        w->active = 1;
+        w->released = 0;
+        w->start_ms = in->now_ms;
+        w->peak_ms = in->now_ms;
+        w->start_c = in->temp_c;
+        w->peak_c = in->temp_c;
+        return WUP_ACT_NONE;
+    }
+
+    if (w->released || !in->temp_ok)
+        return WUP_ACT_NONE;
+
+    if (in->temp_c >= w->peak_c + PHEAT_WUP_RISE_C) {
+        w->peak_c = in->temp_c;
+        w->peak_ms = in->now_ms;
+    }
+    el_ms = (in->now_ms > w->start_ms) ? (in->now_ms - w->start_ms) : 0ull;
+    flat_ms = (in->now_ms > w->peak_ms) ? (in->now_ms - w->peak_ms) : 0ull;
+    lim_min = (in->once_lim_min >= 5 && in->once_lim_min <= 120) ? in->once_lim_min : PHEAT_WUP_DEF_LIM_MIN;
+    lim_ms = (uint64_t)lim_min * 60000ull;
+    deadline_ms = (lim_ms > PHEAT_WUP_MARGIN_MS + 60000ull) ? (lim_ms - PHEAT_WUP_MARGIN_MS) : (lim_ms / 2ull);
+
+    if (el_ms >= deadline_ms) {
+        why = WUP_WHY_TIMEOUT;
+    } else if (el_ms >= PHEAT_WUP_MIN_MS && flat_ms >= PHEAT_WUP_WIN_MS) {
+        why = ((in->temp_c - w->start_c) < PHEAT_WUP_NOHEAT_C) ? WUP_WHY_NOHEAT : WUP_WHY_PLATEAU;
+    }
+
+    if (why != WUP_WHY_NONE) {
+        w->spoofing = 1;
+        w->released = 1;
+        w->spoof_ms = in->now_ms;
+        w->alert_why = why;
+        w->alert_temp_c = in->temp_c;
+        w->alert_target_c = in->target_c;
+        return WUP_ACT_RELEASE;
+    }
+    return WUP_ACT_NONE;
+}
+
 #endif /* SGHEAT_CTL_H */

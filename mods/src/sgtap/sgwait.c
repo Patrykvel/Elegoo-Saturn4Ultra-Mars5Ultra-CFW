@@ -866,7 +866,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
                      en, egrad, emin, emax,
                      w_auto,
                      h_heat ? HB(H_UI + 0x14) : 9, h_heat ? (int)HI(H_MACH + SG_MACH_TANK_PRE) : 0,
-                     h_heat ? (int)HI(H_MACH + SG_MACH_TANK_PRINT) : 0);
+                     h_heat ? sg_tprint_real() : 0);
         if (sgtilt_tc_get(tv, &tcon) && tp_valid(tv) && n < (int)sizeof line - 96) {
             n += snprintf(line + n, sizeof line - (size_t)n, "tilt=");
             for (int i = 0; i < 13 && n < (int)sizeof line - 8; i++)
@@ -1250,11 +1250,14 @@ static int heat_start(uint64_t *off_t)
 #include "sgheat_ctl.h"
 
 static struct pheat_ctl pheat = { .last_layer = -1, .seen_layer = -1 };
+static struct wup_ctl wup;
 
 static void print_heat_off(void)
 {
     if (pheat.ours && h_heat && !SG_READONLY && HW(H_DEV + 0x114) == 2)
         HW(H_DEV + 0x114) = 0;
+    sg_tprint_restore();
+    wup_reset(&wup);
     pheat_reset(&pheat);
     pthread_mutex_lock(&wlock);
     wstat.heating = 0;
@@ -1276,15 +1279,50 @@ static int print_heat_block_uv(uint64_t now_ms, double el)
 static void print_heat_step(uintptr_t P, uint64_t now_ms)
 {
     struct pheat_in in;
+    struct wup_in win;
     enum pheat_act act;
+    enum wup_act wact;
     uint8_t ph;
     if (!h_heat || SG_READONLY)
         return;
+    memset(&win, 0, sizeof win);
+    win.now_ms = now_ms;
+    win.p_valid = (P != 0 && !(P & 3));
+    win.enabled = (HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118));
+    win.in_warmup = (HW(H_DEV + 0x114) == 1u);
+    win.temp_ok = sgheat_temp(&win.temp_c);
+    win.target_c = sg_tprint_real();
+    win.once_lim_min = (int)HI(H_MACH + SG_MACH_TANK_ONCE);
+    wact = wup_step(&wup, &win);
+    if (wact == WUP_ACT_RELEASE) {
+        char amsg[112], araw[96];
+        sg_tprint_spoof(0);
+        if (wup.alert_why == WUP_WHY_NOHEAT) {
+            snprintf(amsg, sizeof amsg,
+                     "Vat heater did not warm resin (%.1f C after 8 min) — print started; check vat heater",
+                     wup.alert_temp_c);
+            snprintf(araw, sizeof araw, "wup_noheat %.1f C (target %d C)", wup.alert_temp_c, wup.alert_target_c);
+        } else if (wup.alert_why == WUP_WHY_TIMEOUT) {
+            snprintf(amsg, sizeof amsg,
+                     "Warm-up reached pre-timeout limit (%.1f C vs %d C target) — print started automatically",
+                     wup.alert_temp_c, wup.alert_target_c);
+            snprintf(araw, sizeof araw, "wup_timeout %.1f C (target %d C)", wup.alert_temp_c, wup.alert_target_c);
+        } else {
+            snprintf(amsg, sizeof amsg,
+                     "Vat reached thermal ceiling (%.1f C vs %d C target) — print started automatically",
+                     wup.alert_temp_c, wup.alert_target_c);
+            snprintf(araw, sizeof araw, "wup_plateau %.1f C (target %d C)", wup.alert_temp_c, wup.alert_target_c);
+        }
+        wup.alert_why = WUP_WHY_NONE;
+        alert_add(9, "heat", amsg, araw);
+    } else if (wact == WUP_ACT_RESTORE) {
+        sg_tprint_restore();
+    }
     memset(&in, 0, sizeof in);
     in.now_ms = now_ms;
     in.now_us = now_us();
-    in.p_valid = (P != 0 && !(P & 3));
-    in.enabled = (HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118));
+    in.p_valid = win.p_valid;
+    in.enabled = win.enabled;
     in.last_or_done = (lg_last_layer || lg_print_done);
     in.log_paused_or_idle = (lg_print_paused || lg_print_idle);
     ph = s_phase_code;
@@ -1301,8 +1339,9 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
     in.wait_settled = wc.settled;
     in.wait_el_ms = (wc.active && now_ms > wc.t0) ? (double)(now_ms - wc.t0) : 0.0;
     in.wait_max_ms = wc.max_ms;
-    in.temp_ok = sgheat_temp(&in.temp_c);
-    in.target_c = (int)HI(H_MACH + SG_MACH_TANK_PRINT);
+    in.temp_ok = win.temp_ok;
+    in.temp_c = win.temp_c;
+    in.target_c = sg_tprint_real();
     in.max_c = (int)HI(H_MACH + SG_MACH_TANK_MAX);
     act = pheat_step(&pheat, &in);
     if (act == PHEAT_ACT_OFF) {

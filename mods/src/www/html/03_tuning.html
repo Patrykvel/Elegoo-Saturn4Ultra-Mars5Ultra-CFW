@@ -158,6 +158,32 @@
         <div class="fxwarn">Disable XY shrinkage compensation in your slicer when using this option — otherwise shrinkage is applied twice. Scales around the build plate center (Z is not scaled).</div>
         <div class="sub" id="rpxyst" hidden></div>
       </div>
+      <div id="rpheatgrp" hidden>
+        <label class="hsw tune-row">
+          <span>Vat Heating <span class="sub sub-xs">Store Auto-heat &amp; target temperature in this resin profile (off = global heater setting)</span></span>
+          <input type="checkbox" id="rpheatsw" role="switch">
+        </label>
+        <div class="sg-stack rp-xy-pad" id="rpheatbox" hidden>
+          <div class="sg-cap-grid cols-2">
+            <div class="sg-cap">
+              <span class="sg-cap-name">Target temperature</span>
+              <div class="sg-step">
+                <button type="button" class="sg-step-btn" data-sgstep="-1" aria-label="Decrease target temperature">−</button>
+                <span class="sg-step-val"><input id="rpheattemp" type="number" step="1" min="20" max="45" value="30" data-step="1" data-min="20" data-max="45" data-def="30" inputmode="numeric" aria-label="Target temperature"><em>°C</em></span>
+                <button type="button" class="sg-step-btn" data-sgstep="1" aria-label="Increase target temperature">+</button>
+              </div>
+            </div>
+            <div class="sg-cap">
+              <span class="sg-cap-name">Auto-heat for prints</span>
+              <div class="seg full" id="rpheaton">
+                <button type="button" data-hon="0">Off</button>
+                <button type="button" data-hon="1" class="on">On</button>
+              </div>
+            </div>
+          </div>
+          <div class="sub" id="rpheatsum">Applied automatically when this resin profile is selected (Pre-heat now stays manual).</div>
+        </div>
+      </div>
     </div>
 
     <div class="tfoot">
@@ -251,7 +277,7 @@
 
     <div class="tune-about honly mt-sm">
       <b>How Vat Heating Works</b>
-      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion.
+      One target temperature (20–45 °C) controls both pre-heating and printing. With Auto-heat enabled, every print waits until the vat reaches target before starting, heats continuously between UV exposures, and shuts off automatically on pause or print completion. If the vat hits its physical thermal ceiling during warm-up, the print starts automatically instead of timing out.
     </div>
   </section>
 

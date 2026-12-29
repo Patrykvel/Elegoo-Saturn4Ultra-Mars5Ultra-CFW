@@ -76,6 +76,7 @@ static struct {
     int th, rowi, uv;                                 /* the current layer: thickness (um), row (-1 none), active UV % (0/100 = stock) */
     int efc_set, efc_mode, efc_inset, efc_edge, efc_dim, efc_taper; /* optional #efc override in profile */
     int xy_set, xy_x, xy_y, xy_aa;                    /* optional #xy sx_x100 sy_x100 aa (9500..10500) */
+    int heat_set, heat_on, heat_temp;                 /* optional #heat on(0|1) temp(20..45 C) */
     int counted;                                      /* last layer counted */
     int cur_layer, prev_layer;                        /* thickness tracking: layer numbers latched */
     double cur_zt, prev_zt;
@@ -110,6 +111,9 @@ static void rp_load(void)                             /* elock held or at init *
     rp.xy_x = 10000;
     rp.xy_y = 10000;
     rp.xy_aa = 1;
+    rp.heat_set = 0;
+    rp.heat_on = 1;
+    rp.heat_temp = 30;
     if (!rp.name[0])
         return;
     snprintf(path, sizeof path, "%s/resins/%s.txt", sg_csvdir, rp.name);
@@ -210,6 +214,44 @@ static void rp_load(void)                             /* elock held or at init *
                 rp.xy_x = (int)xv[0];
                 rp.xy_y = (int)xv[1];
                 rp.xy_aa = (int)xv[2];
+            }
+            continue;
+        }
+        if (strncmp(q, "#heat", 5) == 0 && (q[5] == ' ' || q[5] == '\t')) {
+            long hv[2] = {0, 30};
+            int hk = 0, hbad = 0;
+            q += 5;
+            while (*q && *q != '\n') {
+                while (*q == ' ' || *q == '\t' || *q == '\r')
+                    q++;
+                if (!*q || *q == '\n')
+                    break;
+                if (*q >= '0' && *q <= '9') {
+                    long x = 0;
+                    while (*q >= '0' && *q <= '9' && x < 1000000)
+                        x = x * 10 + (*q++ - '0');
+                    if (*q && *q != ' ' && *q != '\t' && *q != '\r' && *q != '\n') {
+                        hbad = 1;
+                        while (*q && *q != '\n')
+                            q++;
+                        break;
+                    }
+                    if (hk < 2)
+                        hv[hk] = x;
+                    hk++;
+                } else {
+                    hbad = 1;
+                    while (*q && *q != '\n')
+                        q++;
+                    break;
+                }
+            }
+            if (*q == '\n')
+                q++;
+            if (!hbad && hk == 2 && hv[0] >= 0 && hv[0] <= 1 && hv[1] >= 20 && hv[1] <= 45) {
+                rp.heat_set = 1;
+                rp.heat_on = (int)hv[0];
+                rp.heat_temp = (int)hv[1];
             }
             continue;
         }
@@ -929,13 +971,25 @@ static void sgexpo_resin_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: Multi Exposure is on: switch it off first");
         return;
     }
+    int rerr, h_set, h_on, h_temp;
     pthread_mutex_lock(&elock);
     rp_loaded = 1;
     snprintf(rp.name, sizeof rp.name, "%s", name);
     rp_load();
+    rerr = rp.err;
+    h_set = rp.heat_set;
+    h_on = rp.heat_on;
+    h_temp = rp.heat_temp;
     pthread_mutex_unlock(&elock);
-    if (name[0] && rp.err) {
+    if (name[0] && rerr) {
         snprintf(res, len, "error: profile has no valid rows");
+    } else if (name[0] && h_set && h_heat && !SG_READONLY) {
+        char hcmd[32], hres[80];
+        snprintf(hcmd, sizeof hcmd, "%u %d %d %d", (unsigned)HB(H_UI + 0x15), h_temp, h_on, h_temp);
+        z_quiet = 1;
+        hres[0] = 0;
+        sgheat_cmd(hcmd, hres, sizeof hres);
+        z_quiet = 0;
     }
     snprintf(path, sizeof path, "%s/RESIN", sg_csvdir);
     fd = real_open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -1010,9 +1064,15 @@ static int sgexpo_json(char *buf, size_t len)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d]", i ? "," : "", rp.miss[i].um, rp.miss[i].cnt);
     if (n < (int)len) {
         if (rp.name[0] && rp.xy_set)
-            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":[%d,%d,%d]}}", rp.xy_x, rp.xy_y, rp.xy_aa);
+            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":[%d,%d,%d]", rp.xy_x, rp.xy_y, rp.xy_aa);
         else
-            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":null}}");
+            n += snprintf(buf + n, len - (size_t)n, "],\"xy\":null");
+        if (n < (int)len) {
+            if (rp.name[0] && rp.heat_set)
+                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":[%d,%d]}}", rp.heat_on, rp.heat_temp);
+            else
+                n += snprintf(buf + n, len - (size_t)n, ",\"heat\":null}}");
+        }
     }
     pthread_mutex_unlock(&elock);
     return n;

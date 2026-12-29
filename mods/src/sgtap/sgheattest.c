@@ -331,6 +331,106 @@ static void test_runaway_and_disable_reset(void)
     assert(pheat_step(&c, &in) == PHEAT_ACT_NONE);
 }
 
+static void test_warmup_plateau_guard(void)
+{
+    struct wup_ctl w;
+    struct wup_in in;
+    uint64_t t;
+    wup_reset(&w);
+
+    memset(&in, 0, sizeof in);
+    in.enabled = 1;
+    in.p_valid = 1;
+    in.in_warmup = 1;
+    in.temp_ok = 1;
+    in.target_c = 45;
+    in.once_lim_min = 35;
+
+    /* 1. Steady heating (+0.5 C every 3 min up to 21 min) never triggers */
+    in.now_ms = 1000;
+    in.temp_c = 20.0;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    assert(w.active && !w.released);
+    for (int i = 1; i <= 7; i++) {
+        in.now_ms = 1000 + (uint64_t)i * 180000ull;
+        in.temp_c = 20.0 + i * 0.5;
+        assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    }
+
+    /* 2. Normal completion (in_warmup -> 0) resets cleanly */
+    in.in_warmup = 0;
+    in.now_ms += 1000;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    assert(!w.active && !w.spoofing && !w.released);
+
+    /* 3. Thermal ceiling plateau: 18 -> 38.2 C in 10 min, then flat (< 0.3 C) for 5 min */
+    in.in_warmup = 1;
+    in.now_ms = 10000;
+    in.temp_c = 18.0;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms = 10000 + 600000ull;
+    in.temp_c = 38.2;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms = 10000 + 600000ull + 299000ull;
+    in.temp_c = 38.4;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms = 10000 + 600000ull + 300000ull;
+    assert(wup_step(&w, &in) == WUP_ACT_RELEASE);
+    assert(w.spoofing && w.released && w.alert_why == WUP_WHY_PLATEAU);
+    /* Restores immediately once chitu leaves warm-up */
+    in.in_warmup = 0;
+    in.now_ms += 200;
+    assert(wup_step(&w, &in) == WUP_ACT_RESTORE);
+    assert(!w.spoofing && !w.active && !w.released);
+
+    /* 4. Dead heater: 20.0 -> 20.1 C for 8 min -> WUP_WHY_NOHEAT */
+    wup_reset(&w);
+    in.in_warmup = 1;
+    in.now_ms = 1000;
+    in.temp_c = 20.0;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms = 1000 + PHEAT_WUP_MIN_MS;
+    in.temp_c = 20.1;
+    assert(wup_step(&w, &in) == WUP_ACT_RELEASE);
+    assert(w.alert_why == WUP_WHY_NOHEAT);
+
+    /* 5. Slow continuous creep hitting P35 - 2 min (33 min) -> WUP_WHY_TIMEOUT */
+    wup_reset(&w);
+    in.in_warmup = 1;
+    in.once_lim_min = 35;
+    in.now_ms = 0;
+    in.temp_c = 15.0;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    for (t = 120000ull; t < 33ull * 60000ull; t += 120000ull) {
+        in.now_ms = t;
+        in.temp_c += 0.4;
+        assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    }
+    in.now_ms = 33ull * 60000ull;
+    in.temp_c += 0.4;
+    assert(wup_step(&w, &in) == WUP_ACT_RELEASE);
+    assert(w.alert_why == WUP_WHY_TIMEOUT);
+
+    /* 6. 5 s safety fallback restores even if in_warmup stays 1; p_valid=0 restores immediately */
+    in.now_ms += PHEAT_WUP_SPOOF_MS - 1;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms += 1;
+    assert(wup_step(&w, &in) == WUP_ACT_RESTORE);
+    assert(!w.spoofing && w.released);
+
+    wup_reset(&w);
+    in.in_warmup = 1;
+    in.now_ms = 0;
+    in.temp_c = 20.0;
+    assert(wup_step(&w, &in) == WUP_ACT_NONE);
+    in.now_ms = PHEAT_WUP_MIN_MS;
+    assert(wup_step(&w, &in) == WUP_ACT_RELEASE);
+    in.p_valid = 0;
+    in.now_ms += 50;
+    assert(wup_step(&w, &in) == WUP_ACT_RESTORE);
+    assert(!w.spoofing && !w.active);
+}
+
 int main(void)
 {
     test_pre_print_and_stock_modes();
@@ -339,6 +439,7 @@ int main(void)
     test_finish_pause_and_watchdog();
     test_thermostat_and_limits();
     test_runaway_and_disable_reset();
-    puts("sgheattest: ALL PASSED (6 suites)");
+    test_warmup_plateau_guard();
+    puts("sgheattest: ALL PASSED (7 suites)");
     return 0;
 }

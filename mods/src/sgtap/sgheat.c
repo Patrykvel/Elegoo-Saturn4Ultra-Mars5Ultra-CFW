@@ -110,6 +110,7 @@ static int g_off;              /* 1 = we hold the foreign matter limit at g_val 
 static int g_saved;            /* the app's limit while g_off (under zlim_lock) */
 static int g_val;              /* bounded elevated limit written to Z_LIMIT during mixing (under zlim_lock) */
 static int wt_graised, wt_gsave; /* Wait Times Testing temporary foreign-matter limit override (under zlim_lock) */
+static int wup_spoof, wup_saved, wup_val; /* Warm-Up Plateau Guard temporary RAM target override (under zlim_lock) */
 static volatile int z_lastdown; /* the move in progress goes down */
 static volatile int mix_ph;    /* 0 off, 1 first move to Z low, 2 up, 3 down */
 static float mix_hi = Z_PRE_STD + Z_MIX_SPAN; /* adaptive top height (auto-detected resin level + 5 mm, or Z low + Z_MIX_SPAN) */
@@ -230,12 +231,50 @@ static int sg_zlim_real(void)
     return cur;
 }
 
-/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT override so temporary
- * mixing / wait-test overrides can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
+/* Real (non-spoofed) print temperature target, even while Warm-Up Plateau Guard temporarily spoofs RAM */
+static int sg_tprint_real(void)
+{
+    int cur = 0;
+    if (!h_heat)
+        return 0;
+    pthread_mutex_lock(&zlim_lock);
+    cur = (int)HI(H_MACH + SG_MACH_TANK_PRINT);
+    if (wup_spoof && cur == wup_val)
+        cur = wup_saved;
+    pthread_mutex_unlock(&zlim_lock);
+    return cur;
+}
+
+static void sg_tprint_spoof(int val)
+{
+    if (!h_heat || SG_READONLY)
+        return;
+    pthread_mutex_lock(&zlim_lock);
+    if (!wup_spoof)
+        wup_saved = (int)HI(H_MACH + SG_MACH_TANK_PRINT);
+    wup_val = val;
+    HI(H_MACH + SG_MACH_TANK_PRINT) = (uint32_t)val;
+    wup_spoof = 1;
+    pthread_mutex_unlock(&zlim_lock);
+}
+
+static void sg_tprint_restore(void)
+{
+    pthread_mutex_lock(&zlim_lock);
+    if (wup_spoof) {
+        if (h_heat && !SG_READONLY && (int)HI(H_MACH + SG_MACH_TANK_PRINT) == wup_val)
+            HI(H_MACH + SG_MACH_TANK_PRINT) = (uint32_t)wup_saved;
+        wup_spoof = 0;
+    }
+    pthread_mutex_unlock(&zlim_lock);
+}
+
+/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT or warm-up target override
+ * so temporary RAM overrides can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
 static int sg_save_mach(void)
 {
-    int rc, swapped = 0;
-    int32_t tmp_val = 0, real_val = 0;
+    int rc, swapped = 0, t_swapped = 0;
+    int32_t tmp_val = 0, real_val = 0, t_tmp = 0, t_real = 0;
     if (!h_ok)
         return -1;
     pthread_mutex_lock(&zlim_lock);
@@ -249,9 +288,19 @@ static int sg_save_mach(void)
         HI(Z_LIMIT) = (uint32_t)real_val;
         swapped = 1;
     }
+    if (h_heat && wup_spoof) {
+        t_tmp = HI(H_MACH + SG_MACH_TANK_PRINT);
+        if (t_tmp == wup_val) {
+            t_real = wup_saved;
+            HI(H_MACH + SG_MACH_TANK_PRINT) = (uint32_t)t_real;
+            t_swapped = 1;
+        }
+    }
     rc = ((int (*)(void))(uintptr_t)H_SAVEMACH)();
     if (swapped && HI(Z_LIMIT) == real_val)
         HI(Z_LIMIT) = tmp_val;
+    if (t_swapped && HI(H_MACH + SG_MACH_TANK_PRINT) == t_real)
+        HI(H_MACH + SG_MACH_TANK_PRINT) = t_tmp;
     pthread_mutex_unlock(&zlim_lock);
     return rc;
 }
@@ -756,7 +805,7 @@ static int sgheat_json(char *buf, size_t len)
                     "\"mixg\":%d,\"mix\":%d,\"mixleft\":%d,\"mixn\":%u,\"mixlo\":%.1f,\"mixhi\":%.1f,\"zmove\":%d,\"zmsg\":\"%s\"}",
                     ts, (unsigned)(HW(H_DEV) != 0), (unsigned)HB(H_DEV + 0x118),
                     (unsigned)HW(H_DEV + 0x114), lg_heat_on && HW(H_DEV + 0x114) != 0, HW(H_PSTATE) == 10, (unsigned)HB(H_UI + 0x15),
-                    (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + SG_MACH_TANK_PRE), (int)HI(H_MACH + SG_MACH_TANK_PRINT),
+                    (unsigned)HB(H_UI + 0x14), (int)HI(H_MACH + SG_MACH_TANK_PRE), sg_tprint_real(),
                     (int)HI(H_MACH + SG_MACH_TANK_MAX), g_off, mix_ph, mixleft,
                     mix_n, (double)z_pre_mm(), (double)(mix_ph ? mix_hi : z_pre_mm() + Z_MIX_SPAN), z_st, z_msg);
 }
@@ -824,9 +873,12 @@ static void sgheat_cmd(const char *c, char *res, size_t len)
         }
     }
     /* all checked: apply */
-    if (HI(H_MACH + SG_MACH_TANK_PRE) != tpre || HI(H_MACH + SG_MACH_TANK_PRINT) != tprint) {
+    if (HI(H_MACH + SG_MACH_TANK_PRE) != tpre || sg_tprint_real() != tprint) {
+        pthread_mutex_lock(&zlim_lock);
+        wup_spoof = 0;
         HI(H_MACH + SG_MACH_TANK_PRE) = tpre;
         HI(H_MACH + SG_MACH_TANK_PRINT) = tprint;
+        pthread_mutex_unlock(&zlim_lock);
         if (sg_save_mach() != 0)
             snprintf(res, len, "error: targets set, but saving machine_param_ref.bin failed");
     }

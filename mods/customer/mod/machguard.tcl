@@ -75,7 +75,7 @@ proc json_diff {a b} {
 }
 
 # one rolling set: dir/<pre>0001.bin ... ; the (valid) settings file is added when it differs from the newest. -> saved | same
-proc roll_file {src dir pre keep json reader} {
+proc roll_file {src dir pre keep json reader {do_sync 0}} {
     file mkdir $dir
     set l [roll_list $dir $pre]
     set newest [lindex $l end]
@@ -83,7 +83,7 @@ proc roll_file {src dir pre keep json reader} {
     set nn 1
     if {$newest ne ""} { set nn [expr {[string trimleft [string range [file tail $newest] 1 4] 0] + 1}] }
     set dst $dir/[format ${pre}%04d.bin $nn]
-    safe_copy $src $dst
+    safe_copy $src $dst $do_sync
     set d "first backup"
     if {$newest ne ""} {
         lassign [$reader $newest] nok njson
@@ -92,6 +92,7 @@ proc roll_file {src dir pre keep json reader} {
     glog "backup $dst ([file size $dst] bytes, $d)"
     set l [roll_list $dir $pre]
     while {[llength $l] > $keep} { file delete [lindex $l 0]; set l [lrange $l 1 end] }
+    if {$do_sync} { catch {exec sync} }
     return saved
 }
 
@@ -115,26 +116,38 @@ proc save_suspect {src pre} {
     }
 }
 
-# backup step for machine_param_ref.bin: the p1 mirror always, the p2 set when sglog exists. -> saved | same | invalid
+# backup step for machine_param_ref.bin: the p1 mirror always (synced), the p2 set when sglog exists. -> saved | same | invalid
 proc snap {} {
     global mfile keep keep1 bootdir p1dir p2ok
     lassign [mach_read $mfile] ok json
     if {!$ok || ![mach_sane $json]} { return invalid }
-    set r1 [roll_file $mfile $p1dir g $keep1 $json mach_read]
+    set r1 [roll_file $mfile $p1dir g $keep1 $json mach_read 1]
     set r2 same
-    if {$p2ok} { set r2 [roll_file $mfile $bootdir b $keep $json mach_read] }
+    if {$p2ok} { set r2 [roll_file $mfile $bootdir b $keep $json mach_read 0] }
     if {$r1 eq "saved" || $r2 eq "saved"} { return saved }
     return same
 }
 
-# backup step for ui_param_ref.bin: the p1 mirror always, the p2 set when sglog exists. -> saved | same | invalid
-proc snap_ui {} {
+# backup step for ui_param_ref.bin: p2 rolling set every minute; p1 mirror only at boot (force_p1),
+# when missing on p1, when p2 is unmounted, or at most every 30 min (synced) to avoid dirtying vfat p1 during prints.
+proc snap_ui {{force_p1 0}} {
     global ufile keep keep1 uidir p1dir p2ok
     lassign [ui_read $ufile] ok json
     if {!$ok} { return invalid }
-    set r1 [roll_file $ufile $p1dir u $keep1 $json ui_read]
     set r2 same
-    if {$p2ok} { set r2 [roll_file $ufile $uidir u $keep $json ui_read] }
+    if {$p2ok} { set r2 [roll_file $ufile $uidir u $keep $json ui_read 0] }
+    set do_p1 [expr {$force_p1 || !$p2ok}]
+    if {!$do_p1} {
+        set pl [p1_ui_list]
+        if {[llength $pl] == 0} {
+            set do_p1 1
+        } else {
+            set age [expr {[clock seconds] - [file mtime [lindex $pl end]]}]
+            if {$age < 0 || $age >= 1800} { set do_p1 1 }
+        }
+    }
+    set r1 same
+    if {$do_p1} { set r1 [roll_file $ufile $p1dir u $keep1 $json ui_read 1] }
     if {$r1 eq "saved" || $r2 eq "saved"} { return saved }
     return same
 }
@@ -150,7 +163,7 @@ proc snap_info {{force 0}} {
         if {$age >= 0 && $age < 1800} { return }
     }
     if {[file exists $b] && [md5 $b] eq [md5 $ifile]} { return }
-    safe_copy $ifile $b
+    safe_copy $ifile $b 1
     glog "backup info_last.bin ([file size $b] bytes)"
 }
 
@@ -162,23 +175,37 @@ proc restore_info {} {
     glog "restored machine_info.bin ([file size $ifile] bytes)"
 }
 
-# wlan_entry holds Wi-Fi credentials (< 1 KB): mirror on p1 when changed
+# wlan_entry holds Wi-Fi credentials (< 1 KB): mirror on p1 (synced) and p2 when changed
 proc snap_wlan {} {
-    global wfile p1dir
+    global wfile p1dir bakdir p2ok
     if {[fsize $wfile] == 0} { return }
     file mkdir $p1dir
     set b $p1dir/wlan_last.bin
-    if {[file exists $b] && [md5 $b] eq [md5 $wfile]} { return }
-    safe_copy $wfile $b
-    glog "backup wlan_last.bin ([file size $b] bytes)"
+    if {![file exists $b] || [md5 $b] ne [md5 $wfile]} {
+        safe_copy $wfile $b 1
+        glog "backup wlan_last.bin ([file size $b] bytes)"
+    }
+    if {$p2ok} {
+        file mkdir $bakdir
+        set b2 $bakdir/wlan_last.bin
+        if {![file exists $b2] || [md5 $b2] ne [md5 $wfile]} {
+            safe_copy $wfile $b2 0
+        }
+    }
 }
 
 proc restore_wlan {} {
-    global wfile p1dir
-    set b $p1dir/wlan_last.bin
-    if {[fsize $b] == 0} { glog "no wlan_entry backup"; return }
-    if {[catch {safe_copy $b $wfile 1} e]} { glog "restoring wlan_entry failed: $e"; return }
-    glog "restored wlan_entry ([file size $wfile] bytes)"
+    global wfile p1dir bakdir p2ok
+    set b ""
+    if {$p2ok && [fsize $bakdir/wlan_last.bin] > 0} {
+        set b $bakdir/wlan_last.bin
+    } elseif {[fsize $p1dir/wlan_last.bin] > 0} {
+        set b $p1dir/wlan_last.bin
+    }
+    if {$b eq ""} { glog "no wlan_entry backup"; return 0 }
+    if {[catch {safe_copy $b $wfile 1} e]} { glog "restoring wlan_entry failed: $e"; return 0 }
+    glog "restored wlan_entry from $b ([file size $wfile] bytes)"
+    return 1
 }
 
 # newest valid backup over machine_param_ref.bin. -> 1 when restored
@@ -229,22 +256,26 @@ if {$mode eq "snap"} {
 
 if {$mode eq "restore"} {
     set what [expr {[info exists argv] && [llength $argv] > 1 ? [lindex $argv 1] : "mach"}]
+    set ok 0
     if {$what eq "ui"} {
         save_suspect $ufile suspect_ui_
-        restore_ui
+        set ok [restore_ui]
     } elseif {$what eq "all"} {
         save_suspect $mfile suspect_
-        restore_best
+        if {[restore_best]} { set ok 1 }
         save_suspect $ufile suspect_ui_
-        restore_ui
+        if {[restore_ui]} { set ok 1 }
         restore_info
-        restore_wlan
+        if {[fsize $wfile] == 0} { restore_wlan }
     } else {
         save_suspect $mfile suspect_
-        restore_best
-        if {$what eq "info"} { restore_info }
+        set ok [restore_best]
+        if {$what eq "info"} {
+            restore_info
+            if {[fsize $wfile] == 0} { restore_wlan }
+        }
     }
-    exit 0
+    exit [expr {$ok ? 0 : 1}]
 }
 
 # BOOT mode (runs before chitu starts)
@@ -268,7 +299,7 @@ if {[fsize $ufile] == 0} {
         save_suspect $ufile suspect_ui_
         restore_ui
     } else {
-        set ur [catch {snap_ui} ue]
+        set ur [catch {snap_ui 1} ue]
         if {$ur} { glog "ui backup step failed: $ue" } else { glog "boot: ui_param_ref.bin ok ($ue)" }
     }
 }

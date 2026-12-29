@@ -31,6 +31,8 @@ description: Safety checklist and skeleton for libsgtap C modules and memory pat
 - **Fork/vfork safety:** preload code must be fork- and vfork-safe (`is_owner()` guards, atfork handler). **Start threads only from the writer tick, once per process**; a thread created at init dies in the app's fork.
 - **Per-layer timing:** plan per-layer work at the **start of the exposure**; waits can be 50 ms. Layer numbers are 0-based in the app, 1-based in the dashboard. `P` stays valid after a job until the finish screen is dismissed.
 - **Active Z/motion guards (`sgvat.c`, `sglevel.c`):** command motion only when idle/safe (or in explicitly guarded print-start phases), skip Vat Debris Guard probing during 16K pre-print `HEAT` phase, verify strain-gauge tare/sanity before probing, support instant `SG_Z_STOP` abort, and check return values on every motion/save step.
+- **TMC5130 `T_RREG` trap (`sgtilt.c`):** stock `T_RREG` (`t_read()`) reads every register twice and logs `[fq6630][Info]..:addr <reg>` on mismatch. Never poll fast-changing registers (e.g. `R_VACTUAL`) in 100 Hz `sp_poll()` — derive velocity via `Δx/Δt` from already-read `XACTUAL` instead.
+- **Full Auto vs Manual isolation (`sgtilt.c`, `sgdl.c`, `sgauto.h`):** Full Auto (`dl_ctl_update_auto`, `dl_ctl_geom_auto`, `sgauto.h`) is a non-destructive overlay; keep Manual paths (`dl_ctl_update`, `dl_ctl_geom_cav`, saved config files) untouched.
 - No blocking I/O or long locks in the tick path; no `malloc` in hot paths.
 
 ## 4. libc and Build Limits

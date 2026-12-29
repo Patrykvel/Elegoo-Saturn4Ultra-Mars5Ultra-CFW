@@ -47,16 +47,35 @@ the other files into one translation unit (static, no headers).
 | `sgtap.c` | LD_PRELOAD hooks (`open`/`read`/`write`/`termios`/`fork`, 64-bit `>2GB` upload fix), `/dev/ttyS1` (16K) or `/dev/cs1237_device` (12K) gauge tap, fork/vfork safety, build switches |
 | `sglog.c` | per-print CSV logger, app-log follower (print phases, sessions, alerts) |
 | `sgweb.c` | `live.json` feed (every 0.5 s), command intake from `sgwebd`, tare / auto-tare / k |
-| `sgheat.c` | vat resin heating (16K only, `SG_HAS_HEATER=1`), Z-axis resin mixing (16K & 12K), Z axis access |
-| `sgwait.c` | dynamic wait, wait & heat, tare in the wait, settings snapshot, the 20 Hz wait thread |
+| `sgheat.c`, `sgheat_ctl.h` | vat resin heating (16K only, `SG_HAS_HEATER=1`, warm-up plateau guard, Viscosity Auto-Heat Boost), Z-axis resin mixing (16K & 12K), Z axis access (`sgheat_ctl.h` is pure C, host-tested) |
+| `sgwait.c` | dynamic wait (3-bin 40 Hz / trimmed-OLS 5 Hz settle, `thin_supports` post-raft fast settle via `in_raft`), wait & heat, tare in the wait, settings snapshot, the 20 Hz wait thread |
 | `sgexpo.c` | exposure time override per layer class (also armed before a job) |
-| `sgtilt.c`, `sgdl.c`, `sgpeel.c`, `sgauto.h` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`), Dynamic Tilt (`sgpeel.c`), **Full Auto Tilt Control** (`sgauto.h`: non-destructive overlay computing `g/cm² × peak_band_cm2` limit, Auto-N raft exit, 2-stage soft return, FEP stretch lag, Resin Viscosity Index, overhang `new_area_cm2` pre-guard, and Dynamic Wait noise-floor), slow layers, X move (`sgdl.c`, `sgpeel.c`, `sgauto.h` are pure C, host-tested) |
-| `sglayer.c` | SPI RLE layer stream tap producing live layer preview and print geometry (`cm2`, `ymin`, `ymax`, `zones`) for Dynamic Tilt |
+| `sgtilt.c`, `sgdl.c`, `sgpeel.c`, `sgauto.h`, `sgcurve.h` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`: Manual `dl_ctl_update`/`dl_ctl_geom_cav` + Full Auto `dl_ctl_update_auto`/`dl_ctl_geom_auto` with static-adhesion anti-windup), Dynamic Tilt (`sgpeel.c`: geometry gate, self-calibrating `sp_deff` braking lead via `XACTUAL` `Δx/Δt`, `long_single` `vfast` guard, 18 `tilt_reason` codes), **Full Auto Tilt Physics v2** (`sgauto.h`: non-destructive overlay, `260/400/540 g/cm² × eff_peel_cm2`, `support_neck` `SGAUTO_F_NECK_GUARD`, Auto-N raft exit, 2-stage soft return, FEP stretch lag, Squish Viscosity Index, overhang `new_area_cm2` guard, Dynamic Wait noise-floor), waveform scanner (`sgcurve.h`: `F(θ)`, `shape_r`, `work_gdeg`, wait decay tail) — `sgdl.c`, `sgpeel.c`, `sgauto.h`, `sgcurve.h` are pure C, host-tested |
+| `sglayer.c`, `sglayer_cc.h` | SPI RLE layer stream tap producing live `640×360` preview and exact connected-component geometry (`cm2`, `max_island_cm2`, `cav`, `ymin`/`ymax`, `zones`, `LP_MIN_VAL=8` AA floor, 600 ms burst timeout, `sglayer_geom_ex` exact UV-latch read) |
 | `sgfan.c` | Smart UV Fan PWM controller (25 kHz ultrasonic, OFF by default) |
 | `sgzmon.c` | Z monitor: print height per layer from the Z step counter and the app's Z targets; `LEVELS.csv` (Z zero found by each job's levelling) |
 | `sgmach.c` | machine settings file (live struct + app saver), Flex Plate set |
 | `sgsys.c` | CPU / RAM / storage meters |
 | `sgspi.c`, `sgdisp.c`, `sgmx.c`, `sgmxmask.h`, `sgefc.c`, `sgefcalg.h`, `sgaw.c`, `sgawalg.h` | display-board link (SPI tap), LCD image / fan / UV control (Rev A SoC + Rev B FPGA `SG_DSP_PWM_GET`), **Multi Exposure** (masking the layer stream per quadrant/6-zone), **Elephant Foot Compensation** (isotropic bitmask RLE 2-Stage Core+Edge, Erosion, Edge Dimming & 6-Zone Calibration for bottom + transition layers), and **Anti-Warp** (streaming 2/3-pass per-partes partial exposure for normal layers, default OFF, optional overhang history). `sgnoaa.c` holds stand-ins when built without `-DSGTAP_AA` |
+
+### Tracing a layer through Full Auto
+
+Start with the symptom. C files are under `mods/src/sgtap/`, dashboard code under `mods/src/www/js/`.
+
+| Question | Where to look |
+|---|---|
+| Which image drove the decision? | `sglayer.c` decodes SPI runs and `sglayer_cc.h` tracks islands and cavities. Follow `sp_latch_geom` in `sgtilt.c` to `sglayer_geom_ex`. During UV it uses the latest complete frame. The fallback can combine two frames. A cavity alone does not confirm suction. Check `sp_suc_update` in `sgpeel.c`. |
+| Why did the force limit or release speed change? | `sgauto.h` computes the force limit and support-neck factor. In `sgdl.c`, follow `dl_ctl_geom_auto` for geometry and `dl_ctl_update_auto` for feedback. Manual uses `dl_ctl_geom_cav` and `dl_ctl_update`. |
+| Why did tilt stop there? | `sp_tilt_reason` in `sgpeel.c` explains the stop. `sp_poll` in `sgtilt.c` estimates velocity from position. Braking calibration uses travel from trigger to stop. The geometry gate can precede the trigger, so `stop_deg - gate_deg` alone cannot measure braking distance. |
+| Why was UV delayed? | Trace `sgtilt_auto_wait` into `sgwait.c`. Check raft state, settle samples and `thin_supports`. For heater changes on 16K also check `sgheat_ctl.h` and `sgheat.c`. |
+
+**Live signals.** Follow `sgtilt_auto_json` → `L.tauto` → `renderPrintSignals` in `02_chart.js`. Full Auto summaries also live in `07_expo_flex.js` and `08_layout_cal.js`. Keep descriptions in `11_cards_ux.js` aligned.
+
+- `fl & 128` enables Neck guard. `nk` is the estimated neck area in cm² and `fn` scales the force limit.
+- `tauto.aw` means the last controller update raised the minimum release speed. The separate `L.aw` object belongs to Anti-Warp.
+- `deff` is the braking deceleration estimate in °/s². It starts at a default value.
+
+These signals can coexist. The peel CSV records one `tilt_reason` per layer. Check its header in `sgtilt.c` before assuming live fields are available in replay. See the [host test map](../.agents/skills/host-tests/SKILL.md) and [log analysis guide](../.agents/skills/analyze-print-logs/SKILL.md).
 
 ### How a patch is made safe
 1. A `*_sig[]` table lists code words at fixed addresses (for example `{0x7d17c, 0xeb01570b}`); the module
@@ -114,6 +133,8 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | `docs/board_compat.txt` | Hardware revision compatibility matrix and volunteer board-report checklist |
 | `docs/stock_checksums.txt` | Verified MD5/SHA-256/size table for all 4 stock firmware images |
 | `docs/dynamic_tilt.txt` | Unified Tilt Control, Dynamic Lift, Dynamic Tilt, Option A peel detector & `peel_log.csv` |
+| `docs/plans/plan_tilt_physics_v2.md` | Full Auto Tilt Physics v2 architecture, 4+1 pillars, calibration & bilingual Polish twin (`_PL.md`) |
+| `tools/analysis/log_audit.py` | One-shot print log auditor, Physics v2 simulator (`--sim`) & 2D/3D HTML visualizer (`--html`) |
 | `docs/layer_preview.txt` | Live SPI RLE layer preview (`sglayer.c`), `/tmp/sgweb/layer.pgm` & Geometry Gate metrics |
 | `docs/smart_uv_fan.txt` | Manual / Smart UV cooling fan 25 kHz ultrasonic PWM controller (`sgfan.c`) |
 | `docs/webgui_updater.txt` | WebGUI Wi-Fi CFW updater (`cfw_update.sh`), opt-in Telnet & multi-target release tooling |

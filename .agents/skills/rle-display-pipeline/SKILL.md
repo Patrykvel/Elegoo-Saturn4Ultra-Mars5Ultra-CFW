@@ -17,7 +17,8 @@ Use when touching LCD/SPI layer capture, Multi Exposure, Elephant Foot Compensat
 | `sgdisp.c` | Safe LCD image draw & UV/fan control (Rev A SoC `pwm0` vs Rev B FPGA `SG_DSP_PWM_GET`). |
 | `sgmx.c`, `sgmxmask.h` | Multi Exposure (1/2/4/6/8-zone RLE masking, mid-exposure swap thread) & `DRYRUN` UV-cut mode (`sgmx_disable`). |
 | `sgefc.c`, `sgefcalg.h`, `sgxyalg.h` | Elephant Foot Compensation (2-Stage Core+Edge, 1-Stage Erosion, Edge Dimming, 6-Zone Cal) & RLE-domain XY shrinkage scaler (`sgefc_disable`). |
-| `sglayer.c` | Passive streaming RLE downsampler (`640×360` max-pool `/tmp/sgweb/layer.pgm` + `cm2`/`ymin`/`ymax`/`zones` for Dynamic Tilt; `sglayer_disable`). |
+| `sgaw.c`, `sgawalg.h` | Anti-Warp streaming 2/3-pass partial exposure for normal layers (default OFF; `sgaw_disable` or `sgefc_disable`). |
+| `sglayer.c`, `sglayer_cc.h` | Passive streaming RLE downsampler (`640×360` max-pool `/tmp/sgweb/layer.pgm`, `LP_MIN_VAL=8` AA gray floor for geometry/CC/cavities, 600 ms burst timeout, `sglayer_geom_ex(out, use_envelope)` for exact UV-latch read; `sglayer_disable`). |
 | `sgnoaa.c` | Stand-in stubs for `AA=0` builds. **Every new symbol called outside `#ifdef SGTAP_AA` must get a matching stub here.** |
 
 ## 2. Stream Format & Printer Geometry Invariants
@@ -38,8 +39,10 @@ Use when touching LCD/SPI layer capture, Multi Exposure, Elephant Foot Compensat
 
 1. **Host unit tests (mandatory after any `sg*mask.h` / `sg*alg.h` edit):**
    ```bash
+   gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest
    gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest
    gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest
+   gcc -O2 -Wall -Wextra -Werror -o /tmp/sgawtest mods/src/sgtap/sgawtest.c -lm && /tmp/sgawtest
    ```
    For `sgmxmask.h`, also compile `sgmxtest.c` and verify masks with `python3 tools/analysis/mx_mask_check.py`.
 2. **Dual-variant ARM compile check:**

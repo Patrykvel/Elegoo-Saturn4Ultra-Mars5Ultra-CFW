@@ -26,6 +26,9 @@ Always use CSS variables from `00_design_system.css`. Available themes via `:roo
 | `--bg` / `--bg-mesh` | `#080b12` + ambient radial mesh | Page background |
 | `--glass-card` / `--card` | `rgba(26,32,46,0.74)` / `#181d29` | Main cards (`.card`), dialogs, `.calhub-bar` (with `--glass-blur-card` + `--shadow-card`) |
 | `--glass-card2` / `--card2` | `rgba(38,46,65,0.56)` / `#212838` | Nested frosted containers: `.stat`, `.sg-cap`, `.fgrp-box`, `.tune-vis`, `.lvl-visual`, `.lvl-dock`, `.tune-about` (with `--glass-spec-soft`) |
+| `--tile-foot-bg` | `rgba(8,12,22,0.34)` | Recessed telemetry footer strip inside KPI instrument tiles (`.fhero-foot`, `.fstat-foot`, `.fstat-phys`, `.fstat-wave .curve-meta`) |
+| `--tile-tint-warn` / `--tile-tint-bad` | subtle radial amber / red tint over `--glass-card2` | Subtle top-left status glow for `.force-hero.is-warn/.is-bad` and `.stats.fstats .stat.is-warn/.is-bad` |
+| `--force-hero-w` / `--strip-wave-h` | `192px` / `64px` (scales at 1600 / 2200 / 3000px) | Fixed width of `.force-hero` (prevents layout jitter) and fixed height of `#curvesvg` inside `.force-strip` |
 | `--glass-chrome` | `rgba(22,27,40,0.72)` | Floating desktop sidebar, mobile bottom dock, glass popovers (`.sgsel-pop`, `.tel-pop`, `#sgtip`) |
 | `--glass-pill` | `rgba(255,255,255,0.07)` | Recessed tracks: `.seg`, `.lvl-stepper`, sidebar `.chips` & `.hdrmeters`, `.sgsel-btn`, `.tel-lbtn` |
 | `--canvas-bg` | `rgba(9,12,20,0.86)` | Deep telemetry stage for all live canvases and preview SVGs (`.tcurve-wrap`, `.chart`, `.tel-cwrap`, `.tel-miniwrap`) |

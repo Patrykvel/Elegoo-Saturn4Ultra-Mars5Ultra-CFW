@@ -1,6 +1,6 @@
 ---
 name: host-tests
-description: Compile-check and run libsgtap & helper host/on-printer tests (sgdltest, sgpeeltest, sgefctest, sgxytest, sgmxtest, test_diag_redaction.py, sgwtest, pty tests). Use after changing sgdl.c, sgpeel.c, sgefcalg.h, sgxyalg.h, sgmxmask.h, sgwait.c, sglog.c, or sgwebd.tcl redaction.
+description: Compile-check and run libsgtap & helper host/on-printer tests (sgautotest, sgdltest, sgpeeltest, sgcurvetest, sgheattest, sglayertest, sgefctest, sgxytest, sgawtest, sgmxtest, test_diag_redaction.py, sgwtest, pty tests). Use after changing sgauto.h, sgdl.c, sgpeel.c, sgcurve.h, sgheat_ctl.h, sglayer_cc.h, sgefcalg.h, sgxyalg.h, sgawalg.h, sgmxmask.h, sgwait.c, sglog.c, or sgwebd.tcl redaction.
 ---
 
 # libsgtap & Helper Host Tests
@@ -13,17 +13,21 @@ Host `gcc`, `python3`, and `arm-linux-gnueabihf-gcc` are all installed. If host 
 
 | Test | Covers | Type | Command |
 |---|---|---|---|
-| `sgdltest.c` | `sgdl.c` Dynamic Lift model | host C | `gcc -Wall -Wextra -Werror -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest` |
-| `sgpeeltest.c` | `sgpeel.c` peel detector (geometry gate, nopeel, islands, `reb_lost`) | host C | `gcc -Wall -Wextra -Werror -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest` |
-| `sglayertest.c` | `sglayer_cc.h` RLE scanline connected-components (`max_island_cm2`, `island_count`, recycling, overflow) | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest` |
+| `sgautotest.c` | `sgauto.h` Full Auto Tilt Physics v2 (presets, raft, neck guard, viscosity index, wave feedback) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgautotest mods/src/sgtap/sgautotest.c -lm && /tmp/sgautotest` |
+| `sgdltest.c` | `sgdl.c` Dynamic Lift (Manual + Full Auto anti-windup, `dl_ctl_geom_auto`, probe recovery) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest` |
+| `sgpeeltest.c` | `sgpeel.c` peel detector (geometry gate, brake lead `sp_deff`, `long_single`, `pure_supports`, 18 `tilt_reason` codes) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest` |
+| `sgcurvetest.c` | `sgcurve.h` peel waveform scanner (`shape_r`, `work_gdeg`, M-peak, chatter, plateau, wait tail) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgcurvetest mods/src/sgtap/sgcurvetest.c -lm && /tmp/sgcurvetest` |
+| `sgheattest.c` | `sgheat_ctl.h` 16K vat heating (warm-up plateau guard, Viscosity Auto-Heat Boost) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgheattest mods/src/sgtap/sgheattest.c -lm && /tmp/sgheattest` |
+| `sglayertest.c` | `sglayer_cc.h` RLE scanline connected-components (`max_island_cm2`, `island_count`, cavities, overflow) | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sglayertest mods/src/sgtap/sglayertest.c -lm && /tmp/sglayertest` |
 | `sgefctest.c` | `sgefcalg.h` Elephant Foot RLE erosion, edge dimming, 6-zone cal | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest` |
 | `sgxytest.c` | `sgxyalg.h` RLE-domain XY shrinkage scaler (AA, Nearest, clipping) | host C | `gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest` |
+| `sgawtest.c` | `sgawalg.h` Anti-Warp streaming 2/3-pass partial exposure masks | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgawtest mods/src/sgtap/sgawtest.c -lm && /tmp/sgawtest` |
 | `sgmxtest.c` | `sgmxmask.h` RLE masks | host C + Py | `gcc -O2 -o /tmp/sgmxtest mods/src/sgtap/sgmxtest.c && /tmp/sgmxtest DUMP.bin OUT`, then `python3 tools/analysis/mx_mask_check.py` (see header) |
 | `tools/test_diag_redaction.py` | `sgwebd.tcl` `redact_sed` filter for `GET /api/diag` | host Py | `python3 -m unittest tools/test_diag_redaction.py` |
 | `sgwtest.c` | Wait Times Testing module (`#include`d by `sgtap.c`, not standalone) | built into lib | build with `tools/build_sgtap.sh` |
 | `sgtest.c`, `sglogtest.c`, `sgspitest.c`, `sgdisptest.c` | preload, logger (pty gauge), SPI tracer, LCD command | **on printer** (`/tmp`) | built by `tools/build_sgtap.sh` into `build/sgtap/`; run lines in each header; requires owner approval (`live-deploy` rules) |
 
-`sgdl.c`, `sgpeel.c`, `sgefcalg.h`, `sgxyalg.h`, and `sgmxmask.h` must stay pure C with `#ifndef` defaults so the host tests keep building cleanly.
+`sgauto.h`, `sgdl.c`, `sgpeel.c`, `sgcurve.h`, `sgheat_ctl.h`, `sglayer_cc.h`, `sgefcalg.h`, `sgxyalg.h`, `sgawalg.h`, and `sgmxmask.h` must stay pure C with `#ifndef` defaults so the host tests keep building cleanly.
 
 ## Compile-Check Without a Host Compiler
 

@@ -30,14 +30,27 @@ Users can download a redacted diagnostic bundle directly from the WebGUI (`GET /
 
 ## Step 2 — Run Targeted Analysis Scripts (Sandboxed)
 
-Use the existing Python tools in `tools/analysis/` before writing ad-hoc scripts:
+**Always start with the one-shot automatic log auditor** (token-efficient ~35-line digest covering thermal, wait, squish/viscosity decay `t½` & `r500`, peel/DL/tilt, Z-bands, anomalies, and multi-log comparison):
 
-- **Dynamic Tilt / Peel (`sgpeel.c`, `sgtilt.c`):**
+```bash
+python3 tools/analysis/log_audit.py <session.csv[.gz] | peel_log.csv[.gz]> [log2 ...]
+# Zoom into a specific layer range when an alert fires:
+python3 tools/analysis/log_audit.py --layers 1:50 <session.csv>
+# Simulate Full Auto v1 -> Physics v2 across one or more logs (preset 0=Delicate, 1=Balanced, 2=Tough):
+python3 tools/analysis/log_audit.py --sim --preset 1 <log1.csv[.gz]> [log2 ...]
+# Generate self-contained interactive 2D + 3D waterfall HTML report:
+python3 tools/analysis/log_audit.py --html backups/audit.html --sim <session.csv[.gz]>
+```
+
+Then drill down with specialized scripts in `tools/analysis/` only if needed:
+
+- **Dynamic Tilt / Peel (`sgpeel.c`, `sgtilt.c`, `sgauto.h`):**
   - Inspect `peel_log.csv` and run `python3 tools/analysis/peel_report.py <csv>`.
-  - Check: `peak_min` vs submerged-plate buoyancy floor (`base_g`), `sec_pull` triggers (viscous drag spikes from `vfast`), `reb_lost` rebound-loss braking hold, `chord_mm` / `mono`, release angle (`≥20°` past peak, `≥15%` rebound), and geometry gate (`cm2`, `ymin`, `ymax`, `zones`).
+  - Check: `peak_min` vs submerged-plate buoyancy floor (`base_g`), `sec_pull` triggers (viscous drag spikes from `vfast`), `reb_lost` rebound-loss braking hold, travel beyond the gate (`stop_deg - gate_deg`, interpret with `tilt_reason`), `long_single` `vfast` guard, `support_neck` (`SGAUTO_F_NECK_GUARD`), 18 `tilt_reason` codes, and geometry gate (`cm2`, `max_island_cm2`, `ymin`, `ymax`, `zones`).
 - **Dynamic Lift (`sgdl.c`):**
   - Run `python3 tools/analysis/dl_report.py <csv>`.
-  - Verify negative peel axis limits, `vfast` drag spike isolation, and lift height adaptation.
+  - Check the CSV header first. Current peel logs omit the brake trigger angle and live `tauto.deff`, `tauto.aw`, `tauto.nk` and `tauto.fn`. Gate-to-stop travel includes any follow motion. See [Full Auto tracing](../../../docs/ARCHITECTURE.md#tracing-a-layer-through-full-auto) before attributing it to braking.
+  - Verify negative peel axis limits, `vfast` drag spike isolation, static-adhesion anti-windup (`aw_active`), and Full Auto (`dl_ctl_update_auto`/`dl_ctl_geom_auto`) vs Manual (`dl_ctl_update`/`dl_ctl_geom_cav`) behavior.
 - **Dynamic Wait & Settling (`sgwait.c`):**
   - Run `python3 tools/analysis/settle_rules_cmp.py` / `waitrec.py` / `waituntil.py` or inspect per-layer wait columns in the session CSV.
   - Check whether OLS + `rms_rate` settled cleanly or hit `Max wait`.
@@ -55,5 +68,5 @@ Use the existing Python tools in `tools/analysis/` before writing ad-hoc scripts
 
 Summarize concisely for the user:
 1. Exact print session / layer range and observed symptom (with numbers: grams, ms, mm, deg).
-2. Root cause mapped to the specific C module and function (`sgpeel.c`, `sgwait.c`, `sgdl.c`, `sgvat.c`, `sglevel.c`, `sglog.c`, `sgfan.c`, `sgefc.c`).
-3. Recommended parameter or code change, plus whether a host unit test (`sgpeeltest.c`, `sgdltest.c`, `sgefctest.c`, `sgxytest.c`) can reproduce it before deploying via `live-deploy`.
+2. Root cause mapped to the specific C module and function (`sgauto.h`, `sgpeel.c`, `sgwait.c`, `sgdl.c`, `sgcurve.h`, `sgheat_ctl.h`, `sgvat.c`, `sglevel.c`, `sglog.c`, `sgfan.c`, `sgefc.c`, `sglayer.c`).
+3. Recommended parameter or code change, plus whether a host unit test (`sgautotest.c`, `sgpeeltest.c`, `sgdltest.c`, `sgcurvetest.c`, `sgheattest.c`, `sglayertest.c`, `sgefctest.c`, `sgxytest.c`) can reproduce it before deploying via `live-deploy`.

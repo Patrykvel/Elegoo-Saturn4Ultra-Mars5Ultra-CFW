@@ -187,6 +187,23 @@ static void fan_hw_set(int pct)
 
 #if SG_DSP_PWM_FREQ
 /*
+ * Read live PWM period (Hz) from sysfs. On SigmaStar sstar_pwm, period holds
+ * frequency in Hz rather than nanoseconds; returns -1 if unreadable.
+ */
+static int fan_sysfs_read_hz(void)
+{
+    char buf[32];
+    const char *p;
+    int hz = -1;
+    if (read_small("/sys/class/pwm/pwmchip0/pwm1/period", buf, sizeof buf) < 0)
+        return -1;
+    p = buf;
+    if (!fan_parse_int(&p, &hz))
+        return -1;
+    return hz;
+}
+
+/*
  * Atomically switch PWM frequency and duty via 0 -> period -> duty.
  * On SigmaStar sstar_pwm, changing period while duty > 0 leaves REG_PWM_DUTY
  * holding the old tick count against the new period (and if new_pct == old_pct,
@@ -372,6 +389,15 @@ static void sgfan_tick(void)
         return;
     }
 
+#if SG_DSP_PWM_FREQ
+    /* Verify live sysfs period instead of trusting only the cached fan_hz_set flag. */
+    if (fan_hz_set) {
+        int hz = fan_sysfs_read_hz();
+        if (hz >= 50 && hz <= 50000 && hz != FAN_PWM_HZ)
+            fan_hz_set = 0;
+    }
+#endif
+
     /* Read UV LED temperature, update symmetric EMA and hard 40 C thermal safety latch */
     float uv_t = 0.0f;
     int t_ok = fan_read_uv_temp(&uv_t);
@@ -476,6 +502,12 @@ static void sgfan_tick(void)
             fan_cur_pct = 0;
             fan_we_drove = 0;
         }
+#if SG_DSP_PWM_FREQ
+        /* Pre-arm 25 kHz while idle and duty == 0 so chitu's print-start pwm_set()
+         * runs at ultrasonic frequency immediately without a period-change race. */
+        if (!fan_hz_set)
+            fan_hw_ensure_ultrasonic(0);
+#endif
         fan_applied = 0;
         return;
     }

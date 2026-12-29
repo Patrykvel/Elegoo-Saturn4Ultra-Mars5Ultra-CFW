@@ -35,6 +35,7 @@
  */
 #include <dirent.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include "sgcolumns.h"
 
 #define CSV_TOTAL_MAX  (200u << 20)
@@ -193,36 +194,46 @@ static unsigned sg_hist_pos(void)
     return p;
 }
 
-static int sg_hist_since(unsigned *pos, int32_t *raw, int max)
+/* Duplicate ADC polls do not prove liveness and must not count as rebounds.
+ * Reject a backlog instead of deciding from a truncated prefix. */
+static int sg_hist_since(unsigned *pos, int32_t *raw, int max, uint64_t *last_change)
 {
     int n = 0;
-    uint64_t last_ts = 0;
     pthread_mutex_lock(&glock);
-    if (hpos - *pos > HIST)
-        *pos = hpos - HIST;
-    if (*pos > 0 && hpos - *pos < HIST)
-        last_ts = hist[(*pos - 1u) % HIST].ts;
-    while (*pos != hpos && n < max) {
-        unsigned idx = *pos % HIST;
-        uint64_t ts = hist[idx].ts;
-        (*pos)++;
-        /* Drop <20 ms duplicate polls (uniq == 0) so fast polling never shortens NRISE debounce */
-        if (!hist[idx].uniq && last_ts && ts >= last_ts && ts - last_ts < 20000u)
+    if (hpos - *pos > HIST) {
+        *pos = hpos;
+        n = -1;
+    }
+    while (*pos != hpos) {
+        unsigned idx = (*pos)++ % HIST;
+        if (!hist[idx].uniq)
             continue;
+        if (n == max) {
+            *pos = hpos;
+            n = -1;
+            break;
+        }
         raw[n++] = hist[idx].raw;
-        last_ts = ts;
+        *last_change = hist[idx].ts;
     }
     pthread_mutex_unlock(&glock);
     return n;
+}
+
+/* Allow several missed conversions, including 5 Hz UART jitter. */
+static uint64_t sg_change_timeout_us(int hz)
+{
+    return (hz > 0 ? hz >= 15 : SG_GAUGE_CS1237) ? 150000u : 500000u;
 }
 
 static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one fresh unique reading within 2 s) */
 {
     double s = 0;
     int k = 0;
-    uint64_t now = now_us(), next_ts = 0;
+    uint64_t now, next_ts = 0;
     pthread_mutex_lock(&glock);
-    if (hpos == 0 || now > hist[(hpos - 1u) % HIST].ts + 2000000u) {
+    now = now_us();
+    if (hpos == 0 || (now > hist[(hpos - 1u) % HIST].ts && now - hist[(hpos - 1u) % HIST].ts > 2000000u)) {
         pthread_mutex_unlock(&glock);
         return 0;
     }
@@ -232,7 +243,7 @@ static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one fresh 
         p--;
         idx = p % HIST;
         ts = hist[idx].ts;
-        if (now > ts + 2000000u)
+        if (now > ts && now - ts > 2000000u)
             break;
         if (!hist[idx].uniq && next_ts && next_ts >= ts && next_ts - ts < 20000u)
             continue;
@@ -250,13 +261,16 @@ static int sg_hist_mean(int n, double *mean)      /* 1 = ok (at least one fresh 
 /* 1 = at least one unique (changed) unfiltered reading arrived within win_us (catches dead or frozen ADC) */
 static int sg_hist_changing(uint64_t win_us)
 {
-    uint64_t now = now_us();
+    uint64_t now;
     int ok = 0;
     pthread_mutex_lock(&glock);
+    now = now_us();
     for (unsigned k = 0; k < 256 && k < hpos; k++) {
         unsigned idx = (hpos - 1u - k) % HIST;
         uint64_t ts = hist[idx].ts;
-        if (!ts || now < ts || now - ts > win_us)
+        if (!ts)
+            break;
+        if (now >= ts && now - ts > win_us)
             break;
         if (hist[idx].uniq) {
             ok = 1;
@@ -744,6 +758,7 @@ static int32_t s_zero;
 static double s_ref, s_k = SG_GAUGE_K_DEFAULT, cal_sum;   /* grams: (raw - s_ref) / s_k */
 static int cal_n, cal_done;
 static char txt_name[256];
+static char csv_path[256];
 static int csv_fd = -1;
 static uint32_t csv_bytes;
 
@@ -776,7 +791,7 @@ static void retention(void)
     if (!d)
         return;
     while ((e = readdir(d)) && n < 512)
-        if (has_suffix(e->d_name, ".csv") || has_suffix(e->d_name, ".txt")) {
+        if (has_suffix(e->d_name, ".csv") || has_suffix(e->d_name, ".gz") || has_suffix(e->d_name, ".txt")) {
             snprintf(names[n], sizeof names[n], "%s", e->d_name);
             ptr[n] = names[n];
             n++;
@@ -941,6 +956,10 @@ static void csv_open(void)
     csv_fd = real_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     csv_bytes = 0;
     /* several writes: csv_printf lines are limited to 383 chars */
+    csv_printf("printer=%s\nlcd=%ux%u (%.2fx%.2f mm) heater=%d cs1237=%d peakmin=%.1f\n",
+               SG_BOARD, (unsigned)SG_LCD_W, (unsigned)SG_LCD_H,
+               (double)SG_LCD_MM_W, (double)SG_LCD_MM_H,
+               (int)SG_HAS_HEATER, (int)SG_GAUGE_CS1237, (double)SG_PEEL_PEAKMIN);
     csv_printf("print_file=%s\nstart_mono_s=%.3f\nzero=%d\n", file, s_start_us / 1e6, (int)s_zero);
     csv_printf("units=value = raw/100 - zero (chitu sg units, e.g. probe ths 55, level 4000)\n");
     csv_printf("k=%.2f\ngrams=g = (raw - ref) / k, ref = zero*100 until calibrate ends\n", s_k);
@@ -952,13 +971,17 @@ static void csv_open(void)
     if (csv_fd >= 0)
         real_close(csv_fd);
     snprintf(name, sizeof name, "%s/%s_%s.csv", sg_csvdir, ts, base);
+    snprintf(csv_path, sizeof csv_path, "%s", name);
     csv_fd = real_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     csv_bytes = 0;
     csv_printf("time_utc,t_s,layer,phase,"
                "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on\n");
-    /* line 2: one quoted description per column; data starts on line 3 */
-    for (unsigned i = 0; i < sizeof csv_cols / sizeof csv_cols[0]; i++)
-        csv_printf("%s\"%s\"", i ? "," : "", csv_cols[i][1]);
+    /* line 2: one quoted description per column (cell 0 embeds printer metadata); data starts on line 3 */
+    csv_printf("\"%s [%s; %.1fx%.1fmm; h=%d; cs=%d]\"", csv_cols[0][1],
+               SG_BOARD, (double)SG_LCD_MM_W, (double)SG_LCD_MM_H,
+               (int)SG_HAS_HEATER, (int)SG_GAUGE_CS1237);
+    for (unsigned i = 1; i < sizeof csv_cols / sizeof csv_cols[0]; i++)
+        csv_printf(",\"%s\"", csv_cols[i][1]);
     csv_printf("\n");
 }
 
@@ -982,14 +1005,77 @@ static void calib_done(void)
     }
 }
 
+static void gzip_job_async(const char *cpath, const char *ppath)
+{
+    pid_t p1;
+    if (!cpath || !*cpath || getenv("SGTAP_NO_GZIP") || access("/bin/gzip", X_OK) != 0)
+        return;
+    p1 = fork();
+    if (p1 < 0)
+        return;
+    if (p1 == 0) {
+        pid_t p2 = fork();
+        if (p2 == 0) {
+            if (nice(10) < 0) { /* best-effort priority */ }
+            sleep(1); /* let any final layer peel_log write flush before compressing */
+            {
+                pid_t g1 = fork();
+                if (g1 == 0) {
+                    execl("/bin/gzip", "gzip", "-f", cpath, (char *)NULL);
+                    _exit(127);
+                }
+                if (g1 > 0)
+                    (void)waitpid(g1, NULL, 0);
+            }
+            if (ppath && *ppath && file_size(ppath) > 0) {
+                pid_t g2 = fork();
+                if (g2 == 0) {
+                    execl("/bin/gzip", "gzip", "-f", ppath, (char *)NULL);
+                    _exit(127);
+                }
+                if (g2 > 0)
+                    (void)waitpid(g2, NULL, 0);
+            }
+            _exit(0);
+        }
+        _exit(0);
+    }
+    (void)waitpid(p1, NULL, 0);
+}
+
 static void session_end(void)
 {
-    if (csv_fd >= 0)
+    char cpath[256], ppath[272];
+    cpath[0] = ppath[0] = 0;
+    if (csv_fd >= 0) {
         real_close(csv_fd);
+        snprintf(cpath, sizeof cpath, "%s", csv_path);
+    }
     csv_fd = -1;
+    csv_path[0] = 0;
+    if (txt_name[0] && s_layer >= 0 && s_start_us) {
+        int fd = real_open(txt_name, O_WRONLY | O_APPEND | O_CLOEXEC);
+        if (fd >= 0) {
+            char line[96];
+            uint64_t now = now_us();
+            unsigned long secs = now > s_start_us ? (unsigned long)((now - s_start_us) / 1000000u) : 0;
+            int n = snprintf(line, sizeof line, "summary_layers=%d summary_secs=%lu\n", s_layer + 1, secs);
+            if (n > 0 && real_write(fd, line, (size_t)n) < 0)
+                n = 0;
+            real_close(fd);
+        }
+    }
     s_active = s_pending = 0;
     s_phase_code = 0;
     s_layer_live = -1;
+    if (cpath[0]) {
+        size_t cl = strlen(cpath);
+        if (cl > 4 && strcmp(cpath + cl - 4, ".csv") == 0 && cl + 6 < sizeof ppath) {
+            memcpy(ppath, cpath, cl - 4);
+            memcpy(ppath + cl - 4, ".peel.csv", 10);
+        }
+        gzip_job_async(cpath, ppath);
+    }
 }
 
 static void csv_row(void)

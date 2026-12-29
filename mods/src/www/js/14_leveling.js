@@ -3,6 +3,7 @@
   const CAL_SUBS = {
     exposure: "calstudio",
     efc:      "efccard",
+    aw:       "awcard",
     leveling: "lvlcard",
     sensor:   "calforcehub"
   };
@@ -25,6 +26,7 @@
       const el = $(cid);
       if (el) el.hidden = k !== curCalSub;
     }
+    if (curCalSub === "aw") awRender();
     if (curCalSub === "leveling") {
       if (typeof calClose === "function") calClose();
       if (typeof efcOpen === "function") efcOpen(false, true);

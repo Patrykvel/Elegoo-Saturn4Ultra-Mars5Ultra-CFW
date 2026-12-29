@@ -61,6 +61,12 @@ static uint64_t efc_last_us;
 static int efc_ready = -1, efc_busy = -1;
 static uint32_t efc_ready_len;
 static unsigned efc_ready_seq, efc_used_seq;
+static int aw_enabled;
+static int aw_observed = -1, aw_captured = -1; /* efc_lock, advisory layer tags */
+static void aw_clear_prev(void);
+static void aw_save_prev_if_needed(int layer, int bot, int trans,
+                                   const uint8_t *src, size_t len,
+                                   int xy_x, int xy_y, int xy_aa);
 static int efc_pre_layer = -1, efc_pre_idx = -1, efc_pre_ms;
 static uint32_t efc_pre_len;
 static int efc_fb_layer = -1, efc_fb_ms; /* fallback eroded frame if UV started mid-prepare (e.g. L0) */
@@ -157,10 +163,12 @@ static void efc_load(void)
 static void efc_finish_burst(void)     /* efc_lock held */
 {
     efc_inburst = 0;
+    aw_captured = -1;
     if (!efc_over && efc_rl >= 200000u) {
         efc_ready = efc_idx;
         efc_ready_len = efc_rl;
         efc_ready_seq++;
+        aw_captured = aw_observed;
     }
 }
 
@@ -586,6 +594,13 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
         sg_sdcp_action("pause", layer + 1, "efc_swap_fail");
         return;
     }
+    if (core_first) {
+        int ebot = 0, etrans = 0;
+        sgexpo_eff_layers(P, &ebot, &etrans);
+        aw_save_prev_if_needed(layer, ebot, etrans, s2_buf, s2_len, xy_x, xy_y, xy_aa);
+    } else {
+        aw_clear_prev();
+    }
     efc_clear_pre();
     if (HB(P + E_FLAG) != 1) {
         pthread_mutex_lock(&efc_lock);
@@ -630,6 +645,9 @@ static void efc_run_2stage(uintptr_t P, int layer, int nlay, double inset_mm,
     pthread_mutex_unlock(&efc_lock);
 }
 
+#include "sgaw.c"
+#include "sgawprobe.c"
+
 static void *efc_thread(void *arg)
 {
     int last_done_layer = -1;
@@ -641,7 +659,7 @@ static void *efc_thread(void *arg)
         nanosleep(&ts, NULL);
         int xy_x = 10000, xy_y = 10000, xy_aa = 1;
         int xy_on = (xy_avail && sgexpo_rp_xy(&xy_x, &xy_y, &xy_aa));
-        if (!efc_avail || (!efc_on && !xy_on) || SG_READONLY) {
+        if (!efc_avail || (!efc_on && !xy_on && !aw_on && !aw_enabled && aw_pre_layer < 0) || SG_READONLY) {
             efc_swapping = 0;
             efc_clear_pre();
             continue;
@@ -653,6 +671,8 @@ static void *efc_thread(void *arg)
                 was_job = 0;
                 last_done_layer = -1;
                 efc_clear_pre();
+                aw_clear_pre();
+                aw_clear_prev();
                 /* Auto-clear 6-zone calibration mode when the print ends */
                 pthread_mutex_lock(&efc_lock);
                 if (efc_cal_on) {
@@ -665,6 +685,7 @@ static void *efc_thread(void *arg)
                     efc_save();
                 }
                 efc_st = 0;
+                aw_st = 0;
                 pthread_mutex_unlock(&efc_lock);
             }
             efc_swapping = 0;
@@ -672,7 +693,19 @@ static void *efc_thread(void *arg)
         }
         if (!was_job) {
             was_job = 1;
+            aw_clear_pre();
+            aw_clear_prev();
             pthread_mutex_lock(&efc_lock);
+            efc_used_seq = efc_ready_seq;
+            if (aw_enabled) {
+                aw_stats = (struct aw_stats){0};
+                aw_observed = aw_captured = -1;
+            }
+            aw_st = 0;
+            aw_cur_layer = aw_cur_pass = aw_last_ms = aw_last_tx_ms = 0;
+            aw_last_bytes = aw_cnt_ok = aw_cnt_skip = aw_cnt_fail = 0;
+            aw_last_t[0] = aw_last_t[1] = aw_last_t[2] = 0.0f;
+            aw_err[0] = 0;
             efc_cnt_pre = efc_cnt_ok = 0;
             efc_sk_mode = efc_sk_uv = efc_sk_calc = efc_sk_stale = efc_sk_img = efc_sk_fail = 0;
             efc_last_ms = 0;
@@ -687,11 +720,26 @@ static void *efc_thread(void *arg)
 
         int layer = HI(P + W_LAYER);
         int nlay = efc_target_layers(P);
+        if (aw_enabled) {
+            pthread_mutex_lock(&efc_lock);
+            aw_observed = layer;
+            pthread_mutex_unlock(&efc_lock);
+        }
+        if (aw_pre_layer >= 0 && layer != aw_pre_layer)
+            aw_clear_pre();
+        if (aw_pre_layer >= 0 && aw_pre_layer == layer) {
+            if (HB(P + E_FLAG) == 1) {
+                aw_run_passes(P, layer);
+                last_done_layer = layer;
+            }
+            continue;
+        }
         if (layer < 0 || layer == last_done_layer)
             continue;
 
         /* Snapshot EFC config under lock */
         int mode, inset_um, edge_pct, dim_pct, taper, cal_on, cz[6];
+        int aw_active_cfg;
         pthread_mutex_lock(&efc_lock);
         mode = efc_mode;
         inset_um = efc_inset_um;
@@ -699,6 +747,7 @@ static void *efc_thread(void *arg)
         dim_pct = efc_dim_pct;
         taper = efc_taper;
         cal_on = efc_cal_on;
+        aw_active_cfg = aw_on;
         memcpy(cz, efc_cz, sizeof cz);
         pthread_mutex_unlock(&efc_lock);
 
@@ -713,9 +762,23 @@ static void *efc_thread(void *arg)
             }
         }
 
+        int bot = 0, trans = 0;
+        sgexpo_eff_layers(P, &bot, &trans);
         int do_efc = (efc_on && layer < nlay && (cal_on || inset_um > 0));
-        if (!do_efc && !xy_on)
+        if (!do_efc && aw_avail && aw_active_cfg && !cal_on && !sgmx_active() && !mx_cap &&
+            layer >= aw_start_layer(bot, trans)) {
+            if (HB(P + E_FLAG) == 0 && HB(P + W_STATE) == 2 &&
+                aw_prepare_layer(P, layer, xy_on, xy_x, xy_y, xy_aa))
+                last_done_layer = layer;
             continue;
+        }
+        if (!do_efc && !xy_on) {
+            if (aw_enabled && !aw_active_cfg && !cal_on && !sgmx_active()) {
+                if (layer >= bot + trans && aw_probe_layer(P, layer))
+                    last_done_layer = layer;
+            }
+            continue;
+        }
 
         if (!do_efc) {
             /* XY shrinkage compensation only (normal layers or EFC off): scale & pre-swap during Wait Before Print */
@@ -944,6 +1007,8 @@ static void *efc_thread(void *arg)
                     }
                 }
                 if (orig_idx >= 0) {
+                    if (ok1 && aw_avail && aw_on && aw_prev && layer + 1 >= aw_start_layer(bot, trans))
+                        aw_save_prev(layer, efc_buf[orig_idx], orig_len, xy_x, xy_y, xy_aa);
                     pthread_mutex_lock(&efc_lock);
                     if (efc_busy == orig_idx) efc_busy = -1;
                     pthread_mutex_unlock(&efc_lock);
@@ -988,6 +1053,14 @@ static void sgefc_tick(void)
         }
         pthread_mutex_unlock(&efc_lock);
     }
+    if (!aw_loaded && csvdir_ready()) {
+        pthread_mutex_lock(&efc_lock);
+        if (!aw_loaded) {
+            aw_load();
+            aw_loaded = 1;
+        }
+        pthread_mutex_unlock(&efc_lock);
+    }
     pid_t me = getpid();
     if (th_pid != me) {
         pthread_t th;
@@ -1003,7 +1076,8 @@ static void sgefc_tick(void)
     /* Arm capture & allocate shared buffers when EFC is ON (idle or layers 1..N) or Resin Profile XY scaling is active. */
     uintptr_t P = HW(W_PPTR);
     int job = (P && !(P & 3) && s_active);
-    int need = 0;
+    int need = (aw_enabled && job) || (aw_avail && aw_on && !SG_READONLY);
+    int need_aw_prev = (aw_avail && aw_on && aw_prev && !SG_READONLY);
     if (efc_on && !SG_READONLY) {
         if (!job) {
             need = 1;                  /* armed before job starts so layer 0 image is captured */
@@ -1041,7 +1115,7 @@ static void sgefc_tick(void)
             free(b0); free(b1); free(bo); free(of); free(ws); free(xws);
             efc_seterr("out of memory for EFC/XY buffers");
         }
-    } else if (!need && efc_cap && efc_st == 0 && !efc_swapping) {
+    } else if (!need && efc_cap && efc_st == 0 && !efc_swapping && aw_st == 0 && aw_pre_layer < 0) {
         pthread_mutex_lock(&efc_lock);
         if (efc_busy < 0) {
             efc_cap = 0;
@@ -1051,9 +1125,30 @@ static void sgefc_tick(void)
             free(efc_off);    efc_off = NULL;
             free(efc_ws);     efc_ws = NULL;
             free(xy_ws);      xy_ws = NULL;
+            free(aw_prev_buf); aw_prev_buf = NULL;
+            aw_prev_layer = -1; aw_prev_len = 0;
             efc_inburst = 0;
             efc_ready = -1;
         }
+        pthread_mutex_unlock(&efc_lock);
+    }
+    if (need_aw_prev && efc_cap && !aw_prev_buf) {
+        uint8_t *pb = malloc(EFC_BUF);
+        if (pb) {
+            pthread_mutex_lock(&efc_lock);
+            aw_prev_buf = pb;
+            aw_prev_layer = -1;
+            aw_prev_len = 0;
+            pthread_mutex_unlock(&efc_lock);
+        } else {
+            aw_seterr("out of memory for prev-layer buffer");
+        }
+    } else if (!need_aw_prev && aw_prev_buf && efc_st == 0 && !efc_swapping && aw_st == 0 && aw_pre_layer < 0) {
+        pthread_mutex_lock(&efc_lock);
+        free(aw_prev_buf);
+        aw_prev_buf = NULL;
+        aw_prev_layer = -1;
+        aw_prev_len = 0;
         pthread_mutex_unlock(&efc_lock);
     }
 }
@@ -1067,7 +1162,11 @@ static void sgefc_init(void)
     if (csvdir_ready()) {
         efc_load();
         efc_loaded = 1;
+        aw_load();
+        aw_loaded = 1;
     }
+    aw_avail = h_ok && !SG_READONLY && access("/customer/mod/sgaw_disable", F_OK) != 0;
+    aw_enabled = aw_avail && access("/customer/mod/sgaw_probe", F_OK) == 0;
     efc_avail = 1;
     xy_avail = (access("/customer/mod/sgxy_disable", F_OK) != 0);
 }
@@ -1198,6 +1297,7 @@ static int sgefc_json(char *buf, size_t len)
     if (!efc_avail)
         return snprintf(buf, len, ",\"efc\":null,\"xy\":null");
     pthread_mutex_lock(&efc_lock);
+    struct aw_stats aw = aw_stats;
     on = efc_on; mode = efc_mode; inset = efc_inset_um; ep = efc_edge_pct;
     dp = efc_dim_pct; tap = efc_taper; lay = efc_layers; cal = efc_cal_on;
     memcpy(cz, efc_cz, sizeof cz);
@@ -1211,9 +1311,45 @@ static int sgefc_json(char *buf, size_t len)
     xok = xy_cnt_ok; xclip = xy_cnt_clip; xsk = xy_sk_fail;
     snprintf(xerr, sizeof xerr, "%s", xy_err);
     pthread_mutex_unlock(&efc_lock);
+    int prefix = 0;
+    if (aw_enabled) {
+        prefix = snprintf(buf, len,
+            ",\"aw_probe\":{\"layer\":%d,\"result\":%d,\"ms\":%u,\"bytes\":%u,"
+            "\"ok\":%u,\"rejected\":%u,\"interrupted\":%u}",
+            aw.layer, aw.result, aw.ms, aw.bytes, aw.ok, aw.rejected, aw.interrupted);
+        if (prefix < 0 || (size_t)prefix >= len)
+            return prefix;
+    }
+    {
+        int aw_on_s, aw_st_s, aw_stages_s, aw_pitch_s, aw_phase_s, aw_dwell_s, aw_prev_s, aw_from_s, aw_pct_s;
+        int aw_cl, aw_cp, aw_ms_s, aw_tx_s;
+        unsigned aw_bytes_s, aw_ok_s, aw_skip_s, aw_fail_s;
+        float aw_t_s[3];
+        char aw_err_s[96];
+        pthread_mutex_lock(&efc_lock);
+        aw_on_s = aw_on; aw_st_s = aw_st; aw_stages_s = aw_stages; aw_pitch_s = aw_pitch_um;
+        aw_phase_s = aw_phase; aw_dwell_s = aw_dwell_ms; aw_prev_s = aw_prev; aw_from_s = aw_from; aw_pct_s = aw_expo_pct;
+        aw_cl = aw_cur_layer; aw_cp = aw_cur_pass; aw_ms_s = aw_last_ms; aw_tx_s = aw_last_tx_ms;
+        aw_bytes_s = aw_last_bytes; aw_ok_s = aw_cnt_ok; aw_skip_s = aw_cnt_skip; aw_fail_s = aw_cnt_fail;
+        aw_t_s[0] = aw_last_t[0]; aw_t_s[1] = aw_last_t[1]; aw_t_s[2] = aw_last_t[2];
+        snprintf(aw_err_s, sizeof aw_err_s, "%s", aw_err);
+        pthread_mutex_unlock(&efc_lock);
+        int aw_n = snprintf(buf + prefix, len - (size_t)prefix,
+            ",\"aw\":{\"avail\":%d,\"on\":%d,\"stages\":%d,\"pitch\":%d,\"phase\":%d,"
+            "\"dwell\":%d,\"prev\":%d,\"from\":%d,\"pct\":%d,\"st\":%d,\"layer\":%d,\"pass\":%d,"
+            "\"ms\":%d,\"tx_ms\":%d,\"bytes\":%u,\"t\":[%.2f,%.2f,%.2f],"
+            "\"ok\":%u,\"skip\":%u,\"fail\":%u,\"err\":\"%s\"}",
+            aw_avail ? 1 : 0, aw_on_s, aw_stages_s, aw_pitch_s, aw_phase_s,
+            aw_dwell_s, aw_prev_s, aw_from_s, aw_pct_s, aw_st_s, aw_cl, aw_cp,
+            aw_ms_s, aw_tx_s, aw_bytes_s, (double)aw_t_s[0], (double)aw_t_s[1], (double)aw_t_s[2],
+            aw_ok_s, aw_skip_s, aw_fail_s, aw_err_s);
+        if (aw_n < 0 || (size_t)aw_n >= len - (size_t)prefix)
+            return prefix;
+        prefix += aw_n;
+    }
     rp_ovr = sgexpo_rp_efc(&rm, &ri, &re, &rd, &rt);
     xy_on = xy_avail && sgexpo_rp_xy(&xy_sx, &xy_sy, &xy_aa);
-    return snprintf(buf, len,
+    return prefix + snprintf(buf + prefix, len - prefix,
         ",\"efc\":{\"on\":%d,\"mode\":%d,\"inset\":%d,\"edge_pct\":%d,\"dim_pct\":%d,"
         "\"taper\":%d,\"layers\":%d,\"cal\":%d,\"cz\":[%d,%d,%d,%d,%d,%d],"
         "\"st\":%d,\"layer\":%d,\"nlay\":%d,\"ms\":%d,\"t1\":%.2f,\"t2\":%.2f,\"err\":\"%s\","

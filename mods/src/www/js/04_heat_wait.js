@@ -109,7 +109,7 @@ function heatRender() {
   $("hwbox").hidden = !showLive;
   if (showLive) {
     const tot = W.ntot || W.n;
-    $("hwnow").textContent = W.active ? `Layer ${W.layer}: ${W.heating ? "heating" : "off (UV guard / at target)"} · ${W.el.toFixed(1)} s` :
+    $("hwnow").textContent = W.active ? `Layer ${sessionLayerNumber(W.layer)}: ${W.heating ? "heating" : "off (UV guard / at target)"} · ${W.el.toFixed(1)} s` :
       (W.heating ? "heating (between exposures)" : "off (UV / at target)");
     $("hwprev").textContent = W.prev >= 0 ? `last wait ${W.prev.toFixed(1)} s` : "";
     $("hwcount").textContent = tot ? `Heated ${W.nh} of ${tot} layers this job` : "No layers yet this job";
@@ -296,7 +296,7 @@ function sgBarPath(x, y, w, h, rad) {
 function wbTip(W, w, padL, sw) {
   const tip = $("wbtip"), x = DW.hov != null && W && W.last ? W.last[DW.hov] : null;
   if (!x) { tip.style.display = "none"; return; }
-  tip.innerHTML = `<b>Layer ${x[0]}</b><br>Wait <b class="ok-txt">${x[1].toFixed(1)} s</b><br>${["settled", "reached the maximum", "slicer wait"][x[2]]}${x[3] ? " · <span class=\"warm\">heated</span>" : ""}`;
+  tip.innerHTML = `<b>Layer ${sessionLayerNumber(x[0])}</b><br>Wait <b class="ok-txt">${x[1].toFixed(1)} s</b><br>${["settled", "reached the maximum", "slicer wait"][x[2]]}${x[3] ? " · <span class=\"warm\">heated</span>" : ""}`;
   tip.style.display = "block";
   const cx = padL + DW.hov * sw + sw / 2;
   const tw = tip.offsetWidth || 120;
@@ -363,7 +363,7 @@ function waitBars(W) {
   const ticks = last.length > 2 ? [...new Set([0, last.length >> 1, last.length - 1])] : last.length === 2 ? [0, 1] : last.length === 1 ? [0] : [];
   ticks.forEach(i => {
     const cx = padL + i * sw + sw / 2;
-    o += `<text x="${cx.toFixed(1)}" y="120" fill="var(--ink2)" font-size="12" text-anchor="middle">L${last[i][0]}</text>`;
+    o += `<text x="${cx.toFixed(1)}" y="120" fill="var(--ink2)" font-size="12" text-anchor="middle">L${sessionLayerNumber(last[i][0])}</text>`;
   });
   if (!last.length) o += `<text x="${(padL + pw / 2).toFixed(1)}" y="${(top + ph / 2 + 5).toFixed(1)}" fill="var(--muted)" font-size="14" text-anchor="middle">No layers yet this job</text>`;
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
@@ -383,38 +383,44 @@ function waitLastInfo(W) {
   const mn = settled.length ? settled.reduce((a, x) => x[1] < a[1] ? x : a) : null;
   const mx = settled.length ? settled.reduce((a, x) => x[1] > a[1] ? x : a) : null;
   $("wtavg").textContent = avg.toFixed(1) + " s"; $("wtavgs").textContent = `of the last ${last.length}`;
-  $("wtmin").textContent = mn ? mn[1].toFixed(1) + " s" : "–"; $("wtmins").textContent = mn ? "layer " + mn[0] : "no settled wait";
-  $("wtmax").textContent = mx ? mx[1].toFixed(1) + " s" : "–"; $("wtmaxs").textContent = mx ? "layer " + mx[0] : "no settled wait";
+  $("wtmin").textContent = mn ? mn[1].toFixed(1) + " s" : "–"; $("wtmins").textContent = mn ? "Layer " + sessionLayerNumber(mn[0]) : "no settled wait";
+  $("wtmax").textContent = mx ? mx[1].toFixed(1) + " s" : "–"; $("wtmaxs").textContent = mx ? "Layer " + sessionLayerNumber(mx[0]) : "no settled wait";
   $("wtcap").textContent = `${cap} of ${last.length}`; $("wtcaps").textContent = W.max > 0 ? `${W.rpw ? "resin wait" : W.dw ? "max wait" : "slicer wait"} ${W.max.toFixed(1).replace(/\.0$/, "")} s` : "";
 }
 
 function waitRender() {
   const W = wait(), H = heat();
+  const TA = typeof tiltAuto === "function" ? tiltAuto() : null, taOn = !!(TA && TA.on);
   $("dwopen").disabled = !W;
   if (!W) { $("dwbox").hidden = true; if (DW.open) waitOpen(false); return; }
   $("wlgheat").hidden = !W.heat_ok;
-  const maxw = W.maxw || 45;
+  const maxw = taOn ? TA.dwmx : (W.maxw || 45);
   const en = W.en !== undefined ? W.en : 20, eg = W.egrad !== undefined ? W.egrad : 7, em = W.emin !== undefined ? W.emin : 2, emx = W.emax !== undefined ? W.emax : 25;
+  const dwEff = !!(W.dw || taOn);
   // Force card: the wait in progress (no permanent yellow card alarm; note only while actually waiting on an excluded bottom layer)
-  $("dwbox").hidden = !W.dw;
+  $("dwbox").hidden = !dwEff;
   $("dwbox").classList.remove("nobot"); $("dwcard").classList.remove("nobot");
-  $("dwboxnb").hidden = !(W.dw && W.active && W.bottom && !W.db);
+  $("dwboxnb").hidden = !(dwEff && !taOn && W.active && W.bottom && !W.db);
   let liveNow = "", liveMax = "", livePct = "0%", liveGrad = "", liveSaved = "";
-  if (W.dw) {
+  if (dwEff) {
     const printing = H ? H.printing : L && L.job.active;
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
-    const earlyAct = printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
+    const earlyAct = !taOn && printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
     const cooling = !!(H && H.hp && W.active && W.settled && !W.fixed);
-    liveNow = W.active ? (W.fixed ? `Layer ${W.layer}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
-      cooling ? `Layer ${W.layer}: settled · cooling before UV · ${W.el.toFixed(1)} s` :
-      `Layer ${W.layer}: settling… ${W.el.toFixed(1)} s`) : printing ? "On · between waits" : "On · waiting for a print";
+    const gTgt = taOn ? TA.dwg : effGrad(W, W.active ? W.layer : curL);
+    const wTgt = taOn ? TA.dww : W.win;
+    const mTgt = taOn ? TA.dwm : effMin(W, curL);
+    const mxTgt = taOn ? TA.dwmx : effMax(W, curL);
+    liveNow = W.active ? (W.fixed ? `Layer ${sessionLayerNumber(W.layer)}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
+      cooling ? `Layer ${sessionLayerNumber(W.layer)}: settled · cooling before UV · ${W.el.toFixed(1)} s` :
+      `Layer ${sessionLayerNumber(W.layer)}: settling… ${W.el.toFixed(1)} s`) : printing ? (taOn ? "Full Auto · between waits" : "On · between waits") : (taOn ? "Full Auto · waiting for a print" : "On · waiting for a print");
     liveMax = W.active ? `max ${W.max.toFixed(0)} s` : "";
     livePct = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
     liveGrad = W.active && !W.fixed
       ? (cooling ? `Settled · waiting for heater off before UV` :
-        `Force variation <b>${W.g >= 0 ? (W.g * W.win).toFixed(2) + " g" : "–"}</b> over last ${W.win.toFixed(1)} s · target &lt; ${effGrad(W, W.layer).toFixed(2)} g${earlyAct ? ` (early L1–${en})` : ""}`)
-      : `Settled${earlyAct ? ` (early L1–${en})` : ""}: &lt; ${effGrad(W, curL).toFixed(2)} g over ${W.win.toFixed(1)} s · ${effMin(W, curL).toFixed(1)}–${effMax(W, curL).toFixed(0)} s` +
-        (!earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
+        `Force variation <b>${W.g >= 0 ? (W.g * wTgt).toFixed(2) + " g" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g${taOn ? (TA.raft ? " (Auto-N raft)" : " (Full Auto)") : earlyAct ? ` (early L1–${en})` : ""}`)
+      : `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
+        (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
     liveSaved = W.n && Math.abs(W.saved) >= 0.5
       ? (W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : `Extended <b class="warn-txt">+${fmtS(-W.saved)}</b> vs slicer`)
       : "";
@@ -426,7 +432,7 @@ function waitRender() {
   }
   if (!DW.open) return;
   if ($("dwlivebox")) {
-    const showLive = !!(W.dw && (W.active || (L && L.job && L.job.active)));
+    const showLive = !!(dwEff && (W.active || (L && L.job && L.job.active)));
     $("dwlivebox").hidden = !showLive;
     if (showLive) {
       $("dwlivenow").textContent = liveNow;
@@ -437,10 +443,50 @@ function waitRender() {
     }
   }
   if ($("dwnfwarn")) {
-    const nfWarn = !!(W.dw && W.nf >= 0 && W.nf >= W.grad * 0.9 && W.nm >= 2);
+    const nfWarn = !!(W.dw && !taOn && W.nf >= 0 && W.nf >= W.grad * 0.9 && W.nm >= 2);
     $("dwnfwarn").hidden = !nfWarn;
     if (nfWarn) $("dwnfwarn").textContent = `Sensor noise (~${W.nf.toFixed(2)} g) is close to your ${W.grad.toFixed(2)} g threshold (${W.nm} layers hit the max wait cap) — try raising Settle threshold.`;
   }
+  if (taOn) {
+    $("dwstate").textContent = "Full Auto";
+    $("dwstate").className = "status auto-st";
+    const raftTxt = TA.raft ? "Auto-N raft · " : "";
+    const viscTxt = TA.visc > 1.15 ? ` · visc ${TA.visc.toFixed(1)}×` : "";
+    $("dwsub").textContent = `${raftTxt}Settle < ${TA.dwg.toFixed(2)} g for ${TA.dww.toFixed(1)} s · wait ${TA.dwm.toFixed(1)}–${TA.dwmx} s${viscTxt}` +
+      (W.n ? ` · ${W.n} layers (${W.ns} settled)` : "");
+    $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers (Auto-N)` : `· Auto-N raft detection`;
+    $("dwg").value = TA.dwg.toFixed(2);
+    $("dww").value = TA.dww.toFixed(1);
+    $("dwm").value = TA.dwm.toFixed(1);
+    $("dwmaxw").value = TA.dwmx.toFixed(0);
+    $("dwen").value = TA.rn || 0;
+    $("dwdb").checked = true;
+    if ($("dwgrate")) $("dwgrate").textContent = TA.dww > 0 ? `· ${(TA.dwg / TA.dww).toFixed(2)} g/s` : "";
+    for (const b of document.querySelectorAll("[data-dwpre]")) { b.classList.remove("on", "mod"); b.disabled = true; }
+    for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb", "dweg", "dwem", "dwemax"]) $(id).disabled = true;
+    document.querySelectorAll("#dwset1 .sb, [data-w=dwen], #dwearlygrid .sb").forEach(b => { b.disabled = true; });
+    $("dwearlygrid").hidden = true;
+    $("dwapply").hidden = true;
+    $("dwres").textContent = "Managed by Full Auto · your manual settings stay saved";
+    DW.wasAuto = true;
+    dwSyncView(W);
+    if (!$("dwlivepane").hidden) waitBars(W);
+    dwDiagDraw();
+    return;
+  }
+  if (DW.wasAuto) {
+    DW.wasAuto = false;
+    $("dwg").value = W.grad.toFixed(2);
+    $("dww").value = W.win.toFixed(1);
+    $("dwm").value = W.min.toFixed(1);
+    $("dwmaxw").value = maxw.toFixed(0);
+    $("dwen").value = en;
+    $("dweg").value = eg.toFixed(2);
+    $("dwem").value = em.toFixed(1);
+    $("dwemax").value = emx.toFixed(0);
+    $("dwdb").checked = !!W.db;
+  }
+  $("dwapply").hidden = false;
   $("dwstate").textContent = W.dw ? "On" : "Off";
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
   const botNote = !W.db ? " · skipping bottom layers" : "";

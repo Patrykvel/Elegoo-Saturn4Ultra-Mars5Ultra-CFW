@@ -45,12 +45,20 @@ int main(void)
     dl_ctl_update(&c, &cfg, 90.0, 1750.0, 0);
     CHECK(c.mode == 0 && fabs(dl_start_ds(&c, 90.0) - s) < 1e-6, "no further ratcheting down in range: %.2f", dl_start_ds(&c, 90.0));
 
-    /* 5: nopeel layers cap gentle ramp at DL_NOPEEL_CAP (35% of base_ds = 31.5 deg/s) instead of maxing out 90 deg/s */
+    /* 5: nopeel layers cap gentle ramp at DL_NOPEEL_CAP (35% of base_ds = 31.5 deg/s) when Auto-Slow is OFF,
+     * and ramp up to full base_ds when Auto-Slow is ON (geometry feed-forward catches first solid layer) */
     dl_ctl_reset(&c);
     for (int i = 0; i < 40; i++)
         dl_ctl_update(&c, &cfg, 90.0, 120.0, 1);
     CHECK(fabs(dl_start_ds(&c, 90.0) - 90.0 * DL_NOPEEL_CAP) < 0.05, "nopeel cap %.2f", dl_start_ds(&c, 90.0));
     CHECK(c.mode == 0, "nopeel at cap holds mode 0");
+    {
+        struct dl_cfg acfg = {1, 2000, 1, 0};
+        dl_ctl_reset(&c);
+        for (int i = 0; i < 50; i++)
+            dl_ctl_update(&c, &acfg, 120.0, 120.0, 1);
+        CHECK(fabs(dl_start_ds(&c, 120.0) - 120.0) < 0.05, "nopeel with auto_slow reaches full base: %.2f", dl_start_ds(&c, 120.0));
+    }
 
     /* 6: cross-section jump feed-forward (supports 2.5 cm^2 -> solid floor 40.0 cm^2 pre-cuts speed by sqrt(2.5/40) = 0.25 -> clamped 0.35) */
     c.f = 0.80; /* 72 deg/s */

@@ -46,9 +46,11 @@ static int lp_dirty;
 static double lp_ready_pct, lp_ready_cm2, lp_ready_ymin, lp_ready_ymax, lp_ready_chord, lp_ready_mono;
 static double lp_ready_max_isl, lp_ready_max_isl_ymin, lp_ready_max_isl_ymax;
 static double lp_ready_max_cav, lp_ready_tot_cav, lp_ready_max_cav_ymin, lp_ready_max_cav_ymax;
+static double lp_ready_peak_band, lp_ready_new_area;
 static double lp_prev_cm2, lp_prev_ymin, lp_prev_ymax, lp_prev_chord, lp_prev_mono;
 static double lp_prev_max_isl, lp_prev_max_isl_ymin, lp_prev_max_isl_ymax;
 static double lp_prev_max_cav, lp_prev_tot_cav, lp_prev_max_cav_ymin, lp_prev_max_cav_ymax;
+static double lp_prev_peak_band, lp_prev_new_area;
 static int lp_ready_zones, lp_prev_zones, lp_ready_isl_cnt, lp_prev_isl_cnt;
 static int lp_ready_cav_cnt, lp_prev_cav_cnt;
 static unsigned lp_ready_seq;
@@ -59,6 +61,7 @@ static unsigned lp_pub_seq;
 static double lp_pub_pct, lp_pub_cm2, lp_pub_ymin, lp_pub_ymax, lp_pub_chord, lp_pub_mono;
 static double lp_pub_max_isl, lp_pub_max_isl_ymax;
 static double lp_pub_max_cav, lp_pub_max_cav_ymax;
+static double lp_pub_peak_band, lp_pub_new_area;
 static int lp_pub_zones, lp_pub_isl_cnt, lp_pub_cav_cnt;
 
 static void lp_reset_burst(void)       /* lp_lock held */
@@ -93,6 +96,7 @@ static void lp_finish_burst(void)      /* lp_lock held */
         double max_cav = 0.0, tot_cav = 0.0, max_cav_ymin = 0.0, max_cav_ymax = 0.0;
         int isl_cnt = 0, cav_cnt = 0;
         int zones = 0, inz = 0;
+        double peak_band_cm2 = 0.0, new_area_cm2 = 0.0;
         cc_finish(&lp_cc);
         cc_metrics(&lp_cc, &max_isl, &isl_cnt, &max_isl_ymin, &max_isl_ymax);
         cav_finish(&lp_cav);
@@ -103,6 +107,35 @@ static void lp_finish_burst(void)      /* lp_lock held */
             } else {
                 inz = 0;
             }
+        }
+        /* Active peel-front band (~28-30 mm along Y): sliding window max over lp_band_lit[LP_NBAND] */
+        {
+            double band_mm = LP_MM_H / (double)LP_NBAND;
+            unsigned win_b = band_mm > 0.5 ? (unsigned)(28.0 / band_mm + 0.5) : 4u;
+            uint64_t best_w = 0;
+            if (win_b < 3u) win_b = 3u;
+            if (win_b > 6u) win_b = 6u;
+            if (win_b > LP_NBAND) win_b = LP_NBAND;
+            for (unsigned b = 0; b + win_b <= LP_NBAND; b++) {
+                uint64_t s = 0;
+                for (unsigned k = 0; k < win_b; k++)
+                    s += lp_band_lit[b + k];
+                if (s > best_w)
+                    best_w = s;
+            }
+            if (tot > 0.0 && best_w > 0u)
+                peak_band_cm2 = LP_AREA_CM2 * (double)best_w / tot;
+        }
+        /* New overhang/bridge area (0 extra RAM): compare lp_work against previous layer lp_ready */
+        if (lp_ready_seq > 0 && lp_lit > 0) {
+            unsigned new_px = 0;
+            double cur_cm2 = LP_AREA_CM2 * (double)lp_lit / tot;
+            for (unsigned i = 0; i < LP_BYTES; i++)
+                if (lp_work[i] >= 16u && lp_ready[i] == 0u)
+                    new_px++;
+            new_area_cm2 = LP_AREA_CM2 * (double)new_px / (double)LP_BYTES;
+            if (new_area_cm2 > cur_cm2)
+                new_area_cm2 = cur_cm2;
         }
         if (lp_ready_seq > 0) {
             lp_prev_cm2 = lp_ready_cm2;
@@ -120,10 +153,16 @@ static void lp_finish_burst(void)      /* lp_lock held */
             lp_prev_max_cav_ymin = lp_ready_max_cav_ymin;
             lp_prev_max_cav_ymax = lp_ready_max_cav_ymax;
             lp_prev_cav_cnt = lp_ready_cav_cnt;
+            lp_prev_peak_band = lp_ready_peak_band;
+            lp_prev_new_area = lp_ready_new_area;
         }
         memcpy(lp_ready, lp_work, sizeof lp_ready);
         lp_ready_pct = 100.0 * (double)lp_lit / tot;
         lp_ready_cm2 = LP_AREA_CM2 * (double)lp_lit / tot;
+        if (peak_band_cm2 > lp_ready_cm2)
+            peak_band_cm2 = lp_ready_cm2;
+        lp_ready_peak_band = peak_band_cm2;
+        lp_ready_new_area = new_area_cm2;
         chord_mm = lp_lit > 0 ? ((double)lp_seg_sq / (double)lp_lit) * LP_PX_MM_X : 0.0;
         mono = chord_mm <= 2.0 ? 0.0 : chord_mm >= 20.0 ? 1.0 : (chord_mm - 2.0) / 18.0;
         lp_ready_chord = chord_mm;
@@ -288,6 +327,7 @@ static void sglayer_tick(void)
     unsigned seq = 0;
     double pct = 0, cm2 = 0, ymin = 0, ymax = 0, chord = 0, mono = 0;
     double max_isl = 0, max_isl_ymax = 0, max_cav = 0, max_cav_ymax = 0;
+    double peak_band = 0, new_area = 0;
     int zones = 0, isl_cnt = 0, cav_cnt = 0;
     if (!init_done) {
         init_done = 1;
@@ -314,6 +354,8 @@ static void sglayer_tick(void)
         max_cav = lp_ready_max_cav;
         max_cav_ymax = lp_ready_max_cav_ymax;
         cav_cnt = lp_ready_cav_cnt;
+        peak_band = lp_ready_peak_band;
+        new_area = lp_ready_new_area;
         lp_dirty = 0;
         write_now = 1;
     }
@@ -345,6 +387,8 @@ static void sglayer_tick(void)
                 lp_pub_max_cav = max_cav;
                 lp_pub_max_cav_ymax = max_cav_ymax;
                 lp_pub_cav_cnt = cav_cnt;
+                lp_pub_peak_band = peak_band;
+                lp_pub_new_area = new_area;
                 pthread_mutex_unlock(&lp_lock);
             }
         }
@@ -378,6 +422,8 @@ static int sglayer_geom(struct lp_geom *out)
         g.max_cav_ymin = lp_ready_max_cav_ymin;
         g.max_cav_ymax = lp_ready_max_cav_ymax;
         g.cav_cnt = lp_ready_cav_cnt;
+        g.peak_band_cm2 = lp_ready_peak_band;
+        g.new_area_cm2 = lp_ready_new_area;
         if (lp_ready_seq > 1 && now_us() - lp_ready_us < 1500000u) {
             if (lp_prev_cm2 > g.cm2) g.cm2 = lp_prev_cm2;
             if (lp_prev_ymin < g.ymin) g.ymin = lp_prev_ymin;
@@ -396,6 +442,8 @@ static int sglayer_geom(struct lp_geom *out)
             }
             if (lp_prev_tot_cav > g.tot_cav_cm2) g.tot_cav_cm2 = lp_prev_tot_cav;
             if (lp_prev_cav_cnt > g.cav_cnt) g.cav_cnt = lp_prev_cav_cnt;
+            if (lp_prev_peak_band > g.peak_band_cm2) g.peak_band_cm2 = lp_prev_peak_band;
+            if (lp_prev_new_area > g.new_area_cm2) g.new_area_cm2 = lp_prev_new_area;
         }
         *out = g;
         ok = 1;
@@ -407,7 +455,7 @@ static int sglayer_geom(struct lp_geom *out)
 static int sglayer_json(char *buf, size_t len)
 {
     unsigned seq;
-    double pct, cm2, ymin, ymax, chord, mono, max_isl, max_isl_ym, max_cav, max_cav_ym;
+    double pct, cm2, ymin, ymax, chord, mono, max_isl, max_isl_ym, max_cav, max_cav_ym, pb, na;
     int zones, isl_cnt, cav_cnt;
     if (!lp_en)
         return 0;
@@ -426,6 +474,8 @@ static int sglayer_json(char *buf, size_t len)
     max_cav = lp_pub_max_cav;
     max_cav_ym = lp_pub_max_cav_ymax;
     cav_cnt = lp_pub_cav_cnt;
+    pb = lp_pub_peak_band;
+    na = lp_pub_new_area;
     pthread_mutex_unlock(&lp_lock);
     if (!seq)
         return 0;
@@ -433,7 +483,7 @@ static int sglayer_json(char *buf, size_t len)
                     ",\"limg\":{\"seq\":%u,\"pct\":%.2f,\"cm2\":%.2f,\"w\":%u,\"h\":%u,\"mmw\":%.1f,\"mmh\":%.1f,"
                     "\"ymin\":%.3f,\"ymax\":%.3f,\"zones\":%d,\"chord\":%.1f,\"mono\":%.2f,"
                     "\"max_isl\":%.2f,\"isl\":%d,\"max_isl_ym\":%.3f,"
-                    "\"cav\":%.2f,\"cav_n\":%d,\"cav_ym\":%.3f}",
+                    "\"cav\":%.2f,\"cav_n\":%d,\"cav_ym\":%.3f,\"pb\":%.2f,\"na\":%.2f}",
                     seq, pct, cm2, LP_W, LP_H, LP_MM_W, LP_MM_H, ymin, ymax, zones, chord, mono,
-                    max_isl, isl_cnt, max_isl_ym, max_cav, cav_cnt, max_cav_ym);
+                    max_isl, isl_cnt, max_isl_ym, max_cav, cav_cnt, max_cav_ym, pb, na);
 }

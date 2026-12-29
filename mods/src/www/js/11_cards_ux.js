@@ -119,6 +119,26 @@
 
   // ---------- Rich hover tooltips for toggleable features ----------
   const FEATURE_TIPS = {
+    awtab: ["Anti-Warp", "Split normal layers into complementary passes to cut resin shrinkage and run an A/B flatness test."],
+    awsw: ["Enable Anti-Warp", "Turning on also applies pending settings. This experimental mode stays enabled until switched off and adds time to each normal layer."],
+    awtune: ["Anti-Warp Settings", "Choose the exposure pattern, grid pitch, dark interval, and layer options."],
+    awcal: ["A/B Flatness Test (.goo)", "Auto-slice and print three supported 100 × 15 mm strips using your active Resin Profile."],
+    awtwo: ["2-Pass Checkerboard", "Expose alternating squares first and the complementary squares second."],
+    awthree: ["3-Pass Islands", "Expose isolated cores first, connect them with short bridges, then fill the remaining gaps."],
+    awpitch: ["Grid pitch", "Pattern repeat spacing in micrometres. Finer grids break stress into smaller cells but increase LCD transfer time."],
+    awpct: ["Pass exposure", "Scales each pass's UV time (50–100% of normal exposure) to compensate for optical UV bleed across cell borders on fine grids or translucent resins. Start at 100%; try 85–95% if small holes close up."],
+    awdwell: ["Minimum dark interval", "Minimum pause between passes, including LCD image transfer. Zero adds no extra delay."],
+    awfrom: ["Start layer", "0 = Auto after bottom and transition layers. A higher number delays Anti-Warp to that 1-based layer."],
+    awphase: ["Shift pattern", "Offset the pattern by half a cell on alternate layers to stagger vertical seams."],
+    awprev: ["Check previous layer", "Use the previous layer to defer newly appearing overhangs to the final pass."],
+    awapply: ["Apply settings", "Save the current Anti-Warp parameters without changing the on/off switch."],
+    awreset: ["Revert", "Discard unsaved edits and reload the printer's current Anti-Warp settings."],
+    awruna: ["Print A · Standard (AW OFF)", "Baseline control run — automatically turns Anti-Warp OFF before printing and engraves STD on the strips."],
+    awrunb: ["Print B · Anti-Warp (AW ON)", "Test run — applies your Anti-Warp settings, turns Anti-Warp ON before printing, and engraves AW on the strips."],
+    awcalbot: ["Test Bottom Layers", "Number of bottom exposure layers for the strip rafts (synced from your active Resin Profile)."],
+    awcaltrans: ["Test Transition Layers", "Number of transition layers below the breakaway supports (synced from your active Resin Profile)."],
+    awgencal: ["Generate & Print Test (.goo)", "Slices three supported 100 × 15 mm strips with your active Resin Profile, sets Anti-Warp ON/OFF for the selected run, uploads the .goo, and starts printing."],
+    awdlcal: ["Download .goo", "Generate and download the ready-to-print supported .goo file sliced with your active Resin Profile."],
     tcstate: ["Custom Tilt Speeds", "Replaces the factory tilt speeds with your own slower starting speeds (layers 1–N) and faster normal speeds (after layer N)."],
     tN:      ["Layer Switch (N)", "Sets how many starting layers use the slow, safe profile and full 140° tilt. After layer N, the printer switches to your faster normal speeds and Dynamic Tilt."],
     tcon:    ["Custom Tilt Speeds", "Switches between your custom tilt speeds and the factory defaults."],
@@ -135,6 +155,7 @@
     "dl-lim":["Max Peel Force (g)", "The highest pull force you want during peeling. If a layer pulls harder than this, the printer slows down the next layer; if peeling is very light (below 75%), it gradually speeds back up."],
     dlreset: ["Reset Start Speed", "Resets the adaptive starting speed back to the slowest, safest speed (10 °/s)."],
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
+    spreason: ["Dynamic Tilt stop reason", "Shows what set the last layer’s stop angle or prevented an early stop. Monitoring only means the angle is a prediction. See Tilt reason in Telemetry for the logged code."],
     spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster."],
     spvis:   ["Back-Plate Guard (Geometry Gate)", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
     spsnap:  ["Snap-off Finish", "Adds a quick fast flick during the last 12° before returning to cleanly break off any tiny hanging resin edges."],
@@ -188,6 +209,7 @@
     telxlayer:["Layer X-Axis", "Plot the entire print indexed by layer number so each layer occupies equal horizontal width regardless of bottom burn-in or long Dynamic Wait pauses."],
     telpall: ["Overview Preset", "Balanced view showing full force sensor curve, layer height, solid area, Dynamic Wait, layer time, release speed, and Dynamic Tilt stop/separation angles."],
     telppeel:["Peel & Force Preset", "Focuses on separation mechanics: force waveform, per-layer peel peaks, peel stress (g/cm²), cross-section area, zones, Dynamic Tilt stop/sep/gate angles, FEP stretch, release V1, and Dynamic Lift factor."],
+    telwaitwave: ["Wait / Squish Waveform", "Compression above the settled force, starting 0.25 s before Wait. Each point covers up to 100 ms. Gaps between sparse samples are interpolated. The dashed line shows the previous layer. The end of Wait can also mean a timeout."],
     telpwait:["Wait & Settle Preset", "Focuses on resin settling and cycle time: force waveform, Dynamic Wait duration, layer cycle time, cure time, release V1, vat temperature & heater ON/OFF state (16K), and CPU load."],
     telpspeed:["Speeds & Tilt Preset", "Focuses on motion control: force waveform, peel peaks, Release V1/V2, Return V1, Dynamic Lift factor, and Auto-Slow start speed."],
     telpgeom:["Geometry Preset", "Focuses on layer geometry & hinge protection: force waveform, exposed area (cm²), largest single island (cm²), island count, Y-band zones, peel chord (mm), layer height, Dynamic Tilt stop/gate/sep/margin, and Auto-Slow start speed."],
@@ -314,7 +336,8 @@
     popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
     cfgbackup:["Full Config Backup (.tar.gz)", "Downloads a verified archive of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
-    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup archive (.tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."]
+    cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup archive (.tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
+    tautostat:["Full Auto Live Status", "Real-time closed-loop summary for the current layer: active peel-front area (cm²), adaptive Dynamic Lift force limit (g), Auto-N raft state, and live FEP stretch / viscosity compensation."]
   };
 
   const tipEl = document.createElement("div");

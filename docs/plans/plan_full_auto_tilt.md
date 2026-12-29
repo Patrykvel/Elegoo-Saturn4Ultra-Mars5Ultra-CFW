@@ -1,8 +1,8 @@
 # Plan implementacji trybu **Full Auto Tilt Control**
 
-**Status:** Zaplanowane *(gotowe do realizacji — Hybrid Suction Cup Detector wdrożony w `9fffbb2`, rozszerzony o popupy i On-Printer Detachment Guard z veto przyssawki w `673d30d`)*  
+**Status:** Zaimplementowane na gałęzi `feat/full-auto-tilt` *(oczekuje na kalibrację progów `g/cm²` i weryfikację na żywych wydrukach `s4u12k_revB`)*  
 **Punkt wyjścia:** CFW `V1.5.3+` (wszystkie 6 targetów: Saturn 4 Ultra 16K Rev A/B, Saturn 4 Ultra 12K Rev A/B, Mars 5 Ultra Rev A/B)  
-**Powiązane moduły:** `sglayer.c`, `sgpeel.c`, `sgdl.c`, `sgtilt.c`, `sgwait.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/` (`04_force.html`, `06_sys_tilt.js`, `07_expo_flex.js`, `11_cards_ux.js`, `13_telemetry.js`)
+**Powiązane moduły:** `sgauto.h`, `sgautotest.c`, `sglayer.c`, `sgpeel.c`, `sgdl.c`, `sgtilt.c`, `sgwait.c`, `sgweb.c`, `sgwebd.tcl`, `mods/src/www/` (`04_force.html`, `02_cards.css`, `03_api.js`, `04_heat_wait.js`, `05_settings.js`, `06_sys_tilt.js`, `07_expo_flex.js`, `08_layout_cal.js`, `11_cards_ux.js`)
 
 ---
 

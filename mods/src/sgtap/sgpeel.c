@@ -225,20 +225,23 @@ static int sp_suc_update(struct sp_suc *s, int layer1, int base_layers,
 #define SP_DET_R_ZERO      16
 
 struct sp_det_fail {
-    int state;              /* 0 = ok, 1 = warn, 2 = auto-paused, 3 = ignored */
+    int state;              /* 0 = ok, 1 = warn, 2 = pause requested, 3 = ignored */
     int reb_run;            /* consecutive R1 early bare-plate layers */
     int lo_run;             /* consecutive R3 low peel stress (<75 g/cm^2) layers */
     int np_run;             /* consecutive R4 solid no-peel layers */
     int zero_run;           /* consecutive R5 dead-zero collapse layers */
     uint8_t early_win[6];   /* sliding 6-layer window for R2 early angle + stress collapse */
     int early_wi;
+    int last_layer;
+    uint8_t recent_warn[6];  /* evidence for cross-rule confirmation, not lifetime history */
     int hits_mask;          /* SP_DET_R_* bitmask triggered at WARN level */
     int pause_mask;         /* SP_DET_R_* bitmask triggered at PAUSE level */
     int first_layer;        /* 1-based layer of first WARN */
     int pause_layer;        /* 1-based layer of AUTO-PAUSE */
     int first_rule;         /* first SP_DET_R_* bit that fired at WARN */
     int pause_rule;         /* first SP_DET_R_* bit that fired at PAUSE */
-    int auto_paused;        /* 1 = already auto-paused once this job (never re-pause after Resume) */
+    int auto_paused;        /* request latched, not confirmation of printer state */
+    int pause_failed;       /* request failed, retry only on persistent evidence */
     int ignored;            /* 1 = dismissed for this job */
     double ema_stress;      /* running EMA of healthy solid peel stress (g/cm^2) */
     int ema_n;
@@ -327,6 +330,12 @@ static int sp_det_fail_update(struct sp_det_fail *d, int mode,
         return 0;
     }
 
+    if (layer1 != d->last_layer + 1) {
+        d->reb_run = d->lo_run = d->np_run = d->zero_run = 0;
+        memset(d->early_win, 0, sizeof d->early_win);
+        memset(d->recent_warn, 0, sizeof d->recent_warn);
+    }
+    d->last_layer = layer1;
     solid = (cm2 >= 1.5) && (max_isl_cm2 > 0.0 ? (max_isl_cm2 >= 1.2 || cm2 >= 6.0) : 1);
     stress = (cm2 >= 0.2 && peak_g >= 0.0) ? (peak_g / cm2) : 0.0;
     sq_area = max_isl_cm2 >= 0.2 ? max_isl_cm2 : (cm2 >= 0.2 ? cm2 : 0.0);
@@ -337,6 +346,10 @@ static int sp_det_fail_update(struct sp_det_fail *d, int mode,
      * proves a solid part is still displacing resin (filters sensor glitches while ignoring <0.25 s
      * bare-plate return splashes at low Z, completely independent of min_wait or Dynamic Wait). */
     squish_veto = (squish_hold_g >= 150.0 && sq_hold_stress >= 35.0);
+    /* An incomplete hold cannot disprove a large return squish. Keep the
+     * alert, but don't auto-pause on this layer without the follow-up. */
+    if (squish_hold_g < 0.0 && squish_g >= 150.0 && sq_area > 0.0 && squish_g >= 35.0 * sq_area)
+        squish_veto = 1;
     sq_zero = (squish_hold_g >= 0.0) ? squish_hold_g : squish_g;
     bare_force = (peak_min > 0.0) ? (peak_g < peak_min * 1.85) : (peak_g < 900.0);
     np_min_layer = bot_layers > 5 ? bot_layers : 5;
@@ -399,13 +412,17 @@ static int sp_det_fail_update(struct sp_det_fail *d, int mode,
     if (d->np_run >= 3)   w_now |= SP_DET_R_NOPEEL;
     if (d->zero_run >= 3) w_now |= SP_DET_R_ZERO;
 
+    int recent = 0;
+    d->recent_warn[(unsigned)layer1 % 6] = (uint8_t)w_now;
+    for (int i = 0; i < 6; i++)
+        recent |= d->recent_warn[i];
     if (!squish_veto && !suction_veto) {
         if (d->reb_run >= 5)  p_now |= SP_DET_R_EARLYREB;
         if (early_sum >= 5)   p_now |= SP_DET_R_EARLY;
         if (d->lo_run >= 6)   p_now |= SP_DET_R_LOWSTRESS;
         if (d->np_run >= 5)   p_now |= SP_DET_R_NOPEEL;
         if (d->zero_run >= 5) p_now |= SP_DET_R_ZERO;
-        if (w_now && sp_det_families(d->hits_mask | w_now) >= 2)
+        if (w_now && sp_det_families(recent) >= 2)
             p_now |= w_now;
     }
 
@@ -427,7 +444,9 @@ static int sp_det_fail_update(struct sp_det_fail *d, int mode,
         }
     }
 
-    if (mode >= 2 && !d->auto_paused && p_now) {
+    if (mode >= 2 && !d->auto_paused && p_now &&
+        (!d->pause_failed || layer1 >= d->pause_layer + 3)) {
+        d->pause_failed = 0;
         d->pause_mask |= p_now;
         d->auto_paused = 1;
         d->state = 2;
@@ -452,12 +471,14 @@ static int sp_det_fail_update(struct sp_det_fail *d, int mode,
 }
 
 struct sp_det {
+    const char *gate_reason;   /* fixed at arm time, even if settings change during release */
     double base_raw, k;
     double peak_min;           /* active buoyancy-clearing peel threshold (g, from plate_g or SG_PEEL_PEAKMIN) */
     double gate_deg;           /* hard minimum angle before stop is allowed */
     double geom_deg;           /* geometry-computed minimum angle (telemetry & multi-part gate) */
     double vfast_gate;         /* minimum angle before Dynamic Lift vfast speedup is allowed */
     double nopeel_deg;         /* minimum angle before below-floor reading counts as nopeel */
+    int defer_events;        /* finish queued readings before acting on any of them */
     int full_stroke;           /* 1 = base layer running full 140 deg stroke (no early stop) */
     double layer_min_g;        /* most negative force seen so far on this release */
     double peak_deg;           /* tilt angle at layer_min_g */
@@ -665,6 +686,7 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     d->full_stroke = (layer1 >= 1 && layer1 <= cfg->base_layers) ? 1 : 0;
 
     gate = (double)cfg->min_deg;
+    d->gate_reason = "MIN_ANGLE";
     if (cfg->vis_mode > 0) {
         int staggered_multi = (gm && gm->valid && gm->zones == 1 && gm->island_count >= 2 &&
                                gm->max_island_cm2 >= 1.5 && (gm->ymax - gm->ymin) >= 0.25 &&
@@ -689,8 +711,10 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                 if (gdeg > npdeg)
                     npdeg = gdeg;
             }
-            if (gdeg > gate)
+            if (gdeg > gate) {
                 gate = gdeg;
+                d->gate_reason = !gm || !gm->valid ? "NO_GEOMETRY" : "MULTI_GATE";
+            }
         } else if (gm->cm2 > 0.001) {
             /* Single-part (zones == 1): do NOT hold back real force peaks (zero single-layer slowdown!),
              * only scale nopeel_deg by 1/lever so small rear-hinge supports never cut off at 20 deg.
@@ -702,8 +726,10 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
             if (rear_np > npdeg)
                 npdeg = rear_np;
             d->vfast_gate = 0.0;
-            if (gm->auto_slow && gdeg > gate)
+            if ((gm->auto_slow || (gm->suction_protect && gm->suction_state == 2)) && gdeg > gate) {
                 gate = gdeg;
+                d->gate_reason = gm->suction_protect && gm->suction_state == 2 ? "SUCTION_GATE" : "AUTO_SLOW_GATE";
+            }
         }
     }
     d->nopeel_deg = npdeg;
@@ -755,6 +781,28 @@ static double sp_det_stop_target(const struct sp_det *d, const struct sp_cfg *cf
     return stop_target;
 }
 
+/* Report the binding constraint, independently of the sensor classification (kind).
+ * A tie goes to the gate. A simulated trigger is never an executed early stop. */
+static const char *sp_tilt_reason(const struct sp_det *d, const struct sp_cfg *cfg,
+                                  int active, int shortened, int sensor_lost, int raft)
+{
+    if (sensor_lost) return "SENSOR_LOST";
+    if (!active) return "OBSERVE";
+    if (d->full_stroke) return raft ? "RAFT" : "BASE";
+    if (!shortened) {
+        if (d->triggered) return "STOP_NOT_APPLIED";
+        if (!d->n) return "NO_SAMPLES";
+        if (d->reb_lost) return "REBOUND_LOST";
+        if (sp_det_sec_pull(d)) return "SECOND_PULL";
+        if (!d->peak_sep && !d->nopeel) return "NO_RELEASE";
+        if (sp_det_stop_target(d, cfg) >= SP_MAX_DEG - SP_STOP_MARGIN)
+            return "STOP_MARGIN";
+        return "LATE_TRIGGER";
+    }
+    if (d->gate_deg >= d->sep_deg + cfg->win_deg) return d->gate_reason;
+    return d->peak_sep ? "FOLLOW" : "LIGHT_FOLLOW";
+}
+
 /* Mark snap-off burst active: snapshot pre-snap rebound % and freeze DL peak */
 static void sp_det_mark_snap(struct sp_det *d)
 {
@@ -771,7 +819,7 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
     int sec_pull = sp_det_sec_pull(d);
 
     /* Never accelerate or early-stop without live gauge samples on this release */
-    if (d->n <= 0)
+    if (d->defer_events || d->n <= 0)
         return 0;
 
     /* Unified separation trigger -> approves Dynamic Lift vfast (bit 1) */
@@ -815,6 +863,12 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
         d->peak_deg = deg;
         d->reb_hold = 0;
         d->buoy_hold = 0;
+    }
+    /* A below-floor release is provisional. Even a small later rise across
+     * the floor requires a real rebound before braking or snap-off. */
+    if (d->nopeel && !d->snap_fired && -d->layer_min_g >= pmin) {
+        d->nopeel = 0;
+        d->reb_lost = 1;
     }
     if (!d->vfast_boosted && !d->snap_fired && (d->n == 0 || g < d->pre_vfast_min_g))
         d->pre_vfast_min_g = g;

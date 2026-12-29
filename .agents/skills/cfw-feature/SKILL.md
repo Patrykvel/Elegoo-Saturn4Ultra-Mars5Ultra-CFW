@@ -33,13 +33,13 @@ Follow `sgtap-module-safety` for any patch point or `sg*.c` module, `rle-display
 - **Controls:** numeric inputs use `.sg-step` inside `.sg-cap` / `.sg-cap-row`; toggleable features sit at the top of their card; write controls join `WRITE_SEL` / `WRITE_CARDS` in `03_api.js`; hide absent hardware controls (e.g. `has_heater == 0`).
 - **Tooltips:** every new feature/toggle/button/setting requires a descriptive `#sgtip` entry in `FEATURE_TIPS` (`mods/src/www/js/11_cards_ux.js`).
 - **JS globals, `esbuild` & `/customer` budget:** use `curStatus()`, `heat()`, `wait()`, and `snap` (there is no global `live`); read target/version from `window.SG_TARGET` and `window.SG_VERSION`; guard modal opens with `if (!dlg.open) dlg.showModal();`. Packaged builds run `tools/minify_www.py --gz-stub` (`esbuild` + gzip → `app.gz.bin` ~189 KB on ~828 KB free `/customer`), so keep JS/CSS `esbuild`-safe and lean.
-- **JS file map (`mods/src/www/js/`):** `01_core` boot/theme/nav · `02_chart` `SGChartFx` & Overview force chart · `03_api` SDCP WS & `:8080` auth/write · `04_heat_wait` Heat/Mix & Dynamic Wait · `05_settings` Settings & `#sgprof 2` Resin Profiles · `06_sys_tilt` System meters, Tilt, Dynamic Lift/Tilt, Vat Guard · `07_expo_flex` Exposure, EFC, XY, Flex Plate, UV Fan · `08_layout_cal` Layout, Force Sensor cal, Camera (`#camcard`/`#camfs`) · `09_files_hist` Files & Print History · `10_mach_ui` Machine settings & UI sleep · `11_cards_ux` Cards UX & `FEATURE_TIPS` · `12_calibration` Exposure Studio (STL/GOO tiler) · `13_telemetry` Telemetry Studio charts · `14_leveling` Calibration Hub sub-tabs & Bed Leveling wizard.
+- **JS file map (`mods/src/www/js/`):** `01_core` boot/theme/nav · `02_chart` `SGChartFx` & Overview force chart · `03_api` SDCP WS & `:8080` auth/write · `04_heat_wait` Heat/Mix & Dynamic Wait · `05_settings` Settings & `#sgprof 2` Resin Profiles · `06_sys_tilt` System meters, Tilt, Dynamic Lift/Tilt, Vat Guard · `07_anti_warp` Anti-Warp settings & flatness test UI · `07_expo_flex` Exposure, EFC, XY, Flex Plate, UV Fan · `08_layout_cal` Layout, Force Sensor cal, Camera (`#camcard`/`#camfs`) · `09_files_hist` Files & Print History · `10_mach_ui` Machine settings & UI sleep · `11_cards_ux` Cards UX & `FEATURE_TIPS` · `12_calibration` Exposure Studio & shared `.goo` V3.0 helpers (`buildGooV3Header`, `gooFinalizeRle`, `gooLayerExpo`, `buildGooLayerRec`, `GOO_V3_EOF`) · `13_telemetry` Telemetry Studio charts · `14_leveling` Calibration Hub sub-tabs & Bed Leveling wizard.
 
 ## 5. Verification
 
-1. WebGUI assembly, duplicate ID check, JS syntax (`node --check`) & design audit:
+1. WebGUI build, duplicate DOM IDs, JS syntax, design audit (`--strict`), `gz-stub` size & `.goo` V3.0 RLE smoke tests:
    ```bash
-   python3 tools/build_www.py --check && python3 tools/audit_gui.py --strict
+   bash tools/check_www.sh
    ```
 2. Signature check (if `sgaddr.h` or `*_sig[]` changed): `python3 tools/analysis/check_addrs.py`
 3. Host tests for any touched algorithm/redaction (`sgdltest`, `sgpeeltest`, `sgefctest`, `sgxytest`, `test_diag_redaction.py` — see `host-tests`).

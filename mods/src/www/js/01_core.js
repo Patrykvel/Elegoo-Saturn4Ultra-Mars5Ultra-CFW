@@ -140,6 +140,10 @@ const PRINT = {0: "", 1: "Homing", 2: "Dropping", 3: "Exposing", 4: "Lifting", 5
                6: "Paused", 7: "Stopping", 8: "Stopped", 9: "Complete", 10: "Checking file"};
 const PHASE = {start: "Start", calibrate: "Calibrate", probe: "Probe", level: "Level", layer: "Wait", wait: "Wait",
                exposure: "Exposure", rest: "Rest", lift: "Lift", drop: "Retract", settle: "Settle"};
+// Gauge/session indices start at zero. Detector history and dashboard labels start at one.
+function sessionLayerNumber(index) {
+  return index !== "" && index != null && Number.isInteger(+index) && +index >= 0 ? +index + 1 : -1;
+}
 // readings: [seq, t, raw, phase, layer, job csv]; L = last live.json
 // highest / lowest reading of each layer (of the readings kept, ~15 min): Map "csv|layer" -> {mx: reading, mn: reading}
 let _lextLen = -1, _lextSeq = -1, _lextMap = new Map();
@@ -202,6 +206,15 @@ fcRestore();
 window.addEventListener("pagehide", () => fcSave(true));
 const TMAX = 50;
 let status = null, attrs = null;
+
+// Detector state is a request. Only fresh SDCP state 6 confirms a paused job.
+function detPauseConfirmed(job) {
+  const pi = status && status.PrintInfo;
+  if (!job || !job.active || !pi || pi.Status !== 6 || !SD.t || !ST.sdcp.ok ||
+      Date.now() - SD.t > 5000 || SD.jobStart !== job.start) return false;
+  const name = (job.file || "").split("/").pop();
+  return !!name && name === (pi.Filename || "").split("/").pop();
+}
 const ST = {sdcp: {ok: false, err: "connecting"}, sensor: {ok: false, err: "connecting"}, helper: {ok: false, err: "connecting"}};
 
 const fmtT = ms => { if (ms == null || ms < 0) return "–"; const s = Math.round(ms / 1000);
@@ -368,7 +381,7 @@ function render() {
       (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
-    else if (active && Wt && Wt.heating) { $("phase").textContent = `Heating in the wait · layer ${Wt.layer}`; $("phase").className = "phase warm"; }
+    else if (active && Wt && Wt.heating) { $("phase").textContent = `Heating in the wait · layer ${sessionLayerNumber(Wt.layer)}`; $("phase").className = "phase warm"; }
     else $("phase").className = "phase";
     { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
       const ok = Z && Z.now != null && Z.zero != null;
@@ -422,18 +435,18 @@ function render() {
     if (!e && ext.size) e = [...ext.values()].pop();
     const ok = e && L && L.ref;
     $("lmx").textContent = ok ? fmtG(grams(e.mx[2])) + " g" : "–"; $("lmn").textContent = ok ? fmtG(grams(e.mn[2])) + " g" : "–";
-    $("lmxl").textContent = ok ? `Layer ${e.layer} max` : "Layer max"; $("lmnl").textContent = ok ? `Layer ${e.layer} min` : "Layer min"; }
+    $("lmxl").textContent = ok ? `Layer ${sessionLayerNumber(e.layer)} max` : "Layer max"; $("lmnl").textContent = ok ? `Layer ${sessionLayerNumber(e.layer)} min` : "Layer min"; }
   { const lt = layerTimings(), lc = lt.last;
     $("lcyc").textContent = lc ? lc.sec.toFixed(1) + " s" : "–";
-    $("lcycl").textContent = lc ? `Layer ${lc.layer} cycle` : "Layer cycle"; }
+    $("lcycl").textContent = lc ? `Layer ${sessionLayerNumber(lc.layer)} cycle` : "Layer cycle"; }
   const job = L && L.job;
-  $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + job.layer : "") : "–";
+  $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + sessionLayerNumber(job.layer) : "") : "–";
   const r = L && L.ref, k = L ? L.k : "";
   $("ref").textContent = !L ? "" : !r ? "Zero: none yet (auto-tare after 10 s idle)" :
     r.src === "calibrate" ? `Zero: calibrate average of the last job · ${k} raw/g` :
     r.src === "job start" ? `Zero: job start, until its calibrate phase is over · ${k} raw/g` :
     r.src === "tare" ? `Zero: manual tare at ${clock(r.t)} · ${k} raw/g` :
-    r.src === "wait tare" ? `Zero: settled level of layer ${r.layer} (tare in the wait${L.wait ? `, < ${effGrad(L.wait, r.layer).toFixed(2)} g over ${effWin(L.wait, r.layer).toFixed(1)} s` : ""}) · ${k} raw/g` :
+    r.src === "wait tare" ? `Zero: settled level of layer ${sessionLayerNumber(r.layer)} (tare in the wait${L.wait ? `, < ${effGrad(L.wait, r.layer).toFixed(2)} g over ${effWin(L.wait, r.layer).toFixed(1)} s` : ""}) · ${k} raw/g` :
     `Zero: auto-tare at ${clock(r.t)} · ${k} raw/g`;
   const Wt = wait();
   $("dwopen").classList.toggle("primary", !!(Wt && Wt.dw));               // Dynamic wait / Dynamic lift on = the button is green
@@ -501,6 +514,7 @@ function render() {
   if (typeof lvlRender === "function") lvlRender();
   exRender(); rpRender();
   efcRender();
+  awRender();
   if (typeof t6Render === "function") t6Render();
   fxRender();
   if (typeof msQuickRender === "function") msQuickRender();

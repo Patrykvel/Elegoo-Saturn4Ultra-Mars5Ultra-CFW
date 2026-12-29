@@ -1629,6 +1629,74 @@
     for (let i = 0; i < Math.min(maxLen - 1, s.length); i++) u8[off + i] = s.charCodeAt(i) & 0x7f;
   }
 
+  // Shared Elegoo .goo V3.0 builders (used by Exposure, EFC, Leveling Puck, Anti-Warp)
+  const GOO_V3_HDR_SZ = 0x2fb95;
+  const GOO_V3_EOF = new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]);
+
+  function buildGooV3Header(o) {
+    const hdr = new Uint8Array(GOO_V3_HDR_SZ), hdv = new DataView(hdr.buffer);
+    writeStr(hdr, 0, 5, "V3.0");
+    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    writeStr(hdr, 0x0c, 32, o.software);
+    writeStr(hdr, 0x2c, 24, o.version);
+    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
+    const gooMachine = /^m5u_/i.test(o.tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(o.tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
+    writeStr(hdr, 0x5c, 32, gooMachine);
+    writeStr(hdr, 0x7c, 32, gooMachine);
+    writeStr(hdr, 0x9c, 32, o.profile);
+    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
+    hdr.set(makeRGB565Thumb(o.thumb116, 116, 116), 0xc2);
+    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
+    hdr.set(makeRGB565Thumb(o.thumb290 || o.thumb116, 290, 290), 0x69e4);
+    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
+    hdv.setUint32(0x2faee, o.totalLayers, false);
+    hdv.setUint16(0x2faf2, o.lcdW, false); hdv.setUint16(0x2faf4, o.lcdH, false);
+    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
+    hdv.setFloat32(0x2faf8, o.mmW, false); hdv.setFloat32(0x2fafc, o.mmH, false); hdv.setFloat32(0x2fb00, o.zMax, false);
+    hdv.setFloat32(0x2fb04, o.lhMm, false);
+    hdv.setFloat32(0x2fb08, o.normExpo, false);
+    hdr[0x2fb0c] = 1;
+    hdv.setFloat32(0x2fb19, o.botWaitS, false);
+    hdv.setFloat32(0x2fb25, o.waitS, false);
+    hdv.setFloat32(0x2fb29, o.botExpo, false);
+    hdv.setUint32(0x2fb2d, o.botN, false);
+    hdv.setUint16(0x2fb71, o.pwm, false); hdv.setUint16(0x2fb73, o.pwm, false);
+    hdv.setUint32(0x2fb76, o.estSec, false);
+    writeStr(hdr, 0x2fb86, 8, "USD");
+    hdv.setUint32(0x2fb8e, GOO_V3_HDR_SZ, false);
+    hdr[0x2fb92] = 1;
+    hdv.setUint16(0x2fb93, o.transN, false);
+    return hdr;
+  }
+
+  function gooFinalizeRle(rle) {
+    let sum = 0;
+    for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
+    return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+  }
+
+  function gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo) {
+    if (layerIdx < botN) return botExpo;
+    if (transN > 0 && layerIdx < botN + transN) return botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
+    return normExpo;
+  }
+
+  function buildGooLayerRec(zMm, expoS, waitS, pwm, rleBytes, chk) {
+    const dataSize = 1 + rleBytes.length + 1;
+    const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
+    rdv.setFloat32(6, zMm, false);
+    rdv.setFloat32(10, expoS, false);
+    rdv.setFloat32(26, waitS, false);
+    rdv.setUint16(62, pwm, false);
+    rec[64] = 0x0d; rec[65] = 0x0a;
+    rdv.setUint32(66, dataSize, false);
+    rec[70] = 0x55;
+    rec.set(rleBytes, 71);
+    rec[71 + rleBytes.length] = chk;
+    rec[72 + rleBytes.length] = 0x0d; rec[73 + rleBytes.length] = 0x0a;
+    return rec;
+  }
+
   async function buildCalibrationGOO(onProg) {
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
@@ -1668,49 +1736,20 @@
     }
 
     // Build V3.0 file header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
+    let swInfo = "CFW Calibration Studio", swVer = "1.49";
     if (CAL.n > 1) {
       const fmtT = v => { const c = Math.max(0.1, Math.min(999.9, +v || 0.1)); return c >= 100 ? c.toFixed(1) : c.toFixed(2); };
-      const ts = calMxTimes(CAL.n, CAL.times);
-      const nz = ts.length;
-      writeStr(hdr, 0x0c, 32, `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`);
-      writeStr(hdr, 0x2c, 24, nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49");
-    } else {
-      writeStr(hdr, 0x0c, 32, "CFW Calibration Studio");
-      writeStr(hdr, 0x2c, 24, "1.49");
+      const ts = calMxTimes(CAL.n, CAL.times), nz = ts.length;
+      swInfo = `CFWMX${nz} ${ts.slice(0, 4).map(fmtT).join(" ")}`;
+      swVer = nz > 4 ? ts.slice(4, nz).map(fmtT).join(" ") : "1.49";
     }
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, $("calprof").value || "Calibration");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    const thumb290 = renderCalibrationThumb(290);
-    const thumb116 = renderCalibrationThumb(116);
-    hdr.set(makeRGB565Thumb(thumb116, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(thumb290, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, maxExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, waitS, false); // bottom_after_retract
-    hdv.setFloat32(0x2fb25, waitS, false); // after_retract
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(totalLayers * (maxExpo + waitS + 4)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, transN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: swInfo, version: swVer, profile: $("calprof").value || "Calibration",
+      thumb116: renderCalibrationThumb(116), thumb290: renderCalibrationThumb(290),
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo: maxExpo, botExpo, botN, transN, botWaitS: waitS, waitS, pwm,
+      estSec: Math.round(totalLayers * (maxExpo + waitS + 4))
+    });
 
     const parts = [hdr];
     const baseTile = new Uint8Array(tw * th);
@@ -1798,28 +1837,11 @@
       }
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
 
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      const chk = (~sum) & 0xff;
-      const dataSize = 1 + rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (L + 1) * lhMm, false);
-      let lexpo = maxExpo;
-      if (L < botN) lexpo = botExpo;
-      else if (transN > 0 && L < botN + transN) lexpo = botExpo - (botExpo - maxExpo) * ((L - botN + 1) / (transN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(rle, 71);
-      rec[71 + rle.length] = chk;
-      rec[72 + rle.length] = 0x0d; rec[73 + rle.length] = 0x0a;
-      parts.push(rec);
+      const enc = gooFinalizeRle(rle);
+      parts.push(buildGooLayerRec((L + 1) * lhMm, gooLayerExpo(L, botN, transN, botExpo, maxExpo), waitS, pwm, enc.rle, enc.chk));
     }
     // End-of-file trailer (Elegoo .goo V3.0 exact 11-byte magic)
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -2191,40 +2213,14 @@
     }
 
     // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
     const czClamped = [0, 1, 2, 3, 4, 5].map(i => Math.max(0, Math.min(1000, Math.round(+czUm[i] || 0))));
-    writeStr(hdr, 0x0c, 32, `CFWEFC ${czClamped.slice(0, 4).join(" ")}`);
-    writeStr(hdr, 0x2c, 24, `${czClamped[4]} ${czClamped[5]}`);
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, "EFC 10mm Cubes");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, normExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, botWaitS, false);
-    hdv.setFloat32(0x2fb25, waitS, false);
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, transN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: `CFWEFC ${czClamped.slice(0, 4).join(" ")}`, version: `${czClamped[4]} ${czClamped[5]}`,
+      profile: "EFC 10mm Cubes", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm,
+      estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
+    });
 
     // Pre-encode the two unique layer RLE payloads: (1) solid 6 cubes, (2) embossed top text
     const encodePlane = (isText) => {
@@ -2260,9 +2256,7 @@
         }
       }
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+      return gooFinalizeRle(rle);
     };
 
     onProg(0.2, "Encoding 6× 10mm cubes…");
@@ -2275,24 +2269,9 @@
     const parts = [hdr];
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = layerIdx < bodyLayers ? bodyEnc : textEnc;
-      const dataSize = 1 + enc.rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
-      let lexpo = normExpo;
-      if (layerIdx < botN) lexpo = botExpo;
-      else if (transN > 0 && layerIdx < botN + transN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(enc.rle, 71);
-      rec[71 + enc.rle.length] = enc.chk;
-      rec[72 + enc.rle.length] = 0x0d; rec[73 + enc.rle.length] = 0x0a;
-      parts.push(rec);
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
     }
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -2383,39 +2362,13 @@
       }
     }
     // Build Elegoo .goo V3.0 header (0x2FB95 bytes)
-    const HDR_SZ = 0x2fb95;
-    const hdr = new Uint8Array(HDR_SZ), hdv = new DataView(hdr.buffer);
-    writeStr(hdr, 0, 5, "V3.0");
-    hdr.set([0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00], 4);
-    writeStr(hdr, 0x0c, 32, "CFW Bed Leveling Puck");
-    writeStr(hdr, 0x2c, 24, "24x5.5mm Domed");
-    writeStr(hdr, 0x44, 24, new Date().toISOString().slice(0, 23));
-    const gooMachine = /^m5u_/i.test(tgt.tid) ? "Elegoo Mars 5 Ultra" : /^s4u16k_/i.test(tgt.tid) ? "Elegoo Saturn 4 Ultra 16K" : "Elegoo Saturn 4 Ultra";
-    writeStr(hdr, 0x5c, 32, gooMachine);
-    writeStr(hdr, 0x7c, 32, gooMachine);
-    writeStr(hdr, 0x9c, 32, "Leveling Puck 5.5mm");
-    hdv.setUint16(0xbc, 0, false); hdv.setUint16(0xbe, 0, false); hdv.setUint16(0xc0, 0, false);
-    hdr.set(makeRGB565Thumb(prevCv, 116, 116), 0xc2);
-    hdr[0x69e2] = 0x0d; hdr[0x69e3] = 0x0a;
-    hdr.set(makeRGB565Thumb(prevCv, 290, 290), 0x69e4);
-    hdr[0x2faec] = 0x0d; hdr[0x2faed] = 0x0a;
-    hdv.setUint32(0x2faee, totalLayers, false);
-    hdv.setUint16(0x2faf2, lcdW, false); hdv.setUint16(0x2faf4, lcdH, false);
-    hdr[0x2faf6] = 0; hdr[0x2faf7] = 1;
-    hdv.setFloat32(0x2faf8, mmW, false); hdv.setFloat32(0x2fafc, mmH, false); hdv.setFloat32(0x2fb00, zMax, false);
-    hdv.setFloat32(0x2fb04, lhMm, false);
-    hdv.setFloat32(0x2fb08, normExpo, false);
-    hdr[0x2fb0c] = 1;
-    hdv.setFloat32(0x2fb19, botWaitS, false);
-    hdv.setFloat32(0x2fb25, waitS, false);
-    hdv.setFloat32(0x2fb29, botExpo, false);
-    hdv.setUint32(0x2fb2d, botN, false);
-    hdv.setUint16(0x2fb71, pwm, false); hdv.setUint16(0x2fb73, pwm, false);
-    hdv.setUint32(0x2fb76, Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5)), false);
-    writeStr(hdr, 0x2fb86, 8, "USD");
-    hdv.setUint32(0x2fb8e, HDR_SZ, false);
-    hdr[0x2fb92] = 1;
-    hdv.setUint16(0x2fb93, puckTransN, false);
+    const hdr = buildGooV3Header({
+      tgt, software: "CFW Bed Leveling Puck", version: "24x5.5mm Domed",
+      profile: "Leveling Puck 5.5mm", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN: puckTransN, botWaitS, waitS, pwm,
+      estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
+    });
 
     // Base plane: Ø24 mm disc with a clean front V-notch (+Y rim, outside the central dome),
     // optionally with 6× Ø8.0/6.25×3.0 mm leveling spacers (4 + 2 spares) at (cx ± 22, cy + {-14,0,+14}) mm.
@@ -2510,9 +2463,7 @@
       }
       if (yMax < lcdH - 1) emit(0, (lcdH - 1 - yMax) * lcdW);
       if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
-      let sum = 0;
-      for (let i = 0; i < rle.length; i++) sum = (sum + rle[i]) & 0xff;
-      return {rle: new Uint8Array(rle), chk: (~sum) & 0xff};
+      return gooFinalizeRle(rle);
     };
 
     onProg(0.2, withSpacers ? "Encoding puck base + 6× 3mm spacers…" : "Encoding Ø24×3.5 mm puck base…");
@@ -2534,24 +2485,9 @@
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = (withSpacers && layerIdx < spacerLayers) ? baseSpacersEnc
         : layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
-      const dataSize = 1 + enc.rle.length + 1;
-      const rec = new Uint8Array(70 + dataSize + 2), rdv = new DataView(rec.buffer);
-      rdv.setFloat32(6, (layerIdx + 1) * lhMm, false);
-      let lexpo = normExpo;
-      if (layerIdx < botN) lexpo = botExpo;
-      else if (puckTransN > 0 && layerIdx < botN + puckTransN) lexpo = botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (puckTransN + 1));
-      rdv.setFloat32(10, lexpo, false);
-      rdv.setFloat32(26, waitS, false);
-      rdv.setUint16(62, pwm, false);
-      rec[64] = 0x0d; rec[65] = 0x0a;
-      rdv.setUint32(66, dataSize, false);
-      rec[70] = 0x55;
-      rec.set(enc.rle, 71);
-      rec[71 + enc.rle.length] = enc.chk;
-      rec[72 + enc.rle.length] = 0x0d; rec[73 + enc.rle.length] = 0x0a;
-      parts.push(rec);
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, puckTransN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
     }
-    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
   }
 
@@ -2627,6 +2563,304 @@
     }
     if (onProg) onProg(1, `Uploaded ${LVL_PUCK_FILE} — starting print…`);
     return LVL_PUCK_FILE;
+  };
+
+  // ---------- Auto-generated Anti-Warp A/B Flatness Test Strips (.goo with breakaway supports) ----------
+  function awFlatnessPlan(opts) {
+    const p = efcResolveParams(opts);
+    const lhMm = p.lhUm / 1000;
+    const isB = !(opts && opts.run === "a");
+    const stages = Math.max(2, Math.min(3, Math.round((opts && opts.stages) || 3)));
+    const dwellS = Math.max(0, Math.min(5000, Math.round((opts && opts.dwell != null) ? opts.dwell : 1000))) / 1000;
+    const raftH = Math.max(0.50, p.botN * lhMm + 0.15);
+    const raftLayers = Math.max(p.botN + 2, Math.round(raftH / lhMm));
+    const bevelLayers = Math.min(raftLayers - 1, Math.max(2, Math.round(0.30 / lhMm)));
+    const liftZ = Math.max(3.50, (p.botN + p.transN) * lhMm + 2.50);
+    const liftLayers = Math.max(raftLayers + 16, Math.round(liftZ / lhMm));
+    const flareLayers = Math.max(2, Math.round(0.40 / lhMm));
+    const coneLayers = Math.max(4, Math.round(0.80 / lhMm));
+    const shaftEnd = Math.max(raftLayers + flareLayers, liftLayers - coneLayers);
+    const engraveLayers = Math.max(3, Math.round(0.25 / lhMm));
+    const stripSpecs = [
+      {h: 2.0, lbl: "2.0mm"},
+      {h: 1.5, lbl: "1.5mm"},
+      {h: 1.0, lbl: "1.0mm"}
+    ].map(s => ({...s, endL: liftLayers + Math.max(engraveLayers + 2, Math.round(s.h / lhMm))}));
+    const totalLayers = stripSpecs[0].endL;
+    const normStartL = p.botN + p.transN;
+    const awLayers = isB ? Math.max(0, totalLayers - normStartL) : 0;
+    const stdLayers = Math.max(0, totalLayers - p.botN - awLayers);
+    const pct = (opts && opts.pct >= 50 && opts.pct <= 100) ? opts.pct : 100;
+    const awCycleS = stages * Math.max(0.1, p.normExpo * (pct / 100)) + (stages - 1) * dwellS + p.waitS + 3.5;
+    const estSec = Math.round(
+      p.botN * (p.botExpo + p.botWaitS + 3.5) +
+      stdLayers * (p.normExpo + p.waitS + 3.5) +
+      awLayers * awCycleS
+    );
+    return {
+      ...p, lhMm, isB, stages, dwellS,
+      raftH: raftLayers * lhMm, raftLayers, bevelLayers,
+      liftZ: liftLayers * lhMm, liftLayers, flareLayers, coneLayers, shaftEnd,
+      engraveLayers, stripSpecs, totalLayers, estSec
+    };
+  }
+  window.awCalcFlatnessStats = awFlatnessPlan;
+
+  async function buildAwFlatnessGOO(opts, onProg) {
+    const tgt = calTarget();
+    const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
+    const pxX = mmW / lcdW, pxY = mmH / lcdH;
+    const plan = awFlatnessPlan(opts);
+    const {
+      lhMm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, isB,
+      raftLayers, bevelLayers, liftLayers, flareLayers, coneLayers, shaftEnd,
+      engraveLayers, stripSpecs, totalLayers, estSec
+    } = plan;
+    const pwm = Math.round(uvPct * 255 / 100);
+
+    const stripW = 100.0, stripH = 15.0, rowPitch = 21.0;
+    const totalY = stripSpecs.length * stripH + (stripSpecs.length - 1) * (rowPitch - stripH);
+    const x0Mm = (mmW - stripW) * 0.5;
+    const yStartMm = (mmH - totalY) * 0.5;
+    const runTag = isB ? "AW" : "STD";
+
+    // Precompute pixel bounding boxes and flush-engraved top text masks per strip
+    const prevRot = CAL.tabRot;
+    CAL.tabRot = 0;
+    const lblWMm = 28.0, lblHMm = 11.0;
+    const lwPx = Math.max(16, Math.round(lblWMm / pxX));
+    const lhPx = Math.max(16, Math.round(lblHMm / pxY));
+    const lxPx = Math.max(0, Math.round((x0Mm + 4.0) / pxX));
+    const strips = stripSpecs.map((s, idx) => {
+      const y0Mm = yStartMm + idx * rowPitch;
+      const x0 = Math.max(0, Math.round(x0Mm / pxX));
+      const x1 = Math.min(lcdW, Math.round((x0Mm + stripW) / pxX));
+      const y0 = Math.max(0, Math.round(y0Mm / pxY));
+      const y1 = Math.min(lcdH, Math.round((y0Mm + stripH) / pxY));
+      const lyPx = Math.max(0, Math.round((y0Mm + (stripH - lblHMm) * 0.5) / pxY));
+      const tmask = makeTabTextMask(lwPx, lhPx, lblWMm, lblHMm, false, s.lbl, runTag);
+      return {...s, idx, y0Mm, x0, x1, y0, y1, lyPx, tmask};
+    });
+    CAL.tabRot = prevRot;
+
+    // 20 columns × 3 rows of tapered breakaway pillars per strip
+    const nCol = 20;
+    const pillarXs = [];
+    for (let c = 0; c < nCol; c++) pillarXs.push((x0Mm + 1.5 + c * ((stripW - 3.0) / (nCol - 1))) / pxX);
+    const pillarYs = [];
+    for (const s of strips) {
+      for (const dy of [1.5, 7.5, 13.5]) pillarYs.push((s.y0Mm + dy) / pxY);
+    }
+    pillarYs.sort((a, b) => a - b);
+
+    // Preview thumbnail (290x290)
+    const prevCv = document.createElement("canvas");
+    prevCv.width = 290; prevCv.height = 290;
+    const pctx = prevCv.getContext("2d");
+    pctx.fillStyle = "#0b0e14";
+    pctx.fillRect(0, 0, 290, 290);
+    pctx.strokeStyle = "#334155";
+    pctx.lineWidth = 2;
+    pctx.strokeRect(14, 52, 262, 186);
+    const accent = isB ? "#4ade80" : "#38bdf8";
+    strips.forEach((s, idx) => {
+      const sy = 76 + idx * 54;
+      pctx.fillStyle = accent;
+      pctx.fillRect(46, sy, 198, 30);
+      pctx.fillStyle = "#0b0e14";
+      pctx.font = "bold 12px sans-serif";
+      pctx.textAlign = "left"; pctx.textBaseline = "middle";
+      pctx.fillText(`${s.lbl} · ${runTag}`, 56, sy + 15);
+    });
+    pctx.fillStyle = "#94a3b8";
+    pctx.font = "bold 11px sans-serif";
+    pctx.textAlign = "center";
+    pctx.fillText(isB ? "ANTI-WARP TEST · RUN B (ON)" : "ANTI-WARP TEST · RUN A (STD)", 145, 32);
+    pctx.fillText("100 × 15 mm · Supported", 145, 262);
+
+    // Elegoo .goo V3.0 header (0x2FB95 bytes)
+    const hdr = buildGooV3Header({
+      tgt, software: isB ? "OrbitOS AW Flatness B" : "OrbitOS AW Flatness A", version: `100x15mm ${runTag}`,
+      profile: isB ? "AW Flatness B (ON)" : "AW Flatness A (STD)", thumb116: prevCv,
+      totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm, estSec
+    });
+    const finalizeRle = gooFinalizeRle;
+
+    // Fast O(rects) raft encoder (3 chamfered pads, one under each strip)
+    const encodeRaft = marginMm => {
+      const mx = Math.round(marginMm / pxX), my = Math.round(marginMm / pxY);
+      const pads = strips.map(s => ({
+        x0: Math.max(0, s.x0 - mx), x1: Math.min(lcdW, s.x1 + mx),
+        y0: Math.max(0, s.y0 - my), y1: Math.min(lcdH, s.y1 + my)
+      }));
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      for (let y = 0; y < lcdH; y++) {
+        let hit = null;
+        for (let i = 0; i < pads.length; i++) if (y >= pads[i].y0 && y < pads[i].y1) { hit = pads[i]; break; }
+        if (!hit) { emit(0, lcdW); continue; }
+        emit(0, hit.x0);
+        emit(1, hit.x1 - hit.x0);
+        emit(0, lcdW - hit.x1);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      return finalizeRle(rle);
+    };
+
+    // Fast O(pillars) circular support layer encoder
+    const encodePillars = radiusMm => {
+      const rx = radiusMm / pxX, ry = radiusMm / pxY, ryCeil = Math.ceil(ry);
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      let pyIdx = 0;
+      for (let y = 0; y < lcdH; y++) {
+        while (pyIdx < pillarYs.length && y > pillarYs[pyIdx] + ryCeil) pyIdx++;
+        const cy = pyIdx < pillarYs.length ? pillarYs[pyIdx] : -1e9;
+        const dy = y - cy;
+        if (Math.abs(dy) > ry) { emit(0, lcdW); continue; }
+        const u = dy / ry;
+        const hw = Math.max(1, Math.round(rx * Math.sqrt(Math.max(0, 1 - u * u))));
+        let prevX = 0;
+        for (let c = 0; c < nCol; c++) {
+          const cx = pillarXs[c];
+          const xa = Math.max(prevX, Math.round(cx - hw));
+          const xb = Math.min(lcdW, Math.round(cx + hw));
+          if (xb > xa) {
+            emit(0, xa - prevX);
+            emit(1, xb - xa);
+            prevX = xb;
+          }
+        }
+        emit(0, lcdW - prevX);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      return finalizeRle(rle);
+    };
+
+    // Cached strip layer encoder (0=done, 1=solid, 2=solid with flush debossed label)
+    const rowPix = new Uint8Array(lcdW);
+    const stripCache = new Map();
+    const encodeStrips = states => {
+      const key = states.join("");
+      if (stripCache.has(key)) return stripCache.get(key);
+      const rle = [];
+      let curCol = 0, curRun = 0;
+      const emit = (col, len) => {
+        if (len <= 0) return;
+        if (col === curCol) curRun += len;
+        else { if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun); curCol = col; curRun = len; }
+      };
+      for (let y = 0; y < lcdH; y++) {
+        let hit = null, st = 0;
+        for (let i = 0; i < strips.length; i++) {
+          if (states[i] > 0 && y >= strips[i].y0 && y < strips[i].y1) { hit = strips[i]; st = states[i]; break; }
+        }
+        if (!hit) { emit(0, lcdW); continue; }
+        const ly = y - hit.lyPx;
+        if (st !== 2 || ly < 0 || ly >= lhPx) {
+          emit(0, hit.x0);
+          emit(1, hit.x1 - hit.x0);
+          emit(0, lcdW - hit.x1);
+          continue;
+        }
+        rowPix.fill(0);
+        rowPix.fill(1, hit.x0, hit.x1);
+        const mOff = ly * lwPx;
+        const ex0 = Math.max(hit.x0, lxPx), ex1 = Math.min(hit.x1, lxPx + lwPx);
+        for (let x = ex0; x < ex1; x++) if (hit.tmask[mOff + (x - lxPx)]) rowPix[x] = 0;
+        for (let x = 0; x < lcdW; x++) emit(rowPix[x], 1);
+      }
+      if (curRun > 0) gooEmitRun(rle, curCol === 1, curRun);
+      const enc = finalizeRle(rle);
+      stripCache.set(key, enc);
+      return enc;
+    };
+
+    onProg(0.15, "Encoding chamfered rafts & breakaway supports…");
+    await new Promise(r => setTimeout(r, 0));
+    const raftFlatEnc = encodeRaft(1.0);
+    const shaftEnc = encodePillars(0.65);
+
+    const parts = [hdr];
+    for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
+      let enc;
+      if (layerIdx < bevelLayers) {
+        const f = bevelLayers > 1 ? layerIdx / (bevelLayers - 1) : 1;
+        enc = encodeRaft(0.55 + 0.45 * f);
+      } else if (layerIdx < raftLayers) {
+        enc = raftFlatEnc;
+      } else if (layerIdx < raftLayers + flareLayers) {
+        const f = (layerIdx - raftLayers + 0.5) / flareLayers;
+        enc = encodePillars(1.05 - 0.40 * f);
+      } else if (layerIdx < shaftEnd) {
+        enc = shaftEnc;
+      } else if (layerIdx < liftLayers) {
+        const f = (layerIdx - shaftEnd + 1) / Math.max(1, liftLayers - shaftEnd);
+        enc = encodePillars(0.65 - 0.41 * f);
+      } else {
+        const states = strips.map(s => layerIdx >= s.endL ? 0 : layerIdx >= s.endL - engraveLayers ? 2 : 1);
+        enc = encodeStrips(states);
+      }
+
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), layerIdx < botN ? botWaitS : waitS, pwm, enc.rle, enc.chk));
+
+      if (layerIdx === liftLayers) {
+        onProg(0.55, "Encoding 1.0 / 1.5 / 2.0 mm flatness strips…");
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    parts.push(new Uint8Array([0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x44, 0x4c, 0x50, 0x00]));
+    return new Blob(parts, {type: "application/octet-stream"});
+  }
+
+  window.awGenFlatnessGOO = async function (opts, doUpload, onProg) {
+    const isB = !(opts && opts.run === "a");
+    const plan = awFlatnessPlan(opts);
+    const fname = doUpload
+      ? (isB ? "_cfw_aw_flatness_B.goo" : "_cfw_aw_flatness_A.goo")
+      : `AW_Flatness_${isB ? "B_ON" : "A_STD"}_${plan.lhUm}um.goo`;
+    const blob = await buildAwFlatnessGOO(opts, onProg || (() => {}));
+    if (!doUpload) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return fname;
+    }
+    const file = new File([blob], fname, {type: "application/octet-stream"});
+    const CHUNK = 1024 * 1024;
+    if (onProg) onProg(0.70, `Uploading ${fname} (${(file.size / 1048576).toFixed(2)} MB)…`);
+    const m = MD5();
+    for (let o = 0; o < file.size; o += CHUNK)
+      m.update(new Uint8Array(await file.slice(o, o + CHUNK).arrayBuffer()));
+    const hash = m.hex(), uid = hex32();
+    for (let off = 0; off < file.size; off += CHUNK) {
+      const sl = file.slice(off, off + CHUNK);
+      const fd = new FormData();
+      fd.append("S-File-MD5", hash); fd.append("Check", "1"); fd.append("Offset", String(off));
+      fd.append("Uuid", uid); fd.append("TotalSize", String(file.size));
+      fd.append("File", sl, fname);
+      const r = await fetch("/uploadFile/upload", {method: "POST", body: fd});
+      if (!r.ok) throw new Error(`Upload failed (HTTP ${r.status})`);
+    }
+    for (let i = 0; i < 20; i++) {
+      if ((await listDir(LOCAL.dir)).some(f => f.name === fname && f.size === file.size)) break;
+      await new Promise(r => setTimeout(r, 300));
+    }
+    if (onProg) onProg(1, `Uploaded ${fname} — starting print…`);
+    return fname;
   };
 
   // Initial render

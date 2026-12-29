@@ -59,6 +59,11 @@
       </div>
     </div>
     <div class="clpills" id="clpills" hidden></div>
+    <div class="wbox curvebox" id="curvebox" hidden>
+      <div class="wrow"><span><span class="wtag">WAVEFORM</span><b id="curvetitle">–</b></span><span class="sub" id="curvesub"></span></div>
+      <svg id="curvesvg" class="curve-svg" viewBox="0 0 360 94" role="img" aria-label="Release peel force waveform vs baseline"></svg>
+      <div class="curve-meta" id="curvemeta"></div>
+    </div>
     <div class="wbox" id="dwbox" hidden>
       <div class="wrow"><span><span class="wtag">DYNAMIC WAIT</span><b id="dwnow">–</b></span><span id="dwmax"></span></div>
       <div class="wrow nobotmsg" id="dwboxnb" hidden>Not enabled for Bottom Layers</div>
@@ -86,6 +91,18 @@
         <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Slows down peeling when suction gets high, then speeds up as soon as the layer pulls free from the film."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
         <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Stops tilting early once the layer has already peeled off, skipping wasted travel to make prints faster."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
       </div>
+    </div>
+    <div class="tauto-hub" id="tautohub" hidden>
+      <div class="seg" id="tautomode" role="group" aria-label="Tilt Control mode">
+        <button type="button" class="on" data-tamode="0" aria-pressed="true" data-tip-t="Manual Mode" data-tip-d="Use your saved manual settings for Dynamic Wait, Tilt Speed, Dynamic Lift, and Dynamic Tilt.">Manual</button>
+        <button type="button" data-tamode="1" aria-pressed="false" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay. Automatically computes peel force limit (g/cm² × active Y-front), Auto-N raft exit, 2-stage soft return, FEP stretch follow-through, and Dynamic Wait without overwriting your manual settings.">Full Auto</button>
+      </div>
+      <div class="seg" id="tautopre" role="group" aria-label="Full Auto stress budget" hidden>
+        <button type="button" data-tapre="0" aria-pressed="false" data-tip-t="Delicate (220 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.1–2.2 kg).">Delicate</button>
+        <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (340 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.5–3.2 kg on typical layers).">Balanced</button>
+        <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Tough (480 g/cm²)" data-tip-d="Fast mode with higher peel stress budget for ABS-like/tough resins and sturdy supports (~2.0–4.6 kg).">Tough</button>
+      </div>
+      <span class="dlpill lo" id="tautostat" hidden>–</span>
     </div>
   </section>
 
@@ -459,6 +476,7 @@
         <div class="minw0">
           <div class="label">Dynamic Tilt</div>
           <div class="status" id="spstate">Off (observe only)</div>
+          <div class="sub" id="spreason" hidden></div>
           <div class="phase" id="spsub">Stock 140° tilt stroke</div>
         </div>
         <span class="hbtns" hidden><button class="x" id="spclose" aria-label="Close Dynamic Tilt" hidden>×</button></span>
@@ -491,12 +509,12 @@
                 <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel detection drop">+</button>
               </div>
             </div>
-          </div>
-          <div class="fgrp-box">
             <label class="hsw tune-row" id="spviswrap">
               <span>Back-plate guard <span class="sub sub-xs">Waits until parts near the back of the build plate have peeled too</span></span>
               <input type="checkbox" id="spvis" role="switch" checked>
             </label>
+          </div>
+          <div class="fgrp-box auto-keep">
             <label class="hsw tune-row" id="spsnapwrap">
               <span>Snap-off finish <span class="sub sub-xs">Quick 12° flick at the end to break off tiny hanging strands</span></span>
               <input type="checkbox" id="spsnap" role="switch">

@@ -36,9 +36,10 @@ Use when improving layout, visual polish, spacing, contrast, or responsiveness i
 ## 4. Safe Iteration Loop
 
 1. Work on a single scoped slice per commit (e.g., tokens & undefined vars → one CSS file → one tab's HTML inline styles).
-2. Verify build, duplicate DOM IDs, JS syntax (`node --check` built into `build_www.py`), and design-system audit (`--strict` enforces zero undefined CSS vars and zero native `title=`):
+2. For procedural `.goo` calibration generators in `mods/src/www/js/12_calibration.js`, reuse the shared V3.0 helpers (`buildGooV3Header`, `gooFinalizeRle`, `gooLayerExpo`, `buildGooLayerRec`, `GOO_V3_EOF`) instead of duplicating header/record serialization.
+3. Run the one-command WebGUI verification (rebuilds `index.html`, runs `build_www.py --check`, `audit_gui.py --strict`, `minify_www.py --gz-stub` flash size check, duplicate DOM IDs, JS syntax, and `.goo` V3.0 RLE smoke tests across 12K/16K/M5U):
    ```bash
-   python3 tools/build_www.py --check
-   python3 tools/audit_gui.py --strict
+   bash tools/check_www.sh
    ```
-3. Never touch `libsgtap.so` or `sgwebd.tcl` during pure UI refreshes; deploy only `www/` (`app.gz.bin` + stub) via `live-deploy` when explicitly asked (no printer power cycle needed for pure WebGUI updates).
+   (Pass `--no-build` to verify without rebuilding `index.html`.)
+4. Never touch `libsgtap.so` or `sgwebd.tcl` during pure UI refreshes; deploy only `www/` (`app.gz.bin` + stub) via `live-deploy` when explicitly asked (safe even during an active print, and no printer power cycle needed).

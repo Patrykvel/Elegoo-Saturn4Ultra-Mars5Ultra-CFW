@@ -1155,10 +1155,12 @@ proc handle {c method path query host body origin} {
                 done
                 IFS='
 '
-                for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv 2>/dev/null | grep -v '\.peel\.csv$' | head -n 5); do
+                for p in $(ls -1t /media/mmcblk0p2/sglog/[0-9]*_*.csv /media/mmcblk0p2/sglog/[0-9]*_*.csv.gz /media/mmcblk0p2/sglog/boot[0-9]*_*.csv /media/mmcblk0p2/sglog/boot[0-9]*_*.csv.gz 2>/dev/null | grep -Ev '\.peel\.csv(\.gz)?$' | head -n 5); do
                     stage_copy "$p"
-                    stage_copy "${p%.csv}.txt"
-                    stage_copy "${p%.csv}.peel.csv"
+                    base="${p%.gz}"; base="${base%.csv}"
+                    stage_copy "${base}.txt"
+                    stage_copy "${base}.peel.csv"
+                    stage_copy "${base}.peel.csv.gz"
                 done
                 unset IFS
                 (cd "$stage" && tar cf - .) 2>/dev/null | gzip -c > /tmp/sgdiag.tar.gz
@@ -1732,6 +1734,9 @@ proc handle {c method path query host body origin} {
                 if {$ei > 1000 || $eep < 50 || $eep > 150 || $edp < 10 || $edp > 90 || $el > 30} { return [err $c 400 "efc parameter out of range"] }
             } elseif {[regexp {^efc cal 1 ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4})$} $cmd -> c0 c1 c2 c3 c4 c5]} {
                 foreach cz [list $c0 $c1 $c2 $c3 $c4 $c5] { if {$cz > 1000} { return [err $c 400 "efc calibration inset out of range (0..1000)"] } }
+            } elseif {$cmd eq "aw on" || $cmd eq "aw off"} {
+            } elseif {[regexp {^aw set ([23]) ([0-9]{3,4}) ([01]) ([0-9]{1,4}) ([01]) ([0-9]{1,4})(?: ([0-9]{2,3}))?$} $cmd -> aws awp awph awd awpr awfr awpc]} {
+                if {$awp < 300 || $awp > 3000 || $awd > 5000 || $awfr > 1000 || ($awpc ne "" && ($awpc < 50 || $awpc > 100))} { return [err $c 400 "aw parameter out of range"] }
             } elseif {[regexp {^tiltmode [01]$} $cmd]} {
             } elseif {[regexp {^zlift (on|off)$} $cmd]} {
             } elseif {[regexp {^zlift (speed|[01]) ([0-9]+(\.[0-9]{1,3})?)$} $cmd -> - zsp]} {
@@ -1771,6 +1776,8 @@ proc handle {c method path query host body origin} {
                 if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "peel parameter out of range"] }
             } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin_deg pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
                 if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "peel parameter out of range"] }
+            } elseif {[regexp {^tiltauto ([01]) ([012])( ([0-9]{1,3}))?$} $cmd -> taon tapre tastx tast]} {
+                if {$tast ne "" && $tast != 0 && ($tast < 80 || $tast > 700)} { return [err $c 400 "tiltauto stress out of range (0 or 80..700 g/cm2)"] }
             } elseif {[regexp {^settings (save|restore) (.+)$} $cmd -> - pn]} {
                 if {![valid_profile $pn]} { return [err $c 400 "bad profile name"] }
             } elseif {[regexp {^waitearly ([0-9]{1,3}) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*) ([0-9]+\.?[0-9]*)$} $cmd -> wen weg wem wemx]} {
@@ -2014,15 +2021,19 @@ proc handle {c method path query host body origin} {
             foreach l [split $body \n] {
                 set name [string trim $l]
                 if {$name eq ""} continue
-                if {![regexp {^(boot[0-9]+|[0-9]{8}_[0-9]{6})_[A-Za-z0-9_.-]+\.csv$} $name] || $name eq $running} {
+                if {![regexp {^(boot[0-9]+|[0-9]{8}_[0-9]{6})_[A-Za-z0-9_.-]+\.csv(\.gz)?$} $name] || $name eq $running} {
                     lappend skipped $name
                     continue
                 }
+                regsub {\.csv(\.gz)?$} $name {} stem
                 file delete $csvdir/$name
-                file delete $csvdir/[file rootname $name].txt
-                file delete $csvdir/[file rootname $name].peel.csv
-                file delete $csvdir/[file rootname $name].h264
-                file delete /media/mmcblk0p3/.timelapse/[file rootname $name].h264
+                file delete $csvdir/$stem.csv
+                file delete $csvdir/$stem.csv.gz
+                file delete $csvdir/$stem.txt
+                file delete $csvdir/$stem.peel.csv
+                file delete $csvdir/$stem.peel.csv.gz
+                file delete $csvdir/$stem.h264
+                file delete /media/mmcblk0p3/.timelapse/$stem.h264
                 incr n
             }
             log "job logs deleted: $n, skipped: [llength $skipped]"
@@ -2041,12 +2052,13 @@ proc handle {c method path query host body origin} {
             foreach l [split $body \n] {
                 set name [string trim $l]
                 if {$name eq ""} continue
-                if {![regexp {^(boot[0-9]+|[0-9]{8}_[0-9]{6})_[A-Za-z0-9_.-]+\.csv$} $name] || $name eq $running} {
+                if {![regexp {^(boot[0-9]+|[0-9]{8}_[0-9]{6})_[A-Za-z0-9_.-]+\.csv(\.gz)?$} $name] || $name eq $running} {
                     lappend skipped $name
                     continue
                 }
+                regsub {\.csv(\.gz)?$} $name {} stem
                 set had 0
-                foreach fn [list $csvdir/[file rootname $name].h264 /media/mmcblk0p3/.timelapse/[file rootname $name].h264] {
+                foreach fn [list $csvdir/$stem.h264 /media/mmcblk0p3/.timelapse/$stem.h264] {
                     if {[file exists $fn]} { file delete $fn; set had 1 }
                 }
                 incr n $had
@@ -2269,7 +2281,38 @@ proc ws_pack_text {msg} {
     return "${hdr}${body}"
 }
 
-proc sdcp_local_cmd {cmd_num} {
+# Only an explicit zero Ack in the response to our command confirms delivery.
+# A matching id can arrive before the Ack in a partial socket read.
+proc sdcp_command_ack {buf} {
+    foreach frame [split $buf "\x81"] {
+        if {[string first "sg000000000000000000000000000002" $frame] < 0} continue
+        if {[regexp {"Ack"\s*:\s*(-?[0-9]+)\s*[,\}]} $frame -> ack]} { return $ack }
+    }
+    return ""
+}
+
+proc sdcp_job_active {start} {
+    global livedir
+    if {[catch {
+        set f [open [file join $livedir live.json] r]
+        set data [read $f]
+        close $f
+    }]} { return -1 }
+    return [expr {[regexp {"job":\{"active":1,.*"start":([0-9]+),"log":} $data -> current] && $current eq $start}]
+}
+
+proc det_pause_failed {job ly} {
+    global livedir
+    if {[catch {
+        set tmp [file join $livedir det_pause.tmp]
+        set f [open $tmp w]
+        puts -nonewline $f "$job $ly"
+        close $f
+        file rename -force $tmp [file join $livedir det_pause.failed]
+    } err]} { log "cannot report pause failure: $err" }
+}
+
+proc sdcp_local_cmd {cmd_num {job ""}} {
     set sdcp_port [env SGWEBD_SDCP_PORT 3030]
     set ok 0
     set err ""
@@ -2309,6 +2352,7 @@ proc sdcp_local_cmd {cmd_num} {
         }
         set ts [clock seconds]
         set q1 "{\"Id\":\"\",\"Data\":{\"Cmd\":$cmd_num,\"Data\":{},\"RequestID\":\"sg000000000000000000000000000002\",\"MainboardID\":\"$mb\",\"TimeStamp\":$ts,\"From\":0},\"Topic\":\"sdcp/request/$mb\"}"
+        if {$job ne "" && [sdcp_job_active $job] != 1} { error "print changed or unavailable" }
         $s puts -nonewline [ws_pack_text $q1]
         set abuf ""
         set got_ack 0
@@ -2317,10 +2361,9 @@ proc sdcp_local_cmd {cmd_num} {
             catch { set d [$s read] }
             if {$d ne ""} { append abuf $d }
             set atxt [string map [list "\x00" ""] $abuf]
-            if {[string first "sg000000000000000000000000000002" $atxt] >= 0} {
-                if {[regexp {"Ack"\s*:\s*([0-9]+)} $atxt -> ack_v] && $ack_v != 0} {
-                    error "SDCP Ack=$ack_v"
-                }
+            set ack_v [sdcp_command_ack $atxt]
+            if {$ack_v ne ""} {
+                if {$ack_v != 0} { error "SDCP Ack=$ack_v" }
                 set got_ack 1
                 break
             }
@@ -2345,6 +2388,8 @@ set sdcp_act_tries 0
 proc sdcp_action_poll {} {
     global livedir sdcp_act_last sdcp_act_tries
     set reqf [file join $livedir sdcp_action.req]
+    set det [expr {![file isfile $reqf]}]
+    if {$det} { set reqf [file join $livedir det_pause.req] }
     if {[file isfile $reqf]} {
         set txt ""
         catch {
@@ -2356,10 +2401,14 @@ proc sdcp_action_poll {} {
             set sdcp_act_last $txt
             set sdcp_act_tries 0
         }
-        if {[regexp {^(pause|stop) ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?( ([0-9]{1,12}))?$} $txt -> act ly - rn - rts]} {
+        if {[regexp {^(pause|stop) ([0-9]{1,6})( ([A-Za-z0-9_.-]{1,32}))?( ([0-9]{1,12}))?( ([0-9]{1,12}))?$} $txt -> act ly - rn - rts - job]} {
             set now [clock seconds]
-            if {$rts ne "" && ($now - $rts > 60 || $rts - $now > 60)} {
-                log "ignoring stale sdcp_action ($act L$ly $rn, age=[expr {$now - $rts}]s)"
+            set active 1
+            if {$det} { set active [sdcp_job_active $job] }
+            if {($det && ($act ne "pause" || $job eq "" || $rts eq "" || $active == 0)) ||
+                ($rts ne "" && ($now - $rts > 60 || $rts - $now > 60))} {
+                log "ignoring stale sdcp_action ($act L$ly $rn)"
+                if {$det && $job ne ""} { det_pause_failed $job $ly }
                 catch { file delete $reqf }
                 set sdcp_act_last ""
                 set sdcp_act_tries 0
@@ -2367,9 +2416,11 @@ proc sdcp_action_poll {} {
                 set cnum [expr {$act eq "pause" ? 129 : 130}]
                 incr sdcp_act_tries
                 log "$act requested at L$ly ($rn) attempt $sdcp_act_tries/5"
-                set sent [sdcp_local_cmd $cnum]
+                set sent 0
+                if {$active == 1} { set sent [sdcp_local_cmd $cnum $job] }
                 if {$sent || $sdcp_act_tries >= 5} {
                     if {!$sent} {
+                        if {$det} { det_pause_failed $job $ly }
                         log "sdcp_action $act L$ly ($rn) failed after $sdcp_act_tries attempts"
                     }
                     catch { file delete $reqf }

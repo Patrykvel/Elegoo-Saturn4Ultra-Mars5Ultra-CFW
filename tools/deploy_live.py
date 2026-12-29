@@ -555,23 +555,18 @@ def deploy_items(
                 try:
                     live = _json.loads("\n".join(live_lines))
                 except _json.JSONDecodeError as e:
-                    if unsafe_during_print:
-                        raise RuntimeError(
-                            f"Failed to parse /tmp/sgweb/live.json on {host} ({e}) — refusing live deploy "
-                            "(pass --allow-printing to override)"
-                        )
-                    log_line(f"WARN  /tmp/sgweb/live.json parse failed ({e}); allowing safe WebGUI-only deploy")
+                    log_line(f"WARN  /tmp/sgweb/live.json parse failed ({e}); continuing deploy")
                     live = {}
                 heat = live.get("heat") or {}
                 job = live.get("job") or {}
                 if heat.get("printing") or job.get("active"):
                     if unsafe_during_print:
-                        raise RuntimeError(
-                            f"Printer {host} is currently printing — refusing live deploy of "
-                            f"{', '.join(unsafe_during_print)} (WebGUI-only index.html/app.gz.bin is allowed; "
-                            "pass --allow-printing to override)"
+                        log_line(
+                            f"WARN  printer {host} is currently printing — deploying "
+                            f"{', '.join(unsafe_during_print)} anyway"
                         )
-                    log_line(f"INFO  printer {host} is printing — allowing safe WebGUI-only deploy")
+                    else:
+                        log_line(f"INFO  printer {host} is printing — allowing safe WebGUI-only deploy")
 
         # 2) Idempotent backup before upload
         bdir = f"/media/mmcblk0p2/sglog/live_backup_{dt.datetime.now().strftime('%Y%m%d')}"

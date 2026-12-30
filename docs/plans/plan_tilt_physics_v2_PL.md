@@ -70,6 +70,8 @@ Największa wyspa 1–5 cm² płynnie zmienia S2. Poniżej 5 mm dochodzi wpływ 
 - Porównać ten sam model, żywicę, temperaturę i profil. Rozdzielić raft, pierwsze cztery warstwy po nim i korpus. Sprawdzić `peak_g / lim_eff`, `start_ds`, `squish_g`, czas warstwy i jakość podpór. Symulator służy do porównania wariantów, nie odtwarza całej pętli C.
 - Sprawdzić `tilt_reason` i rzeczywiście skrócone ruchy. Błąd celu to `stop_deg − target`, droga hamowania to `stop_deg − brake_deg` przy dodatnim `brake_deg`. Starsze logi nie zawierają tej komendy. Nie zastępować jej przez `gate_deg`. [Mapa diagnostyki](../ARCHITECTURE.md#tracing-a-layer-through-full-auto).
 
+> Audyt poniżej opisuje wcześniejszy kod. [Sprawdź wdrożone poprawki i sposób weryfikacji wpływu temperatury](../tilt_physics_notes_PL.md).
+
 ### 4.1. Audyt v2.1 — wyniki odtworzone na hoście
 
 Stan kodu `158eefa`, bez zmian w sterowniku. Testy syntetyczne sprawdzają obliczenia. Nie rozstrzygają, co spowodowało zmianę etykiety podczas konkretnego wydruku.

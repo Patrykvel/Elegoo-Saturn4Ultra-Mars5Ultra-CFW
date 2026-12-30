@@ -70,6 +70,8 @@ The largest island blends S2 across 1–5 cm². Below 5 mm squish and viscosity 
 - Match model, resin, temperature and preset. Separate raft, the first four post-raft layers and body. Compare `peak_g / lim_eff`, `start_ds`, `squish_g`, layer time and support quality. The simulator compares scenarios without reproducing the entire C loop.
 - Check `tilt_reason` and actual shortened strokes. Target error is `stop_deg − target`, braking travel is `stop_deg − brake_deg` for positive `brake_deg`. Older logs omit the brake command. Never substitute `gate_deg`. [Diagnostic map](../ARCHITECTURE.md#tracing-a-layer-through-full-auto).
 
+> The audit below covers an earlier revision. [See implemented fixes and the temperature test procedure (Polish)](../tilt_physics_notes_PL.md).
+
 ### 4.1. v2.1 audit — reproduced on the host
 
 Controller `158eefa` unchanged. Synthetic tests establish numerical behaviour. They cannot explain a particular print without its trace.

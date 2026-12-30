@@ -1158,12 +1158,13 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
 
 /* ---- Smart Peel (Vision + Force dynamic tilt angle, sgpeel.c) ---- */
 #define SP_FILE "SMARTPEEL"
+#define SP_AUTO_FILE "TILTANGLE"   /* "0" = plain minimum angle, "1" or no file = minimum follows the part size */
 #define SP_DIS  "/customer/mod/sgpeel_disable"
 #define DET_DIS "/customer/mod/sgdet_disable"
 #define SP_HIST 14
 
 static uint32_t xm_axis(double *dps);
-static struct sp_cfg sp_cfg = {0, 45, 140, 20, 11.0, 35.0, 0.0, 1, 100, 0};
+static struct sp_cfg sp_cfg = {0, 45, 140, 20, 11.0, 35.0, 0.0, 1, 100, 0, 1};
 static struct sp_geom sp_cur_geom;
 static double sp_cur_peak_band, sp_cur_new_area;
 static unsigned sp_geom_seq;
@@ -1189,6 +1190,7 @@ static struct {
     uint64_t vel_us;
     double vel_ds;
     int lim_eff, auto_flags;
+    unsigned geom_seq;                 /* newest layer picture already used for the gate */
 } sp;
 
 struct sp_fin {
@@ -1363,6 +1365,26 @@ static void sp_get_layer_geom(int layer1, double *cm2, double *chord, double *mo
     }
 }
 
+/* sglayer.c's numbers in the shape sgpeel.c wants (auto_slow and the suction fields are the caller's) */
+static void sp_geom_from_layer(struct sp_geom *g, const struct lp_geom *lg)
+{
+    memset(g, 0, sizeof *g);
+    g->valid = 1;
+    g->cm2 = lg->cm2;
+    g->ymin = lg->ymin;
+    g->ymax = lg->ymax;
+    g->zones = lg->zones;
+    g->chord_mm = lg->chord_mm;
+    g->mono = lg->mono;
+    g->max_island_cm2 = lg->max_isl_cm2;
+    g->island_count = lg->isl_cnt;
+    g->max_island_ymax = lg->max_isl_ymax;
+    g->max_cav_cm2 = lg->max_cav_cm2;
+    g->tot_cav_cm2 = lg->tot_cav_cm2;
+    g->max_cav_ymax = lg->max_cav_ymax;
+    g->cav_cnt = lg->cav_cnt;
+}
+
 static void sp_latch_geom(int force, int layer1)
 {
     struct lp_geom lg;
@@ -1370,20 +1392,7 @@ static void sp_latch_geom(int force, int layer1)
         return;
     pthread_mutex_lock(&t_lock);
     if (lg.seq != sp_geom_seq || (force && layer1 == sp_geom_layer)) {
-        sp_cur_geom.valid = 1;
-        sp_cur_geom.cm2 = lg.cm2;
-        sp_cur_geom.ymin = lg.ymin;
-        sp_cur_geom.ymax = lg.ymax;
-        sp_cur_geom.zones = lg.zones;
-        sp_cur_geom.chord_mm = lg.chord_mm;
-        sp_cur_geom.mono = lg.mono;
-        sp_cur_geom.max_island_cm2 = lg.max_isl_cm2;
-        sp_cur_geom.island_count = lg.isl_cnt;
-        sp_cur_geom.max_island_ymax = lg.max_isl_ymax;
-        sp_cur_geom.max_cav_cm2 = lg.max_cav_cm2;
-        sp_cur_geom.tot_cav_cm2 = lg.tot_cav_cm2;
-        sp_cur_geom.max_cav_ymax = lg.max_cav_ymax;
-        sp_cur_geom.cav_cnt = lg.cav_cnt;
+        sp_geom_from_layer(&sp_cur_geom, &lg);
         sp_cur_peak_band = lg.peak_band_cm2;
         sp_cur_new_area = lg.new_area_cm2;
         sp_geom_seq = lg.seq;
@@ -1887,6 +1896,8 @@ static void sp_load(void)
         c.snap = n >= 10 ? (int)v[9] : 0;
         sp_cfg_clamp(&c);
     }
+    snprintf(path, sizeof path, "%s/%s", sg_csvdir, SP_AUTO_FILE);
+    c.auto_min = !(read_small(path, buf, sizeof buf) > 0 && buf[0] == '0');
     pthread_mutex_lock(&t_lock);
     sp_cfg = c;
     pthread_mutex_unlock(&t_lock);
@@ -1983,6 +1994,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         }
         pthread_mutex_unlock(&t_lock);
     }
+    sp.geom_seq = sp_geom_seq;
     gm.auto_slow = as_active;
     gm.suction_state = suc_st;
     gm.suction_protect = suc_prot;
@@ -2279,6 +2291,15 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     if (n < 0 || (gauge_now >= sp.last_sample_us && gauge_now - sp.last_sample_us > timeout)) {
         sp.sensor_lost = 1;
         sp.active = 0;
+    }
+    if (cfg.auto_min && sglayer_seq() != sp.geom_seq) {
+        struct lp_geom lg;
+        if (sglayer_geom_ex(&lg, 0)) {
+            struct sp_geom next;
+            sp_geom_from_layer(&next, &lg);
+            sp_det_next_geom(&sp.det, &cfg, &next);
+            sp.geom_seq = lg.seq;
+        }
     }
     if (!sp.sensor_lost) {
         if (sp.active && !sp.det.full_stroke && !sp.det.triggered && !sp.braking && sp.det.vfast_fired) {
@@ -2590,7 +2611,19 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
         snprintf(res, len, "error: Dynamic Tilt unavailable");
         return;
     }
-    if (strncmp(c, "set ", 4) == 0) {
+    if (strcmp(c, "auto 0") == 0 || strcmp(c, "auto 1") == 0) {
+        char path[160];
+        int on = c[5] == '1';
+        snprintf(path, sizeof path, "%s/%s", sg_csvdir, SP_AUTO_FILE);
+        if (!write_small(path, on ? "1\n" : "0\n", 2)) {
+            snprintf(res, len, "error: could not save the setting");
+            return;
+        }
+        pthread_mutex_lock(&t_lock);
+        sp_cfg.auto_min = on;
+        pthread_mutex_unlock(&t_lock);
+        snprintf(res, len, "ok: Dynamic Tilt minimum %s", on ? "follows the part size" : "fixed");
+    } else if (strncmp(c, "set ", 4) == 0) {
         n = parse_nums(c + 4, v, 9);
         if (n == 6 || n == 7) {
             /* 6/7-field command: "peel set ON MIN BASE_LAYERS FOLLOW REBOUND VIS [SNAP]" */
@@ -2628,8 +2661,10 @@ static void sgtilt_peel_cmd(const char *c, char *res, size_t len)
             snprintf(res, len, "error: peel set needs 6 or 7 values");
             return;
         }
+        nc.auto_min = 0;
         sp_cfg_clamp(&nc);
         pthread_mutex_lock(&t_lock);
+        nc.auto_min = sp_cfg.auto_min;
         sp_cfg = nc;
         pthread_mutex_unlock(&t_lock);
         sp_save(&nc);
@@ -2671,10 +2706,10 @@ static int sgtilt_peel_json(char *buf, size_t len)
     n = snprintf(buf, len,
                  ",\"peel\":{\"ok\":%d,\"on\":%d,\"min\":%d,\"base\":%d,\"bl\":%d,"
                  "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"snap\":%d,\"gpct\":%d,\"pmin\":%.1f,\"suc\":%d,\"sn\":%d,\"sav\":%.1f,"
-                 "\"snap_fired\":%d,\"tilt_reason\":\"%s\",\"h\":[",
+                 "\"auto\":%d,\"full_cm2\":%.1f,\"snap_fired\":%d,\"tilt_reason\":\"%s\",\"h\":[",
                  ok, c.on, c.min_deg, c.base_deg, c.base_layers,
                  c.win_deg, c.rebound_pct, c.band_g, c.vis_mode, c.snap, c.geom_pct, sg_peel_peakmin(), sp_suc.state, sn, sn > 0 ? ssum / sn : 0.0,
-                 nh ? sp_hist[nh - 1].snap_fired : 0, nh ? sp_hist[nh - 1].tilt_reason : "");
+                 c.auto_min, sp_ref_cm2(), nh ? sp_hist[nh - 1].snap_fired : 0, nh ? sp_hist[nh - 1].tilt_reason : "");
     for (int i = 0; i < nh && n < (int)len - 96; i++) {
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.1f]",
                       i ? "," : "", sp_hist[i].layer, sp_hist[i].active, sp_hist[i].shortened,

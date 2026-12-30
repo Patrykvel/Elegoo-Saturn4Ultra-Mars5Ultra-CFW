@@ -2242,6 +2242,7 @@
       MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part gate",
       AUTO_SLOW_GATE: "Auto-Slow gate", SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry",
       FOLLOW: "Follow-through", LIGHT_FOLLOW: "Light follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large part, full stroke",
       RAFT: "Raft protection", BASE: "Base protection",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples",
       OBSERVE: "Observe only", STOP_NOT_APPLIED: "Full stroke",

@@ -455,6 +455,12 @@ static int sglayer_geom_ex(struct lp_geom *out, int use_envelope)
     return ok;
 }
 
+/* Number of the newest decoded picture, without the lock: a cheap "is there a new one?" */
+static unsigned sglayer_seq(void)
+{
+    return lp_en ? *(volatile unsigned *)&lp_ready_seq : 0;
+}
+
 static int sglayer_geom(struct lp_geom *out)
 {
     return sglayer_geom_ex(out, 1);

@@ -1145,8 +1145,105 @@ static void test_auto_repull(void)
     assert(sp_short_s2(10, 136, 50, 0) == 136);
 }
 
+/* Automatic minimum (cfg.auto_min): the angle follows the part size, also for a single part, and never goes below min_deg */
+static void test_auto_angle(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+    struct sp_geom gm = {.valid=1, .zones=1, .island_count=1, .cm2=4.8, .max_island_cm2=4.8, .ymin=0.45, .ymax=0.55, .max_island_ymax=0.55};
+    struct sp_geom next;
+    const double full = SP_MAX_DEG - SP_STOP_MARGIN, ref = sp_ref_cm2();
+    double prev = 0.0;
+
+    sp_cfg_defaults(&cfg);
+    assert(cfg.auto_min == 0);
+    cfg.on = 1;
+    cfg.min_deg = 67;
+    sp_cfg_clamp(&cfg);
+    /* Off: a big single part gets the plain minimum, as before */
+    gm.cm2 = gm.max_island_cm2 = 2.0 * ref;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 67.0 && !strcmp(d.gate_reason, "MIN_ANGLE"));
+
+    cfg.auto_min = 1;
+    /* Small part: the minimum decides */
+    gm.cm2 = gm.max_island_cm2 = 0.17 * ref;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.geom_deg < 67.0 && d.gate_deg == 67.0 && !strcmp(d.gate_reason, "MIN_ANGLE"));
+    /* Medium part near the hinge: the computed angle decides, and it stops there */
+    gm.cm2 = gm.max_island_cm2 = 0.7 * ref;
+    gm.ymax = gm.max_island_ymax = 0.8;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.geom_deg > 67.0 && d.gate_deg == d.geom_deg && !strcmp(d.gate_reason, "AUTO_ANGLE"));
+    assert(d.vfast_gate == 0.0);           /* only the stop moves, the speed switch does not */
+    sp_det_feed(&d, &cfg, -2000.0, 20.0);
+    for (int i = 0; i < SP_DL_NRISE + 1; i++)
+        assert(!(sp_det_feed(&d, &cfg, -100.0, 26.0 + 0.3 * i) & 1));
+    assert(!(sp_det_angle(&d, &cfg, d.geom_deg - 1.0) & 1));
+    assert(sp_det_angle(&d, &cfg, d.geom_deg + 0.1) & 1);
+    /* The user's minimum still wins when it is higher; independent of the back-plate guard */
+    cfg.min_deg = 120;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 120.0);
+    cfg.min_deg = 67;
+    cfg.vis_mode = 0;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == d.geom_deg);
+    cfg.vis_mode = 1;
+    /* The largest island at the limit: no shortening at all, even with a clean separation */
+    gm.cm2 = gm.max_island_cm2 = ref;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == full && !d.full_stroke);
+    sp_det_feed(&d, &cfg, -2000.0, 20.0);
+    for (int i = 0; i < SP_DL_NRISE + 1; i++)
+        sp_det_feed(&d, &cfg, -100.0, 26.0 + 0.3 * i);
+    d.brake_lead = SP_BRAKE_LEAD_MAX;
+    for (double a = 30.0; a <= SP_MAX_DEG; a += 0.5)
+        assert(!(sp_det_angle(&d, &cfg, a) & 1));
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "LARGE_PART"));
+    /* Unknown island size: the whole area counts as one part */
+    gm.max_island_cm2 = 0.0;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == full);
+    /* No picture of the layer: full stroke */
+    sp_det_start(&d, &cfg, NULL, 60, 0.0, 1.0);
+    assert(d.gate_deg == full);
+    d.peak_sep = d.n = 1;
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "NO_GEOMETRY"));
+    /* Bigger is never shorter */
+    for (double c = 0.0; c <= 2.0 * ref; c += 0.1) {
+        gm.cm2 = gm.max_island_cm2 = c;
+        sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+        assert(d.gate_deg >= prev && d.gate_deg >= 67.0 && d.gate_deg <= full);
+        prev = d.gate_deg;
+    }
+    /* The picture of the next layer arrives during the release: raise, never lower, never after the stop or on a base layer */
+    gm.cm2 = gm.max_island_cm2 = 0.05 * ref;
+    next = gm;
+    next.cm2 = next.max_island_cm2 = 2.0 * ref;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == full && !strcmp(d.gate_reason, "LARGE_PART"));
+    sp_det_next_geom(&d, &cfg, &gm);
+    assert(d.gate_deg == full);
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    d.triggered = 1;
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == 67.0);
+    cfg.auto_min = 0;
+    d.triggered = 0;
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == 67.0);
+    cfg.auto_min = 1;
+    cfg.base_layers = 60;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == SP_MAX_DEG && d.full_stroke);
+}
+
 int main(void)
 {
+    test_auto_angle();
     test_auto_repull();
     test_late_pull_and_suction_gate();
     test_warning_expiry();

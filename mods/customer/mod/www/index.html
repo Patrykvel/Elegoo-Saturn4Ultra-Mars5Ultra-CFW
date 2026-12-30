@@ -4914,6 +4914,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
                 <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel detection drop">+</button>
               </div>
             </div>
+            <label class="hsw tune-row" id="spautowrap">
+              <span>Auto angle by part size <span class="sub sub-xs" id="spautosub">Bigger parts tilt further than the minimum, very large ones all the way</span></span>
+              <input type="checkbox" id="spauto" role="switch" checked>
+            </label>
             <label class="hsw tune-row" id="spviswrap">
               <span>Back-plate guard <span class="sub sub-xs">Waits until parts near the back of the build plate have peeled too</span></span>
               <input type="checkbox" id="spvis" role="switch" checked>
@@ -8207,10 +8211,11 @@ function renderClosedLoopPills() {
     const min = autoTilt ? TA.min : P.min;
     const tone = (r === "SENSOR_LOST" || r === "NO_SAMPLES" || r === "NO_GEOMETRY" || r === "STOP_NOT_APPLIED") ? "bad"
       : (r === "AUTO_SLOW_GATE" || r === "SUCTION_GATE" || r === "SECOND_PULL" || r === "REBOUND_LOST" || r === "NO_RELEASE" || r === "LATE_TRIGGER") ? "warn"
-      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE") ? "info" : "ok";
+      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE" || r === "AUTO_ANGLE" || r === "LARGE_PART") ? "info" : "ok";
     const shortRule = {
       MIN_ANGLE: "Min angle", MULTI_GATE: "Multi-part gate", AUTO_SLOW_GATE: "Auto-Slow gate",
       SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry", FOLLOW: "Follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large 140°",
       LIGHT_FOLLOW: "Light follow", RAFT: "Raft 140°", BASE: "Base 140°",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples", OBSERVE: "Observing",
       STOP_NOT_APPLIED: "Not applied", REBOUND_LOST: "Rebound lost", SECOND_PULL: "2nd pull",
@@ -8972,7 +8977,7 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spauto", "label:has(#spauto)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#sshsw", "label:has(#sshsw)", "#cloudsw", "label:has(#cloudsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
@@ -14049,6 +14054,13 @@ function tiltTabsSync() {
     $("spvis").disabled = taOn || !en || SPU.busy || !authed;
     $("spviswrap").classList.toggle("dis", !taOn && !en);
   }
+  if ($("spauto") && P) {
+    const en = !taOn && hasTilt && P.auto !== undefined;
+    $("spauto").checked = !taOn && !!P.auto;
+    $("spauto").disabled = !en || SPU.busy || !authed;
+    $("spautowrap").classList.toggle("dis", !en);
+    if (P.full_cm2) $("spautosub").textContent = `Bigger parts tilt further than the minimum, from ${P.full_cm2.toFixed(0)} cm² in one piece all the way`;
+  }
   if ($("dlas") && D) {
     $("dlas").checked = taOn ? true : D.as !== 0;
     $("dlas").disabled = taOn || !hasLift || DLS.busy || TL.busy || !authed;
@@ -14099,6 +14111,7 @@ function spStep(k, dir) {
 const tiltReasons = new Map(Object.entries({
   MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part geometry gate",
   AUTO_SLOW_GATE: "Auto-Slow geometry gate", SUCTION_GATE: "Suction cup geometry gate", NO_GEOMETRY: "Missing geometry fallback",
+  AUTO_ANGLE: "Angle from part size", LARGE_PART: "Large part, full 140°",
   FOLLOW: "Follow-through after separation", LIGHT_FOLLOW: "Follow-through below force threshold",
   RAFT: "Automatic raft protection", BASE: "Base layer protection",
   SENSOR_LOST: "Force signal lost or frozen", NO_SAMPLES: "No force samples",
@@ -14148,9 +14161,10 @@ function spRender() {
   $("spstate").textContent = P.on
     ? (last ? `On · ${lastStop}` : "On · ready for next print")
     : (last && P.tilt_reason === "OBSERVE" ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
+  const minTxt = P.auto ? `Min ${P.min}° (auto by size)` : `Min ${P.min}°`;
   const blTxt = P.bl > 0 ? ` · first ${P.bl} layers full 140°` : "";
   $("spsub").textContent = P.on
-    ? `Min ${P.min}° · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    ? `${minTxt} · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
     : `Using full 140° tilt · min ${P.min}° · +${P.win}° margin · ${P.grad}% drop · guard ${visTxt}${snapTxt}`;
   if (!SPU.dirty || !SPU.d) {
     SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
@@ -14340,6 +14354,11 @@ $("spvis").addEventListener("change", async () => {
   if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
     if (SPU.d) SPU.d.vis = want;
   } else { $("spvis").checked = !want; spDiagDraw(); }
+});
+$("spauto").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spauto").checked ? 1 : 0;
+  if (!await spSend(`peel auto ${want}`, want ? "Tilt angle follows the part size" : "Tilt angle uses Minimum tilt only")) $("spauto").checked = !want;
 });
 $("spsnap").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
@@ -18440,6 +18459,7 @@ themeSet(curTheme(), false);
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
     spreason: ["Dynamic Tilt stop reason", "Shows what set the last layer’s stop angle or prevented an early stop. Monitoring only means the angle is a prediction. See Tilt reason in Telemetry for the logged code."],
     spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster. Brake shows the estimated deceleration in °/s² used to time the stop."],
+    spauto:  ["Auto Angle by Part Size", "Works out the smallest safe tilt for every layer from the size and position of its largest piece. Minimum tilt stays the lower limit. Very large pieces, or a layer without a picture, always get the full 140° so resin has time to flow back. Turn it off to use only Minimum tilt. Not used in Full Auto."],
     spvis:   ["Back-Plate Guard (Geometry Gate)", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
     spsnap:  ["Snap-off Finish", "Allows a brief speed increase in the last 12° of a shortened release. Full Auto can skip it when the load is high, tension returns or braking room is limited. The switch stays on when a layer skips the boost."],
     spmin:   ["Minimum Tilt (°)", "The smallest tilt angle allowed. Even if a layer peels very early, the vat always tilts at least this far before going back up. Your slow start layers always tilt the full 140°."],
@@ -24139,6 +24159,7 @@ themeSet(curTheme(), false);
       MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part gate",
       AUTO_SLOW_GATE: "Auto-Slow gate", SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry",
       FOLLOW: "Follow-through", LIGHT_FOLLOW: "Light follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large part, full stroke",
       RAFT: "Raft protection", BASE: "Base protection",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples",
       OBSERVE: "Observe only", STOP_NOT_APPLIED: "Full stroke",

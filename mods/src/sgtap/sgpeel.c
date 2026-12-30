@@ -76,6 +76,7 @@ struct sp_cfg {
     int vis_mode;      /* Geometry gate: 0 = Off, 1 = On (smart hinge protection) */
     int geom_pct;      /* fixed 100 (kept for 9-field wire compatibility) */
     int snap;          /* 0 = off (default), 1 = final 12 deg high-speed vfast snap-off burst before brake */
+    int auto_min;      /* 1 = minimum angle follows the part size (sp_auto_gate); 0 = min_deg alone */
 };
 
 struct sp_geom {
@@ -560,6 +561,7 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->vis_mode = 1;   /* Geometry gate ON by default (switchable Off in GUI) */
     c->geom_pct = 100;
     c->snap = 0;       /* Snap-off burst OFF by default (opt-in in Dynamic Tilt GUI) */
+    c->auto_min = 0;   /* the caller turns it on (sgtilt.c sp_load); Full Auto computes its own minimum */
 }
 
 static void sp_cfg_clamp(struct sp_cfg *c)
@@ -578,6 +580,7 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     c->vis_mode = c->vis_mode > 0 ? 1 : 0; /* migrate legacy 1|2 -> 1 (On), 0 -> 0 (Off) */
     c->geom_pct = 100;
     c->snap = c->snap ? 1 : 0;
+    c->auto_min = c->auto_min ? 1 : 0;
 }
 
 static double sp_hinge_lever_y(double ymax)
@@ -601,6 +604,13 @@ static double sp_d_part(double eff_cm2, double ref_cm2)
     return 0.08 + 0.18 * area_f;
 }
 
+/* Area (cm^2) at which sp_geom_angle stops growing: 24% of the target LCD, at least 15 */
+static double sp_ref_cm2(void)
+{
+    double ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
+    return ref_cm2 < 15.0 ? 15.0 : ref_cm2;
+}
+
 /* Geometry-based minimum crank angle (deg) from layer image (hinge at ymax = 1.0),
  * normalized to 24% of target LCD area so S4U 12K/16K and Mars 5 Ultra scale identically.
  * Uses exact connected-island metrics (max_island_cm2 + max_island_ymax) when present so
@@ -614,9 +624,7 @@ static double sp_geom_angle(const struct sp_geom *gm)
     if (gm->cm2 <= 0.001)
         return 45.0;                   /* blank layer */
     cm2 = gm->cm2 < 0.0 ? 0.0 : gm->cm2;
-    ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
-    if (ref_cm2 < 15.0)
-        ref_cm2 = 15.0;
+    ref_cm2 = sp_ref_cm2();
     if (gm->max_island_cm2 > 0.0) {
         double max_i = gm->max_island_cm2 > cm2 ? cm2 : gm->max_island_cm2;
         double rest = cm2 - max_i;
@@ -684,6 +692,44 @@ static double sp_peakmin_with_buoy(double base_pmin, double buoy_g)
     return base_pmin + buoy_g;
 }
 
+/* Automatic minimum: the geometry angle counts for every layer, also with a single part, and min_deg is only the floor.
+ * From sp_ref_cm2() on (largest island) sp_geom_angle no longer grows, although the resin has ever further to flow back under
+ * the part, so there and without a picture of the layer the stroke stays full. The limit is a cautious guess, not a measurement. */
+static double sp_auto_gate(const struct sp_geom *gm, double min_deg, const char **why)
+{
+    double isl, gdeg;
+    if (!gm || !gm->valid) {
+        *why = "NO_GEOMETRY";
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    }
+    if (gm->cm2 <= 0.001)
+        return min_deg;                    /* nothing exposed, nothing to refill */
+    isl = gm->max_island_cm2 > 0.0 ? gm->max_island_cm2 : gm->cm2;
+    if (isl >= sp_ref_cm2()) {
+        *why = "LARGE_PART";
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    }
+    gdeg = sp_geom_angle(gm);
+    if (gdeg <= min_deg)
+        return min_deg;
+    *why = "AUTO_ANGLE";
+    return gdeg;
+}
+
+/* The resin has to refill for the NEXT layer, and its picture may arrive only during the release: raise the gate, never lower it. */
+static void sp_det_next_geom(struct sp_det *d, const struct sp_cfg *cfg, const struct sp_geom *gm)
+{
+    const char *why = d->gate_reason;
+    double g;
+    if (!cfg->auto_min || d->full_stroke || d->triggered)
+        return;
+    g = sp_auto_gate(gm, d->gate_deg, &why);
+    if (g > d->gate_deg) {
+        d->gate_deg = g;
+        d->gate_reason = why;
+    }
+}
+
 static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                          const struct sp_geom *gm, int layer1,
                          double base_raw, double k)
@@ -747,6 +793,14 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                 gate = gdeg;
                 d->gate_reason = gm->suction_protect && gm->suction_state == 2 ? "SUCTION_GATE" : "AUTO_SLOW_GATE";
             }
+        }
+    }
+    if (cfg->auto_min) {
+        const char *why = d->gate_reason;
+        double g = sp_auto_gate(gm, gate, &why);
+        if (g > gate) {
+            gate = g;
+            d->gate_reason = why;
         }
     }
     d->nopeel_deg = npdeg;
@@ -813,7 +867,7 @@ static const char *sp_tilt_reason(const struct sp_det *d, const struct sp_cfg *c
         if (sp_det_sec_pull(d)) return "SECOND_PULL";
         if (!d->peak_sep && !d->nopeel) return "NO_RELEASE";
         if (sp_det_stop_target(d, cfg) >= SP_MAX_DEG - SP_STOP_MARGIN)
-            return "STOP_MARGIN";
+            return cfg->auto_min && d->gate_deg >= SP_MAX_DEG - SP_STOP_MARGIN ? d->gate_reason : "STOP_MARGIN";
         return "LATE_TRIGGER";
     }
     if (d->gate_deg >= d->sep_deg + cfg->win_deg) return d->gate_reason;

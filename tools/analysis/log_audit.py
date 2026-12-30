@@ -135,11 +135,16 @@ def analyze_wait_bins(bins):
         thalf_ms = (len(tail) - 1) * WAIT_BIN_MS
         censored = True
     # Sustained hold at +500..700 ms (matches sgwait.c squish_hold_g window)
-    hold_slice = tail[5:8] if len(tail) > 5 else (tail[-1:] if len(tail) >= 3 else [])
-    hold_g = sum(hold_slice) / len(hold_slice) if hold_slice else 0.0
-    r500 = hold_g / pk if pk > 0 else 0.0
+    if len(tail) > 5:
+        hold_slice = tail[5:8]
+        hold_g = sum(hold_slice) / len(hold_slice)
+        r500 = hold_g / pk if pk > 0 else None
+    else:
+        hold_g = None
+        r500 = None
     # Pure viscous drainage tail starting at +0.3 s (skips 0..0.3 s mechanical/inertial spike)
     t_tail_ms = None
+    t_tail_censored = False
     r_1s_05s = None
     if len(tail) > 4 and tail[3] >= 15:
         v0 = tail[3]
@@ -147,11 +152,13 @@ def analyze_wait_bins(bins):
         for i in range(4, len(tail)):
             if tail[i] <= ht:
                 pv, cv = tail[i - 1], tail[i]
-                frac = (pv - ht) / max(1.0, (pv - cv))
-                t_tail_ms = ((i - 4) + max(0.0, min(1.0, frac))) * WAIT_BIN_MS
+                denom = pv - cv
+                frac = max(0.0, min(1.0, (pv - ht) / denom)) if denom > 0.0 else 0.0
+                t_tail_ms = ((i - 4) + frac) * WAIT_BIN_MS
                 break
         if t_tail_ms is None:
             t_tail_ms = (len(tail) - 4) * WAIT_BIN_MS
+            t_tail_censored = True
     elif len(tail) > 3 and pk >= 250 and tail[3] < 15 and (len(tail) <= 4 or tail[4] < 10):
         # Strong initial squish that drained completely within 0.3 s -> genuinely thin/fast
         t_tail_ms = 0.0
@@ -164,6 +171,7 @@ def analyze_wait_bins(bins):
         "nbins": len(bins),
         "thalf_ms": thalf_ms,
         "t_tail_ms": t_tail_ms,
+        "t_tail_censored": t_tail_censored,
         "r_1s_05s": r_1s_05s,
         "censored": censored,
         "hold_g": hold_g,
@@ -258,6 +266,10 @@ def _ingest_csv(path, layers, meta):
                     prev_g = gv
 
             lay = inum(get(row, "layer"))
+            # chitu's session counter is zero-based. The detector and the
+            # optional peel_layer in a merged export are already one-based.
+            if is_session and lay is not None:
+                lay += 1
             if lay is None and pfx is not None:
                 lay = inum(get(row, pfx + "layer"))
             if lay is None:
@@ -284,7 +296,14 @@ def _ingest_csv(path, layers, meta):
                 for k in ("rel_v1", "rel_v2", "ret_v1", "ret_v2", "dl_f", "dl_peak_g", "expo_used", "cpu"):
                     v = fnum(get(row, k))
                     if v is not None:
-                        d[k] = v
+                        # The logger may flush a completed release during the
+                        # next wait. Only the motion result belongs to N-1.
+                        dst = d
+                        if lay > 1 and ph in ("wait", "layer", "exposure", "rest") and k in (
+                            "rel_v1", "rel_v2", "dl_f", "dl_peak_g"
+                        ):
+                            dst = layers.setdefault(lay - 1, {"layer": lay - 1})
+                        dst[k] = v
                 if get(row, "heat_on") == "1":
                     d["heat_on"] = 1
 
@@ -299,7 +318,9 @@ def _ingest_csv(path, layers, meta):
                         "max_isl_cm2", "isl_cnt", "max_isl_ymax", "max_cav_cm2", "cav_cnt",
                         "suction", "squish_g", "det_st", "peak_band_cm2", "new_area_cm2",
                         "lim_eff", "auto_flags", "work_gdeg", "shape_r", "chatter_g",
-                        "wait_peaks", "curve_flags", "cfg_on", "cfg_base", "cfg_pmin"
+                        "wait_peaks", "curve_flags", "cfg_on", "cfg_base", "cfg_pmin",
+                        "s2_cmd_ds", "s2_deg", "snap_fired", "snap_cmd_ds", "snap_deg",
+                        "brake_deg", "repull_g", "pull_guard"
                     ):
                         v = fnum(get(row, pfx + k))
                         if v is not None:
@@ -412,10 +433,12 @@ def summarize_bucket(name, sub):
             thalfs.append(wb["thalf_ms"])
             if wb["t_tail_ms"] is not None:
                 ttails.append(wb["t_tail_ms"])
-            r500s.append(wb["r500"])
-            holds.append(wb["hold_g"])
-            if d.get("max_isl_cm2", 0) >= 0.5:
-                hold_isl.append(wb["hold_g"] / d["max_isl_cm2"])
+            if wb["r500"] is not None:
+                r500s.append(wb["r500"])
+            if wb["hold_g"] is not None:
+                holds.append(wb["hold_g"])
+                if d.get("max_isl_cm2", 0) >= 0.5:
+                    hold_isl.append(wb["hold_g"] / d["max_isl_cm2"])
         if d.get("max_isl_cm2", 0) >= 0.5 and d.get("squish_g", 0) > 0:
             sq_isl.append(d["squish_g"] / d["max_isl_cm2"])
 
@@ -463,6 +486,11 @@ def analyze_session(meta, layers):
 
     # Anomalies
     anomalies = []
+    for label, key, mask in (("SECOND_PULL_GUARD", "pull_guard", 1),
+                             ("SHAPE_SHIFT", "curve_flags", 4), ("WORK_DROP", "curve_flags", 2)):
+        hits = [d["layer"] for d in layers if int(d.get(key, 0)) & mask]
+        if hits:
+            anomalies.append(f"{label}: {len(hits)} layers (L {fmt_ranges(hits)})")
     wmax_layers = [d["layer"] for d in layers if d.get("wait_end") == "max"]
     if wmax_layers:
         anomalies.append(f"WAIT_MAX: {len(wmax_layers)} layers hit Max Wait (L {fmt_ranges(wmax_layers)})")
@@ -543,8 +571,8 @@ def analyze_session(meta, layers):
     if clean_body:
         tt = med([d["wb_stats"]["t_tail_ms"] for d in clean_body if d["wb_stats"]["t_tail_ms"] is not None], None)
         th = med([d["wb_stats"]["thalf_ms"] for d in clean_body])
-        r5 = med([d["wb_stats"]["r500"] for d in clean_body])
-        h_isl = med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in clean_body])
+        r5 = med([d["wb_stats"]["r500"] for d in clean_body if d["wb_stats"]["r500"] is not None], None)
+        h_isl = med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in clean_body if d["wb_stats"]["hold_g"] is not None], None)
         ws_b = med([d["wait_s"] for d in clean_body if "wait_s" in d], None)
         v_idx, v_lbl = classify_viscosity(tt, r5, h_isl, ws_b)
         visc_summary["body"] = {
@@ -563,14 +591,14 @@ def analyze_session(meta, layers):
             s1, s2 = clean_body[:k], clean_body[-k:]
             v1, _ = classify_viscosity(
                 med([d["wb_stats"]["t_tail_ms"] for d in s1 if d["wb_stats"]["t_tail_ms"] is not None], None),
-                med([d["wb_stats"]["r500"] for d in s1]),
-                med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in s1]),
+                med([d["wb_stats"]["r500"] for d in s1 if d["wb_stats"]["r500"] is not None], None),
+                med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in s1 if d["wb_stats"]["hold_g"] is not None], None),
                 med([d["wait_s"] for d in s1 if "wait_s" in d], None),
             )
             v2, _ = classify_viscosity(
                 med([d["wb_stats"]["t_tail_ms"] for d in s2 if d["wb_stats"]["t_tail_ms"] is not None], None),
-                med([d["wb_stats"]["r500"] for d in s2]),
-                med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in s2]),
+                med([d["wb_stats"]["r500"] for d in s2 if d["wb_stats"]["r500"] is not None], None),
+                med([d["wb_stats"]["hold_g"] / d["max_isl_cm2"] for d in s2 if d["wb_stats"]["hold_g"] is not None], None),
                 med([d["wait_s"] for d in s2 if "wait_s" in d], None),
             )
             t1 = med([d["tank_c"] for d in s1 if "tank_c" in d], None)
@@ -587,7 +615,7 @@ def analyze_session(meta, layers):
             "n": len(early_lowz),
             "thalf_ms": med([d["wb_stats"]["thalf_ms"] for d in early_lowz]),
             "t_tail_ms": med([d["wb_stats"]["t_tail_ms"] for d in early_lowz if d["wb_stats"]["t_tail_ms"] is not None], None),
-            "r500": med([d["wb_stats"]["r500"] for d in early_lowz]),
+            "r500": med([d["wb_stats"]["r500"] for d in early_lowz if d["wb_stats"]["r500"] is not None], None),
             "sq_p90": pct([d["squish_g"] for d in early_lowz], 90),
         }
 
@@ -1505,13 +1533,13 @@ def print_report(rep):
             e = v["early_lowz"]
             print(
                 f"  Early (L<=50, n={e['n']}): t_tail={fmt_opt(e['t_tail_ms'],'{:.0f}ms')} | t½={e['thalf_ms']:.0f}ms | "
-                f"hold/pk(+0.5s)={e['r500']:.2f} | squish_p90={e['sq_p90']:.0f}g"
+                f"hold/pk(+0.5s)={fmt_opt(e['r500'],'{:.2f}')} | squish_p90={e['sq_p90']:.0f}g"
             )
         if "body" in v:
             b = v["body"]
             print(
                 f"  Clean Body (Z>=5mm, no suction, n={b['n']}): index={b['index']:.2f}x [{b['label']}] | "
-                f"t_tail={fmt_opt(b['t_tail_ms'],'{:.0f}ms')} | hold/pk={b['r500']:.2f} | hold/isl={b['hold_isl']:.0f}g/cm2 | wait={fmt_opt(b['wait_s'], '{:.1f}s')}"
+                f"t_tail={fmt_opt(b['t_tail_ms'],'{:.0f}ms')} | hold/pk={fmt_opt(b['r500'],'{:.2f}')} | hold/isl={fmt_opt(b['hold_isl'],'{:.0f}g/cm2')} | wait={fmt_opt(b['wait_s'], '{:.1f}s')}"
             )
         if "trend" in v:
             tr = v["trend"]
@@ -1572,6 +1600,10 @@ def print_layers_slice(layers, spec):
                 f"{d.get('peak_g',0):5.0f} {d.get('sep_deg',0):4.0f} {int(d.get('auto_flags',0)):4d} "
                 f"{int(d.get('suction',0)):3d} {d.get('tilt_reason','-')}"
             )
+            if "s2_cmd_ds" in d:
+                print("       " + " ".join(f"{key}={d.get(key, '-')}" for key in (
+                    "rel_v2", "s2_cmd_ds", "s2_deg", "snap_fired", "snap_cmd_ds",
+                    "snap_deg", "brake_deg", "repull_g", "pull_guard")))
 
 
 def main():

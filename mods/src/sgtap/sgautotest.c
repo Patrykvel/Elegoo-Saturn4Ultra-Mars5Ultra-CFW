@@ -188,8 +188,8 @@ static void test_fep_lag_viscosity_hinge_and_overhang(void)
     in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 2.5 && st.rel_s1_ds == 80);
     in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 4.0);
     cfg.preset = SGAUTO_PRESET_TOUGH;
-    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 3.2 && st.rel_s1_ds == 100);
-    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 4.2 && st.dw_grad <= 4.3);
+    in.cm2 = 2.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 4.0 && st.rel_s1_ds == 100);
+    in.cm2 = 9.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad >= 5.0 && st.dw_grad <= 5.1);
     in.cm2 = 35.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.2);
 
     /* Waveform closed-loop feedback: 2 consecutive M-peak + Plateau + Chatter layers trigger auto-adjust */
@@ -241,7 +241,7 @@ static void test_idle_preview(void)
     assert(st_del.rel_s1_ds < st_bal.rel_s1_ds && st_bal.rel_s1_ds < st_tgh.rel_s1_ds);
     assert(st_del.ret_s2_ds < st_bal.ret_s2_ds && st_bal.ret_s2_ds < st_tgh.ret_s2_ds);
     assert(st_del.win_deg > st_bal.win_deg && st_bal.win_deg > st_tgh.win_deg);
-    assert(st_tgh.dw_min == 0.4 && st_tgh.dw_win == 0.4 && st_tgh.dw_max == 30.0);
+    assert(st_tgh.dw_min == 0.5 && st_tgh.dw_win == 0.5 && st_tgh.dw_max == 30.0);
     assert(st_bal.dw_min == 0.5 && st_bal.dw_win == 0.5 && st_bal.dw_max == 45.0);
     assert(st_bal.rel_s1_ds == 80 && st_bal.ret_s2_ds == 50);
     assert(st_bal.ret_ang_deg == 30);
@@ -490,7 +490,7 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     cfg.preset = SGAUTO_PRESET_TOUGH;
     in.gauge_hz = 40;
     sgauto_compute_layer(&st, &cfg, &in);
-    assert(st.dw_win == 0.4 && st.dw_min == 0.4 && st.dw_max == 30.0);
+    assert(st.dw_win == 0.5 && st.dw_min == 0.5 && st.dw_max == 30.0);
     in.gauge_hz = 5;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.0 && st.dw_min == 1.0);
@@ -498,7 +498,7 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     cfg.preset = SGAUTO_PRESET_DELICATE;
     in.gauge_hz = 40;
     sgauto_compute_layer(&st, &cfg, &in);
-    assert(st.dw_win == 0.7 && st.dw_min == 0.8);
+    assert(st.dw_win == 0.7 && st.dw_min == 1.0);
     in.gauge_hz = 5;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.2 && st.dw_min == 1.4);
@@ -515,7 +515,7 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     cfg.preset = SGAUTO_PRESET_TOUGH;
     in.gauge_hz = 40;
     sgauto_compute_layer(&st, &cfg, &in);
-    assert(st.dw_win == 0.6 && st.dw_min == 0.6 && st.dw_max == 45.0);
+    assert(st.dw_win == 0.6 && st.dw_min == 0.7 && st.dw_max == 45.0);
     in.gauge_hz = 5;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.0 && st.dw_min == 1.2 && st.dw_max == 45.0);
@@ -535,19 +535,22 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 13.0 && st.dw_max == 45.0);
     in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 15.0);
 
-    /* 3. 4-layer smooth post-raft Return S2 ramp prevents 1-layer jump */
+    /* 3. 4-layer smooth post-raft Return S2 and Release S2 ramp prevents 1-layer jump */
     sgauto_state_reset(&st);
     cfg.preset = SGAUTO_PRESET_BALANCED;
     st.raft_done = 1;
     st.raft_end_layer = 30;
     in.z_mm = 6.0; in.cm2 = 4.0; in.max_isl_cm2 = 0.2; in.isl_cnt = 40; in.gauge_hz = 40;
-    in.layer1 = 31; sgauto_compute_layer(&st, &cfg, &in); int t2_1 = st.ret_s2_ds;
-    in.layer1 = 32; sgauto_compute_layer(&st, &cfg, &in); int t2_2 = st.ret_s2_ds;
-    in.layer1 = 33; sgauto_compute_layer(&st, &cfg, &in); int t2_3 = st.ret_s2_ds;
-    in.layer1 = 34; sgauto_compute_layer(&st, &cfg, &in); int t2_4 = st.ret_s2_ds;
+    in.layer1 = 31; sgauto_compute_layer(&st, &cfg, &in); int t2_1 = st.ret_s2_ds, r2_1 = st.rel_s2_ds;
+    in.layer1 = 32; sgauto_compute_layer(&st, &cfg, &in); int t2_2 = st.ret_s2_ds, r2_2 = st.rel_s2_ds;
+    in.layer1 = 33; sgauto_compute_layer(&st, &cfg, &in); int t2_3 = st.ret_s2_ds, r2_3 = st.rel_s2_ds;
+    in.layer1 = 34; sgauto_compute_layer(&st, &cfg, &in); int t2_4 = st.ret_s2_ds, r2_4 = st.rel_s2_ds;
     assert(t2_1 > 30 && t2_1 < 55);
     assert(t2_1 < t2_2 && t2_2 < t2_3 && t2_3 < t2_4);
     assert(t2_4 == 96);
+    assert(r2_1 > 90 && r2_1 < 110);
+    assert(r2_1 < r2_2 && r2_2 < r2_3 && r2_3 < r2_4);
+    assert(r2_4 == 136);
 
     /* 4. Real L460 Tough fast-wait waveform (bins[pi+3] = 36 < 40) must NOT collapse to 0 ms / Thin */
     tt = sgauto_wait_tail_ms(l460_bins, 14, &r500);
@@ -605,8 +608,126 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     }
 }
 
+static void test_v21_tail_and_smooth_thresholds(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+    double r500, tt;
+    int cens;
+
+    /* P0 §4.1: wait_tail_ms edge cases */
+    const int short4[4] = {800, 600, 450, 300};
+    tt = sgauto_wait_tail_ms_ex(short4, 4, &r500, &cens);
+    assert(tt < 0.0 && r500 < 0.0 && cens == 0);
+
+    const int no_r500[5] = {800, 600, 450, 300, 100};
+    tt = sgauto_wait_tail_ms_ex(no_r500, 5, &r500, &cens);
+    assert(tt >= 0.0 && r500 < 0.0 && cens == 0);
+
+    const int cens9[9] = {800, 600, 450, 300, 280, 260, 240, 200, 170};
+    tt = sgauto_wait_tail_ms_ex(cens9, 9, &r500, &cens);
+    assert(tt >= 499.9 && tt <= 500.1 && cens == 1);
+
+    const int cross11[11] = {800, 600, 450, 300, 280, 260, 240, 200, 170, 130, 80};
+    tt = sgauto_wait_tail_ms_ex(cross11, 11, &r500, &cens);
+    assert(tt >= 549.9 && tt <= 550.1 && cens == 0);
+
+    const int step1g[7] = {500, 100, 50, 30, 16, 15, 12};
+    tt = sgauto_wait_tail_ms_ex(step1g, 7, &r500, &cens);
+    assert(tt >= 199.9 && tt <= 200.1 && cens == 0);
+
+    const int shifted[13] = {5, 20, 800, 600, 450, 300, 280, 260, 240, 200, 170, 130, 80};
+    tt = sgauto_wait_tail_ms_ex(shifted, 13, &r500, &cens);
+    assert(tt >= 549.9 && tt <= 550.1 && cens == 0);
+
+    /* Censored tail must NOT update visc_n or visc_idx */
+    sgauto_state_reset(&st);
+    sgauto_update_viscosity(&st, 0, 10.0, 8.0, 4.0, 0, 800.0, 200.0, 2.0, cens9, 9);
+    assert(st.visc_n == 0);
+
+    /* P1 §4.1: smooth threshold transitions (no binary jumps) */
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.preset = SGAUTO_PRESET_BALANCED;
+    sgauto_state_reset(&st);
+    st.raft_done = 1;
+    st.raft_end_layer = 20;
+    st.visc_n = 4;
+    st.visc_idx = 1.0;
+    memset(&in, 0, sizeof in);
+    in.bot_layers = 5; in.layer1 = 150; in.z_mm = 8.0; in.geom_valid = 1;
+    in.cm2 = 15.0; in.gauge_hz = 40; in.peak_min = 100.0;
+
+    in.max_isl_cm2 = 9.99; sgauto_compute_layer(&st, &cfg, &in); double dwm_a = st.dw_min;
+    in.max_isl_cm2 = 10.00; sgauto_compute_layer(&st, &cfg, &in); double dwm_b = st.dw_min;
+    assert(dwm_b - dwm_a <= 0.11 && dwm_a - dwm_b <= 0.11);
+
+    in.max_isl_cm2 = 11.99; sgauto_compute_layer(&st, &cfg, &in); int t2_a = st.ret_s2_ds;
+    in.max_isl_cm2 = 12.00; sgauto_compute_layer(&st, &cfg, &in); int t2_b = st.ret_s2_ds;
+    assert(t2_b - t2_a <= 2 && t2_a - t2_b <= 2);
+
+    in.max_isl_cm2 = 12.0;
+    st.visc_idx = 1.450; sgauto_compute_layer(&st, &cfg, &in);
+    double w_a = st.dw_win, m_a = st.dw_min, mx_a = st.dw_max;
+    st.visc_idx = 1.451; sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win - w_a <= 0.01 && w_a - st.dw_win <= 0.01);
+    assert(st.dw_min - m_a <= 0.01 && m_a - st.dw_min <= 0.01);
+    assert(st.dw_max - mx_a <= 0.1 && mx_a - st.dw_max <= 0.1);
+}
+
+static void test_recovery_and_early_wait(void)
+{
+    struct sgauto_state s;
+    struct sgauto_cfg cfg = {1, 1, 0};
+    struct sgauto_in in = {.layer1=718, .geom_valid=1, .cm2=8.29,
+        .max_isl_cm2=2.16, .ymax=0.95, .z_mm=28.72, .gauge_hz=40};
+    sgauto_state_reset(&s);
+    sgauto_compute_layer(&s, &cfg, &in);
+    double win = s.win_deg;
+    int min_deg = s.min_deg;
+    assert(sgauto_snap_allowed(&s));
+    sgauto_release_result(&s, 49.7, 1, 1);
+    assert(!sgauto_snap_allowed(&s));
+    sgauto_release_result(&s, 49.7, 0, 0);
+    assert(s.recovery == 4);
+    for (int i = 4; i > 0; i--) {
+        in.preview = 1;
+        sgauto_compute_layer(&s, &cfg, &in);
+        assert(s.recovery == i);
+        in.preview = 0;
+        sgauto_compute_layer(&s, &cfg, &in);
+        assert(sgauto_guard_start(&s, 60) == 49.7 && sgauto_guard_start(&s, 29) == 29);
+        assert(s.rel_s2_ds < 136 && s.win_deg > win && s.min_deg > min_deg);
+        if (i == 4) assert(s.rel_s2_ds == 50);
+        sgauto_release_result(&s, 49.7, 0, 1);
+        in.layer1++;
+    }
+    assert(sgauto_guard_start(&s, 53.7) == 53.7 && sgauto_snap_allowed(&s));
+    sgauto_state_reset(&s);
+    int bins[] = {6000,5500,4800,4300,4100,3900,3700,3500,3300,3000,2700,2400,2100};
+    in.layer1 = 2;
+    in.z_mm = 0.08;
+    in.bot_layers = 4;
+    sgauto_compute_layer(&s, &cfg, &in);
+    double normal = s.dw_win;
+    sgauto_update_viscosity(&s, 1, 0.08, 68, 26, 0, 6000, 3700, 17, bins, 13);
+    in.layer1++;
+    sgauto_compute_layer(&s, &cfg, &in);
+    assert(s.dw_win > normal && s.dw_win <= 1.2 && !s.visc_n && !sgauto_snap_allowed(&s));
+    sgauto_update_viscosity(&s, 1, 0.12, 68, 26, 0, 6000, 3700, 17, bins, 8);
+    assert(s.slow_tail == 0);
+    sgauto_update_viscosity(&s, 1, 0.12, 68, 26, 2, 6000, 3700, 17, bins, 13);
+    assert(s.slow_tail == 0);
+    in.layer1 = 30;
+    in.z_mm = 1.2;
+    sgauto_compute_layer(&s, &cfg, &in);
+    assert(s.rel_s2_ds <= 90);
+}
+
 int main(void)
 {
+    test_recovery_and_early_wait();
     test_wait_preview_and_profile();
     test_limit_geometry_scaling();
     test_auto_n_raft_detection();
@@ -616,6 +737,7 @@ int main(void)
     test_squish_viscosity_index();
     test_physics_v2_support_neck_and_feedforward();
     test_gauge_rate_window_raft_ramp_and_fast_tail();
+    test_v21_tail_and_smooth_thresholds();
     printf("sgautotest: all passed\n");
     return 0;
 }

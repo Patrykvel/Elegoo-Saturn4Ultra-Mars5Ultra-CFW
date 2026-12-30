@@ -77,7 +77,7 @@ typedef int (*t_move_fn)(int, int32_t, uint32_t, int);
 #define tp_sig tp_sig_target
 static int tp_ok;                      /* profile code verified (+ sgheat for state + saver) */
 static const double tp_stock[13] = {50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0};
-static const double tc_def[13]   = {30, 90, 90, 20, 90, 0, 0, 144, 144, 50, 144, 0, 0};
+static const double tc_def[13]   = {20, 100, 30, 30, 90, 30, 50, 140, 50, 80, 136, 30, 50};
 static struct {
     int pending, layer;                /* a profile waiting for a safe moment */
     double v[13];                      /* N, A..Y */
@@ -217,7 +217,7 @@ static void t_write(int reg, int32_t v)
  * reference offset, odd ones at 8 trial offsets (poll/8 apart); the trial whose logged peak is highest relative to the mean
  * of its two reference neighbours wins (> 3 %, else the reference stays). Settings <csvdir>/GSYNC "ON AUTO OFFSET_MS",
  * command "gsync ON AUTO OFF" / "gsync search". Needs the two-stage fix installed (our move wrapper). */
-static struct dl_cfg dl_cfg = {0, 2000, 1, 1};   /* Dynamic lift settings (auto_slow & suction ON by default); the auto search pauses while it is on */
+static struct dl_cfg dl_cfg = {0, 4000, 1, 1};   /* Dynamic lift settings (stress-budget Balanced default, auto_slow & suction ON); the auto search pauses while it is on */
 static struct sp_cfg sp_cfg;                  /* defined below in Smart Peel section */
 static struct sp_suc sp_suc;                  /* hybrid suction cup state, under t_lock */
 static struct sp_det_fail sp_df;              /* on-printer detachment guard state, under t_lock */
@@ -239,7 +239,7 @@ struct sgman_cfg {
     int dl_min;      /* 10..40 deg/s minimum peel start speed */
     int dl_ramp;     /* 4..15 % ramp-up per light layer */
 };
-static struct sgman_cfg man_cfg = {0, 4, 0, 0, 0, 0, 0, 400, 0, 0, 10, 6}; /* Manual v2 settings, under t_lock */
+static struct sgman_cfg man_cfg = {1, 4, 1, 1, 1, 3500, 1, 400, 1, 1, 10, 8}; /* Manual v2 settings (Balanced base defaults), under t_lock */
 static struct sgauto_state man_st;                                         /* Manual v2 raft/neck live state, under t_lock */
 static struct sgauto_cfg ta_cfg = {0, SGAUTO_PRESET_BALANCED, 0}; /* Full Auto Tilt Control overlay, under t_lock */
 static struct sgauto_state ta_st;                                 /* Full Auto live state, under t_lock */
@@ -487,7 +487,7 @@ static struct { int layer, kind, lim; double peak, start, sep; } dl_hist[14];   
 static int dl_nh;
 
 /* ---- datalogger columns (sglog.c): the X tilt speeds of each release / return and the Dynamic lift separation angle ----
- * rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f on the first CSV row after the move (deg/s as sent to the chip; v2 empty when the
+ * rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f on the first CSV row after the move (planned deg/s; v2 empty when the
  * move has one stage). sep_deg / sep_kind (sep | nopeel | none) come from Dynamic lift (empty when it is off). Own lock, never
  * held together with another one. */
 static pthread_mutex_t tcsv_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -957,6 +957,11 @@ static int dl_decide(int kind, uint32_t *speed, uint32_t *vfast)
             }
         }
         start = dl_start_ds(&dl_ctl, base);
+        double guarded = sgauto_guard_start(&ta_st, start);
+        if (guarded < start) {
+            start = guarded;
+            dl_ctl.f = start / base;
+        }
         pthread_mutex_unlock(&t_lock);
     } else {
         struct sgman_cfg mc;
@@ -1095,7 +1100,7 @@ static void dl_finish(const struct dl_fin *f)     /* no SPI lock held */
 #define SP_HIST 14
 
 static uint32_t xm_axis(double *dps);
-static struct sp_cfg sp_cfg = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 100, 0};
+static struct sp_cfg sp_cfg = {0, 45, 140, 20, 11.0, 35.0, 0.0, 1, 100, 0};
 static struct sp_geom sp_cur_geom;
 static double sp_cur_peak_band, sp_cur_new_area;
 static unsigned sp_geom_seq;
@@ -1132,6 +1137,8 @@ struct sp_fin {
     double max_cav_cm2, tot_cav_cm2, max_cav_ymax, squish_g;
     double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
     double trig_deg, brake_v_ds;
+    double s2_ds, s2_deg, snap_ds, snap_deg, brake_deg, repull_g;
+    int pull_guard, unstable;
     struct sp_cfg cfg;
     struct sgcurve_acc cacc;
     double work_gdeg, chatter_g, plateau_deg;
@@ -1142,7 +1149,7 @@ struct sp_fin {
 
 static struct {
     const char *tilt_reason;
-    int layer, active, shortened, zones;
+    int layer, active, shortened, zones, snap_fired;
     double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, peak_g, sep_deg;
 } sp_hist[SP_HIST];
 static int sp_nh, sp_saved_n, sp_idle = 1, sp_sensor_alerted;
@@ -1171,7 +1178,8 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
         "cfg_on,cfg_min,cfg_base,cfg_bl,cfg_follow,cfg_reb,cfg_vis,cfg_gpct,cfg_pmin,t_ms,"
         "max_isl_cm2,isl_cnt,max_isl_ymax,max_cav_cm2,cav_cnt,max_cav_ymax,suction,squish_g,det_st,"
         "peak_band_cm2,new_area_cm2,lim_eff,auto_flags,"
-        "work_gdeg,shape_r,chatter_g,wait_peaks,curve_flags,curve_bins,wait_bins,printer,tilt_reason\n";
+        "work_gdeg,shape_r,chatter_g,wait_peaks,curve_flags,curve_bins,wait_bins,printer,tilt_reason,"
+        "s2_cmd_ds,s2_deg,snap_fired,snap_cmd_ds,snap_deg,brake_deg,repull_g,pull_guard\n";
     char path[160], prev[168], jpath[272], line[1280], tbuf[20], cbuf[288], wbuf[SGCURVE_WBINS * 6 + 12];
     int n, cn = 0, wn = 0;
     time_t now;
@@ -1195,7 +1203,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
                  "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu,%.2f,%d,%.2f,%.2f,%d,%.2f,%d,%.1f,%d,%.2f,%.2f,%d,%d,"
-                 "%.0f,%d,%.1f,%d,%d,%s,%s,%s,%s\n",
+                 "%.0f,%d,%.1f,%d,%d,%s,%s,%s,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%.1f,%d\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
@@ -1205,7 +1213,9 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
                  (unsigned long long)f->t_ms, f->max_isl_cm2, f->isl_cnt, f->max_isl_ymax,
                  f->max_cav_cm2, f->cav_cnt, f->max_cav_ymax, f->suction, f->squish_g, f->det_st,
                  f->peak_band_cm2, f->new_area_cm2, f->lim_eff, f->auto_flags,
-                 f->work_gdeg, f->shape_r, f->chatter_g, f->wait_peaks, f->curve_flags, cbuf, wbuf, SG_BOARD, f->tilt_reason);
+                 f->work_gdeg, f->shape_r, f->chatter_g, f->wait_peaks, f->curve_flags, cbuf, wbuf, SG_BOARD, f->tilt_reason,
+                 f->s2_ds, f->s2_deg, f->snap_ds > 0.0, f->snap_ds, f->snap_deg,
+                 f->brake_deg, f->repull_g, f->pull_guard);
     if (n <= 0 || n >= (int)sizeof line)
         return;
     sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
@@ -1402,18 +1412,18 @@ static int sgtilt_auto_wait(int layer0, double *grad, double *win, double *min_s
 /* ---- Manual v2 advanced settings (<csvdir>/MANUAL_ADV) ---- */
 static void man_cfg_defaults(struct sgman_cfg *c)
 {
-    c->raft_auto = 0;
+    c->raft_auto = 1;
     c->raft_ramp = 4;
-    c->dw_rate = 0;
-    c->dw_win_auto = 0;
-    c->dw_area = 0;
-    c->ret_squish = 0;
-    c->dl_smode = 0;
+    c->dw_rate = 1;
+    c->dw_win_auto = 1;
+    c->dw_area = 1;
+    c->ret_squish = 3500;
+    c->dl_smode = 1;
     c->dl_stress = 400;
-    c->dl_neck = 0;
-    c->dl_aw = 0;
+    c->dl_neck = 1;
+    c->dl_aw = 1;
     c->dl_min = 10;
-    c->dl_ramp = 6;
+    c->dl_ramp = 8;
 }
 
 static int man_valid(const double v[12])
@@ -1725,7 +1735,7 @@ static int sgtilt_auto_json(char *buf, size_t len)
                     "\"fep\":%.1f,\"visc\":%.2f,\"visc_n\":%d,\"visc_cls\":%d,"
                     "\"visc_tail\":%.0f,\"visc_tr\":%.2f,\"visc_run\":%d,\"visc_bn\":%d,"
                     "\"nk\":%.1f,\"fn\":%.2f,\"aw\":%d,\"deff\":%.1f,"
-                    "\"raft\":%d,\"rn\":%d,\"l\":%d}",
+                    "\"recovery\":%d,\"slow_tail\":%.2f,\"raft\":%d,\"rn\":%d,\"l\":%d}",
                     ok, c.on, c.preset, sgauto_stress_g(&c), c.stress_g, s.flags,
                     s.lim_eff, s.eff_peel_cm2, s.peak_band_cm2, s.new_area_cm2,
                     s.rel_s1_ds, s.rel_s2_ds, s.ret_s1_ds, s.ret_s2_ds, s.ret_ang_deg,
@@ -1734,7 +1744,7 @@ static int sgtilt_auto_json(char *buf, size_t len)
                     s.fep_n > 0 ? s.fep_lag_deg : 0.0, s.visc_idx,
                     s.visc_n, s.visc_cls, s.visc_tail_ms, vtr, s.visc_thick_run, s.visc_body_n,
                     s.neck_min_cm2, s.f_neck, aw_now, deff_now,
-                    (s.flags & SGAUTO_F_RAFT) ? 1 : 0, s.raft_end_layer, s.cur_layer);
+                    s.recovery, s.slow_tail, (s.flags & SGAUTO_F_RAFT) ? 1 : 0, s.raft_end_layer, s.cur_layer);
 }
 
 static int sgtilt_curve_json(char *buf, size_t len)
@@ -1844,7 +1854,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         cfg.rebound_pct = ta_st.rebound_pct;
         cfg.vis_mode = 1;
         cfg.geom_pct = 100;
-        cfg.snap = sp_cfg.snap; /* user opt-in snap-off stays respected */
+        cfg.snap = sp_cfg.snap && sgauto_snap_allowed(&ta_st);
         sp_cfg_clamp(&cfg);
         auto_fl = ta_st.flags;
         lim_eff = ta_st.lim_eff;
@@ -1921,6 +1931,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         double pmin = sg_peel_peakmin();
         double ref_raw = 0.0;
         sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, k_eff);
+        sp.det.full_auto = auto_on;
         sgcurve_acc_reset(&sp.cacc);
         {
             int hz = sg_gauge_hz();
@@ -1979,6 +1990,14 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->peak_min = sp.det.peak_min;
     f->trig_deg = sp.det.triggered ? sp.det.trig_deg : 0.0;
     f->brake_v_ds = sp.brake_v_ds;
+    f->s2_ds = sp.det.s2_ds;
+    f->s2_deg = sp.det.s2_deg;
+    f->snap_ds = sp.det.snap_ds;
+    f->snap_deg = sp.det.snap_deg;
+    f->brake_deg = sp.det.brake_deg;
+    f->repull_g = sp.det.repull_g;
+    f->pull_guard = sp.det.pull_guard;
+    f->unstable = sp.det.unstable;
     f->cfg = sp.cfg;
     f->cacc = sp.cacc;
     f->work_gdeg = 0.0;
@@ -2019,16 +2038,19 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         if (sp.active && !sp.det.full_stroke) {
             double stop_target = sp_det_stop_target(&sp.det, &sp.cfg);
             if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && stop_target - deg <= 45.0) {
-                uint32_t cap = (uint32_t)(50.0 / T_DEG + 0.5);
-                if (dl.start_ds >= 49.5 || stop_target - deg <= 12.0 + sp.det.brake_lead)
+                double allowed = sp_short_s2(dl.start_ds, vf * T_DEG, stop_target - deg, sp.det.brake_lead);
+                vf = (uint32_t)(allowed / T_DEG + 0.5);
+                if (sp.det.full_auto && sp.cfg.snap && vf && sp_snap_ready(&sp.det, sp.lim_eff)) {
+                    sp.det.pending_snap_ds = allowed;
                     vf = 0;
-                else if (vf > cap)
-                    vf = cap;
+                }
             }
         }
         if (vf && !dl.switched && !sp.braking && t_read(R_XTARGET) == dl.target) {
             t_write(R_VMAX, (int32_t)vf);
             sp.cur_vmax_ds = (double)vf * T_DEG;
+            sp.det.s2_ds = sp.cur_vmax_ds;
+            sp.det.s2_deg = deg;
             dl.switched = 1;
             sp.det.vfast_boosted = 1;
             t_row("DLU", x, dl.target, (long)vf);
@@ -2041,6 +2063,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         t_sw.pending = 0;          /* cancel any pending stage-2 speed switch */
         dl.switched = 1;           /* prevent Dynamic Lift from writing VMAX while braking */
         t_write(R_VMAX, 0);        /* smooth hardware ramp deceleration */
+        sp.det.brake_deg = deg;
         sp.braking = 1;
         sp.brake_x = x;
         sp.brake_still = 0;
@@ -2129,7 +2152,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     }
     if (ta_active_locked() && !sl.active) {
         cfg = sp.cfg;
-        cfg.snap = sp_cfg.snap;
+        cfg.snap = sp.cfg.snap && sp_cfg.snap;
     } else {
         cfg = sp_cfg;
         sp.cfg = cfg;
@@ -2171,6 +2194,13 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             !sp.braking && !sp_det_sec_pull(&sp.det)) {
             uint32_t snap_v = (dl.armed && dl.gen == sp.gen && dl.vfast) ? dl.vfast
                             : (t_sw.pending ? t_sw.v2 : 0);
+            if (sp.det.full_auto) {
+                /* Never resurrect a skipped or capped S2. Recheck tension at
+                 * the actual burst and leave room for the calibrated brake. */
+                double rem = sp_det_stop_target(&sp.det, &cfg) - deg;
+                double ds = sp_auto_snap_ds(&sp.det, sp.lim_eff, sp.cur_vmax_ds, rem, deff_local);
+                snap_v = (uint32_t)(ds / T_DEG);
+            }
             if (snap_v) {
                 double stop_target = sp_det_stop_target(&sp.det, &cfg);
                 if (stop_target < SP_MAX_DEG - SP_STOP_MARGIN && deg >= stop_target - 12.0 && deg < stop_target - 1.0 &&
@@ -2179,6 +2209,12 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
                     t_sw.pending = 0;
                     t_write(R_VMAX, (int32_t)snap_v);
                     sp.cur_vmax_ds = (double)snap_v * T_DEG;
+                    sp.det.snap_ds = sp.cur_vmax_ds;
+                    sp.det.snap_deg = deg;
+                    if (!sp.det.s2_ds) {
+                        sp.det.s2_ds = sp.cur_vmax_ds;
+                        sp.det.s2_deg = deg;
+                    }
                     dl.switched = 1;
                     t_row("SNB", x, sp.target, (long)snap_v);
                 }
@@ -2279,6 +2315,8 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
         }
     }
     pthread_mutex_lock(&t_lock);
+    if (!wave_valid || !fo.sensor_ok)
+        ta_st.slow_tail = 0.0;
     {
         int auto_on = ta_active_locked();
         int eff_lim = auto_on ? (fo.lim_eff > 0 ? fo.lim_eff : ta_st.lim_eff) : dl_cfg.limit;
@@ -2305,10 +2343,15 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
         if (fo.auto_flags & SGAUTO_F_ON)
             sgauto_update_feedback(&ta_st, (fo.auto_flags & SGAUTO_F_RAFT) ? 1 : 0, fo.kind,
                                fo.cm2 > 0.05 ? 1 : 0, fo.cm2, fo.max_isl_cm2,
-                               fo.geom_deg, fo.sep_deg, fo.reb_lost, fo.suction,
+                               fo.geom_deg, fo.sep_deg, fo.reb_lost || fo.pull_guard, fo.suction,
                                0.0, -1.0, 0.0);
         {
             sgcurve_finish(&sp_curve, &fo.cacc, fo.layer, in_r, fo.cm2, fo.peak_g, w_pks);
+            if ((fo.auto_flags & SGAUTO_F_ON) && !in_r && ta_active_locked()) {
+                int abnormal = fo.pull_guard || (sp_curve.flags & (SGCURVE_F_SHAPE_SHIFT | SGCURVE_F_WORK_DROP));
+                sgauto_release_result(&ta_st, fo.start_ds, abnormal,
+                                      fo.cacc.n >= 4 && !fo.unstable && fo.kind >= 0 && fo.kind < 2);
+            }
             if (fo.auto_flags & SGAUTO_F_ON)
                 sgauto_update_wave_valid(&ta_st, in_r, sp_curve.flags, fo.cacc.n >= 10, wave_valid);
             fo.work_gdeg = sp_curve.work_gdeg;
@@ -2357,6 +2400,7 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
     sp_hist[sp_nh].layer = fo.layer;
     sp_hist[sp_nh].active = fo.active;
     sp_hist[sp_nh].shortened = fo.shortened;
+    sp_hist[sp_nh].snap_fired = fo.snap_ds > 0.0;
     sp_hist[sp_nh].zones = fo.zones;
     sp_hist[sp_nh].geom_deg = fo.geom_deg;
     sp_hist[sp_nh].gate_deg = fo.gate_deg;
@@ -2510,10 +2554,11 @@ static int sgtilt_peel_json(char *buf, size_t len)
     ssum = sp_saved_sum;
     n = snprintf(buf, len,
                  ",\"peel\":{\"ok\":%d,\"on\":%d,\"min\":%d,\"base\":%d,\"bl\":%d,"
-                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"snap\":%d,\"gpct\":%d,\"pmin\":%.1f,\"suc\":%d,\"sn\":%d,\"sav\":%.1f,\"tilt_reason\":\"%s\",\"h\":[",
+                 "\"win\":%.1f,\"grad\":%.1f,\"band\":%.1f,\"vis\":%d,\"snap\":%d,\"gpct\":%d,\"pmin\":%.1f,\"suc\":%d,\"sn\":%d,\"sav\":%.1f,"
+                 "\"snap_fired\":%d,\"tilt_reason\":\"%s\",\"h\":[",
                  ok, c.on, c.min_deg, c.base_deg, c.base_layers,
                  c.win_deg, c.rebound_pct, c.band_g, c.vis_mode, c.snap, c.geom_pct, sg_peel_peakmin(), sp_suc.state, sn, sn > 0 ? ssum / sn : 0.0,
-                 nh ? sp_hist[nh - 1].tilt_reason : "");
+                 nh ? sp_hist[nh - 1].snap_fired : 0, nh ? sp_hist[nh - 1].tilt_reason : "");
     for (int i = 0; i < nh && n < (int)len - 96; i++) {
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.1f]",
                       i ? "," : "", sp_hist[i].layer, sp_hist[i].active, sp_hist[i].shortened,
@@ -2709,6 +2754,10 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
                    step == 0 || (step > 0 ? 1 : -1) != dir ||
             (x - (t_st1.t1 - dir * lead)) * dir >= 0) {
             t_write(R_VMAX, (int32_t)speed);   /* reversing, or the angle is passed: now */
+            if (dlo == 3 && dir > 0) {
+                sp.det.s2_ds = speed * T_DEG;
+                sp.det.s2_deg = (x - sp.x0) * T_DEG;
+            }
             t_row("S2N", x, t2, (long)speed);
         } else {
             int32_t sw_t1 = t_st1.t1;
@@ -2830,8 +2879,11 @@ static int t_poll(void)
         } else if ((x - (t_sw.t1 - t_sw.dir * t_sw.lead)) * t_sw.dir >= 0) {
             if (t_read(R_XTARGET) == t_sw.t2) {
                 t_write(R_VMAX, (int32_t)t_sw.v2);
-                if (sp.armed && t_sw.dir > 0)
+                if (sp.armed && t_sw.dir > 0) {
                     sp.cur_vmax_ds = (double)t_sw.v2 * T_DEG;
+                    sp.det.s2_ds = sp.cur_vmax_ds;
+                    sp.det.s2_deg = (x - sp.x0) * T_DEG;
+                }
                 done = 1;
                 sw_deg = x * T_DEG;
                 late_ms = (double)((x - t_sw.t1) * t_sw.dir) * 1000.0 /

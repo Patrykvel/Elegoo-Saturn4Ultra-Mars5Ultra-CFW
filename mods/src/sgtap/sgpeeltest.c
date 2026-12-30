@@ -234,8 +234,8 @@ static void test_large_flat_rebound_guard(void)
         vf |= sp_det_feed(&d, &cfg, -6400.0, 32.0 + 0.2 * i);
     assert((vf & 2) != 0);
     assert(sp_rebound_pct(&d) >= 35.9 && sp_rebound_pct(&d) <= 36.1);
-    assert((sp_det_angle(&d, &cfg, d.vfast_deg + 11.0) & 1) == 0);
-    assert((sp_det_angle(&d, &cfg, d.vfast_deg + 12.1) & 1) != 0);
+    assert((sp_det_angle(&d, &cfg, d.vfast_deg + cfg.win_deg - 1.0) & 1) == 0);
+    assert((sp_det_angle(&d, &cfg, d.vfast_deg + cfg.win_deg + 0.1) & 1) != 0);
     printf("PASS test_large_flat_rebound_guard: vfast_deg=%.1f trig_deg=%.1f\n", d.vfast_deg, d.trig_deg);
 }
 
@@ -1076,8 +1076,70 @@ static void test_brake_lead_compensation_and_safety(void)
     printf("PASS test_brake_lead_compensation_and_safety: lead=%.1f deff=%.1f\n", lead, deff);
 }
 
+static void test_auto_repull(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+    struct sp_geom gm = {.valid=1, .cm2=8.25, .zones=2, .ymax=0.95, .max_island_cm2=2.17};
+    sp_cfg_defaults(&cfg);
+    cfg.vis_mode = cfg.snap = 1;
+    cfg.rebound_pct = 35;
+    for (int automatic = 0; automatic <= 1; automatic++) {
+        for (int n = 2; n <= 4; n += 2) {
+            sp_det_start(&d, &cfg, &gm, 717, 0, 1);
+            d.gate_deg = d.vfast_gate = 65.7;
+            d.nrise = n;
+            d.full_auto = automatic;
+            sp_det_feed(&d, &cfg, -2349, 10.4);
+            for (int j = 0; j < n; j++)
+                sp_det_feed(&d, &cfg, -600, 13 + j);
+            assert(d.peak_sep && !d.vfast_fired);
+            sp_det_feed(&d, &cfg, -441, 22);
+            assert(sp_snap_ready(&d, 2660) && !sp_snap_ready(&d, 2200));
+            d.pending_snap_ds = 50;
+            assert(sp_auto_snap_ds(&d, 2660, 10, 12, 200) == 50);
+            assert(sp_auto_snap_ds(&d, 2660, 10, 12, 65) < 38);
+            assert(sp_auto_snap_ds(&d, 2660, 42, 12, 65) == 0);
+            assert(sp_auto_snap_ds(&d, 2660, 10, 1, 200) == 0);
+            d.unstable = 1;
+            assert(sp_auto_snap_ds(&d, 2660, 10, 12, 200) == 0);
+            d.unstable = 0;
+            sp_det_feed(&d, &cfg, -900, 57);
+            assert(!d.pull_guard && !sp_snap_ready(&d, 2660));
+            sp_det_feed(&d, &cfg, -1183, 60);
+            sp_det_feed(&d, &cfg, -1275, 64);
+            assert(!d.reb_lost && d.repull_g == 834 && d.pull_guard == automatic);
+            int ev = sp_det_angle(&d, &cfg, 66);
+            assert(automatic ? ev == 0 : ev == 3);
+            if (automatic) {
+                assert(!sp_det_feed(&d, &cfg, -20, 85));
+                assert(!sp_det_angle(&d, &cfg, 120));
+                assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "SECOND_PULL"));
+            }
+        }
+    }
+    /* A single spike must not latch, and drag after a speed change is excluded. */
+    sp_det_start(&d, &cfg, &gm, 718, 0, 1);
+    d.full_auto = d.peak_sep = 1;
+    d.sep_min_g = d.layer_min_g = -2200;
+    d.last_g = d.recovered_g = -200;
+    sp_track_pull(&d, -1100);
+    assert(d.pull_rises && !d.pull_guard);
+    sp_track_pull(&d, -100);
+    assert(!sp_det_sec_pull(&d));
+    d.vfast_boosted = 1;
+    sp_track_pull(&d, -1500);
+    sp_track_pull(&d, -1700);
+    assert(!d.pull_guard && d.repull_g == 900);
+    assert(sp_short_s2(10, 136, 14, 0) == 50);
+    assert(sp_short_s2(10, 136, 14, 2) == 0);
+    assert(sp_short_s2(50, 136, 40, 0) == 0);
+    assert(sp_short_s2(10, 136, 50, 0) == 136);
+}
+
 int main(void)
 {
+    test_auto_repull();
     test_late_pull_and_suction_gate();
     test_warning_expiry();
     test_tilt_reasons();

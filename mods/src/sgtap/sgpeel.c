@@ -502,6 +502,10 @@ struct sp_det {
     int vfast_fired;           /* 1 = unified detector approved Dynamic Lift vfast speedup */
     int vfast_boosted;         /* 1 = tilt motor actually sped up (vfast/snap): freeze DL peak */
     int snap_fired;            /* 1 = final 12 deg high-speed snap-off burst fired (suppresses drag sec_pull) */
+    int full_auto, pull_rises, pull_guard, unstable;
+    double pending_snap_ds;
+    double recovered_g, repull_g; /* best recovery and largest renewed tension before acceleration */
+    double s2_ds, s2_deg, snap_ds, snap_deg, brake_deg; /* executed commands, zero if absent */
     double pre_vfast_min_g;    /* most negative force at start_ds (before vfast/snap speed-up) */
     double sep_deg;            /* angle at which peak_sep or nopeel confirmed (stop_target base) */
     double vfast_deg;          /* angle at which Dynamic Lift vfast fired */
@@ -549,8 +553,8 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->on = 0;
     c->min_deg = 45;
     c->base_deg = 140;
-    c->base_layers = 30;
-    c->win_deg = 12.0;
+    c->base_layers = 20;
+    c->win_deg = 11.0;
     c->rebound_pct = 35.0;  /* rebound % */
     c->band_g = 0.0;
     c->vis_mode = 1;   /* Geometry gate ON by default (switchable Off in GUI) */
@@ -778,7 +782,7 @@ static int sp_det_sec_pull(const struct sp_det *d)
     double pmin = d->peak_min > 0.0 ? d->peak_min : SP_DL_PEAKMIN;
     if (d->snap_fired)
         return 0;
-    if (d->reb_lost)
+    if (d->reb_lost || d->pull_guard || d->pull_rises)
         return 1;
     return (d->peak_sep || d->nopeel) &&
            (-d->layer_min_g >= pmin) && (d->layer_min_g < d->sep_min_g - 150.0);
@@ -853,6 +857,34 @@ static double sp_brake_deff_update(double prev_deff, double brake_v_ds, double b
     return 0.75 * prev_deff + 0.25 * meas;
 }
 
+/* Full Auto: a requested flick is not permission to override an S2 veto.
+ * A short run can defer its capped S2 until the final 12 degrees. */
+static int sp_snap_ready(const struct sp_det *d, int limit_g)
+{
+    return !d->full_stroke && !d->unstable && !sp_det_sec_pull(d) &&
+           (d->nopeel || (d->peak_sep && sp_rebound_pct(d) >= 70.0)) &&
+           limit_g > 0 && -d->layer_min_g < limit_g;
+}
+
+static double sp_short_s2(double start, double requested, double remaining, double lead)
+{
+    if (remaining > 45.0)
+        return requested;
+    if (start >= 49.5 || remaining <= 12.0 + lead)
+        return 0.0;
+    return requested > 50.0 ? 50.0 : requested;
+}
+
+static double sp_auto_snap_ds(const struct sp_det *d, int limit_g, double current, double rem, double deff)
+{
+    if (rem > 12.0 || rem <= 1.0 || deff <= 0.0 ||
+        d->pending_snap_ds <= current || !sp_snap_ready(d, limit_g))
+        return 0.0;
+    double cap = sp_sqrt(2.0 * deff * (rem - 1.0));
+    double ds = d->pending_snap_ds < cap ? d->pending_snap_ds : cap;
+    return ds > current ? ds : 0.0;
+}
+
 static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, double deg)
 {
     int ev = 0;
@@ -874,10 +906,10 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
     }
 
     /* Unified Dynamic Tilt early-stop (bit 0): max(gate_deg, sep_deg + follow_through),
-     * minus guarded TMC5130 braking lead (disabled when snap-off burst is active). */
+     * minus guarded TMC5130 braking lead (Manual snap-off retains its original timing). */
     if (!d->full_stroke && !d->triggered && d->vfast_fired && deg < SP_MAX_DEG - SP_STOP_MARGIN && !sec_pull) {
         double stop_target = sp_det_stop_target(d, cfg);
-        double lead = cfg->snap ? 0.0 : d->brake_lead;
+        double lead = (!d->full_auto && cfg->snap) ? 0.0 : d->brake_lead;
         double trig_at;
         if (lead < 0.0) lead = 0.0;
         if (lead > SP_BRAKE_LEAD_MAX) lead = SP_BRAKE_LEAD_MAX;
@@ -898,6 +930,31 @@ static int sp_det_eval_triggers(struct sp_det *d, const struct sp_cfg *cfg, doub
         }
     }
     return ev;
+}
+
+/* A second part can start pulling without crossing the original rebound
+ * threshold. Only use fresh pre-boost conversions: drag after S2 is ambiguous.
+ * Latch through this stroke, retaining the original 140 degree target at S1. */
+static void sp_track_pull(struct sp_det *d, double g)
+{
+    double peak = -d->sep_min_g;
+    if (!d->peak_sep || d->snap_fired || d->vfast_boosted || d->triggered)
+        return;
+    if (g > d->recovered_g)
+        d->recovered_g = g;
+    double rise = d->recovered_g - g;
+    if (rise > d->repull_g)
+        d->repull_g = rise;
+    if (!d->full_auto || d->full_stroke || peak < 1000.0 || peak < 2.0 * d->peak_min)
+        return;
+    /* Hold the gate on the first rising sample, require a second, stronger
+     * one before committing to a full stroke. */
+    if (g < d->last_g && rise >= 0.15 * peak) {
+        if (++d->pull_rises >= 2 && -g >= 0.40 * peak && rise >= 0.25 * peak)
+            d->pull_guard = 1;
+    } else {
+        d->pull_rises = 0;
+    }
 }
 
 /* Feed one gauge sample (raw, deg):
@@ -931,6 +988,7 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
     }
     if (!d->vfast_boosted && !d->snap_fired && (d->n == 0 || g < d->pre_vfast_min_g))
         d->pre_vfast_min_g = g;
+    sp_track_pull(d, g);
     d->prev_g = g;
     d->last_g = g;
     d->last_sample_deg = deg;
@@ -964,11 +1022,14 @@ static int sp_det_feed(struct sp_det *d, const struct sp_cfg *cfg, double raw, d
         }
     }
 
+    if (d->reb_lost)
+        d->unstable = 1;
     {
         int nrise = d->nrise > 0 ? d->nrise : SP_DL_NRISE;
         if (!d->peak_sep && -d->layer_min_g >= pmin &&
             (d->reb_hold >= nrise || d->buoy_hold >= nrise)) {
             d->peak_sep = 1;
+            d->recovered_g = g;
             d->reb_lost = 0;
             d->sep_min_g = d->layer_min_g;
             d->sep_deg = deg;

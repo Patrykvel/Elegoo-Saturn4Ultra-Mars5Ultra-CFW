@@ -71,7 +71,7 @@ static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
 static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
 /* Variant B: optional override for early layers 1..n (n = 0 -> disabled, main wset applies to all layers) */
-static struct { int n; double grad, min, maxw; } wearly = {20, 7.0, 2.0, 45.0};
+static struct { int n; double grad, min, maxw; } wearly = {20, 10.0, 0.5, 60.0};
 
 
 static int w_ok;                       /* code verified */
@@ -101,7 +101,7 @@ static int sgefc_need_prearm(int layer, int bot, int trans);
 static int sglumen_busy_wait(void);
 static int e_uv_sig_ok(void);                            /* sgexpo.c */
 static volatile pid_t w_pid;           /* process running the wait thread */
-static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, SG_HAS_HEATER, 1, 0, 3.5, 1.0, 1.0, WOV_CEIL_DEF};
+static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, SG_HAS_HEATER, 1, 0, 5.0, 0.5, 0.5, WOV_CEIL_DEF};
 static int wait_is_early(int layer0)
 {
     return wearly.n > 0 && layer0 + 1 <= wearly.n;
@@ -840,10 +840,10 @@ static void sgset_cmd(const char *c, char *res, size_t len)
     int named;
     wsnap_t ws;
     int n, dw, wh, db, wt, au, hp, tpre, tprint, tilt, slow, ui, ui_i, ui_p;
-    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 2000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
-    int has_fan = 0, has_peel = 0, peel_snap = -1, has_tauto = 0, tautov[3] = {0, 1, 0}, has_man = 0, manv[12] = {0, 4, 0, 0, 0, 0, 0, 400, 0, 0, 10, 6}, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
-    double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 30, 12.0, 35.0, 0.0, 1, 0}, min2 = 1.0, grad2 = 3.0;
-    double egrad = 7.0, emin = 2.0, emax = 45.0;
+    int ext, gs_on = 0, gs_au = 1, gs_off = 0, ov, beep, ext2, zo = 0, t2 = 0, sen = 1, jl = 1, ext3 = 0, dlv[7] = {0, 4000, 1500, 20, 5, 0, 1}, dl_as = -1, dl_suc = -1, tcon = 0, ext4_defaults = 0;
+    int has_fan = 0, has_peel = 0, peel_snap = -1, has_tauto = 0, tautov[3] = {0, 1, 0}, has_man = 0, manv[12] = {1, 4, 1, 1, 1, 3500, 1, 400, 1, 1, 10, 8}, fanv[7] = {0, 60, 100, 30, 40, 40, 1}, ext6 = 0, min2n = 0, ng = 20, has_maxw = 0, ext7 = 0, en = 20, ext8 = 0, vat_on = 1, vat_det = 1, vat_beep = 0;
+    double g, w, m, maxw = WOV_CEIL_DEF, tv[13], sv[6], peelv[9] = {0, 45, 140, 20, 11.0, 35.0, 0.0, 1, 0}, min2 = 0.5, grad2 = 5.0;
+    double egrad = 10.0, emin = 0.5, emax = 60.0;
     if (!w_ok) {
         snprintf(res, len, "error: settings not available (unknown app version or disabled)");
         return;
@@ -999,7 +999,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         }
     } else if (strncmp(c, "defaults", 8) == 0) {
         dw = 0; wh = h_heat ? 1 : 0; db = 1; wt = 0; au = 1;
-        g = 3.5; w = 1.0; m = 1.0;
+        g = 5.0; w = 0.5; m = 0.5;
         hp = 1; tpre = 30; tprint = 40;
         tilt = 0;                      /* the stored custom values stay: only the switch goes off (below) */
         sgtilt_stock(tv);
@@ -1008,7 +1008,7 @@ static void sgset_cmd(const char *c, char *res, size_t len)
         ui = 1; ui_i = 50; ui_p = 200;
         ext = 1; gs_on = 1; gs_au = 1; gs_off = 0; ov = 0; beep = 0;
         ext2 = 1; zo = 0; t2 = 0; sen = 1; jl = 1;
-        ext3 = 1; dl_as = 0; dl_suc = 1;
+        ext3 = 1; dl_as = 1; dl_suc = 1;
         tcon = 0;
         ext4_defaults = 1;
         has_fan = 1; has_peel = 1; peel_snap = 0; has_tauto = 1; has_man = 1;

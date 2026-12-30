@@ -22,8 +22,8 @@
  *   heating is not available). wait_s/wait_end/heat_w (sgwait.c): on the first row after each
  *   wait after retract: the wait used (s), settled|max|off, 1 = heated in the wait.
  *   cpu = the printer's CPU use in % (busy share of all cores over the last 2 s, sgsys.c; empty before the first value).
- *   rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f (sgtilt.c): on the first row after a release / return: X tilt speeds in deg/s as sent
- *   to the chip (v2 empty = one stage; Dynamic lift: v1 = its start speed, v2 = the fast speed), Dynamic lift's separation angle in deg
+ *   rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f (sgtilt.c): on the first row after a release / return: planned X tilt speeds
+ *   in deg/s (v2 empty = one stage; see peel s2_cmd_ds for the applied command), Dynamic lift's separation angle in deg
  *   and how it ended (sep | nopeel | none), dl_peak_g = the peel peak of that release in g, dl_f = its start speed / the set speed, all empty when not applicable. csv_printf lines are limited to 383 chars.
  *   z_ret_mm,z_step_um (sgzmon.c): on the first row after the start of each exposure: the print height (mm: the app's Z step counter minus the Z zero of the machine settings) after the retract, and the step from the previous layer in um (the first layer: its height above the Z zero).
  *   expo_file,expo_set,expo_used (sgexpo.c): on the first row after each finished exposure: the print file's exposure time, the value set by the

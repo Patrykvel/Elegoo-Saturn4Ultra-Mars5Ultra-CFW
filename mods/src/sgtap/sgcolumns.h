@@ -2,7 +2,7 @@
 static const char *const csv_cols[][2] = {
     {"time_utc", "Wall-clock time of the row (printer clock)"},
     {"t_s", "Seconds since the print session started"},
-    {"layer", "Layer number (empty before the first layer)"},
+    {"layer", "Zero-based layer number (empty before the first layer, peel CSV starts at 1)"},
     {"phase", "Print phase: start, calibrate, probe, level, wait (wait after the retract), exposure, rest, lift, drop, settle"},
     {"g", "Force in grams: (raw − ref) / k. Weight on plate = negative"},
     {"g_min", "Lowest g in the window"},
@@ -13,7 +13,7 @@ static const char *const csv_cols[][2] = {
     {"heat_w", "1 = vat heated during this layer"},
     {"cpu", "Printer CPU use, % (last 2 s)"},
     {"rel_v1", "Tilt release speed, stage 1, °/s (Dynamic lift: start speed)"},
-    {"rel_v2", "Tilt release speed, stage 2, °/s (empty = one stage)"},
+    {"rel_v2", "Planned tilt release speed, stage 2, °/s (see peel s2_cmd_ds for the Dynamic Lift command)"},
     {"sep_deg", "Dynamic lift: separation angle, °"},
     {"sep_kind", "How the release ended: sep | nopeel | none"},
     {"ret_v1", "Tilt return speed, stage 1, °/s"},

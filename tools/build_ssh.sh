@@ -17,6 +17,7 @@ for cand in "${WORK:-}/fs/rootfs/lib" work/s4u12k_v154B/fs/rootfs/lib work/*/fs/
 done
 [ -n "$LIB" ] || { echo "error: printer rootfs glibc 2.28 not found under work/*/fs/rootfs/lib" >&2; exit 1; }
 
+exec 9>"$OUT/.lock"; flock 9          # build_release_patches.py runs targets in parallel: the first one builds, the others wait and use it
 KEY="$(printf '%s %s %s %s\n' "$V" "$SHA" "$(sha256sum mods/src/ssh/localoptions.h | awk '{print $1}')" "$(sha256sum tools/build_ssh.sh | awk '{print $1}')")"
 if [ -x "$OUT/sgsshd" ] && [ -f "$OUT/DROPBEAR_LICENSE" ] && [ "$(cat "$OUT/.build_key" 2>/dev/null || true)" = "$KEY" ]; then
     ls -l "$OUT/sgsshd"; md5sum "$OUT/sgsshd"

@@ -446,7 +446,7 @@ function render() {
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
-  $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("raw")) $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
   if ($("fhz")) {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";

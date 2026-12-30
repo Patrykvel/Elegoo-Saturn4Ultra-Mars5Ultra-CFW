@@ -212,8 +212,7 @@
     --fs-title: 19px;
     --fs-status: 22px;
     --fs-hero: 34px;
-    --force-hero-w: 184px;
-    --strip-wave-h: 48px;
+    --strip-wave-h: 52px;
     --ctl-h: 38px;
     --svg-max-w: 660px;
     --svg-max-h: 460px;
@@ -627,7 +626,7 @@
     :root {
       --fs-xs: 12px; --fs-label: 13px; --fs-sm: 14px; --fs-base: 15.5px;
       --fs-val: 17.5px; --fs-title: 21px; --fs-status: 24px; --fs-hero: 38px;
-      --force-hero-w: 204px; --strip-wave-h: 52px;
+      --strip-wave-h: 56px;
       --ctl-h: 40px; --svg-max-w: 720px; --svg-max-h: 500px; --sidebar-w: 340px;
     }
   }
@@ -635,7 +634,7 @@
     :root {
       --fs-xs: 13px; --fs-label: 14.5px; --fs-sm: 16px; --fs-base: 17.5px;
       --fs-val: 19.5px; --fs-title: 24px; --fs-status: 27px; --fs-hero: 44px;
-      --force-hero-w: 232px; --strip-wave-h: 58px;
+      --strip-wave-h: 62px;
       --ctl-h: 44px; --sp-md: 14px; --sp-lg: 18px; --svg-max-w: 800px; --svg-max-h: 580px; --sidebar-w: 376px;
     }
     .hmpill { padding: 6px 11px; }
@@ -646,7 +645,7 @@
     :root {
       --fs-xs: 14.5px; --fs-label: 16px; --fs-sm: 18px; --fs-base: 20px;
       --fs-val: 22px; --fs-title: 28px; --fs-status: 31px; --fs-hero: 50px;
-      --force-hero-w: 260px; --strip-wave-h: 64px;
+      --strip-wave-h: 70px;
       --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px; --svg-max-w: 920px; --svg-max-h: 680px; --sidebar-w: 420px;
     }
     .hmpill { padding: 7px 13px; }

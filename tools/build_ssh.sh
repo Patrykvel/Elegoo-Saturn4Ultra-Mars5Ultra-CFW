@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 V=2026.95; SHA=931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36
 IMG=muslcc/x86_64:arm-linux-musleabihf
 OUT="$(realpath -m "${SSH_OUT:-build/ssh}")"; mkdir -p "$OUT"
-KEY="$(printf '%s %s %s\n' "$V" "$SHA" "$(sha256sum mods/src/ssh/localoptions.h | awk '{print $1}')")"
+KEY="$(printf '%s %s %s %s\n' "$V" "$SHA" "$(sha256sum mods/src/ssh/localoptions.h | awk '{print $1}')" "$(sha256sum tools/build_ssh.sh | awk '{print $1}')")"
 if [ -x "$OUT/sgsshd" ] && [ -f "$OUT/DROPBEAR_LICENSE" ] && [ "$(cat "$OUT/.build_key" 2>/dev/null || true)" = "$KEY" ]; then
     ls -l "$OUT/sgsshd"; md5sum "$OUT/sgsshd"
     exit 0
@@ -25,7 +25,9 @@ cp mods/src/ssh/localoptions.h "$OUT/src/localoptions.h"
 cat > "$OUT/src/sgbuild.sh" <<'B'
 set -e
 ./configure --host=arm-linux-musleabihf CC="$1" --disable-zlib --disable-lastlog --disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx \
-    --disable-pututline --disable-pututxline --disable-syslog --enable-static CFLAGS="-Os -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard" >configure.log
+    --disable-pututline --disable-pututxline --disable-syslog --enable-static \
+    CFLAGS="-Os -ffunction-sections -fdata-sections -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard" \
+    LDFLAGS="-Wl,--gc-sections -Wl,-z,max-page-size=4096" >configure.log
 make -j4 PROGRAMS=dropbear STATIC=1 >make.log 2>&1 || { tail -20 make.log; exit 1; }
 B
 CC_MUSL="${CC_MUSL:-$(command -v arm-linux-musleabihf-gcc || true)}"

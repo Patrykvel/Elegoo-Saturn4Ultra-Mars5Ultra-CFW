@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=mods/src/sgtap; OUT="${SGTAP_OUT:-build/sgtap}"; WORK_DIR="${WORK:-work}"; LIB="$WORK_DIR/fs/rootfs/lib"
 CC=arm-linux-gnueabihf-gcc
-CFLAGS="-std=gnu11 -U_TIME_BITS -U_FILE_OFFSET_BITS -O2 -Wall -Wextra -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard -fno-stack-protector"
+CFLAGS="-std=gnu11 -U_TIME_BITS -U_FILE_OFFSET_BITS -Os -Wall -Wextra -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard -fno-stack-protector"
 [ "${WERROR:-1}" = 1 ] && CFLAGS="$CFLAGS -Werror"
 # Target profile: auto-detected from $WORK via tools/targets.py unless TARGET_CFLAG is already passed by build_mod.sh
 if [ -z "${TARGET_CFLAG:-}" ] && [ -f "$WORK_DIR/manifest.json" ]; then
@@ -25,7 +25,7 @@ if [ "${AA:-0}" = 1 ]; then
     CFLAGS="$CFLAGS -DSGTAP_AA"
 fi
 mkdir -p "$OUT"
-$CC $CFLAGS -Wno-format-truncation -fPIC -shared -nostdlib -Wl,-z,defs -o "$OUT/libsgtap.so" "$SRC/sgtap.c" \
+$CC $CFLAGS -Wno-format-truncation -fPIC -shared -nostdlib -Wl,-z,defs -Wl,-z,max-page-size=4096 -o "$OUT/libsgtap.so" "$SRC/sgtap.c" \
     "$LIB/libc.so.6" "$LIB/libdl.so.2" "$LIB/libpthread.so.0" -lgcc
 if [ "${SGTAP_LIB_ONLY:-0}" != 1 ]; then
     CRT="$(dirname "$($CC -print-file-name=crt1.o)")"

@@ -416,12 +416,17 @@ function renderUpload() {
 
 // print control while printing
 let lastCur = null;
+function pauseAction(ps) {
+  if (ps === 6) return "resume";
+  return [1, 2, 3, 4, 10].includes(ps) ? "pause" : "";
+}
 function renderPrintCtl() {
   const cur = curStatus(), ps = status && status.PrintInfo ? status.PrintInfo.Status : null;
   $("pctl").hidden = cur !== 1;
-  const paused = ps === 5 || ps === 6;
-  $("ppause").textContent = paused ? "Resume" : "Pause";
-  $("ppause").dataset.act = paused ? "resume" : "pause";
+  const btn = $("ppause"), act = pauseAction(ps);
+  btn.textContent = ps === 5 ? "Pausing…" : ps === 7 ? "Stopping…" : act === "resume" ? "Resume" : "Pause";
+  btn.disabled = !act;
+  btn.dataset.act = act;
   if (cur !== lastCur) { if (lastCur !== null) loadFiles(); lastCur = cur; }   // print started / ended
   if (Date.now() - filesT > 30000) loadFiles(); else renderFiles();
 }
@@ -429,6 +434,8 @@ $("ppause").addEventListener("click", async () => {
   const act = $("ppause").dataset.act;
   try {
     if (curStatus() !== 1) throw new Error("no print running");
+    if (!act || act !== pauseAction(status?.PrintInfo?.Status) || !ST.sdcp.ok || Date.now() - SD.t > 5000)
+      throw new Error("Wait for the printer to confirm its status");
     await sdcpAck(act === "pause" ? 129 : 131); toast(act === "pause" ? "Pausing…" : "Resuming…");
   } catch (err) { toast(`${act} failed: ` + err.message, true); }
 });

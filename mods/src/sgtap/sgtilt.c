@@ -60,6 +60,7 @@
 #define R_PWMSCALE 0x71        /* read twice + retried until equal: changes slowly */
 #define T_DRV_EVERY 5          /* driver rows: every 5th poll (~20 ms) */
 #define T_TZW_STOCK 0x1999     /* TZEROWAIT the stock move writes when wait = 0 */
+#include "sgtiltpair.h"
 #define T_IDX      1
 #define T_DEG      0.00703125  /* deg per step (tilt distance_per_step) */
 #define T_POLL_US  4000
@@ -156,7 +157,7 @@ static double t_lead_deg;
 static volatile uint32_t t_gen;        /* bumped on every tilt move */
 static struct {
     int armed;                         /* last move was a stage 1 */
-    int32_t t1, x0;
+    int32_t t1, x0, return_stroke;
     uint32_t v1;
     uint64_t ms;
 } t_st1;
@@ -493,7 +494,7 @@ static int dl_nh;
 static pthread_mutex_t tcsv_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { int pend, dlwait, kind; double v1, v2, sep, peak, fac; uint64_t us; } tcsv_rel, tcsv_ret;
 
-static void tcsv_note(int32_t step, uint32_t speed, uint32_t vfast, int wait)
+static void tcsv_note(int32_t step, uint32_t speed, uint32_t vfast, int wait, int seq_s2)
 {
     uint64_t now = raw_us();
     double v = speed * T_DEG, vf = vfast ? vfast * T_DEG : -1;
@@ -501,7 +502,7 @@ static void tcsv_note(int32_t step, uint32_t speed, uint32_t vfast, int wait)
     if (!s_active)
         return;
     pthread_mutex_lock(&tcsv_lock);
-    if (!wait && r->pend && r->v2 < 0 && now - r->us < 300000u) {
+    if (!wait && r->pend && r->v2 < 0 && (seq_s2 || now - r->us < 300000u)) {
         r->v2 = vfast ? vf : v;                 /* stage 2 of the same move */
     } else if (step > 200 || step < -200) {
         memset(r, 0, sizeof *r);
@@ -1168,13 +1169,14 @@ static double sp_cur_peak_band, sp_cur_new_area;
 static unsigned sp_geom_seq;
 static int sp_geom_layer;
 static volatile int sp_short_pend;
+static volatile int sp_short_s2_skip;
 static volatile int32_t sp_short_steps;
 static double sp_deff = SP_BRAKE_DEFF_INIT; /* calibrated TMC5130 decel (deg/s^2), under t_lock */
 
 static struct {
-    int armed, active, braking, brake_still, layer, new_job, sensor_lost;
+    int armed, active, braking, brake_still, layer, new_job, sensor_lost, await_s2;
     uint32_t gen, vmax_restore;
-    int32_t x0, target, brake_x;
+    int32_t x0, target, brake_x, s1_steps;
     uint64_t brake_t0, deadline_us, t0_us, job_t0_us, last_sample_us;
     unsigned pos0;
     struct sp_det det;
@@ -1991,8 +1993,11 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         sp.last_sample_us = now_us();
     }
     sp.armed = 1;
+    sp.active = 0;
     sp.braking = 0;
     sp.brake_still = 0;
+    sp.await_s2 = 0;
+    sp.s1_steps = 0;
     sp.new_job = new_job;
     sp.gen = t_tgen;
     sp.x0 = x0;
@@ -2199,6 +2204,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
         sp.sensor_lost = 1;    /* cancelled or incomplete release */
         sp_fill_dl(df);
         sp.armed = 0;
+        sp.await_s2 = 0;
         return 0;
     }
 
@@ -2227,12 +2233,16 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             t_write(R_VMAX, (int32_t)sp.vmax_restore);
             *(volatile int32_t *)(uintptr_t)(ax + SG_AX_POS_STEPS) = actual;
             sp_short_steps = actual;
+            if (sp.await_s2)
+                sp_short_s2_skip = 1;
+            __sync_synchronize();
             sp_short_pend = 1;
             t_row("SPS", x, sp.target, (long)actual);
             sp_fill_fin(f, 1, 1, (double)actual * T_DEG);
             sp_fill_dl(df);
             sp.braking = 0;
             sp.armed = 0;
+            sp.await_s2 = 0;
             return 0;
         }
         return 1;
@@ -2320,6 +2330,8 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     }
 
     if (x == sp.target) {
+        if (sp.await_s2)
+            return 1;                  /* wait for sequential stage 2 or deadline_us */
         if (sp.det.n == 1) {
             sp.sensor_lost = 1;
             sp.active = 0;
@@ -2668,22 +2680,30 @@ static int sgtilt_peel_json(char *buf, size_t len)
     return n;
 }
 
+static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_ang,
+                            double *rel1, double *rel2, double *rel_ang);
+
 /* the stock move op for every move, except the stage 2 after a stage 1 */
 static int t_move(int idx, int32_t step, uint32_t speed, int wait)
 {
     uint64_t ms;
     int fixed = 0;
-    ms = raw_us() / 1000;
     int dlc = 0, dlo = 0;              /* Dynamic lift: 1 stage 1 of a pair, 2 a single-stage release, 3 stage 2 of a DL pair; dlo = the same classes for a release that is only watched */
-    uint32_t dl_vfast = 0;
-    /* gauge sync: hold the start of a release (a positive move that is not the stage 2 of a release) for the poll clock.
-     * NB the chip's XACTUAL is -19911 at rest and 0 at the end of the release (tilt trace ), so the start cannot
-     * be told from the position. */
-    if (idx == T_IDX && t_on && step > 200 && !(!wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS))
-        gs_release_delay();
+    int seq_s2 = 0, seq_pair_ok = 0, seq_pair_obs = 0, seq_dl_sw = 0;
+    uint32_t dl_vfast = 0, dl_vfast_s1 = 0, seq_dl_vfast = 0;
+    uint32_t sw_rel_v2 = 0;
+    int32_t sw_rel_steps = 0;
+    double seq_start_ds = 0.0;
+    double l_ret1 = 0.0, l_ret2 = 0.0, l_ret_ang = 0.0;
+    double l_rel1 = 0.0, l_rel2 = 0.0, l_rel_ang = 0.0;
+    int have_ls = 0;
+    int stage2_rapid = 0;
+    double tot = 19911.0;
+
+    ms = raw_us() / 1000;
     if (idx != T_IDX || !t_on) {
         if (idx == T_IDX)
-            tcsv_note(step, speed, 0, wait);
+            tcsv_note(step, speed, 0, wait, 0);
         t_lock_spi();                  /* a pending switch belongs to an older move */
         t_gen++;
         t_sw.pending = 0;
@@ -2691,58 +2711,111 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
         t_unlock_spi();
         return ((t_move_fn)(uintptr_t)T_MOVE)(idx, step, speed, wait);
     }
-    /* Guard 2-stage return after a shortened Smart Peel release: if return stage angle > actual stop angle,
-     * chitu sends wait=1 with step > 0 (dipping back down); skip stage 1 completely so stage 2 returns straight to 0 deg. */
+    /* Guard 2-stage return after a shortened Smart Peel release (or stage 2 after stage-1 Smart Peel brake):
+     * chitu sends wait=1 with step > 0 (dipping back down), or stage 2 with !wait && step > 0; skip it so
+     * stage 2 returns straight to 0 deg. */
     if (sp_short_pend) {
-        if (wait && step > 0) {
+        if ((wait || sp_short_s2_skip) && step > 0) {
             double dps = 0;
             uint32_t ax = xm_axis(&dps);
             if (ax)
-                *(volatile int32_t *)(uintptr_t)(ax + 0x50u) = sp_short_steps;
+                *(volatile int32_t *)(uintptr_t)(ax + SG_AX_POS_STEPS) = sp_short_steps;
+            if (!wait)
+                sp_short_s2_skip = 0;
             t_lock_spi();
             t_gen++;
+            t_tgen++;
             t_sw.pending = 0;
             t_st1.armed = 0;
             t_unlock_spi();
             return 0;
         } else if (!wait && step < 0) {
             sp_short_pend = 0;
+            sp_short_s2_skip = 0;
         }
     }
-    t_tgen++;
+    if (h_ok) {
+        tot = (double)HF(DL_MACH + 0x58) / T_DEG;
+        if (tot < 5000.0 || tot > 40000.0)
+            tot = 19911.0;
+    }
+    t_lock_spi();
+    stage2_rapid = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS;
+    if (!stage2_rapid && sg_tilt_seq_s2_match(wait, step, sp.armed, sp.await_s2,
+                                              dl.pair_ok || dl.pair_obs, sp.s1_steps, tot)) {
+        seq_s2 = 1;
+        seq_pair_ok = dl.pair_ok;
+        seq_pair_obs = dl.pair_obs;
+        seq_dl_sw = dl.switched;
+        seq_dl_vfast = dl.vfast;
+        seq_start_ds = dl.start_ds;
+    }
+    t_unlock_spi();
+    /* gauge sync: hold the start of a release (a positive move that is not the stage 2 of a release) for the poll clock.
+     * NB the chip's XACTUAL is -19911 at rest and 0 at the end of the release (tilt trace ), so the start cannot
+     * be told from the position. */
+    if (step > 200 && !stage2_rapid && !seq_s2)
+        gs_release_delay();
+    have_ls = tp_logical_stage(dl_app_layer(), &l_ret1, &l_ret2, &l_ret_ang,
+                               &l_rel1, &l_rel2, &l_rel_ang);
     if (dl_ready()) {
-        int stage2 = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS;
-        double tot = (double)HF(DL_MACH + 0x58) / T_DEG;
-        if (tot < 5000 || tot > 40000)
-            tot = 19911;
-        if (wait && step > 200)
-            dlc = 1;
-        else if (stage2 && dl.pair_ok)
-            dlc = 3;
-        else if (!wait && !stage2 && step >= 0.9 * tot && step <= 1.05 * tot)
-            dlc = 2;
-        if ((dlc == 1 || dlc == 2) && !dl_decide(dlc, &speed, &dl_vfast))
-            dlc = 0;
-        if (dlc == 3 && !dl.no_baseline) {  /* the stage-2 speed is the fast one, unless the start speed is not lower */
-            if (ta_active()) {
+        if (seq_s2 && seq_pair_ok) {
+            if (!dl.no_baseline) {
                 double r2;
-                pthread_mutex_lock(&t_lock);
-                r2 = (double)ta_st.rel_s2_ds;
-                pthread_mutex_unlock(&t_lock);
-                dl_vfast = dl.start_ds + 0.01 < r2 ? (uint32_t)(r2 / T_DEG + 0.5) : 0;
-            } else {
-                dl_vfast = dl.start_ds + 0.01 < speed * T_DEG ? speed : 0;
+                if (ta_active()) {
+                    pthread_mutex_lock(&t_lock);
+                    r2 = (double)ta_st.rel_s2_ds;
+                    pthread_mutex_unlock(&t_lock);
+                } else {
+                    r2 = (double)speed * T_DEG;
+                }
+                dl_vfast = seq_start_ds + 0.01 < r2 ? (uint32_t)(r2 / T_DEG + 0.5) : 0;
+            }
+            if (seq_dl_sw)
+                speed = dl_vfast ? dl_vfast : (seq_dl_vfast ? seq_dl_vfast : speed);
+            else
+                speed = (uint32_t)((seq_start_ds > 1.0 ? seq_start_ds : 10.0) / T_DEG + 0.5);
+        } else {
+            if (wait && step > 200)
+                dlc = 1;
+            else if (stage2_rapid && dl.pair_ok)
+                dlc = 3;
+            else if (!wait && !stage2_rapid && step >= 0.9 * tot && step <= 1.05 * tot)
+                dlc = 2;
+            if ((dlc == 1 || dlc == 2) && !dl_decide(dlc, &speed, &dl_vfast))
+                dlc = 0;
+            if (dlc == 1 && !dl.no_baseline) {
+                double r2 = 0.0;
+                if (ta_active()) {
+                    pthread_mutex_lock(&t_lock);
+                    r2 = (double)ta_st.rel_s2_ds;
+                    pthread_mutex_unlock(&t_lock);
+                } else if (have_ls && l_rel2 >= 10.0) {
+                    r2 = l_rel2;
+                }
+                if (r2 > dl.start_ds + 0.01)
+                    dl_vfast_s1 = (uint32_t)(r2 / T_DEG + 0.5);
+            }
+            if (dlc == 3 && !dl.no_baseline) {  /* the stage-2 speed is the fast one, unless the start speed is not lower */
+                if (ta_active()) {
+                    double r2;
+                    pthread_mutex_lock(&t_lock);
+                    r2 = (double)ta_st.rel_s2_ds;
+                    pthread_mutex_unlock(&t_lock);
+                    dl_vfast = dl.start_ds + 0.01 < r2 ? (uint32_t)(r2 / T_DEG + 0.5) : 0;
+                } else {
+                    dl_vfast = dl.start_ds + 0.01 < speed * T_DEG ? speed : 0;
+                }
             }
         }
     }
-    /* Full Auto 2-stage soft-landing Return (fast -> ret_ang_deg -> soft landing), zero flash writes */
+    /* Full Auto / Manual / Slow Layers 2-stage soft-landing Return (fast -> soft-landing angle -> slow), zero flash writes */
     int ta_ret_sw = 0, ta_ret_pair = 0;
     uint32_t ta_ret_v2 = 0;
     int32_t ta_ret_soft = 0;
-    int ret_pair_end = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS && t_st1.t1 < t_st1.x0;
+    int ret_pair_end = stage2_rapid && t_st1.t1 < t_st1.x0;
     if ((step < -200 || (step < 0 && (ret_pair_end || sp_short_pend))) &&
         !sl.active && dl_watch_ok() && ta_active()) {
-        int stage2 = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS;
         int ret_s1, ret_s2, ret_ang;
         pthread_mutex_lock(&t_lock);
         ret_s1 = ta_st.ret_s1_ds;
@@ -2755,7 +2828,7 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
             speed = ta_ret_v2;
         } else if (wait) {
             speed = (uint32_t)((double)ret_s1 / T_DEG + 0.5);
-        } else if (stage2) {
+        } else if (stage2_rapid) {
             speed = ta_ret_v2;
             ta_ret_pair = 1;
         } else if (-step > ta_ret_soft + 500) {
@@ -2768,7 +2841,7 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
                !sl.active && dl_watch_ok() && !ta_active()) {
         struct sgman_cfg mc;
         int raft_end = 0, ret_ang = 28;
-        double early_t2 = 30.0, spd_ds = (double)speed * T_DEG, eff_t2;
+        double early_t2 = 30.0, base_t2 = (have_ls && l_ret_ang >= 10.0 && l_ret2 >= 10.0) ? l_ret2 : (double)speed * T_DEG, eff_t2;
         int layer1 = dl_app_layer() + 1;
         double tv[13] = {0};
         int tcon = 0, have_tc = sgtilt_tc_get(tv, &tcon);
@@ -2785,7 +2858,7 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
                 ret_ang = (int)tv[11];
         }
         pthread_mutex_unlock(&t_lock);
-        eff_t2 = spd_ds;
+        eff_t2 = base_t2;
         if (mc.raft_ramp > 0 && raft_end > 0 && layer1 > raft_end && layer1 <= raft_end + mc.raft_ramp) {
             double ramp = (double)(layer1 - raft_end) / (double)(mc.raft_ramp + 1);
             double blended = early_t2 + ramp * (eff_t2 - early_t2);
@@ -2799,57 +2872,79 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
         }
         if (eff_t2 < 14.0)
             eff_t2 = 14.0;
-        if (eff_t2 + 0.5 < spd_ds) {
-            int stage2 = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS;
+        if (!wait && !stage2_rapid) {
+            ta_ret_sw = sg_tilt_sw_return(step, speed, have_ls ? l_ret1 : 0.0,
+                                          have_ls ? l_ret_ang : 0.0, eff_t2, (double)ret_ang,
+                                          T_DEG, &speed, &ta_ret_v2, &ta_ret_soft);
+        } else if (eff_t2 + 0.5 < (double)speed * T_DEG) {
             ta_ret_soft = (int32_t)((double)ret_ang / T_DEG + 0.5);
             ta_ret_v2 = (uint32_t)(eff_t2 / T_DEG + 0.5);
             if (wait && sp_short_pend && sp_short_steps <= ta_ret_soft + 500)
                 speed = ta_ret_v2;
-            else if (stage2) {
+            else if (stage2_rapid) {
                 speed = ta_ret_v2;
                 ta_ret_pair = 1;
-            } else if (!wait && -step > ta_ret_soft + 500) {
-                ta_ret_sw = 1;
-            } else if (!wait) {
-                speed = ta_ret_v2;
             }
         }
+    } else if ((step < -200 || (step < 0 && (ret_pair_end || sp_short_pend))) &&
+               sl.active && dl_watch_ok() && !wait && !stage2_rapid && have_ls) {
+        ta_ret_sw = sg_tilt_sw_return(step, speed, l_ret1, l_ret_ang, l_ret2, 0.0,
+                                      T_DEG, &speed, &ta_ret_v2, &ta_ret_soft);
     }
-    if (!dlc && dl_watch_ok()) {
-        int stage2 = !wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS;
-        double tot = (double)HF(DL_MACH + 0x58) / T_DEG;
-        if (tot < 5000 || tot > 40000)
-            tot = 19911;
+    if (!dlc && !seq_s2 && dl_watch_ok()) {
         if (wait && step > 200)
             dlo = dl_observe(speed) ? 1 : 0;
-        else if (stage2 && dl.pair_obs)
+        else if (stage2_rapid && dl.pair_obs)
             dlo = 3;
-        else if (!wait && !stage2 && step >= 0.9 * tot && step <= 1.05 * tot)
+        else if (!wait && !stage2_rapid && step >= 0.9 * tot && step <= 1.05 * tot) {
+            if (have_ls)
+                sg_tilt_sw_release(step, l_rel1, l_rel2, l_rel_ang, T_DEG,
+                                   &speed, &sw_rel_v2, &sw_rel_steps);
             dlo = dl_observe(speed) ? 2 : 0;
+        }
     }
-    tcsv_note(step, speed, ta_ret_sw ? ta_ret_v2 : dl_vfast, wait);
+    tcsv_note(step, speed, ta_ret_sw ? ta_ret_v2 : (sw_rel_v2 ? sw_rel_v2 : dl_vfast), wait, seq_s2);
     t_lock_spi();                      /* the stock op takes it itself: released before */
     t_gen++;
     t_sw.pending = 0;
     if (!wait && t_st1.armed && ms - t_st1.ms <= T_ARM_MS) {
-        /* stage 2: the target the app believes in = stage 1's target + step */
-        int32_t x = t_read(R_XACTUAL), t2 = t_st1.t1 + step;
+        int32_t x = t_read(R_XACTUAL);
+        int32_t t2 = sg_tilt_pair_target(t_st1.x0, t_st1.t1, step, t_st1.return_stroke);
+        int rebased = (t2 != t_st1.t1 + step);
         int dir = t_st1.t1 >= t_st1.x0 ? 1 : -1;
         int32_t lead = (int32_t)(t_lead_deg / T_DEG);
+        t_tgen++;
         t_write(R_XTARGET, t2);        /* VMAX stays stage 1's for now */
         t_write(R_TZEROW, T_TZW_STOCK);
-        if (dlo == 3) {                /* only watched: the stock two-stage handling below stays as it is */
-            dl_arm(t_st1.x0, t2, 0);
-            sp_arm(t_st1.x0, t2, speed);
+        if (dlo == 3 || dlc == 3) {
+            if (sp.armed && sp.await_s2) {
+                double rem_deg = (double)(t2 >= x ? t2 - x : x - t2) * T_DEG;
+                double v_est = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
+                sp.gen = t_tgen;
+                sp.target = t2;
+                sp.await_s2 = 0;
+                sp.vmax_restore = (dlc == 3 && dl_vfast) ? dl_vfast : speed;
+                sp.deadline_us = raw_us() + (uint64_t)((rem_deg / v_est * 1.5 + 2.0) * 1e6);
+                if (dl.armed) {
+                    dl.gen = t_tgen;
+                    dl.target = t2;
+                    if (dlc == 3)
+                        dl.vfast = dl_vfast;
+                }
+            } else if (dlo == 3) {     /* only watched: the stock two-stage handling below stays as it is */
+                dl_arm(t_st1.x0, t2, 0);
+                sp_arm(t_st1.x0, t2, speed);
+            } else {
+                dl_arm(t_st1.x0, t2, dl_vfast);
+                sp_arm(t_st1.x0, t2, dl_vfast ? dl_vfast : speed);
+            }
         }
         if (dlc == 3) {                /* Dynamic lift: the switch comes from the separation, not from the angle */
-            dl_arm(t_st1.x0, t2, dl_vfast);
-            sp_arm(t_st1.x0, t2, dl_vfast ? dl_vfast : speed);
             t_row("DL2", x, t2, (long)dl_vfast);
-        } else if ((ta_ret_pair && dir < 0 && t_st1.x0 - t2 <= ta_ret_soft + 500) ||
+        } else if (rebased || (ta_ret_pair && dir < 0 && t_st1.x0 - t2 <= ta_ret_soft + 500) ||
                    step == 0 || (step > 0 ? 1 : -1) != dir ||
             (x - (t_st1.t1 - dir * lead)) * dir >= 0) {
-            t_write(R_VMAX, (int32_t)speed);   /* reversing, or the angle is passed: now */
+            t_write(R_VMAX, (int32_t)speed);   /* rebased after pause stop (VMAX=0), reversing, or angle passed: now */
             if (dlo == 3 && dir > 0) {
                 sp.det.s2_ds = speed * T_DEG;
                 sp.det.s2_deg = (x - sp.x0) * T_DEG;
@@ -2872,6 +2967,8 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
         }
         t_tr.target = t2;
         fixed = 1;
+    } else if (!seq_s2) {
+        t_tgen++;
     }
     t_st1.armed = 0;
     t_unlock_spi();
@@ -2886,13 +2983,68 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
             t_st1.x0 = tg - step;
             t_st1.v1 = speed ? speed : 1;
             t_st1.ms = ms;
-        }
-        if (dlc == 2) {
+            /* Snapshot before the next move clears sp_short_pend. A pause
+             * may already have changed H_PSTATE by the second call. */
+            t_st1.return_stroke = 0;
+            if (step < 0 && h_ok && s_active) {
+                double full = (double)HF(DL_MACH + 0x58) / T_DEG;
+                if (full >= 5000 && full <= 40000)
+                    t_st1.return_stroke = sp_short_pend ? sp_short_steps : (int32_t)full;
+            }
+            if (dlc == 1 || dlo == 1) {
+                double v_est = dl.start_ds > 1.0 ? dl.start_ds : 10.0;
+                dl_arm(tg - step, tg, dlc == 1 ? dl_vfast_s1 : 0);
+                sp_arm(tg - step, tg, (dlc == 1 && dl_vfast_s1) ? dl_vfast_s1 : speed);
+                sp.await_s2 = 1;
+                sp.s1_steps = step;
+                sp.deadline_us = raw_us() + (uint64_t)((140.0 / v_est * 1.5 + 3.0) * 1e6);
+            }
+        } else if (seq_s2) {
+            if (sp.armed && sp.await_s2 && dl.armed) {
+                double rem_deg = (double)(step > 0 ? step : 1) * T_DEG;
+                double v_est = (double)speed * T_DEG;
+                if (v_est < 1.0)
+                    v_est = 10.0;
+                t_tgen++;
+                sp.gen = t_tgen;
+                dl.gen = t_tgen;
+                sp.target = tg;
+                dl.target = tg;
+                sp.await_s2 = 0;
+                sp.cur_vmax_ds = (double)speed * T_DEG;
+                sp.vmax_restore = (seq_pair_ok && dl_vfast) ? dl_vfast : speed;
+                sp.deadline_us = raw_us() + (uint64_t)((rem_deg / v_est * 1.5 + 2.0) * 1e6);
+                if (seq_pair_ok && dl_vfast)
+                    dl.vfast = dl_vfast;
+                if (seq_pair_obs) {
+                    sp.det.s2_ds = (double)speed * T_DEG;
+                    sp.det.s2_deg = (double)(tg - step - sp.x0) * T_DEG;
+                }
+                t_row(seq_pair_ok ? "DLS" : "S2S", tg - step, tg, (long)speed);
+            }
+        } else if (dlc == 2) {
             dl_arm(tg - step, tg, dl_vfast);
             sp_arm(tg - step, tg, dl_vfast ? dl_vfast : speed);
         } else if (dlo == 2) {
             dl_arm(tg - step, tg, 0);
-            sp_arm(tg - step, tg, speed);
+            sp_arm(tg - step, tg, sw_rel_v2 ? sw_rel_v2 : speed);
+            if (sw_rel_v2 && sw_rel_steps > 0 && sw_rel_steps < step) {
+                int32_t x0 = tg - step;
+                int32_t sw_t1 = x0 + sw_rel_steps;
+                int32_t lead = (int32_t)(t_lead_deg / T_DEG);
+                uint32_t v1 = speed ? speed : 1;
+                t_st1.v1 = v1;
+                t_sw.pending = 1;
+                t_sw.gen = t_gen;
+                t_sw.v2 = sw_rel_v2;
+                t_sw.t1 = sw_t1;
+                t_sw.t2 = tg;
+                t_sw.lead = lead;
+                t_sw.dir = 1;
+                t_sw.deadline_us = raw_us() + 2000000u +
+                    2u * (uint64_t)((double)(sw_t1 > x0 ? sw_t1 - x0 : 1) / (double)v1 * 1e6);
+                t_row("RL2", x0, tg, (long)sw_rel_v2);
+            }
         } else if (ta_ret_sw) {
             int32_t x0 = tg - step;
             int32_t sw_t1 = tg + ta_ret_soft;
@@ -3497,14 +3649,142 @@ static void sgtilt_stock(double v[13])
     memcpy(v, tp_stock, sizeof tp_stock);
 }
 
+/* Temporary print-time stage-angle flattening (under sl_lock): zeroes E/F/X/Y in
+ * the active rotate_param so chitu emits continuous single-stage moves while sgtilt.c
+ * runs software 2-stage VMAX switching via t_sw. Always restored before saving/reading. */
+static struct {
+    int active;
+    uint32_t prof;
+    float ang[4];                      /* E (+0x10), F (+0x14), X (+0x28), Y (+0x2c) */
+} tp_flat;
+
+static void tp_flat_restore_locked(void)   /* caller holds sl_lock */
+{
+    if (!tp_flat.active)
+        return;
+    HF(tp_flat.prof + 0x10u) = tp_flat.ang[0];
+    HF(tp_flat.prof + 0x14u) = tp_flat.ang[1];
+    HF(tp_flat.prof + 0x28u) = tp_flat.ang[2];
+    HF(tp_flat.prof + 0x2cu) = tp_flat.ang[3];
+    tp_flat.active = 0;
+    tp_flat.prof = 0;
+}
+
+static void tp_flat_apply_locked(uint32_t pr)   /* caller holds sl_lock */
+{
+#if SG_READONLY
+    (void)pr;
+    return;
+#else
+    float a0, a1, a2, a3;
+    if (!t_on || !t_installed || !tp_ok || !h_ok || !w_ok || sl.active)
+        return;
+    if (pr != T_PROF && pr != T_PROF + 0x38u)
+        return;
+    if (tp_flat.active) {
+        if (tp_flat.prof == pr)
+            return;
+        tp_flat_restore_locked();
+    }
+    a0 = HF(pr + 0x10u);
+    a1 = HF(pr + 0x14u);
+    a2 = HF(pr + 0x28u);
+    a3 = HF(pr + 0x2cu);
+    if (a0 <= 0.0f && a1 <= 0.0f && a2 <= 0.0f && a3 <= 0.0f)
+        return;
+    tp_flat.ang[0] = a0;
+    tp_flat.ang[1] = a1;
+    tp_flat.ang[2] = a2;
+    tp_flat.ang[3] = a3;
+    tp_flat.prof = pr;
+    tp_flat.active = 1;
+    HF(pr + 0x10u) = 0.0f;
+    HF(pr + 0x14u) = 0.0f;
+    HF(pr + 0x28u) = 0.0f;
+    HF(pr + 0x2cu) = 0.0f;
+#endif
+}
+
+static void sgtilt_mach_save_enter(int *sl_was, int *flat_was)
+{
+    pthread_mutex_lock(&sl_lock);
+    *sl_was = sl.active;
+    *flat_was = tp_flat.active;
+    if (tp_flat.active)
+        tp_flat_restore_locked();
+    if (sl.active)
+        for (int i = 0; i < 12; i++)
+            HF(sl.prof + 4u * i) = sl.base[i];
+}
+
+static void sl_write(uint32_t pr);
+
+static void sgtilt_mach_save_leave(int sl_was, int flat_was)
+{
+    if (sl_was && sl.active)
+        sl_write(sl.prof);
+    else if (flat_was && tp_ok && h_ok && HW(H_PSTATE) == 10)
+        tp_flat_apply_locked(HW(T_PROFPTR));
+    pthread_mutex_unlock(&sl_lock);
+}
+
+static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_ang,
+                            double *rel1, double *rel2, double *rel_ang)
+{
+    uint32_t pr;
+    int blk2;
+    unsigned o;
+    if (!tp_ok || !h_ok || !w_ok)
+        return 0;
+    pthread_mutex_lock(&sl_lock);
+    if (sl.active) {
+        if (ret1) *ret1 = sl.set[0];
+        if (ret2) *ret2 = sl.set[1];
+        if (rel1) *rel1 = sl.set[2];
+        if (rel2) *rel2 = sl.set[3];
+        if (ret_ang) *ret_ang = sl.set[4];
+        if (rel_ang) *rel_ang = sl.set[5];
+        pthread_mutex_unlock(&sl_lock);
+        return 1;
+    }
+    pr = HW(T_PROFPTR);
+    if (pr != T_PROF && pr != T_PROF + 0x38u) {
+        pthread_mutex_unlock(&sl_lock);
+        return 0;
+    }
+    blk2 = layer0 >= (int)HW(pr + 0x34);
+    o = blk2 ? 6u : 0u;
+    if (ret1) *ret1 = (double)HF(pr + 4u * (o + 0u));
+    if (ret2) *ret2 = (double)HF(pr + 4u * (o + 1u));
+    if (rel1) *rel1 = (double)HF(pr + 4u * (o + 2u));
+    if (rel2) *rel2 = (double)HF(pr + 4u * (o + 3u));
+    if (tp_flat.active && tp_flat.prof == pr) {
+        if (ret_ang) *ret_ang = (double)tp_flat.ang[blk2 ? 2 : 0];
+        if (rel_ang) *rel_ang = (double)tp_flat.ang[blk2 ? 3 : 1];
+    } else {
+        if (ret_ang) *ret_ang = (double)HF(pr + 4u * (o + 4u));
+        if (rel_ang) *rel_ang = (double)HF(pr + 4u * (o + 5u));
+    }
+    pthread_mutex_unlock(&sl_lock);
+    return 1;
+}
+
 /* the live profile as N, A..Y (0 = not available) */
 static int sgtilt_read(double v[13])
 {
     if (!tp_ok)
         return 0;
+    pthread_mutex_lock(&sl_lock);
     v[0] = HW(T_PROF + 0x34);
     for (int i = 0; i < 12; i++)
         v[1 + i] = HF(T_PROF + 4u * i);
+    if (tp_flat.active && tp_flat.prof == T_PROF) {
+        v[5] = tp_flat.ang[0];
+        v[6] = tp_flat.ang[1];
+        v[11] = tp_flat.ang[2];
+        v[12] = tp_flat.ang[3];
+    }
+    pthread_mutex_unlock(&sl_lock);
     return 1;
 }
 
@@ -3524,10 +3804,10 @@ static int sl_valid(const double v[6])
 /* the slow set into both blocks of profile pr (caller holds sl_lock) */
 static void sl_write(uint32_t pr)
 {
-    int two = t_on && t_installed;
+    /* Stage angles stay 0 in RAM; when t_on && t_installed, t_move executes sl.set[4..5] via t_sw. */
     for (int b = 0; b < 2; b++)
         for (int i = 0; i < 6; i++)
-            HF(pr + 4u * (6 * b + i)) = (float)(i >= 4 && !two ? 0 : sl.set[i]);
+            HF(pr + 4u * (6 * b + i)) = (float)(i >= 4 ? 0 : sl.set[i]);
 }
 
 static void sl_restore(void)           /* caller holds sl_lock */
@@ -3772,8 +4052,10 @@ static void tp_sync_profptr(int in_wait)
     printing = HW(H_PSTATE) == 10;
     if (!printing) {
         pthread_mutex_lock(&sl_lock);
-        if (tp_s2_over && HW(T_PROFPTR) == T_PROF)
+        if (tp_s2_over && HW(T_PROFPTR) == T_PROF) {
+            tp_flat_restore_locked();
             HW(T_PROFPTR) = T_PROF + 0x38u;
+        }
         tp_s2_over = 0;
         pthread_mutex_unlock(&sl_lock);
         return;
@@ -3792,12 +4074,14 @@ static void tp_sync_profptr(int in_wait)
         if (pr == T_PROF + 0x38u) {
             if (sl.active)
                 sl_restore();
+            tp_flat_restore_locked();
             HW(T_PROFPTR) = T_PROF;
             tp_s2_over = 1;
         }
     } else if (tp_s2_over && pr == T_PROF) {
         if (sl.active)
             sl_restore();
+        tp_flat_restore_locked();
         HW(T_PROFPTR) = T_PROF + 0x38u;
         tp_s2_over = 0;
     }
@@ -3832,6 +4116,7 @@ static void sgtilt_slow_wait(int layer0)
     if (sl_listed(sl.layer) && (pr == T_PROF || pr == T_PROF + 0x38)) {
         if (!sl.active || sl.prof != pr) {
             sl_restore();
+            tp_flat_restore_locked();
             for (int i = 0; i < 12; i++)
                 sl.base[i] = HF(pr + 4u * i);
             sl.prof = pr;
@@ -3841,6 +4126,8 @@ static void sgtilt_slow_wait(int layer0)
         sl.nslow++;
     } else {
         sl_restore();
+        if (HW(H_PSTATE) == 10)
+            tp_flat_apply_locked(pr);
     }
     pthread_mutex_unlock(&sl_lock);
 }
@@ -4230,19 +4517,22 @@ static void tp_apply_due(void)
             return;                    /* not in the wait: try again on the next tick */
         layer = (int)HW(P + W_LAYER);
     }
-    pthread_mutex_lock(&sl_lock);      /* slow layer values must not be saved */
+    pthread_mutex_lock(&sl_lock);      /* slow layer and tp_flat overrides must not be saved */
+    tp_flat_restore_locked();
     if (sl.active)
         for (int i = 0; i < 12; i++)
             HF(sl.prof + 4u * i) = sl.base[i];
     for (int i = 0; i < 12; i++)
         HF(T_PROF + 4u * i) = (float)v[1 + i];   /* aligned word stores */
     HW(T_PROF + 0x34) = (uint32_t)v[0];
-    sg_save_mach();                              /* -> machine_param_ref.bin (guards Z_LIMIT override) */
+    sg_save_mach_raw();                          /* -> machine_param_ref.bin (guards Z_LIMIT override) */
     if (sl.active) {                   /* new own values, slow set on top again */
         if (sl.prof == T_PROF)
             for (int i = 0; i < 12; i++)
                 sl.base[i] = (float)v[1 + i];
         sl_write(sl.prof);
+    } else if (printing) {
+        tp_flat_apply_locked(HW(T_PROFPTR));
     }
     pthread_mutex_unlock(&sl_lock);
     pthread_mutex_lock(&t_lock);
@@ -4303,10 +4593,17 @@ static void sgtilt_tick(int reload)
         sl.nr = sl.nl = 0;
         pthread_mutex_unlock(&sl_lock);
     }
-    if (sl.active && HW(H_PSTATE) != 10 && !s_active) {     /* print over: own values back */
+    if ((sl.active || tp_flat.active) && HW(H_PSTATE) != 10 && !s_active) {     /* print over: own values back */
         pthread_mutex_lock(&sl_lock);
         sl_restore();
+        tp_flat_restore_locked();
         sl.layer = sl.next = 0;
+        pthread_mutex_unlock(&sl_lock);
+    }
+    if (tp_ok && h_ok && w_ok && HW(H_PSTATE) == 10 && cfg_safe_now()) {
+        pthread_mutex_lock(&sl_lock);
+        if (!sl.active)
+            tp_flat_apply_locked(HW(T_PROFPTR));
         pthread_mutex_unlock(&sl_lock);
     }
     if (tp_ok && h_ok && HW(H_PSTATE) != 10 && !s_active) {
@@ -4327,6 +4624,7 @@ static void sgtilt_tick(int reload)
         man_st.neck_ratio = 1.0;
         pthread_mutex_unlock(&t_lock);
         sp_short_pend = 0;
+        sp_short_s2_skip = 0;
     } else if (tp_ok && h_ok && HW(H_PSTATE) == 10 && s_active && strcmp(s_phase, "exposure") == 0) {
         sp_latch_geom(1, dl_app_layer() + 1); /* latch exact cured layer image while UV is exposing */
     }

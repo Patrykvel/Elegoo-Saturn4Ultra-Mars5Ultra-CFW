@@ -120,3 +120,37 @@ FORK UPDATE: 12K SUPPORT, FAST MODE, QUIET TILT PWM & DYNAMIC TILT (v1.11-v1.12)
 - Unified Tilt Control & Dynamic Tilt (v1.11-v1.12): Option A shared separation detector
   (sgpeel.c + sgdl.c + sgtilt.c), 3-mode Geometry Gate, VMAX=0 ramp braking, and per-layer
   peel_log.csv diagnostics. Full technical spec: docs/dynamic_tilt.txt.
+
+12K Rev B V1.5.4B, 2026-12-30, pause during release (auto mode test L65)
+- Previous return: axis 1, -15645 then -4266 steps after 1039 ms. During pause: -15645 (wait 1,
+  2610464 ms) then -19911 (wait 0, 2610649 ms). Both axis_handle lines use 19911 as the starting
+  position. The second command requests zero from the original position, not from 4266.
+- Within T_ARM_MS, adding both deltas would request -35556 from the start. sg_tilt_pair_target
+  rebases an exact whole-stroke replay to the original start. Host regression: sgtiltpairtest.c.
+- Operator saw the vat down despite xm.pos=0 (app axis bookkeeping). SDCP stayed at 5 after Resume
+  Ack 0. No driver trace, so actual XTARGET and the cause of the stall remain unconfirmed.
+  Verify separately on hardware before release. This guard does not change late release pairing.
+- After a power cycle and Continue Printing, the new task homed X/Z, descended to 1.660 mm and
+  progressed from layer 65 through 69. First resumed release: +7111 then +12800 (5231 ms apart),
+  return -15645 then -4266 (1048 ms apart). These are stepper log timestamps, not measurements
+  of time blocked inside T_MOVE. n2=0, curve.ok=0, peel.h empty at 69. The 500 ms pairing window
+  misses these ordinary legs. Extending it alone cannot recover the samples from the first leg.
+  SDCP 5 is transitional; only 6 enables Resume. Ack=0 alone did not establish a state change.
+- Fix (local, sgtilt.c + sgtiltpair.h + sgheat.c):
+  1. Print-time stage-angle flattening (tp_flat, under sl_lock, skipped on SG_READONLY): while
+     printing, zeroes E/F/X/Y in active T_PROFPTR (T_PROF or T_PROF+0x38) so chitu emits single
+     continuous moves; sgtilt.c runs software 2-stage VMAX switching via t_sw (RL2 release, AR2
+     return) or separation-triggered DL/Smart Peel with no mid-peel dead-stop and no flash writes.
+     sg_save_mach() (via sgtilt_mach_save_enter/leave, lock order sl_lock -> zlim_lock) and
+     sgtilt_read() restore/overlay real angles so machine_param_ref.bin and live.json stay clean.
+     sl_write() also keeps E/F/X/Y at 0 while slow layers run via t_sw.
+  2. Sequential 2-stage fallback (unflattened / SG_READONLY): dl_arm/sp_arm arm immediately on
+     release stage 1 with sp.await_s2=1 and full-stroke deadline; sp_poll() holds completion until
+     stage 2 (or sets sp_short_s2_skip=1 if Smart Peel brakes during stage 1). Stage 2 promotes
+     atomically under T_MUTEX (DLS/S2S; rapid <=500 ms also promotes in-place) without resetting
+     stage-1 samples or bumping t_tgen outside T_MUTEX.
+  3. Pause VMAX=0 freeze confirmed on L154 (18:51 build with sg_tilt_pair_target but before tp_flat):
+     pause aborted return stage 1 after 186 ms (setting VMAX=0) then sent -19911; n2=1 intercepted
+     it and rebased XTARGET to 0 deg but did NOT write R_VMAX, leaving the motor frozen until t_sw
+     timed out (ngive=1) and SDCP stayed stuck in 5 (Pausing). Fixed by writing R_VMAX=speed
+     immediately whenever rebased (t2 != t_st1.t1 + step).

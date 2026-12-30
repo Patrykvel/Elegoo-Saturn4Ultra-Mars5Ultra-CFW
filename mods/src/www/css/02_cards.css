@@ -73,30 +73,22 @@
 
   /* force */
   #forcecard { container-type: inline-size; }
-  .force-strip { margin-top: 10px; display: flex; align-items: stretch; gap: 8px; }
-  .force-hero { flex: 0 0 var(--force-hero-w); width: var(--force-hero-w);
-    display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
-    background: var(--glass-card2); border: 1px solid var(--line); border-left: 3px solid var(--accent-bar, var(--gfill));
-    border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 7px 11px; min-width: 0; overflow: hidden;
-    transition: border-color .18s ease, background .18s ease; }
-  .force-hero.is-warn { border-left-color: var(--warn); background: var(--tile-tint-warn); }
-  .force-hero.is-bad { border-left-color: var(--bad); background: var(--tile-tint-bad); }
-  .force-hero .label { font-size: var(--fs-xs); letter-spacing: .45px; }
+  .force-strip { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+  .stats.fstats .stat.force-hero { border-left: 3px solid var(--accent-bar, var(--gfill)); }
+  .stats.fstats .stat.force-hero.is-warn { border-left-color: var(--warn); background: var(--tile-tint-warn); }
+  .stats.fstats .stat.force-hero.is-bad { border-left-color: var(--bad); background: var(--tile-tint-bad); }
+  .fhero-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: auto 0; min-width: 0; }
+  .fhero-val { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; min-width: 0; }
+  .fhero-body .fstat-rows { flex: 1 1 auto; margin: 0; min-width: 0; }
   .hero { font-size: var(--fs-hero); font-weight: 700; line-height: 1; letter-spacing: -.8px;
     font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hero small { font-size: var(--fs-val); font-weight: 500; color: var(--ink2); margin-left: 3px; letter-spacing: 0; }
-  .fhero-foot { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 36px;
-    margin: 0 -11px -7px; padding: 4px 11px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line); }
-  .fhero-bar { height: 3px; width: 100%; border-radius: var(--r-pill); background: var(--fill1); overflow: hidden; }
+  .fhero-bar { height: 3px; width: 100%; min-width: 72px; border-radius: var(--r-pill); background: var(--fill1); overflow: hidden; }
   .fhero-bar i { display: block; height: 100%; width: 0; border-radius: var(--r-pill); background: var(--gfill); transition: width .16s ease, background-color .16s ease; }
   .fhero-bar i.warn { background: var(--warn); }
   .fhero-bar i.bad { background: var(--bad); }
-  .fhero-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
-    font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
-  .fhero-meta span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  .stats.fstats { flex: 1 1 auto; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(220px, 1.2fr); gap: 8px; margin-top: 0; min-width: 0; }
-  .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(185px, 1fr) minmax(240px, 1.35fr) minmax(215px, 1.2fr); }
+  .stats.fstats { display: contents; }
   .stats.fstats .stat { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; overflow: hidden;
     background: var(--glass-card2); border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 7px 10px;
     transition: border-color .18s ease, background .18s ease; }
@@ -117,7 +109,7 @@
   .fstat-sub.warn { color: var(--ambertxt); }
   .fstat-sub.bad { color: var(--errtxt); }
   .fstat-rows { display: flex; flex-direction: column; gap: 4px; margin: auto 0; }
-  .fstat-foot { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 36px;
+  .fstat-foot { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: calc(var(--fs-xs) * 2.9 + 10px);
     margin: 0 -10px -7px; padding: 4px 10px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line); }
   .fstat-mode { font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fstat-mode.auto { color: var(--cblue); }
@@ -138,34 +130,34 @@
   .sig-chip.info { background: var(--lobg); border: 1px solid var(--dlo); color: var(--cblue); }
   .sig-chip.warn { background: var(--amberbg); border: 1px solid var(--amberbd); color: var(--ambertxt); }
   .sig-chip.bad { background: var(--dangerbg); border: 1px solid var(--bad); color: var(--errtxt); }
-  .fstat-phys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 2px 16px; min-height: 36px;
+  .sig-idle { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
+  .fstat-phys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 2px 10px; min-height: calc(var(--fs-xs) * 2.9 + 10px);
     margin: 0 -10px -7px; padding: 4px 10px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line);
     font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .fstat-phys span { display: inline-flex; align-items: baseline; justify-content: flex-start; gap: 6px; white-space: nowrap; min-width: 0; }
   .stats.fstats .fstat-phys b { display: inline; margin-top: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
   .stats.fstats .fstat-wave { padding: 7px 10px; justify-content: space-between; min-width: 0; }
-  .fstat-wave .curve-svg { margin-top: 1px; width: 100%; height: var(--strip-wave-h);
+  .fstat-wave .curve-svg { margin: auto 0; width: 100%; height: var(--strip-wave-h);
     background: transparent; border: 0; border-radius: 0; display: block; overflow: visible; }
-  .fstat-wave .curve-meta { margin: 1px -10px -7px; padding: 4px 10px 5px; min-height: 36px; background: var(--tile-foot-bg); border-top: 1px solid var(--line);
-    gap: 2px 12px; font-size: var(--fs-xs); align-items: center; }
+  .fstat-wave .curve-meta { margin: 0 -10px -7px; padding: 4px 10px 5px; min-height: calc(var(--fs-xs) * 2.9 + 10px); background: var(--tile-foot-bg); border-top: 1px solid var(--line);
+    justify-content: space-between; gap: 2px 8px; font-size: var(--fs-xs); align-items: center; }
   .fstat-wave .curve-meta span { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
   .stats.fstats .fstat-wave .curve-meta b { display: inline; margin-top: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); }
-  @container (max-width: 860px) {
-    .force-strip { flex-direction: column; align-items: stretch; gap: 8px; }
-    .force-hero { flex: 0 0 auto; width: auto; }
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .fstat-wave { grid-column: auto; }
+  @container (max-width: 960px) {
+    .force-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip .fstat-wave { grid-column: 1 / -1; order: 3; }
   }
-  @container (max-width: 520px) {
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  @container (max-width: 560px) {
+    .force-strip { grid-template-columns: minmax(0, 1fr); }
+    .force-strip .fstat-wave { grid-column: auto; order: 0; }
   }
   @media (max-width: 1100px) {
-    .force-strip { flex-direction: column; align-items: stretch; gap: 8px; }
-    .force-hero { flex: 0 0 auto; width: auto; }
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip .fstat-wave { grid-column: 1 / -1; order: 3; }
   }
-  @media (max-width: 520px) {
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 560px) {
+    .force-strip { grid-template-columns: minmax(0, 1fr); }
+    .force-strip .fstat-wave { grid-column: auto; order: 0; }
   }
   .stat { background: var(--glass-card2); border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 8px 10px; min-width: 0; }
   .stat b { display: block; font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -229,7 +221,7 @@
   .logic-main { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; min-width: 0; font-variant-numeric: tabular-nums; }
   .logic-val { font-size: var(--fs-base); font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
   .logic-det { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @container (max-width: 860px) {
+  @container (max-width: 960px) {
     .logic-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container (max-width: 520px) {
@@ -1158,11 +1150,9 @@
   body.mob-compact #forcecard .chart-head { margin: 5px 0 4px; gap: 5px 8px; align-items: center; }
   body.mob-compact #forcecard .legend { flex: 1 0 100%; gap: 4px 9px; font-size: var(--fs-xs); }
   body.mob-compact #forcecard .chart { height: 192px; }
-  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); gap: 5px; }
-  body.mob-compact #forcecard .force-hero { display: none; }
-  body.mob-compact #forcecard .stats.fstats,
-  body.mob-compact #forcecard .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  body.mob-compact #forcecard .fstat-wave { grid-column: 1 / -1; }
+  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  body.mob-compact #forcecard .fhero-val { display: none; }
+  body.mob-compact #forcecard .fstat-wave { grid-column: 1 / -1; order: 3; }
   body.mob-compact #forcecard .fstat-wave .curve-svg { max-height: 58px; }
   body.mob-compact #forcecard .stats.fstats .stat { padding: 5px 7px; border-radius: var(--r-ctl); }
   body.mob-compact #forcecard .fstat-foot,

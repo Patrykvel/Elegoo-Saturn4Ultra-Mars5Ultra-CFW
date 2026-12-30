@@ -354,9 +354,13 @@ static void sg_print_range(int request)
 #endif
 }
 
+/* Implemented in sgtilt.c (same translation unit, included after sgheat.c). */
+static void sgtilt_mach_save_enter(int *sl_was, int *flat_was);
+static void sgtilt_mach_save_leave(int sl_was, int flat_was);
+
 /* Restore RAM overrides before the machine saver. The next 20 Hz print
  * tick re-applies range2 only if it still needs a pulse. */
-static int sg_save_mach(void)
+static int sg_save_mach_raw(void)
 {
     int rc, swapped = 0, t_swapped = 0;
     int32_t tmp_val = 0, real_val = 0, t_tmp = 0, t_real = 0;
@@ -388,6 +392,17 @@ static int sg_save_mach(void)
     if (t_swapped && HI(H_MACH + SG_MACH_TANK_PRINT) == t_real)
         HI(H_MACH + SG_MACH_TANK_PRINT) = t_tmp;
     pthread_mutex_unlock(&zlim_lock);
+    return rc;
+}
+
+static int sg_save_mach(void)
+{
+    int rc, sl_was = 0, flat_was = 0;
+    if (!h_ok)
+        return -1;
+    sgtilt_mach_save_enter(&sl_was, &flat_was);
+    rc = sg_save_mach_raw();
+    sgtilt_mach_save_leave(sl_was, flat_was);
     return rc;
 }
 

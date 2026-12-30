@@ -45,29 +45,30 @@
       </div>
     </div>
     <div class="force-strip">
-      <div class="force-hero" id="fherobox">
-        <div class="fstat-top"><span class="label">Live Force</span><span class="fstat-sub" id="fhz">–</span></div>
-        <div class="hero"><span id="g">–</span><small>g</small></div>
-        <div class="fhero-foot">
-          <div class="fhero-bar" id="fherobar" aria-hidden="true"><i id="fherofill"></i></div>
-          <div class="fhero-meta"><span id="ftime">–</span><span id="raw"></span></div>
-        </div>
-      </div>
       <div class="stats fstats">
-        <div class="stat fstat-tbl">
-          <div class="fstat-top"><span class="label">Force</span><span class="fstat-sub" id="lmxl">Layer</span></div>
-          <div class="fstat-rows">
-            <div class="fstat-r"><span class="k">Layer</span><span class="fstat-mm"><span class="up">▲<b id="lmx">–</b></span><span class="dn">▼<b id="lmn">–</b></span></span></div>
-            <div class="fstat-r"><span class="k">Job</span><span class="fstat-mm"><span class="up">▲<b id="peak">–</b></span><span class="dn">▼<b id="min">–</b></span></span></div>
+        <div class="stat force-hero" id="fherobox">
+          <div class="fstat-top">
+            <span class="label">Live Force</span>
+            <span class="fstat-top-r"><span class="fstat-sub" id="lmxl">–</span><span class="fstat-sub" id="fhz">–</span></span>
+          </div>
+          <div class="fhero-body">
+            <div class="fhero-val">
+              <div class="hero"><span id="g">–</span><small>g</small></div>
+              <div class="fhero-bar" id="fherobar" aria-hidden="true"><i id="fherofill"></i></div>
+            </div>
+            <div class="fstat-rows">
+              <div class="fstat-r"><span class="k">Layer</span><span class="fstat-mm"><span class="up">▲<b id="lmx">–</b></span><span class="dn">▼<b id="lmn">–</b></span></span></div>
+              <div class="fstat-r"><span class="k">Job</span><span class="fstat-mm"><span class="up">▲<b id="peak">–</b></span><span class="dn">▼<b id="min">–</b></span></span></div>
+            </div>
           </div>
           <div class="fstat-foot">
             <div class="fstat-r"><span class="k">Peel limit</span><b id="flim">–</b></div>
             <div class="fstat-r"><span class="k">Peak load</span><b id="fload">–</b></div>
           </div>
         </div>
-        <div class="stat fstat-wave" id="curvebox" hidden>
-          <div class="fstat-top"><span class="label" id="curvetitle">Peel curve</span><span class="fstat-sub" id="curvesub"></span></div>
-          <svg id="curvesvg" class="curve-svg" viewBox="0 0 260 62" role="img" aria-label="Release peel force curve compared to recent layers"></svg>
+        <div class="stat fstat-wave" id="curvebox">
+          <div class="fstat-top"><span class="label" id="curvetitle">Peel Curve</span><span class="fstat-sub" id="curvesub"></span></div>
+          <svg id="curvesvg" class="curve-svg" viewBox="0 0 360 62" role="img" aria-label="Release peel force curve compared to recent layers"></svg>
           <div class="curve-meta" id="curvemeta"></div>
         </div>
         <div class="stat fstat-sig" id="sigbox">

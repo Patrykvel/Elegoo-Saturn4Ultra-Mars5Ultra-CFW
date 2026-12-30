@@ -367,7 +367,7 @@ window.sgFmtAvgPull = fmtAvgPull;
 window.sgBuildWaveSvg = function(cur, ref, opts) {
   const o = opts || {};
   const tile = !!o.tile;
-  const W = tile ? 260 : 360, H = tile ? 62 : 94;
+  const W = o.w || (tile ? 260 : 360), H = tile ? 62 : 94;
   const pL = tile ? 3 : 42, pR = tile ? 3 : 8, pT = tile ? 6 : 8, pB = tile ? 4 : 18;
   const pw = W - pL - pR, ph = H - pT - pB;
   const isTime = o.xMode === "time";
@@ -475,8 +475,18 @@ function renderCurvePanel() {
   const box = $("curvebox");
   if (!box) return;
   const C = L && L.curve && L.curve.ok ? L.curve : null;
-  box.hidden = !C;
-  if (box.hidden) { _curveKey = ""; return; }
+  if (!C || !Array.isArray(C.cur) || !C.cur.length) {
+    if (_curveKey === "empty") return;
+    _curveKey = "empty";
+    $("curvetitle").textContent = "Peel Curve";
+    $("curvesub").textContent = "";
+    $("curvesub").className = "fstat-sub";
+    $("curvesvg").innerHTML = window.sgBuildWaveSvg([], null, {tile: true, w: 360});
+    $("curvemeta").textContent = "";
+    box.dataset.tipT = "Peel Force Curve";
+    box.dataset.tipD = "The curve appears when the printer records a release with enough force samples.";
+    return;
+  }
   const waveAdj = !!(L && L.tauto && L.tauto.on && (L.tauto.fl & 64));
   const last = L.peel && L.peel.h && L.peel.h.length ? L.peel.h[L.peel.h.length - 1] : null;
   const P = last && last[0] === C.l ? last : null;
@@ -505,7 +515,7 @@ function renderCurvePanel() {
           ? `Match ${C.r}%`
           : (C.en < 2 ? "Learning" : "Light layer");
   sub.className = "fstat-sub" + (!fls.length && !waveAdj ? " ok" : bad ? " bad" : " warn");
-  const waveOpts = { nb: C.nb || 40, tile: true };
+  const waveOpts = { nb: C.nb || 40, tile: true, w: 360 };
   if (P) { waveOpts.sepDeg = P[10]; waveOpts.stopDeg = stop; }
   $("curvesvg").innerHTML = window.sgBuildWaveSvg(C.cur, C.en >= 2 ? C.ema : null, waveOpts);
   const wpkTxt = C.wpk >= 2 ? `${C.wpk} peaks` : C.wpk === 1 ? "1 clean peak" : "flat";
@@ -628,9 +638,9 @@ function renderPrintSignals() {
     ch.innerHTML = shown.map(([t, c]) => `<span class="sig-chip ${c}">${esc(t)}</span>`).join("") +
       (extra > 0 ? `<span class="sig-chip neu">+${extra}</span>` : "");
   } else {
-    st.textContent = printing ? "All clear" : "Idle";
+    st.textContent = printing ? "All clear" : "";
     st.className = "fstat-sub" + (printing ? " ok" : "");
-    ch.innerHTML = `<span class="sig-chip neu">${printing ? "Normal peel" : "No active flags"}</span>`;
+    ch.innerHTML = `<span class="sig-idle">${printing ? "Normal peel" : "No active flags"}</span>`;
   }
   sub.innerHTML = physHtml;
   box.dataset.tipT = "Live Print Signals";

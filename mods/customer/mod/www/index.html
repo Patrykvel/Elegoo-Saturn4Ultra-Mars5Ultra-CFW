@@ -273,8 +273,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     --fs-title: 19px;
     --fs-status: 22px;
     --fs-hero: 34px;
-    --force-hero-w: 184px;
-    --strip-wave-h: 48px;
+    --strip-wave-h: 52px;
     --ctl-h: 38px;
     --svg-max-w: 660px;
     --svg-max-h: 460px;
@@ -688,7 +687,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     :root {
       --fs-xs: 12px; --fs-label: 13px; --fs-sm: 14px; --fs-base: 15.5px;
       --fs-val: 17.5px; --fs-title: 21px; --fs-status: 24px; --fs-hero: 38px;
-      --force-hero-w: 204px; --strip-wave-h: 52px;
+      --strip-wave-h: 56px;
       --ctl-h: 40px; --svg-max-w: 720px; --svg-max-h: 500px; --sidebar-w: 340px;
     }
   }
@@ -696,7 +695,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     :root {
       --fs-xs: 13px; --fs-label: 14.5px; --fs-sm: 16px; --fs-base: 17.5px;
       --fs-val: 19.5px; --fs-title: 24px; --fs-status: 27px; --fs-hero: 44px;
-      --force-hero-w: 232px; --strip-wave-h: 58px;
+      --strip-wave-h: 62px;
       --ctl-h: 44px; --sp-md: 14px; --sp-lg: 18px; --svg-max-w: 800px; --svg-max-h: 580px; --sidebar-w: 376px;
     }
     .hmpill { padding: 6px 11px; }
@@ -707,7 +706,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     :root {
       --fs-xs: 14.5px; --fs-label: 16px; --fs-sm: 18px; --fs-base: 20px;
       --fs-val: 22px; --fs-title: 28px; --fs-status: 31px; --fs-hero: 50px;
-      --force-hero-w: 260px; --strip-wave-h: 64px;
+      --strip-wave-h: 70px;
       --ctl-h: 48px; --sp-md: 16px; --sp-lg: 22px; --svg-max-w: 920px; --svg-max-h: 680px; --sidebar-w: 420px;
     }
     .hmpill { padding: 7px 13px; }
@@ -1612,30 +1611,22 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
   /* force */
   #forcecard { container-type: inline-size; }
-  .force-strip { margin-top: 10px; display: flex; align-items: stretch; gap: 8px; }
-  .force-hero { flex: 0 0 var(--force-hero-w); width: var(--force-hero-w);
-    display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
-    background: var(--glass-card2); border: 1px solid var(--line); border-left: 3px solid var(--accent-bar, var(--gfill));
-    border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 7px 11px; min-width: 0; overflow: hidden;
-    transition: border-color .18s ease, background .18s ease; }
-  .force-hero.is-warn { border-left-color: var(--warn); background: var(--tile-tint-warn); }
-  .force-hero.is-bad { border-left-color: var(--bad); background: var(--tile-tint-bad); }
-  .force-hero .label { font-size: var(--fs-xs); letter-spacing: .45px; }
+  .force-strip { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+  .stats.fstats .stat.force-hero { border-left: 3px solid var(--accent-bar, var(--gfill)); }
+  .stats.fstats .stat.force-hero.is-warn { border-left-color: var(--warn); background: var(--tile-tint-warn); }
+  .stats.fstats .stat.force-hero.is-bad { border-left-color: var(--bad); background: var(--tile-tint-bad); }
+  .fhero-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: auto 0; min-width: 0; }
+  .fhero-val { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; min-width: 0; }
+  .fhero-body .fstat-rows { flex: 1 1 auto; margin: 0; min-width: 0; }
   .hero { font-size: var(--fs-hero); font-weight: 700; line-height: 1; letter-spacing: -.8px;
     font-variant-numeric: tabular-nums; white-space: nowrap; }
   .hero small { font-size: var(--fs-val); font-weight: 500; color: var(--ink2); margin-left: 3px; letter-spacing: 0; }
-  .fhero-foot { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 36px;
-    margin: 0 -11px -7px; padding: 4px 11px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line); }
-  .fhero-bar { height: 3px; width: 100%; border-radius: var(--r-pill); background: var(--fill1); overflow: hidden; }
+  .fhero-bar { height: 3px; width: 100%; min-width: 72px; border-radius: var(--r-pill); background: var(--fill1); overflow: hidden; }
   .fhero-bar i { display: block; height: 100%; width: 0; border-radius: var(--r-pill); background: var(--gfill); transition: width .16s ease, background-color .16s ease; }
   .fhero-bar i.warn { background: var(--warn); }
   .fhero-bar i.bad { background: var(--bad); }
-  .fhero-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
-    font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
-  .fhero-meta span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  .stats.fstats { flex: 1 1 auto; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(220px, 1.2fr); gap: 8px; margin-top: 0; min-width: 0; }
-  .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(185px, 1fr) minmax(240px, 1.35fr) minmax(215px, 1.2fr); }
+  .stats.fstats { display: contents; }
   .stats.fstats .stat { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; overflow: hidden;
     background: var(--glass-card2); border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 7px 10px;
     transition: border-color .18s ease, background .18s ease; }
@@ -1656,7 +1647,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .fstat-sub.warn { color: var(--ambertxt); }
   .fstat-sub.bad { color: var(--errtxt); }
   .fstat-rows { display: flex; flex-direction: column; gap: 4px; margin: auto 0; }
-  .fstat-foot { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 36px;
+  .fstat-foot { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: calc(var(--fs-xs) * 2.9 + 10px);
     margin: 0 -10px -7px; padding: 4px 10px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line); }
   .fstat-mode { font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fstat-mode.auto { color: var(--cblue); }
@@ -1677,34 +1668,34 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .sig-chip.info { background: var(--lobg); border: 1px solid var(--dlo); color: var(--cblue); }
   .sig-chip.warn { background: var(--amberbg); border: 1px solid var(--amberbd); color: var(--ambertxt); }
   .sig-chip.bad { background: var(--dangerbg); border: 1px solid var(--bad); color: var(--errtxt); }
-  .fstat-phys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 2px 16px; min-height: 36px;
+  .sig-idle { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
+  .fstat-phys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: 2px 10px; min-height: calc(var(--fs-xs) * 2.9 + 10px);
     margin: 0 -10px -7px; padding: 4px 10px 5px; background: var(--tile-foot-bg); border-top: 1px solid var(--line);
     font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .fstat-phys span { display: inline-flex; align-items: baseline; justify-content: flex-start; gap: 6px; white-space: nowrap; min-width: 0; }
   .stats.fstats .fstat-phys b { display: inline; margin-top: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
   .stats.fstats .fstat-wave { padding: 7px 10px; justify-content: space-between; min-width: 0; }
-  .fstat-wave .curve-svg { margin-top: 1px; width: 100%; height: var(--strip-wave-h);
+  .fstat-wave .curve-svg { margin: auto 0; width: 100%; height: var(--strip-wave-h);
     background: transparent; border: 0; border-radius: 0; display: block; overflow: visible; }
-  .fstat-wave .curve-meta { margin: 1px -10px -7px; padding: 4px 10px 5px; min-height: 36px; background: var(--tile-foot-bg); border-top: 1px solid var(--line);
-    gap: 2px 12px; font-size: var(--fs-xs); align-items: center; }
+  .fstat-wave .curve-meta { margin: 0 -10px -7px; padding: 4px 10px 5px; min-height: calc(var(--fs-xs) * 2.9 + 10px); background: var(--tile-foot-bg); border-top: 1px solid var(--line);
+    justify-content: space-between; gap: 2px 8px; font-size: var(--fs-xs); align-items: center; }
   .fstat-wave .curve-meta span { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
   .stats.fstats .fstat-wave .curve-meta b { display: inline; margin-top: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); }
-  @container (max-width: 860px) {
-    .force-strip { flex-direction: column; align-items: stretch; gap: 8px; }
-    .force-hero { flex: 0 0 auto; width: auto; }
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .fstat-wave { grid-column: auto; }
+  @container (max-width: 960px) {
+    .force-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip .fstat-wave { grid-column: 1 / -1; order: 3; }
   }
-  @container (max-width: 520px) {
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  @container (max-width: 560px) {
+    .force-strip { grid-template-columns: minmax(0, 1fr); }
+    .force-strip .fstat-wave { grid-column: auto; order: 0; }
   }
   @media (max-width: 1100px) {
-    .force-strip { flex-direction: column; align-items: stretch; gap: 8px; }
-    .force-hero { flex: 0 0 auto; width: auto; }
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .force-strip .fstat-wave { grid-column: 1 / -1; order: 3; }
   }
-  @media (max-width: 520px) {
-    .stats.fstats, .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 560px) {
+    .force-strip { grid-template-columns: minmax(0, 1fr); }
+    .force-strip .fstat-wave { grid-column: auto; order: 0; }
   }
   .stat { background: var(--glass-card2); border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 8px 10px; min-width: 0; }
   .stat b { display: block; font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1768,7 +1759,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .logic-main { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; min-width: 0; font-variant-numeric: tabular-nums; }
   .logic-val { font-size: var(--fs-base); font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
   .logic-det { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @container (max-width: 860px) {
+  @container (max-width: 960px) {
     .logic-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container (max-width: 520px) {
@@ -2697,11 +2688,9 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   body.mob-compact #forcecard .chart-head { margin: 5px 0 4px; gap: 5px 8px; align-items: center; }
   body.mob-compact #forcecard .legend { flex: 1 0 100%; gap: 4px 9px; font-size: var(--fs-xs); }
   body.mob-compact #forcecard .chart { height: 192px; }
-  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); gap: 5px; }
-  body.mob-compact #forcecard .force-hero { display: none; }
-  body.mob-compact #forcecard .stats.fstats,
-  body.mob-compact #forcecard .stats.fstats:has(#curvebox:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  body.mob-compact #forcecard .fstat-wave { grid-column: 1 / -1; }
+  body.mob-compact #forcecard .force-strip { margin-top: var(--sp-2); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  body.mob-compact #forcecard .fhero-val { display: none; }
+  body.mob-compact #forcecard .fstat-wave { grid-column: 1 / -1; order: 3; }
   body.mob-compact #forcecard .fstat-wave .curve-svg { max-height: 58px; }
   body.mob-compact #forcecard .stats.fstats .stat { padding: 5px 7px; border-radius: var(--r-ctl); }
   body.mob-compact #forcecard .fstat-foot,
@@ -4369,29 +4358,30 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       </div>
     </div>
     <div class="force-strip">
-      <div class="force-hero" id="fherobox">
-        <div class="fstat-top"><span class="label">Live Force</span><span class="fstat-sub" id="fhz">–</span></div>
-        <div class="hero"><span id="g">–</span><small>g</small></div>
-        <div class="fhero-foot">
-          <div class="fhero-bar" id="fherobar" aria-hidden="true"><i id="fherofill"></i></div>
-          <div class="fhero-meta"><span id="ftime">–</span><span id="raw"></span></div>
-        </div>
-      </div>
       <div class="stats fstats">
-        <div class="stat fstat-tbl">
-          <div class="fstat-top"><span class="label">Force</span><span class="fstat-sub" id="lmxl">Layer</span></div>
-          <div class="fstat-rows">
-            <div class="fstat-r"><span class="k">Layer</span><span class="fstat-mm"><span class="up">▲<b id="lmx">–</b></span><span class="dn">▼<b id="lmn">–</b></span></span></div>
-            <div class="fstat-r"><span class="k">Job</span><span class="fstat-mm"><span class="up">▲<b id="peak">–</b></span><span class="dn">▼<b id="min">–</b></span></span></div>
+        <div class="stat force-hero" id="fherobox">
+          <div class="fstat-top">
+            <span class="label">Live Force</span>
+            <span class="fstat-top-r"><span class="fstat-sub" id="lmxl">–</span><span class="fstat-sub" id="fhz">–</span></span>
+          </div>
+          <div class="fhero-body">
+            <div class="fhero-val">
+              <div class="hero"><span id="g">–</span><small>g</small></div>
+              <div class="fhero-bar" id="fherobar" aria-hidden="true"><i id="fherofill"></i></div>
+            </div>
+            <div class="fstat-rows">
+              <div class="fstat-r"><span class="k">Layer</span><span class="fstat-mm"><span class="up">▲<b id="lmx">–</b></span><span class="dn">▼<b id="lmn">–</b></span></span></div>
+              <div class="fstat-r"><span class="k">Job</span><span class="fstat-mm"><span class="up">▲<b id="peak">–</b></span><span class="dn">▼<b id="min">–</b></span></span></div>
+            </div>
           </div>
           <div class="fstat-foot">
             <div class="fstat-r"><span class="k">Peel limit</span><b id="flim">–</b></div>
             <div class="fstat-r"><span class="k">Peak load</span><b id="fload">–</b></div>
           </div>
         </div>
-        <div class="stat fstat-wave" id="curvebox" hidden>
-          <div class="fstat-top"><span class="label" id="curvetitle">Peel curve</span><span class="fstat-sub" id="curvesub"></span></div>
-          <svg id="curvesvg" class="curve-svg" viewBox="0 0 260 62" role="img" aria-label="Release peel force curve compared to recent layers"></svg>
+        <div class="stat fstat-wave" id="curvebox">
+          <div class="fstat-top"><span class="label" id="curvetitle">Peel Curve</span><span class="fstat-sub" id="curvesub"></span></div>
+          <svg id="curvesvg" class="curve-svg" viewBox="0 0 360 62" role="img" aria-label="Release peel force curve compared to recent layers"></svg>
           <div class="curve-meta" id="curvemeta"></div>
         </div>
         <div class="stat fstat-sig" id="sigbox">
@@ -7233,7 +7223,7 @@ function render() {
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
-  $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("raw")) $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
   if ($("fhz")) {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";
@@ -7850,7 +7840,7 @@ window.sgFmtAvgPull = fmtAvgPull;
 window.sgBuildWaveSvg = function(cur, ref, opts) {
   const o = opts || {};
   const tile = !!o.tile;
-  const W = tile ? 260 : 360, H = tile ? 62 : 94;
+  const W = o.w || (tile ? 260 : 360), H = tile ? 62 : 94;
   const pL = tile ? 3 : 42, pR = tile ? 3 : 8, pT = tile ? 6 : 8, pB = tile ? 4 : 18;
   const pw = W - pL - pR, ph = H - pT - pB;
   const isTime = o.xMode === "time";
@@ -7958,8 +7948,18 @@ function renderCurvePanel() {
   const box = $("curvebox");
   if (!box) return;
   const C = L && L.curve && L.curve.ok ? L.curve : null;
-  box.hidden = !C;
-  if (box.hidden) { _curveKey = ""; return; }
+  if (!C || !Array.isArray(C.cur) || !C.cur.length) {
+    if (_curveKey === "empty") return;
+    _curveKey = "empty";
+    $("curvetitle").textContent = "Peel Curve";
+    $("curvesub").textContent = "";
+    $("curvesub").className = "fstat-sub";
+    $("curvesvg").innerHTML = window.sgBuildWaveSvg([], null, {tile: true, w: 360});
+    $("curvemeta").textContent = "";
+    box.dataset.tipT = "Peel Force Curve";
+    box.dataset.tipD = "The curve appears when the printer records a release with enough force samples.";
+    return;
+  }
   const waveAdj = !!(L && L.tauto && L.tauto.on && (L.tauto.fl & 64));
   const last = L.peel && L.peel.h && L.peel.h.length ? L.peel.h[L.peel.h.length - 1] : null;
   const P = last && last[0] === C.l ? last : null;
@@ -7988,7 +7988,7 @@ function renderCurvePanel() {
           ? `Match ${C.r}%`
           : (C.en < 2 ? "Learning" : "Light layer");
   sub.className = "fstat-sub" + (!fls.length && !waveAdj ? " ok" : bad ? " bad" : " warn");
-  const waveOpts = { nb: C.nb || 40, tile: true };
+  const waveOpts = { nb: C.nb || 40, tile: true, w: 360 };
   if (P) { waveOpts.sepDeg = P[10]; waveOpts.stopDeg = stop; }
   $("curvesvg").innerHTML = window.sgBuildWaveSvg(C.cur, C.en >= 2 ? C.ema : null, waveOpts);
   const wpkTxt = C.wpk >= 2 ? `${C.wpk} peaks` : C.wpk === 1 ? "1 clean peak" : "flat";
@@ -8111,9 +8111,9 @@ function renderPrintSignals() {
     ch.innerHTML = shown.map(([t, c]) => `<span class="sig-chip ${c}">${esc(t)}</span>`).join("") +
       (extra > 0 ? `<span class="sig-chip neu">+${extra}</span>` : "");
   } else {
-    st.textContent = printing ? "All clear" : "Idle";
+    st.textContent = printing ? "All clear" : "";
     st.className = "fstat-sub" + (printing ? " ok" : "");
-    ch.innerHTML = `<span class="sig-chip neu">${printing ? "Normal peel" : "No active flags"}</span>`;
+    ch.innerHTML = `<span class="sig-idle">${printing ? "Normal peel" : "No active flags"}</span>`;
   }
   sub.innerHTML = physHtml;
   box.dataset.tipT = "Live Print Signals";
@@ -8974,7 +8974,7 @@ async function authPoll() {
 const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
   "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
-  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#gmodesw", "label:has(#gmodesw)",
+  "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#sshsw", "label:has(#sshsw)", "#cloudsw", "label:has(#cloudsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#alertdismiss", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest",
@@ -17299,12 +17299,17 @@ function renderUpload() {
 
 // print control while printing
 let lastCur = null;
+function pauseAction(ps) {
+  if (ps === 6) return "resume";
+  return [1, 2, 3, 4, 10].includes(ps) ? "pause" : "";
+}
 function renderPrintCtl() {
   const cur = curStatus(), ps = status && status.PrintInfo ? status.PrintInfo.Status : null;
   $("pctl").hidden = cur !== 1;
-  const paused = ps === 5 || ps === 6;
-  $("ppause").textContent = paused ? "Resume" : "Pause";
-  $("ppause").dataset.act = paused ? "resume" : "pause";
+  const btn = $("ppause"), act = pauseAction(ps);
+  btn.textContent = ps === 5 ? "Pausing…" : ps === 7 ? "Stopping…" : act === "resume" ? "Resume" : "Pause";
+  btn.disabled = !act;
+  btn.dataset.act = act;
   if (cur !== lastCur) { if (lastCur !== null) loadFiles(); lastCur = cur; }   // print started / ended
   if (Date.now() - filesT > 30000) loadFiles(); else renderFiles();
 }
@@ -17312,6 +17317,8 @@ $("ppause").addEventListener("click", async () => {
   const act = $("ppause").dataset.act;
   try {
     if (curStatus() !== 1) throw new Error("no print running");
+    if (!act || act !== pauseAction(status?.PrintInfo?.Status) || !ST.sdcp.ok || Date.now() - SD.t > 5000)
+      throw new Error("Wait for the printer to confirm its status");
     await sdcpAck(act === "pause" ? 129 : 131); toast(act === "pause" ? "Pausing…" : "Resuming…");
   } catch (err) { toast(`${act} failed: ` + err.message, true); }
 });

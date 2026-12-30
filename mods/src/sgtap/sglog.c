@@ -1369,7 +1369,7 @@ static void log_line(char *l)
     if (strstr(m, "printer_main_routine exit") || strstr(m, "print complete")) {
         csv_row();                                /* last row, then close */
         session_end();
-    } else if (strncmp(m, "layer ", 6) == 0 && strchr(m, ':')) {
+    } else if (strncmp(m, "layer ", 6) == 0 && m[6 + strspn(m + 6, "0123456789")] == ':') {   /* "layer 12:", not the stock time-lapse line "layer 1st capture : 600" */
         s_layer = (int)parse_u(m + 6);
         s_layer_live = (s_layer >= 0 && s_layer <= 32767) ? (int16_t)s_layer : -1;
         set_phase("wait");                 /* user: the CSV phase after "layer N:" is the wait after the retract, shown as "wait" (was "layer") */

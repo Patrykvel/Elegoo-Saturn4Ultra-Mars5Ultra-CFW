@@ -307,7 +307,7 @@ static void test_viscous_low_z_and_raft_wait(void)
 
     cfg.preset = SGAUTO_PRESET_TOUGH;
     sgauto_compute_layer(&st, &cfg, &in);
-    assert(st.dw_max == 45.0);
+    assert(st.dw_max == 60.0);
 
     /* Post-raft low-Z viscous resin with small islands (max_isl < 1 cm^2):
      * plate proximity (Z = 1.0 mm) + high squish must keep Return S2 soft instead of jumping to 84 deg/s */
@@ -527,13 +527,13 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.5 && st.dw_win == 0.8 && st.dw_max == 60.0);
     in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5 && st.dw_max == 60.0);
     cfg.preset = SGAUTO_PRESET_BALANCED;
-    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 6.5 && st.dw_win == 0.6 && st.dw_max == 60.0);
-    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 11.5 && st.dw_max == 60.0);
-    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 12.0);
+    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.5 && st.dw_win == 0.8 && st.dw_min == 2.0 && st.dw_max == 60.0);
+    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5 && st.dw_max == 60.0);
+    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5);
     cfg.preset = SGAUTO_PRESET_TOUGH;
-    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 8.0 && st.dw_win == 0.5 && st.dw_max == 45.0);
-    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 13.0 && st.dw_max == 45.0);
-    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 15.0);
+    in.cm2 = 8.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 5.5 && st.dw_win == 0.8 && st.dw_min == 2.0 && st.dw_max == 60.0);
+    in.cm2 = 60.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5 && st.dw_max == 60.0);
+    in.cm2 = 120.0; sgauto_compute_layer(&st, &cfg, &in); assert(st.dw_grad == 9.5);
 
     /* 3. 4-layer smooth post-raft Return S2 and Release S2 ramp prevents 1-layer jump */
     sgauto_state_reset(&st);

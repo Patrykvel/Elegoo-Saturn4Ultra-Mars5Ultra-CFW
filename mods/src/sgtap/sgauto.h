@@ -926,16 +926,18 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     {
         int slow_gauge = (in->gauge_hz > 0 && in->gauge_hz < 15);
         if (in_raft) {
-            double dwg = pre == 0 ? 5.5 : pre == 2 ? 8.0 : 6.5;
-            double dwg_hi = pre == 0 ? 9.5 : pre == 2 ? 15.0 : 12.0;
+            /* Raft adhesion is critical regardless of preset: all presets share Delicate
+             * settle thresholds, hold window, and max wait so base layers always seat fully. */
+            double dwg = 5.5;
+            double dwg_hi = 9.5;
             if (in->geom_valid && in->cm2 > 10.0)
                 dwg += (in->cm2 - 10.0) * 0.10;
             if (in->nfloor_g > 0.0 && in->nfloor_g * 2.2 > dwg)
                 dwg = in->nfloor_g * 2.2;
             st->dw_grad = (double)((int)(sgauto_clampd(dwg, 4.0, dwg_hi) * 20.0 + 0.5)) / 20.0;
-            st->dw_win = slow_gauge ? 1.0 : (pre == 0 ? 0.8 : pre == 2 ? 0.5 : 0.6);
-            st->dw_min = pre == 0 ? 2.0 : pre == 2 ? 1.0 : 1.5;
-            st->dw_max = pre == 2 ? 45.0 : 60.0;
+            st->dw_win = slow_gauge ? 1.0 : 0.8;
+            st->dw_min = 2.0;
+            st->dw_max = 60.0;
         } else {
             double dwg = pre == 0 ? 2.1 : pre == 2 ? 4.0 : 2.5;
             double dww = slow_gauge ? (pre == 0 ? 1.2 : 1.0) : (pre == 0 ? 0.7 : 0.5);

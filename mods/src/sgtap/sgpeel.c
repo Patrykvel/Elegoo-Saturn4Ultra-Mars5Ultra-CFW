@@ -58,9 +58,9 @@
 #define SP_DL_NRISE       (SG_GAUGE_CS1237 ? 4 : 2) /* 40 Hz CS1237: 4 samples (~100 ms); 5 Hz UART: 2 samples (~400 ms) */
 #define SP_DL_NOPEEL      20.0              /* base deg with < peak_min = no peel at front edge */
 
-#define SP_BRAKE_DEFF_INIT 65.0             /* deg/s^2 conservative seed for TMC5130 braking lead */
+#define SP_BRAKE_DEFF_INIT 400.0            /* deg/s^2 safe seed (never undershoots gate on fast TMC5130 decel) */
 #define SP_BRAKE_DEFF_MIN  40.0
-#define SP_BRAKE_DEFF_MAX  200.0
+#define SP_BRAKE_DEFF_MAX  4000.0           /* 12K TMC5130 stops from 75 deg/s in ~0.7 deg (~4000 deg/s^2) */
 #define SP_BRAKE_LEAD_K    0.85             /* under-predict slightly so we never stop short */
 #define SP_BRAKE_LEAD_MAX  24.0
 #define SP_BRAKE_MIN_TRIG  24.0             /* hard floor before braking lead may fire */
@@ -849,7 +849,7 @@ static double sp_brake_deff_update(double prev_deff, double brake_v_ds, double b
     double meas;
     if (prev_deff < SP_BRAKE_DEFF_MIN || prev_deff > SP_BRAKE_DEFF_MAX)
         prev_deff = SP_BRAKE_DEFF_INIT;
-    if (brake_v_ds < 15.0 || brake_dist_deg < 1.0 || brake_dist_deg > 45.0)
+    if (brake_v_ds < 15.0 || brake_dist_deg < 0.15 || brake_dist_deg > 45.0)
         return prev_deff;
     meas = (brake_v_ds * brake_v_ds) / (2.0 * brake_dist_deg);
     if (meas < SP_BRAKE_DEFF_MIN) meas = SP_BRAKE_DEFF_MIN;

@@ -1032,8 +1032,16 @@ static void test_brake_lead_compensation_and_safety(void)
     assert(sp_brake_lead_deg(120.0, 40.0) == SP_BRAKE_LEAD_MAX);
     deff = sp_brake_deff_update(65.0, 50.0, 22.7); /* meas ~55.1 -> 0.75*65 + 0.25*55.1 ~ 62.5 */
     assert(deff > 61.5 && deff < 63.5);
-    assert(sp_brake_deff_update(65.0, 50.0, 0.5) == 65.0);
+    assert(sp_brake_deff_update(65.0, 50.0, 0.05) == 65.0);
     assert(sp_brake_deff_update(65.0, 120.0, 1.0) <= SP_BRAKE_DEFF_MAX);
+
+    /* 1b. Fast TMC5130 decel (12K Rev B: 74.9 deg/s stops in 0.7 deg -> ~4000 deg/s^2) must calibrate
+     * cleanly instead of rejecting dist < 1.0 deg and undershooting gate_deg by 18 deg. */
+    double fast_deff = SP_BRAKE_DEFF_INIT;
+    for (int i = 0; i < 6; i++)
+        fast_deff = sp_brake_deff_update(fast_deff, 74.9, 0.7);
+    assert(fast_deff > 3000.0 && fast_deff <= SP_BRAKE_DEFF_MAX);
+    assert(sp_brake_lead_deg(74.9, fast_deff) < 1.0);
 
     /* 2. Early stop fires at stop_target - lead (45 - 16 = 29 deg), never below sep_deg + 3 or 24 deg */
     sp_cfg_defaults(&cfg);

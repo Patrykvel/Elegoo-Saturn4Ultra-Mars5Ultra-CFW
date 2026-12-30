@@ -2163,6 +2163,14 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         t_sw.pending = 0;          /* cancel any pending stage-2 speed switch */
         dl.switched = 1;           /* prevent Dynamic Lift from writing VMAX while braking */
         t_write(R_VMAX, 0);        /* smooth hardware ramp deceleration */
+        if (sp.brake_v_ds < 5.0) {
+            double v_ds = sp.vel_ds;
+            if (v_ds < 5.0 || v_ds > 160.0)
+                v_ds = sp.cur_vmax_ds * 0.927;
+            if (v_ds < 5.0 || v_ds > 160.0)
+                v_ds = sp.cur_vmax_ds;
+            sp.brake_v_ds = v_ds;
+        }
         sp.det.brake_deg = deg;
         sp.braking = 1;
         sp.brake_x = x;
@@ -2336,7 +2344,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             sp.sensor_lost = 1;
             sp.active = 0;
         }
-        sp_fill_fin(f, sp.active, 0, sp.det.triggered ? sp.det.trig_deg : SP_MAX_DEG);
+        sp_fill_fin(f, sp.active, 0, SP_MAX_DEG);
         sp_fill_dl(df);
         sp.armed = 0;
         return 0;

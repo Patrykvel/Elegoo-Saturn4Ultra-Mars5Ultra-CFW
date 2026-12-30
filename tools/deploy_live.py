@@ -50,6 +50,7 @@ LOG_FILE = "/tmp/deploy_live.log"
 
 WWW_SRC = "mods/src/www"
 SGTAP_SRC = "mods/src/sgtap"
+SSH_SRC = "mods/src/ssh"
 CUST_ROOT = "mods/customer"
 WWW_OUT = "mods/customer/mod/www/index.html"
 WWW_GZ_DIR = "build/www"
@@ -57,8 +58,11 @@ WWW_GZ_OUT = "build/www/app.gz.bin"
 WWW_STUB_OUT = "build/www/index.html"
 SGTAP_OUT = "build/sgtap/libsgtap.stripped.so"
 SGCAM_OUT = "build/sgcam/sgcam.stripped"
+SSH_OUT = "build/ssh/sgsshd"
+SSH_LIC = "build/ssh/DROPBEAR_LICENSE"
+SSH_SCRIPT = "mods/src/ssh/sgssh.sh"
 
-EXEC_NAMES = {"libsgtap.so", "sgcam"}
+EXEC_NAMES = {"libsgtap.so", "sgcam", "sgsshd"}
 SAFE_PRINT_REMOTES = {
     "/customer/mod/www/index.html",
     "/customer/mod/www/app.gz.bin",
@@ -155,7 +159,7 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
     files: set[str] = set()
     low = tok.lower()
     if low == "all":
-        comps.update({"www", "sgtap", "sgcam"})
+        comps.update({"www", "sgtap", "sgcam", "ssh"})
         for root, _, names in os.walk(os.path.join(REPO_ROOT, CUST_ROOT)):
             for n in names:
                 full = os.path.join(root, n)
@@ -169,6 +173,8 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
         return {"sgtap"}, set()
     if low in ("sgcam", "cam"):
         return {"sgcam"}, set()
+    if low in ("ssh", "sgsshd", "sgssh", "sgssh.sh"):
+        return {"ssh"}, set()
     if low in ("tcl", "sgwebd", "sgwebd.tcl"):
         return set(), {"mods/customer/mod/sgwebd.tcl"}
     if low in ("hook", "hook.sh"):
@@ -192,6 +198,8 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
         return {"sgcam"}, set()
     if cand.startswith(SGTAP_SRC + "/") or cand == SGTAP_SRC:
         return {"sgtap"}, set()
+    if cand.startswith(SSH_SRC + "/") or cand == SSH_SRC:
+        return {"ssh"}, set()
     if cand == WWW_OUT:
         return set(), {WWW_OUT}
     if customer_to_remote(cand) and os.path.isfile(os.path.join(REPO_ROOT, cand)):
@@ -216,6 +224,8 @@ def _classify_paths(paths: list[str]) -> tuple[set[str], set[str]]:
         elif path.startswith(SGTAP_SRC + "/") and (path.endswith(".c") or path.endswith(".h")):
             if not is_c_test_file(path):
                 comps.add("sgtap")
+        elif path.startswith(SSH_SRC + "/"):
+            comps.add("ssh")
         elif path.startswith(CUST_ROOT + "/") and customer_to_remote(path):
             full = os.path.join(REPO_ROOT, path)
             if os.path.isfile(full):
@@ -364,6 +374,18 @@ def build_and_collect(
         else:
             digest = run_build("sgcam", ["bash", "tools/build_sgcam.sh"], env, SGCAM_OUT, verbose)
             items.append({"name": "sgcam", "local": os.path.join(REPO_ROOT, SGCAM_OUT), "remote": "/customer/mod/sgcam", "mode": "755", "md5": digest})
+
+    if "ssh" in comps:
+        if dry_run:
+            log_line(f"PLAN  build ssh -> {SSH_OUT} + {SSH_SCRIPT} + {SSH_LIC}")
+            items.append({"name": "sgsshd", "local": os.path.join(REPO_ROOT, SSH_OUT), "remote": "/customer/mod/sgsshd", "mode": "755"})
+            items.append({"name": "sgssh.sh", "local": os.path.join(REPO_ROOT, SSH_SCRIPT), "remote": "/customer/mod/sgssh.sh", "mode": "755"})
+            items.append({"name": "DROPBEAR_LICENSE", "local": os.path.join(REPO_ROOT, SSH_LIC), "remote": "/customer/mod/DROPBEAR_LICENSE", "mode": "644"})
+        else:
+            digest = run_build("ssh", ["bash", "tools/build_ssh.sh"], env, SSH_OUT, verbose)
+            items.append({"name": "sgsshd", "local": os.path.join(REPO_ROOT, SSH_OUT), "remote": "/customer/mod/sgsshd", "mode": "755", "md5": digest})
+            items.append({"name": "sgssh.sh", "local": os.path.join(REPO_ROOT, SSH_SCRIPT), "remote": "/customer/mod/sgssh.sh", "mode": "755", "md5": md5_file(os.path.join(REPO_ROOT, SSH_SCRIPT))})
+            items.append({"name": "DROPBEAR_LICENSE", "local": os.path.join(REPO_ROOT, SSH_LIC), "remote": "/customer/mod/DROPBEAR_LICENSE", "mode": "644", "md5": md5_file(os.path.join(REPO_ROOT, SSH_LIC))})
 
     for rel in sorted(files):
         if rel == WWW_OUT:

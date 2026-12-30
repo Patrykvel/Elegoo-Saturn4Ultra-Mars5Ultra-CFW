@@ -15,7 +15,12 @@ fi
 T="$OUT/dropbear-$V.tar.bz2"
 [ -f "$T" ] || curl -fsSL -o "$T" "https://matt.ucc.asn.au/dropbear/releases/dropbear-$V.tar.bz2"
 echo "$SHA  $T" | sha256sum -c --quiet || { rm -f "$T"; echo "wrong checksum: $T"; exit 1; }
-rm -rf "$OUT/src"; mkdir "$OUT/src"; tar xjf "$T" -C "$OUT/src" --strip-components=1
+rm -rf "$OUT/src"; mkdir "$OUT/src"
+if command -v bzip2 >/dev/null 2>&1; then
+    tar xjf "$T" -C "$OUT/src" --strip-components=1
+else
+    python3 -c 'import bz2, sys; sys.stdout.buffer.write(bz2.open(sys.argv[1], "rb").read())' "$T" | tar xf - -C "$OUT/src" --strip-components=1
+fi
 cp mods/src/ssh/localoptions.h "$OUT/src/localoptions.h"
 cat > "$OUT/src/sgbuild.sh" <<'B'
 set -e

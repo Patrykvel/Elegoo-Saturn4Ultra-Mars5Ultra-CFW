@@ -239,7 +239,17 @@ BUILD=$NAME
 DATE=$BUILD_DATE
 VARIANT=$VARIANT
 EOF
-(cd "$CFW_PKG/files" && find . -type f | sed 's|^\./||' | sort | while IFS= read -r rel; do
+# Order FILES.md5 so non-open large assets (index.html stub, app.gz.bin) swap FIRST while /customer
+# has peak free space, and running binaries (sgcam, sgsshd, libsgtap.so, whose old UBIFS blocks stay
+# pinned until reboot/restart) swap LAST. Works retroactively with legacy cfw_update.sh on v1.5.x.
+(cd "$CFW_PKG/files" && find . -type f | sed 's|^\./||' | awk '
+    $0 == "mod/www/index.html" { print "0 " $0; next }
+    $0 == "mod/www/app.gz.bin" { print "1 " $0; next }
+    $0 == "mod/sgcam"          { print "7 " $0; next }
+    $0 == "mod/sgsshd"         { print "8 " $0; next }
+    $0 == "mod/libsgtap.so"    { print "9 " $0; next }
+    { print "5 " $0 }
+' | sort | cut -d" " -f2- | while IFS= read -r rel; do
     bad=$(printf '%s' "$rel" | tr -d 'A-Za-z0-9._/-')
     if [ -n "$bad" ]; then
         echo "error: unsafe path in CFW bundle (spaces/special chars break cfw_update.sh): $rel" >&2

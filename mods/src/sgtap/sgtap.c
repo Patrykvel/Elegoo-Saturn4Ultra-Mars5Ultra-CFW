@@ -773,6 +773,7 @@ static void atfork_child(void)
     memcpy(&t_cond, &fresh_cond, sizeof t_cond);
     memcpy(&sl_lock, &fresh, sizeof sl_lock);
     memcpy(&tcsv_lock, &fresh, sizeof tcsv_lock);
+    tcsv_peel_pend = 0;
     memcpy(&wt_lock, &fresh, sizeof wt_lock);
     memcpy(&lp_lock, &fresh, sizeof lp_lock);
 #ifdef SGTAP_AA

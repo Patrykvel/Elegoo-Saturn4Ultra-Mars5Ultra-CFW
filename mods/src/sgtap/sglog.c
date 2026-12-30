@@ -55,6 +55,9 @@ static void sgheat_tick(void);
 /* sgwait.c */
 static void sgwait_csv(char *buf, size_t len, char *heat_diag, size_t diag_len);
 static void sgtilt_csv(char *buf, size_t len);
+static void sgpeel_csv(char *buf, size_t len);
+static void sgpeel_csv_reset(void);
+static void sgtilt_mode_str(char *buf, size_t len);
 static void sgexpo_csv(char *buf, size_t len);
 static void sgexpo_plan_csv(char *buf, size_t len);
 static const char *sgphase_app(const char *cur);    /* sgexpo.c: exact exposure/rest phase from chitu's own flag */
@@ -811,7 +814,7 @@ static void retention(void)
 
 static int csv_printf(const char *fmt, ...)
 {
-    char line[384];
+    char line[1536];
     va_list ap;
     int n;
     va_start(ap, fmt);
@@ -824,6 +827,60 @@ static int csv_printf(const char *fmt, ...)
     if (real_write(csv_fd, line, (size_t)n) == n)
         csv_bytes += (uint32_t)n;
     return n;
+}
+
+static void sg_cfw_ver(char *buf, size_t len)
+{
+    char raw[128];
+    int fd;
+    ssize_t r;
+    const char *p, *v;
+    size_t o = 0;
+    if (!len)
+        return;
+    buf[0] = 0;
+    fd = real_open("/customer/mod/VERSION", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        snprintf(buf, len, "unknown");
+        return;
+    }
+    r = real_read(fd, raw, sizeof raw - 1);
+    real_close(fd);
+    if (r <= 0) {
+        snprintf(buf, len, "unknown");
+        return;
+    }
+    raw[r] = 0;
+    /* Prefer explicit version token like "V1.5.5" if present, else trimmed prefix before '(' */
+    v = NULL;
+    for (p = raw; *p && *p != '\r' && *p != '\n' && *p != '('; p++) {
+        if ((*p == 'V' || *p == 'v') && p[1] >= '0' && p[1] <= '9' &&
+            (p == raw || p[-1] == ' ' || p[-1] == '-' || p[-1] == '_')) {
+            v = p;
+            break;
+        }
+    }
+    if (v) {
+        for (p = v; *p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n' &&
+             *p != '(' && *p != ';' && *p != ',' && *p != '"' && *p != '[' && *p != ']'; p++) {
+            if (o + 1 < len)
+                buf[o++] = *p;
+        }
+    } else {
+        for (p = raw; *p == ' ' || *p == '\t'; p++)
+            ;
+        for (; *p && *p != '\r' && *p != '\n' && *p != '('; p++) {
+            if (*p == ';' || *p == ',' || *p == '"' || *p == '[' || *p == ']')
+                continue;
+            if (o + 1 < len)
+                buf[o++] = *p;
+        }
+        while (o > 0 && (buf[o - 1] == ' ' || buf[o - 1] == '\t'))
+            o--;
+    }
+    buf[o] = 0;
+    if (!buf[0])
+        snprintf(buf, len, "unknown");
 }
 
 static int cmp_i32(const void *a, const void *b)
@@ -878,6 +935,7 @@ static void session_start(uint64_t start_us)
                 s_k = parse_sk(buf);
         }
     }
+    sgpeel_csv_reset();
     sgweb_session_start();
 }
 
@@ -916,11 +974,15 @@ static void print_file_from_fds(char *out, size_t len)
 
 static void csv_open(void)
 {
-    char base[64], name[256], ts[32], file[160];
+    char base[64], name[256], ts[32], file[160], cfw_ver[32], tilt_mode[48];
     const char *b;
     struct timespec rt;
     struct tm tm;
-    int i;
+    int i, hz;
+
+    sg_cfw_ver(cfw_ver, sizeof cfw_ver);
+    sgtilt_mode_str(tilt_mode, sizeof tilt_mode);
+    hz = sg_gauge_hz();
 
     file[0] = 0;
     print_file_from_fds(file, sizeof file);       /* what is open now wins */
@@ -955,33 +1017,36 @@ static void csv_open(void)
     snprintf(txt_name, sizeof txt_name, "%s", name);
     csv_fd = real_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     csv_bytes = 0;
-    /* several writes: csv_printf lines are limited to 383 chars */
-    csv_printf("printer=%s\nlcd=%ux%u (%.2fx%.2f mm) heater=%d cs1237=%d peakmin=%.1f\n",
-               SG_BOARD, (unsigned)SG_LCD_W, (unsigned)SG_LCD_H,
+    csv_printf("printer=%s\ncfw=%s\ntilt_mode=%s\ngauge_hz=%d\n"
+               "lcd=%ux%u (%.2fx%.2f mm) heater=%d cs1237=%d peakmin=%.1f\n",
+               SG_BOARD, cfw_ver, tilt_mode, hz, (unsigned)SG_LCD_W, (unsigned)SG_LCD_H,
                (double)SG_LCD_MM_W, (double)SG_LCD_MM_H,
                (int)SG_HAS_HEATER, (int)SG_GAUGE_CS1237, (double)SG_PEEL_PEAKMIN);
     csv_printf("print_file=%s\nstart_mono_s=%.3f\nzero=%d\n", file, s_start_us / 1e6, (int)s_zero);
     csv_printf("units=value = raw/100 - zero (chitu sg units, e.g. probe ths 55, level 4000)\n");
     csv_printf("k=%.2f\ngrams=g = (raw - ref) / k, ref = zero*100 until calibrate ends\n", s_k);
-    csv_printf("columns=time_utc,t_s,layer,phase,"
-               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on,heat_target,heat_decision,heat_mode\n");
+    csv_printf("columns=");
+    for (unsigned ci = 0; ci < sizeof csv_cols / sizeof csv_cols[0]; ci++)
+        csv_printf("%s%s", ci ? "," : "", csv_cols[ci][0]);
+    csv_printf("\n");
     csv_printf("column_help:\n");
-    for (unsigned i = 0; i < sizeof csv_cols / sizeof csv_cols[0]; i++)
-        csv_printf("  %-10s = %s\n", csv_cols[i][0], csv_cols[i][1]);
+    for (unsigned ci = 0; ci < sizeof csv_cols / sizeof csv_cols[0]; ci++)
+        csv_printf("  %-18s = %s\n", csv_cols[ci][0], csv_cols[ci][1]);
     if (csv_fd >= 0)
         real_close(csv_fd);
     snprintf(name, sizeof name, "%s/%s_%s.csv", sg_csvdir, ts, base);
     snprintf(csv_path, sizeof csv_path, "%s", name);
     csv_fd = real_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     csv_bytes = 0;
-    csv_printf("time_utc,t_s,layer,phase,"
-               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on,heat_target,heat_decision,heat_mode\n");
-    /* line 2: one quoted description per column (cell 0 embeds printer metadata); data starts on line 3 */
-    csv_printf("\"%s [%s; %.1fx%.1fmm; h=%d; cs=%d]\"", csv_cols[0][1],
+    for (unsigned ci = 0; ci < sizeof csv_cols / sizeof csv_cols[0]; ci++)
+        csv_printf("%s%s", ci ? "," : "", csv_cols[ci][0]);
+    csv_printf("\n");
+    /* line 2: one quoted description per column (cell 0 embeds printer + session metadata); data starts on line 3 */
+    csv_printf("\"%s [%s; %.1fx%.1fmm; h=%d; cs=%d; cfw=%s; tilt=%s; hz=%d]\"", csv_cols[0][1],
                SG_BOARD, (double)SG_LCD_MM_W, (double)SG_LCD_MM_H,
-               (int)SG_HAS_HEATER, (int)SG_GAUGE_CS1237);
-    for (unsigned i = 1; i < sizeof csv_cols / sizeof csv_cols[0]; i++)
-        csv_printf(",\"%s\"", csv_cols[i][1]);
+               (int)SG_HAS_HEATER, (int)SG_GAUGE_CS1237, cfw_ver, tilt_mode, hz);
+    for (unsigned ci = 1; ci < sizeof csv_cols / sizeof csv_cols[0]; ci++)
+        csv_printf(",\"%s\"", csv_cols[ci][1]);
     csv_printf("\n");
 }
 
@@ -1082,7 +1147,7 @@ static void csv_row(void)
 {
     int32_t last, mn, mx;
     int n, have;
-    char ts[32], layer[12], tank[16] = "", wait[40], heat_diag[48], cpu[12] = "", tilt[96], expo[48], zmon[40], thms[16] = ",";
+    char ts[32], layer[12], tank[16] = "", wait[40], heat_diag[48], cpu[12] = "", tilt[96], peel[640], expo[48], zmon[40], thms[16] = ",";
     double cp;
     double tc;
     struct timespec rt;
@@ -1120,6 +1185,7 @@ static void csv_row(void)
         snprintf(tank, sizeof tank, "%.2f", tc);
     sgwait_csv(wait, sizeof wait, heat_diag, sizeof heat_diag);
     sgtilt_csv(tilt, sizeof tilt);
+    sgpeel_csv(peel, sizeof peel);
     sgexpo_csv(expo, sizeof expo);
     if (strcmp(wait, ",,,") != 0 && strcmp(expo, ",,,") == 0)       /* the wait row also carries the planned exposure of its layer (z_ret_mm / z_step_um are on it already) */
         sgexpo_plan_csv(expo, sizeof expo);
@@ -1135,12 +1201,12 @@ static void csv_row(void)
     {
         const char *ph = sgphase_app(s_phase);
         if (have)
-            csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d%s\n", ts,
+            csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d%s%s\n", ts,
                        rt.tv_nsec / 1000000, (now - s_start_us) / 1e6, layer, ph,
-                       (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag);
+                       (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag, peel);
         else
-            csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d%s\n", ts, rt.tv_nsec / 1000000,
-                       (now - s_start_us) / 1e6, layer, ph, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag);
+            csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d%s%s\n", ts, rt.tv_nsec / 1000000,
+                       (now - s_start_us) / 1e6, layer, ph, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag, peel);
     }
 }
 

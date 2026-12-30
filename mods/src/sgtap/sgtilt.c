@@ -564,6 +564,68 @@ static void sgtilt_csv(char *buf, size_t len)
     tcsv_fmt(buf, len, raw_us());
 }
 
+/* sglog.c: compact session header tag for active tilt mode/preset */
+static void sgtilt_mode_str(char *buf, size_t len)
+{
+    static const char *const presets[3] = {"Delicate", "Balanced", "Fast"};
+    int auto_on, preset, stress, dl_on, sp_on;
+    pthread_mutex_lock(&t_lock);
+    auto_on = ta_cfg.on && !ta_dis && t_on && t_installed && tp_ok && h_ok && w_ok;
+    preset = ta_cfg.preset;
+    stress = ta_cfg.stress_g;
+    dl_on = dl_cfg.on;
+    sp_on = sp_cfg.on;
+    pthread_mutex_unlock(&t_lock);
+    if (auto_on) {
+        const char *pn = (preset >= 0 && preset <= 2) ? presets[preset] : "Balanced";
+        if (stress > 0)
+            snprintf(buf, len, "auto:%s(%dg)", pn, stress);
+        else
+            snprintf(buf, len, "auto:%s", pn);
+    } else if (dl_on && sp_on) {
+        snprintf(buf, len, "manual:dl+dt");
+    } else if (dl_on) {
+        snprintf(buf, len, "manual:dl");
+    } else if (sp_on) {
+        snprintf(buf, len, "manual:dt");
+    } else {
+        snprintf(buf, len, "stock");
+    }
+}
+
+/* One-shot per-layer peel + geometry summary for sglog.c session CSV (46 peel_* columns).
+ * Populated once per layer from sp_finish(); intermediate 0.5 s rows emit 46 empty commas. */
+#define TCSV_PEEL_COLS 46
+static int tcsv_peel_pend;
+static char tcsv_peel_buf[640];
+
+static void sgpeel_csv_reset(void)
+{
+    pthread_mutex_lock(&tcsv_lock);
+    tcsv_peel_pend = 0;
+    tcsv_peel_buf[0] = '\0';
+    pthread_mutex_unlock(&tcsv_lock);
+}
+
+static void sgpeel_csv(char *buf, size_t len)
+{
+    pthread_mutex_lock(&tcsv_lock);
+    if (tcsv_peel_pend) {
+        snprintf(buf, len, "%s", tcsv_peel_buf);
+        tcsv_peel_pend = 0;
+        pthread_mutex_unlock(&tcsv_lock);
+        return;
+    }
+    pthread_mutex_unlock(&tcsv_lock);
+    if (len > TCSV_PEEL_COLS) {
+        memset(buf, ',', TCSV_PEEL_COLS);
+        buf[TCSV_PEEL_COLS] = '\0';
+    } else if (len > 0) {
+        memset(buf, ',', len - 1);
+        buf[len - 1] = '\0';
+    }
+}
+
 /* ---- Dynamic lift: settings, command, snapshot access, live.json ---- */
 static int dl_valid_pair(double on, double lim)
 {
@@ -1132,7 +1194,7 @@ struct sp_fin {
     int on, layer, active, shortened, zones, kind, new_job, isl_cnt, cav_cnt, suction, det_st, sensor_ok;
     int reb_lost, lim_eff, auto_flags, geom_valid;
     uint64_t t_ms;
-    double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymax, chord_mm, mono;
+    double geom_deg, gate_deg, stop_deg, saved_deg, cm2, ymin, ymax, chord_mm, mono;
     double max_isl_cm2, max_isl_ymax, peak_band_cm2, new_area_cm2;
     double max_cav_cm2, tot_cav_cm2, max_cav_ymax, squish_g;
     double peak_g, peak_deg, reb_end, sep_deg, start_ds, peak_min;
@@ -1168,6 +1230,38 @@ static void sp_log_csv_one(const char *path, int trunc, const char *hdr, size_t 
     }
     if (real_write(fd, line, llen) < 0) { /* ignore write error */ }
     real_close(fd);
+}
+
+static void tcsv_peel_note(const struct sp_fin *f)
+{
+    char wbuf[SGCURVE_WBINS * 6 + 12];
+    int wn = 0;
+    const char *ks = f->kind == 0 ? "sep" : f->kind == 1 ? "nopeel" : "none";
+    const char *tr = (f->tilt_reason && f->tilt_reason[0]) ? f->tilt_reason : "";
+    if (!s_active)
+        return;
+    wbuf[0] = '\0';
+    for (int i = 0; i < f->wait_nbins && i < SGCURVE_WBINS && wn < (int)sizeof(wbuf) - 10; i++)
+        wn += snprintf(wbuf + wn, sizeof(wbuf) - (size_t)wn, "%s%d", i ? ":" : "", f->wait_bins[i]);
+    pthread_mutex_lock(&tcsv_lock);
+    snprintf(tcsv_peel_buf, sizeof tcsv_peel_buf,
+             ",%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,"
+             "%.2f,%d,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%.2f,%d,%d,%.1f,%d,"
+             "%.2f,%.2f,%d,%d,%.0f,%d,%.1f,%d,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%d,%s",
+             f->layer, f->active, f->shortened, ks,
+             f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
+             f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg, f->brake_deg,
+             f->cfg.rebound_pct, f->peak_min,
+             f->cm2, f->isl_cnt, f->max_isl_cm2, f->ymin, f->ymax,
+             f->zones, f->chord_mm, f->mono,
+             f->max_cav_cm2, f->tot_cav_cm2, f->cav_cnt,
+             f->suction, f->squish_g, f->det_st,
+             f->peak_band_cm2, f->new_area_cm2, f->lim_eff, f->auto_flags,
+             f->work_gdeg, f->shape_r, f->chatter_g, f->curve_flags, tr,
+             f->s2_ds, f->s2_deg, f->snap_ds > 0.0 ? 1 : 0, f->snap_ds, f->snap_deg,
+             f->repull_g, f->pull_guard, wbuf);
+    tcsv_peel_pend = 1;
+    pthread_mutex_unlock(&tcsv_lock);
 }
 
 static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
@@ -1965,6 +2059,7 @@ static void sp_fill_fin(struct sp_fin *f, int active, int shortened, double stop
     f->saved_deg = SP_MAX_DEG - stop_deg;
     if (f->saved_deg < 0.0) f->saved_deg = 0.0;
     f->cm2 = sp.geom.valid ? sp.geom.cm2 : 0.0;
+    f->ymin = sp.geom.valid ? sp.geom.ymin : 0.0;
     f->ymax = sp.geom.valid ? sp.geom.ymax : 1.0;
     f->chord_mm = sp.geom.valid ? sp.geom.chord_mm : 0.0;
     f->mono = sp.geom.valid ? sp.geom.mono : 0.0;
@@ -2460,6 +2555,7 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
                 sgbeep(120, 120, 2);
         }
     }
+    tcsv_peel_note(&fo);
     sp_log_csv(&fo);
 }
 

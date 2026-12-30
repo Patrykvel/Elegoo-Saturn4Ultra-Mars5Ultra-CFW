@@ -218,7 +218,7 @@ def _ingest_csv(path, layers, meta):
         elif is_session:
             meta["format"] = "session+peel" if meta["format"] == "peel_log" else "session_csv"
         else:
-            meta["format"] = "session+peel" if meta["format"] == "session_csv" else "peel_log"
+            meta["format"] = "session+peel" if meta["format"] in ("session_csv", "merged_session") else "peel_log"
         pfx = "peel_" if has_peel_pfx else ("" if not is_session else None)
 
         def get(row, name):
@@ -315,10 +315,10 @@ def _ingest_csv(path, layers, meta):
                         "active", "shortened", "kind", "peak_g", "peak_deg", "reb_end",
                         "sep_deg", "geom_deg", "gate_deg", "stop_deg", "saved_deg",
                         "cm2", "ymin", "ymax", "zones", "chord_mm", "mono", "start_ds", "t_ms",
-                        "max_isl_cm2", "isl_cnt", "max_isl_ymax", "max_cav_cm2", "cav_cnt",
+                        "max_isl_cm2", "isl_cnt", "max_isl_ymax", "max_cav_cm2", "tot_cav_cm2", "cav_cnt",
                         "suction", "squish_g", "det_st", "peak_band_cm2", "new_area_cm2",
                         "lim_eff", "auto_flags", "work_gdeg", "shape_r", "chatter_g",
-                        "wait_peaks", "curve_flags", "cfg_on", "cfg_base", "cfg_pmin",
+                        "wait_peaks", "curve_flags", "cfg_on", "cfg_base", "cfg_reb", "cfg_pmin",
                         "s2_cmd_ds", "s2_deg", "snap_fired", "snap_cmd_ds", "snap_deg",
                         "brake_deg", "repull_g", "pull_guard"
                     ):

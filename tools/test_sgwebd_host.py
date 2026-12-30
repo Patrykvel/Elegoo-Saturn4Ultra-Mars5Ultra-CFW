@@ -456,6 +456,41 @@ class SecurityScriptsTest(unittest.TestCase):
             r = subprocess.run(["/bin/sh", "-c", f"{fn}\nis_public_ip {good}"], capture_output=True)
             self.assertEqual(r.returncode, 0, f"should allow public IP {good}")
 
+    def test_ssh_is_opt_in_and_refuses_the_placeholder_key(self):
+        import base64
+        import subprocess
+        import tempfile
+
+        root = Path(__file__).resolve().parents[1]
+        real = "ssh-ed25519 " + base64.b64encode(b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + bytes(range(32))).decode() + " test@host"
+        example = (root / "mods/src/ssh/authorized_keys.example").read_text()
+        key_re = extract_first_regex(extract_proc(SGWEBD.read_text(), "ssh_keys_bad"))
+        self.assertRegex(real, key_re)
+        bad = [ln for ln in example.splitlines() if ln] + ['command="x" ' + real, "ssh-rsa AAAAB3NzaC1yc2E x", real[:-20], real + "\nx"]
+        for line in bad:
+            self.assertIsNone(key_re.fullmatch(line), line)
+        with tempfile.TemporaryDirectory() as d:
+            mod = Path(d)
+            (mod / "ssh").mkdir()
+            keys = mod / "ssh/authorized_keys"
+
+            def run(what):
+                return subprocess.run(["/bin/sh", str(root / "mods/src/ssh/sgssh.sh"), what], env={"MOD_DIR": d, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+
+            keys.write_text(real + "\n")
+            self.assertEqual((run("start").returncode, run("start").stdout), (1, "SSH is off\n"))
+            (mod / "ssh_enable").touch()
+            keys.write_text(example)
+            self.assertEqual(run("keys").stdout, "0\n")
+            self.assertEqual((run("start").returncode, run("start").stdout), (1, "no valid public key\n"))
+            keys.write_text(example + real + "\n")
+            self.assertEqual(run("keys").stdout, "1\n")
+        updater = (root / "mods/customer/mod/cfw_update.sh").read_text()
+        fn = re.search(r"(valid_relpath\(\) \{.*?\n\})", updater, re.S).group(1)
+        for rel, ok in (("mod/ssh/authorized_keys", False), ("mod/ssh/hostkey", False), ("mod/ssh_enable", False), ("mod/sgsshd", True), ("mod/sgssh.sh", True)):
+            r = subprocess.run(["/bin/sh", "-c", f"{fn}\nvalid_relpath {rel}"])
+            self.assertEqual(r.returncode == 0, ok, rel)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -285,6 +285,7 @@
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
     jlsw:    ["Job Datalogging (CSV)", "Records per-print force sensor, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
+    sshsw:   ["SSH Access (Port 22)", "Enables or disables encrypted root access over your LAN. Only your own SSH public key can log in; there is no password login. Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],
     callbl:  ["Side Nameplate Tab Width (mm)", "Width of the rounded nameplate tab attached to each calibration tile (0 = off). Printed with +0.80 mm raised exposure-time text on top above bottom layers."],
     callblon:["Side Nameplate Tab", "Attaches a rounded nameplate tab with raised +0.80 mm exposure-time text to the side of each calibration tile for easy post-cure identification."],

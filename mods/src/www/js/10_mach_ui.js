@@ -402,8 +402,8 @@ $("mbaks").addEventListener("click", async e => {
   } catch (err) { toast("Restore failed: " + err.message, true); }
 });
 
-sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); cloudPoll(); cfwLoadInfo(); gaugeModeLoad(); popupPoll();
-setInterval(() => { telnetPoll(); cloudPoll(); }, 10000);
+sdcpConnect(); pollLive(); pingHelper(); loadFiles(); loadMachBaks(); telnetPoll(); sshPoll(); cloudPoll(); cfwLoadInfo(); gaugeModeLoad(); popupPoll();
+setInterval(() => { telnetPoll(); sshPoll(); cloudPoll(); }, 10000);
 setInterval(popupPoll, 3000);
 if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link to the wizard
 // ---------- print alerts & touchscreen Confirm dialog sync ----------

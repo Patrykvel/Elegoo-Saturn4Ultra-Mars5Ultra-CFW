@@ -1,7 +1,7 @@
 #!/bin/sh
 # Verified in-place CFW overlay updater (mod/* + app0.sh).
 # Never touches U-Boot, kernel, rootfs, /media/mmcblk0p1/ChituUpgrade.bin (stock backup),
-# /customer/mod/shadow (password), /customer/mod/telnet_enable, or *_disable flags.
+# /customer/mod/shadow (password), /customer/mod/telnet_enable, ssh_enable, ssh/ (SSH keys), or *_disable flags.
 #
 # Usage:
 #   cfw_update.sh info           Print current target/build metadata
@@ -76,7 +76,7 @@ valid_relpath() {
     case "$p" in
         ""|/*|*..*|*\\*|*" "*|*"	"*) return 1 ;;
         app0.sh) return 0 ;;
-        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/RELEASE|mod/cfw_allow_unsigned|mod/gauge_keep_5hz|mod/*_disable) return 1 ;;
+        mod/shadow|mod/shadow.*|mod/telnet_enable|mod/ssh_enable|mod/ssh|mod/ssh/*|mod/RELEASE|mod/cfw_allow_unsigned|mod/gauge_keep_5hz|mod/*_disable) return 1 ;;
         mod/*)
             # Only allow safe path characters
             bad=$(printf '%s' "$p" | tr -d 'A-Za-z0-9._/-')

@@ -10,6 +10,8 @@
 #   CPU_PATCH=0 tools/build_mod.sh NAME  -> stock chitu (default 1: tools/patch_cpu.py, 8.21)
 #   CPU_UI_MS=5 tools/build_mod.sh NAME  -> UI loop sleep in the patch (default 50 ms; 28 = 5, 29 = 10)
 #   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
+#   SSH=1 tools/build_mod.sh NAME        -> adds the optional SSH server (tools/build_ssh.sh), still OFF until the user enables it; default 0 = not in the image
+#                                           SSH_KEYS=<file> = authorized_keys for the USB image (default: the placeholder, which is refused); never in the bundle
 #   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + out/NAME/MD5SUMS
 #
 # Steps: copy work/fs/customer under fakeroot (ownership kept), copy the overlay on top
@@ -141,6 +143,15 @@ else
     cp "$SGVERIFY_BUILD_DIR/sgverify.stripped" "$EXTRA/mod/sgverify"
 fi
 chmod 755 "$EXTRA/mod/sgverify"
+SSH="${SSH:-0}"
+[ "$SSH" = 0 ] || [ "$SSH" = 1 ] || { echo "SSH must be 0 or 1"; exit 2; }
+if [ "$SSH" = 1 ]; then
+    SSH_BUILD_DIR="$B/ssh"
+    SSH_OUT="$SSH_BUILD_DIR" tools/build_ssh.sh > "$B/build_ssh.log"
+    cp "$SSH_BUILD_DIR/sgsshd" "$SSH_BUILD_DIR/DROPBEAR_LICENSE" mods/src/ssh/sgssh.sh "$EXTRA/mod/"
+    mkdir -p "$EXTRA/mod/ssh"
+    cp "${SSH_KEYS:-mods/src/ssh/authorized_keys.example}" "$EXTRA/mod/ssh/authorized_keys"
+fi
 CFW_VER="${CFW_VER:-$(sed -nE 's/.*RELEASE[[:space:]]+V([0-9][0-9.]*).*/v\1/ip' mods/customer/mod/VERSION | head -n 1)}"
 [ -n "$CFW_VER" ] || CFW_VER="v0.0.0"
 CFW_FNAME="cfw_update_${TARGET_ID}_${CFW_VER}.tar.gz"
@@ -161,6 +172,7 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
         find "$2/customer/mod" -type f -exec chmod 644 {} +
         find "$2/customer/mod" -type f -name "*.sh" -exec chmod 755 {} +
         chmod 755 "$2/customer/mod/sgcam" "$2/customer/mod/sgverify"   # executable programs; the chmod 644 above would drop +x (build 47 bug)
+        [ ! -f "$2/customer/mod/sgsshd" ] || chmod 755 "$2/customer/mod/sgsshd"
         chmod 600 "$2/customer/mod/shadow"
         find "$2/customer" -type f -name "*:Zone.Identifier" -delete
         # 8.21: pace the stock busy loops (refuses anything but the stock V1.5.9 chitu)
@@ -207,11 +219,13 @@ else
     find "$CFW_PKG/files/mod" -type f -exec chmod 644 {} +
     find "$CFW_PKG/files/mod" -type f -name "*.sh" -exec chmod 755 {} +
     chmod 755 "$CFW_PKG/files/mod/sgcam" "$CFW_PKG/files/mod/sgverify"
+    [ ! -f "$CFW_PKG/files/mod/sgsshd" ] || chmod 755 "$CFW_PKG/files/mod/sgsshd"
     find "$CFW_PKG/files" -type f -name "*:Zone.Identifier" -delete
 fi
 
 # Build lightweight WebGUI CFW update bundle (.tar.gz, mod/* + app0.sh, never includes shadow)
-rm -f "$CFW_PKG/files/mod/shadow" "$CFW_PKG/files/mod/RELEASE" \
+rm -rf "$CFW_PKG/files/mod/ssh"          # the user's keys are never part of an update
+rm -f "$CFW_PKG/files/mod/ssh_enable" "$CFW_PKG/files/mod/shadow" "$CFW_PKG/files/mod/RELEASE" \
       "$CFW_PKG/files/mod/telnet_enable" "$CFW_PKG/files/mod/cfw_allow_unsigned" \
       "$CFW_PKG/files/mod/gauge_keep_5hz" "$CFW_PKG/files/mod"/*_disable
 BUILD_DATE="$(sed -n '2p' "$EXTRA/mod/BUILD")"
@@ -233,7 +247,7 @@ EOF
     fi
     md5=$(md5sum "$rel" | awk '{print $1}')
     case "$rel" in
-        app0.sh|mod/*.sh|mod/sgcam|mod/sgverify) mode=755 ;;
+        app0.sh|mod/*.sh|mod/sgcam|mod/sgverify|mod/sgsshd) mode=755 ;;
         *) mode=644 ;;
     esac
     printf '%s %s %s\n' "$md5" "$mode" "$rel"

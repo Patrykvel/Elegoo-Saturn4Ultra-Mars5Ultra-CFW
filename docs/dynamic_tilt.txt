@@ -103,7 +103,23 @@ Algorithm per release move:
   7. Dynamic Tilt early-stop trigger (bit 0):
      Suppressed on full-stroke base layers (layer <= base_layers). Otherwise fires once after
      vfast_fired == 1, deg < 134.0 deg, !sec_pull, and deg >= max(gate_deg, sep_deg + follow_deg),
-     where sep_deg is the actual separation angle (preventing geom_deg + follow double-padding on zones >= 2).
+     where sep_deg is the detector decision angle. The brake command can precede this target.
+
+Full Auto additions (all presets, hardware validation pending)
+  - After confirmed rebound and before acceleration, track tension relative to the best recovery.
+    For a peak >= 1000 g and >= twice the floor, hold on a rise >= 15% of peak. Two rising
+    samples reaching >= 25% increase and >= 40% of original tension retain the full stroke
+    at the start speed. Accelerated drag cannot latch this guard.
+  - Renewed tension, SHAPE_SHIFT or WORK_DROP prevent increases in the next S1 command.
+    S2 initially caps at 50 deg/s. Add up to 12 deg to minimum travel and 8 deg to follow,
+    subject to normal bounds. Relax these changes over four clean releases.
+  - Snap-off remains opt-in. The final 12 deg can use a deferred, capped S2 only with
+    enough braking room and stable rebound (>= 70% or a light release). Skip on overload,
+    previous squish >= 3500 g, raft, recovery, suction or overhang. Manual keeps its timing.
+  - On raft or below 5 mm, a sustained prior squeeze >= 500 g can extend the settling
+    window up to 1.2 s without changing the allowed drift. Weight tail 400..900 ms and
+    hold/peak 0.35..0.55. Raft data stays out of viscosity learning. Below 5 mm after
+    raft, 3500..5500 g squish blends S2 down to at most the preset raft speed.
 
 4. GUI CONTROLS & PERSISTENCE
 -----------------------------

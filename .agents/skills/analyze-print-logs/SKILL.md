@@ -49,7 +49,7 @@ Then drill down with specialized scripts in `tools/analysis/` only if needed:
   - Check: `peak_min` vs submerged-plate buoyancy floor (`base_g`), `sec_pull` triggers (viscous drag spikes from `vfast`), `reb_lost` rebound-loss braking hold, travel beyond the gate (`stop_deg - gate_deg`, interpret with `tilt_reason`), `long_single` `vfast` guard, `support_neck` (`SGAUTO_F_NECK_GUARD`), 18 `tilt_reason` codes, and geometry gate (`cm2`, `max_island_cm2`, `ymin`, `ymax`, `zones`).
 - **Dynamic Lift (`sgdl.c`):**
   - Run `python3 tools/analysis/dl_report.py <csv>`.
-  - Check the CSV header first. Current peel logs omit the brake trigger angle and live `tauto.deff`, `tauto.aw`, `tauto.nk` and `tauto.fn`. Gate-to-stop travel includes any follow motion. See [Full Auto tracing](../../../docs/ARCHITECTURE.md#tracing-a-layer-through-full-auto) before attributing it to braking.
+  - Check the CSV header first. Match session N to peel N+1. Read `reb_end` as a percentage and `rel_v2` as the planned limit. Check `s2_cmd_ds`, `snap_fired`, `repull_g` and `pull_guard` when available. Measure brake travel only from a positive `brake_deg` to `stop_deg` on a shortened stroke. See [Full Auto tracing](../../../docs/ARCHITECTURE.md#tracing-a-layer-through-full-auto).
   - Verify negative peel axis limits, `vfast` drag spike isolation, static-adhesion anti-windup (`aw_active`), and Full Auto (`dl_ctl_update_auto`/`dl_ctl_geom_auto`) vs Manual (`dl_ctl_update`/`dl_ctl_geom_cav`) behavior.
 - **Dynamic Wait & Settling (`sgwait.c`):**
   - Run `python3 tools/analysis/settle_rules_cmp.py` / `waitrec.py` / `waituntil.py` or inspect per-layer wait columns in the session CSV.

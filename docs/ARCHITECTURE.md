@@ -74,6 +74,9 @@ Start with the symptom. C files are under `mods/src/sgtap/`, dashboard code unde
 - `fl & 128` enables Neck guard. `nk` is the estimated neck area in cm² and `fn` scales the force limit.
 - `tauto.aw` means the last controller update raised the minimum release speed. The separate `L.aw` object belongs to Anti-Warp.
 - `deff` is the braking deceleration estimate in °/s². It starts at a default value.
+- `tauto.recovery` counts clean releases still required after renewed tension, a shape change or a drop in peel work. `tauto.slow_tail` is the previous low-Z drainage weight (0–1) for the next settling window. See [Dynamic Tilt](dynamic_tilt.txt) for the thresholds.
+
+Session CSV layers start at 0. Match session N to peel N+1. In a merged export use `peel_layer` directly for detector fields. `rel_v2` is a plan. The peel log records the first S2 motor command (`s2_cmd_ds`, `s2_deg`), final burst (`snap_fired`, `snap_cmd_ds`, `snap_deg`) and brake command (`brake_deg`). Speeds are commanded limits in °/s. A zero command means the event did not occur, a missing column means unknown. A burst can itself be the first S2 command. `repull_g` measures renewed pull before acceleration, `pull_guard` marks a confirmed hold. `reb_end` is recovery in percent, frozen before a burst. `sep_deg` is the detector decision angle. Neither proves physical separation.
 
 These signals can coexist. The peel CSV records one `tilt_reason` per layer. Check its header in `sgtilt.c` before assuming live fields are available in replay. See the [host test map](../.agents/skills/host-tests/SKILL.md) and [log analysis guide](../.agents/skills/analyze-print-logs/SKILL.md).
 

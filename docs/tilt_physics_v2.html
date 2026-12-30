@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilt Physics v2 · Anatomy of a layer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dce7ea;color:#142f40;font:16px/1.40 "Ubuntu Sans",Arial,sans-serif}
+section{position:relative;max-width:210mm;min-height:297mm;margin:24px auto;background:white;padding:44px 52px 80px;break-after:page}
+section:last-child{break-after:auto}header,footer,.tag,small{font: bold 12px/1.5 "DejaVu Sans Mono",monospace;letter-spacing:.04em}
+header,footer{display:flex;justify-content:space-between;color:#426070;border-bottom:1px solid #bfd2d7;padding-bottom:10px}
+footer{position:absolute;bottom:32px;left:52px;right:52px;border:0;border-top:1px solid #bfd2d7;padding:10px 0 0;font-size:11px}
+.tag,b,a{color:#006d68}.tag{margin-top:25px}h1{font-size:42px;line-height:1.04;letter-spacing:-.04em;margin:8px 0 14px}h2{font-size:21px;line-height:1.2;letter-spacing:-.02em;margin:20px 0 6px}
+p{margin:6px 0 12px}.lead{font-size:19px;line-height:1.38;color:#385463;margin-bottom:20px}
+svg{display:block;width:100%;margin:16px 0 6px;border-radius:14px;background:#102e40;color:#effafa;font:15px "Ubuntu Sans",Arial,sans-serif}
+text{fill:currentColor}.mint{fill:#63e5cd}.gold{fill:#ffbf70}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+aside,.eq{background:#e5f5f1;border-radius:12px;padding:15px 19px;margin:15px 0}.eq{font-size:19px;font-weight:bold;line-height:1.45}
+small{display:block;color:#526874;letter-spacing:0;font:14px/1.4 "Ubuntu Sans",Arial,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:14px 0}td,th{padding:8px;text-align:right;border-bottom:1px solid #d5e0e4}th{background:#e8f1f3}td:first-child,th:first-child{text-align:left}
+@page{size:A4;margin:0}@media print{body{background:white}section{margin:0;height:297mm}*{print-color-adjust:exact}}
+@media screen and (max-width:680px){section{padding:24px 16px;min-height:0;margin:8px auto}h1{font-size:34px}.grid{display:block}footer{position:static;margin-top:24px}header,footer{font-size:10px}td,th{padding:5px;font-size:13px}figure{overflow:auto;margin:0}svg{min-width:560px}}
+figure{margin:0}section:nth-of-type(n+5) .lead{font-size:18px}section:nth-of-type(n+5) h1{font-size:37px}</style>
+<section>
+<header><span>SATURN 4 ULTRA  ·  MARS 5 ULTRA</span><span>FULL AUTO / 01</span></header>
+<div class="tag">TILT PHYSICS V2 &nbsp; / &nbsp; LAYER CYCLE</div>
+<h1>What does the printer sense?</h1>
+<p class="lead">After exposure, the film pulls the fresh layer down. As the vat returns, resin pushes the layer up. The same load cell detects both events, but each calls for a different response.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 314" role="img" aria-label="Side view and schematic force trace through release, compression and relaxation">
+<g transform="translate(22 18)">
+<text y="15" class="mint">01   VAT TILTS AWAY</text><text x="336" y="15" class="gold">02   VAT RETURNS</text>
+<g id="part"><rect x="34" y="35" width="226" height="13" rx="3" fill="#aac1cf"/><path d="M75 48H220V96H75Z" fill="#42697e"/><path d="M75 96H220" stroke="#63e5cd" stroke-width="6"/><text x="114" y="76">model</text></g>
+<use href="#part" x="336"/>
+<path d="M6 105H288L6 155Z M342 103H624L342 121Z" fill="#286b79"/>
+<path d="M6 155Q105 141 167 100H220L288 105M342 121L624 103" fill="none" stroke="#ffbf70" stroke-width="4"/>
+<g fill="#102e40" stroke="#fff" stroke-width="3"><circle cx="288" cy="105" r="6"/><circle cx="624" cy="103" r="6"/></g>
+<path d="M23 90v40m-7-8 7 8 7-8M359 155v-24m-7 8 7-8 7 8M464 110h-49l8-5m-8 5 8 5M511 108h52l-8-5m8 5-8 5" stroke="#fff" stroke-width="2" fill="none"/>
+<text x="86" y="159" class="gold">film</text><text x="237" y="139">hinge</text><text x="418" y="148">resin escapes</text>
+</g>
+<path d="M24 229H654" stroke="#87aabb" stroke-dasharray="4 5"/>
+<path d="M24 229H65C99 229 102 284 140 284S177 232 234 230L329 229" fill="none" stroke="#63e5cd" stroke-width="4"/>
+<path d="M329 229H363C390 229 404 187 429 187S451 227 559 229H654" fill="none" stroke="#ffbf70" stroke-width="4"/>
+<text x="24" y="212">0</text><text x="184" y="284" class="mint">− release</text><text x="471" y="204" class="gold">+ squish</text><text x="520" y="264">settling → UV</text><text x="585" y="298">time →</text>
+</svg></figure>
+<small>Side view and force relative to a baseline. Timing and deflection are schematic. The controller uses the positive magnitude of the release peak.</small>
+<div class="grid"><div><h2>First, the image</h2>The RLE mask on the SPI bus identifies the exposed area. Firmware uses its size, position relative to the hinge and distribution of islands to select an initial speed.</div>
+<div><h2>Then, the measurement</h2>Falling load during release can allow acceleration. After return, a stable signal can shorten the wait. Peak loads influence the following cycles.</div></div>
+<aside><b>Reading the units.</b> A full stroke rotates the eccentric crank by 140°. The vat tilts through a much smaller angle. The log displays force as an equivalent mass in grams. A reading of 1000 g represents about 9.81 N.</aside>
+<h2>Two control loops</h2><p><b>Within a cycle,</b> the load cell helps time acceleration, braking and exposure. <b>Across cycles,</b> the controller adjusts start and return speeds using the previous loads.</p><footer><span>TILT PHYSICS V2 &nbsp; / &nbsp; 158eefa</span><span>MECHANICS &nbsp; 01 / 06</span></footer>
+</section>
+<section>
+<header><span>RELEASE S1 &nbsp; / &nbsp; DYNAMIC LIFT</span><span>FULL AUTO / 02</span></header>
+<div class="tag">GEOMETRY &nbsp; → &nbsp; FORCE LIMIT &nbsp; → &nbsp; SPEED</div>
+<h1>How much can the supports carry?</h1>
+<p class="lead">A wide layer may hang from a handful of thin supports. The release force must pass through that narrow cross-section. Firmware estimates the risk from a history of UV masks.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 195" role="img" aria-label="At the same 10 square centimetre area, a narrow neck lowers the limit from 3950 to 3090 grams">
+<g fill="#4a7185"><path d="M75 41h156v78H75zM436 41h12v78h-12zM480 41h12v78h-12zM524 41h12v78h-12z"/></g>
+<path d="M44 38H263M377 38H596" stroke="#adc4cf" stroke-width="12"/>
+<path d="M44 119H263M377 119H596" stroke="#63e5cd" stroke-width="10"/>
+<g text-anchor="middle"><text x="153" y="84">wide base</text><text x="486" y="96" class="gold" stroke="#102e40" stroke-width="5" paint-order="stroke">2 cm² neck</text>
+<text x="153" y="153">no reduction · 1.00</text><text x="486" y="153">reduced · 0.76</text><text x="153" y="180" class="mint" font-size="22">3950 g</text><text x="486" y="180" class="gold" font-size="22">3090 g</text></g>
+</svg></figure>
+<small>Saturn 4 Ultra 12K, Balanced, no plate calibration or extra buoyancy correction. Both green cross-sections cover 10 cm². Assume the densest band covers at most 9 cm².</small>
+<h2>From pixels to a force limit</h2>
+<p><b>1 · Peel front.</b> Film releases progressively. Up to 6 cm² the controller counts the entire area A. Above that it takes the larger of 6 + 0.75 × (A − 6) and the densest band area (about 28 mm along Y), capped at A. For 10 cm² this gives <b>9 cm²</b>.</p>
+<p><b>2 · Neck.</b> After the raft, the controller retains the smallest rolling median of three eligible areas ≥0.25 cm². At a ratio of 10 / 2 = 5, the reduction is 0.08 × (5 − 2) = 0.24. The multiplier has a floor of 0.55.</p>
+<div class="eq">Limit ≈ baseline + load per cm² × front area × factor<br>350 g + 400 g/cm² × 9 cm² × 0.76 ≈ 3090 g</div>
+<p>The controller applies bounds and rounds to 10 g. After calibration the baseline is 27% of the plate reading within firmware limits. Buoyancy can raise it to 1.75×. This control limit cannot establish material strength or stress in individual supports.</p>
+<aside><b>What happens at a 4000 g peak?</b> Ordinary feedback reduces the speed factor to 0.88 × 3090 / 4000 ≈ 68% of its previous value. If speed drops by at least 25% but stress falls by less than 12%, anti-windup limits further slowdown on qualifying overloads.</aside>
+<footer><span>sgauto.h &nbsp; / &nbsp; sgdl.c</span><span>LOAD &nbsp; 02 / 06</span></footer>
+</section>
+<section>
+<header><span>RELEASE S2 &nbsp; / &nbsp; DYNAMIC TILT</span><span>FULL AUTO / 03</span></header>
+<div class="tag">SEPARATION &nbsp; → &nbsp; ACCELERATION &nbsp; → &nbsp; BRAKING</div>
+<h1>When can the stroke end?</h1>
+<p class="lead">The front of the vat drops faster than the region near the rear hinge. The first fall in load may mean only the front has released. The controller checks the force trace against the positions of the islands.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 253" role="img" aria-label="Example with separation at 48 degrees, braking command at 63 and target at 80 degrees">
+<text x="26" y="27">Tensile load · absolute magnitude</text>
+<path d="M40 143H640M40 46V143" fill="none" stroke="#99b8c5"/>
+<path d="M40 143C98 142 122 48 180 48C217 48 216 110 246 119S310 141 383 141H640" fill="none" stroke="#63e5cd" stroke-width="4"/>
+<circle cx="180" cy="48" r="5" fill="#63e5cd"/><text x="222" y="49" class="mint">peak</text>
+<path d="M246 119V191M310 85V191M383 47V191" stroke="#9abac9" stroke-dasharray="4 4"/>
+<text x="317" y="83" class="gold">brake</text><text x="391" y="55">target</text>
+<path d="M40 169H246" stroke="#63e5cd" stroke-width="9"/><path d="M246 169H310" stroke="#afd0fc" stroke-width="9"/><path d="M310 169H383" stroke="#ffbf70" stroke-width="9"/><path d="M383 169H640" stroke="#456579" stroke-width="9"/>
+<g text-anchor="middle"><text x="40" y="207">0°</text><text x="246" y="207">48°</text><text x="310" y="207">63°</text><text x="383" y="207">80°</text><text x="635" y="207">140°</text></g>
+<text x="40" y="236" class="mint">S1 · release</text><text x="192" y="236" fill="#afd0fc">S2 · allowed</text><text x="310" y="236" class="gold">braking</text><text x="478" y="236">travel saved</text>
+</svg></figure>
+<small>Worked example. The horizontal axis shows crank rotation. S2 approval does not guarantee that the motor reaches its commanded speed.</small>
+<div class="grid"><div><h2>1 · Detect separation</h2>After a peak, recovery must persist for 4 samples at 40 Hz or 2 at 5 Hz. If the peak stays below the floor, the <b>nopeel</b> path requires sufficient rotation. Renewed pull suspends the decision.</div>
+<div><h2>2 · Authorize vfast</h2>Multiple zones usually require the geometry angle. A long single zone near the hinge needs at least <b>60% rebound</b> after a peak or 55% of the geometry angle.</div></div>
+<h2>3 · Set the target and account for inertia</h2>
+<p>The controller adds travel after separation. A higher stop gate takes precedence. For separation at 48°, a 12° margin and an 80° gate, the target is <b>max(48° + 12°, 80°) = 80°</b>.</p>
+<div class="eq">Lead ≈ 0.85 × ω² / (2 × D) &nbsp; ≤ &nbsp; 24°<small>At ω = 80°/s and effective deceleration D = 160°/s², the lead is 17°. Braking can start at 63°. The final stop angle comes from the position reading.</small></div>
+<p>With lead enabled, the command waits until at least 3° after separation. Snap-Off disables compensation. Layers subject to a forced full stroke travel all 140°.</p>
+<footer><span>sgpeel.c &nbsp; / &nbsp; sgtilt.c</span><span>MOTION &nbsp; 03 / 06</span></footer>
+</section>
+<section>
+<header><span>RETURN S1 / S2 &nbsp; + &nbsp; DYNAMIC WAIT</span><span>FULL AUTO / 04</span></header>
+<div class="tag">RETURN &nbsp; → &nbsp; RELAXATION &nbsp; → &nbsp; NEXT EXPOSURE</div>
+<h1>Why does resistance rise near home?</h1>
+<p class="lead">Resin must escape from beneath the model. In a narrower gap the same motion requires more pressure and may deflect the mechanism.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 198" role="img" aria-label="Stefan model. Halving the gap multiplies resistance by eight. Doubling the radius multiplies it by sixteen.">
+<text x="24" y="30" class="mint">RELATIVE RESISTANCE</text><text x="412" y="30">One change at a time</text>
+<path d="M239 48V180" stroke="#799aa7"/>
+<g fill="#63e5cd"><rect x="239" y="52" width="22" height="19"/><rect x="239" y="85" width="44" height="19"/></g>
+<g fill="#ffbf70"><rect x="239" y="118" width="176" height="19"/><rect x="239" y="151" width="352" height="19"/></g>
+<text x="24" y="67">Reference</text><text x="24" y="100">Viscosity × 2</text><text x="24" y="133">Gap ÷ 2</text><text x="24" y="166">Radius × 2</text>
+<text x="272" y="67">1×</text><text x="294" y="100">2×</text><text x="426" y="133">8×</text><text x="602" y="166">16×</text>
+</svg></figure>
+<div class="eq">Stefan’s law &nbsp; |F| = 3π η R⁴ |dh/dt| / (2 h³)<small>η is dynamic viscosity, R is plate radius, h is gap height and |dh/dt| is closing speed. This model assumes a thin Newtonian fluid film between parallel discs. The wedge, flexible film and irregular islands change the actual force.</small></div>
+<h2>How does firmware apply this principle?</h2>
+<p>On <b>Balanced</b> beyond the raft, fast Return S1 starts at 140°/s. Final S2 blends from 96°/s for light sections to 50°/s for solid ones. The post-raft increase spans four layers. A previous squish peak above 3500 g reduces speed further.</p>
+<div class="grid"><div><h2>Ready for UV?</h2>Dynamic Wait monitors force changes. On Balanced the normal 0.5 s window at 40 Hz contains about 20 samples. At 5 Hz a 1 s window holds about five. The controller checks drift and fluctuations. Stable force can be nonzero.</div>
+<div><h2>What does it learn?</h2>Starting 0.3 s after peak squish, the controller estimates how long the force takes to halve. The <b>visc_idx</b> index describes resin behaviour in the printer. It skips raft and strong suction and treats plate proximity separately below 5 mm.</div></div>
+<aside><b>Wait limits.</b> The signal can shorten the pre-UV pause only after the minimum. Reaching the timeout does not establish stability.</aside>
+<small>Sources · <a href="https://link.springer.com/article/10.1007/s10973-025-14522-z">Squeeze flow review</a> · docs/plans/plan_tilt_physics_v2.md</small>
+<footer><span>sgauto.h &nbsp; / &nbsp; sgwait.c</span><span>FLOW &nbsp; 04 / 06</span></footer>
+</section>
+<section>
+<header><span>GEOMETRY MODEL &nbsp; / &nbsp; LEVER ARM</span><span>FULL AUTO / 05</span></header>
+<div class="tag">APPENDIX A &nbsp; / &nbsp; FROM POSITION TO ANGLE</div>
+<h1>Same island, different angle</h1>
+<p class="lead">At the same crank rotation the gap opens wider at the front than near the hinge. Moving the model across the plate can change the travel requirement even when the exposed area stays identical.</p>
+<figure><svg viewBox="0 0 680 240" role="img" aria-label="Island position and estimated angle">
+<text x="24" y="29">Top view · three positions of the same island</text>
+<g stroke="#829eac" fill="#204457"><rect x="28" y="63" width="182" height="124"/><rect x="249" y="63" width="182" height="124"/><rect x="470" y="63" width="182" height="124"/></g>
+<path d="M28 63H210M249 63H431M470 63H652" stroke="#ffbf70" stroke-width="6"/>
+<g fill="#63e5cd"><rect x="90" y="162" width="58" height="20"/><rect x="311" y="125" width="58" height="20"/><rect x="532" y="88" width="58" height="20"/></g>
+<g text-anchor="middle"><text x="119" y="52" class="gold">hinge</text><text x="340" y="52" class="gold">hinge</text><text x="561" y="52" class="gold">hinge</text>
+<text x="119" y="217">y = 0.20 → 49.3°</text><text x="340" y="217">y = 0.50 → 57.0°</text><text x="561" y="217">y = 0.80 → 70.0°</text></g>
+</svg></figure>
+<small>y locates the rear edge of the island, from 0 at the front to 1 at the hinge side. Rectangles are schematic. The angles follow the model below.</small>
+<h2>1 · Estimate the required opening</h2>
+<p>For one island without suction the reference area Aᵣ is 24% of the LCD area, with a 15 cm² minimum. Take A = Aᵣ / 4. The required fraction of front-edge travel is d₀ = 0.08 + 0.18 × √(A / Aᵣ) = 0.17. The square-root term is capped at 1.</p>
+<h2>2 · Account for the hinge and eccentric crank</h2>
+<div class="eq">L(y) = 1 − 0.68 y &nbsp; · &nbsp; d = d₀ / L(y)<br>θ = arccos[1 − (1 − cos 140°) × d]</div>
+<p>At y = 0.80, the model retains 45.6% of the effective lever arm. Required travel rises to 0.17 / 0.456 ≈ 37.3% of full stroke. This converts to about 70°. At d ≥ 0.96, the controller uses 128°.</p>
+<aside><b>How should I read geom_deg?</b> This estimate comes from the mask. Zone layout and active guards determine whether it gates motion. For multiple islands the controller can evaluate the largest island separately from smaller objects behind it.</aside>
+<footer><span>sgpeel.c &nbsp; / &nbsp; sp_geom_angle</span><span>GEOMETRY &nbsp; 05 / 06</span></footer>
+</section>
+<section>
+<header><span>DYNAMIC WAIT &nbsp; / &nbsp; SIGNAL ANALYSIS</span><span>FULL AUTO / 06</span></header>
+<div class="tag">APPENDIX B &nbsp; / &nbsp; SETTLING CRITERION</div>
+<h1>Force is back where it started.<br>Is that enough?</h1>
+<p class="lead">A signal can rise and fall within one window. A line fitted to a symmetric trace then has zero slope. Dynamic Wait also checks the middle of the window.</p>
+<figure><svg viewBox="0 0 680 214" role="img" aria-label="Three subwindows with means of 10, 14 and 10 grams">
+<text x="24" y="29">Force [g] · symmetric example</text>
+<path d="M46 63H650M46 150H650M247 45V169M448 45V169" stroke="#688897" stroke-dasharray="4 5"/>
+<text x="17" y="68">14</text><text x="17" y="155">10</text>
+<path d="M46 150H247V63H448V150H650" stroke="#ffbf70" stroke-width="4" fill="none"/>
+<path d="M46 121H650" stroke="#63e5cd" stroke-width="2" stroke-dasharray="8 5"/>
+<g text-anchor="middle"><text x="147" y="192">A · 10 g</text><text x="347" y="192">B · 14 g</text><text x="549" y="192">C · 10 g</text><text x="538" y="106" class="mint">linear trend</text></g>
+</svg></figure>
+<small>The amber line shows the mean in each third of a window of duration T. Each third needs at least two samples.</small>
+<h2>Three tests in one window</h2>
+<p>Full Auto compares the largest of three values with the threshold. All are in grams per window. The slope b comes from a linear regression over all samples.</p>
+<table><tr><th>Component</th><th>Calculation</th><th>Result</th></tr>
+<tr><td>Linear trend</td><td>|b| × T</td><td>0 g</td></tr>
+<tr><td>End-to-end drift</td><td>1.5 × |C − A|</td><td>0 g</td></tr>
+<tr><td>Midpoint deviation</td><td>2.25 × |B − (A + C) / 2|</td><td><b>9 g</b></td></tr></table>
+<p>This window fails a 2.5 g threshold. After the minimum wait the controller requires two passing evaluations with distinct fresh samples. Their windows can overlap.</p>
+<aside><b>What about 5 Hz?</b> If a third has too few samples, the controller compares the trend with twice the RMS residual about the fitted line. With six or more samples it excludes the largest residual from the RMS. The larger metric wins.</aside>
+<footer><span>sgwait.c &nbsp; / &nbsp; settle_grad</span><span>SETTLING &nbsp; 06 / 06</span></footer>
+</section>
+</html>

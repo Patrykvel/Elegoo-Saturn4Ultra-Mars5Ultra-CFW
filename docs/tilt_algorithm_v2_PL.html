@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilt Physics v2 · Mapa algorytmu Full Auto</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dce7ea;color:#142f40;font:16px/1.40 "Ubuntu Sans",Arial,sans-serif}
+section{position:relative;max-width:210mm;min-height:297mm;margin:24px auto;background:white;padding:44px 52px 80px;break-after:page}
+section:last-child{break-after:auto}header,footer,.tag,small{font: bold 12px/1.5 "DejaVu Sans Mono",monospace;letter-spacing:.04em}
+header,footer{display:flex;justify-content:space-between;color:#426070;border-bottom:1px solid #bfd2d7;padding-bottom:10px}
+footer{position:absolute;bottom:32px;left:52px;right:52px;border:0;border-top:1px solid #bfd2d7;padding:10px 0 0;font-size:11px}
+.tag,b,a{color:#006d68}.tag{margin-top:25px}h1{font-size:42px;line-height:1.04;letter-spacing:-.04em;margin:8px 0 14px}h2{font-size:21px;line-height:1.2;letter-spacing:-.02em;margin:20px 0 6px}
+p{margin:6px 0 12px}.lead{font-size:19px;line-height:1.38;color:#385463;margin-bottom:20px}
+svg{display:block;width:100%;margin:16px 0 6px;border-radius:14px;background:#102e40;color:#effafa;font:15px "Ubuntu Sans",Arial,sans-serif}
+text{fill:currentColor}.mint{fill:#63e5cd}.gold{fill:#ffbf70}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+aside,.eq{background:#e5f5f1;border-radius:12px;padding:15px 19px;margin:15px 0}.eq{font-size:19px;font-weight:bold;line-height:1.45}
+small{display:block;color:#526874;letter-spacing:0;font:14px/1.4 "Ubuntu Sans",Arial,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:14px 0}td,th{padding:8px;text-align:right;border-bottom:1px solid #d5e0e4}th{background:#e8f1f3}td:first-child,th:first-child{text-align:left}
+@page{size:A4;margin:0}@media print{body{background:white}section{margin:0;height:297mm}*{print-color-adjust:exact}}
+@media screen and (max-width:680px){section{padding:24px 16px;min-height:0;margin:8px auto}h1{font-size:34px}.grid{display:block}footer{position:static;margin-top:24px}header,footer{font-size:10px}td,th{padding:5px;font-size:13px}figure{overflow:auto;margin:0}svg{min-width:560px}}
+figure{margin:0}.map{padding-top:32px}.map .tag{margin-top:16px}.map .lead{font-size:18px;line-height:1.28}.map aside{font-size:15px;padding:12px 16px}.map svg{font:15px "Ubuntu Sans",Arial,sans-serif}.map .lead{margin-bottom:14px}.map aside{margin:12px 0}.map svg text{font-variant-numeric:tabular-nums}</style>
+<section class="map" id="map1"><header><span>TILT PHYSICS V2 &nbsp; / &nbsp; FULL AUTO</span><span>MAPA / 01</span></header><div class="tag">01 &nbsp; / &nbsp; ARCHITEKTURA</div><h1>Jak drukarka podejmuje decyzje?</h1><p class="lead">Full Auto układa plan z obrazu warstwy, ustawień i historii. Podczas ruchu sprawdza, czy siła oraz pozycja napędu pozwalają ten plan wykonać. Wynik wraca do obliczeń kolejnej warstwy.</p><figure><svg viewBox="0 0 680 612" role="img" aria-label="Trzy wejścia planisty, trzy regulatory, sprzężenie zwrotne od maszyny do regulatorów i pamięci."><defs><marker id="ar10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#64e5cd" d="M0 0L10 5 0 10Z"/></marker><marker id="ar11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffbf70" d="M0 0L10 5 0 10Z"/></marker><marker id="ar12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#b3ccff" d="M0 0L10 5 0 10Z"/></marker><marker id="ar13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#f1f8fa" d="M0 0L10 5 0 10Z"/></marker></defs>
+<rect x="18" y="22" width="194" height="81" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="115.0" y="47.5" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Obraz UV</text>
+<text x="115.0" y="69.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">maska z magistrali SPI</text>
+<text x="115.0" y="88.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pole, wyspy, wnęki</text>
+<path d="M115 103V139" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar10)"/>
+<rect x="229" y="22" width="194" height="81" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="326.0" y="47.5" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Zadanie i profil</text>
+<text x="326.0" y="69.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">warstwa, Z, podstawa</text>
+<text x="326.0" y="88.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">preset, kalibracja</text>
+<path d="M326 103V139" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar10)"/>
+<rect x="440" y="22" width="194" height="81" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="537.0" y="47.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Pamięć cykli</text>
+<text x="537.0" y="69.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">opór, zwłoka folii</text>
+<text x="537.0" y="88.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">docisk, hamowanie</text>
+<path d="M537 103V139" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar12)"/>
+<rect x="18" y="140" width="616" height="82" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="326.0" y="176.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Plan dla jednej warstwy  ·  sgauto_compute_layer</text>
+<text x="326.0" y="198.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">łączy dane wejściowe z historią i wyznacza parametry regulatorów</text>
+<path d="M115 222V255" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar10)"/>
+<rect x="18" y="256" width="194" height="85" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="115.0" y="283.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Dynamic Lift</text>
+<text x="115.0" y="305.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">limit siły, S1 i S2</text>
+<text x="115.0" y="324.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kiedy przyspieszyć?</text>
+<path d="M115 341V378" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<rect x="18" y="379" width="194" height="63" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="115.0" y="405.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Prędkość</text>
+<text x="115.0" y="427.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">start i zmiana S1 → S2</text>
+<path d="M115 442V476" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<path d="M326 222V255" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar10)"/>
+<rect x="229" y="256" width="194" height="85" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="326.0" y="283.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Dynamic Tilt</text>
+<text x="326.0" y="305.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kąt, odbicie, zapas</text>
+<text x="326.0" y="324.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kiedy hamować?</text>
+<path d="M326 341V378" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<rect x="229" y="379" width="194" height="63" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="326.0" y="405.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Zasięg ruchu</text>
+<text x="326.0" y="427.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pełny lub krótszy skok</text>
+<path d="M326 442V476" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<path d="M537 222V255" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar10)"/>
+<rect x="440" y="256" width="194" height="85" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="537.0" y="283.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Dynamic Wait</text>
+<text x="537.0" y="305.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">okno, próg, min / max</text>
+<text x="537.0" y="324.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">czy siła się ustaliła?</text>
+<path d="M537 341V378" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<rect x="440" y="379" width="194" height="63" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="537.0" y="405.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Czas przed UV</text>
+<text x="537.0" y="427.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">skrócenie pauzy</text>
+<path d="M537 442V476" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar11)"/>
+<rect x="18" y="477" width="616" height="53" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="326.0" y="508.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Drukarka  ·  ruch kuwety, przepływ żywicy i ekspozycja</text>
+<path d="M326 530V555" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar12)"/>
+<rect x="18" y="556" width="616" height="41" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="326.0" y="581.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Pomiar  ·  tensometr F(t) oraz pozycja napędu X(t)</text>
+<path d="M634 576H659V62H635" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar12)"/>
+<path d="M659 299H635" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar12)"/>
+<path d="M659 357H190V342" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar12)"/>
+<path d="M659 357H401V342" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar12)"/>
+</svg></figure><small>Zielony oznacza plan, bursztynowy wykonanie, niebieski pomiary. Linia przerywana prowadzi do pamięci kolejnych cykli. Trzy kolumny pokazują funkcje, a nie kolejność w czasie.</small><aside><b>Gdzie jest powrót?</b> Planista ustala też obie prędkości Return i kąt ich przełączenia. Po powrocie Dynamic Wait może skrócić pauzę w aplikacji chitu. To aplikacja uruchamia ekspozycję.</aside><footer><span>sgtilt.c &nbsp; / &nbsp; sgauto.h &nbsp; / &nbsp; 158eefa</span><span>ALGORYTM &nbsp; 01 / 05</span></footer></section>
+<section class="map" id="map2"><header><span>TILT PHYSICS V2 &nbsp; / &nbsp; FULL AUTO</span><span>MAPA / 02</span></header><div class="tag">02 &nbsp; / &nbsp; POCHODZENIE SYGNAŁÓW</div><h1>Skąd pochodzą dane?</h1><p class="lead">Każdy wiersz prowadzi od źródła do konkretnej decyzji. Obraz opisuje kształt wydruku, tensometr mierzy obciążenie, a sterownik silnika udostępnia pozycję napędu.</p><figure><svg viewBox="0 0 680 638" role="img" aria-label="Sześć ścieżek danych od obrazu, tensometru, silnika, zadania, profilu i historii do decyzji."><defs><marker id="ar20" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#64e5cd" d="M0 0L10 5 0 10Z"/></marker><marker id="ar21" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffbf70" d="M0 0L10 5 0 10Z"/></marker><marker id="ar22" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#b3ccff" d="M0 0L10 5 0 10Z"/></marker><marker id="ar23" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#f1f8fa" d="M0 0L10 5 0 10Z"/></marker></defs>
+<text x="106" y="30" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">ŹRÓDŁO</text>
+<text x="333" y="30" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">PRZETWARZANIE</text>
+<text x="565" y="30" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">ZASTOSOWANIE</text>
+<rect x="14" y="48" width="185" height="83" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="106.5" y="74.5" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Obraz na SPI</text>
+<text x="106.5" y="96.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">strumień RLE</text>
+<text x="106.5" y="115.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">warstwy UV</text>
+<path d="M199 90h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="48" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="74.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">sglayer.c</text>
+<text x="332.0" y="96.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pole, pas, wyspy</text>
+<text x="332.0" y="115.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wnęki, nowe piksele</text>
+<path d="M438 90h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="48" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="74.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Geometria</text>
+<text x="565.5" y="96.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">limit, ryzyko, kąt</text>
+<text x="565.5" y="115.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">i prędkość powrotu</text>
+<rect x="14" y="146" width="185" height="83" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="106.5" y="172.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Tensometr</text>
+<text x="106.5" y="194.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">próbki surowe</text>
+<text x="106.5" y="213.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">5 lub 40 Hz</text>
+<path d="M199 188h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="146" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="172.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">sgtap.c + sgwait.c</text>
+<text x="332.0" y="194.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">punkt odniesienia</text>
+<text x="332.0" y="213.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">skala, szum, siła [g]</text>
+<path d="M438 188h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="146" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="172.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Siła w czasie</text>
+<text x="565.5" y="194.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pik i odciążenie</text>
+<text x="565.5" y="213.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">docisk i stabilizacja</text>
+<rect x="14" y="244" width="185" height="83" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="106.5" y="270.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Napęd Tilt</text>
+<text x="106.5" y="292.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">XACTUAL</text>
+<text x="106.5" y="311.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">oraz znacznik czasu</text>
+<path d="M199 286h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="244" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="270.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">sp_poll</text>
+<text x="332.0" y="292.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zmiana pozycji → kąt</text>
+<text x="332.0" y="311.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kąt w czasie → °/s</text>
+<path d="M438 286h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="244" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="270.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Hamowanie</text>
+<text x="565.5" y="292.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wyprzedzenie i punkt</text>
+<text x="565.5" y="311.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zmiany prędkości</text>
+<rect x="14" y="342" width="185" height="83" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="106.5" y="368.5" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Zadanie chitu</text>
+<text x="106.5" y="390.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">numer warstwy</text>
+<text x="106.5" y="409.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">podstawa i przejście</text>
+<path d="M199 384h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="342" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="368.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">ta_prepare_layer</text>
+<text x="332.0" y="390.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">także Z względem zera</text>
+<text x="332.0" y="409.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">z monitora osi Z</text>
+<path d="M438 384h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="342" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="368.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Faza druku</text>
+<text x="565.5" y="390.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">raft, niskie Z</text>
+<text x="565.5" y="409.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">lub korpus modelu</text>
+<rect x="14" y="440" width="185" height="83" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="106.5" y="466.5" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Profil użytkownika</text>
+<text x="106.5" y="488.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">TILTAUTO</text>
+<text x="106.5" y="507.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">preset i opcja stress</text>
+<path d="M199 482h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="440" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="466.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">sgauto.h</text>
+<text x="332.0" y="488.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">bazy prędkości</text>
+<text x="332.0" y="507.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">i obciążenie na cm²</text>
+<path d="M438 482h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="440" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="466.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Punkt startu</text>
+<text x="565.5" y="488.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">Delicate, Balanced</text>
+<text x="565.5" y="507.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">lub Fast</text>
+<rect x="14" y="538" width="185" height="83" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="106.5" y="564.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Poprzednie cykle</text>
+<text x="106.5" y="586.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">przebiegi siły</text>
+<text x="106.5" y="605.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">oraz wynik ruchu</text>
+<path d="M199 580h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="226" y="538" width="212" height="83" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="332.0" y="564.5" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">sgcurve.h + sgauto.h</text>
+<text x="332.0" y="586.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kształt, zwłoka folii</text>
+<text x="332.0" y="605.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wskaźnik lepkości</text>
+<path d="M438 580h26" fill="none" stroke="#f1f8fa" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar23)"/>
+<rect x="465" y="538" width="201" height="83" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="565.5" y="564.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Korekty</text>
+<text x="565.5" y="586.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">S1, Return S2</text>
+<text x="565.5" y="605.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zapas kąta i pauza</text>
+</svg></figure><small>Tor tensometru zależy od modelu. Saturn 12K i Mars korzystają z CS1237 (40 Hz). Saturn 16K odbiera sygnał przez UART (standardowo ok. 5 Hz, opcjonalnie 40 Hz).</small><aside><b>Kalibracja.</b> Do wyznaczenia progu tła sterownik używa wartości dla modelu lub 27% skalibrowanego odczytu stołu PLATE. Jeśli zna punkt odniesienia w powietrzu, uwzględnia też bieżący wypór.</aside><footer><span>sglayer.c &nbsp; / &nbsp; sgtap.c &nbsp; / &nbsp; sgtilt.c</span><span>ALGORYTM &nbsp; 02 / 05</span></footer></section>
+<section class="map" id="map3"><header><span>TILT PHYSICS V2 &nbsp; / &nbsp; FULL AUTO</span><span>MAPA / 03</span></header><div class="tag">03 &nbsp; / &nbsp; DECYZJE W TRAKCIE CYKLU</div><h1>Od maski UV do hamowania</h1><p class="lead">W trakcie ekspozycji sterownik zapamiętuje obraz warstwy N. Po zgaszeniu UV zaczyna odrywanie. Poniżej widać, co musi się wydarzyć, zanim skróci ruch i wróci do pozycji druku.</p><figure><svg viewBox="0 0 680 650" role="img" aria-label="Drzewo decyzji z progami dla vfast, zatrzymania i zakończenia pauzy przed kolejną ekspozycją."><defs><marker id="ar30" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#64e5cd" d="M0 0L10 5 0 10Z"/></marker><marker id="ar31" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffbf70" d="M0 0L10 5 0 10Z"/></marker><marker id="ar32" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#b3ccff" d="M0 0L10 5 0 10Z"/></marker><marker id="ar33" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#f1f8fa" d="M0 0L10 5 0 10Z"/></marker></defs>
+<rect x="18" y="19" width="383" height="66" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="209.5" y="47.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Obraz N + profil + pamięć</text>
+<text x="209.5" y="69.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">limit siły, kąt, zapas i prędkości</text>
+<path d="M209 85V113" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar30)"/>
+<rect x="18" y="113" width="383" height="66" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="209.5" y="141.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Start S1 · próbki siły i kąta</text>
+<text x="209.5" y="163.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">Czy mamy świeże próbki tensometru?</text>
+<path d="M209 179V207" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar30)"/>
+<text x="223" y="198" text-anchor="start" style="fill:#64e5cd;font-size:12px;font-weight:700">TAK</text>
+<rect x="18" y="208" width="383" height="66" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="209.5" y="236.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Czy minął opór warstwy?</text>
+<text x="209.5" y="258.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">trwałe odbicie po piku lub warunek nopeel</text>
+<path d="M209 274V302" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar30)"/>
+<text x="223" y="293" text-anchor="start" style="fill:#64e5cd;font-size:12px;font-weight:700">TAK</text>
+<rect x="18" y="303" width="383" height="66" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="209.5" y="331.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Czy wolno przyspieszyć?</text>
+<text x="209.5" y="353.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">próg geometrii i brak ponownego ciągnięcia</text>
+<path d="M209 369V397" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar30)"/>
+<text x="223" y="388" text-anchor="start" style="fill:#64e5cd;font-size:12px;font-weight:700">TAK</text>
+<rect x="18" y="398" width="383" height="66" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="209.5" y="426.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Czy można już hamować?</text>
+<text x="209.5" y="448.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zgoda S2, próg stopu i dozwolony krótki skok</text>
+<path d="M209 464V492" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar30)"/>
+<text x="223" y="483" text-anchor="start" style="fill:#64e5cd;font-size:12px;font-weight:700">TAK</text>
+<rect x="18" y="493" width="383" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="209.5" y="521.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Hamowanie → powrót S1 / S2</text>
+<text x="209.5" y="543.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">napęd wytraca prędkość, kuweta wraca</text>
+<path d="M401 146H454" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<text x="428" y="137" text-anchor="middle" style="fill:#ffbf70;font-size:12px;font-weight:700">NIE</text>
+<rect x="455" y="113" width="207" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="558.5" y="141.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Bez zgody na S2</text>
+<text x="558.5" y="163.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">ani na wcześniejszy stop</text>
+<path d="M401 241H454" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<text x="428" y="232" text-anchor="middle" style="fill:#ffbf70;font-size:12px;font-weight:700">NIE</text>
+<rect x="455" y="208" width="207" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="558.5" y="236.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Obserwuj dalej</text>
+<text x="558.5" y="258.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pik może jeszcze rosnąć</text>
+<path d="M401 336H454" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<text x="428" y="327" text-anchor="middle" style="fill:#ffbf70;font-size:12px;font-weight:700">NIE</text>
+<rect x="455" y="303" width="207" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="558.5" y="331.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Utrzymaj S1</text>
+<text x="558.5" y="353.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">sprawdź następną próbkę</text>
+<path d="M401 431H454" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<text x="428" y="422" text-anchor="middle" style="fill:#ffbf70;font-size:12px;font-weight:700">NIE</text>
+<rect x="455" y="398" width="207" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="558.5" y="426.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Kontynuuj ruch</text>
+<text x="558.5" y="448.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">aż do progu lub końca</text>
+<rect x="455" y="19" width="207" height="66" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="558.5" y="47.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Brak maski</text>
+<text x="558.5" y="69.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zastępcze pole 8,5 cm²</text>
+<path d="M455 52H402" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar32)"/>
+<rect x="455" y="493" width="207" height="66" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="558.5" y="521.0" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Pełny skok</text>
+<text x="558.5" y="543.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">140° mimośrodu</text>
+<path d="M559 464V492" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<path d="M455 526H402" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar31)"/>
+<path d="M209 559V583" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar32)"/>
+<rect x="18" y="584" width="644" height="49" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="340.0" y="613.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Dynamic Wait → ocena stabilizacji przed UV warstwy N + 1</text>
+</svg></figure><small>Przy pełnym skoku napęd kończy ruch normalnie. Flaga zgody na S2 pozwala zmienić prędkość. Blisko hamowania wykonawca może pominąć przyspieszenie.</small><aside><b>Próbka po próbce.</b> Przy piku −2000 g powrót do −1300 g daje 35% odbicia. To bazowy próg Balanced. Sterownik wymaga 4 potwierdzeń przy 40 Hz lub 2 przy 5 Hz, a przy długiej wyspie blisko zawiasu dodatkowo sprawdza głębokość odbicia lub kąt.</aside><footer><span>sp_det_eval_triggers &nbsp; / &nbsp; sp_poll</span><span>ALGORYTM &nbsp; 03 / 05</span></footer></section>
+<section class="map" id="map4"><header><span>TILT PHYSICS V2 &nbsp; / &nbsp; FULL AUTO</span><span>MAPA / 04</span></header><div class="tag">04 &nbsp; / &nbsp; SPRZĘŻENIE ZWROTNE</div><h1>Co zostaje po warstwie?</h1><p class="lead">Sterownik łączy wynik odrywania N z oczekiwaniem poprzedzającym ekspozycję N. Aktualizuje kilka niezależnych parametrów. Każdy z nich odpowiada na inne pytanie.</p><figure><svg viewBox="0 0 680 630" role="img" aria-label="Pięć ścieżek aktualizacji stanu. Pomiar siły, opóźnienie folii, docisk, hamowanie i kształt krzywej."><defs><marker id="ar40" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#64e5cd" d="M0 0L10 5 0 10Z"/></marker><marker id="ar41" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffbf70" d="M0 0L10 5 0 10Z"/></marker><marker id="ar42" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#b3ccff" d="M0 0L10 5 0 10Z"/></marker><marker id="ar43" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#f1f8fa" d="M0 0L10 5 0 10Z"/></marker></defs>
+<text x="106" y="31" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">OBSERWACJA</text>
+<text x="336" y="31" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">PAMIĘĆ</text>
+<text x="565" y="31" text-anchor="middle" style="fill:#f1f8fa;font-size:13px;font-weight:700">KOLEJNA DECYZJA</text>
+<rect x="12" y="52" width="190" height="80" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="107.0" y="77.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Pik przed S2</text>
+<text x="107.0" y="99.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">peak_g względem</text>
+<text x="107.0" y="118.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">lim_eff</text>
+<rect x="228" y="52" width="216" height="80" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="336.0" y="77.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Dynamic Lift</text>
+<text x="336.0" y="99.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">współczynnik f</text>
+<text x="336.0" y="118.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">i stan anti-windup</text>
+<rect x="470" y="52" width="198" height="80" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="569.0" y="77.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Start S1</text>
+<text x="569.0" y="99.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">przeciążenie → wolniej</text>
+<text x="569.0" y="118.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zapas → odbudowa</text>
+<path d="M202 92h25" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar42)"/>
+<path d="M444 92h25" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar40)"/>
+<rect x="12" y="146" width="190" height="80" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="107.0" y="171.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Separacja</text>
+<text x="107.0" y="193.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">sep_deg − geom_deg</text>
+<text x="107.0" y="212.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">utrata odbicia</text>
+<rect x="228" y="146" width="216" height="80" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="336.0" y="171.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Zwłoka folii</text>
+<text x="336.0" y="193.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">fep_lag_deg</text>
+<text x="336.0" y="212.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">i licznik utrat</text>
+<rect x="470" y="146" width="198" height="80" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="569.0" y="171.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Zapas po separacji</text>
+<text x="569.0" y="193.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">późne odrywanie</text>
+<text x="569.0" y="212.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wydłuża ruch</text>
+<path d="M202 186h25" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar42)"/>
+<path d="M444 186h25" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar40)"/>
+<rect x="12" y="240" width="190" height="80" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="107.0" y="265.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Zanik docisku</text>
+<text x="107.0" y="287.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">ogon F(t) od +0,3 s</text>
+<text x="107.0" y="306.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">oraz wysokość Z</text>
+<rect x="228" y="240" width="216" height="80" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="336.0" y="265.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Lepkość względna</text>
+<text x="336.0" y="287.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">visc_idx po co najmniej</text>
+<text x="336.0" y="306.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">2 próbkach do korekt</text>
+<rect x="470" y="240" width="198" height="80" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="569.0" y="265.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Powrót i pauza</text>
+<text x="569.0" y="287.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wolniejsze S2 lub</text>
+<text x="569.0" y="306.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">dłuższe okno DW</text>
+<path d="M202 280h25" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar42)"/>
+<path d="M444 280h25" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar40)"/>
+<rect x="12" y="334" width="190" height="80" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="107.0" y="359.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Droga hamowania</text>
+<text x="107.0" y="381.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">kąt stopu − kąt komendy</text>
+<text x="107.0" y="400.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">oraz prędkość ω</text>
+<rect x="228" y="334" width="216" height="80" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="336.0" y="359.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Opóźnienie D_eff</text>
+<text x="336.0" y="381.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">75% historii</text>
+<text x="336.0" y="400.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">+ 25% nowej oceny</text>
+<rect x="470" y="334" width="198" height="80" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="569.0" y="359.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Moment komendy</text>
+<text x="569.0" y="381.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">mniejsze D_eff →</text>
+<text x="569.0" y="400.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wcześniejsze hamowanie</text>
+<path d="M202 374h25" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar42)"/>
+<path d="M444 374h25" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar40)"/>
+<rect x="12" y="428" width="190" height="80" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="107.0" y="453.0" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Kształt sygnału</text>
+<text x="107.0" y="475.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">drgania, plateau</text>
+<text x="107.0" y="494.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">lub podwójny docisk</text>
+<rect x="228" y="428" width="216" height="80" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="336.0" y="453.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Waveform Scanner</text>
+<text x="336.0" y="475.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">potwierdza wzorzec</text>
+<text x="336.0" y="494.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">na kolejnych warstwach</text>
+<rect x="470" y="428" width="198" height="80" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="569.0" y="453.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Korekta ruchu</text>
+<text x="569.0" y="475.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">S1, zapas kąta lub</text>
+<text x="569.0" y="494.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">końcówka Return</text>
+<path d="M202 468h25" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar42)"/>
+<path d="M444 468h25" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar40)"/>
+<rect x="12" y="531" width="656" height="79" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="340.0" y="555.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">Dodatkowa ścieżka · podejrzenie przyssania</text>
+<text x="340.0" y="577.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wnęka + (wysoka siła na cm² lub mocny docisk z długą pauzą)</text>
+<text x="340.0" y="596.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">dwa kolejne trafienia poza bazą → stan 2 → ostrożniejszy ruch</text>
+</svg></figure><small>Sama wnęka nie wystarcza. Niski docisk i szybkie ustalenie sygnału mogą wskazywać odpływ przez odpowietrzenie. Brak danych z pauzy nie dowodzi drożności.</small><aside><b>Co widać w logu?</b> CSV zawiera m.in. peak_g, lim_eff, sep_deg, gate_deg, stop_deg, tilt_reason i próbki krzywych. Nie zapisuje trig_deg. Różnica stop_deg − gate_deg nie mierzy drogi hamowania.</aside><footer><span>sp_finish &nbsp; / &nbsp; sgcurve.h &nbsp; / &nbsp; sgauto.h</span><span>ALGORYTM &nbsp; 04 / 05</span></footer></section>
+<section class="map" id="map5"><header><span>TILT PHYSICS V2 &nbsp; / &nbsp; FULL AUTO</span><span>MAPA / 05</span></header><div class="tag">05 &nbsp; / &nbsp; PRZYKŁAD OBLICZENIOWY</div><h1>Jedna warstwa, trzy wyniki</h1><p class="lead">Saturn 4 Ultra 12K, Balanced, korpus powyżej 5 mm. Przyjmujemy stabilną geometrię, brak przyssania i dodatkowych korekt od lepkości, szumu, wyporu czy kształtu przebiegu.</p><figure><svg viewBox="0 0 680 600" role="img" aria-label="Przykład liczenia limitu siły, bazowej prędkości odrywania i powrotu oraz późniejszej korekty Dynamic Lift."><defs><marker id="ar50" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#64e5cd" d="M0 0L10 5 0 10Z"/></marker><marker id="ar51" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffbf70" d="M0 0L10 5 0 10Z"/></marker><marker id="ar52" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#b3ccff" d="M0 0L10 5 0 10Z"/></marker><marker id="ar53" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#f1f8fa" d="M0 0L10 5 0 10Z"/></marker></defs>
+<rect x="16" y="22" width="204" height="82" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="118.0" y="48.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Maska UV</text>
+<text x="118.0" y="70.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pole 10 cm²</text>
+<text x="118.0" y="89.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">pas 7 cm²</text>
+<path d="M118 104V136" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="238" y="22" width="204" height="82" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="340.0" y="48.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Maska i historia</text>
+<text x="340.0" y="70.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">szyjka 2 cm²</text>
+<text x="340.0" y="89.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wyspa maks. 6 cm²</text>
+<path d="M340 104V136" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="460" y="22" width="204" height="82" rx="10" fill="#15464d" stroke="#64e5cd" stroke-opacity=".48"/><text x="562.0" y="48.0" text-anchor="middle" style="fill:#64e5cd;font-size:17px;font-weight:700">Profil i tło</text>
+<text x="562.0" y="70.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">400 g/cm²</text>
+<text x="562.0" y="89.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">próg 350 g</text>
+<path d="M562 104V136" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="16" y="137" width="648" height="82" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="340.0" y="163.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Pole efektywne 9 cm²  ·  współczynnik szyjki 0,76</text>
+<text x="340.0" y="185.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">front = max(7, 6 + 0,75 × 4) = 9 cm²     •     stosunek pól = 10 / 2 = 5</text>
+<text x="340.0" y="204.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">mnożnik = 1 − 0,08 × (5 − 2) = 0,76</text>
+<path d="M118 219V249" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="16" y="250" width="204" height="84" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="118.0" y="277.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Limit odrywania</text>
+<text x="118.0" y="299.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">350 + 400 × 9 × 0,76</text>
+<text x="118.0" y="318.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">= 3086 g</text>
+<path d="M118 334V362" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar51)"/>
+<rect x="16" y="363" width="204" height="65" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="118.0" y="390.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">3090 g</text>
+<text x="118.0" y="412.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">po zaokrągleniu</text>
+<path d="M340 219V249" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="238" y="250" width="204" height="84" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="340.0" y="277.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Baza Release S1</text>
+<text x="340.0" y="299.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">80 × 0,76</text>
+<text x="340.0" y="318.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">= 60,8°/s</text>
+<path d="M340 334V362" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar51)"/>
+<rect x="238" y="363" width="204" height="65" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="340.0" y="390.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">62°/s</text>
+<text x="340.0" y="412.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">61 → parzyste 62</text>
+<path d="M562 219V249" fill="none" stroke="#64e5cd" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar50)"/>
+<rect x="460" y="250" width="204" height="84" rx="10" fill="#1c394b" stroke="#f1f8fa" stroke-opacity=".48"/><text x="562.0" y="277.0" text-anchor="middle" style="fill:#f1f8fa;font-size:17px;font-weight:700">Baza Return S2</text>
+<text x="562.0" y="299.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">wyspa 6 cm² ≥ 5 cm²</text>
+<text x="562.0" y="318.0" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">zwarty przekrój</text>
+<path d="M562 334V362" fill="none" stroke="#ffbf70" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar51)"/>
+<rect x="460" y="363" width="204" height="65" rx="10" fill="#443d36" stroke="#ffbf70" stroke-opacity=".48"/><text x="562.0" y="390.5" text-anchor="middle" style="fill:#ffbf70;font-size:17px;font-weight:700">50°/s</text>
+<text x="562.0" y="412.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">poza rampą raftu</text>
+<path d="M118 428V463" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar52)"/>
+<path d="M340 428V463" fill="none" stroke="#b3ccff" stroke-width="2" stroke-dasharray="none" marker-end="url(#ar52)"/>
+<rect x="16" y="464" width="648" height="109" rx="10" fill="#233f60" stroke="#b3ccff" stroke-opacity=".48"/><text x="340.0" y="493.5" text-anchor="middle" style="fill:#b3ccff;font-size:17px;font-weight:700">Tensometr mierzy pik 4000 g przed przyspieszeniem</text>
+<text x="340.0" y="515.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">4000 g > 3090 g     →     Dynamic Lift zmniejsza współczynnik f</text>
+<text x="340.0" y="534.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">0,88 × 3090 / 4000 ≈ 0,68     →     dla f = 1 otrzymujemy f ≈ 0,68</text>
+<text x="340.0" y="553.5" text-anchor="middle" style="fill:#f1f8fa;font-size:15px;font-weight:400">przy tej samej bazie 62°/s kolejny start wyniósłby około 42°/s</text>
+</svg></figure><small>Liczby ilustrują zwykłą korektę proporcjonalną bez aktywnego Auto-Slow ani ograniczenia anti-windup. Przekroczenie limitu zmienia kolejne ustawienie S1. Nie zatrzymuje natychmiast silnika.</small><aside><b>Co zmieni inny obraz?</b> Gdy największa wyspa ma tylko 1 cm² przy tym samym łącznym polu, bazowy Return S2 rośnie z 50 do 96°/s. Limit może pozostać taki sam, jeśli pole pasa i historia szyjki się nie zmienią.</aside><footer><span>sgauto_compute_layer &nbsp; / &nbsp; dl_ctl_update_auto</span><span>ALGORYTM &nbsp; 05 / 05</span></footer></section>
+</html>

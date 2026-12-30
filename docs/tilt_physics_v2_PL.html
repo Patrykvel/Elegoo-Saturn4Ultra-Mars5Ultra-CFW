@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilt Physics v2 · Anatomia jednej warstwy</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dce7ea;color:#142f40;font:16px/1.40 "Ubuntu Sans",Arial,sans-serif}
+section{position:relative;max-width:210mm;min-height:297mm;margin:24px auto;background:white;padding:44px 52px 80px;break-after:page}
+section:last-child{break-after:auto}header,footer,.tag,small{font: bold 12px/1.5 "DejaVu Sans Mono",monospace;letter-spacing:.04em}
+header,footer{display:flex;justify-content:space-between;color:#426070;border-bottom:1px solid #bfd2d7;padding-bottom:10px}
+footer{position:absolute;bottom:32px;left:52px;right:52px;border:0;border-top:1px solid #bfd2d7;padding:10px 0 0;font-size:11px}
+.tag,b,a{color:#006d68}.tag{margin-top:25px}h1{font-size:42px;line-height:1.04;letter-spacing:-.04em;margin:8px 0 14px}h2{font-size:21px;line-height:1.2;letter-spacing:-.02em;margin:20px 0 6px}
+p{margin:6px 0 12px}.lead{font-size:19px;line-height:1.38;color:#385463;margin-bottom:20px}
+svg{display:block;width:100%;margin:16px 0 6px;border-radius:14px;background:#102e40;color:#effafa;font:15px "Ubuntu Sans",Arial,sans-serif}
+text{fill:currentColor}.mint{fill:#63e5cd}.gold{fill:#ffbf70}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+aside,.eq{background:#e5f5f1;border-radius:12px;padding:15px 19px;margin:15px 0}.eq{font-size:19px;font-weight:bold;line-height:1.45}
+small{display:block;color:#526874;letter-spacing:0;font:14px/1.4 "Ubuntu Sans",Arial,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:14px 0}td,th{padding:8px;text-align:right;border-bottom:1px solid #d5e0e4}th{background:#e8f1f3}td:first-child,th:first-child{text-align:left}
+@page{size:A4;margin:0}@media print{body{background:white}section{margin:0;height:297mm}*{print-color-adjust:exact}}
+@media screen and (max-width:680px){section{padding:24px 16px;min-height:0;margin:8px auto}h1{font-size:34px}.grid{display:block}footer{position:static;margin-top:24px}header,footer{font-size:10px}td,th{padding:5px;font-size:13px}figure{overflow:auto;margin:0}svg{min-width:560px}}
+figure{margin:0}section:nth-of-type(n+5) .lead{font-size:18px}section:nth-of-type(n+5) h1{font-size:37px}</style>
+<section>
+<header><span>SATURN 4 ULTRA  ·  MARS 5 ULTRA</span><span>FULL AUTO / 01</span></header>
+<div class="tag">TILT PHYSICS V2 &nbsp; / &nbsp; CYKL WARSTWY</div>
+<h1>Co czuje drukarka?</h1>
+<p class="lead">Po ekspozycji folia ciągnie świeżą warstwę w dół. Przy powrocie żywica naciska na nią w górę. Ten sam tensometr pomaga wykryć oba zjawiska, choć każde wymaga innej reakcji.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 314" role="img" aria-label="Przekrój mechanizmu i schemat siły od odrywania przez docisk do zaniku obciążenia">
+<g transform="translate(22 18)">
+<text y="15" class="mint">01   ODCHYLENIE KUWETY</text><text x="336" y="15" class="gold">02   POWRÓT KUWETY</text>
+<g id="part"><rect x="34" y="35" width="226" height="13" rx="3" fill="#aac1cf"/><path d="M75 48H220V96H75Z" fill="#42697e"/><path d="M75 96H220" stroke="#63e5cd" stroke-width="6"/><text x="114" y="76">model</text></g>
+<use href="#part" x="336"/>
+<path d="M6 105H288L6 155Z M342 103H624L342 121Z" fill="#286b79"/>
+<path d="M6 155Q105 141 167 100H220L288 105M342 121L624 103" fill="none" stroke="#ffbf70" stroke-width="4"/>
+<g fill="#102e40" stroke="#fff" stroke-width="3"><circle cx="288" cy="105" r="6"/><circle cx="624" cy="103" r="6"/></g>
+<path d="M23 90v40m-7-8 7 8 7-8M359 155v-24m-7 8 7-8 7 8M464 110h-49l8-5m-8 5 8 5M511 108h52l-8-5m8 5-8 5" stroke="#fff" stroke-width="2" fill="none"/>
+<text x="86" y="159" class="gold">folia</text><text x="237" y="139">zawias</text><text x="418" y="148">odpływ żywicy</text>
+</g>
+<path d="M24 229H654" stroke="#87aabb" stroke-dasharray="4 5"/>
+<path d="M24 229H65C99 229 102 284 140 284S177 232 234 230L329 229" fill="none" stroke="#63e5cd" stroke-width="4"/>
+<path d="M329 229H363C390 229 404 187 429 187S451 227 559 229H654" fill="none" stroke="#ffbf70" stroke-width="4"/>
+<text x="24" y="212">0</text><text x="184" y="284" class="mint">− odrywanie</text><text x="471" y="204" class="gold">+ docisk</text><text x="520" y="264">relaksacja → UV</text><text x="585" y="298">czas →</text>
+</svg></figure>
+<small>Przekrój z boku i umowny przebieg siły względem punktu odniesienia. Skale czasu i ugięcia są poglądowe. W obliczeniach szczyt odrywania ma wartość dodatnią.</small>
+<div class="grid"><div><h2>Najpierw obraz</h2>Maska RLE z magistrali SPI wskazuje obszar ekspozycji. Firmware ocenia jej pole, położenie względem zawiasu i rozkład wysp. Na tej podstawie wybiera prędkość początkową.</div>
+<div><h2>Potem pomiar</h2>W trakcie ruchu spadek obciążenia pozwala przyspieszyć. Po powrocie zanik zmian siły pozwala skrócić oczekiwanie. Szczyty obciążenia wpływają na kolejne cykle.</div></div>
+<aside><b>Jak czytać liczby?</b> Pełny skok to 140° obrotu mimośrodu napędu. Kuweta wychyla się o znacznie mniejszy kąt. Jednostka „g” w logu to ekwiwalent siły ciężkości masy jednego grama. Odczyt 1000 g odpowiada około 9,81 N.</aside>
+<h2>Dwie pętle sterowania</h2><p><b>W tej warstwie</b> tensometr pomaga wybrać chwilę przyspieszenia, hamowania i ekspozycji. <b>Między warstwami</b> sterownik koryguje prędkość startu i powrotu na podstawie poprzednich obciążeń.</p><footer><span>TILT PHYSICS V2 &nbsp; / &nbsp; 158eefa</span><span>MECHANIKA &nbsp; 01 / 06</span></footer>
+</section>
+<section>
+<header><span>RELEASE S1 &nbsp; / &nbsp; DYNAMIC LIFT</span><span>FULL AUTO / 02</span></header>
+<div class="tag">GEOMETRIA &nbsp; → &nbsp; LIMIT SIŁY &nbsp; → &nbsp; PRĘDKOŚĆ</div>
+<h1>Ile wytrzymają podpory?</h1>
+<p class="lead">Duża warstwa może wisieć na kilku cienkich podporach. Cała siła odrywania musi przejść przez ich wąski przekrój. Firmware szacuje to ryzyko z historii obrazów UV.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 195" role="img" aria-label="Przy tym samym polu 10 centymetrów kwadratowych węższa szyjka obniża limit z 3950 do 3090 gramów">
+<g fill="#4a7185"><path d="M75 41h156v78H75zM436 41h12v78h-12zM480 41h12v78h-12zM524 41h12v78h-12z"/></g>
+<path d="M44 38H263M377 38H596" stroke="#adc4cf" stroke-width="12"/>
+<path d="M44 119H263M377 119H596" stroke="#63e5cd" stroke-width="10"/>
+<g text-anchor="middle"><text x="153" y="84">szeroka podstawa</text><text x="486" y="96" class="gold" stroke="#102e40" stroke-width="5" paint-order="stroke">szyjka 2 cm²</text>
+<text x="153" y="153">bez redukcji · 1,00</text><text x="486" y="153">redukcja · 0,76</text><text x="153" y="180" class="mint" font-size="22">3950 g</text><text x="486" y="180" class="gold" font-size="22">3090 g</text></g>
+</svg></figure>
+<small>Przykład dla Saturn 4 Ultra 12K, Balanced, bez kalibracji stołu i dodatkowej korekty wyporu. Zielony przekrój w obu wariantach ma 10 cm². Przyjmujemy, że najgęstszy pas ma najwyżej 9 cm².</small>
+<h2>Od pikseli do limitu</h2>
+<p><b>1 · Front odrywania.</b> Folia odchodzi stopniowo. Do 6 cm² sterownik liczy całe pole A. Powyżej tej granicy bierze 6 + 0,75 × (A − 6) lub pole najgęstszego pasa (~28 mm w osi Y), jeśli jest większe, najwyżej A. Dla 10 cm² otrzymujemy <b>9 cm²</b>.</p>
+<p><b>2 · Szyjka.</b> Po zakończeniu podstawy (raftu) sterownik zapamiętuje najmniejszą medianę z trzech kolejnych pól ≥ 0,25 cm². Przy stosunku 10 / 2 = 5 redukcja wynosi 0,08 × (5 − 2) = 0,24. Mnożnik nie spada poniżej 0,55.</p>
+<div class="eq">Limit ≈ próg tła + obciążenie na cm² × front × mnożnik<br>350 g + 400 g/cm² × 9 cm² × 0,76 ≈ 3090 g</div>
+<p>Wynik podlega ograniczeniom i zaokrągleniu do 10 g. Po kalibracji próg bazowy to 27% odczytu stołu w granicach kodu. Wypór może zwiększyć go do 1,75×. To roboczy limit regulacji. Obraz UV nie ujawnia wytrzymałości materiału ani rozkładu naprężeń w każdej podporze.</p>
+<aside><b>Co zmieni pik 4000 g?</b> W zwykłej korekcie mnożnik prędkości spadnie do 0,88 × 3090 / 4000 ≈ 68% poprzedniej wartości. Jeśli zwolnienie o co najmniej 25% zmniejsza obciążenie na cm² o mniej niż 12%, przy wiarygodnym pomiarze ponad limitem mechanizm anti-windup ogranicza dalsze zwalnianie.</aside>
+<footer><span>sgauto.h &nbsp; / &nbsp; sgdl.c</span><span>OBCIĄŻENIE &nbsp; 02 / 06</span></footer>
+</section>
+<section>
+<header><span>RELEASE S2 &nbsp; / &nbsp; DYNAMIC TILT</span><span>FULL AUTO / 03</span></header>
+<div class="tag">SEPARACJA &nbsp; → &nbsp; PRZYSPIESZENIE &nbsp; → &nbsp; HAMOWANIE</div>
+<h1>Kiedy można zakończyć ruch?</h1>
+<p class="lead">Przód kuwety opada szybciej niż okolice tylnego zawiasu. Pierwsze odciążenie może oznaczać, że odszedł tylko przedni fragment. Sterownik zestawia przebieg siły z położeniem wysp.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 253" role="img" aria-label="Przykład separacji przy 48 stopniach, komendy hamowania przy 63 i celu 80 stopni">
+<text x="26" y="27">Siła rozciągająca · wartość bezwzględna</text>
+<path d="M40 143H640M40 46V143" fill="none" stroke="#99b8c5"/>
+<path d="M40 143C98 142 122 48 180 48C217 48 216 110 246 119S310 141 383 141H640" fill="none" stroke="#63e5cd" stroke-width="4"/>
+<circle cx="180" cy="48" r="5" fill="#63e5cd"/><text x="222" y="49" class="mint">pik</text>
+<path d="M246 119V191M310 85V191M383 47V191" stroke="#9abac9" stroke-dasharray="4 4"/>
+<text x="317" y="83" class="gold">hamuj</text><text x="391" y="55">cel ruchu</text>
+<path d="M40 169H246" stroke="#63e5cd" stroke-width="9"/><path d="M246 169H310" stroke="#afd0fc" stroke-width="9"/><path d="M310 169H383" stroke="#ffbf70" stroke-width="9"/><path d="M383 169H640" stroke="#456579" stroke-width="9"/>
+<g text-anchor="middle"><text x="40" y="207">0°</text><text x="246" y="207">48°</text><text x="310" y="207">63°</text><text x="383" y="207">80°</text><text x="635" y="207">140°</text></g>
+<text x="40" y="236" class="mint">S1 · odrywanie</text><text x="192" y="236" fill="#afd0fc">S2 · zgoda</text><text x="310" y="236" class="gold">hamowanie</text><text x="478" y="236">pominięty odcinek</text>
+</svg></figure>
+<small>Przykład obliczeniowy. Oś pozioma przedstawia obrót mimośrodu. Sama zgoda na S2 nie gwarantuje rozpędzenia silnika do zadanej prędkości.</small>
+<div class="grid"><div><h2>1 · Rozpoznaj separację</h2>Po piku odciążenie musi trwać 4 próbki przy 40 Hz lub 2 przy 5 Hz. Gdy pik nie osiąga progu tła, ścieżka <b>nopeel</b> wymaga przejścia odpowiedniego kąta. Ponowne ciągnięcie wstrzymuje decyzję.</div>
+<div><h2>2 · Zezwól na vfast</h2>Przy kilku strefach ruch musi zwykle osiągnąć próg z geometrii. Dla długiej pojedynczej strefy przy zawiasie po piku potrzeba co najmniej <b>60% odciążenia</b> lub 55% kąta wynikającego z geometrii.</div></div>
+<h2>3 · Wyznacz cel i wyprzedź bezwładność</h2>
+<p>Po separacji sterownik zostawia zapas ruchu. Jeśli próg zatrzymania jest większy, to on decyduje. Dla separacji przy 48°, zapasu 12° i progu 80° celem jest <b>max(48° + 12°, 80°) = 80°</b>.</p>
+<div class="eq">Wyprzedzenie ≈ 0,85 × ω² / (2 × D) &nbsp; ≤ &nbsp; 24°<small>Przy ω = 80°/s i efektywnym opóźnieniu D = 160°/s² wychodzi 17°. Komenda może paść już przy 63°. Rzeczywisty kąt zatrzymania poznajemy z pomiaru.</small></div>
+<p>Przy aktywnym wyprzedzeniu komenda czeka co najmniej 3° od separacji. Snap-Off wyłącza kompensację. Warstwy objęte wymuszeniem pełnego skoku przechodzą całe 140°.</p>
+<footer><span>sgpeel.c &nbsp; / &nbsp; sgtilt.c</span><span>RUCH &nbsp; 03 / 06</span></footer>
+</section>
+<section>
+<header><span>RETURN S1 / S2 &nbsp; + &nbsp; DYNAMIC WAIT</span><span>FULL AUTO / 04</span></header>
+<div class="tag">POWRÓT &nbsp; → &nbsp; RELAKSACJA &nbsp; → &nbsp; NASTĘPNA EKSPOZYCJA</div>
+<h1>Skąd ten opór przy dnie?</h1>
+<p class="lead">Żywica musi wypłynąć spod modelu. W węższej szczelinie ten sam ruch wymaga większego ciśnienia i może ugiąć mechanikę.</p>
+<figure style="margin:0"><svg viewBox="0 0 680 198" role="img" aria-label="Model Stefana. Zmniejszenie szczeliny o połowę zwiększa opór osiem razy. Podwojenie promienia zwiększa go szesnaście razy.">
+<text x="24" y="30" class="mint">OPÓR WZGLĘDNY</text><text x="412" y="30">Jedna zmiana na raz</text>
+<path d="M239 48V180" stroke="#799aa7"/>
+<g fill="#63e5cd"><rect x="239" y="52" width="22" height="19"/><rect x="239" y="85" width="44" height="19"/></g>
+<g fill="#ffbf70"><rect x="239" y="118" width="176" height="19"/><rect x="239" y="151" width="352" height="19"/></g>
+<text x="24" y="67">Punkt odniesienia</text><text x="24" y="100">Lepkość × 2</text><text x="24" y="133">Szczelina ÷ 2</text><text x="24" y="166">Promień × 2</text>
+<text x="272" y="67">1×</text><text x="294" y="100">2×</text><text x="426" y="133">8×</text><text x="602" y="166">16×</text>
+</svg></figure>
+<div class="eq">Prawo Stefana &nbsp; |F| = 3π η R⁴ |dh/dt| / (2 h³)<small>η — lepkość dynamiczna, R — promień płytki, h — szczelina, |dh/dt| — prędkość zbliżania. Model zakłada cienką warstwę cieczy newtonowskiej między równoległymi krążkami. Klin, elastyczna folia i nieregularne wyspy zmieniają rzeczywisty wynik.</small></div>
+<h2>Jak firmware wykorzystuje tę zależność?</h2>
+<p>W profilu <b>Balanced</b> poza raftem szybki powrót S1 ma bazowo 140°/s. Końcówka S2 przechodzi płynnie od 96°/s przy lekkim przekroju do 50°/s przy zwartym. Po rafcie sterownik rozkłada wzrost S2 na cztery warstwy. Poprzedni docisk powyżej 3500 g dodatkowo zmniejsza prędkość.</p>
+<div class="grid"><div><h2>Czy już włączyć UV?</h2>Dynamic Wait obserwuje zmianę siły. Dla Balanced przy 40 Hz zwykłe okno 0,5 s obejmuje około 20 próbek, przy 5 Hz okno 1 s daje około pięciu. Sterownik sprawdza dryf i wahania. Stabilny sygnał może mieć wartość różną od zera.</div>
+<div><h2>Czego uczy się sterownik?</h2>Od 0,3 s po szczycie docisku ocenia, jak długo siła maleje o połowę. Wskaźnik <b>visc_idx</b> opisuje zachowanie żywicy w maszynie. Pomija raft i silne przyssanie, a poniżej 5 mm osobno uwzględnia bliskość stołu.</div></div>
+<aside><b>Granica oczekiwania.</b> Sygnał może skrócić pauzę przed UV dopiero po minimum. Upływ maksymalnego czasu nie potwierdza stabilizacji.</aside>
+<small>Źródła · <a href="https://link.springer.com/article/10.1007/s10973-025-14522-z">Przegląd fizyki przepływu ściskanego</a> · docs/plans/plan_tilt_physics_v2_PL.md</small>
+<footer><span>sgauto.h &nbsp; / &nbsp; sgwait.c</span><span>PRZEPŁYW &nbsp; 04 / 06</span></footer>
+</section>
+<section>
+<header><span>MODEL GEOMETRII &nbsp; / &nbsp; DŹWIGNIA</span><span>FULL AUTO / 05</span></header>
+<div class="tag">ANEKS A &nbsp; / &nbsp; OD POŁOŻENIA DO KĄTA</div>
+<h1>Ta sama wyspa, inny kąt</h1>
+<p class="lead">Przy tym samym obrocie napędu szczelina otwiera się szerzej z przodu niż przy zawiasie. Przesunięcie modelu na stole może więc zmienić wymagany ruch, nawet gdy pole warstwy pozostaje identyczne.</p>
+<figure><svg viewBox="0 0 680 240" role="img" aria-label="Położenie wyspy a szacowany kąt">
+<text x="24" y="29">Widok z góry · trzy położenia jednej wyspy</text>
+<g stroke="#829eac" fill="#204457"><rect x="28" y="63" width="182" height="124"/><rect x="249" y="63" width="182" height="124"/><rect x="470" y="63" width="182" height="124"/></g>
+<path d="M28 63H210M249 63H431M470 63H652" stroke="#ffbf70" stroke-width="6"/>
+<g fill="#63e5cd"><rect x="90" y="162" width="58" height="20"/><rect x="311" y="125" width="58" height="20"/><rect x="532" y="88" width="58" height="20"/></g>
+<g text-anchor="middle"><text x="119" y="52" class="gold">zawias</text><text x="340" y="52" class="gold">zawias</text><text x="561" y="52" class="gold">zawias</text>
+<text x="119" y="217">y = 0,20 → 49,3°</text><text x="340" y="217">y = 0,50 → 57,0°</text><text x="561" y="217">y = 0,80 → 70,0°</text></g>
+</svg></figure>
+<small>y to pozycja tylnej krawędzi wyspy. Wartość 0 oznacza przód, a 1 stronę zawiasu. Prostokąty są symboliczne. Kąty wynikają z modelu poniżej.</small>
+<h2>1 · Oszacuj potrzebne otwarcie</h2>
+<p>Dla jednej wyspy bez przyssania pole odniesienia Aᵣ to 24% powierzchni LCD, co najmniej 15 cm². Przyjmijmy A = Aᵣ / 4. Wymagany udział skoku na przedniej krawędzi wynosi d₀ = 0,08 + 0,18 × √(A / Aᵣ) = 0,17. Pierwiastek jest ograniczony do 1.</p>
+<h2>2 · Uwzględnij zawias i ruch mimośrodu</h2>
+<div class="eq">L(y) = 1 − 0,68 y &nbsp; · &nbsp; d = d₀ / L(y)<br>θ = arccos[1 − (1 − cos 140°) × d]</div>
+<p>Dla y = 0,80 zostaje 45,6% umownej dźwigni. Potrzebny udział skoku rośnie do 0,17 / 0,456 ≈ 37,3%. Sterownik przelicza go na około 70°. Przy d ≥ 0,96 przyjmuje 128°.</p>
+<aside><b>Jak interpretować geom_deg?</b> To oszacowanie z maski. O tym, czy stanie się progiem dla ruchu, decydują m.in. strefy i stan ochrony. Przy wielu wyspach sterownik może osobno policzyć największą wyspę i mniejsze obiekty za nią.</aside>
+<footer><span>sgpeel.c &nbsp; / &nbsp; sp_geom_angle</span><span>GEOMETRIA &nbsp; 05 / 06</span></footer>
+</section>
+<section>
+<header><span>DYNAMIC WAIT &nbsp; / &nbsp; ANALIZA SYGNAŁU</span><span>FULL AUTO / 06</span></header>
+<div class="tag">ANEKS B &nbsp; / &nbsp; WARUNEK STABILIZACJI</div>
+<h1>Siła wróciła do punktu wyjścia.<br>Czy to wystarczy?</h1>
+<p class="lead">Sygnał może wzrosnąć i opaść w jednym oknie. Prosta dopasowana do symetrycznego przebiegu jest wtedy pozioma. Dynamic Wait sprawdza także środek okna.</p>
+<figure><svg viewBox="0 0 680 214" role="img" aria-label="Trzy podokna ze średnimi 10, 14 i 10 gramów">
+<text x="24" y="29">Siła [g] · przykład symetryczny</text>
+<path d="M46 63H650M46 150H650M247 45V169M448 45V169" stroke="#688897" stroke-dasharray="4 5"/>
+<text x="17" y="68">14</text><text x="17" y="155">10</text>
+<path d="M46 150H247V63H448V150H650" stroke="#ffbf70" stroke-width="4" fill="none"/>
+<path d="M46 121H650" stroke="#63e5cd" stroke-width="2" stroke-dasharray="8 5"/>
+<g text-anchor="middle"><text x="147" y="192">A · 10 g</text><text x="347" y="192">B · 14 g</text><text x="549" y="192">C · 10 g</text><text x="538" y="106" class="mint">trend liniowy</text></g>
+</svg></figure>
+<small>Pomarańczowa linia pokazuje średnie w trzech równych częściach okna o czasie T. Każda część musi zawierać co najmniej dwie próbki.</small>
+<h2>Trzy testy w jednym oknie</h2>
+<p>Full Auto porównuje z progiem największą z trzech wartości. Wszystkie są wyrażone w gramach na okno. Nachylenie b pochodzi z regresji liniowej wszystkich próbek.</p>
+<table><tr><th>Składnik</th><th>Obliczenie</th><th>Wynik</th></tr>
+<tr><td>Trend liniowy</td><td>|b| × T</td><td>0 g</td></tr>
+<tr><td>Dryf między krańcami</td><td>1,5 × |C − A|</td><td>0 g</td></tr>
+<tr><td>Odchylenie środka</td><td>2,25 × |B − (A + C) / 2|</td><td><b>9 g</b></td></tr></table>
+<p>Przy progu 2,5 g okno nie przechodzi testu. Po upływie minimalnego czasu potrzebne są dwa pozytywne wyniki z różnymi nowymi próbkami. Okna mogą się nakładać.</p>
+<aside><b>Co przy 5 Hz?</b> Jeśli w którejś części brakuje próbek, sterownik porównuje trend z dwukrotnością błędu RMS wokół prostej. Od sześciu próbek pomija w RMS największą resztę. Obowiązuje większa z obu wartości.</aside>
+<footer><span>sgwait.c &nbsp; / &nbsp; settle_grad</span><span>STABILIZACJA &nbsp; 06 / 06</span></footer>
+</section>
+</html>

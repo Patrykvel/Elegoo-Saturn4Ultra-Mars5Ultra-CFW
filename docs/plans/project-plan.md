@@ -4,7 +4,7 @@ Główny dokument architektury, ukończonych funkcji oraz zaplanowanej roadmapy 
 Bieżący postęp sesji i najbliższe kroki są śledzone wyłącznie w [`STATUS.md`](../../STATUS.md).  
 Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 - **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (wdrożony: dynamiczny limit `g/cm²` × aktywny pas frontu Y, waveform `F(θ)`, 18 kodów decyzji)
-- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — przebudowa fizyki ruchu *Full Auto Tilt Physics v2* (zaplanowane: feed-forward + szyjka podparcia, anty-windup na `F_static`, kompensacja hamowania `+22°`, Return `25–35°`, symulator 2D/3D)
+- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — Full Auto Tilt Physics v2, wdrożone sterowanie i [przewodnik wizualny](../tilt_physics_v2_PL.pdf)
 - **[`plan_anti_warp.md`](plan_anti_warp.md)** — silnik *Anti-Warp* (wdrożony: 2/3-pass partial exposure w strumieniu SPI RLE + Calibration Zone)
 - **[`plan_lumen_format.md`](plan_lumen_format.md)** — obsługa otwartego formatu druku *LUMEN (`v1.0`)* (wdrożony: `sglumen` + `sglumen_rt.c` + `MULTI_SECTOR`)
 
@@ -106,9 +106,9 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
   - Ponowne wykorzystanie bufora maski warstwy `N-1` (już istniejącego w silniku Anti-Warp) do wykrywania w locie nowo pojawiających się wysp o zerowym pokryciu z warstwą poprzednią (niepodparte „pływające” wyspy) — ostrzeżenie w Telemetry / na żywo i opcjonalne pre-spowolnienie warstwy.
 - [ ] **B.4 Adaptive Anti-Warp (sterowany geometrią warstwy) (`sgaw.c`, `sglayer.c`, WebGUI)**
   - Automatyczne włączanie dzielenia ekspozycji Anti-Warp tylko na warstwach o dużym polu / długiej cięciwie (`max_island_cm2` / `chord_mm` powyżej progu), bez wydłużania czasu naświetlania drobnych podpór i detali.
-- [ ] **B.5 Full Auto Tilt Physics v2 + wizualizator logów 2D/3D (`sgauto.h`, `sgdl.c`, `sgpeel.c`, `sgtilt.c`, `tools/analysis/log_audit.py`)**
-  - Szczegóły i literatura (Mrázek, Wu et al. 2017, Pan & He 2017, Formlabs, Prusa SL1S): [`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md) — `Release V1` feed-forward z `support_neck_cm2`, anty-windup na `F_static`, kompensacja hamowania TMC5130 (`+22°`), Return `25–35°`, ochrona `vfast` dla `ymax ≥ 0.75` i opcjonalny *dark-cure rest*.
-  - Tryb `Manual` pozostaje w 100% zachowany bez zmian w plikach konfiguracyjnych i profilach `#sgprof 2`.
+- [x] **B.5 Full Auto Tilt Physics v2 + wizualizator logów 2D/3D (`sgauto.h`, `sgdl.c`, `sgpeel.c`, `sgtilt.c`, `tools/analysis/log_audit.py`)**
+  - [Plan PL](plan_tilt_physics_v2_PL.md) / [EN](plan_tilt_physics_v2.md) — limit zależny od szyjki, anti-windup, ochrona vfast, kompensacja hamowania, adaptacyjny Return S2 i Dynamic Wait.
+- [ ] **B.5a Walidacja sprzętowa** — porównanie wydruków 12K i 16K oraz potwierdzenie progu tła Mars 5 Ultra. Adaptacyjna pauza po UV pozostaje opcjonalna.
 
 ### Faza C — Powiadomienia, Smart ETA, historia wydruków i PWA *(Priorytet: P1)*
 - [ ] **C.1 Lokalne powiadomienia i webhooki (`sgwebd.tcl`, WebGUI System)**

@@ -68,6 +68,19 @@ Telnet is OFF by default for security (enabled only when the user opts in):
       POST /api/telnet   -> toggles telnetd immediately and creates/removes telnet_enable.
     Refuses to start telnetd unless /etc/shadow is bind-mounted.
 
+3b. OPTIONAL SSH (PORT 22)
+--------------------------
+Only in images built with SSH=1 (default 0: no SSH file in the image, the dashboard row stays hidden). Even then OFF until the user enables it.
+  - Server: Dropbear 2026.95 (MIT-style license, mod/DROPBEAR_LICENSE) as mod/sgsshd, static, built from source by tools/build_ssh.sh with
+    mods/src/ssh/localoptions.h: Ed25519 keys only, password login, forwarding and SFTP not compiled in.
+  - Your own key: enter it in System -> Diagnostics & Services -> SSH server, or build with SSH_KEYS=<file>. mods/src/ssh/authorized_keys.example
+    holds a placeholder that is not a key; sgssh.sh refuses to start until a real public key is there.
+  - State: mod/ssh_enable, mod/ssh/authorized_keys, mod/ssh/hostkey (made on the printer at the first connection). Updates never touch them.
+  - GET /api/ssh -> {"avail","on","boot","keys"}; POST /api/ssh (login needed) -> "0", "1" or "1\n<public key lines>".
+  - Copy a file: ssh root@<printer> 'cat > /tmp/x' < x   (no scp / SFTP).
+  - Limit: the app's own web server on :3030 lets anyone on the LAN read files, the host key included. The host key therefore does not prove
+    to a computer that it really talks to the printer; logging in still needs the user's private key.
+
 4. MULTI-TARGET REGISTRY & STOCK FETCHING
 -----------------------------------------
 - tools/targets.py:

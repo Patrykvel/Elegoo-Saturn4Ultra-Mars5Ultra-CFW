@@ -738,6 +738,53 @@ $("telsw").addEventListener("click", async e => {
   finally { TEL.busy = false; $("telsw").disabled = false; }
 });
 
+// ---------- Developer: SSH (port 22) opt-in toggle, only in images built with SSH=1 ----------
+const SSHD = {busy: false, on: false, keys: 0};
+const SSHKEY = /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [A-Za-z0-9@._ -]*)?$/;
+function sshRender(j) {
+  SSHD.on = !!j.on; SSHD.keys = j.keys || 0;
+  $("sshrow").hidden = !j.avail;
+  $("sshsw").checked = SSHD.on;
+  $("sshsub").textContent = SSHD.on ? `Running on port 22 (enabled at boot · ${SSHD.keys} key${SSHD.keys === 1 ? "" : "s"} · no password login)`
+    : j.boot ? "Enabled, but not running (see /tmp/mod_hook.log)" : "Off (default · root shell over LAN with your own SSH key)";
+}
+async function sshPoll() {
+  if (SSHD.busy) return;
+  try {
+    const r = await fetch(HELPER + "/api/ssh", {cache: "no-store"});
+    if (r.ok) sshRender(await r.json());
+  } catch (e) {}
+}
+$("sshsw").addEventListener("click", async e => {
+  e.preventDefault();
+  if (SSHD.busy) return;
+  if (!AUTH.in && !await loginAsk()) return;
+  let body = "0";
+  if (!SSHD.on) {
+    const val = () => $("sshkey").value.trim();
+    let key = "";
+    const ok = await ask({
+      title: "Enable root SSH on port 22?",
+      body: `SSH opens an encrypted root shell over your local LAN and <b>persists across reboots</b> until you turn it off. Only the key you enter here can log in.
+        <label class="sub" for="sshkey" style="display: block; margin-top: 8px">Your public key (content of <code>id_ed25519.pub</code>)</label><input id="sshkey" class="dfield" type="text" autocomplete="off" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@your-computer">
+        <div class="sub" style="margin-top: 6px">${SSHD.keys ? `Leave empty to keep the ${SSHD.keys} saved key${SSHD.keys === 1 ? "" : "s"}; a new key replaces them.` : "No key yet? Run <code>ssh-keygen -t ed25519</code> on your computer."}</div><div class="derr" data-err></div>`,
+      notes: ["Enter the public key only (.pub), never your private key."],
+      ok: "Enable SSH",
+      danger: true,
+      init: () => { $("sshkey").focus(); $("sshkey").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); $("dok").click(); } }); },
+      check: () => { key = val(); return key ? (SSHKEY.test(key) ? "" : "This is not an ssh-ed25519 public key") : SSHD.keys ? "" : "Enter your public key"; },
+    });
+    if (!ok) return;
+    body = key ? "1\n" + key : "1";
+  }
+  SSHD.busy = true; $("sshsw").disabled = true;
+  try {
+    sshRender(await helper("/api/ssh", body));
+    toast(SSHD.on ? "SSH enabled on port 22" : "SSH disabled");
+  } catch (err) { toast("SSH: " + err.message, true); }
+  finally { SSHD.busy = false; $("sshsw").disabled = false; }
+});
+
 // ---------- Developer: Elegoo Cloud / Matrix app opt-in toggle ----------
 const CLOUD = {busy: false, avail: false, on: false};
 function cloudRender(on, boot) {

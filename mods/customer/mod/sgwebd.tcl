@@ -53,6 +53,8 @@
 #   missing / unknown = 401 {"error":"login required"}. Tokens live in memory only (a restart ends all logins), at most 20; a login has NO
 #   time limit (it ends by log out, a restart or a password change). GET /api/session -> {"in":b,"left":s,"ttl":s}
 #   (left / ttl = a huge constant), POST /api/logout (this login), POST /api/logout_all.
+#   GET  /api/ssh          {"avail":b,"on":b,"boot":b,"keys":n}; avail = 0 in images built without SSH=1
+#   POST /api/ssh          body "0" = off, "1" = on with the saved keys, "1\n<public key lines>" = save these ssh-ed25519 keys instead, then on
 #   GET  /api/ping
 #   GET  /api/popup        checks /dev/fb0 for an active single-button touchscreen Confirm modal (e.g. Print stopped/completed)
 #   POST /api/popup/dismiss injects a touch tap on the Confirm button (/dev/input/event0) if the modal is visible
@@ -425,6 +427,66 @@ proc telnet_set {on} {
         catch {exec killall telnetd}
         log "telnet disabled"
     }
+    return ""
+}
+
+proc ssh_do {what} {
+    global moddir
+    exec /bin/sh [file join $moddir sgssh.sh] $what
+}
+
+proc ssh_json {} {
+    global moddir
+    if {![file exists [file join $moddir sgssh.sh]] || ![file exists [file join $moddir sgsshd]]} {
+        return "\"avail\":0,\"on\":0,\"boot\":0,\"keys\":0"
+    }
+    set n 0
+    catch {set n [string trim [ssh_do keys]]}
+    return "\"avail\":1,\"on\":[expr {![catch {ssh_do running}]}],\"boot\":[file exists [file join $moddir ssh_enable]],\"keys\":$n"
+}
+
+# "" = every line is an ssh-ed25519 public key (options in front of a key are refused), else the message
+proc ssh_keys_bad {lines} {
+    if {[llength $lines] < 1 || [llength $lines] > 8} { return "enter 1 to 8 public keys, one per line" }
+    foreach l $lines {
+        if {![regexp {^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [A-Za-z0-9@._ -]*)?$} $l]} {
+            return "not an ssh-ed25519 public key (the content of id_ed25519.pub)"
+        }
+    }
+    return ""
+}
+
+proc ssh_set {on lines} {
+    global moddir
+    set flag [file join $moddir ssh_enable]
+    set dir [file join $moddir ssh]
+    if {![file exists [file join $moddir sgssh.sh]]} { return "this firmware image has no SSH server" }
+    if {!$on} {
+        catch {file delete $flag}
+        catch {ssh_do stop}
+        if {[file exists $flag]} { return "could not remove ssh_enable flag" }
+        log "ssh disabled"
+        return ""
+    }
+    if {[llength $lines] > 0} {
+        set m [ssh_keys_bad $lines]
+        if {$m ne ""} { return $m }
+        file mkdir $dir
+        set new [file join $dir authorized_keys.new]
+        set f [open $new w]
+        $f puts [join $lines "\n"]
+        $f close
+        file rename -force $new [file join $dir authorized_keys]
+    }
+    if {[catch {ssh_do keys} n] || $n < 1} { return "add your public key first" }
+    set f [open $flag w]
+    $f close
+    if {[catch {ssh_do start} m]} {
+        catch {file delete $flag}
+        return "could not start SSH: [lindex [split $m \n] 0]"
+    }
+    catch {exec sync}
+    log "ssh enabled (port 22, $n key(s))"
     return ""
 }
 
@@ -1306,6 +1368,22 @@ proc handle {c method path query host body origin} {
             set m [telnet_set $v]
             if {$m ne ""} { return [err $c 500 $m] }
             reply $c 200 "{\"ok\":true,\"on\":[telnet_running],\"boot\":[telnet_flag]}"
+        }
+        "GET /api/ssh" {
+            reply $c 200 "{[ssh_json]}"
+        }
+        "POST /api/ssh" {
+            if {![valid_origin $origin $host]} { return [err $c 403 "open the printer dashboard to change SSH"] }
+            set lines {}
+            foreach l [split $body "\n"] {
+                set l [string trim $l]
+                if {$l ne ""} { lappend lines $l }
+            }
+            set v [lindex $lines 0]
+            if {$v ne "0" && $v ne "1"} { return [err $c 400 "expected 0 or 1"] }
+            set m [ssh_set $v [lrange $lines 1 end]]
+            if {$m ne ""} { return [err $c 400 $m] }
+            reply $c 200 "{\"ok\":true,[ssh_json]}"
         }
         "GET /api/cloud" {
             reply $c 200 "{\"on\":[expr {![cloud_blocked]}],\"boot\":[cloud_flag]}"
@@ -2197,7 +2275,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/lumen/sizes /api/lumen/inspect /api/lumen/prev /api/lumen/proxy /api/telnet /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/lumen/sizes /api/lumen/inspect /api/lumen/prev /api/lumen/proxy /api/telnet /api/ssh /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"

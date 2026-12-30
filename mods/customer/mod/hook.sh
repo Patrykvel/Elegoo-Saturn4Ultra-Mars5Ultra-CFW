@@ -85,6 +85,10 @@ if [ -f $M/telnet_enable ] && grep -q " /etc/shadow " /proc/mounts && grep -q '^
 elif pidof telnetd >/dev/null 2>&1; then
     killall telnetd 2>/dev/null && log "telnetd stopped (opt-in off)" || true
 fi
+# Optional SSH (port 22, key login only): the files exist only in images built with SSH=1, and it is OFF until enabled (creates /customer/mod/ssh_enable).
+if [ -f $M/ssh_enable ] && [ -f $M/sgssh.sh ]; then
+    m=$(sh $M/sgssh.sh start) && log "sgsshd started" || log "sgsshd not started: $m"
+fi
 if [ ! -f $M/cloud_enable ]; then
     # 8.1: block Elegoo/Chitu cloud + OTA names for curl (/etc/hosts -> /config/hosts)
     bind $M/hosts /config/hosts

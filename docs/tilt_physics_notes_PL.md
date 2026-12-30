@@ -35,3 +35,7 @@ W [katalogu żywic](resin_catalog.xlsx) w arkuszu **Pomiary** zapisz dwa stabiln
 **Bottom UV** i **Normal UV** ograniczają moc w zakresie 30–100%. Puste pole lub 100% pozostawia moc fabryczną. Dla dwóch warstw bazy przy 95%, trzech przejściowych i zwykłych przy 75% kolejne limity wynoszą **95, 95, 90, 85, 80, 75…%**.
 
 Dziewiąte pole profilu przechowuje limit bazy. Starsze wpisy bez tego pola stosują wspólny limit. Aktualizuj razem WebGUI, sgwebd.tcl i libsgtap, bo starszy czytnik pomija dziewięciopolowe wpisy. [Format profilu](exposure_edit.txt) · [Test regresji](../tools/test_resin_uv.py). Osobne limity wymagają jeszcze potwierdzenia na drukarce w tej serii prób.
+
+## Baza przypadków z logów (Tilt v2 + ML / symulator)
+
+Zbiorcze obserwacje z realnych wydruków, etykietowane okna warstw (*ground truth*) i kandydaci cech pod przyszły model ML / symulator są zbierane osobno w [tilt_log_cases_PL.md](tilt_log_cases_PL.md).

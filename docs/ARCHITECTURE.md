@@ -18,7 +18,7 @@ and Feature Impact Map. All `chitu` binaries are ARM EABI5 hard-float, stripped,
   `sglog/` = everything this mod writes), `p3` (print files).
 * The app starts from `/customer/app0.sh`. The mod's `app0.sh` runs the boot guard, starts
   `chitu` with `LD_PRELOAD=/customer/mod/libsgtap.so` (unless `sgtap_disable` exists), then `mod/hook.sh`.
-* Ports: 22 SSH (only in images built with `SSH=1`, off by default, key login only; `docs/webgui_updater.txt` 3b), 23 telnet (root, password from `mod/shadow`), 80 redirect to the dashboard, 3030 the app's own web
+* Ports: 22 SSH (included by default, `SSH=0` to omit; off by default, key login only; `docs/webgui_updater.txt` 3b), 23 telnet (root, password from `mod/shadow`), 80 redirect to the dashboard, 3030 the app's own web
   server (serves the whole file system read-only, SDCP v3 websocket for status / print control / uploads),
   8080 `sgwebd` (all writes of the mod), 8091 `sgcam` (fragmented MP4 relay), 554 RTSP camera.
 * Strain gauge: 16K uses an external MCU board over UART (`/dev/ttyS1`, ~5 Hz); 12K and Mars 5 Ultra have no

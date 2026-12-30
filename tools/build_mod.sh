@@ -10,7 +10,7 @@
 #   CPU_PATCH=0 tools/build_mod.sh NAME  -> stock chitu (default 1: tools/patch_cpu.py, 8.21)
 #   CPU_UI_MS=5 tools/build_mod.sh NAME  -> UI loop sleep in the patch (default 50 ms; 28 = 5, 29 = 10)
 #   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
-#   SSH=1 tools/build_mod.sh NAME        -> adds the optional SSH server (tools/build_ssh.sh), still OFF until the user enables it; default 0 = not in the image
+#   SSH=0 tools/build_mod.sh NAME        -> omits the optional SSH server (default 1: tools/build_ssh.sh, still OFF on the printer until enabled)
 #                                           SSH_KEYS=<file> = authorized_keys for the USB image (default: the placeholder, which is refused); never in the bundle
 #   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + out/NAME/MD5SUMS
 #
@@ -143,10 +143,10 @@ else
     cp "$SGVERIFY_BUILD_DIR/sgverify.stripped" "$EXTRA/mod/sgverify"
 fi
 chmod 755 "$EXTRA/mod/sgverify"
-SSH="${SSH:-0}"
+SSH="${SSH:-1}"
 [ "$SSH" = 0 ] || [ "$SSH" = 1 ] || { echo "SSH must be 0 or 1"; exit 2; }
 if [ "$SSH" = 1 ]; then
-    SSH_BUILD_DIR="$B/ssh"
+    SSH_BUILD_DIR="build/ssh"
     SSH_OUT="$SSH_BUILD_DIR" tools/build_ssh.sh > "$B/build_ssh.log"
     cp "$SSH_BUILD_DIR/sgsshd" "$SSH_BUILD_DIR/DROPBEAR_LICENSE" mods/src/ssh/sgssh.sh "$EXTRA/mod/"
     mkdir -p "$EXTRA/mod/ssh"

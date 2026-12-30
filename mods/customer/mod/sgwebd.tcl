@@ -435,14 +435,34 @@ proc ssh_do {what} {
     exec /bin/sh [file join $moddir sgssh.sh] $what
 }
 
+proc ssh_running {} {
+    expr {![catch {exec pidof sgsshd}]}
+}
+
+proc ssh_key_count {} {
+    global moddir
+    set p [file join $moddir ssh authorized_keys]
+    if {![file exists $p]} { return 0 }
+    set n 0
+    if {![catch {set f [open $p r]}]} {
+        set data [read $f]
+        close $f
+        foreach line [split $data "\n"] {
+            set line [string trim $line]
+            if {[regexp {^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [A-Za-z0-9@._ -]*)?$} $line]} {
+                incr n
+            }
+        }
+    }
+    return $n
+}
+
 proc ssh_json {} {
     global moddir
     if {![file exists [file join $moddir sgssh.sh]] || ![file exists [file join $moddir sgsshd]]} {
         return "\"avail\":0,\"on\":0,\"boot\":0,\"keys\":0"
     }
-    set n 0
-    catch {set n [string trim [ssh_do keys]]}
-    return "\"avail\":1,\"on\":[expr {![catch {ssh_do running}]}],\"boot\":[file exists [file join $moddir ssh_enable]],\"keys\":$n"
+    return "\"avail\":1,\"on\":[ssh_running],\"boot\":[file exists [file join $moddir ssh_enable]],\"keys\":[ssh_key_count]"
 }
 
 # "" = every line is an ssh-ed25519 public key (options in front of a key are refused), else the message

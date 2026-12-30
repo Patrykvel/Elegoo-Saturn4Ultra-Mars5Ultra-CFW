@@ -7,6 +7,11 @@ cd "$(dirname "$0")/.."
 V=2026.95; SHA=931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36
 IMG=muslcc/x86_64:arm-linux-musleabihf
 OUT="$(realpath -m "${SSH_OUT:-build/ssh}")"; mkdir -p "$OUT"
+KEY="$(printf '%s %s %s\n' "$V" "$SHA" "$(sha256sum mods/src/ssh/localoptions.h | awk '{print $1}')")"
+if [ -x "$OUT/sgsshd" ] && [ -f "$OUT/DROPBEAR_LICENSE" ] && [ "$(cat "$OUT/.build_key" 2>/dev/null || true)" = "$KEY" ]; then
+    ls -l "$OUT/sgsshd"; md5sum "$OUT/sgsshd"
+    exit 0
+fi
 T="$OUT/dropbear-$V.tar.bz2"
 [ -f "$T" ] || curl -fsSL -o "$T" "https://matt.ucc.asn.au/dropbear/releases/dropbear-$V.tar.bz2"
 echo "$SHA  $T" | sha256sum -c --quiet || { rm -f "$T"; echo "wrong checksum: $T"; exit 1; }
@@ -26,5 +31,6 @@ else
 fi
 arm-linux-gnueabihf-strip -o "$OUT/sgsshd" "$OUT/src/dropbear"
 cp "$OUT/src/LICENSE" "$OUT/DROPBEAR_LICENSE"
+printf '%s\n' "$KEY" > "$OUT/.build_key"
 rm -rf "$OUT/src"
 ls -l "$OUT/sgsshd"; md5sum "$OUT/sgsshd"

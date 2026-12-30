@@ -70,7 +70,7 @@ Telnet is OFF by default for security (enabled only when the user opts in):
 
 3b. OPTIONAL SSH (PORT 22)
 --------------------------
-Only in images built with SSH=1 (default 0: no SSH file in the image, the dashboard row stays hidden). Even then OFF until the user enables it.
+Included in images by default (SSH=1; pass SSH=0 to omit, in which case the dashboard row stays hidden). Always OFF on the printer until the user enables it.
   - Server: Dropbear 2026.95 (MIT-style license, mod/DROPBEAR_LICENSE) as mod/sgsshd, static, built from source by tools/build_ssh.sh with
     mods/src/ssh/localoptions.h: Ed25519 keys only, password login, forwarding and SFTP not compiled in.
   - Your own key: enter it in System -> Diagnostics & Services -> SSH server, or build with SSH_KEYS=<file>. mods/src/ssh/authorized_keys.example

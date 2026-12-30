@@ -738,18 +738,19 @@ $("telsw").addEventListener("click", async e => {
   finally { TEL.busy = false; $("telsw").disabled = false; }
 });
 
-// ---------- Developer: SSH (port 22) opt-in toggle, only in images built with SSH=1 ----------
-const SSHD = {busy: false, on: false, keys: 0};
+// ---------- Developer: SSH (port 22) opt-in toggle (off by default; hidden in SSH=0 images) ----------
+const SSHD = {busy: false, avail: null, on: false, keys: 0};
 const SSHKEY = /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}( [A-Za-z0-9@._ -]*)?$/;
 function sshRender(j) {
-  SSHD.on = !!j.on; SSHD.keys = j.keys || 0;
-  $("sshrow").hidden = !j.avail;
-  $("sshsw").checked = SSHD.on;
+  SSHD.avail = !!j.avail; SSHD.on = !!j.on; SSHD.keys = j.keys || 0;
+  $("sshrow").hidden = !SSHD.avail;
+  const sw = $("sshsw");
+  if (document.activeElement !== sw) sw.checked = SSHD.on;
   $("sshsub").textContent = SSHD.on ? `Running on port 22 (enabled at boot · ${SSHD.keys} key${SSHD.keys === 1 ? "" : "s"} · no password login)`
     : j.boot ? "Enabled, but not running (see /tmp/mod_hook.log)" : "Off (default · root shell over LAN with your own SSH key)";
 }
 async function sshPoll() {
-  if (SSHD.busy) return;
+  if (SSHD.busy || SSHD.avail === false) return;
   try {
     const r = await fetch(HELPER + "/api/ssh", {cache: "no-store"});
     if (r.ok) sshRender(await r.json());

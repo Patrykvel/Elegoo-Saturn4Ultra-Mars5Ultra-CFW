@@ -54,13 +54,7 @@ if [ "$VARIANT" = aa ] && [ "$TARGET_HAS_AA" != 1 ]; then
     exit 2
 fi
 CPU_PATCH="${CPU_PATCH:-$TARGET_CPU_PATCH}"
-if [ -z "${GAUGE40:-}" ]; then
-    if [ "$BUNDLE_ONLY" = 0 ] && { [ "$TARGET_ID" = "s4u16k_revA" ] || [ "$TARGET_ID" = "s4u16k_revB" ]; }; then
-        GAUGE40=1
-    else
-        GAUGE40=0
-    fi
-fi
+GAUGE40="${GAUGE40:-0}"
 [ "$CPU_PATCH" = 0 ] || [ "$CPU_PATCH" = 1 ] || { echo "CPU_PATCH must be 0 or 1"; exit 2; }
 case "$GAUGE40" in
     0|1|recover|dumpbl) ;;

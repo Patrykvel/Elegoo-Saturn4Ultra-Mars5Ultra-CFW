@@ -501,21 +501,8 @@ cmd_apply() {
     sync
     rm -rf "$stage_dir"
 
-    # Auto-unlock 40 Hz force sensor mode on untouched 16K printers (still on stock 5 Hz <= v1.1.5)
-    gauge_auto40=0
-    gauge_auto40_ver=""
-    if [ -f "$mod_dir/gauge_mode.sh" ]; then
-        ga_out=$(GAUGE_CUSTOMER="$customer_dir" GAUGE_LIVE="$live" GAUGE_CSVDIR="${GAUGE_CSVDIR:-${CFW_CSVDIR:-/media/mmcblk0p2/sglog}}" GAUGE_SKIP_IDLE=1 /bin/sh "$mod_dir/gauge_mode.sh" auto 2>/dev/null || true)
-        ga_act=$(printf '%s\n' "$ga_out" | sed -n 's/^ACTION=//p' | head -n 1)
-        if [ "$ga_act" = "upgraded" ]; then
-            gauge_auto40=1
-            gauge_auto40_ver=$(printf '%s\n' "$ga_out" | sed -n 's/^VERSION=//p' | head -n 1)
-            need_power_cycle=1
-        fi
-    fi
-
-    printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\nGAUGE_AUTO40=%s\nGAUGE_AUTO40_VER=%s\n' \
-        "$n_changed" "$pkg_build" "$need_power_cycle" "$need_sgwebd_restart" "$bak_name" "$gauge_auto40" "$gauge_auto40_ver"
+    printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\nGAUGE_AUTO40=0\nGAUGE_AUTO40_VER=\n' \
+        "$n_changed" "$pkg_build" "$need_power_cycle" "$need_sgwebd_restart" "$bak_name"
 }
 
 cmd_clear() {

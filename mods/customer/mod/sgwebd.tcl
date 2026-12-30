@@ -2498,44 +2498,6 @@ proc sdcp_action_poll {} {
     after 1000 sdcp_action_poll
 }
 
-set gauge_auto_tries 0
-proc gauge_auto_check {} {
-    global gaugescript gauge_auto_tries
-    if {![file exists $gaugescript]} { return }
-    # Only S4U 16K uses the STM32 UART strain-gauge board (12K / M5U are native 40 Hz CS1237)
-    if {[file exists /customer/mod/TARGET]} {
-        set tgt ""
-        catch {
-            set fh [open /customer/mod/TARGET r]
-            set tgt [$fh read]
-            $fh close
-        }
-        if {![regexp {TARGET_ID=s4u16k_} $tgt]} { return }
-    }
-    incr gauge_auto_tries
-    if {[catch {exec /bin/sh $gaugescript auto} res]} {
-        log "gauge auto40 check error: $res"
-        return
-    }
-    set d [kv_parse $res]
-    set act [kv_get $d ACTION ""]
-    if {$act eq "upgraded"} {
-        set ver [kv_get $d VERSION ""]
-        log "gauge auto40: upgraded untouched 5Hz -> 40Hz (v$ver); power cycle required"
-        catch {
-            if {![file exists /tmp/cfw_need_reboot]} {
-                set rf [open /tmp/cfw_need_reboot w]
-                $rf puts "40 Hz (v$ver)"
-                close $rf
-            }
-        }
-        return
-    }
-    if {$act eq "deferred" && $gauge_auto_tries < 6} {
-        after 15000 gauge_auto_check
-    }
-}
-
 proc lumen_machine_name {} {
     if {[file exists /customer/mod/TARGET]} {
         set txt ""
@@ -2574,6 +2536,5 @@ foreach port $ports {
     log "sgwebd listening on $port"
 }
 after 1000 sdcp_action_poll
-after 1500 gauge_auto_check
 after 3000 lumen_watch_poll
 vwait forever

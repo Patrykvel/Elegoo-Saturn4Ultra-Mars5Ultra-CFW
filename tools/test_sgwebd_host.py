@@ -252,13 +252,15 @@ class SgwebdHostAllowlistTest(unittest.TestCase):
         self.assertLessEqual(int(m.group(1)), 604800)
 
 
-    def test_gauge_auto40_endpoints_and_startup_hook(self):
-        self.assertIn("/api/gauge/notice/ack", self.src)
-        self.assertIn("gauge_auto_check", self.src)
+    def test_gauge_endpoints_without_auto40_hooks(self):
+        self.assertIn("/api/gauge/info", self.src)
+        self.assertIn("/api/gauge/mode", self.src)
+        self.assertNotIn("gauge_auto_check", self.src)
         handle_src = extract_proc(self.src, "handle")
-        self.assertIn('"POST /api/gauge/notice/ack"', handle_src)
-        self.assertIn(r'\"auto_notice\":', handle_src)
-        self.assertIn(r'\"gauge_auto40\":', handle_src)
+        self.assertIn('"GET /api/gauge/info"', handle_src)
+        self.assertIn('"POST /api/gauge/mode"', handle_src)
+        cfw_src = (Path(__file__).resolve().parents[1] / "mods/customer/mod/cfw_update.sh").read_text()
+        self.assertNotIn("gauge_mode.sh\" auto", cfw_src)
 
     def test_gauge_mode_auto_migration_and_opt_out(self):
         import hashlib

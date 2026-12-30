@@ -500,7 +500,7 @@ class CFWBuilderApp(ctk.CTk):
         self.seg_gauge.pack(side="right")
         self.lbl_gauge_note = ctk.CTkLabel(
             self.gauge_row,
-            text="Stock 5 Hz keeps the STM32 gauge board untouched (default, 100% reversible).",
+            text="Stock 5 Hz keeps the STM32 gauge board untouched. Tip: choose 40 Hz (Recommended) — the new Full Auto Tilt Control mode is specifically tuned for 40 Hz.",
             text_color=MUTED,
             font=ctk.CTkFont(family="Segoe UI", size=11),
             anchor="w",
@@ -707,9 +707,9 @@ class CFWBuilderApp(ctk.CTk):
         gm = self._gauge_mode()
         if gm == "40hz":
             self.lbl_gauge_note.configure(
-                text="40 Hz (Recommended, v1.1.6): upgrades the 16K STM32 gauge board from ~5 Hz to ~40 Hz for "
-                     "much smoother dynamic modes (Dynamic Wait, Lift, Tilt) and force filtering. "
-                     "You can also switch 5 Hz <-> 40 Hz anytime in WebGUI (System -> Diagnostics & Services).",
+                text="40 Hz (Recommended, v1.1.6): upgrades the 16K STM32 gauge board from ~5 Hz to ~40 Hz. "
+                     "The new Full Auto Tilt Control mode is specifically tuned for 40 Hz, giving much smoother Dynamic Wait, Lift, and peel detection. "
+                     "You can switch back to Stock 5 Hz anytime in WebGUI (System -> Diagnostics & Services).",
                 text_color=ON_TXT,
             )
         elif gm == "recover5hz":
@@ -720,9 +720,9 @@ class CFWBuilderApp(ctk.CTk):
             )
         else:
             self.lbl_gauge_note.configure(
-                text="Stock 5 Hz keeps the STM32 gauge board untouched. 40 Hz is recommended for dynamic modes "
-                     "& force filters — you can also switch 5 Hz <-> 40 Hz anytime in WebGUI (System -> Diagnostics & Services).",
-                text_color=MUTED,
+                text="Stock 5 Hz keeps the STM32 gauge board untouched. We strongly recommend selecting 40 Hz (Recommended) — "
+                     "the new Full Auto Tilt Control mode is specifically tuned for 40 Hz (you can also switch 5 Hz <-> 40 Hz anytime in WebGUI: System -> Diagnostics & Services).",
+                text_color=AMBER,
             )
 
     def _apply_active_manifest(self, manifest: dict, patches_dir: str, source: str) -> None:
@@ -1677,8 +1677,9 @@ class CFWBuilderApp(ctk.CTk):
                 APP_TITLE,
                 f"40 Hz STRAIN GAUGE BOARD — RECOMMENDED ({target['label']})\n\n"
                 "This build includes the patched STM32 strain-gauge firmware (v1.1.6) that upgrades "
-                "your Saturn 4 Ultra 16K gauge board from ~5 Hz to ~40 Hz automatically at boot, "
-                "improving Dynamic Wait, Dynamic Lift, Smart Peel, and force filtering.\n\n"
+                "your Saturn 4 Ultra 16K gauge board from ~5 Hz to ~40 Hz automatically at boot. "
+                "The new Full Auto Tilt Control mode is specifically tuned for 40 Hz, improving "
+                "Dynamic Wait, Dynamic Lift, Smart Peel, and force filtering.\n\n"
                 "• You can switch back to 5 Hz (or toggle 5 Hz <-> 40 Hz) anytime directly in WebGUI "
                 "(System -> Diagnostics & Services), or via the 'Recover 5 Hz' (v1.1.7) option here.\n"
                 "• Note: flashing Elegoo's stock firmware alone will not downgrade the STM32 board back to 5 Hz.\n\n"

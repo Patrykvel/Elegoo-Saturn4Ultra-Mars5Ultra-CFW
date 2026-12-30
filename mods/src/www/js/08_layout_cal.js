@@ -1596,10 +1596,10 @@ function welcomeRender() {
       $("welcg40n").textContent = pend ? "!" : "✓";
       $("welcg40pill").className = "dlpill " + (pend ? "red" : "on");
       $("welcg40pill").textContent = pend ? "Power cycle" : "40 Hz active";
-      $("welcg40t").textContent = pend ? "Force Sensor 40 Hz Mode Staged" : "Force Sensor Running at 40 Hz";
+      $("welcg40t").textContent = pend ? "40 Hz Force Sensor Mode Staged" : "40 Hz Force Sensor Detected";
       $("welcg40sub").textContent = pend
-        ? "OrbitOS unlocked full 40 Hz force sensor speed (stock is 5 Hz). Perform a physical power cycle to activate 40 Hz — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
-        : "Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
+        ? "40 Hz force sensor firmware is staged — perform a physical power cycle to activate it. The new Full Auto Tilt Control mode is specifically tuned for 40 Hz. You can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
+        : "40 Hz force sensor mode detected — the new Full Auto Tilt Control mode is specifically tuned for 40 Hz. You can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
     }
   }
   // Header badge & footer buttons

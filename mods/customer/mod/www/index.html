@@ -6550,7 +6550,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       <div class="msrow" id="gmoderow" hidden>
         <div class="minw0">
           <div class="fw5">Force sensor 40 Hz mode <span class="dlpill" id="gmodepill">–</span></div>
-          <div class="sub" id="gmodesub">16K only · OrbitOS unlocks full 40 Hz sensor speed automatically; switch back to Stock 5 Hz anytime (power cycle required)</div>
+          <div class="sub" id="gmodesub">16K only · Recommended for Full Auto Tilt Control and dynamic modes (stock is 5 Hz; power cycle required)</div>
         </div>
         <label class="hsw hsw-bare"><input type="checkbox" id="gmodesw" role="switch" aria-label="Force sensor 40 Hz mode"></label>
       </div>
@@ -6740,8 +6740,8 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         <div class="welc-step-h">
           <span class="welc-n" id="welcg40n">✓</span>
           <div class="minw0">
-            <div class="welc-t" id="welcg40t">Force Sensor Running at 40 Hz</div>
-            <div class="sub" id="welcg40sub">Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics &amp; Services.</div>
+            <div class="welc-t" id="welcg40t">40 Hz Force Sensor Detected</div>
+            <div class="sub" id="welcg40sub">40 Hz force sensor mode detected — the new Full Auto Tilt Control mode is specifically tuned for 40 Hz. You can switch back to Stock 5 Hz anytime in System → Diagnostics &amp; Services.</div>
           </div>
           <span class="dlpill on" id="welcg40pill">40 Hz active</span>
         </div>
@@ -8893,11 +8893,6 @@ setTimeout(() => {
         const p2 = document.createElement("p");
         p2.innerHTML = "Restart the printer now using the <b>physical power switch</b> (OFF, wait 5 s, then ON) so the new firmware takes effect.";
         b.append(p1, p2);
-        if (info && info.gaugeAuto40) {
-          const p3 = document.createElement("p");
-          p3.innerHTML = "<b>Force sensor 40 Hz unlocked:</b> OrbitOS also staged 40 Hz mode automatically (replacing stock 5 Hz) so it activates on this power cycle. You can always switch back to Stock 5 Hz in <b>System → Diagnostics &amp; Services</b>.";
-          b.append(p3);
-        }
       } else {
         t.textContent = "Update Complete";
         const p1 = document.createElement("p");
@@ -10839,29 +10834,10 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
 });
 
 // ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
-const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, auto_notice_shown: false, version: "", date: "", next_version: "", next_date: ""};
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, version: "", date: "", next_version: "", next_date: ""};
 function gaugeNoticeAck() {
   GMODE.auto_notice = false;
-  GMODE.auto_notice_shown = true;
   fetch(HELPER + "/api/gauge/notice/ack", {method: "POST", body: ""}).catch(() => {});
-}
-function gaugeMaybeShowAutoNotice() {
-  if (!GMODE.supported || !GMODE.auto_notice || GMODE.auto_notice_shown) return;
-  if (GMODE.pending || GMODE.file_mode !== "40hz" || GMODE.live_mode !== "40hz") return;
-  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
-  if (!dlg || !t || !b || dlg.open) return;
-  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open) || ($("upddlg") && $("upddlg").open)) return;
-  if (typeof cfwIsPrinting === "function" && cfwIsPrinting()) return;
-  GMODE.auto_notice_shown = true;
-  delete dlg.dataset.busy;
-  t.textContent = "Force Sensor Running at 40 Hz";
-  b.innerHTML =
-    `<p><b>Your printer is now running in 40 Hz force sensor mode.</b></p>` +
-    `<p>OrbitOS automatically unlocked the full speed of the Saturn 4 Ultra 16K force sensor (40 Hz instead of stock 5 Hz) for faster, smoother Dynamic Wait, Dynamic Tilt, Dynamic Lift, and peel detection.</p>` +
-    `<p class="sub">You can switch back to the stock 5 Hz mode anytime in <b>System → Diagnostics &amp; Services</b>.</p>`;
-  if (ok) { ok.hidden = false; ok.textContent = "Got it"; }
-  dlg.addEventListener("close", () => gaugeNoticeAck(), {once: true});
-  dlg.showModal();
 }
 function gaugeModeRender() {
   const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
@@ -10888,9 +10864,9 @@ function gaugeModeRender() {
     if (GMODE.pending) {
       sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
     } else if (GMODE.file_mode === "40hz") {
-      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — OrbitOS unlocked full sensor speed; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
+      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — recommended for Full Auto Tilt Control; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     } else {
-      sub.textContent = `File: ${GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+      sub.textContent = `Running Stock 5 Hz (v${GMODE.version} · ${GMODE.date}) — 40 Hz is recommended for Full Auto Tilt Control (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     }
   }
 }
@@ -10905,7 +10881,6 @@ function gaugeModeSyncLive(hz) {
     gaugeModeRender();
     if (typeof welcomeRender === "function") welcomeRender();
   }
-  gaugeMaybeShowAutoNotice();
   if (!pend) {
     try {
       const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
@@ -10936,7 +10911,6 @@ async function gaugeModeLoad() {
     if (GMODE.pending && !cfwGetReboot()) {
       cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
     }
-    gaugeMaybeShowAutoNotice();
   } catch (e) {}
 }
 if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
@@ -13840,15 +13814,51 @@ function tiltAuto() {
   const A = L && L.tauto;
   return A && A.ok ? A : null;
 }
+async function tiltAutoWarn5Hz() {
+  const gSup = typeof GMODE !== "undefined" && GMODE.supported;
+  const liveHz = L && L.gauge && L.gauge.hz ? +L.gauge.hz : 0;
+  const is5Hz = (gSup && (GMODE.live_mode === "5hz" || (!GMODE.live_mode && GMODE.file_mode === "5hz"))) || (liveHz > 0 && liveHz < 12);
+  if (!is5Hz) return;
+  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open)) return;
+  if (gSup && GMODE.file_mode === "40hz" && GMODE.pending) {
+    await ask({
+      title: "5 Hz Sensor Active — Power Cycle for 40 Hz",
+      ok: "Got it",
+      cancel: false,
+      body: `<p><b>5 Hz force sensor mode is still active</b> because <b>40 Hz mode</b> is staged on disk and waiting for a physical power cycle.</p>` +
+        `<p>The new <b>Full Auto</b> Tilt Control mode is specifically tuned for <b>40 Hz</b>. Power-cycle the printer (OFF, wait 5 s, ON) before printing so 40 Hz activates.</p>`
+    });
+    return;
+  }
+  const goSys = await ask({
+    title: "5 Hz Force Sensor Detected — 40 Hz Recommended",
+    ok: gSup ? "Open 40 Hz Switch →" : "Got it",
+    cancel: gSup,
+    body: `<p><b>Your force sensor is currently running at stock 5 Hz.</b></p>` +
+      `<p>The new <b>Full Auto</b> Tilt Control mode is specifically tuned for <b>40 Hz</b> force sensor speed. On 5 Hz, peel spikes and timing are sampled much more slowly, so switching to <b>40 Hz</b> is strongly recommended.</p>` +
+      `<p class="sub">Where to enable it: <b>System → Diagnostics &amp; Services → Force sensor 40 Hz mode</b> (requires a physical power cycle; reversible anytime).</p>`
+  });
+  if (goSys && gSup && typeof tabSet === "function") {
+    tabSet("system");
+    requestAnimationFrame(() => {
+      const row = $("gmoderow"), sw = $("gmodesw");
+      if (row) row.scrollIntoView({behavior: "smooth", block: "center"});
+      if (sw) sw.focus({preventScroll: true});
+    });
+  }
+}
 async function tiltAutoSet(on, preset) {
   if (TAUTO.busy) return;
   const A = tiltAuto();
+  const wasOn = !!(A && A.on);
   const pre = preset !== undefined ? preset : (A ? A.pre : 1);
   TAUTO.busy = true;
   tiltAutoRender();
+  let ok = false;
   try {
     const stress = A && pre === A.pre ? (A.st_set || 0) : 0;
     await cmd(`tiltauto ${on ? 1 : 0} ${pre} ${stress}`);
+    ok = true;
     toast(on ? `Full Auto Tilt: ${TAUTO_NAMES[pre] || "Balanced"}` : "Tilt Control switched to Manual (your saved settings restored)");
   } catch (e) {
     toast("Full Auto: " + e.message, true);
@@ -13861,6 +13871,7 @@ async function tiltAutoSet(on, preset) {
     spRender();
     if (typeof featRender === "function") featRender(true);
   }
+  if (ok && on && !wasOn) tiltAutoWarn5Hz();
 }
 const _autoPrevVals = Object.create(null);
 function sgAutoPulseChanges(taOn) {
@@ -16630,10 +16641,10 @@ function welcomeRender() {
       $("welcg40n").textContent = pend ? "!" : "✓";
       $("welcg40pill").className = "dlpill " + (pend ? "red" : "on");
       $("welcg40pill").textContent = pend ? "Power cycle" : "40 Hz active";
-      $("welcg40t").textContent = pend ? "Force Sensor 40 Hz Mode Staged" : "Force Sensor Running at 40 Hz";
+      $("welcg40t").textContent = pend ? "40 Hz Force Sensor Mode Staged" : "40 Hz Force Sensor Detected";
       $("welcg40sub").textContent = pend
-        ? "OrbitOS unlocked full 40 Hz force sensor speed (stock is 5 Hz). Perform a physical power cycle to activate 40 Hz — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
-        : "Your printer is running in 40 Hz force sensor mode. OrbitOS unlocked the full speed of the 16K force sensor (stock is 5 Hz) — you can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
+        ? "40 Hz force sensor firmware is staged — perform a physical power cycle to activate it. The new Full Auto Tilt Control mode is specifically tuned for 40 Hz. You can switch back to Stock 5 Hz anytime in System → Diagnostics & Services."
+        : "40 Hz force sensor mode detected — the new Full Auto Tilt Control mode is specifically tuned for 40 Hz. You can switch back to Stock 5 Hz anytime in System → Diagnostics & Services.";
     }
   }
   // Header badge & footer buttons
@@ -18517,7 +18528,7 @@ themeSet(curTheme(), false);
     stockrestore:["Return to Stock Firmware", "Reverts the printer to its cached original Elegoo firmware via U-Boot eMMC upgrade. Rewrites IPL and U-Boot (do not power off during flashing). Logs in sglog/, backups in mg/, and saved machine settings remain on separate partitions."],
     gpill:   ["Force Sensor Sample Rate", "Live reading rate over the last 2 s:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz mode (best for Dynamic Tilt &amp; Dynamic Wait)<br><b style=\"color:var(--ink)\">Neutral</b> — stock 5 Hz mode (16K)<br><b style=\"color:var(--warn)\">Amber</b> — low/unstable rate or stock driver active"],
     gdiagpill:["Force Sensor Diagnostics", "Live driver mode, sample rate, interval, noise level, and rejected glitches:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz with clean readings<br><b style=\"color:var(--warn)\">Amber</b> — stock driver, drifting rate, or sensor dropouts"],
-    gmodesw: ["Force Sensor 40 Hz Mode (16K)", "OrbitOS automatically unlocks full ~40 Hz force sensor speed on Saturn 4 Ultra 16K (stock is ~5 Hz) for smoother Dynamic Wait, Lift, Tilt, and peel detection.<br><br>• You can toggle back to <b>Stock 5 Hz</b> anytime (future OrbitOS updates will remember and keep your 5 Hz choice).<br>• Header version bumps monotonically on each switch (a future lower-numbered Elegoo gauge update may be skipped after returning to stock).<br>• Requires a full physical power cycle.<br>• Switch back to <b>5 Hz</b> before restoring stock Elegoo firmware."],
+    gmodesw: ["Force Sensor 40 Hz Mode (16K)", "Switches the Saturn 4 Ultra 16K force sensor board between stock ~5 Hz and patched ~40 Hz.<br><br>• <b>40 Hz is strongly recommended</b> — the new <b>Full Auto</b> Tilt Control mode is specifically tuned for 40 Hz.<br>• You can toggle <b>40 Hz ↔ Stock 5 Hz</b> anytime.<br>• Header version bumps monotonically on each switch (a future lower-numbered Elegoo gauge update may be skipped after returning to stock).<br>• Requires a full physical power cycle.<br>• Switch back to <b>5 Hz</b> before restoring stock Elegoo firmware."],
     gmodepill:["Force Sensor Firmware Mode", "Shows the staged force sensor firmware mode and version on disk, or warns if a physical power cycle is still required to flash it."],
     bldumpbtn:["Dump STM32 Bootloader", "16K only (requires dump-bl gauge firmware). Reads 16 KB from 0x08000000–0x08003FFF over /dev/ttyS1 with CRC-16 verification and saves stm32_bl.bin."],
     bldlbtn: ["Download stm32_bl.bin", "Downloads the verified 16 KB STM32G0 bootloader dump saved at /media/mmcblk0p2/sglog/stm32_bl.bin."],

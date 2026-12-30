@@ -669,15 +669,51 @@ function tiltAuto() {
   const A = L && L.tauto;
   return A && A.ok ? A : null;
 }
+async function tiltAutoWarn5Hz() {
+  const gSup = typeof GMODE !== "undefined" && GMODE.supported;
+  const liveHz = L && L.gauge && L.gauge.hz ? +L.gauge.hz : 0;
+  const is5Hz = (gSup && (GMODE.live_mode === "5hz" || (!GMODE.live_mode && GMODE.file_mode === "5hz"))) || (liveHz > 0 && liveHz < 12);
+  if (!is5Hz) return;
+  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open)) return;
+  if (gSup && GMODE.file_mode === "40hz" && GMODE.pending) {
+    await ask({
+      title: "5 Hz Sensor Active — Power Cycle for 40 Hz",
+      ok: "Got it",
+      cancel: false,
+      body: `<p><b>5 Hz force sensor mode is still active</b> because <b>40 Hz mode</b> is staged on disk and waiting for a physical power cycle.</p>` +
+        `<p>The new <b>Full Auto</b> Tilt Control mode is specifically tuned for <b>40 Hz</b>. Power-cycle the printer (OFF, wait 5 s, ON) before printing so 40 Hz activates.</p>`
+    });
+    return;
+  }
+  const goSys = await ask({
+    title: "5 Hz Force Sensor Detected — 40 Hz Recommended",
+    ok: gSup ? "Open 40 Hz Switch →" : "Got it",
+    cancel: gSup,
+    body: `<p><b>Your force sensor is currently running at stock 5 Hz.</b></p>` +
+      `<p>The new <b>Full Auto</b> Tilt Control mode is specifically tuned for <b>40 Hz</b> force sensor speed. On 5 Hz, peel spikes and timing are sampled much more slowly, so switching to <b>40 Hz</b> is strongly recommended.</p>` +
+      `<p class="sub">Where to enable it: <b>System → Diagnostics &amp; Services → Force sensor 40 Hz mode</b> (requires a physical power cycle; reversible anytime).</p>`
+  });
+  if (goSys && gSup && typeof tabSet === "function") {
+    tabSet("system");
+    requestAnimationFrame(() => {
+      const row = $("gmoderow"), sw = $("gmodesw");
+      if (row) row.scrollIntoView({behavior: "smooth", block: "center"});
+      if (sw) sw.focus({preventScroll: true});
+    });
+  }
+}
 async function tiltAutoSet(on, preset) {
   if (TAUTO.busy) return;
   const A = tiltAuto();
+  const wasOn = !!(A && A.on);
   const pre = preset !== undefined ? preset : (A ? A.pre : 1);
   TAUTO.busy = true;
   tiltAutoRender();
+  let ok = false;
   try {
     const stress = A && pre === A.pre ? (A.st_set || 0) : 0;
     await cmd(`tiltauto ${on ? 1 : 0} ${pre} ${stress}`);
+    ok = true;
     toast(on ? `Full Auto Tilt: ${TAUTO_NAMES[pre] || "Balanced"}` : "Tilt Control switched to Manual (your saved settings restored)");
   } catch (e) {
     toast("Full Auto: " + e.message, true);
@@ -690,6 +726,7 @@ async function tiltAutoSet(on, preset) {
     spRender();
     if (typeof featRender === "function") featRender(true);
   }
+  if (ok && on && !wasOn) tiltAutoWarn5Hz();
 }
 const _autoPrevVals = Object.create(null);
 function sgAutoPulseChanges(taOn) {

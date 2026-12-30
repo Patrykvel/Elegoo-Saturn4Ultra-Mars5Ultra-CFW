@@ -781,29 +781,10 @@ if ($("cloudsw")) $("cloudsw").addEventListener("click", async e => {
 });
 
 // ---------- 16K Strain Gauge 5 Hz <-> 40 Hz Mode Toggle (GET /api/gauge/info, POST /api/gauge/mode) ----------
-const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, auto_notice_shown: false, version: "", date: "", next_version: "", next_date: ""};
+const GMODE = {supported: false, busy: false, file_mode: "", live_mode: "", pending: false, auto_notice: false, version: "", date: "", next_version: "", next_date: ""};
 function gaugeNoticeAck() {
   GMODE.auto_notice = false;
-  GMODE.auto_notice_shown = true;
   fetch(HELPER + "/api/gauge/notice/ack", {method: "POST", body: ""}).catch(() => {});
-}
-function gaugeMaybeShowAutoNotice() {
-  if (!GMODE.supported || !GMODE.auto_notice || GMODE.auto_notice_shown) return;
-  if (GMODE.pending || GMODE.file_mode !== "40hz" || GMODE.live_mode !== "40hz") return;
-  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
-  if (!dlg || !t || !b || dlg.open) return;
-  if (($("dlg") && $("dlg").open) || ($("welcomedlg") && $("welcomedlg").open) || ($("upddlg") && $("upddlg").open)) return;
-  if (typeof cfwIsPrinting === "function" && cfwIsPrinting()) return;
-  GMODE.auto_notice_shown = true;
-  delete dlg.dataset.busy;
-  t.textContent = "Force Sensor Running at 40 Hz";
-  b.innerHTML =
-    `<p><b>Your printer is now running in 40 Hz force sensor mode.</b></p>` +
-    `<p>OrbitOS automatically unlocked the full speed of the Saturn 4 Ultra 16K force sensor (40 Hz instead of stock 5 Hz) for faster, smoother Dynamic Wait, Dynamic Tilt, Dynamic Lift, and peel detection.</p>` +
-    `<p class="sub">You can switch back to the stock 5 Hz mode anytime in <b>System → Diagnostics &amp; Services</b>.</p>`;
-  if (ok) { ok.hidden = false; ok.textContent = "Got it"; }
-  dlg.addEventListener("close", () => gaugeNoticeAck(), {once: true});
-  dlg.showModal();
 }
 function gaugeModeRender() {
   const row = $("gmoderow"), sw = $("gmodesw"), pill = $("gmodepill"), sub = $("gmodesub");
@@ -830,9 +811,9 @@ function gaugeModeRender() {
     if (GMODE.pending) {
       sub.textContent = `Staged ${GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz"} (v${GMODE.version}) · live sensor is still ${GMODE.live_mode === "40hz" ? "40 Hz" : "5 Hz"} — perform a physical power cycle.`;
     } else if (GMODE.file_mode === "40hz") {
-      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — OrbitOS unlocked full sensor speed; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
+      sub.textContent = `Running at 40 Hz (v${GMODE.version} · ${GMODE.date}) — recommended for Full Auto Tilt Control; switch back to Stock 5 Hz anytime (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     } else {
-      sub.textContent = `File: ${GMODE.file_mode === "5hz" ? "Stock 5 Hz" : GMODE.file_mode} (v${GMODE.version} · ${GMODE.date}) · next switch bumps to v${GMODE.next_version}. Power cycle required.`;
+      sub.textContent = `Running Stock 5 Hz (v${GMODE.version} · ${GMODE.date}) — 40 Hz is recommended for Full Auto Tilt Control (next switch bumps to v${GMODE.next_version}). Power cycle required.`;
     }
   }
 }
@@ -847,7 +828,6 @@ function gaugeModeSyncLive(hz) {
     gaugeModeRender();
     if (typeof welcomeRender === "function") welcomeRender();
   }
-  gaugeMaybeShowAutoNotice();
   if (!pend) {
     try {
       const rb = JSON.parse(localStorage.getItem(K_UPD_REBOOT) || "null");
@@ -878,7 +858,6 @@ async function gaugeModeLoad() {
     if (GMODE.pending && !cfwGetReboot()) {
       cfwSetReboot((GMODE.file_mode === "40hz" ? "40 Hz" : "Stock 5 Hz") + " (v" + (GMODE.version || "?") + ")");
     }
-    gaugeMaybeShowAutoNotice();
   } catch (e) {}
 }
 if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {

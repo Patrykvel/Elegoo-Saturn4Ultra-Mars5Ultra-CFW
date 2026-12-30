@@ -8,7 +8,7 @@
 **Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile) for Elegoo Saturn 4 Ultra & Mars 5 Ultra.**
 
 <p>
-  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.5-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
+  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.6-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
   <img src="https://img.shields.io/badge/Targets-6%20(16K%20%C2%B7%2012K%20%C2%B7%20M5U%20Rev%20A%2FB)-0f766e?style=flat-square" alt="6 Supported Targets" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20LAN-334155?style=flat-square" alt="100% Local LAN" />
   <img src="https://img.shields.io/badge/License-OrbitOS_Non--Commercial_2.0-6366f1?style=flat-square" alt="OrbitOS Non-Commercial License 2.0" />

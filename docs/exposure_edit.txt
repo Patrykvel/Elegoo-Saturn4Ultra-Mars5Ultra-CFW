@@ -41,3 +41,12 @@ WRITE TEST 2026-10-25 19:2x (user OK, real print, layer 9 (P+0x2ac = 9, a normal
 4504-4508 ms (layers 7, 8, 10, 11). Layer 10 loaded 4500 again (the app reloads the block each layer, as expected) -> the override has to be re-applied at every
 layer; one write per layer in the wait is enough (and takes effect before the UV starts). The wait value written by sgwait (P+0x25c) was not disturbed.
 NEXT: library feature (sgwait.c style) + page card (mockup Z6), then a test with transition layers (grading unknown).
+
+Resin profile UV limits (sgexpo.c, /api/resin)
+  Each thickness row uses: um bottom_ms normal_ms wait_bottom_ms wait_normal_ms normal_uv [bottom_layers transition_layers [bottom_uv]]
+  Old 3/5/6/8-field rows retain their meaning. Without bottom_uv both phases use normal_uv.
+  Different limits require the ninth field. Use "-" for either layer count inherited from the file.
+  Example: 50 25000 2000 0 0 75 2 3 95 gives 95, 95, 90, 85, 80, 75, ... percent.
+  Limits are 30..100%. Blank (stored as 0) and 100 leave stock power alone. Transitions interpolate
+  the two limits, treating 0 as 100. Only an already-lit lamp above the cap is reduced.
+  Update WebGUI, sgwebd.tcl and libsgtap together. Older readers skip nine-field rows.

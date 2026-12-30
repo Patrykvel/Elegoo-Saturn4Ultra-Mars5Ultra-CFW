@@ -87,7 +87,7 @@ $("exbm").addEventListener("click", () => exStep("b", -1)); $("exbp").addEventLi
 $("exnm").addEventListener("click", () => exStep("n", -1)); $("exnp").addEventListener("click", () => exStep("n", 1));
 $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener("click", exRevert);
 
-// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
+// ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [normal_uv [bot_layers trans_layers [bottom_uv]]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
 const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
@@ -134,11 +134,12 @@ function rpParse(t) {
       continue;
     }
     const p = ln.split(/\s+/);
-    if (!((p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))) continue;
+    if (!((p.length === 3 || p.length === 5 || p.length === 6 || p.length === 8 || p.length === 9) && p.slice(0, Math.min(p.length, 6)).every(x => x !== "" && isFinite(+x)))) continue;
+    if (p.length === 9 && !/^(0|[3-9][0-9]|100)$/.test(p[8])) continue;
     const a = p.slice(0, 6).map(Number);
-    const bl = p.length === 8 && p[6] !== "-" && isFinite(+p[6]) && +p[6] >= 1 && +p[6] <= 20 ? Math.round(+p[6]) + "" : "";
-    const tl = p.length === 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
-    rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: p.length >= 6 ? rpFmtUv(a[5]) : "", bl, tl});
+    const bl = p.length >= 8 && p[6] !== "-" && isFinite(+p[6]) && +p[6] >= 1 && +p[6] <= 20 ? Math.round(+p[6]) + "" : "";
+    const tl = p.length >= 8 && p[7] !== "-" && isFinite(+p[7]) && +p[7] >= 0 && +p[7] <= 30 ? Math.round(+p[7]) + "" : "";
+    rows.push({um: String(Math.round(a[0])), b: +(a[1] / 1000).toFixed(2) + "", n: +(a[2] / 1000).toFixed(2) + "", wb: p.length >= 5 ? rpFmtW(a[3]) : "", wn: p.length >= 5 ? rpFmtW(a[4]) : "", uv: rpFmtUv(a[5]), buv: rpFmtUv(p.length === 9 ? +p[8] : a[5]), bl, tl});
   }
   return {rows, efc, xy, heat, tauto, man};
 }
@@ -219,7 +220,7 @@ function rpSyncTiltUi() {
 }
 function rpPick(name) {
   const p = RP.list.find(x => x.name === name);
-  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}];
+  RP.name = p ? name : ""; RP.rows = p ? p.rows.map(r => ({...r})) : [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}];
   RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null;
   RP.tauto = p && p.tauto ? {...p.tauto} : null; RP.man = p && p.man ? {...p.man} : null;
   RP.dirty = false; RP.isnew = !p;
@@ -247,7 +248,9 @@ function rpTable() {
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
     `<div class="sg-cap-grid cols-2">` +
     rpCap("Layer height", "um", r.um, "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
-    rpCap("UV Power", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV LED power % (30–100%, blank = 100%)") +
+    `</div><div class="sg-cap-grid cols-2">` +
+    rpCap("Bottom UV", "buv", r.buv || "", "5", "30", "100", "%", "100", "100", "UV power cap for bottom layers. Blank or 100% keeps file power. Transition layers blend both caps.") +
+    rpCap("Normal UV", "uv", r.uv || "", "5", "30", "100", "%", "100", "100", "UV power cap after transition layers. Blank or 100% keeps file power. Neither cap increases lamp power.") +
     rpCap("Bottom exposure", "b", r.b, "0.5", "0", "60", "s", "", "25", "Cure time for the first bottom layers") +
     rpCap("Normal exposure", "n", r.n, "0.05", "0", "60", "s", "", "2.0", "Cure time for normal model layers") +
     rpCap("Wait before bottom", "wb", r.wb || "", "1", "0.5", "900", "s", "slicer", "10", "Wait before UV on bottom layers (blank = slicer)") +
@@ -256,52 +259,56 @@ function rpTable() {
     rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "slicer", "6", "How many layers blend from bottom to normal time (blank = file)") +
     `</div></div></td></tr>`).join("");
 }
-function rpCheck() {                                   // -> {err, lines}
-  const name = $("rpname").value.trim(), seen = new Set(), lines = [];
+function rpCheck(profile = RP, name = $("rpname").value.trim()) {                                   // -> {err, lines}
+  const seen = new Set(), lines = [];
   if (!/^[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,30}[A-Za-z0-9_.-])?$/.test(name) || /^(off|standard)$/i.test(name)) return {err: "give the resin a name (letters, digits, space, . _ -)"};
-  if (!RP.rows.length) return {err: "add a thickness row"};
-  for (const r of RP.rows) {
+  if (!profile.rows.length) return {err: "add a thickness row"};
+  for (const r of profile.rows) {
     const um = Math.round(parseDec(r.um)), b = rpSecToMs(r.b), n = rpSecToMs(r.n);
-    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim();
+    const wbs = (r.wb || "").trim(), wns = (r.wn || "").trim(), uvs = (r.uv || "").trim(), buvs = (r.buv || "").trim();
     const bls = (r.bl || "").trim(), tls = (r.tl || "").trim();
     const wb = wbs === "" ? 0 : rpSecToMs(wbs), wn = wns === "" ? 0 : rpSecToMs(wns);
     const uv = uvs === "" ? 0 : Math.round(parseDec(uvs));
+    const buv = buvs === "" ? 0 : Math.round(parseDec(buvs));
     const bl = bls === "" ? null : Math.round(parseDec(bls)), tl = tls === "" ? null : Math.round(parseDec(tls));
     if (!(um >= 1 && um <= 2000)) return {err: "layer thickness 1 to 2000 µm"};
     if (![b, n].every(v => v >= 0 && v <= 60000)) return {err: "exposure times 0 to 60 s, both columns"};
     if ((wbs !== "" && !(wb >= 100 && wb <= 900000)) || (wns !== "" && !(wn >= 100 && wn <= 900000))) return {err: "wait times 0.1 to 900 s (or blank for slicer)"};
-    if (uvs !== "" && !(uv >= 30 && uv <= 100)) return {err: "UV power 30 to 100% (or blank for 100%)"};
+    if ((uvs && !(uv >= 30 && uv <= 100)) || (buvs && !(buv >= 30 && buv <= 100))) return {err: "UV power 30 to 100% (or blank for 100%)"};
     if (bl !== null && !(bl >= 1 && bl <= 20)) return {err: "bottom layers 1 to 20 (or blank for file)"};
     if (tl !== null && !(tl >= 0 && tl <= 30)) return {err: "transition layers 0 to 30 (or blank for file)"};
     if (seen.has(um)) return {err: `thickness ${um} µm twice`};
     seen.add(um);
-    lines.push(bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`);
+    let line = `${um} ${b} ${n} ${wb} ${wn} ${uv}`;
+    if (bl !== null || tl !== null || buv !== uv) line += ` ${bl ?? "-"} ${tl ?? "-"}`;
+    if (buv !== uv) line += ` ${buv}`;
+    lines.push(line);
   }
-  if (RP.efc) {
-    const em = Math.max(0, Math.min(2, Math.round(RP.efc.mode || 0)));
-    const ei = Math.max(0, Math.min(1000, Math.round(RP.efc.inset || 0)));
-    const ee = Math.max(50, Math.min(150, Math.round(RP.efc.edge || 100)));
-    const ed = Math.max(10, Math.min(90, Math.round(RP.efc.dim || 40)));
-    const et = Math.max(0, Math.min(2, Math.round(RP.efc.taper || 0)));
+  if (profile.efc) {
+    const em = Math.max(0, Math.min(2, Math.round(profile.efc.mode || 0)));
+    const ei = Math.max(0, Math.min(1000, Math.round(profile.efc.inset || 0)));
+    const ee = Math.max(50, Math.min(150, Math.round(profile.efc.edge || 100)));
+    const ed = Math.max(10, Math.min(90, Math.round(profile.efc.dim || 40)));
+    const et = Math.max(0, Math.min(2, Math.round(profile.efc.taper || 0)));
     lines.push(`#efc ${em} ${ei} ${ee} ${ed} ${et}`);
   }
-  if (RP.xy) {
-    const sx = Math.round(RP.xy.sx || 10000), sy = Math.round(RP.xy.sy || 10000), aa = RP.xy.aa ? 1 : 0;
+  if (profile.xy) {
+    const sx = Math.round(profile.xy.sx || 10000), sy = Math.round(profile.xy.sy || 10000), aa = profile.xy.aa ? 1 : 0;
     if (!(sx >= 9500 && sx <= 10500 && sy >= 9500 && sy <= 10500)) return {err: "XY scale must be 95.00% to 105.00%"};
     lines.push(`#xy ${sx} ${sy} ${aa}`);
   }
-  if (RP.heat) {
-    const hon = RP.heat.on ? 1 : 0, ht = Math.round(RP.heat.temp || 0);
+  if (profile.heat) {
+    const hon = profile.heat.on ? 1 : 0, ht = Math.round(profile.heat.temp || 0);
     if (!(ht >= 20 && ht <= 45)) return {err: "vat heating target must be 20 to 45 °C"};
     lines.push(`#heat ${hon} ${ht}`);
   }
-  if (RP.tauto) {
-    const taon = RP.tauto.on ? 1 : 0, tapre = Math.max(0, Math.min(2, Math.round(RP.tauto.pre || 0))), tast = Math.round(RP.tauto.st || 0);
+  if (profile.tauto) {
+    const taon = profile.tauto.on ? 1 : 0, tapre = Math.max(0, Math.min(2, Math.round(profile.tauto.pre || 0))), tast = Math.round(profile.tauto.st || 0);
     if (tast !== 0 && !(tast >= 80 && tast <= 700)) return {err: "stress override must be 0 or 80 to 700 g/cm²"};
     lines.push(`#tauto ${taon} ${tapre} ${tast}`);
-    if (!taon && RP.man) {
+    if (!taon && profile.man) {
       for (const k of ["wait", "wearly", "tilt", "dl", "peel", "man"]) {
-        if (RP.man[k]) lines.push(`#${k} ${RP.man[k]}`);
+        if (profile.man[k]) lines.push(`#${k} ${profile.man[k]}`);
       }
     }
   }
@@ -388,7 +395,7 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
@@ -397,7 +404,7 @@ $("rptab").addEventListener("input", e => {
   RP.dirty = true; rpRender();
 });
 $("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
-$("rpadd").addEventListener("click", () => { RP.rows.push({um: "", b: "", n: "", wb: "", wn: "", uv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
+$("rpadd").addEventListener("click", () => { RP.rows.push({um: "", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
   const c = rpCheck(); if (c.err) throw new Error(c.err);
@@ -1653,7 +1660,7 @@ function efcRender() {
     const wStr = p.botWaitS !== p.waitS ? `${p.botWaitS.toFixed(1)}/${p.waitS.toFixed(1)}s` : `${p.waitS.toFixed(1)}s`;
     if (p.fromProfile) {
       rpEl.className = "mxban";
-      rpEl.textContent = `Resin Profile "${p.rpName}": ${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%`;
+      rpEl.textContent = `Resin Profile "${p.rpName}": ${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.botUvPct !== p.uvPct ? p.botUvPct + "% → " : ""}${p.uvPct}%`;
     } else {
       rpEl.className = "mxban warn";
       rpEl.textContent = `No active Resin Profile — fallback defaults will be used (${p.lhUm} µm · Bottom ${p.botExpo.toFixed(1)}s (${p.botN}L) · Trans ${p.transN}L · Normal ${p.normExpo.toFixed(2)}s · Wait ${wStr} · UV ${p.uvPct}%). Activate a Resin Profile first to avoid over-exposure.`;
@@ -1664,18 +1671,8 @@ function efcRender() {
 async function efcSaveToProfile(act, mode, insetUm, edgePct, dimPct, taper) {
   const prof = act && RP.list.find(p => p.name === act);
   if (!prof) return false;
-  const lines = prof.rows.map(r => {
-    const um = Math.round(parseDec(r.um)), b = rpSecToMs(r.b), n = rpSecToMs(r.n);
-    const wb = (r.wb || "").trim() === "" ? 0 : rpSecToMs(r.wb);
-    const wn = (r.wn || "").trim() === "" ? 0 : rpSecToMs(r.wn);
-    const uv = (r.uv || "").trim() === "" ? 0 : Math.round(parseDec(r.uv));
-    const bl = (r.bl || "").trim() === "" ? null : Math.round(parseDec(r.bl));
-    const tl = (r.tl || "").trim() === "" ? null : Math.round(parseDec(r.tl));
-    return bl === null && tl === null ? `${um} ${b} ${n} ${wb} ${wn} ${uv}` : `${um} ${b} ${n} ${wb} ${wn} ${uv} ${bl === null ? "-" : bl} ${tl === null ? "-" : tl}`;
-  });
-  lines.push(`#efc ${mode} ${insetUm} ${edgePct} ${dimPct} ${taper}`);
-  if (prof.xy) lines.push(`#xy ${prof.xy.sx} ${prof.xy.sy} ${prof.xy.aa ? 1 : 0}`);
-  if (prof.heat) lines.push(`#heat ${prof.heat.on ? 1 : 0} ${Math.max(20, Math.min(45, Math.round(prof.heat.temp || 30)))}`);
+  const {lines, err} = rpCheck({...prof, efc: {mode, inset: insetUm, edge: edgePct, dim: dimPct, taper}}, act);
+  if (err) throw new Error(err);
   await helper("/api/resin", act + "\n" + lines.join("\n"));
   await cmd("resin " + act);
   await loadResins();

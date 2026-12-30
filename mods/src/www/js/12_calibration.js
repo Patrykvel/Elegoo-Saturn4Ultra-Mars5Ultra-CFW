@@ -1660,7 +1660,7 @@
     hdv.setFloat32(0x2fb25, o.waitS, false);
     hdv.setFloat32(0x2fb29, o.botExpo, false);
     hdv.setUint32(0x2fb2d, o.botN, false);
-    hdv.setUint16(0x2fb71, o.pwm, false); hdv.setUint16(0x2fb73, o.pwm, false);
+    hdv.setUint16(0x2fb71, o.botPwm ?? o.pwm, false); hdv.setUint16(0x2fb73, o.pwm, false);
     hdv.setUint32(0x2fb76, o.estSec, false);
     writeStr(hdr, 0x2fb86, 8, "USD");
     hdv.setUint32(0x2fb8e, GOO_V3_HDR_SZ, false);
@@ -1679,6 +1679,12 @@
     if (layerIdx < botN) return botExpo;
     if (transN > 0 && layerIdx < botN + transN) return botExpo - (botExpo - normExpo) * ((layerIdx - botN + 1) / (transN + 1));
     return normExpo;
+  }
+
+  // Match rp_layer_uv: round the transition cap in percent before converting to 8-bit PWM.
+  function gooLayerUV(layerIdx, botN, transN, bottom, normal) {
+    const pct = Math.round(gooLayerExpo(layerIdx, botN, transN, bottom, normal));
+    return Math.round(pct * 255 / 100);
   }
 
   function buildGooLayerRec(zMm, expoS, waitS, pwm, rleBytes, chk) {
@@ -2134,7 +2140,7 @@
   const EFC_CAL_FILE = "_cfw_efc_cal_10mm.goo";
 
   function efcResolveParams(opts) {
-    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, botWaitS = 2.0, uvPct = 100;
+    let lhUm = 50, botExpo = 25, normExpo = 2.5, waitS = 2.0, botWaitS = 2.0, uvPct = 100, botUvPct = 100;
     let botN = 4, transN = 6;
     let rpName = "", fromProfile = false;
     try {
@@ -2153,6 +2159,7 @@
         if (wb > 0) botWaitS = wb;
         else if (wn > 0) botWaitS = wn;
         if (uv >= 30 && uv <= 100) uvPct = Math.round(uv);
+        botUvPct = row.buv == null ? uvPct : (+row.buv >= 30 && +row.buv <= 100 ? Math.round(+row.buv) : 100);
         if (row.bl !== "" && row.bl != null && +row.bl >= 1 && +row.bl <= 20) botN = Math.round(+row.bl);
         if (row.tl !== "" && row.tl != null && +row.tl >= 0 && +row.tl <= 30) transN = Math.round(+row.tl);
         fromProfile = true;
@@ -2160,7 +2167,7 @@
     } catch (_) {}
     if (opts && opts.botN != null && isFinite(+opts.botN)) botN = Math.max(1, Math.min(20, Math.round(+opts.botN)));
     if (opts && opts.transN != null && isFinite(+opts.transN)) transN = Math.max(0, Math.min(30, Math.round(+opts.transN)));
-    return {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, rpName, fromProfile};
+    return {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botUvPct, botN, transN, rpName, fromProfile};
   }
   window.efcResolveCalParams = efcResolveParams;
 
@@ -2170,10 +2177,10 @@
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
 
     // Pull exposure/wait/UV from active Resin Profile (closest to 50 um) if available
-    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams(opts);
+    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botUvPct, botN, transN} = efcResolveParams(opts);
 
     const lhMm = lhUm / 1000;
-    const pwm = Math.round(uvPct * 255 / 100);
+    const pwm = Math.round(uvPct * 255 / 100), botPwm = Math.round(botUvPct * 255 / 100);
     const cubeMm = 10.0, heightMm = 5.0, textMm = 0.60;
     const cw = Math.max(8, Math.round(cubeMm / pxX));
     const ch = Math.max(8, Math.round(cubeMm / pxY));
@@ -2218,7 +2225,7 @@
       tgt, software: `CFWEFC ${czClamped.slice(0, 4).join(" ")}`, version: `${czClamped[4]} ${czClamped[5]}`,
       profile: "EFC 10mm Cubes", thumb116: prevCv,
       totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
-      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm,
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm, botPwm,
       estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
     });
 
@@ -2269,7 +2276,7 @@
     const parts = [hdr];
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = layerIdx < bodyLayers ? bodyEnc : textEnc;
-      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), waitS, gooLayerUV(layerIdx, botN, transN, botUvPct, uvPct), enc.rle, enc.chk));
     }
     parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
@@ -2318,12 +2325,12 @@
     const tgt = calTarget();
     const {lcdW, lcdH, mmW, mmH, zMax} = tgt;
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
-    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN} = efcResolveParams();
+    const {lhUm, botExpo, normExpo, waitS, botWaitS, uvPct, botUvPct, botN, transN} = efcResolveParams();
     const puckTransN = Math.max(transN, 8);
     const withSpacers = !!(opts && opts.spacers);
 
     const lhMm = lhUm / 1000;
-    const pwm = Math.round(uvPct * 255 / 100);
+    const pwm = Math.round(uvPct * 255 / 100), botPwm = Math.round(botUvPct * 255 / 100);
     const rBase = 12.0;          // Ø24 mm flat base on LCD (extra-safe pressure spread on glass)
     const baseMm = 3.5;          // base cylinder height
     const rDome = 7.0;           // Ø14 mm dome base diameter
@@ -2366,7 +2373,7 @@
       tgt, software: "CFW Bed Leveling Puck", version: "24x5.5mm Domed",
       profile: "Leveling Puck 5.5mm", thumb116: prevCv,
       totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
-      normExpo, botExpo, botN, transN: puckTransN, botWaitS, waitS, pwm,
+      normExpo, botExpo, botN, transN: puckTransN, botWaitS, waitS, pwm, botPwm,
       estSec: Math.round(botN * (botExpo + botWaitS + 3.5) + Math.max(0, totalLayers - botN) * (normExpo + waitS + 3.5))
     });
 
@@ -2485,7 +2492,7 @@
     for (let layerIdx = 0; layerIdx < totalLayers; layerIdx++) {
       const enc = (withSpacers && layerIdx < spacerLayers) ? baseSpacersEnc
         : layerIdx < baseLayers ? baseEnc : domeEncs[layerIdx - baseLayers];
-      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, puckTransN, botExpo, normExpo), waitS, pwm, enc.rle, enc.chk));
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, puckTransN, botExpo, normExpo), waitS, gooLayerUV(layerIdx, botN, puckTransN, botUvPct, uvPct), enc.rle, enc.chk));
     }
     parts.push(GOO_V3_EOF);
     return new Blob(parts, {type: "application/octet-stream"});
@@ -2612,11 +2619,11 @@
     const pxX = mmW / lcdW, pxY = mmH / lcdH;
     const plan = awFlatnessPlan(opts);
     const {
-      lhMm, botExpo, normExpo, waitS, botWaitS, uvPct, botN, transN, isB,
+      lhMm, botExpo, normExpo, waitS, botWaitS, uvPct, botUvPct, botN, transN, isB,
       raftLayers, bevelLayers, liftLayers, flareLayers, coneLayers, shaftEnd,
       engraveLayers, stripSpecs, totalLayers, estSec
     } = plan;
-    const pwm = Math.round(uvPct * 255 / 100);
+    const pwm = Math.round(uvPct * 255 / 100), botPwm = Math.round(botUvPct * 255 / 100);
 
     const stripW = 100.0, stripH = 15.0, rowPitch = 21.0;
     const totalY = stripSpecs.length * stripH + (stripSpecs.length - 1) * (rowPitch - stripH);
@@ -2683,7 +2690,7 @@
       tgt, software: isB ? "OrbitOS AW Flatness B" : "OrbitOS AW Flatness A", version: `100x15mm ${runTag}`,
       profile: isB ? "AW Flatness B (ON)" : "AW Flatness A (STD)", thumb116: prevCv,
       totalLayers, lcdW, lcdH, mmW, mmH, zMax, lhMm,
-      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm, estSec
+      normExpo, botExpo, botN, transN, botWaitS, waitS, pwm, botPwm, estSec
     });
     const finalizeRle = gooFinalizeRle;
 
@@ -2813,7 +2820,7 @@
         enc = encodeStrips(states);
       }
 
-      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), layerIdx < botN ? botWaitS : waitS, pwm, enc.rle, enc.chk));
+      parts.push(buildGooLayerRec((layerIdx + 1) * lhMm, gooLayerExpo(layerIdx, botN, transN, botExpo, normExpo), layerIdx < botN ? botWaitS : waitS, gooLayerUV(layerIdx, botN, transN, botUvPct, uvPct), enc.rle, enc.chk));
 
       if (layerIdx === liftLayers) {
         onProg(0.55, "Encoding 1.0 / 1.5 / 2.0 mm flatness strips…");

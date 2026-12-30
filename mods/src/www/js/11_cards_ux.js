@@ -265,7 +265,7 @@
     "tk-sp-card":    ["Dynamic Tilt Time Saved", "Average release angle shortened from 140° and estimated release + return tilt travel time saved across the print."],
     "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
     "tk-stress-card":["Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately."],
-    rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and UV Power % PWM."],
+    rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and separate Bottom UV and Normal UV caps (30–100%). Power blends linearly across transition layers. Blank or 100% keeps the original power."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
     fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],

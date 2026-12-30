@@ -1904,7 +1904,8 @@ proc handle {c method path query host body origin} {
                     lappend manlines $ln
                     continue
                 }
-                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})$} $ln -> um b n wb wn uv botn trn]} {
+                set buv ""
+                if {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3}) (-|[0-9]{1,2}) (-|[0-9]{1,2})( ([0-9]{1,3}))?$} $ln -> um b n wb wn uv botn trn _ buv]} {
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,3})$} $ln -> um b n wb wn uv]} {
                     set botn "-"; set trn "-"
                 } elseif {[regexp {^([0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,6}) ([0-9]{1,6})$} $ln -> um b n wb wn]} {
@@ -1914,16 +1915,19 @@ proc handle {c method path query host body origin} {
                 } else {
                     return [err $c 400 "bad row: $ln"]
                 }
-                foreach v {um b n wb wn uv} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
+                if {$buv eq ""} { set buv $uv }
+                foreach v {um b n wb wn uv buv} { set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x }
                 foreach v {botn trn} {
                     if {[set $v] ne "-"} {
                         set x [string trimleft [set $v] 0]; if {$x eq ""} { set x 0 }; set $v $x
                     }
                 }
-                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000 || ($uv != 0 && ($uv < 30 || $uv > 100)) || ($botn ne "-" && ($botn < 1 || $botn > 20)) || ($trn ne "-" && ($trn < 0 || $trn > 30))} { return [err $c 400 "row out of range: $ln"] }
+                if {$um < 1 || $um > 2000 || $b > 60000 || $n > 60000 || $wb > 900000 || $wn > 900000 || ($uv != 0 && ($uv < 30 || $uv > 100)) || ($buv != 0 && ($buv < 30 || $buv > 100)) || ($botn ne "-" && ($botn < 1 || $botn > 20)) || ($trn ne "-" && ($trn < 0 || $trn > 30))} { return [err $c 400 "row out of range: $ln"] }
                 if {$um in $seen} { return [err $c 400 "thickness $um um twice"] }
                 lappend seen $um
-                if {$botn eq "-" && $trn eq "-"} {
+                if {$buv != $uv} {
+                    lappend rows "$um $b $n $wb $wn $uv $botn $trn $buv"
+                } elseif {$botn eq "-" && $trn eq "-"} {
                     lappend rows "$um $b $n $wb $wn $uv"
                 } else {
                     lappend rows "$um $b $n $wb $wn $uv $botn $trn"

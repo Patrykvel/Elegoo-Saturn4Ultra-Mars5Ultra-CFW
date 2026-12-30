@@ -55,7 +55,7 @@ static struct {
 
 
 /* ---- RESIN PROFILES: a named table "layer thickness (um) -> bottom / normal exposure (ms) [max wait bottom / normal (ms)]" in
- * <csvdir>/resins/NAME.txt, one line "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [uv_pct [bot_layers trans_layers]]]" each (wait = 0 keeps slicer wait).
+ * <csvdir>/resins/NAME.txt, one line "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [normal_uv [bot_layers trans_layers [bottom_uv]]]]" each (wait = 0 keeps slicer wait).
  * The selected name is in <csvdir>/RESIN (command "resin NAME|off").
  * In e_latch, when no Manual Exposure override is set, the thickness of the layer (its target Z P+0x220 minus the one of the layer
  * before; the first layer: minus the Z zero) picks the nearest row (within 1 um) and its time is written like a manual override; a layer
@@ -69,7 +69,7 @@ static int zm_zero_mm(double *zero);                  /* sgzmon.c */
 static struct {
     char name[40];                                    /* selected profile ("" = none) */
     int n, err;                                       /* rows loaded, 1 = file missing / empty */
-    struct { int um; float b, n, wb, wn; int uv; int bl, tl; } row[RP_ROWS];
+    struct { int um; float b, n, wb, wn; int uv, bottom_uv; int bl, tl; } row[RP_ROWS];
     int cnt[RP_ROWS];                                 /* layers of this job per row */
     struct { int um, cnt; } miss[RP_MISS];
     int nmiss;
@@ -324,7 +324,7 @@ static void rp_load(void)                             /* elock held or at init *
                 q++;
             continue;
         }
-        long v[8] = {0, 0, 0, 0, 0, 0, -1, -1};
+        long v[9] = {0, 0, 0, 0, 0, 0, -1, -1, 0};
         int k = 0, bad = 0;
         while (*q && *q != '\n') {
             while (*q == ' ' || *q == '\t' || *q == '\r')
@@ -332,7 +332,7 @@ static void rp_load(void)                             /* elock held or at init *
             if (!*q || *q == '\n')
                 break;
             if (*q == '-' && (q[1] == ' ' || q[1] == '\t' || q[1] == '\r' || q[1] == '\n' || !q[1])) {
-                if (k < 8)
+                if (k < 9)
                     v[k] = -1;
                 k++;
                 q++;
@@ -346,7 +346,7 @@ static void rp_load(void)                             /* elock held or at init *
                         q++;
                     break;
                 }
-                if (k < 8)
+                if (k < 9)
                     v[k] = x;
                 k++;
             } else {
@@ -358,10 +358,11 @@ static void rp_load(void)                             /* elock held or at init *
         }
         if (*q == '\n')
             q++;
-        if (!bad && (k == 3 || k == 5 || k == 6 || k == 8) &&
+        if (!bad && (k == 3 || k == 5 || k == 6 || k == 8 || k == 9) &&
             v[0] >= 1 && v[0] <= 2000 && v[1] >= 0 && v[1] <= (long)E_MAXMS && v[2] >= 0 && v[2] <= (long)E_MAXMS &&
             (k == 3 || (v[3] >= 0 && v[3] <= RP_WAITMAX && v[4] >= 0 && v[4] <= RP_WAITMAX)) &&
             (k < 6 || v[5] == 0 || (v[5] >= 30 && v[5] <= 100)) &&
+            (k < 9 || v[8] == 0 || (v[8] >= 30 && v[8] <= 100)) &&
             (k < 8 || ((v[6] == -1 || (v[6] >= 1 && v[6] <= 20)) && (v[7] == -1 || (v[7] >= 0 && v[7] <= 30))))) {
             rp.row[rp.n].um = (int)v[0];
             rp.row[rp.n].b = (float)v[1];
@@ -369,13 +370,25 @@ static void rp_load(void)                             /* elock held or at init *
             rp.row[rp.n].wb = k >= 5 ? (float)v[3] : 0.0f;
             rp.row[rp.n].wn = k >= 5 ? (float)v[4] : 0.0f;
             rp.row[rp.n].uv = k >= 6 ? (int)v[5] : 0;
-            rp.row[rp.n].bl = k == 8 ? (int)v[6] : -1;
-            rp.row[rp.n].tl = k == 8 ? (int)v[7] : -1;
+            rp.row[rp.n].bottom_uv = k == 9 ? (int)v[8] : rp.row[rp.n].uv;
+            rp.row[rp.n].bl = k >= 8 ? (int)v[6] : -1;
+            rp.row[rp.n].tl = k >= 8 ? (int)v[7] : -1;
             rp.n++;
         }
     }
     if (!rp.n)
         rp.err = 1;
+}
+
+/* Zero means no cap. Treat it as 100% only while blending transition layers. */
+static int rp_layer_uv(int bottom, int normal, int layer, int bot, int trans)
+{
+    if (bottom == normal || layer < bot)
+        return bottom;
+    if (layer >= bot + trans)
+        return normal;
+    int steps = trans + 1, i = layer - bot + 1;
+    return ((bottom ? bottom : 100) * (steps - i) + (normal ? normal : 100) * i + steps / 2) / steps;
 }
 
 static void rp_reset_job(void)                        /* elock held */
@@ -744,7 +757,7 @@ static void e_latch(uintptr_t P)
     cls = layer < bot ? 0 : layer < bot + trans ? 1 : 2;
     if (mode_ok && !(bon || non) && rp.n > 0 && rp.rowi >= 0) {   /* resin profile row of this layer's thickness */
         float rb = rp.row[rp.rowi].b, rn = rp.row[rp.rowi].n;
-        uv = rp.row[rp.rowi].uv;
+        uv = rp_layer_uv(rp.row[rp.rowi].bottom_uv, rp.row[rp.rowi].uv, layer, bot, trans);
         if (cls == 0)
             target = rb;
         else if (cls == 2)

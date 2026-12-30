@@ -479,9 +479,10 @@ function alertsCheck() {
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
   const fresh = L.alerts.filter(a => alKey(a) > AL.seen);
   if (!fresh.length) return;
-  // While printing with live Detachment Guard active, #detachdlg handles "detach" alerts with Pause/Resume/Telemetry actions
+  // While printing with live Detachment Guard active, #detachdlg handles "detach" alerts with Pause/Resume/Telemetry actions.
+  // Suction cup events are handled automatically by peel protection and logged in Telemetry (no modal popup).
   const detLive = !!(L.job && L.job.active && L.det && L.det.ok);
-  const show = detLive ? fresh.filter(a => a.k !== "detach") : fresh;
+  const show = fresh.filter(a => a.k !== "suction" && (!detLive || a.k !== "detach"));
   if (!show.length) {
     AL.seen = Math.max(AL.seen, ...fresh.map(alKey));
     lsSet("sgAlertSeen", String(AL.seen));

@@ -306,7 +306,7 @@ $("pcstop").addEventListener("click", () => plateSend("zstop"));
 const DW = {open: false, busy: false, hov: null, vmode: null, diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 function manAdv() {
   const M = L && L.man;
-  return M ? M : {ra: 0, rr: 4, dwr: 0, dwa: 0, dws: 0, rsq: 0, dlsm: 0, dlst: 400, dln: 0, dlaw: 0, dlm: 10, dlr: 6, raft: 0, rn: 0, fn: 1, nk: 0};
+  return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 400, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
 }
 async function sendManAdv(patch, msg) {
   const c = {...manAdv(), ...(patch || {})};
@@ -317,15 +317,16 @@ async function sendManAdv(patch, msg) {
 window.manAdv = manAdv;
 window.sendManAdv = sendManAdv;
 const DW_PRESETS = {
-  fast:  {g: 3.50, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 7.00, em: 1.5, emx: 30},
-  bal:   {g: 3.50, w: 1.0, m: 1.0, mw: 45, en: 20, eg: 7.00, em: 2.0, emx: 45},
-  thick: {g: 3.50, w: 1.5, m: 2.0, mw: 60, en: 25, eg: 7.50, em: 3.0, emx: 75}
+  fast:  {g: 8.00, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 14.00, em: 0.5, emx: 45},
+  bal:   {g: 5.00, w: 0.5, m: 0.5, mw: 45, en: 20, eg: 10.00, em: 0.5, emx: 60},
+  thick: {g: 3.00, w: 0.7, m: 1.0, mw: 60, en: 25, eg: 7.00,  em: 1.5, emx: 75}
 };
+const dwAutoWin = () => { const hz = L && L.gauge ? (L.gauge.hz || 40) : 40; return hz > 0 && hz < 15 ? 1.0 : 0.5; };
 function dwPresetMatch() {
-  const g = parseDec($("dwg").value), w = parseDec($("dww").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
+  const g = parseDec($("dwg").value), m = parseDec($("dwm").value), mw = parseDec($("dwmaxw").value);
   const en = parseDec($("dwen").value), eg = parseDec($("dweg").value), em = parseDec($("dwem").value), emx = parseDec($("dwemax").value);
   for (const [k, p] of Object.entries(DW_PRESETS)) {
-    if (Math.abs(g - p.g) < 0.005 && Math.abs(w - p.w) < 0.05 && Math.abs(m - p.m) < 0.05 && Math.abs(mw - p.mw) < 0.5 &&
+    if (Math.abs(g - p.g) < 0.005 && Math.abs(m - p.m) < 0.05 && Math.abs(mw - p.mw) < 0.5 &&
         Math.round(en) === p.en && Math.abs(eg - p.eg) < 0.005 && Math.abs(em - p.em) < 0.05 && Math.abs(emx - p.emx) < 0.5)
       return k;
   }
@@ -341,7 +342,7 @@ const effWin = W => W.win;
 const effMin = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emin || 2) : W.min;
 const effMax = (W, layer0) => isEarlyLayer(W, layer0) ? (W.emax || 45) : (W.maxw || 45);
 const clampW = (id, v) => { const i = $(id); return Math.min(i.max === "" ? Infinity : +i.max, Math.max(+i.min, Math.round(v / +i.step) * +i.step)); };
-const dwSig = () => JSON.stringify(["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
+const dwSig = () => JSON.stringify(["dwg", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"].map(i => $(i).value).concat($("dwdb").checked));
 const fmtS = s => s >= 60 ? `${Math.round(s / 60)} min` : `${s.toFixed(1)} s`;
 
 function waitOpen(open) {
@@ -353,7 +354,7 @@ function waitOpen(open) {
   $("dwopen").setAttribute("aria-expanded", open);
   if (open) {
     $("dwdb").checked = !!W.db;
-    $("dwg").value = W.grad.toFixed(2); $("dww").value = W.win.toFixed(1); $("dwm").value = W.min.toFixed(1);
+    $("dwg").value = W.grad.toFixed(2); $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = (W.maxw || 45).toFixed(0);
     $("dwen").value = W.en !== undefined ? W.en : 20;
     $("dweg").value = (W.egrad !== undefined ? W.egrad : 7).toFixed(2);
@@ -526,7 +527,6 @@ function waitRender() {
   }
   if (taOn) {
     if ($("dwratemod")) $("dwratemod").hidden = true;
-    if ($("dwwautorow")) $("dwwautorow").hidden = true;
     if ($("dwarearow")) $("dwarearow").hidden = true;
     if ($("dwenrow")) $("dwenrow").hidden = false;
     if ($("dwgunit")) $("dwgunit").textContent = "g";
@@ -539,14 +539,13 @@ function waitRender() {
       (W.n ? ` · ${W.n} layers (${W.ns} settled)` : "");
     $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers (Auto-N)` : `· Auto-N raft detection`;
     $("dwg").value = TA.dwg.toFixed(2);
-    $("dww").value = TA.dww.toFixed(1);
     $("dwm").value = TA.dwm.toFixed(1);
     $("dwmaxw").value = TA.dwmx.toFixed(0);
     $("dwen").value = TA.rn || 0;
     $("dwdb").checked = true;
     if ($("dwgrate")) $("dwgrate").textContent = TA.dww > 0 ? `· ${(TA.dwg / TA.dww).toFixed(2)} g/s` : "";
     for (const b of document.querySelectorAll("[data-dwpre]")) { b.classList.remove("on", "mod"); b.disabled = true; }
-    for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dwdb", "dweg", "dwem", "dwemax"]) $(id).disabled = true;
+    for (const id of ["dwg", "dwm", "dwmaxw", "dwen", "dwdb", "dweg", "dwem", "dwemax"]) $(id).disabled = true;
     document.querySelectorAll("#dwset1 .sb, [data-w=dwen], #dwearlygrid .sb").forEach(b => { b.disabled = true; });
     $("dwearlygrid").hidden = true;
     $("dwapply").hidden = true;
@@ -560,7 +559,6 @@ function waitRender() {
   if (DW.wasAuto) {
     DW.wasAuto = false;
     $("dwg").value = W.grad.toFixed(2);
-    $("dww").value = W.win.toFixed(1);
     $("dwm").value = W.min.toFixed(1);
     $("dwmaxw").value = maxw.toFixed(0);
     $("dwen").value = en;
@@ -570,15 +568,12 @@ function waitRender() {
     $("dwdb").checked = !!W.db;
   }
   if ($("dwratemod")) $("dwratemod").hidden = false;
-  if ($("dwwautorow")) $("dwwautorow").hidden = false;
   if ($("dwarearow")) $("dwarearow").hidden = false;
-  const M = manAdv(), isRate = !!M.dwr, winAuto = !!M.dwa, areaOn = !!M.dws, raftAuto = !!M.ra;
-  const hzNow = L && L.gauge ? (L.gauge.hz || 40) : 40;
-  const effAutoW = hzNow > 0 && hzNow < 15 ? 1.0 : 0.5;
+  const M = manAdv(), isRate = !!M.dwr, areaOn = !!M.dws, raftAuto = !!M.ra;
+  const effAutoW = dwAutoWin();
   if ($("dwgunit")) $("dwgunit").textContent = isRate ? "g/s" : "g";
   if ($("dwegunit")) $("dwegunit").textContent = isRate ? "g/s" : "g";
   if ($("dwrate")) $("dwrate").querySelectorAll("button[data-dwr]").forEach(b => b.classList.toggle("on", +b.dataset.dwr === (isRate ? 1 : 0)));
-  if ($("dwwauto")) { $("dwwauto").checked = winAuto; $("dwwauto").disabled = DW.busy; }
   if ($("dwarea")) { $("dwarea").checked = areaOn; $("dwarea").disabled = DW.busy; }
   if ($("dwenrow")) $("dwenrow").hidden = raftAuto;
   if ($("dwensub")) $("dwensub").textContent = raftAuto ? "Managed by Auto-N raft detection" : "Synced with Slow start layers (0 = off)";
@@ -587,16 +582,15 @@ function waitRender() {
   $("dwstate").className = "status" + (W.dw ? " printing" : "");
   const botNote = !W.db ? " · skipping bottom layers" : "";
   const earlyNote = en > 0 ? ` · first ${en} layers: ${em.toFixed(1)}–${emx.toFixed(0)} s` : "";
-  $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} hit max wait` : `Settle < ${W.grad.toFixed(2)} g for ${W.win.toFixed(1)} s · wait ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
+  $("dwsub").textContent = (W.n ? `${W.n} layers this job · ${W.ns} settled, ${W.nm} hit max wait` : `Settle < ${W.grad.toFixed(2)} ${isRate ? "g/s" : "g"} (${effAutoW.toFixed(1)} s auto window) · wait ${W.min.toFixed(1)}–${maxw.toFixed(0)} s`) + earlyNote + botNote;
   $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers` : `· first ${W.botn} layers`;
-  const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 || Math.abs(parseDec($("dww").value) - W.win) > 0.049 ||
+  const dirtyW = Math.abs(parseDec($("dwg").value) - W.grad) > 0.004 ||
     Math.abs(parseDec($("dwm").value) - W.min) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwmaxw").value)) ? parseDec($("dwmaxw").value) : 45) - maxw) > 0.49 ||
     Math.round(Number.isFinite(parseDec($("dwen").value)) ? parseDec($("dwen").value) : 0) !== en || Math.abs(parseDec($("dweg").value) - eg) > 0.004 ||
     Math.abs(parseDec($("dwem").value) - em) > 0.049 || Math.abs((Number.isFinite(parseDec($("dwemax").value)) ? parseDec($("dwemax").value) : 25) - emx) > 0.49 ||
     $("dwdb").checked !== !!W.db;
   if (!dirtyW && !DW.sent) {
     if (document.activeElement !== $("dwg")) $("dwg").value = W.grad.toFixed(2);
-    if (document.activeElement !== $("dww")) $("dww").value = W.win.toFixed(1);
     if (document.activeElement !== $("dwm")) $("dwm").value = W.min.toFixed(1);
     if (document.activeElement !== $("dwmaxw")) $("dwmaxw").value = maxw.toFixed(0);
     if (document.activeElement !== $("dwen")) $("dwen").value = en;
@@ -606,10 +600,10 @@ function waitRender() {
     $("dwdb").checked = !!W.db;
   }
   if ($("dwgrate")) {
-    const gCur = parseDec($("dwg").value), wCur = winAuto ? effAutoW : parseDec($("dww").value);
+    const gCur = parseDec($("dwg").value);
     $("dwgrate").textContent = isRate
-      ? `· rate mode`
-      : (Number.isFinite(gCur) && Number.isFinite(wCur) && wCur > 0 ? `· ${(gCur / wCur).toFixed(2)} g/s` : "");
+      ? `· auto ${effAutoW.toFixed(1)} s window`
+      : (Number.isFinite(gCur) ? `· ${(gCur / effAutoW).toFixed(2)} g/s (${effAutoW.toFixed(1)} s window)` : "");
   }
   const earlyOff = !raftAuto && !(+$("dwen").value > 0);
   const preExact = dwPresetMatch();
@@ -621,9 +615,7 @@ function waitRender() {
     b.disabled = DW.busy;
   }
   for (const id of ["dwg", "dwm", "dwmaxw", "dwen", "dwdb"]) $(id).disabled = DW.busy;
-  $("dww").disabled = DW.busy || winAuto;
-  if (winAuto && document.activeElement !== $("dww")) $("dww").value = effAutoW.toFixed(1);
-  document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy || (winAuto && b.dataset.w === "dww"); });
+  document.querySelectorAll("#dwset1 .sb, [data-w=dwen]").forEach(b => { b.disabled = DW.busy; });
   $("dwearlygrid").hidden = earlyOff;
   for (const id of ["dweg", "dwem", "dwemax"]) $(id).disabled = DW.busy || earlyOff;
   document.querySelectorAll("#dwearlygrid .sb").forEach(b => { b.disabled = DW.busy || earlyOff; });
@@ -757,15 +749,16 @@ function dwDiagDraw() {
   const earlyN = Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
   const isEarly = earlyN > 0 && DW.diagBlk === "early";
   const thr = isEarly
-    ? Math.max(0.05, Math.min(30, num("dweg", W ? (W.egrad || 7) : 7)))
-    : Math.max(0.05, Math.min(30, num("dwg", W ? W.grad : 3.5)));
-  const win = Math.max(0.3, Math.min(30, num("dww", W ? W.win : 0.5)));
+    ? Math.max(0.05, Math.min(30, num("dweg", W ? (W.egrad || 10) : 10)))
+    : Math.max(0.05, Math.min(30, num("dwg", W ? W.grad : 5.0)));
+  const TA = typeof tiltAuto === "function" ? tiltAuto() : null, taOn = !!(TA && TA.on);
+  const win = taOn ? Math.max(0.3, TA.dww || 0.5) : dwAutoWin();
   const minW = isEarly
-    ? Math.max(0.3, Math.min(60, num("dwem", W ? (W.emin || 2) : 2)))
+    ? Math.max(0.3, Math.min(60, num("dwem", W ? (W.emin || 0.5) : 0.5)))
     : Math.max(0.3, Math.min(60, num("dwm", W ? W.min : 0.5)));
   const maxW = isEarly
-    ? Math.max(2, Math.min(300, num("dwemax", W ? (W.emax || 25) : 25)))
-    : Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 30) : 30)));
+    ? Math.max(2, Math.min(300, num("dwemax", W ? (W.emax || 60) : 60)))
+    : Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 45) : 45)));
   const isRate = !!(manAdv().dwr && !(L && L.tauto && L.tauto.on));
   const useLast = DW.scen === "last" && W && W.wbins && W.wbins.length >= 4;
   const binSig = useLast ? W.wbins.length + ":" + W.wbins[0] + ":" + W.wbins[2] : "";
@@ -904,7 +897,7 @@ for (const b of document.querySelectorAll("#dwcard .sb")) b.addEventListener("cl
   i.value = clampW(id, (Number.isFinite(cur) ? cur : +i.min) + +b.dataset.d * stp).toFixed(dwDec(id));
   waitRender();
 });
-for (const id of ["dwg", "dww", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"]) {
+for (const id of ["dwg", "dwm", "dwmaxw", "dwen", "dweg", "dwem", "dwemax"]) {
   $(id).addEventListener("change", () => {
     const raw = parseDec($(id).value);
     $(id).value = clampW(id, Number.isFinite(raw) ? raw : +$(id).min).toFixed(dwDec(id));
@@ -917,30 +910,25 @@ if ($("dwrate")) $("dwrate").addEventListener("click", async e => {
   if (!b || DW.busy) return;
   const want = +b.dataset.dwr ? 1 : 0, M = manAdv(), W = wait();
   if (want === (M.dwr ? 1 : 0) || !W) return;
-  const wVal = Math.max(0.3, parseDec($("dww").value) || W.win || 0.5);
+  const wVal = dwAutoWin();
   const curG = parseDec($("dwg").value) || W.grad;
   const curEg = parseDec($("dweg").value) || (W.egrad || 7);
   const newG = Math.max(0.05, Math.min(30, want ? curG / wVal : curG * wVal));
   const newEg = Math.max(0.05, Math.min(30, want ? curEg / wVal : curEg * wVal));
   DW.busy = true; waitRender();
   try {
-    await sendManAdv({dwr: want}, want ? "Threshold switched to Rate (g/s)" : "Threshold switched to Per window (g)");
-    await cmd(waitLine(W.dw, W.wh, newG, W.win, W.min, W.db, 0, W.maxw || 45));
-    await cmd(`waitearly ${W.en !== undefined ? W.en : 20} ${newEg.toFixed(2)} ${(W.emin || 2).toFixed(1)} ${(W.emax || 45).toFixed(1)}`);
+    await sendManAdv({dwr: want, dwa: 1}, want ? "Threshold switched to Rate (g/s)" : "Threshold switched to Per window (g)");
+    await cmd(waitLine(W.dw, W.wh, newG, wVal, W.min, W.db, 0, W.maxw || 45));
+    await cmd(`waitearly ${W.en !== undefined ? W.en : 20} ${newEg.toFixed(2)} ${(W.emin || 0.5).toFixed(1)} ${(W.emax || 60).toFixed(1)}`);
     $("dwg").value = newG.toFixed(2);
     $("dweg").value = newEg.toFixed(2);
   } catch (err) { toast("Threshold mode: " + err.message, true); }
   DW.busy = false; waitRender();
 });
-if ($("dwwauto")) $("dwwauto").addEventListener("change", async () => {
-  DW.busy = true; waitRender();
-  try { await sendManAdv({dwa: $("dwwauto").checked ? 1 : 0}, $("dwwauto").checked ? "Auto hold window enabled" : "Manual hold window enabled"); }
-  catch (err) { toast("Auto window: " + err.message, true); }
-  DW.busy = false; waitRender();
-});
 if ($("dwarea")) $("dwarea").addEventListener("change", async () => {
+  const on = $("dwarea").checked ? 1 : 0;
   DW.busy = true; waitRender();
-  try { await sendManAdv({dws: $("dwarea").checked ? 1 : 0}, $("dwarea").checked ? "Area-scaled threshold enabled" : "Area-scaled threshold disabled"); }
+  try { await sendManAdv({dws: on}, on ? "Area-scaled threshold enabled" : "Area-scaled threshold disabled"); }
   catch (err) { toast("Area scaling: " + err.message, true); }
   DW.busy = false; waitRender();
 });
@@ -948,7 +936,7 @@ $("dwdb").addEventListener("change", waitRender);
 for (const b of document.querySelectorAll("[data-dwpre]")) b.addEventListener("click", () => {
   const k = b.dataset.dwpre, p = DW_PRESETS[k]; if (!p) return;
   DW.base = k; try { localStorage.setItem("sgdwpre", k); } catch (e) {}
-  $("dwg").value = p.g.toFixed(2); $("dww").value = p.w.toFixed(1); $("dwm").value = p.m.toFixed(1); $("dwmaxw").value = p.mw.toFixed(0);
+  $("dwg").value = p.g.toFixed(2); $("dwm").value = p.m.toFixed(1); $("dwmaxw").value = p.mw.toFixed(0);
   $("dwen").value = p.en; $("dweg").value = p.eg.toFixed(2); $("dwem").value = p.em.toFixed(1); $("dwemax").value = p.emx.toFixed(0);
   waitRender();
 });
@@ -968,27 +956,28 @@ async function dwToggle() {
 
 $("dwapply").addEventListener("click", async () => {
   const W = wait(); if (!W) return;
-  const gRaw = parseDec($("dwg").value), wRaw = parseDec($("dww").value), mRaw = parseDec($("dwm").value), mwRaw = parseDec($("dwmaxw").value);
-  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 3.5);
-  const w = clampW("dww", Number.isFinite(wRaw) ? wRaw : 1.0);
-  let m = clampW("dwm", Number.isFinite(mRaw) ? mRaw : 1.0);
+  const gRaw = parseDec($("dwg").value), mRaw = parseDec($("dwm").value), mwRaw = parseDec($("dwmaxw").value);
+  const g = clampW("dwg", Number.isFinite(gRaw) ? gRaw : 5.0);
+  const w = dwAutoWin();
+  let m = clampW("dwm", Number.isFinite(mRaw) ? mRaw : 0.5);
   let mw = clampW("dwmaxw", Number.isFinite(mwRaw) ? mwRaw : 45);
   if (mw < m + 0.5) mw = Math.min(300, Math.ceil(m + 1));
   const enRaw = parseDec($("dwen").value), egRaw = parseDec($("dweg").value), emRaw = parseDec($("dwem").value), emxRaw = parseDec($("dwemax").value);
   const en = clampW("dwen", Number.isFinite(enRaw) ? enRaw : 20);
-  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 7.0);
-  let em = clampW("dwem", Number.isFinite(emRaw) ? emRaw : 2.0);
-  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 25);
+  const eg = clampW("dweg", Number.isFinite(egRaw) ? egRaw : 10.0);
+  let em = clampW("dwem", Number.isFinite(emRaw) ? emRaw : 0.5);
+  let emx = clampW("dwemax", Number.isFinite(emxRaw) ? emxRaw : 60);
   if (emx < em + 0.5) emx = Math.min(300, Math.ceil(em + 1));
-  $("dwg").value = g.toFixed(2); $("dww").value = w.toFixed(1); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
+  $("dwg").value = g.toFixed(2); $("dwm").value = m.toFixed(1); $("dwmaxw").value = mw.toFixed(0);
   $("dwen").value = en; $("dweg").value = eg.toFixed(2); $("dwem").value = em.toFixed(1); $("dwemax").value = emx.toFixed(0);
   const db = $("dwdb").checked;
   DW.busy = true; waitRender();
   try {
+    if (!manAdv().dwa) await sendManAdv({dwa: 1});
     await cmd(waitLine(W.dw, W.wh, g, w, m, db, 0, mw));
     await cmd(`waitearly ${en} ${eg.toFixed(2)} ${em.toFixed(1)} ${emx.toFixed(1)}`);
     DW.sent = dwSig(); DW.hold = Date.now() + 6000;
-    toast(`Dynamic wait saved: < ${g.toFixed(2)} g / ${w.toFixed(1)} s (${m.toFixed(1)}–${mw.toFixed(0)} s)` + (en > 0 ? ` · early L1–${en}: ${em.toFixed(1)}–${emx.toFixed(0)} s` : ""));
+    toast(`Dynamic wait saved: < ${g.toFixed(2)} ${manAdv().dwr ? "g/s" : "g"} (${m.toFixed(1)}–${mw.toFixed(0)} s)` + (en > 0 ? ` · early L1–${en}: ${em.toFixed(1)}–${emx.toFixed(0)} s` : ""));
   } catch (e) { toast("Dynamic wait: " + e.message, true); }
   DW.busy = false; waitRender();
 });

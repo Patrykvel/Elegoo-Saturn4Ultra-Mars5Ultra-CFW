@@ -118,7 +118,7 @@
      tip: "Tilt stage-1 release start speed (°/s). Drops automatically when Dynamic Lift or Auto-Slow slows the start of peel to protect the model.",
      get: (r, l) => l ? l.relV1 : r.relV1},
     {id: "relv2",  p: 2, name: "Release V2",   u: "°/s", c: "--cblue",    ag: "spd",  kind: "step",  on: false,
-     tip: "Tilt stage-2 fast release speed (°/s) after separation or transition angle.",
+     tip: "Planned stage-2 speed. The layer details show the motor command when the peel log includes it.",
      get: (r, l) => l ? l.relV2 : r.relV2},
     {id: "retv1",  p: 2, name: "Return V1",    u: "°/s", c: "--blue",     ag: "spd",  kind: "step",  on: false,
      tip: "Tilt return (retract) stage-1 speed (°/s).",
@@ -209,6 +209,7 @@
     // New merged exports keep the detector's 1-based layer in its own column.
     // Older merged exports stored detector layer N on session row N.
     const peelLayer = hdr.indexOf("peel_layer");
+    const motion = ["s2_cmd_ds", "s2_deg", "snap_fired", "snap_cmd_ds", "snap_deg", "brake_deg", "repull_g", "pull_guard"].map(idx);
     const iL = peelLayer >= 0 ? peelLayer : hdr.indexOf("layer");
     if (iL < 0) return map;
     const iReason = idx("tilt_reason"), iAct = idx("active"), iSh = idx("shortened"), iK = idx("kind"),
@@ -239,6 +240,7 @@
       // Older observer logs store a simulated trigger angle even on a full stroke.
       const fullStroke = iSh >= 0 && c[iSh] === "0" && Number.isFinite(st);
       map.set(layer, {
+        motion: motion[0] >= 0 ? motion.map(j => j >= 0 ? num(c[j]) : NaN) : null,
         tiltReason: iReason >= 0 ? c[iReason] : "",
         layer, active: iAct >= 0 ? +c[iAct] : 0, shortened: iSh >= 0 ? +c[iSh] : 0,
         kind: iK >= 0 ? c[iK] : "", peakG: pg,
@@ -423,6 +425,7 @@
         l.workGdeg = p.workGdeg; l.shapeR = p.shapeR; l.chatterG = p.chatterG;
         l.waitPeaks = p.waitPeaks; l.curveFlags = p.curveFlags; l.curveBins = p.curveBins; l.waitBins = p.waitBins;
         l.startDs = p.startDs; l.shortened = p.shortened; l.tiltReason = p.tiltReason;
+        l.motion = p.motion;
         if (Number.isFinite(p.tMs)) l.tMs = p.tMs;
       }
       if (!Number.isFinite(l.peakG) && Number.isFinite(l.dlPeak)) l.peakG = l.dlPeak;
@@ -2273,6 +2276,8 @@
       return `<span class="tel-d ${cls}">(${pct > 0 ? "+" : ""}${pct.toFixed(0)}%)</span>`;
     };
     const retTxt = Number.isFinite(l.retV2) ? `${f1(l.retV1)} → ${f1(l.retV2, " °/s")}` : f1(l.retV1, " °/s");
+    const [s2, s2Deg, snapped, snapSpeed, snapDeg, brake, repull, held] = l.motion || [];
+    const command = (speed, angle) => speed > 0 ? `${f1(speed)} °/s at ${f1(angle)}°` : "Skipped";
     const cS = Number.isFinite(l.expoUsed) ? Math.min(l.expoUsed, l.cycS || l.expoUsed) : NaN;
     const wS = Number.isFinite(l.waitS) ? Math.min(l.waitS, Math.max(0, (l.cycS || 0) - (Number.isFinite(cS) ? cS : 0))) : NaN;
     const tS = Number.isFinite(l.cycS) ? Math.max(0, l.cycS - (Number.isFinite(cS) ? cS : 0) - (Number.isFinite(wS) ? wS : 0)) : NaN;
@@ -2352,7 +2357,12 @@
       <div class="tel-icard">
         <div class="tel-icard-h"><span class="label">Tilt &amp; Speed</span>${dlBadge}</div>
         <div class="tel-irows">
-          <div class="tel-irow"><span>Release V1 → V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
+          <div class="tel-irow"><span>Release V1 → planned V2</span><b>${f1(l.relV1)} → ${f1(l.relV2, " °/s")}</b></div>
+          ${Number.isFinite(s2) ? `
+          <div class="tel-irow" data-tip-t="Stage 2 command" data-tip-d="Speed limit sent by Dynamic Lift and the angle at that command. The motor may not reach this speed."><span>S2 command</span><b>${command(s2, s2Deg)}</b></div>
+          <div class="tel-irow" data-tip-t="Snap-off" data-tip-d="The final boost can also be the first stage 2 command."><span>Snap-off</span><b>${snapped ? command(snapSpeed, snapDeg) : "Skipped"}</b></div>
+          <div class="tel-irow" data-tip-t="Brake command" data-tip-d="Angle when the controller requested a stop. The motor travels further while slowing down."><span>Brake command</span><b>${brake > 0 ? f1(brake, "°") : "None"}</b></div>
+          <div class="tel-irow" data-tip-t="Renewed tension" data-tip-d="Largest rise after peel detection and before acceleration. Full Auto can keep the full stroke if tension rises again."><span>Renewed tension</span><b>${f1(repull, " g")}${held ? " · Full stroke" : ""}</b></div>` : ""}
           <div class="tel-irow"><span>Return speed</span><b>${retTxt}</b></div>
           <div class="tel-irow" data-tip-t="Start Speed (Auto-Slow)" data-tip-d="Initial stage-1 release speed chosen at the start of the layer by Dynamic Lift and Auto-Slow area-jump protection."><span>Start speed</span><b>${f1(l.startDs, " °/s")}</b></div>
           <div class="tel-irow" data-tip-t="Active Speed Governor" data-tip-d="Explains which rule is currently holding, slowing, or ramping the stage-1 release speed on this layer (e.g. Suction Cup cap, Force deadband, Auto-Slow jump, No-Peel cap)."><span>Speed governor</span><b>${esc(dlReason)}</b></div>

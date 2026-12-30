@@ -161,7 +161,7 @@
     spreason: ["Dynamic Tilt stop reason", "Shows what set the last layer’s stop angle or prevented an early stop. Monitoring only means the angle is a prediction. See Tilt reason in Telemetry for the logged code."],
     spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster. Brake shows the estimated deceleration in °/s² used to time the stop."],
     spvis:   ["Back-Plate Guard (Geometry Gate)", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
-    spsnap:  ["Snap-off Finish", "Adds a quick fast flick during the last 12° before returning to cleanly break off any tiny hanging resin edges."],
+    spsnap:  ["Snap-off Finish", "Allows a brief speed increase in the last 12° of a shortened release. Full Auto can skip it when the load is high, tension returns or braking room is limited. The switch stays on when a layer skips the boost."],
     spmin:   ["Minimum Tilt (°)", "The smallest tilt angle allowed. Even if a layer peels very early, the vat always tilts at least this far before going back up. Your slow start layers always tilt the full 140°."],
     spwin:   ["Safety Margin (°)", "Extra safety tilt after the layer detaches so large or flexible parts pull completely clear of the film before the vat lifts back up."],
     spgrad:  ["Peel Detection Drop (%)", "Tells both Dynamic Lift and Dynamic Tilt when a layer has cleanly peeled. Higher values wait for a bigger drop in force (safer); lower values react sooner (faster)."],
@@ -169,7 +169,6 @@
     dwstate: ["Dynamic Wait", "Watches the force sensor after the build plate lowers and turns on UV the exact moment the resin stops moving, instead of waiting a fixed slicer timer."],
     dwpresets:["Dynamic Wait Presets", "Fills in ready-to-use starting values for thin/fast resin, everyday resin, or thick resin. Review the numbers and press Apply to save."],
     dwg:     ["Settle Threshold (g)", "How still the resin must get before UV turns on. Lower numbers wait longer for sharper details; higher numbers start UV sooner."],
-    dww:     ["Settle Hold Time (s)", "How many seconds the pressure must stay steady before UV turns on. Longer times ignore sensor noise and make sure the resin has truly stopped moving."],
     dwm:     ["Minimum Wait (s)", "Minimum pause after the build plate lowers, even if pressure looks calm right away — gives squished resin a moment to start flowing out."],
     dwmaxw:  ["Maximum Wait (s)", "Safety cap so printing never stalls. Even with thick or cold resin, UV will always turn on once this many seconds pass."],
     dwen:    ["First Layers (Raft)", "Wide starting rafts squish lots of resin and take longer to settle. Set this above 0 to give the first wide base layers their own gentler wait rules without slowing down the rest of the print."],
@@ -178,12 +177,11 @@
     dwemax:  ["Base Maximum Wait (s)", "Safety time cap for the first raft layers so wide bases never hold up the start of a print."],
     dwdb:    ["Wait on Bottom Layers Too", "Uses Dynamic Wait on the first bottom burn-in layers too. Turn this off if you want bottom layers to use the fixed wait time from your slicer."],
     dwrate:  ["Threshold Mode", "Switch between legacy grams-over-window (g) and physical settling rate (g/s). In Rate mode, changing hold time never silently changes how strict settling is."],
-    dwwauto: ["Auto Hold Window", "Automatically picks a responsive sliding window matched to your sensor rate: 0.5 s at 40 Hz (12K / M5U / 16K 40 Hz) or 1.0 s at 5 Hz (stock 16K)."],
     dwarea:  ["Area-Scaled Threshold", "Gently relaxes the settling threshold on larger layers and wide rafts so big cross-sections settle cleanly without excessive waiting."],
     dwscenseg:["Curve Source", "Preview your settings on a simulated relaxation curve or replay the real wait curve from the latest printed layer."],
     traftmode:["Raft Detection Mode", "Fixed N uses the same manual starting-layer count for Dynamic Wait, Tilt Speed, and Dynamic Tilt. Auto-N detects when the raft ends automatically."],
     tramp:   ["Post-Raft Transition Ramp", "Gradually blends Return S2 speed across 0–10 layers after the raft ends to avoid a sudden squish jump."],
-    tmanload:["Load Auto Preset as Base", "One-time copy of Delicate, Balanced, or Fast Physics v2 numbers into your Manual controls as a starting point. Stays 100% Manual afterward."],
+    tmanload:["Load Default Preset into Manual", "One-time copy of Delicate, Balanced (recommended default), or Fast Physics v2 settings into Manual Dynamic Wait, Tilt Speed, Dynamic Lift, and Dynamic Tilt. Stays 100% Manual afterward."],
     "tret-sq":["Max Return Squish (g)", "Optional closed-loop return guard in Manual mode: keeps your fast return speed, and slows landing only if the previous layer's retract squish exceeded this limit (0 = off)."],
     dlsmode: ["Force Limit Mode", "Fixed uses one constant gram limit for all layers. Stress Budget scales the peel limit dynamically with active peeling front (g/cm²) up to your Max Force Cap."],
     "dl-stress":["Stress Budget (g/cm²)", "Target peel stress allowed per cm² of active peeling front when Stress mode is selected (80–700 g/cm²)."],
@@ -365,7 +363,7 @@
     alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
     cfgbackup:["Full Config Backup (.json)", "Downloads a verified backup file (.json, wrapping an MD5-checked archive) of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
     cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup file (.json or legacy .tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
-    tautostat:["Full Auto Live Status", "Shows the peel area, force limit, raft state, FEP stretch and resin viscosity. Neck guard lowers the force limit to protect narrow supports. Static peel raises the minimum release speed when slowing down barely reduces stress."]
+    tautostat:["Full Auto Live Status", "Shows peel area, force limit, raft state, FEP stretch and resin viscosity. Neck guard protects narrow supports. Static peel raises the speed floor when slowing barely reduces stress. After renewed tension, a shape change or a sharp drop in peel work, recovery holds back acceleration for four clean releases. Slow drainage near the plate can extend the settling window during learning."]
   };
 
   const tipEl = document.createElement("div");

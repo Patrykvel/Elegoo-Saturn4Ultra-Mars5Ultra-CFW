@@ -281,28 +281,52 @@ const hex32 = () => Array.from({length: 32}, () => (Math.random() * 16 | 0).toSt
 
 function dot(id, st) { $(id).className = "dot " + (st.ok ? "ok" : st.err === "connecting" ? "" : "bad"); }
 
-// Remaining time. The app's TotalTicks estimate keeps the slicer's waits and runs long when the dynamic wait
-// shortens them, so use the pace of the last layers instead. History entries = [layer, CurrentTicks when the
-// page first saw the layer, exact]; the layer the page meets first is not exact (it may have started earlier).
-const LP = {file: "", hist: []};
+// Remaining time. The app's TotalTicks estimate keeps the slicer's waits and runs long when Dynamic Wait
+// shortens them, so use a trimmed mean of recent clean single-layer durations (immune to pauses, tab sleeps,
+// and isolated slow layers). Falls back to TotalTicks - CurrentTicks until 3 clean layers are timed.
+const LP = {file: "", lastC: 0, lastT: 0, exact: 0, durs: []};
 try { const s = JSON.parse(localStorage.getItem("sgLayerPace") || "null");
-  if (s && typeof s.file === "string" && Array.isArray(s.hist)) { LP.file = s.file; LP.hist = s.hist; } } catch (e) {}
+  if (s && typeof s.file === "string" && Array.isArray(s.durs)) {
+    LP.file = s.file; LP.lastC = s.lastC | 0; LP.lastT = +s.lastT || 0; LP.exact = s.exact ? 1 : 0; LP.durs = s.durs.slice(-30);
+  } } catch (e) {}
 function remainingMs(pi) {
   const c = pi.CurrentLayer, tl = pi.TotalLayer, now = pi.CurrentTicks, file = pi.Filename || "";
   if (!tl || !(c >= 1) || !(now >= 0)) return null;
-  let h = LP.hist, last = h[h.length - 1];
-  if (LP.file !== file || (last && (c < last[0] || now < last[1]))) { LP.file = file; h = LP.hist = []; last = null; }
-  if (!last || last[0] !== c) {
-    h.push([c, now, h.length ? 1 : 0]); if (h.length > 12) h.shift();
-    try { localStorage.setItem("sgLayerPace", JSON.stringify({file, hist: h})); } catch (e) {}
-    last = h[h.length - 1];
+  const paused = pi.Status === 5 || pi.Status === 6;
+  if (LP.file !== file || (LP.lastC > 0 && (c < LP.lastC || now < LP.lastT))) {
+    LP.file = file; LP.lastC = 0; LP.lastT = 0; LP.exact = 0; LP.durs = [];
   }
-  const ex = h.filter(x => x[2]).slice(-6), n = ex.length - 1;      // pace of the last 5 whole layers
+  if (paused) LP.exact = 0;
+  if (c !== LP.lastC) {
+    const prevC = LP.lastC;
+    if (LP.exact && !paused && c === prevC + 1) {
+      const d = now - LP.lastT;
+      if (d >= 500 && d <= 600000) {
+        LP.durs.push(d);
+        if (LP.durs.length > 30) LP.durs.shift();
+      }
+    }
+    LP.lastC = c; LP.lastT = now; LP.exact = (!paused && prevC > 0 && c === prevC + 1) ? 1 : 0;
+    try { localStorage.setItem("sgLayerPace", JSON.stringify(LP)); } catch (e) {}
+  }
+  const n = LP.durs.length;
   let rate, est = false;
-  if (n >= 1) { rate = (ex[n][1] - ex[0][1]) / (ex[n][0] - ex[0][0]); est = n < 3; }
-  else if (c > 1) { rate = now / (c - 1); est = true; }
-  else return null;
-  const inLayer = last[2] ? now - last[1] : 0;
+  if (n >= 3) {
+    const s = LP.durs.slice().sort((a, b) => a - b);
+    const cut = Math.floor(s.length * 0.15);
+    const mid = s.slice(cut, s.length - cut);
+    rate = mid.reduce((a, b) => a + b, 0) / mid.length;
+    est = n < 6;
+  } else if (pi.TotalTicks > now) {
+    return {ms: Math.max(0, pi.TotalTicks - now), est: true};
+  } else if (n >= 1) {
+    rate = LP.durs.reduce((a, b) => a + b, 0) / n;
+    est = true;
+  } else if (c > 1) {
+    rate = now / (c - 1);
+    est = true;
+  } else return null;
+  const inLayer = LP.exact ? Math.min(rate, Math.max(0, now - LP.lastT)) : 0;
   return {ms: Math.max(0, rate * (tl - c + 1) - inLayer), est};
 }
 

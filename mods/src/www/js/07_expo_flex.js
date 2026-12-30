@@ -736,6 +736,11 @@ function tiltAutoRender() {
       b.disabled = TAUTO.busy;
     }
   }
+  const manLoad = $("tmanload");
+  if (manLoad) {
+    manLoad.hidden = taOn;
+    for (const b of manLoad.querySelectorAll("button[data-mload]")) b.disabled = TAUTO.busy;
+  }
   const st = $("tautostat");
   if (st) {
     st.hidden = !taOn;
@@ -873,14 +878,14 @@ function spRender() {
   const P = L && L.peel, box = $("spcard"), TA = tiltAuto(), taOn = !!(TA && TA.on);
   if (!P || !P.ok) return;
   const vis = P.vis ? 1 : 0, snap = P.snap ? 1 : 0;
-  const visTxt = vis ? "ON" : "OFF", snapTxt = snap ? " · snap ON" : "";
+  const visTxt = vis ? "ON" : "OFF", snapTxt = snap ? (taOn ? " · snap enabled" : " · snap ON") : "";
   const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
   const reason = last && tiltReasons.get(P.tilt_reason);
   const lastStop = last && (last[2]
     ? `last stopped at ${last[5].toFixed(0)}° (saved ${(140 - last[5]).toFixed(0)}°)`
     : "last stroke 140°");
   $("spreason").hidden = !reason;
-  $("spreason").textContent = reason ? `Layer ${last[0]} · ${reason}` : "";
+  $("spreason").textContent = reason ? `Layer ${last[0]} · ${reason}${P.snap_fired ? " · Snap-off fired" : ""}` : "";
   if (taOn) {
     $("spstate").textContent = last
       ? `Full Auto · ${lastStop}`
@@ -900,7 +905,7 @@ function spRender() {
     $("spgrad").value = TA.reb; $("spgrad").disabled = true;
     box.querySelectorAll("button[data-sp]").forEach(b => b.disabled = true);
     $("spsave").hidden = true;
-    $("spres").textContent = "Managed by Full Auto · Snap-off finish stays selectable";
+    $("spres").textContent = TA.recovery ? `Peel recovery · ${TA.recovery} clean releases left · Snap-off paused` : "Managed by Full Auto · Snap-off is optional";
     spDiagDraw();
     return;
   }
@@ -940,7 +945,8 @@ function spDiagDraw() {
   const followA = Math.max(0, Math.min(40, num("spwin", d ? d.win : (P ? P.win : 12))));
   const rebPct = Math.max(10, Math.min(80, num("spgrad", d ? d.grad : (P ? P.grad : 35))));
   const gateOn = $("spvis") ? $("spvis").checked : !!(P && P.vis);
-  const snapOn = $("spsnap") ? $("spsnap").checked : !!(P && P.snap);
+  const snapOn = !(L && L.tauto && L.tauto.on && (L.tauto.recovery || L.tauto.raft)) &&
+    ($("spsnap") ? $("spsnap").checked : !!(P && P.snap));
   const TD = (typeof TL !== "undefined" && TL.d) || (typeof tiltNow === "function" && tiltNow()) || (typeof TSTOCK !== "undefined" ? TSTOCK : [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0]);
   const rAng = TD[12], rS1 = Math.max(10, TD[9]), rS2 = Math.max(10, TD[10]);
   const tAng = TD[11], tS1 = Math.max(10, TD[7]), tS2 = Math.max(10, TD[8]);
@@ -1077,7 +1083,7 @@ function spDiagDraw() {
     el.className = "dlpill" + (fullStroke ? " red" : "");
   }
   if ($("spsteps")) {
-    const snapTxt = hasSnap ? " with a final speed boost" : "";
+    const snapTxt = hasSnap ? " with an optional final speed boost" : "";
     const gateTxt = gateOn ? "back-plate guard ON" : "back-plate guard OFF";
     $("spsteps").innerHTML =
       `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--cblue)"></i>1. Minimum tilt (${minA.toFixed(0)}°)</div><small>Never turns back earlier · ${gateTxt}.</small></div>`

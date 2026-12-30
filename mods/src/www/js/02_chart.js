@@ -567,7 +567,8 @@ function renderPrintSignals() {
   if (taOn) {
     if (TA.fl & 8) flags.push(["Suction guard", "bad"]);
     if (TA.fl & 128) flags.push([TA.fn > 0 && TA.fn < 0.99 ? `Neck ×${TA.fn.toFixed(2)}` : "Neck guard", "warn"]);
-    if (TA.fl & 64) flags.push(["Wave tune", "info"]);
+    if (TA.recovery) flags.push([`Peel recovery · ${TA.recovery}`, "warn"]);
+    else if (TA.fl & 64) flags.push(["Wave tune", "info"]);
     if (TA.fl & 16) flags.push(["Overhang", "warn"]);
     if (TA.fl & 4) flags.push([`FEP +${(TA.fep || 0).toFixed(0)}°`, "warn"]);
     if (TA.fl & 32) flags.push([`${vi && vi.cls >= 4 ? "Heavy" : "Viscous"} ${(TA.visc || 1).toFixed(1)}×`, "warn"]);

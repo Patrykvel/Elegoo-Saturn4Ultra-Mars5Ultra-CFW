@@ -122,6 +122,11 @@
           <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>
           <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>
         </div>
+        <div class="seg" id="tmanload" role="group" aria-label="Load default preset into Manual" hidden>
+          <button type="button" data-mload="0">Load Delicate</button>
+          <button type="button" data-mload="1">Load Balanced</button>
+          <button type="button" data-mload="2">Load Fast</button>
+        </div>
         <span class="dlpill lo" id="tautostat" hidden>–</span>
       </div>
     </div>
@@ -149,7 +154,7 @@
         </div>
         <div class="fgrp-box" id="dwset1">
           <div class="tune-row" id="dwratemod">
-            <div class="minw0"><span class="tune-title">Threshold mode</span><div class="sub">Physical g/s stays consistent when changing hold time</div></div>
+            <div class="minw0"><span class="tune-title">Threshold mode</span><div class="sub">Rate (g/s) stays consistent across 5 Hz and 40 Hz sensors</div></div>
             <div class="seg" id="dwrate" role="group" aria-label="Threshold mode">
               <button type="button" data-dwr="0" class="on">Per window (g)</button>
               <button type="button" data-dwr="1">Rate (g/s)</button>
@@ -161,18 +166,6 @@
               <button class="sb" data-w="dwg" data-d="-1" data-st="0.1" aria-label="Lower Settle threshold">−</button>
               <span class="sv g"><input id="dwg" type="number" min="0.05" max="30" step="0.05" inputmode="decimal"><small id="dwgunit">g</small></span>
               <button class="sb" data-w="dwg" data-d="1" data-st="0.1" aria-label="Raise Settle threshold">+</button>
-            </div>
-          </div>
-          <label class="hsw tune-row" id="dwwautorow">
-            <span>Auto hold window <span class="sub sub-xs">0.5 s at 40 Hz · 1.0 s at 5 Hz (recommended)</span></span>
-            <input type="checkbox" id="dwwauto" role="switch">
-          </label>
-          <div class="tune-row" id="dwwbox">
-            <div class="minw0"><label class="tune-title" for="dww">Settle hold time</label><div class="sub">How long pressure must stay steady before UV turns on (0.3–30 s)</div></div>
-            <div class="step tune-nstep">
-              <button class="sb" data-w="dww" data-d="-1" aria-label="Lower Settle hold time">−</button>
-              <span class="sv g"><input id="dww" type="number" min="0.3" max="30" step="0.1" inputmode="decimal"><small>s</small></span>
-              <button class="sb" data-w="dww" data-d="1" aria-label="Raise Settle hold time">+</button>
             </div>
           </div>
           <div class="tune-row">
@@ -396,11 +389,6 @@
           <div class="status" id="tcstate">Off</div>
           <div class="sub">Set how fast the vat tilts down to peel and lifts back flat</div>
         </div>
-        <div class="seg" id="tmanload" role="group" aria-label="Load Auto preset into Manual" hidden>
-          <button type="button" data-mload="0">Delicate base</button>
-          <button type="button" data-mload="1">Balanced base</button>
-          <button type="button" data-mload="2">Fast base</button>
-        </div>
         <div class="seg" id="tblockseg" role="tablist" aria-label="Layer block">
           <button type="button" role="tab" class="on" data-tblk="0" aria-selected="true" id="tblk0">First layers (1–30)</button>
           <button type="button" role="tab" data-tblk="1" aria-selected="false" id="tblk1">Rest of print (&gt;30)</button>
@@ -618,10 +606,10 @@
             </label>
           </div>
           <div class="fgrp-box auto-keep">
-            <label class="hsw tune-row" id="spsnapwrap">
-              <span>Snap-off finish <span class="sub sub-xs">Quick 12° flick at the end to break off tiny hanging strands</span></span>
-              <input type="checkbox" id="spsnap" role="switch">
-            </label>
+            <div class="tune-row" id="spsnapwrap">
+              <div class="minw0"><label class="tune-title" for="spsnap">Snap-off finish</label><div class="sub">Allow a short speed boost in the final 12°. Full Auto checks the load and braking distance first.</div></div>
+              <label class="hsw hsw-bare"><input type="checkbox" id="spsnap" role="switch"></label>
+            </div>
           </div>
           <div class="tfoot">
             <div class="sub" id="spres">Applies from the next layer · saved on the printer</div>

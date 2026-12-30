@@ -283,7 +283,6 @@ function tiltRender() {
     $("tcstate").textContent = TA.raft ? "Full Auto · Raft" : "Full Auto";
     $("tcstate").className = "status auto-st";
     if ($("tblockseg")) $("tblockseg").hidden = true;
-    if ($("tmanload")) $("tmanload").hidden = true;
     if ($("traftmode")) $("traftmode").hidden = true;
     if ($("trampwrap")) $("trampwrap").hidden = true;
     if ($("tretsqbox")) $("tretsqbox").hidden = true;
@@ -304,7 +303,6 @@ function tiltRender() {
     return;
   }
   if ($("tblockseg")) $("tblockseg").hidden = false;
-  if ($("tmanload")) $("tmanload").hidden = false;
   if ($("traftmode")) $("traftmode").hidden = false;
   if ($("tretsqbox")) $("tretsqbox").hidden = false;
   const M = typeof manAdv === "function" ? manAdv() : {ra: 0, rr: 4, rsq: 0};
@@ -808,13 +806,13 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
   const b = e.target.closest("button[data-mload]"); if (!b) return;
   const pre = +b.dataset.mload;
   const presets = [
-    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 0.8, dwmx: 45, egrad: 7.0, emx: 60},
+    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 1.0, dwmx: 45, egrad: 7.0, emx: 60},
     {name: "Balanced", st: 400, r1: 80, r2: 136, t1: 140, t2: 50, min: 45, win: 11, reb: 35, dwg: 5.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60},
-    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.4, dwm: 0.4, dwmx: 30, egrad: 14.0, emx: 45}
+    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.5, dwm: 0.5, dwmx: 30, egrad: 14.0, emx: 45}
   ];
   const p = presets[pre]; if (!p) return;
   if (!await ask({title: `Load ${p.name} base into Manual?`, body: `Replaces your Manual Tilt, Dynamic Wait, Dynamic Lift, and Dynamic Tilt values with the <b>${p.name} (${p.st} g/cm²)</b> Physics v2 starting profile. Stays 100% Manual afterward.`, ok: `Load ${p.name}`})) return;
-  const W = wait(), P = L && L.peel, n = sharedN();
+  const W = wait(), P = L && L.peel, n = 20;
   try {
     await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: 8});
     if (W) {
@@ -823,8 +821,17 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
     }
     const tv = [n, 100, 30, 30, 90, 30, 50, p.t1, p.t2, p.r1, p.r2, 30, 50];
     await cmd("tilt " + tv.join(" "));
-    await cmd(`dynlift 1 8000 1 1`);
+    await cmd(`dynlift 1 4000 1 1`);
     if (P && P.ok) await cmd(spLine(1, {min: p.min, bl: n, win: p.win, grad: p.reb, vis: 1, snap: P.snap ? 1 : 0}));
+    if (typeof DW !== "undefined") { DW.wasAuto = true; DW.sent = null; }
+    TL.dirty = false; TL.nDirty = false; TL.nVal = null; TL.sent = false; TL.d = null; TL.html = {};
+    DLS.dirty = false; DLS.d = null; DLS.html = "";
+    if (typeof SPU !== "undefined") { SPU.dirty = false; SPU.d = null; }
+    if (typeof waitRender === "function") waitRender(wait());
+    tiltRender();
+    dlRender();
+    if (typeof spRender === "function") spRender();
+    if (typeof tiltAutoRender === "function") tiltAutoRender();
     toast(`${p.name} base loaded into Manual`);
   } catch (err) { toast("Load base: " + err.message, true); }
 });

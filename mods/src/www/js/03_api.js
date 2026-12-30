@@ -345,7 +345,7 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwd
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
   "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#alertdismiss", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest",
-  "#dwrate button", "#dwwauto", "label:has(#dwwauto)", "#dwarea", "label:has(#dwarea)", "#traftmode button", "#tmanload button", "#tramp", "#trm", "#trp", "#tret-sq", "#tretsqm", "#tretsqp",
+  "#dwrate button", "#dwarea", "label:has(#dwarea)", "#traftmode button", "#tmanload button", "#tramp", "#trm", "#trp", "#tret-sq", "#tretsqm", "#tretsqp",
   "#dlsmode button", "#dl-stress", "#dlstm", "#dlstp", "#dlneck", "label:has(#dlneck)", "#dlaw", "label:has(#dlaw)", "#dlmin", "#dlminm", "#dlminp", "#dlramp", "#dlrmpm", "#dlrmpp",
   "#rptiltsw", "label:has(#rptiltsw)", "#rptiltmode button", "#rptiltpre button", "#rpmancap"].join(",");
 // The cards made for writing are greyed as a whole while logged out, except their graphs (canvas / svg role="img"): a block of the card

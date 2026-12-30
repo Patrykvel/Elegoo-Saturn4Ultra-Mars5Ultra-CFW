@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.5.4` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.5.5` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`)
 **Plan:** [`docs/plans/project-plan.md`](docs/plans/project-plan.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
 **Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.
 
@@ -8,9 +8,9 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,378/1,378 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **Release V1.5.5** — Full Auto Tilt Control (Experimental, tuned for 40 Hz), Tilt Physics v2, Anti-Warp engine & Calibration Zone, split Bottom/Normal Resin UV caps, 16K continuous heating (45 °C cap) & non-heater mixing, 16K 40 Hz opt-in + Full Auto 5 Hz guidance, and `.lumen` experimental support.
 - **16K 40 Hz opt-in & Full Auto 5 Hz notice** — reverted automatic 40 Hz flashing (`build_mod.sh`, `build_release_patches.py`, `cfw_update.sh`, `sgwebd.tcl`), restored 16K gauge variants in CFW Builder with stronger 40 Hz recommendation, updated `#welcomedlg` 40 Hz banner for Full Auto, and added a 5 Hz detected modal on Full Auto enable with direct jump to `System → Diagnostics & Services → Force sensor 40 Hz mode`. `build_www.py`, `check_www.sh`, `audit_gui.py`, and `test_sgwebd_host.py` (15/15) passed.
 - **Manual Balanced defaults, ETA & UX polish** — aligned Manual defaults with Balanced v2 (`4000 g` cap, Delicate `dw_min=1.0 s`, Fast `0.5 s`), moved `Load Delicate/Balanced/Fast` to top Tilt Control bar with instant 4-tab sync, removed `Auto hold window` / `Settle hold time` UI clutter (always auto `0.5 s @ 40 Hz / 1.0 s @ 5 Hz`), fixed `#dwarea` switch, muted modal `suction` popup, and hardened WebGUI ETA (`remainingMs` 30-layer trimmed mean). `sgautotest`, `sgpeeltest`, `check_www.sh`, and 12K Rev B `AA=1` build passed.
-- **v1.5.4 local rebuild** — Full Auto recovery and resin UV caps. Pre-release checks, 6/6 round trips and asset MD5 passed. No publish or deployment.
 - **Resin UV caps** — Bottom UV and Normal UV per thickness, linear transition, legacy shared UV, EFC/Anti-Warp GOO. Host C/JS, Jim Tcl, check_www and 12K Rev B AA=1 passed. Live UV unverified. See docs/exposure_edit.txt.
 - **Full Auto peel recovery** — renewed pull before acceleration, four clean releases after anomalies, guarded Snap-off in all presets, low-Z wait/S2 scaling, motor commands in CSV and Telemetry, corrected audit indexing. Korok MULTI_GATE bin replay flagged figures L717/731/734 and none in Base. Four sanitized host suites, Python/Jim tests, WebGUI and 12K Rev B ARM passed. Hardware validation pending.
 ## Known Gaps

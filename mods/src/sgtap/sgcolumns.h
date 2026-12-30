@@ -27,4 +27,7 @@ static const char *const csv_cols[][2] = {
     {"z_step_um", "Step from the previous layer, µm (first layer: its height above the Z zero)"},
     {"t_wait_hms", "Time since the start of the first wait of the session, hh:mm:ss (empty before it)"},
     {"heat_on", "Tank heater output: 1 = on, 0 = off (from the app's heat_control on / off lines; also while the dashboard's pre-heat or the heating during the print runs)"},
+    {"heat_target", "Effective print target in C including boost (not the idle preheat target)"},
+    {"heat_decision", "Latest print controller decision: request = asks for heat, stock = stock control, otherwise reason for no request"},
+    {"heat_mode", "App heater mode at sample: 0 off, 1 warm-up, 2 print pulse, 3 preheat"},
 };

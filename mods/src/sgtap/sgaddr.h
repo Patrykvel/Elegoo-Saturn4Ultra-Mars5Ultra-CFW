@@ -692,6 +692,10 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_HAS_HEATER     1
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8ac10u
+#define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */
+static const struct { uint32_t a, w; } heat_range_sig_target[] = {
+    {0x8a384, 0xe59821ac}, {0x8a388, 0xe0433002}, {0x8a394, 0xeeb47ae7},
+};
 #define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
 #define SG_UV_PWM_FPGA    1
 #define SG_SPI_RAW_STREAM 0
@@ -873,6 +877,10 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_HAS_HEATER     1
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8aae0u
+#define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */
+static const struct { uint32_t a, w; } heat_range_sig_target[] = {
+    {0x8a254, 0xe59821ac}, {0x8a258, 0xe0433002}, {0x8a264, 0xeeb47ae7},
+};
 #define SG_GAUGE_CS1237   0               /* UART /dev/ttyS1 strain gauge board (~5 Hz) */
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 0

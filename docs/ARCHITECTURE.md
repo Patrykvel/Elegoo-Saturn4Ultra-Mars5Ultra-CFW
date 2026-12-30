@@ -115,7 +115,7 @@ the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by
 Active Anti-Warp (`sgaw.c`, AA only, default OFF) and optional diagnostics (`/customer/mod/sgaw_probe` at startup) are disabled by `/customer/mod/sgaw_disable` or `/customer/mod/sgefc_disable`. See [plan and notes](plans/plan_anti_warp.md).
 
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
-`sgcam_disable`, `sgheat_disable`, `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `sgdet_disable`, `sglevel_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`, `sgaw_disable`,
+`sgcam_disable`, `sgheat_disable`, `sgheat_range_disable` (16K print restart hysteresis only), `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `sgdet_disable`, `sglevel_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`, `sgaw_disable`,
 `sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the vat out): `touch /media/mmcblk0p2/sglog/DRYRUN` before the print; deleted ~5 s after the job ends (`sgmx.c`, `live.json` `mx.dry`).

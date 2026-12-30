@@ -494,6 +494,70 @@ static void test_viscosity_auto_heat_boost(void)
     assert(vboost_step(&vb, &in) == 0 && vb.boost_c == 0);
 }
 
+static void test_print_target_30_to_35(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in = base_in(1000);
+    pheat_reset(&c);
+    in.wait_active = 1;
+    in.wait_max_ms = 5000;
+    in.temp_c = 30.1;
+    in.target_c = 30;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "hold"));
+    in.target_c = 35;
+    for (int tick = 1; tick <= 60; tick++) {
+        in.now_ms += 50;
+        in.now_us = in.now_ms * 1000;
+        in.wait_el_ms = tick * 50;
+        in.temp_c = tick < 30 ? 30.1 : 31.1;
+        assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request"));
+    }
+    in.wait_el_ms = 4700;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "pre_uv"));
+    in.wait_active = 0;
+    in.uv_pwm_on = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "uv_pwm"));
+    in.uv_pwm_on = 0;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request"));
+}
+
+static void test_stock_restart_band(void)
+{
+    for (int target = 35; target <= 45; target += 10) {
+        struct pheat_ctl c;
+        struct pheat_in in = base_in(1000);
+        int32_t range = 5, saved = 0;
+        pheat_reset(&c);
+        in.target_c = target;
+        in.temp_c = target - 1.1;
+        in.exposing = 1;
+        assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+        in.exposing = 0;
+        assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
+        assert(!(in.temp_c < target - range)); /* stock would refuse */
+        pheat_range_update(&range, &saved, 1);
+        pheat_range_update(&range, &saved, 1);
+        assert(range == 1 && saved == 5 && in.temp_c < target - range);
+        pheat_range_update(&range, &saved, 0); /* machine save */
+        assert(range == 5 && !saved);
+        pheat_range_update(&range, &saved, 1);
+        in.temp_c = target - 0.5;
+        assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
+        pheat_range_update(&range, &saved, c.ours);
+        assert(range == 5 && !saved);
+    }
+    int32_t range = 5, saved = 0;
+    pheat_range_update(&range, &saved, 1);
+    range = 3; /* another writer changed it before release */
+    pheat_range_update(&range, &saved, 0);
+    assert(range == 3 && !saved);
+    for (int i = 0; i <= 1; i++) {
+        range = i;
+        pheat_range_update(&range, &saved, 1);
+        assert(range == i && !saved);
+    }
+}
+
 int main(void)
 {
     test_pre_print_and_stock_modes();
@@ -504,6 +568,8 @@ int main(void)
     test_runaway_and_disable_reset();
     test_warmup_plateau_guard();
     test_viscosity_auto_heat_boost();
-    puts("sgheattest: ALL PASSED (8 suites)");
+    test_print_target_30_to_35();
+    test_stock_restart_band();
+    puts("sgheattest: ALL PASSED (10 suites)");
     return 0;
 }

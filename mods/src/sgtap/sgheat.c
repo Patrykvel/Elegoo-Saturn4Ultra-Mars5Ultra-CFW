@@ -23,7 +23,11 @@
  * Kill switch: /customer/mod/sgheat_disable (checked at start).
  */
 
+#include "sgheat_ctl.h"
+
 #if SG_HAS_HEATER
+static int h_range_ok;
+static int32_t h_range_saved; /* under zlim_lock */
 #define H_DEV      SG_H_DEV    /* heater: +0 sensor present, +4 vat C (float), +0x114 state,
                                   +0x118 ok (u8). state: 0 off, 1 print warm-up, 2 pulse, 3 pre-heat */
 #define H_SETSTATE SG_H_SETSTATE /* void set_heater_state(int) */
@@ -72,6 +76,12 @@ static void sgheat_init(void)
             return;
     h_ok = 1;
     h_heat = SG_HAS_HEATER;
+#if SG_HAS_HEATER
+    h_range_ok = !SG_READONLY && access("/customer/mod/sgheat_range_disable", F_OK) != 0;
+    for (unsigned i = 0; i < sizeof heat_range_sig_target / sizeof heat_range_sig_target[0]; i++)
+        if (HW(heat_range_sig_target[i].a) != heat_range_sig_target[i].w)
+            h_range_ok = 0;
+#endif
     z_load();
     if (!SG_READONLY && HI(Z_LIMIT) == Z_LIM_OFF) {
         HI(Z_LIMIT) = SG_MS_FOREIGN_DEF;
@@ -318,8 +328,34 @@ static void sg_tprint_restore(void)
     pthread_mutex_unlock(&zlim_lock);
 }
 
-/* Safe wrapper around H_SAVEMACH(): temporarily restores any active Z_LIMIT or warm-up target override
- * so temporary RAM overrides can NEVER be persisted to /media/mmcblk0p1/machine_param_ref.bin. */
+static void sg_print_range_locked(int request)
+{
+#if SG_HAS_HEATER
+    if (h_range_ok) {
+        unsigned mode = HW(H_DEV + 0x114);
+        pheat_range_update(&HI(H_MACH + SG_MACH_TANK_RANGE2), &h_range_saved,
+                           request && (mode == 0 || mode == 2));
+    }
+#else
+    (void)request;
+#endif
+}
+
+static void sg_print_range(int request)
+{
+#if SG_HAS_HEATER
+    if (!h_range_ok)
+        return;
+    pthread_mutex_lock(&zlim_lock);
+    sg_print_range_locked(request);
+    pthread_mutex_unlock(&zlim_lock);
+#else
+    (void)request;
+#endif
+}
+
+/* Restore RAM overrides before the machine saver. The next 20 Hz print
+ * tick re-applies range2 only if it still needs a pulse. */
 static int sg_save_mach(void)
 {
     int rc, swapped = 0, t_swapped = 0;
@@ -345,6 +381,7 @@ static int sg_save_mach(void)
             t_swapped = 1;
         }
     }
+    sg_print_range_locked(0);
     rc = ((int (*)(void))(uintptr_t)H_SAVEMACH)();
     if (swapped && HI(Z_LIMIT) == real_val)
         HI(Z_LIMIT) = tmp_val;

@@ -62,6 +62,23 @@
 #define PHEAT_PREUV_TIMEOUT_MS 15000ull
 #endif
 
+/* Stock mode 0 clears the latch before UV. Mode 2 then needs T < target
+ * minus range2. Narrow wide restart bands only for our active pulse.
+ * A saved value > 1 marks ownership. Never undo a concurrent stock edit. */
+static inline void pheat_range_update(volatile int32_t *range, int32_t *saved, int pulse)
+{
+    int32_t cur = *range;
+    if (*saved && cur != 1)
+        *saved = 0;
+    if (pulse && cur > 1) {
+        *saved = cur;
+        *range = 1;
+    } else if (!pulse && *saved) {
+        *range = *saved;
+        *saved = 0;
+    }
+}
+
 enum pheat_act {
     PHEAT_ACT_NONE = 0,
     PHEAT_ACT_OFF  = 1,
@@ -92,6 +109,7 @@ struct pheat_in {
 };
 
 struct pheat_ctl {
+    const char *decision; /* last controller tick, string literals only */
     int ours;
     int armed;
     int pre_uv;
@@ -136,11 +154,14 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
     if (!in->p_valid || !in->enabled || in->last_or_done || in->log_paused_or_idle) {
         int was_ours = c->ours;
         pheat_reset(c);
+        c->decision = !in->p_valid ? "no_job" : !in->enabled ? "disabled" :
+                      in->last_or_done ? "finished" : "paused_idle";
         return was_ours ? PHEAT_ACT_OFF : PHEAT_ACT_NONE;
     }
 
     /* 2. Stock print warm-up (1) or pre-heat (3): hands off */
     if (in->hw_mode == 1u || in->hw_mode == 3u) {
+        c->decision = "stock";
         c->ours = 0;
         c->run_us = 0;
         return PHEAT_ACT_NONE;
@@ -148,6 +169,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
 
     /* 3. Pre-print phases (calibrate, probe, level, start, heat) */
     if (in->pre_print_phase) {
+        c->decision = "pre_print";
         int was_ours = c->ours;
         c->ours = 0;
         c->armed = 0;
@@ -167,12 +189,14 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         c->last_t0 = in->wait_t0;
     }
     if (!c->armed) {
+        c->decision = "unarmed";
         int was_ours = c->ours;
         c->ours = 0;
         c->run_us = 0;
         return was_ours ? PHEAT_ACT_OFF : PHEAT_ACT_NONE;
     }
     if (c->act_ms && in->now_ms > c->act_ms && (in->now_ms - c->act_ms) >= PHEAT_STALL_MS) {
+        c->decision = "stall";
         c->armed = 0;
         c->ours = 0;
         c->run_us = 0;
@@ -193,6 +217,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         c->pre_uv_ms = in->now_ms;
     }
     if (uv_now || c->pre_uv) {
+        c->decision = in->exposing ? "exposure" : in->uv_pwm_on ? "uv_pwm" : "pre_uv";
         c->ours = 0;
         c->run_us = 0;
         return PHEAT_ACT_OFF;
@@ -200,6 +225,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
 
     /* 6. Hard ceiling & thermal runaway guard */
     if (c->runaway) {
+        c->decision = "runaway";
         c->ours = 0;
         c->run_us = 0;
         return PHEAT_ACT_OFF;
@@ -209,6 +235,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
     if (hard_cap > PHEAT_HARD_CAP_C)
         hard_cap = PHEAT_HARD_CAP_C;
     if (!in->temp_ok || in->target_c < PHEAT_TMIN || in->target_c > PHEAT_TMAX || in->temp_c >= hard_cap) {
+        c->decision = !in->temp_ok ? "sensor" : in->temp_c >= hard_cap ? "ceiling" : "bad_target";
         c->ours = 0;
         c->run_us = 0;
         return PHEAT_ACT_OFF;
@@ -221,6 +248,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
             c->run_us = in->now_us ? in->now_us : 1ull;
             c->run_start_c = in->temp_c;
         } else if (in->now_us > c->run_us && (in->now_us - c->run_us) >= PHEAT_RUNAWAY_US) {
+            c->decision = "runaway";
             c->runaway = 1;
             c->runaway_alert = 1;
             c->ours = 0;
@@ -243,6 +271,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         c->gov_off_us = 0;
     }
     if (c->gov_off_us || (!c->ours && in->temp_c > (double)in->target_c - PHEAT_ON_BELOW)) {
+        c->decision = c->gov_off_us ? "hold" : "deadband";
         c->ours = 0;
         c->run_us = 0;
         return PHEAT_ACT_OFF;
@@ -252,6 +281,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         c->run_us = in->now_us ? in->now_us : 1ull;
         c->run_start_c = in->temp_c;
     }
+    c->decision = "request";
     c->ours = 1;
     c->layer_heated = 1;
     return PHEAT_ACT_ON;

@@ -137,3 +137,48 @@ FORK UPDATE: 12K NO-HEATER TARGETS & RESIN MIXING FALLBACK
   while leaving `Pre-heat now` (`HB(H_UI + 0x15)`) untouched; silently ignored on
   12K/M5U (`h_heat == 0`) so resin profiles remain portable across models.
 - See docs/port_12k.txt for 12K hardware differences.
+
+
+16K Rev B V1.5.7B, 2026-12-29 diagnostic bundle (print started 14:28:19)
+- At sensor init (17712 ms since boot), true and fake print targets both 35 C.
+  At print setup (167747 ms), tank_heat_switch=0. No mode 1 warm-up. First mode 2
+  at 844710 ms (layer 16). Later live.json: hp=1, tpre=tprint=eff_t=35, sensor=ready=1.
+- Mode 2 is a request. At 994043 ms it produced heat_control on, then off at
+  1024296 ms. At 1026702..1054385 ms mode 2 was accepted for 27.683 s without
+  heat_control on (sensor 30.009 C immediately before entry).
+- Across log1 + log2 after printer_main_routine enter at 102652 ms, 411 complete
+  0->2->0 intervals, 38 with heat_control on. All 355 intervals starting at
+  >=30.02 C (nearest 2 Hz CSV sample) lacked an ON event. heat_w records CFW
+  demand only. This does not establish a universal 30 C cutoff for all prints.
+
+Rev B V1.5.7B stock thermostat (read-only disassembly, tank_temp_sensor 0x8a058)
+- r5 = H_DEV, r8 = SG_MACH. Mode dispatch 0x8a21c. Mode 0 clears the heat
+  demand latch at H_DEV+0x11c (0x8a234..238). Mode 1 can set it on entry
+  (0x8a30c -> 0x8a3d4). Mode 2 always goes to 0x8a314, without that shortcut.
+- Mode 2 starts with SG_MACH+0x198 and applies the same integer compensation
+  as line 687 ("true heat target"). Line 688 logs the raw value. Both were 35.
+  0x8a364..3a8 clears demand above compensated target + tank_heat_temperature_range
+  (+0x1a8), sets it strictly below target - tank_heat_temperature_range2 (+0x1ac),
+  otherwise keeps the previous latch. Thus every mode 0 observed during UV
+  forces the next pulse to qualify at the lower threshold again. The nonzero
+  mode output check at 0x8a4e8..554 also has a 1000 ms interval.
+- Full backup 2026-12-29 15:45:05 (machine_param_ref.bin CRC verified):
+  print and preheat targets 35 C, range=1, range2=5, all three compensation
+  values zero. After mode 0, mode 2 therefore requires T < 35 - 5 = 30 C.
+  A model with range2=1 instead permits a restart below 34 C, subject to all
+  other guards. This is a threshold calculation only, not a hardware test.
+  No fixed 30 C comparison in this path. No stock code or settings changed.
+
+
+CFW mode 2 restart band (16K Rev A/B)
+- After a signature check of the range2 load, subtraction and comparison, narrow
+  SG_MACH+0x1ac to 1 C only for CFW print pulse requests if originally >1.
+  Mode 1 and 3 never acquire the override. Release on UV block, thermostat OFF,
+  pause, end or lost job. sg_save_mach restores before saving, even on failure.
+  A subsequent print tick can request it again. A stock write that changes the
+  field away from 1 supersedes our saved value. Stock saves outside the CFW
+  wrapper have not been verified on hardware.
+- Disable just this override at startup with /customer/mod/sgheat_range_disable.
+  At 45 C with zero compensation and original range2=5, the stock restart
+  threshold changes from <40 to <44 C. CFW requests OFF at 44.5 C or earlier
+  for UV and other guards. Neither value guarantees the actual temperature.

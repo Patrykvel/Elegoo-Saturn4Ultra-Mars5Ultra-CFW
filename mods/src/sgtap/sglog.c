@@ -53,7 +53,7 @@ static int k_ok(double k);
 static int sgheat_temp(double *c);
 static void sgheat_tick(void);
 /* sgwait.c */
-static void sgwait_csv(char *buf, size_t len);
+static void sgwait_csv(char *buf, size_t len, char *heat_diag, size_t diag_len);
 static void sgtilt_csv(char *buf, size_t len);
 static void sgexpo_csv(char *buf, size_t len);
 static void sgexpo_plan_csv(char *buf, size_t len);
@@ -964,7 +964,7 @@ static void csv_open(void)
     csv_printf("units=value = raw/100 - zero (chitu sg units, e.g. probe ths 55, level 4000)\n");
     csv_printf("k=%.2f\ngrams=g = (raw - ref) / k, ref = zero*100 until calibrate ends\n", s_k);
     csv_printf("columns=time_utc,t_s,layer,phase,"
-               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on\n");
+               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on,heat_target,heat_decision,heat_mode\n");
     csv_printf("column_help:\n");
     for (unsigned i = 0; i < sizeof csv_cols / sizeof csv_cols[0]; i++)
         csv_printf("  %-10s = %s\n", csv_cols[i][0], csv_cols[i][1]);
@@ -975,7 +975,7 @@ static void csv_open(void)
     csv_fd = real_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     csv_bytes = 0;
     csv_printf("time_utc,t_s,layer,phase,"
-               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on\n");
+               "g,g_min,g_max,tank_c,wait_s,wait_end,heat_w,cpu,rel_v1,rel_v2,sep_deg,sep_kind,ret_v1,ret_v2,dl_peak_g,dl_f,expo_file,expo_set,expo_used,z_ret_mm,z_step_um,t_wait_hms,heat_on,heat_target,heat_decision,heat_mode\n");
     /* line 2: one quoted description per column (cell 0 embeds printer metadata); data starts on line 3 */
     csv_printf("\"%s [%s; %.1fx%.1fmm; h=%d; cs=%d]\"", csv_cols[0][1],
                SG_BOARD, (double)SG_LCD_MM_W, (double)SG_LCD_MM_H,
@@ -1082,7 +1082,7 @@ static void csv_row(void)
 {
     int32_t last, mn, mx;
     int n, have;
-    char ts[32], layer[12], tank[16] = "", wait[40], cpu[12] = "", tilt[96], expo[48], zmon[40], thms[16] = ",";
+    char ts[32], layer[12], tank[16] = "", wait[40], heat_diag[48], cpu[12] = "", tilt[96], expo[48], zmon[40], thms[16] = ",";
     double cp;
     double tc;
     struct timespec rt;
@@ -1118,7 +1118,7 @@ static void csv_row(void)
     }
     if (sgheat_temp(&tc))
         snprintf(tank, sizeof tank, "%.2f", tc);
-    sgwait_csv(wait, sizeof wait);
+    sgwait_csv(wait, sizeof wait, heat_diag, sizeof heat_diag);
     sgtilt_csv(tilt, sizeof tilt);
     sgexpo_csv(expo, sizeof expo);
     if (strcmp(wait, ",,,") != 0 && strcmp(expo, ",,,") == 0)       /* the wait row also carries the planned exposure of its layer (z_ret_mm / z_step_um are on it already) */
@@ -1135,12 +1135,12 @@ static void csv_row(void)
     {
         const char *ph = sgphase_app(s_phase);
         if (have)
-            csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d\n", ts,
+            csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d%s\n", ts,
                        rt.tv_nsec / 1000000, (now - s_start_us) / 1e6, layer, ph,
-                       (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
+                       (last - s_ref) / s_k, (mn - s_ref) / s_k, (mx - s_ref) / s_k, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag);
         else
-            csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d\n", ts, rt.tv_nsec / 1000000,
-                       (now - s_start_us) / 1e6, layer, ph, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out());
+            csv_printf("%s.%03ld,%.3f,%s,%s,,,,%s%s,%s%s%s%s%s,%d%s\n", ts, rt.tv_nsec / 1000000,
+                       (now - s_start_us) / 1e6, layer, ph, tank, wait, cpu, tilt, expo, zmon, thms, sgheat_out(), heat_diag);
     }
 }
 

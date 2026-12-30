@@ -187,6 +187,8 @@ static struct {
     int csv_pending;                   /* one CSV row carries the finished wait */
     float csv_used;
     int csv_end, csv_heated;
+    int heat_target;
+    const char *heat_decision;
     int tare_pending, tare_layer;      /* tare in the wait: new zero for sgweb.c */
     double tare_raw;
 } wstat;
@@ -1232,8 +1234,8 @@ static int heater_on(void)
     return 0;
 }
 
-/* THERMOSTAT of a heated wait (during the wait test the vat kept rising above the target): the app's heater mode 2 (pulse, what Wait & heat
- * sets) has no temperature control, so a long wait heated without end. While a wait is heated we hold the "heating during print" target (live +0x198):
+/* THERMOSTAT of a heated wait (during the wait test the vat kept rising above the target): Rev B mode 2 has its own
+ * hysteresis (docs/tank_heating.txt), so a pulse request does not guarantee output. While a wait is heated we hold the "heating during print" target (live +0x198):
  * the heater goes OFF (mode 0) at TARGET - 0.5 C; for the next 30 s it stays off (the heat still flowing in lifts the vat by about 0.9 C after the
  * switch-off); after that it goes ON again (mode 2) as soon as the vat is at or below TARGET - 1.0 C. Called at 20 Hz while the wait is heated;
  * *off_t = the time (us) WE switched it off, 0 = we did not. A stop of the wait (heater_off / wt_heater_off) still sets mode 0 only if it is 2. */
@@ -1290,8 +1292,6 @@ static int heat_start(uint64_t *off_t)
     return heater_on();
 }
 
-#include "sgheat_ctl.h"
-
 static struct pheat_ctl pheat = { .last_layer = -1, .seen_layer = -1 };
 static struct wup_ctl wup;
 static struct vboost_ctl vboost = { .last_layer = -1 };
@@ -1300,6 +1300,7 @@ static void print_heat_off(void)
 {
     if (pheat.ours && h_heat && !SG_READONLY && HW(H_DEV + 0x114) == 2)
         HW(H_DEV + 0x114) = 0;
+    sg_print_range(0);
     sg_tprint_restore();
     wup_reset(&wup);
     vboost_reset(&vboost);
@@ -1311,6 +1312,8 @@ static void print_heat_off(void)
     pthread_mutex_unlock(&zlim_lock);
     pthread_mutex_lock(&wlock);
     wstat.heating = 0;
+    wstat.heat_target = 0;
+    wstat.heat_decision = NULL;
     pthread_mutex_unlock(&wlock);
 }
 
@@ -1319,6 +1322,7 @@ static int print_heat_block_uv(uint64_t now_ms, double el)
     int was_on = pheat_block_uv(&pheat, now_ms) || wc.heating;
     if (h_heat && !SG_READONLY && HW(H_DEV + 0x114) == 2)
         HW(H_DEV + 0x114) = 0;
+    sg_print_range(0);
     if (wc.heating) {
         wc.heating = 0;
         wc.off_ms = el;
@@ -1332,13 +1336,14 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
     struct wup_in win;
     enum pheat_act act;
     enum wup_act wact;
-    uint8_t ph;
+    uint8_t ph, hp;
     if (!h_heat || SG_READONLY)
         return;
     memset(&win, 0, sizeof win);
     win.now_ms = now_ms;
     win.p_valid = (P != 0 && !(P & 3));
-    win.enabled = (HB(H_UI + 0x14) && HW(H_DEV) && HB(H_DEV + 0x118));
+    hp = HB(H_UI + 0x14);
+    win.enabled = (hp && HW(H_DEV) && HB(H_DEV + 0x118));
     win.in_warmup = (HW(H_DEV + 0x114) == 1u);
     win.temp_ok = sgheat_temp(&win.temp_c);
     win.target_c = sg_tprint_real();
@@ -1435,7 +1440,9 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
             HW(H_DEV + 0x114) = 0;
         if (wc.active)
             wc.heating = 0;
-    } else if (act == PHEAT_ACT_ON) {
+    }
+    sg_print_range(act == PHEAT_ACT_ON);
+    if (act == PHEAT_ACT_ON) {
         if (HW(H_DEV + 0x114) == 0)
             HW(H_DEV + 0x114) = 2;
         if (wc.active) {
@@ -1451,6 +1458,9 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
     }
     pthread_mutex_lock(&wlock);
     wstat.heating = pheat.ours;
+    wstat.heat_target = in.target_c;
+    wstat.heat_decision = !hp ? "disabled" :
+                          !win.enabled ? "not_ready" : pheat.decision;
     pthread_mutex_unlock(&wlock);
 }
 
@@ -2258,6 +2268,7 @@ static void prearm_wait(uintptr_t P)
             pheat_block_uv(&pheat, mono_raw_ms());
             if (HW(H_DEV + 0x114) == 2)
                 HW(H_DEV + 0x114) = 0;
+            sg_print_range(0);
         }
     }
     if (want_ms < 500.0 || want_ms <= (double)orig + (double)extra)
@@ -2430,7 +2441,7 @@ static void sgwait_tick(int reload)
 }
 
 /* ",wait_s,wait_end,heat_w" for the CSV row: filled once per finished wait */
-static void sgwait_csv(char *buf, size_t len)
+static void sgwait_csv(char *buf, size_t len, char *heat_diag, size_t diag_len)
 {
     static const char *const ends[] = {"settled", "max", "off"};
     pthread_mutex_lock(&wlock);
@@ -2439,6 +2450,11 @@ static void sgwait_csv(char *buf, size_t len)
     else
         snprintf(buf, len, ",,,");
     wstat.csv_pending = 0;
+    if (h_heat && wstat.heat_decision)
+        snprintf(heat_diag, diag_len, ",%d,%s,%u", wstat.heat_target,
+                 wstat.heat_decision, (unsigned)HW(H_DEV + 0x114));
+    else
+        snprintf(heat_diag, diag_len, ",,,");
     pthread_mutex_unlock(&wlock);
 }
 

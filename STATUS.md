@@ -9,6 +9,7 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,378/1,378 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **Full Auto WebGUI** — synchronized layer labels, release speeds, peel travel, stock comparison and Wait/Lift/Tilt diagrams. Live layers and Last require manual selection. Simulated 4-tab Node replay + Manual return and check_www passed. Live print pending.
 - **Tilt log cases** — added `docs/tilt_log_cases_PL.md` with labeled ground-truth windows and Tilt v2 / ML features from `KorokDiorama-figures`.
 - **Full Auto guide** — manual §11a, README and GitHub Pages explain Manual preset loading, per-layer tuning and model-specific force limits.
 - **Tilt Physics notes** — checked viscosity hysteresis, S2 scaling and wait changes against `85423d7`, linked the resin measurement workflow and split UV limits.

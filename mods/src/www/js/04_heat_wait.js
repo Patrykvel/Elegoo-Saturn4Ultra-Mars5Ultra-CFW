@@ -303,7 +303,7 @@ $("pcfloor").addEventListener("click", () => plateSend("zmove floor"));
 $("pcstop").addEventListener("click", () => plateSend("zstop"));
 
 // ---------- dynamic wait after retract (sgwait.c, Variant B: "wait ..." + "waitearly N EGRAD EMIN EMAX") ----------
-const DW = {open: false, busy: false, hov: null, vmode: null, diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
+const DW = {open: false, busy: false, hov: null, vmode: "sim", diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 function manAdv() {
   const M = L && L.man;
   return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 400, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
@@ -395,7 +395,9 @@ $("wbars").parentElement.addEventListener("pointerleave", () => { if (DW.hov != 
 addEventListener("resize", () => { const W = wait(); if (W && !$("dwcard").hidden) waitBars(W); });
 function waitBars(W) {
   const svg = $("wbars"), w = Math.max(240, svg.clientWidth || 520), h = 132;
-  const bkey = JSON.stringify([w, W.last || [], W.max || 0, !!W.dw, W.en || 0, W.emax || 0, DW.hov]);
+  const A = tiltAuto(), auto = !!A?.on;
+  if (auto && !W.fixed && !W.rpw) W = {...W, max: A.dwmx};
+  const bkey = JSON.stringify([auto, w, W.last || [], W.max || 0, !!W.dw, W.en || 0, W.emax || 0, DW.hov]);
   if (svg.dataset.bkey === bkey) { waitLastInfo(W); return; }
   svg.dataset.bkey = bkey;
   const padL = 6, padR = 54, top = 16, base = 100, pw = w - padL - padR, ph = base - top;
@@ -403,7 +405,7 @@ function waitBars(W) {
   const wMax = W.max || 0;
   const mx = last.length ? Math.max(2, maxBar * 1.2, wMax > 0 && wMax <= maxBar * 1.6 ? wMax * 1.08 : 0) : Math.max(wMax, 1);
   const n = 30, sw = pw / n, bw = Math.max(3, Math.min(18, sw * 0.68)), bxOff = (sw - bw) / 2;
-  const ceilOf = x => W.dw ? effMax(W, x[0]) : wMax;
+  const ceilOf = x => !auto && W.dw ? effMax(W, x[0]) : wMax;
   const yOf = v => Math.max(top, Math.min(base, base - (v / mx) * ph));
   const ceils = last.length ? last.map(ceilOf) : [];
   const hasMixedCeil = W.dw && ceils.length > 1 && Math.min(...ceils) !== Math.max(...ceils);
@@ -463,7 +465,7 @@ function waitLastInfo(W) {
   $("wtavg").textContent = avg.toFixed(1) + " s"; $("wtavgs").textContent = `of the last ${last.length}`;
   $("wtmin").textContent = mn ? mn[1].toFixed(1) + " s" : "–"; $("wtmins").textContent = mn ? "Layer " + sessionLayerNumber(mn[0]) : "no settled wait";
   $("wtmax").textContent = mx ? mx[1].toFixed(1) + " s" : "–"; $("wtmaxs").textContent = mx ? "Layer " + sessionLayerNumber(mx[0]) : "no settled wait";
-  $("wtcap").textContent = `${cap} of ${last.length}`; $("wtcaps").textContent = W.max > 0 ? `${W.rpw ? "resin wait" : W.dw ? "max wait" : "slicer wait"} ${W.max.toFixed(1).replace(/\.0$/, "")} s` : "";
+  $("wtcap").textContent = `${cap} of ${last.length}`; $("wtcaps").textContent = W.max > 0 ? `${W.rpw ? "resin wait" : W.dw || tiltAuto()?.on ? "max wait" : "slicer wait"} ${W.max.toFixed(1).replace(/\.0$/, "")} s` : "";
 }
 
 function waitRender() {
@@ -537,11 +539,11 @@ function waitRender() {
     const viscTxt = TA.visc > 1.15 ? ` · visc ${TA.visc.toFixed(1)}×` : "";
     $("dwsub").textContent = `${raftTxt}Settle < ${TA.dwg.toFixed(2)} g for ${TA.dww.toFixed(1)} s · wait ${TA.dwm.toFixed(1)}–${TA.dwmx} s${viscTxt}` +
       (W.n ? ` · ${W.n} layers (${W.ns} settled)` : "");
-    $("dwbotn").textContent = W.botf ? `· this print: ${W.botn} layers (Auto-N)` : `· Auto-N raft detection`;
+    $("dwbotn").textContent = TA.raft ? `· detecting raft at layer ${TA.l}` : TA.rn ? `· this print: ${TA.rn} layers (Auto-N)` : "· Auto-N raft detection";
     $("dwg").value = TA.dwg.toFixed(2);
     $("dwm").value = TA.dwm.toFixed(1);
     $("dwmaxw").value = TA.dwmx.toFixed(0);
-    $("dwen").value = TA.rn || 0;
+    $("dwen").value = TA.raft ? TA.l : TA.rn || 0;
     $("dwdb").checked = true;
     if ($("dwgrate")) $("dwgrate").textContent = TA.dww > 0 ? `· ${(TA.dwg / TA.dww).toFixed(2)} g/s` : "";
     for (const b of document.querySelectorAll("[data-dwpre]")) { b.classList.remove("on", "mod"); b.disabled = true; }
@@ -630,10 +632,9 @@ function waitRender() {
 
 function dwSyncView(W) {
   const n = W && W.last ? W.last.length : 0;
-  const earlyN = Math.max(0, Math.round(parseDec($("dwen") ? $("dwen").value : "") || 0));
+  const earlyN = tiltAuto()?.on ? 0 : Math.max(0, Math.round(parseDec($("dwen") ? $("dwen").value : "") || 0));
   if (!earlyN && DW.diagBlk === "early") DW.diagBlk = "norm";
-  const printing = !!(L && L.job && L.job.active);
-  const mode = DW.vmode || (printing && n > 0 ? "live" : "sim");
+  const mode = DW.vmode;
   if ($("dwsimpane")) $("dwsimpane").hidden = mode !== "sim";
   if ($("dwlivepane")) $("dwlivepane").hidden = mode !== "live";
   if ($("dwvlivebtn")) $("dwvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
@@ -746,7 +747,7 @@ function dwDiagDraw() {
   if (!svg) return;
   const W = wait();
   const num = (id, fb) => { const v = parseDec($(id) ? $(id).value : ""); return Number.isFinite(v) ? v : fb; };
-  const earlyN = Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
+  const earlyN = tiltAuto()?.on ? 0 : Math.max(0, Math.round(num("dwen", W && W.en !== undefined ? W.en : 0)));
   const isEarly = earlyN > 0 && DW.diagBlk === "early";
   const thr = isEarly
     ? Math.max(0.05, Math.min(30, num("dweg", W ? (W.egrad || 10) : 10)))
@@ -761,7 +762,7 @@ function dwDiagDraw() {
     : Math.max(2, Math.min(300, num("dwmaxw", W ? (W.maxw || 45) : 45)));
   const isRate = !!(manAdv().dwr && !(L && L.tauto && L.tauto.on));
   const useLast = DW.scen === "last" && W && W.wbins && W.wbins.length >= 4;
-  const binSig = useLast ? W.wbins.length + ":" + W.wbins[0] + ":" + W.wbins[2] : "";
+  const binSig = useLast ? W.wbins.join(",") : "";
   const dkey = `${isEarly ? "E" : "N"}|${isRate ? "R" : "W"}|${useLast ? "L" + binSig : "S"}|${thr}|${win}|${minW}|${maxW}|${earlyN}`;
   if (svg.dataset.dkey === dkey) return;
   svg.dataset.dkey = dkey;

@@ -833,7 +833,7 @@ function tiltTabsSync() {
   if (taOn) {
     const parts = [`Full Auto (${TAUTO_NAMES[TA.pre] || "Balanced"} · ${TA.st} g/cm²)`];
     parts.push(TA.raft ? `Auto-N raft (Layer ${TA.l || 1})` : `Lim ${TA.lim} g`);
-    parts.push(`S1 ${TA.r1} · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`);
+    parts.push(`S1 ${autoMotion(TA).start} (max ${TA.r1}) · S2 ${TA.r2} · Ret ${TA.t1}/${TA.t2} °/s`);
     parts.push(`Min ${TA.min}° · +${TA.win.toFixed(1)}°`);
     $("tpillsum").textContent = parts.join(" · ");
   } else {
@@ -981,14 +981,15 @@ function spDiagDraw() {
   const minA = Math.max(40, Math.min(130, num("spmin", d ? d.min : (P ? P.min : 45))));
   const followA = Math.max(0, Math.min(40, num("spwin", d ? d.win : (P ? P.win : 12))));
   const rebPct = Math.max(10, Math.min(80, num("spgrad", d ? d.grad : (P ? P.grad : 35))));
-  const gateOn = $("spvis") ? $("spvis").checked : !!(P && P.vis);
+  const A = tiltAuto(), auto = !!A?.on;
+  const gateOn = auto || ($("spvis") ? $("spvis").checked : !!(P && P.vis));
   const snapOn = !(L && L.tauto && L.tauto.on && (L.tauto.recovery || L.tauto.raft)) &&
     ($("spsnap") ? $("spsnap").checked : !!(P && P.snap));
   const TD = (typeof TL !== "undefined" && TL.d) || (typeof tiltNow === "function" && tiltNow()) || (typeof TSTOCK !== "undefined" ? TSTOCK : [50, 36, 36, 36, 36, 0, 0, 72, 72, 72, 72, 0, 0]);
   const rAng = TD[12], rS1 = Math.max(10, TD[9]), rS2 = Math.max(10, TD[10]);
   const tAng = TD[11], tS1 = Math.max(10, TD[7]), tS2 = Math.max(10, TD[8]);
   const C = L && L.curve, hasCur = !!(C && C.ok && C.cur && C.cur.length >= 6);
-  if (!hasCur && SPU.scen === "last") SPU.scen = "sim";
+  const scene = hasCur && SPU.scen === "last" ? "last" : "sim";
   if ($("spscenseg")) {
     $("spscenseg").hidden = !hasCur;
     if ($("spsc-last")) {
@@ -996,14 +997,16 @@ function spDiagDraw() {
       if (hasCur) $("spsc-last").textContent = `Last (L${C.l || 0})`;
     }
     $("spscenseg").querySelectorAll("button[data-spsc]").forEach(b => {
-      const on = b.dataset.spsc === SPU.scen;
+      const on = b.dataset.spsc === scene;
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
   }
-  const useLast = SPU.scen === "last" && hasCur;
-  const cSig = useLast ? `${C.l}:${C.cur.length}:${C.cur[2] || 0}` : "";
-  const dkey = `${useLast ? "L" + cSig : "S"}|${minA}|${followA}|${rebPct}|${gateOn ? 1 : 0}|${snapOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tAng}|${tS1}|${tS2}`;
+  const useLast = scene === "last";
+  const last = useLast && auto && P?.h?.at(-1);
+  const measured = last && last[0] === C.l && last[1] ? last : null;
+  const cSig = useLast ? `${C.l}:${C.cur.join(",")}:${measured || ""}` : "";
+  const dkey = `${auto && A.raft}|${useLast ? "L" + cSig : "S"}|${minA}|${followA}|${rebPct}|${gateOn ? 1 : 0}|${snapOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tAng}|${tS1}|${tS2}`;
   if (svg.dataset.dkey === dkey) return;
   svg.dataset.dkey = dkey;
 
@@ -1035,10 +1038,12 @@ function spDiagDraw() {
       if (arr[i] <= lvl) { degReb = i * 3.5 + 1.75; break; }
     }
   }
-  const degGate = gateOn ? Math.max(minA, 58) : minA;
+  if (measured && measured[10] > 0) degReb = measured[10];
+  const degGate = measured ? measured[4] : gateOn ? Math.max(minA, 58) : minA;
   // Mirror sp_det_stop_target and SP_STOP_MARGIN. The margin starts at separation.
   const target = Math.max(degGate, degReb + followA);
-  const degStop = target >= 134 ? 140 : target;
+  const predicted = (auto && A.raft) || target >= 134 ? 140 : target;
+  const degStop = measured ? (measured[2] ? measured[5] : 140) : predicted;
   const saved = Math.max(0, 140 - degStop);
   const fullStroke = saved < 1;
 

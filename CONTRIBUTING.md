@@ -1,6 +1,6 @@
 # Contributing
 
-Before submitting a patch, review the [contribution terms](COMMERCIAL.md#contributions). Commercial sublicensing requires separate permission.
+Before submitting a patch, review the [contribution terms](COMMERCIAL.md#contributions). You retain copyright to your contribution; by submitting a pull request or patch, you grant the maintainer a worldwide, perpetual, irrevocable, non-exclusive, royalty-free license to use, modify, distribute, and sublicense it, including in commercial licenses (see `COMMERCIAL.md` for details).
 
 Thank you for helping. A few rules keep users' printers safe:
 

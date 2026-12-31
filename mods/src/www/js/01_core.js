@@ -220,7 +220,11 @@ const ST = {sdcp: {ok: false, err: "connecting"}, sensor: {ok: false, err: "conn
 const fmtT = ms => { if (ms == null || ms < 0) return "–"; const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(x).padStart(2, "0")}s`; };
-const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? Math.round(g).toLocaleString("en-US") : g.toFixed(Math.abs(g) < 10 ? 1 : 0));
+// thousands separator of the numbers shown on the page (System → Number format, kept in this browser). Display only: inputs, commands and files never use it.
+const NUM_SEPS = {comma: ",", space: "\u00a0", none: ""};
+const NF = {sep: (() => { try { const s = localStorage.getItem("sgNumFmt"); return Object.keys(NUM_SEPS).includes(s) ? s : "comma"; } catch (e) { return "comma"; } })()};
+const fmtNum = n => n.toLocaleString("en-US").replace(/,/g, NUM_SEPS[NF.sep]);
+const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? fmtNum(Math.round(g)) : g.toFixed(Math.abs(g) < 10 ? 1 : 0));
 const grams = raw => L && L.ref ? (raw - L.ref.raw) / L.k : null;
 // printer timestamps are the printer's wall clock (= the router's time, 8.23): print them as they are, no browser zone
 const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false, timeZone: "UTC"});
@@ -411,7 +415,7 @@ function render() {
       const ok = Z && Z.now != null && Z.zero != null;
       $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
       $("zpos").dataset.tipT = "Z Position"; $("zpos").dataset.tipD = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
-    $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
+    $("film").textContent = st.ReleaseFilm != null ? fmtNum(st.ReleaseFilm) +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
     if ($("filmbar")) {
       const hasMax = st.ReleaseFilm != null && attrs && attrs.ReleaseFilmMax > 0;
@@ -446,7 +450,7 @@ function render() {
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
-  if ($("raw")) $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("raw")) $("raw").textContent = last ? `raw ${fmtNum(last[2])}` : "";
   if ($("fhz")) {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";

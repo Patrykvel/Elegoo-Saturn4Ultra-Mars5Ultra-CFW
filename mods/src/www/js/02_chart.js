@@ -837,7 +837,7 @@ function drawChart() {
     c.beginPath(); c.moveTo(L_, Math.round(Y(g)) + .5); c.lineTo(W - R, Math.round(Y(g)) + .5); c.stroke();
     c.setLineDash([]);
     c.fillStyle = isZero ? TH.ink2 : TH.caxisY; c.textAlign = "right";
-    c.fillText(step < 1 ? g.toFixed(1) : Math.round(g).toLocaleString("en-US"), L_ - 6, Y(g));
+    c.fillText(step < 1 ? g.toFixed(1) : fmtNum(Math.round(g)), L_ - 6, Y(g));
   }
   // x labels: seconds ago
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
@@ -1057,7 +1057,7 @@ function drawLayerChart(c, W, H) {
     c.beginPath(); c.moveTo(L_, y); c.lineTo(W - R, y); c.stroke();
     c.setLineDash([]);
     c.fillStyle = g === 0 ? TH.ink2 : TH.caxisY; c.textAlign = "right";
-    c.fillText(Math.round(g).toLocaleString("en-US"), L_ - 6, y);
+    c.fillText(fmtNum(Math.round(g)), L_ - 6, y);
   }
   if (hasArea) {
     c.fillStyle = TH.cblue; c.textAlign = "left";

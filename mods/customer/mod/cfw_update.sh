@@ -51,7 +51,23 @@ check_idle() {
     case "$stamp" in ''|*[!0-9]*) echo "printer status has no clock"; return 1 ;; esac
     now=$(date +%s)
     [ "$now" -ge "$stamp" ] && [ $((now - stamp)) -le 5 ] || { echo "printer status is stale"; return 1; }
-    grep -q '"job":{"active":0,' "$live" || { echo "printer is printing"; return 1; }
+    if ! grep -q '"job":{"active":0,' "$live"; then
+        j_act=$(sed -n 's/.*"job":{"active":\([0-9]*\).*/\1/p' "$live" | head -n 1)
+        j_ph=$(sed -n 's/.*"job":{[^}]*"phase":"\([^"]*\)".*/\1/p' "$live" | head -n 1)
+        j_lay=$(sed -n 's/.*"job":{[^}]*"layer":\([-0-9]*\).*/\1/p' "$live" | head -n 1)
+        j_file=$(sed -n 's/.*"job":{[^}]*"file":"\([^"]*\)".*/\1/p' "$live" | head -n 1)
+        j_file=${j_file##*/}
+        if [ "$j_act" = 1 ]; then
+            detail="active=1"
+            [ -n "$j_ph" ] && detail="$detail, phase=$j_ph"
+            [ -n "$j_lay" ] && [ "$j_lay" != -1 ] && detail="$detail, layer=$j_lay"
+            [ -n "$j_file" ] && detail="$detail, file=$j_file"
+            echo "printer is printing ($detail) — if idle, wait ~30 s or power-cycle the printer"
+        else
+            echo "printer is printing (job state unavailable)"
+        fi
+        return 1
+    fi
     if ! grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live"; then
         if grep -q '"xm":{[^}]*"why":"the printer is not idle"' "$live"; then
             echo "printer is not idle (return to the main screen on the printer touchscreen)"

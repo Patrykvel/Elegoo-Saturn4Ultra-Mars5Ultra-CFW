@@ -78,6 +78,8 @@
 
   // Plate height between two points; the "Lift to 100 mm" button in Step 1 is separate and does not change
   const LVL_LIFTS = [40, 60, 100];
+  // Coarse-thread pitch (mm per turn) of the four leveling screws; the thread differs between build plates
+  const LVL_SCREWS = {"0.5": "M3", "0.7": "M4"};
   const lvlPick = (key, list, def) => {
     try { const v = +localStorage.getItem(key); return list.includes(v) ? v : def; }
     catch (_) { return def; }
@@ -89,7 +91,7 @@
     fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
     lift: lvlPick("sgLvlLift", LVL_LIFTS, 100), // mm, saved in this browser
     pfg: 150,           // 4-paper check stop force
-    pitch: 0.5,         // M3 = 0.5 mm/rev
+    pitch: lvlPick("sgLvlPitch", [0.5, 0.7], 0.5), // mm/rev, saved in this browser
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
     prevBusy: false,
     prevMode: "",
@@ -248,7 +250,7 @@
     </svg>`;
   }
 
-  // Tolerance: 0.015 mm (~11 deg on M3 0.5 mm/rev); corners within <= 0.015 mm show OK, >= 12 deg show exact angle.
+  // Tolerance: 0.015 mm (~11 deg on M3, ~8 deg on M4); corners within it show OK, the others show the exact angle.
   const LVL_TOL_MM = 0.015;
 
   // Pick reference corner minimizing how many screws must be turned (preferring CW tighten-only
@@ -344,7 +346,7 @@
           body += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.2" fill="${col}"/>`;
           // Curved arrow around screw
           const [asx, asy] = pt(c.cx, c.cy, R_arc, dir * 4);
-          const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.max(12, degAbs - 6));
+          const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.min(degAbs, Math.max(12, degAbs - 6)));
           const arcD = `M ${asx.toFixed(1)} ${asy.toFixed(1)} A ${R_arc} ${R_arc} 0 ${largeArc} ${sweep} ${aex.toFixed(1)} ${aey.toFixed(1)}`;
           body += `<path d="${arcD}" stroke="${col}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`;
           const tipDeg = dir * degAbs;
@@ -522,7 +524,7 @@
     $("lvlkicker").textContent = `Step ${LV.step + 1} of ${LVL_STEPS.length} · ${st.short}`;
     const vb = $("lvlvbadge");
     if (vb) {
-      if (LV.step === 6) vb.textContent = "M3 · 0.5 mm/rev";
+      if (LV.step === 6) vb.textContent = `${LVL_SCREWS[LV.pitch]} · ${LV.pitch} mm/rev`;
       else if (d && d.blink) vb.textContent = "LCD 2 Hz · UV OFF";
       else vb.textContent = "UV: OFF";
     }
@@ -582,6 +584,12 @@
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
       b.disabled = !d || busy || printing;
+    }
+
+    for (const b of $("lvlpitch").querySelectorAll("button[data-pitch]")) {
+      const on = +b.dataset.pitch === LV.pitch;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
     }
 
     // Wizard action buttons
@@ -703,6 +711,14 @@
     if (!b || b.disabled) return;
     LV.lift = +b.dataset.lift;
     try { localStorage.setItem("sgLvlLift", String(LV.lift)); } catch (_) {}
+    lvlRender();
+  });
+
+  $("lvlpitch").addEventListener("click", e => {
+    const b = e.target.closest("button[data-pitch]");
+    if (!b) return;
+    LV.pitch = +b.dataset.pitch;
+    try { localStorage.setItem("sgLvlPitch", String(LV.pitch)); } catch (_) {}
     lvlRender();
   });
 

@@ -351,6 +351,7 @@
     lvlstop: ["Emergency Stop Probe", "Immediately sends SG_Z_STOP to halt the Z axis and abort the active bed leveling probe."],
     lvlreprobe:["Re-Probe 4 Corners", "Jumps back to Front-Left (keeping the learned Center puck height) so you can quickly re-measure all 4 corners after screw adjustments."],
     lvlre1row:["Re-Probe Single Corner", "Jumps straight to FL, FR, BL or BR with its 2 Hz LCD ring enabled, lets you place the puck and measure just that one corner, then automatically returns to Step 7 (Adjust) with the updated screw map."],
+    lvlpitch: ["Leveling Screw Thread", "Sets how far one full turn moves a corner: M3 = 0.5 mm, M4 = 0.7 mm. Measure the outside of the thread, not the head: about 3 mm is M3, about 4 mm is M4. With the wrong choice every angle on the map is wrong. Saved in this browser."],
     lvlsave: ["Save Leveling Result", "Saves the current 5-point bed leveling measurement to LEVEL_CAL.txt on the printer so the Last Saved summary persists across reboots."],
     lvlclear:["Reset Session", "Clears the current 5-point measurement session and returns to Step 1 (saved history is kept)."],
     lvlpuckspwrap:["6× 3 mm Leveling Spacers (4 + 2 spares)", "Adds six Ø8.0 mm OD / Ø6.25 mm ID × 3.0 mm cylindrical spacers (4 to install + 2 spares) around the puck in the same .goo file (0 min extra print time). Install 4 on the leveling posts, tighten gently to light stop, then back each screw out 3 turns (1.5 mm) for balanced up/down leveling travel."],

@@ -208,39 +208,39 @@ static void test_thermostat_and_limits(void)
     in.wait_max_ms = 5000.0;
     in.wait_t0 = 900;
     in.target_c = 35;
-    in.temp_c = 33.9;
+    in.temp_c = 34.7;
     assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
 
-    /* Inside deadband (34.4 C) while already ON -> stays ON */
+    /* Inside deadband (35.2 C) while already ON -> stays ON */
     in.now_ms = 1500;
     in.now_us = 1500000ull;
-    in.temp_c = 34.4;
+    in.temp_c = 35.2;
     assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
 
-    /* Hits target - 0.5 (34.5 C) -> OFF + 30 s hold */
+    /* Hits target + 0.3 (35.3 C) -> OFF + 30 s hold */
     in.now_ms = 2000;
     in.now_us = 2000000ull;
-    in.temp_c = 34.5;
+    in.temp_c = 35.3;
     in.hw_mode = 2;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
     assert(c.gov_off_us != 0 && !c.ours);
 
-    /* Drops below target - 1.0 (34.0 C) during hold -> still OFF */
+    /* Drops below target - 0.2 (34.8 C) during hold -> still OFF */
     in.now_ms = 20000;
     in.now_us = 20000000ull;
-    in.temp_c = 33.8;
+    in.temp_c = 34.6;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
 
     /* After 30 s hold expires -> back ON */
     in.now_ms = 32000;
     in.now_us = 32000000ull;
-    in.temp_c = 34.0;
+    in.temp_c = 34.8;
     assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
 
     /* Raising target clears hold immediately */
     in.now_ms = 33000;
     in.now_us = 33000000ull;
-    in.temp_c = 34.6;
+    in.temp_c = 35.4;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
     in.now_ms = 34000;
     in.now_us = 34000000ull;
@@ -262,17 +262,17 @@ static void test_thermostat_and_limits(void)
     in.temp_c = 50.0;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
 
-    /* Starting already warm (> target - 1.0) stays OFF until <= target - 1.0 */
+    /* Starting already warm (> target - 0.2) stays OFF until <= target - 0.2 */
     pheat_reset(&c);
     in = base_in(1000);
     in.wait_active = 1;
     in.wait_max_ms = 5000.0;
     in.target_c = 35;
-    in.temp_c = 34.2;
+    in.temp_c = 35.0;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
     in.now_ms = 2000;
     in.now_us = 2000000ull;
-    in.temp_c = 34.0;
+    in.temp_c = 34.8;
     assert(pheat_step(&c, &in) == PHEAT_ACT_ON);
 }
 
@@ -501,7 +501,7 @@ static void test_print_target_30_to_35(void)
     pheat_reset(&c);
     in.wait_active = 1;
     in.wait_max_ms = 5000;
-    in.temp_c = 30.1;
+    in.temp_c = 30.3;
     in.target_c = 30;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "hold"));
     in.target_c = 35;
@@ -529,7 +529,7 @@ static void test_stock_restart_band(void)
         int32_t range = 5, saved = 0;
         pheat_reset(&c);
         in.target_c = target;
-        in.temp_c = target - 1.1;
+        in.temp_c = target - 0.3;
         in.exposing = 1;
         assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
         in.exposing = 0;
@@ -537,11 +537,11 @@ static void test_stock_restart_band(void)
         assert(!(in.temp_c < target - range)); /* stock would refuse */
         pheat_range_update(&range, &saved, 1);
         pheat_range_update(&range, &saved, 1);
-        assert(range == 1 && saved == 5 && in.temp_c < target - range);
+        assert(range == 0 && saved == 5 && in.temp_c < target - range);
         pheat_range_update(&range, &saved, 0); /* machine save */
         assert(range == 5 && !saved);
         pheat_range_update(&range, &saved, 1);
-        in.temp_c = target - 0.5;
+        in.temp_c = target + 0.3;
         assert(pheat_step(&c, &in) == PHEAT_ACT_OFF);
         pheat_range_update(&range, &saved, c.ours);
         assert(range == 5 && !saved);
@@ -551,11 +551,44 @@ static void test_stock_restart_band(void)
     range = 3; /* another writer changed it before release */
     pheat_range_update(&range, &saved, 0);
     assert(range == 3 && !saved);
-    for (int i = 0; i <= 1; i++) {
-        range = i;
-        pheat_range_update(&range, &saved, 1);
-        assert(range == i && !saved);
-    }
+    range = 1;
+    pheat_range_update(&range, &saved, 1);
+    assert(range == 0 && saved == 1);
+    pheat_range_update(&range, &saved, 0);
+    assert(range == 1 && !saved);
+    range = 0;
+    pheat_range_update(&range, &saved, 1);
+    assert(range == 0 && !saved);
+}
+
+static void test_peel_phase_psu_guard(void)
+{
+    struct pheat_ctl c;
+    struct pheat_in in = base_in(1000);
+    pheat_reset(&c);
+
+    /* Exposure arms controller, heater stays OFF */
+    in.exposing = 1;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "exposure"));
+
+    /* Immediately after UV ends, peel/release ("lift") keeps heater OFF for 144 W PSU headroom */
+    in.exposing = 0;
+    in.peel_phase = 1;
+    in.now_ms += 500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "peel") && !c.ours && c.armed);
+
+    /* Peel finishes -> heater turns ON cleanly */
+    in.peel_phase = 0;
+    in.now_ms += 2500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request") && c.ours);
+
+    /* Entering peel while heating -> immediately turns OFF without disarming or runaway */
+    in.peel_phase = 1;
+    in.now_ms += 500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "peel") && !c.ours && c.armed && !c.runaway);
 }
 
 int main(void)
@@ -570,6 +603,7 @@ int main(void)
     test_viscosity_auto_heat_boost();
     test_print_target_30_to_35();
     test_stock_restart_band();
-    puts("sgheattest: ALL PASSED (10 suites)");
+    test_peel_phase_psu_guard();
+    puts("sgheattest: ALL PASSED (11 suites)");
     return 0;
 }

@@ -67,6 +67,7 @@ static void sgefc_on_print_file(const char *path);  /* sgefc.c / sgnoaa.c: auto-
 static void sglumen_on_print_file(const char *path);/* sglumen_rt.c / sgnoaa.c: auto-arm CFWLUM .lumen.goo */
 static int sgsys_cpu(double *cpu);
 static int sgheat_out(void);
+static void sgheat_emergency_off(void);
 
 static char sg_gauge[64] = "/dev/ttyS1";
 static char sg_logpath[128] = "/media/mmcblk0p2/log";
@@ -1338,6 +1339,8 @@ static void log_line(char *l)
         lg_heat_on = 1;
     else if (strstr(m, "heat_control off"))
         lg_heat_on = 0;
+    if (strstr(m, "power_detect != last_power_detect") || strstr(m, "power_detect = "))
+        sgheat_emergency_off();
     if (strstr(m, "last layer"))
         lg_last_layer = 1;
     else if (strstr(m, "print complete") || strstr(m, "rtm_machine_status_unregister"))

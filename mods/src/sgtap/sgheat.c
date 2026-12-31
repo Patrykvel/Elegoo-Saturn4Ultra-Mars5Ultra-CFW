@@ -27,10 +27,12 @@
 
 #if SG_HAS_HEATER
 static int h_range_ok;
+static int h_pwm_ok;
 static int32_t h_range_saved; /* under zlim_lock */
 #define H_DEV      SG_H_DEV    /* heater: +0 sensor present, +4 vat C (float), +0x114 state,
                                   +0x118 ok (u8). state: 0 off, 1 print warm-up, 2 pulse, 3 pre-heat */
 #define H_SETSTATE SG_H_SETSTATE /* void set_heater_state(int) */
+#define H_PWM_CH   4           /* app PWM ch4 = board-link ch2 (vat heater MOSFET: 0 or 100%) */
 #else
 static volatile uint32_t h_dev_none;   /* 12K: no heater object; never dereferenced (h_heat = 0) */
 #define H_DEV      ((uintptr_t)&h_dev_none)
@@ -81,6 +83,10 @@ static void sgheat_init(void)
     for (unsigned i = 0; i < sizeof heat_range_sig_target / sizeof heat_range_sig_target[0]; i++)
         if (HW(heat_range_sig_target[i].a) != heat_range_sig_target[i].w)
             h_range_ok = 0;
+    h_pwm_ok = !SG_READONLY &&
+               HW(SG_DSP_PWM) == 0xe3510000u &&
+               HW(SG_DSP_PWM + 4u) == 0xba000003u &&
+               HW(SG_DSP_PWM + 8u) == 0xe30136b0u;
 #endif
     z_load();
     if (!SG_READONLY && HI(Z_LIMIT) == Z_LIM_OFF) {
@@ -866,6 +872,28 @@ static void sgheat_tick(void)
 }
 
 /* vat temperature for the CSV: 1 = valid */
+/* Emergency vat heater shutoff: called on stock power_detect events (before power_off_detect_routine
+ * calls exit(0)) and from our shared-library destructor on process exit. Prevents the board-link MCU
+ * from holding the 128 W heater MOSFET latched ON if chitu exits while heat_control is active. */
+static void sgheat_emergency_off(void)
+{
+#if SG_HAS_HEATER
+    if (!h_heat || SG_READONLY || !is_owner())
+        return;
+    ((void (*)(int))(uintptr_t)H_SETSTATE)(0);
+    if (h_pwm_ok)
+        ((int (*)(int, int))(uintptr_t)SG_DSP_PWM)(H_PWM_CH, 0);
+    lg_heat_on = 0;
+#endif
+}
+
+#if SG_HAS_HEATER
+__attribute__((destructor)) static void sgheat_on_exit(void)
+{
+    sgheat_emergency_off();
+}
+#endif
+
 /* 1 = the tank heater output is on right now (the app's "heat_control on" / "off" lines and a heater mode other than 0): the datalog columns heat_on */
 static int sgheat_out(void)
 {

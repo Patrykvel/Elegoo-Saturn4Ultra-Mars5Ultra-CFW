@@ -10,11 +10,11 @@
 
 ## Recently Completed
 - **Tilt log cases** — added `docs/tilt_log_cases_PL.md` with labeled ground-truth windows and Tilt v2 / ML features from `KorokDiorama-figures`.
+- **Full Auto guide** — manual §11a, README and GitHub Pages explain Manual preset loading, per-layer tuning and model-specific force limits.
 - **Tilt Physics notes** — checked viscosity hysteresis, S2 scaling and wait changes against `85423d7`, linked the resin measurement workflow and split UV limits.
 - **Parallel SSH builds (PR #55)** — merged `flock` before the shared Dropbear cache check. CI passed. Three concurrent callers with a simulated compiler triggered 1/0/1 builds for empty/warm/stale caches.
 - **Layer log parsing (PR #56)** — merged time-lapse fix and required at least one decimal digit before the colon. Host ASan/UBSan parser checks (13/13) and 12K Rev B `AA=1` ARM build passed.
 - **Release V1.5.6** — 2-stage tilt flattening in RAM & pause `VMAX=0` hang fix, opt-in key-only SSH server (Dropbear, PR #54) enabled across all 6 targets, streamlined Overview 3-tile Live Force strip & persistent Peel Curve, embedded per-layer peel/geometry telemetry in session CSVs, and `-Os -Wl,-z,max-page-size=4096` + dynamic glibc 2.28 Dropbear (`79 KB`, `-385 KB` total on `/customer`, OTA bundle `707 KB` < v1.5.5).
-- **Opt-in key-only SSH server (Dropbear 2026.95, PR #54)** — merged PR #54, enabled `SSH=1` default across all 6 targets with `build/ssh/` caching and Python `bz2` fallback (`build_ssh.sh`), added `ssh` component to `deploy_live.py`, pure-Tcl `sgwebd.tcl` status/key count, and locked `#sshsw`/`#cloudsw` in `WRITE_SEL` while logged out. Verified live on `192.168.1.42` (`ssh root@192.168.1.42`, Ed25519 key login) and `check_www.sh` + `test_sgwebd_host.py` (16/16) passed.
 
 ## Known Gaps
 - **`/customer` free-space budget (`s4u12k_revB`):** `828 KB` free measured live (`df -k /customer`); UBIFS already compresses text internally, while `app.gz.bin` (`~189 KB`) → `/tmp/sgweb/index.html` (`58 MB` free tmpfs) drops `cfw_update.sh` `need_kb` from `~853 KB` to `~393 KB` (`~435 KB` headroom).

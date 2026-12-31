@@ -352,6 +352,7 @@ tr:last-child td{border-bottom:none}
       <li><a href="#tilt-speed">9. Tilt Speeds, Quiet &amp; Z Rise</a></li>
       <li><a href="#dynamic-lift">10. Dynamic Lift &amp; Suction Guard</a></li>
       <li><a href="#dynamic-tilt">11. Dynamic Tilt (Early Reversal)</a></li>
+      <li><a href="#full-auto">11a. Full Auto vs. Manual Presets</a></li>
     </ol>
 
     <div class="toc-grp">4 · Calibration &amp; Accuracy</div>
@@ -764,6 +765,45 @@ tr:last-child td{border-bottom:none}
       <p>
         Use the interactive <strong>How It Works · Simulator</strong> graph on the right side of the Dynamic Tilt card — as you nudge any slider, the curve immediately updates to show your Back-plate gate angle, Peel drop point, Safety margin, Snap flick, and estimated seconds saved per layer!
       </p>
+    </section>
+
+    <section class="doc-sec" id="full-auto">
+      <div class="sec-kicker">Group 3 · Tilt Control</div>
+      <h2><span class="num">11a</span> Full Auto vs. Manual Presets</h2>
+      <p>For a first print, open <strong>Tilt Control</strong>, switch on <strong>Full Auto</strong> and select <strong>Balanced</strong>. The switch decides who sets the tuning values. The three buttons tell Full Auto how gently to handle the print.</p>
+
+      <h3>What changes when I select Fast?</h3>
+      <ul>
+        <li><strong>Full Auto → Fast</strong> lets OrbitOS adjust all four controls together on each layer. Switch Full Auto off to return to your saved Manual settings.</li>
+        <li><strong>Manual → Load Fast</strong> replaces the settings in all four tabs once you confirm. You stay in Manual and can tune each value yourself. Dynamic features still respond to the sensor within your settings. Choose this route if, for example, you want a fast peel but a longer minimum wait.</li>
+      </ul>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Full Auto preset</th><th>Default stress setting</th><th>When to use it</th></tr></thead>
+          <tbody>
+            <tr><td>Delicate</td><td>260 g/cm²</td><td>Fine supports, fragile miniatures or brittle resin. The controller slows down at lower forces.</td></tr>
+            <tr><td>Balanced</td><td>400 g/cm²</td><td>Everyday prints or a new resin. Start here while you check how the model releases.</td></tr>
+            <tr><td>Fast</td><td>540 g/cm²</td><td>Sturdy models with reliable supports. Allows higher peel forces before slowing down.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Why does the speed change even on Fast?</h3>
+      <p>Imagine the first solid floor above a forest of thin supports. More resin now touches the film at once. Full Auto can slow the start of the peel before the force rises, then speed up after separation. It uses layer geometry and force readings to adjust:</p>
+      <ul>
+        <li><a href="#dynamic-lift">Dynamic Lift</a> — the force limit and starting speed for the peel.</li>
+        <li><a href="#tilt-speed">Tilt Speed</a> — how quickly the vat finishes opening and slows down on return.</li>
+        <li><a href="#dynamic-tilt">Dynamic Tilt</a> — how far the vat must travel before it can reverse. An uncertain release can require the full stroke.</li>
+        <li><a href="#dynamic-wait">Dynamic Wait</a> — how long to let resin settle before UV exposure, accounting for sensor noise and estimated resin viscosity.</li>
+      </ul>
+
+      <h3>How to read the live limits</h3>
+      <figure class="shot" style="max-width:565px">
+        <img src="screenshots/full_auto.png" alt="Full Auto set to Fast with a Dynamic Lift limit of 2210 g and a last tilt angle of 51 degrees" loading="lazy">
+        <figcaption>Fast is selected. The four rows show the settings in use for this print.</figcaption>
+      </figure>
+      <p><strong>540 g/cm²</strong> is the Fast preset’s force allowance per unit of effective peel area. <strong>1.1 cm²</strong> is the estimated area peeling at once. The calculation also includes a sensor baseline and a minimum allowance equivalent to 3.5 cm². With a 320 g baseline, this small layer gets a limit of <strong>320 + 540 × 3.5 = 2210 g</strong>.</p>
+      <p>All three Full Auto presets cap the calculated limit at <strong>8000 g on Saturn 4 Ultra 12K and 16K</strong> and <strong>5000 g on Mars 5 Ultra</strong>. Manual’s <strong>Load Fast</strong> starts with an editable 4000 g ceiling. These limits guide speed adjustments. A measured force spike can still exceed them.</p>
     </section>
 
     <!-- ===================================================== -->

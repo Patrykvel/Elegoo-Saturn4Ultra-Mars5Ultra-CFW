@@ -96,6 +96,27 @@ Every feature can be toggled independently — even **mid-print** (changes queue
 </details>
 
 <details>
+<summary><b>Full Auto Tilt Control</b> — <i>When to use Delicate, Balanced or Fast, and how Manual presets differ</i></summary>
+
+<p align="center">
+  <img src="docs/screenshots/full_auto.png" width="360" alt="Full Auto on Fast with the live Dynamic Wait, Tilt Speed, Dynamic Lift and Dynamic Tilt settings" />
+</p>
+
+**Start with Full Auto → Balanced.** OrbitOS uses layer geometry and force readings to adjust Dynamic Wait, Tilt Speed, Dynamic Lift and Dynamic Tilt together on every layer. Even on Fast, it can slow down where thin supports meet a solid floor.
+
+| Full Auto preset | Default stress setting | Best for |
+|---|---|---|
+| Delicate | 260 g/cm² | Thin supports and brittle resin |
+| Balanced | 400 g/cm² | Everyday prints and new resins |
+| Fast | 540 g/cm² | Sturdy models with reliable supports |
+
+**Manual → Load Fast** copies starting values into all four tabs once, replacing your Manual settings after confirmation. Use it to tune individual values. Switching Full Auto off restores your saved Manual settings.
+
+The screenshot shows a **2210 g** limit for one layer. Full Auto caps the calculated limit at **8000 g** on both Saturn 4 Ultra models and **5000 g** on Mars 5 Ultra. [See how the limit is calculated in the user manual](https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#full-auto).
+
+</details>
+
+<details>
 <summary><b>⚡ Dynamic Wait</b> — <i>Real-time squeeze-out detection down to 0.6 s + no-UV Dry-Run Tester</i></summary>
 
 <br />

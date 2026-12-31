@@ -11,6 +11,7 @@
 ## Recently Completed
 - **Full Auto WebGUI** — synchronized layer labels, release speeds, peel travel, stock comparison and Wait/Lift/Tilt diagrams. Live layers and Last require manual selection. Simulated 4-tab Node replay + Manual return and check_www passed. Live print pending.
 - **Tilt log cases** — added `docs/tilt_log_cases_PL.md` with labeled ground-truth windows and Tilt v2 / ML features from `KorokDiorama-figures`.
+- **Tilt Physics docs & v2.1 plan** — reorganized `docs/tilt_physics_notes_PL.md` as source-of-truth hub with mandatory pre-change checklist (wired into `AGENTS.md` and `sgtap-module-safety`), added `docs/plans/plan_tilt_physics_v2.1_PL.md` (preset ladder, DL/Stefan/`MULTI_GATE`/chatter fixes, 20-min blooming test), logged cases #2–#4 in `docs/tilt_log_cases_PL.md`, and cross-linked existing Tilt docs.
 - **Full Auto guide** — manual §11a, README and GitHub Pages explain Manual preset loading, per-layer tuning and model-specific force limits.
 - **Tilt Physics notes** — checked viscosity hysteresis, S2 scaling and wait changes against `85423d7`, linked the resin measurement workflow and split UV limits.
 - **Parallel SSH builds (PR #55)** — merged `flock` before the shared Dropbear cache check. CI passed. Three concurrent callers with a simulated compiler triggered 1/0/1 builds for empty/warm/stale caches.
@@ -22,6 +23,6 @@
 - **Mars 5 Ultra (`m5u_*`):** first live print pending to confirm `SG_PEEL_PEAKMIN = 180 g` buoyancy floor via `peel_log.csv`.
 
 ## Next Steps
-1. Verify the Fast (formerly Tough) tuning on a full print log, including raft exclusion, low-Z viscosity and post-raft Return S2.
+1. Run the 20-min blooming threshold calibration test + pull full `DD_Pumpkin_Lychee` log, then validate Tilt Physics v2.1 changes (`docs/plans/plan_tilt_physics_v2.1_PL.md`) in Tilt Sim Lab A/B & host tests before live deploy.
 2. Joint live test of Manual v2 + Resin Profile Tilt/Wait binding + Anti-Warp Calibration Zone on `s4u12k_revB`.
 3. **Rebuild Windows CFW Builder `.exe` (`cfw-builder` release)** after publishing the next signed CFW release (`v1.5.5+`): run `gh workflow run build-windows-app.yml -f patches_release_tag=v<X.Y.Z>`.

@@ -1,3 +1,5 @@
+> **Archiwum (audyt z 28.12.2026):** aktualny stan algorytmu, mapa docs i obowiązkowy protokół zmian żyją w [`tilt_physics_notes_PL.md`](tilt_physics_notes_PL.md); plan kolejnej iteracji w [`plans/plan_tilt_physics_v2.1_PL.md`](plans/plan_tilt_physics_v2.1_PL.md).
+
 # Audyt automatyki Tilt Control · 28.12.2026
 
 ## Wynik po poprawkach

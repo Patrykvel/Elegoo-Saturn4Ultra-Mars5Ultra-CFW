@@ -11,6 +11,8 @@
 
 **Fizyka warstwy** · [PDF](../tilt_physics_v2_PL.pdf) · [HTML](../tilt_physics_v2_PL.html)
 
+> **Nawigacja:** aktualny stan kodu, mapa dokumentów i obowiązkowy protokół przed zmianą żyją w [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md). Plan kolejnej iteracji (drabinka presetów, test bloomingu, poprawki DL/Stefan/`MULTI_GATE`/chatter): [`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md). Baza przypadków z logów: [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md).
+
 ---
 
 ## 1. Stan wdrożenia
@@ -26,9 +28,10 @@
 |---|---:|---:|---:|---:|---:|
 | Delicate | 260 | 50 / 108 | 120 | 60 → 36 | 0.7 / 1.2 |
 | Balanced | 400 | 80 / 136 | 140 | 96 → 50 | 0.5 / 1.0 |
-| Fast | 540 | 100 / 144 | 144 | 120 → 56 | 0.4 / 1.0 |
+| Fast | 540 | 100 / 144 | 144 | 120 → 56 | 0.5² / 1.0 |
 
-¹ Od lekkiego do zwartego przekroju, przed korektami. DW oznacza długość okna. Numer 2 zachowuje zgodność z dawnym Tough. Dla raftu Balanced startuje od 30 / 90 i wraca z 100 / 30 °/s. Prędkości zadane mogą różnić się od osiągniętych.
+¹ Od lekkiego do zwartego przekroju, przed korektami. DW oznacza długość okna. Numer 2 zachowuje zgodność z dawnym Tough. Dla raftu Balanced startuje od 30 / 90 i wraca z 100 / 30 °/s. Prędkości zadane mogą różnić się od osiągniętych.  
+² `v1.5.6` używa `dw_win = 0.5 s` / `dw_min = 0.5 s` (40 Hz); [`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md) przywraca `0.4 s` po kalibracji progu bloomingu.
 
 ## 3. Od obrazu do następnej ekspozycji
 

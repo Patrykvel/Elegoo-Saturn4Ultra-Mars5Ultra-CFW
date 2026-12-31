@@ -15,6 +15,10 @@ Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`)
 | `support_chatter` | Drgania / wibracje wiotkich supportów przy za dużym `V1` | skok `chatter_g` (10–30× ponad własną bazę EMA), rosnące `start_ds` |
 | `full_detachment` | Całkowite zerwanie elementu (zostaje w wannie) | załamanie `work_gdeg` (`-70..90%`), spadek `squish_g` niemal do zera, potem `DETACH_ALERT` |
 | `dl_feedback_loop` | Niepożądana pętla: spadek `peak_g` po naderwaniu → rampa `V1` w górę | `peak_g < lim_eff` tuż po `WORK_DROP`/`SHAPE_SHIFT`, `start_ds` rośnie co warstwę |
+| `deadband_stall` | Zamrożenie prędkości w martwej strefie DL mimo zapasu siły | `peak_g` w `[0,82..1,0] * lim_eff`, `start_ds` stoi poniżej bazy przy `chatter ≈ 0` |
+| `multi_gate_cliff` | Nagły skok kąta zatrzymania przez próg `staggered_multi` | `MULTI_GATE` ~`74°` → `MIN_ANGLE` ~`50°` przy drobnej zmianie `ymax - max_island_ymax` |
+| `dw_floor_bound` | Warstwa czeka dłużej niż rzeczywiste wyciszenie przez podłogę `dw_min`/`dw_win` | `wait_s ≤ dw_min + 0,25 s`, `t_tail` znacznie krótszy niż `wait_s` |
+| `speed_pinned` | Prędkość przyklejona do minimum przez zbyt niski limit lub brak `snap` | `start_ds ≤ 12°/s` na większości korpusu, `lift` dominuje całkowity czas |
 
 ---
 
@@ -42,3 +46,50 @@ Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`)
 2. **Skalibrowany próg `SGCURVE_F_CHATTER` ([sgcurve.h](../mods/src/sgtap/sgcurve.h)):** zamiast `max(90 g, 0,12 * peak_g)` (nierealne `264 g` średniego `|d2|`), użyć skali relatywnej do własnego EMA `chatter_g` lub ~`0,8–1,5% peak_g` (podłoga ~`12–15 g`), żeby istniejący `wave_chat_lvl` w [sgauto.h](../mods/src/sgtap/sgauto.h) zadziałał.
 3. **Cecha wyprzedzająca `d(sep_deg)/dL` vs `d(peak_g)/dL` przy stałym `cm2`:** w tym logu ujemna korelacja (kąt rośnie, szczyt siły spada przy stałym polu) zapowiadała zerwanie **150 warstw wcześniej** niż `WORK_DROP` — świetna cecha zarówno pod prostą regułę hamującą V1, jak i wejście do klasyfikatora ML.
 4. **Return S2 na niskim Z:** potwierdza potrzebę łagodniejszej rampy `rv2` na `Z < 5 mm` w gęstej żywicy.
+
+---
+
+## Przypadek #2 · `20261230_211555_auto_mode_test` vs `20261229_173941_auto_mode_test`
+
+- **Sprzęt / soft:** `s4u12k_revB` (`12K Rev B V1.5.4B`, 40 Hz), `20261230_211555` na **`v1.5.6` (nowa FEP)** vs `20261229_173941` (testowy build v2, stara FEP), Full Auto `Fast`, `35 µm`, 1634 warstwy (`Zmax = 57,2 mm`).
+- **Żywica / wynik:** `Elegoo 8K ABS-Like 3.0` (`visc_idx = 0,77x` [Thin], stała `0,78x → 0,76x`); pełny poprawny wydruk (`1604/1604` skrócone warstwy korpusu, `0` fałszywych przyssawek, `0` `pull_guard`).
+
+### Kluczowe porównanie 1:1 i okna warstw
+
+| Etykieta / metryka | `29.12` (stara FEP, test v2) | `30.12` (nowa FEP, `v1.5.6`) | Wniosek |
+|---|---:|---:|---|
+| Czas całkowity / `lift` / `wait` | `122,7` / `22,4` / `26,9 min` | **`130,1`** / `22,1` / **`34,9 min`** | `+8,0 min` z `wait` (`+5,48 min` na samych `L1–30`) |
+| `peak_g` med / p90 | `1495` / `3807 g` | **`1245`** / **`2809 g`** | Nowa FEP obniżyła siłę o `−17%` / `−26%` |
+| `sep_deg` / `stop_deg` med | `27,2°` / `53,3°` | **`24,6°`** / **`50,9°`** | Szybsze oderwanie o `−2,6°` |
+| `low_z_fast_return` | `L40–58` (15 w.) | **`L39–53`** (15 w.) | Powtarza się `rv2 >= 55°/s` przy `squish >= 3000 g` |
+| `dw_floor_bound` | — | **`975/1603` (61%) `≤ 0,75 s`** | `t_tail = 140 ms`, a podłoga `DW` trzyma `0,5–0,7 s` |
+
+- **Zależność siły od prędkości (`28.12` vs `29.12`, obie stara FEP, `n=721`):** `60,8 → 100°/s` podniosło `peak_g` o `+22,5%` ($\alpha \approx 0,40$); przełączanie profili na `L1150–1170` (`50 → 100°/s`) dało ~`+10%`.
+
+---
+
+## Przypadek #3 · `20261230_235334_DD_Pumpkin_Lychee` (pełny druk `L1–L3728`)
+
+- **Sprzęt / soft:** `s4u12k_revB`, CFW `v1.5.6`, Full Auto `Fast` (nie przełączany w trakcie), `35 µm`, `3728` warstw (`Zmax = 130,5 mm`), **`5,80 h`**, nowa FEP (w pliku `RESIN` figuruje `Elegoo 8k ABS-Like 3.0 clay` — w rzeczywistości **stara `Anycubic Standard`**).
+- **Lepkość i adhezja:** `Early (L≤50)`: `t_tail = 1464 ms`, `r500 = 0,60`, `squish_p90 = 5161 g`; `Clean Body (Z≥5 mm, n=2534)`: **`visc_idx = 0,88x [Normal]`**, `t_tail = 200 ms`, `r500 = 0,05`, `wait = 1,6 s`; trend **`1,00x → 0,85x` (−0,15, rzednięcie z temperaturą)** (`MidZ 5–15 mm`: `tTail = 371 ms`, `r500 = 0,19`, `vSlw = 125` → `High 40–80 mm`: `tTail = 167 ms`, `r500 = 0,02`, `vSlw = 0`).
+- **Wynik telemetrii (`L1–L3728`):** `wait` med `1,3 s` / p90 `2,1 s` / max `45,0 s` (`settled: 3720`, `max: 8`), `peak` med `4575 g` / p95 `7002 g` / max `13 842 g`, `Sep = 29,8°`, `short = 100%` (zysk `88°`), `pull_guard = 0`, `SUC_GUARD = 0`, `V1 = 100°/s` na `3232` w. (`< 40°/s` na `204` w.).
+
+### Etykietowane okna warstw (`L1–L3728`)
+
+| Warstwy | Etykieta | Kluczowe liczby z logu |
+|---|---|---|
+| `L16–L29` | `WAIT_MAX` (8 w.) | `Max wait = 45 s` mimo czystych podpór (`isl = 0,1 cm²`); na `L25` `sq = 4934 g`, realny spadek do `−13 g/s` po `30 s` |
+| `L44–L56` | `low_z_fast_return` | 11 w. z `rv2 >= 55°/s` i `squish >= 3000 g` na `Z < 5 mm` (`HIGH_SQUISH >= 3500 g`: 50 w., max `6487 g` na `L2`) |
+| `L16–L158` | post-raft climb stall | `S1` uwięzione na `22–29°/s` (< `static_floor = 40°/s`) przy `peak_g = 4,2–4,7 kg` na `8,2 cm²` |
+| `L351–L463` | `deadband_stall` | `S1` zamrożone na `78,5°/s` przez `113` w. przy `peak_g = 6,6–7,1 kg < 8,0 kg`, `chatter = 0–2 g` |
+| `L185–L3197` | `multi_gate_cliff` | **`1236` w.** z `MULTI_GATE` (`MIN_ANGLE: 2436`, `FOLLOW: 40`, `RAFT: 15`, `AUTO_SLOW_GATE: 1`); uskok `L666→L667` (`75,6° → 50,3°`) |
+| `L63+` | `chatter_g >= 14 g` | `389` w. (`max = 106,7 g`, np. `L63: 20,7`, `L66: 32,2 g`) przy `pull_guard = 0` — zweryfikować czułość nowego progu `SGCURVE_F_CHATTER` w Teście A/B |
+
+---
+
+## Przypadek #4 · `20261229_111813_Aaliyah_and_Oliver_Plate_1`
+
+- **Sprzęt / soft:** `s4u16k_revB` (społecznościowy bundle `/api/diag`, `40 Hz`), CFW `v1.5.4` **Manual defaults** (`auto.on = 0`), `50 µm`, 2977 warstw (`148,8 mm`).
+- **Czas / objaw:** **`11,09 h`** vs `~7 h` na stockowym Saturnie.
+- **Okno / przyczyna (`speed_pinned`):** `cap = 2000 g`, `target = 1500 g`, `floor = 20% (10°/s)` vs `peak_g` med `2299 g` / p95 `4432 g` / max `11 666 g`; `snap = 0` i `ymax = 1,00` (`stop_deg` med `88,6°`) przykleiły `rel_v1` do `10–12°/s` na **`1756 / 2951` warstw** (`lift = 5,69 h`), a stare `WAIT` (`dw_min = 1,0 s / dw_win = 1,0 s`) dołożyło `150,8 min` fazy `wait`.
+- **Symulacja `v1.5.5+` Full Auto:** `Balanced` → `V1` med `80°/s`, `≤12°/s`: `83` w., `~6,0–6,5 h`; `Fast` → `100°/s`, `≤12°/s`: `3` w., `~5,5–5,9 h`, `0` naruszeń przyssawki.

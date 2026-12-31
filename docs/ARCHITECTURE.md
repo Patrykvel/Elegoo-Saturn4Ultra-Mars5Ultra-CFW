@@ -136,7 +136,10 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | `docs/board_compat.txt` | Hardware revision compatibility matrix and volunteer board-report checklist |
 | `docs/stock_checksums.txt` | Verified MD5/SHA-256/size table for all 4 stock firmware images |
 | `docs/dynamic_tilt.txt` | Unified Tilt Control, Dynamic Lift, Dynamic Tilt, Option A peel detector & `peel_log.csv` |
-| `docs/plans/plan_tilt_physics_v2.md` | Full Auto Tilt Physics v2 architecture, 4+1 pillars, calibration & bilingual Polish twin (`_PL.md`) |
+| `docs/tilt_physics_notes_PL.md` | **Current Tilt Physics source of truth**, doc map, mandatory pre-change checklist & runtime notes |
+| `docs/tilt_log_cases_PL.md` | Labeled real-print ground-truth windows & Tilt v2 / ML simulator feature journal |
+| `docs/plans/plan_tilt_physics_v2.md` | Full Auto Tilt Physics v2.0 architecture, 4+1 pillars, calibration & bilingual Polish twin (`_PL.md`) |
+| `docs/plans/plan_tilt_physics_v2.1_PL.md` | Tilt Physics v2.1 plan: preset ladder, DL/Stefan/`MULTI_GATE`/chatter fixes & blooming calibration protocol |
 | `tools/analysis/log_audit.py` | One-shot print log auditor, Physics v2 simulator (`--sim`) & 2D/3D HTML visualizer (`--html`) |
 | `docs/layer_preview.txt` | Live SPI RLE layer preview (`sglayer.c`), `/tmp/sgweb/layer.pgm` & Geometry Gate metrics |
 | `docs/smart_uv_fan.txt` | Manual / Smart UV cooling fan 25 kHz ultrasonic PWM controller (`sgfan.c`) |
@@ -161,7 +164,7 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | `docs/board_report_howto.txt` | How to collect a read-only board report (`board_report.sh` / HTTP) |
 | `docs/tilt_control_guide.md` | User & tuning guide for Dynamic Lift / Dynamic Tilt (`_PL.md`, `.html`) |
 | `docs/plans/project-plan.md` | Master CFW project plan, completed feature inventory & roadmap |
-| `docs/plans/plan_full_auto_tilt.md` | Planned Full Auto Tilt Control mode (stress-based `g/cm²` peel limit) |
+| `docs/plans/plan_full_auto_tilt.md` | Historical v1 Full Auto Tilt Control plan (implemented in v1.5.x; superseded by `tilt_physics_notes_PL.md` / `plan_tilt_physics_v2.1_PL.md`) |
 | `docs/plans/plan_lumen_format.md` | Future implementation plan for LUMEN (`v1.0`) print format support |
 | `docs/user_manual.html` | End-user dashboard manual (built from `docs/manual_src.html`) |
 

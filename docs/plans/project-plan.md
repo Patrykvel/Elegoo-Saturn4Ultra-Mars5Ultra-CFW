@@ -3,8 +3,9 @@
 Główny dokument architektury, ukończonych funkcji oraz zaplanowanej roadmapy custom firmware (CFW) dla **Elegoo Saturn 4 Ultra (12K / 16K)** i **Mars 5 Ultra (9K)** (Rev A / Rev B = **6 targetów**).  
 Bieżący postęp sesji i najbliższe kroki są śledzone wyłącznie w [`STATUS.md`](../../STATUS.md).  
 Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
-- **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (wdrożony: dynamiczny limit `g/cm²` × aktywny pas frontu Y, waveform `F(θ)`, 18 kodów decyzji)
-- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — Full Auto Tilt Physics v2, wdrożone sterowanie i [przewodnik wizualny](../tilt_physics_v2_PL.pdf)
+- **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (historyczny plan v1, wdrożony: dynamiczny limit `g/cm²` × aktywny pas frontu Y, waveform `F(θ)`, 18 kodów decyzji)
+- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — Full Auto Tilt Physics v2.0, wdrożone sterowanie i [przewodnik wizualny](../tilt_physics_v2_PL.pdf)
+- **[`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md)** — plan iteracji v2.1 (kalibracja bloomingu, drabinka presetów, poprawki DL/Stefan/`MULTI_GATE`/chatter); bieżące źródło prawdy i obowiązkowy protokół zmian w [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md)
 - **[`plan_anti_warp.md`](plan_anti_warp.md)** — silnik *Anti-Warp* (wdrożony: 2/3-pass partial exposure w strumieniu SPI RLE + Calibration Zone)
 - **[`plan_lumen_format.md`](plan_lumen_format.md)** — obsługa otwartego formatu druku *LUMEN (`v1.0`)* (wdrożony: `sglumen` + `sglumen_rt.c` + `MULTI_SECTOR`)
 

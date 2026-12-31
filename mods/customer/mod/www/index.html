@@ -3452,6 +3452,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .fxt td.act { color: var(--gtxt2); font-weight: 500; }
   .fxt td.dim { color: var(--muted); }
   .fxwarn { background: var(--warnbg); border-radius: var(--r-ctl); padding: 10px 12px; color: var(--warn); font-size: var(--fs-sm); line-height: 1.45; margin-top: 10px; }
+  .fxwarn.ok { background: var(--onbg); color: var(--gtxt); border: 1px solid var(--gbd); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .qbtn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass-pill); color: var(--ink2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; display: inline-grid; place-items: center; text-decoration: none; flex: none; transition: background .15s, border-color .15s, color .15s; }
   .qbtn:hover { color: var(--ink); background: var(--glass-btn-hov); border-color: var(--bd3); }
@@ -3617,6 +3618,30 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   dialog .notes div { position: relative; padding-left: 16px; }
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
+  .dlg-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+  .dlg-head h3 { margin: 0; }
+  .dlg-ico { width: 32px; height: 32px; border-radius: var(--r-pill); display: grid; place-items: center; flex: none;
+    border: 1px solid var(--line); background: var(--fill1); color: var(--ink2); }
+  .dlg-ico svg { width: 18px; height: 18px; display: block; }
+  .dlg-ico.ok { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); }
+  .dlg-ico.warn { background: var(--amberbg); border-color: var(--amberbd); color: var(--ambertxt); }
+  .dlg-ico.bad { background: var(--dangerbg); border-color: var(--bad-bd); color: var(--errtxt); }
+  .dlg-ico.info { background: var(--lobg); border-color: var(--dlo); color: var(--lotagtxt); }
+  dialog .dlg-t-ok { color: var(--gtxt); }
+  dialog .dlg-t-warn { color: var(--warn); }
+  dialog .dlg-t-bad { color: var(--bad); }
+  dialog .dlg-t-info { color: var(--lotagtxt); }
+  .dlg-item { margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+  .dlg-item:first-child { margin-top: var(--sp-2); padding-top: 0; border-top: 0; }
+  .dlg-lead { font-weight: 600; color: var(--ink); font-size: var(--fs-base); line-height: 1.4; }
+  .dlg-meta { color: var(--muted); font-size: var(--fs-label); margin-top: var(--sp-1); }
+  .dlg-hint { color: var(--ink2); font-size: var(--fs-sm); margin-top: var(--sp-2); line-height: 1.45; }
+  .dlg-tech { margin-top: var(--sp-sm); }
+  .dlg-tech summary { color: var(--muted); font-size: var(--fs-xs); cursor: pointer; user-select: none; }
+  .dlg-tech summary:hover { color: var(--ink2); }
+  .dlg-tech code { display: block; margin-top: var(--sp-1); padding: var(--sp-sm); border-radius: var(--r-xs);
+    background: var(--input); border: 1px solid var(--line); color: var(--ink2); font-family: var(--font-mono);
+    font-size: var(--fs-xs); overflow-wrap: anywhere; max-height: 110px; overflow: auto; }
 
   /* guided calibration wizard popup */
   dialog.caldlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--sp-lg); }
@@ -6610,7 +6635,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
 <dialog id="alertdlg">
   <form method="dialog">
-    <h3 id="alerttitle" style="color: var(--bad)">⚠ Print alert</h3>
+    <div class="dlg-head">
+      <span class="dlg-ico bad" id="alertico" aria-hidden="true"></span>
+      <h3 id="alerttitle" class="dlg-t-bad">Print alert</h3>
+    </div>
     <div class="dbody" id="alertbody"></div>
     <div class="actions">
       <button class="btn" value="ok">Close</button>
@@ -6622,7 +6650,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
 <dialog id="wwwupddlg">
   <form method="dialog">
-    <h3 id="wwwupdtitle">Update Complete</h3>
+    <div class="dlg-head">
+      <span class="dlg-ico ok" id="wwwupdico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+      <h3 id="wwwupdtitle" class="dlg-t-ok">Update Complete</h3>
+    </div>
     <div class="dbody" id="wwwupdbody">
       <p>The dashboard has been updated and automatically reloaded to the latest version.</p>
     </div>
@@ -6634,7 +6665,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
 
 <dialog id="detachdlg">
   <form method="dialog">
-    <h3 id="detachtitle" style="color: var(--bad)">⚠ Possible Print Failure</h3>
+    <div class="dlg-head">
+      <span class="dlg-ico bad" id="detachico" aria-hidden="true"></span>
+      <h3 id="detachtitle" class="dlg-t-bad">Possible Print Detachment</h3>
+    </div>
     <div class="dbody" id="detachbody"></div>
     <div class="actions">
       <button class="btn" type="button" id="detachignore">Ignore for this print</button>
@@ -8914,8 +8948,9 @@ setTimeout(() => {
     const needReboot = !!(info && info.reboot) || !!(rb && rb.build);
     const build = (info && info.build) || (rb && rb.build) || "";
     const applied = info && info.applied ? info.applied : 0;
-    const t = $("wwwupdtitle"), b = $("wwwupdbody"), dlg = $("wwwupddlg");
+    const t = $("wwwupdtitle"), b = $("wwwupdbody"), dlg = $("wwwupddlg"), ico = $("wwwupdico");
     if (t && b) {
+      if (typeof window.sgSetDlgTone === "function") window.sgSetDlgTone(ico, t, "ok");
       b.textContent = "";
       if (needReboot) {
         t.textContent = "Update Complete — Restart Printer";
@@ -10271,12 +10306,12 @@ $("stockrestore").addEventListener("click", async () => {
     const flexOn = L && L.flex && L.flex.st === 1;
     const is16k = !!(L && L.heat && L.heat.has_heater);
     if (!await ask({title: "Return to stock firmware?", danger: true, ok: "Install stock and restart",
-      body: `The verified <b>${esc(j.version)}</b> stock image will replace this modified firmware. The printer will stop the print app, restart, and flash Elegoo's full stock image from internal storage. The dashboard and its features will be removed.` +
-        `<p style="color:var(--warn)"><b>Do not switch the printer off while the update bar is on its screen</b> (several minutes). Elegoo's full stock image also rewrites IPL and U-Boot (with U-Boot CRC checking disabled); a power loss during that write requires UART recovery.</p>` +
-        `<p style="color:var(--warn)"><b>Manually restart printer after reboot.</b> When the automatic reboot finishes, turn the printer off and back on with its physical power switch. A soft reboot can cause a self-check error.</p>` +
-        `<p class="sub"><b>What stays on separate storage partitions:</b> print files, CFW logs/backups (<code>/media/mmcblk0p2/sglog/</code> and <code>/media/mmcblk0p1/mg/</code>), and saved machine settings (<code>machine_param_ref.bin</code>, including any Machine Settings edits).</p>` +
-        (is16k ? `<p class="sub"><b>16K force sensor note:</b> if 40 Hz mode was ever used, the STM32 gauge header version remains bumped (even after switching back to 5 Hz), so a future Elegoo gauge update with a lower version number may be skipped by the gauge bootloader.</p>` : "") +
-        (flexOn ? `<p style="color:var(--warn)"><b>Flex Plate compensation is on.</b> Its Z settings will stay in the machine settings file after stock firmware returns. Keep the flex plate mounted until those values are reset for a standard plate.</p>` : "") +
+      body: `The verified <b>${esc(j.version)}</b> stock firmware will replace OrbitOS. The printer will restart and flash Elegoo's full stock image from internal storage, removing the dashboard and its features.` +
+        `<p style="color:var(--warn)"><b>Do not turn off the printer while the update progress bar is on screen</b> (several minutes). Losing power during the stock flash can leave the printer unable to boot.</p>` +
+        `<p style="color:var(--warn)"><b>Power cycle after the reboot finishes:</b> turn the printer OFF and back ON using its physical power switch to avoid a false self-check error.</p>` +
+        `<p class="sub"><b>What stays on the printer:</b> your print files, OrbitOS logs and backups, and saved machine settings.</p>` +
+        (is16k ? `<p class="sub"><b>16K force sensor note:</b> if 40 Hz mode was ever used, the sensor board keeps its bumped version number even after switching back to 5 Hz.</p>` : "") +
+        (flexOn ? `<p style="color:var(--warn)"><b>Flex Plate compensation is on.</b> Its Z offset will remain in machine settings after stock firmware returns — keep the flex plate mounted until those values are reset.</p>` : "") +
         pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
       init: () => pwEnter(["dpw"]),
       check: () => $("dpw").value ? "" : "Enter the printer password",
@@ -10316,10 +10351,11 @@ if ($("wwwupddlg")) {
     if ($("wwwupddlg").dataset.busy === "1") e.preventDefault();
   });
 }
-function cfwProgressModal(title, msg, sub, busy) {
-  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
+function cfwProgressModal(title, msg, sub, busy, tone) {
+  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok"), ico = $("wwwupdico");
   if (!dlg || !t || !b) return;
   if (busy) dlg.dataset.busy = "1"; else delete dlg.dataset.busy;
+  if (typeof window.sgSetDlgTone === "function") window.sgSetDlgTone(ico, t, tone || (busy ? "info" : "ok"));
   t.textContent = title;
   b.innerHTML = `<div class="updprog">${busy ? '<span class="updspin" aria-hidden="true"></span>' : ""}<div><b>${esc(msg)}</b></div></div>`
     + (sub ? `<p class="sub">${esc(sub)}</p>` : "");
@@ -10349,12 +10385,12 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     if (onStatus) onStatus(null, false);
     else cfwCloseProgressModal();
     const fileList = st.files && st.files.length
-      ? `<div class="sub" style="margin-top:8px;max-height:110px;overflow:auto;font-family:monospace">${st.files.map(esc).join("<br>")}</div>`
+      ? `<details class="dlg-tech"><summary>Files to update (${st.files.length})</summary><code>${st.files.map(esc).join("<br>")}</code></details>`
       : `<p class="sub">All ${st.total} files already match what is installed on the printer.</p>`;
     const warnPc = st.need_power_cycle
-      ? `<p style="color:var(--warn)"><b>Power cycle required after update.</b> Native components (<code>libsgtap.so</code> / boot scripts) will be updated — switch the printer off and back on with its physical power switch after installing.</p>`
+      ? `<p style="color:var(--warn)"><b>Power cycle required after update.</b> Core firmware components will be updated — switch the printer OFF and back ON with its physical power switch after installing.</p>`
       : st.need_sgwebd_restart
-      ? `<p class="sub">The helper service (<code>sgwebd</code>) will restart automatically (~10 s) after installing.</p>`
+      ? `<p class="sub">The web dashboard service will restart automatically (~10 s) after installing.</p>`
       : `<p class="sub">Only web dashboard files changed — takes effect right away after reloading the page.</p>`;
     if (!await ask({title: "Install OrbitOS update?", ok: st.changed ? "Install update" : "Re-verify & finish",
       body: `<b>Target verified:</b> ${esc(st.label)} (<code>${esc(st.target)}</code> · <code>${esc(st.board)}</code> · ${esc(st.stock_version)})<br>` +
@@ -10445,7 +10481,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "OrbitOS update failed: " + e.message;
     if (applying || !onStatus) {
-      cfwProgressModal("OrbitOS Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false);
+      cfwProgressModal("OrbitOS Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false, "bad");
     } else if (onStatus) {
       onStatus("OrbitOS update failed: " + e.message, true);
     }
@@ -11019,12 +11055,12 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
   if (!await ask({
     title: want === "40hz" ? "Enable Force Sensor 40 Hz mode?" : "Switch back to Stock 5 Hz mode?",
     ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
-    body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
-      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +
-      `<p class="sub">The STM32G0 gauge bootloader only accepts a higher header version, so every switch bumps the version automatically to keep 5 Hz ↔ 40 Hz reversible.</p>` +
-      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so <code>chitu</code> flashes the gauge board at boot.</p>` +
+    body: `<b>Current mode:</b> ${esc(curLbl)} (v${esc(GMODE.version || "?")} · ${esc(GMODE.date || "?")})<br>` +
+      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (v${esc(GMODE.next_version || "?")} · ${esc(GMODE.next_date || "?")})<br>` +
+      `<p class="sub">Each switch bumps the sensor firmware version automatically so you can switch freely between 5 Hz and 40 Hz anytime.</p>` +
+      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so the printer updates the force sensor on startup.</p>` +
       (want === "40hz"
-        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock image cannot downgrade the gauge board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
+        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock firmware cannot downgrade the sensor board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
         : "") +
       pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
     init: () => pwEnter(["dpw"]),
@@ -11039,11 +11075,11 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
     await gaugeModeLoad();
     toast(`${wantLbl} staged (v${res.version}) — perform a physical power cycle now!`);
     await ask({
-      title: `${wantLbl} staged`,
+      title: `${wantLbl} ready to install`,
       ok: "OK",
       cancel: false,
-      body: `<b>Mode staged:</b> ${esc(wantLbl)} (<code>v${esc(res.version)}</code> · ${esc(res.date)})` +
-        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. On boot, the printer will automatically flash the STM32G0 gauge board over YMODEM.</p>`
+      body: `<b>Selected mode:</b> ${esc(wantLbl)} (v${esc(res.version)} · ${esc(res.date)})` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. The printer will update the force sensor automatically on startup.</p>`
     });
   } catch (err) {
     toast("Gauge mode: " + err.message, true);
@@ -17164,7 +17200,13 @@ $("flist").addEventListener("click", async e => {
       if (rem) loadProfiles();
     } catch (err) {
       if (/refused \(code /i.test(err.message) && typeof alertShow === "function") {
-        alertShow([{key: -3, t: null, m: `Could not start ${f.name}: ${err.message}. Check the printer touchscreen — a confirmation dialog (e.g. Print Complete or warning) may need to be confirmed first.`, d: "", layer: -1}]);
+        alertShow([{
+          key: -3, k: "start", tone: "warn", t: null,
+          m: `Could not start ${f.name} right now.`,
+          hint: "Make sure the printer is idle and no confirmation prompt (such as Print Complete or a warning) is waiting on the printer touchscreen.",
+          d: err.message,
+          layer: -1
+        }], "Could Not Start Print", "warn");
       }
       toast("Start failed: " + err.message, true);
     }
@@ -17872,7 +17914,12 @@ $("msqsave").addEventListener("click", async () => {
   if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
-    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply", danger: true});
+    const ok = await ask({
+      title: "Foreign-matter limit is below leveling force",
+      body: `Your Foreign Matter limit (<b>${forV}</b>) is lower than the Leveling Force (<b>${levV}</b>). Because leveling presses harder than the foreign-matter threshold, the printer may stop with false debris errors during leveling. Apply anyway?`,
+      ok: "Apply anyway",
+      danger: true
+    });
     if (!ok) return;
   }
   const edits = [];
@@ -17994,19 +18041,65 @@ const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: nul
 window.sgHasAlert = () => Array.isArray(AL.shown) && AL.shown.length > 0;
 const POP = {open: false, shown: false, busy: false};
 const alKey = a => a.t * 1000 + a.n % 1000;
+const DLG_ICONS = {
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  bad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="10" y2="18"/><line x1="14" y1="6" x2="14" y2="18"/></svg>'
+};
+window.sgSetDlgTone = function (icoEl, titleEl, tone, iconKey) {
+  const t = tone === "ok" || tone === "warn" || tone === "info" ? tone : "bad";
+  if (icoEl) {
+    icoEl.className = "dlg-ico " + t;
+    icoEl.innerHTML = DLG_ICONS[iconKey || t] || DLG_ICONS.info;
+  }
+  if (titleEl) titleEl.className = "dlg-t-" + t;
+};
 function popupInfo() {
   const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
   const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
-  if (ps === 8) return {title: "⚠ Stop printing", msg: `The printing has stopped${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
-  if (ps === 9) return {title: "Print completed", msg: `Print completed${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print completed${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
-  if (p && p.ErrorNumber) return {title: "⚠ Print error", msg: `Print error (code ${p.ErrorNumber})${fn ? " for " + fn : ""}. A confirmation dialog is open on the printer touchscreen.`, short: `Print error (code ${p.ErrorNumber}) — confirmation dialog is open on the printer touchscreen.`, layer};
-  return {title: "⚠ Printer touchscreen dialog", msg: "A confirmation dialog is open on the printer touchscreen. Dismiss it before starting the next print.", short: "A confirmation dialog is open on the printer touchscreen.", layer};
+  if (ps === 9) return {
+    tone: "ok", title: "Print Complete",
+    msg: fn ? `${fn} finished successfully!` : "Your print finished successfully!",
+    hint: "Confirm on the printer touchscreen — or click below — before starting your next print.",
+    short: `✓ Print complete${fn ? " (" + fn + ")" : ""} — confirm on the printer touchscreen before starting the next print.`,
+    layer
+  };
+  if (ps === 8) return {
+    tone: "warn", title: "Print Stopped",
+    msg: fn ? `${fn} was stopped.` : "The print was stopped.",
+    hint: "Confirm on the printer touchscreen — or click below — to clear the prompt before starting a new job.",
+    short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation prompt is open on the printer touchscreen.`,
+    layer
+  };
+  if (p && p.ErrorNumber) return {
+    tone: "bad", title: "Print Error",
+    msg: fn ? `The printer stopped with a print error while printing ${fn}.` : "The printer stopped with a print error.",
+    hint: "Check the printer touchscreen for the exact message, inspect the build plate and vat, and confirm on screen before retrying.",
+    tech: `Error code ${p.ErrorNumber}`,
+    short: `Print error (code ${p.ErrorNumber}) — check the printer touchscreen and confirm before retrying.`,
+    layer
+  };
+  return {
+    tone: "info", title: "Touchscreen Prompt Open",
+    msg: "A confirmation prompt is waiting on the printer touchscreen.",
+    hint: "Confirm it on the screen — or click below — before starting your next print.",
+    short: "A confirmation prompt is waiting on the printer touchscreen.",
+    layer
+  };
 }
 function popupRender() {
   const bar = $("popbar"), btn = $("popdismiss"), dbtn = $("alertdismiss");
   if (!bar) return;
   bar.hidden = !POP.open;
-  if (POP.open) $("popmsg").textContent = popupInfo().short;
+  if (POP.open) {
+    const info = popupInfo();
+    bar.classList.toggle("ok", info.tone === "ok");
+    $("popmsg").textContent = info.short;
+  } else {
+    bar.classList.remove("ok");
+  }
   if (btn) { btn.disabled = POP.busy; btn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
   if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
 }
@@ -18020,7 +18113,7 @@ async function popupPoll() {
     if (open && !POP.shown) {
       POP.shown = true;
       const info = popupInfo();
-      alertShow([{key: -4, t: null, m: info.msg, d: "", layer: info.layer}], info.title);
+      alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
     } else if (!open && was) {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.length && AL.shown.every(x => x.key === -4)) $("alertdlg").close();
@@ -18038,12 +18131,12 @@ async function popupDismiss() {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2)) $("alertdlg").close();
       if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
-      toast("Touchscreen dialog dismissed");
+      toast("Touchscreen prompt dismissed");
     } else {
-      toast("Dialog is still visible on the printer — try again", true);
+      toast("The prompt is still visible on the printer — please try again", true);
     }
   } catch (err) {
-    toast("Dismiss failed: " + err.message, true);
+    toast("Could not dismiss touchscreen prompt: " + err.message, true);
   } finally {
     POP.busy = false; popupRender();
   }
@@ -18078,45 +18171,170 @@ function alertsStatus() {
     const pitem = AL.shown.find(x => x.key === -4);
     if (pitem && $("alertdlg").open) {
       const info = popupInfo();
-      if (pitem.m !== info.msg || pitem.layer !== info.layer) {
-        pitem.m = info.msg; pitem.layer = info.layer;
-        alertShow([], info.title);
+      if (pitem.m !== info.msg || pitem.layer !== info.layer || pitem.tone !== info.tone) {
+        pitem.m = info.msg; pitem.hint = info.hint; pitem.d = info.tech || ""; pitem.tone = info.tone; pitem.layer = info.layer;
+        alertShow([], info.title, info.tone);
       }
     }
   }
   if (AL.err === null) { AL.err = e; return; }
   if (e && e !== AL.err && Date.now() - AL.at > 60000)
-    alertShow([{key: -1, t: null, m: `The printer reports a print error (number ${e}) for ${p.Filename || "the job"}`, d: "", layer: p.CurrentLayer}]);
+    alertShow([{
+      key: -1, k: "error", tone: "bad", t: null,
+      m: `The printer reported a print error${p.Filename ? " for " + p.Filename : ""}.`,
+      hint: "Check the printer touchscreen for the exact message, inspect the vat and build plate, and confirm on screen before retrying.",
+      d: `Error code ${e}`,
+      layer: p.CurrentLayer
+    }], "Print Error", "bad");
   AL.err = e;
 }
-function alertShow(items, title) {
+function alertExplain(i) {
+  const k = i.k || "", raw = String(i.d || "").trim(), msg = String(i.m || "").trim();
+  if (i.hint) return {lead: msg, hint: i.hint, tech: raw, tone: i.tone || "bad"};
+  if (k === "foreign") return {
+    lead: "Foreign matter detected in the vat",
+    hint: "The build plate hit unexpected resistance while moving down, so the printer stopped to protect the LCD screen. Inspect the vat for cured debris or fallen supports and verify the build plate is clean and locked securely.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "debris") {
+    if (/sg_foregin_triger_ths/i.test(raw)) return {
+      lead: "Foreign-matter protection restored automatically",
+      hint: "The printer's built-in foreign-matter force limit was disabled in memory at startup and has been restored to a safe default.",
+      tech: raw, tone: "warn"
+    };
+    if (/mix_overload/i.test(raw)) return {
+      lead: "Resin mixing stopped due to unexpected resistance",
+      hint: "The build plate felt higher force than expected while stirring. Inspect the vat for cured debris before starting mixing again.",
+      tech: raw, tone: "bad"
+    };
+    return {
+      lead: msg || "Possible debris detected in the vat",
+      hint: "The build plate hit resistance higher than your saved vat floor during downward approach, so motion stopped and lifted to protect the LCD. Inspect the vat or run Vat Clean before printing.",
+      tech: raw, tone: "bad"
+    };
+  }
+  if (k === "resin_high") return {
+    lead: "Too much resin in the vat",
+    hint: "The resin level is above the MAX line. Remove a small amount of resin so it cannot overflow when the build plate lowers.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "resin_low") return {
+    lead: "Not enough resin in the vat",
+    hint: "The resin level is below the MIN line for this print. Top up the vat with resin before starting again.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "probe") return {
+    lead: "Could not detect the resin surface",
+    hint: "Make sure there is enough resin in the vat, the build plate is clean and locked tightly, and no cured pieces are stuck to the plate or release film.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "level") return {
+    lead: "Auto-leveling did not complete",
+    hint: "Make sure the build plate is clean and locked firmly, the vat is seated flat with no cured debris inside, and try again.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "calibrate") {
+    if (/auto-reset/i.test(msg)) return {
+      lead: "Force sensor zero reading was reset",
+      hint: "The force sensor drifted while the plate was at the top of Z. The safety guard was reset automatically and will re-calibrate on your next print.",
+      tech: raw, tone: "warn"
+    };
+    return {
+      lead: msg || "Force sensor calibration did not complete",
+      hint: "Make sure nothing is touching the build plate or vat, check that the plate is locked firmly, and retry.",
+      tech: raw, tone: "bad"
+    };
+  }
+  if (k === "home") return {
+    lead: "Build plate homing failed",
+    hint: "The Z-axis could not reach its home position. Check that nothing is blocking the carriage or limit switch, then try homing again.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "sensor") return {
+    lead: msg || "Force sensor signal was temporarily lost",
+    hint: "Dynamic Tilt switched to a full safe tilt stroke and skipped detachment checks for this layer. If this repeats, power-cycle the printer.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "heat") {
+    if (/runaway/i.test(raw)) return {
+      lead: "Vat heater stopped for safety",
+      hint: "The resin temperature did not rise as expected, so the heater was turned off automatically. Check the vat temperature sensor and heater connection.",
+      tech: raw, tone: "bad"
+    };
+    if (/vboost/i.test(raw)) return {
+      lead: msg || "Resin heater boosted temperature for thick resin",
+      hint: "The force sensor detected thick resin, so the target temperature was raised automatically to help resin flow smoothly.",
+      tech: raw, tone: "info"
+    };
+    return {
+      lead: msg || "Resin heater notice",
+      hint: "Check the vat temperature and heater settings in Print Tuning.",
+      tech: raw, tone: "warn"
+    };
+  }
+  if (k === "suction") return {
+    lead: msg || "Suction cup detected",
+    hint: "An enclosed hollow pocket in the model created vacuum suction on the release film. Peel protection is slowing the release automatically — consider adding drain holes in your slicer.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "detach") return {
+    lead: msg || "Possible print detachment detected",
+    hint: "Peel force dropped unexpectedly, which usually means part of the model detached from the build plate or supports. Pause and inspect the plate and release film.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "efc") return {
+    lead: "Display compensation paused the print for safety",
+    hint: "The Elephant Foot / XY frame update could not complete in time on this layer, so UV light was kept off and a pause was requested to prevent a bad exposure.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "mx") return {
+    lead: "Multi-Exposure paused the print for safety",
+    hint: "A Multi-Exposure frame update could not complete in time on this layer, so UV light was turned off and a pause was requested to protect the print.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "aw") return {
+    lead: "Anti-Warp paused the print for safety",
+    hint: "An Anti-Warp multi-pass step could not complete safely on this layer, so UV light was turned off and a pause was requested to protect the print.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "error") return {
+    lead: msg || "The printer reported a print error",
+    hint: "Check the printer touchscreen for details, inspect the vat and build plate, and confirm on screen before retrying.",
+    tech: raw, tone: "bad"
+  };
+  return {lead: msg || "Printer notice", hint: "", tech: raw, tone: i.tone || "bad"};
+}
+function alertShow(items, title, forceTone) {
   for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
   AL.at = Date.now();
   const file = status && status.PrintInfo && status.PrintInfo.Filename;
-  const onlySuction = AL.shown.length > 0 && AL.shown.every(i => i.k === "suction");
-  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
-  const titleEl = $("alerttitle");
-  if (titleEl) {
-    titleEl.textContent = title || (onlySuction ? "⚠ Suction Cup Detected" : "⚠ Print alert");
-    titleEl.style.color = onlySuction ? "var(--warn)" : "var(--bad)";
+  const explained = AL.shown.map(i => ({i, ex: alertExplain(i)}));
+  const rank = {ok: 0, info: 1, warn: 2, bad: 3};
+  let tone = forceTone || "bad";
+  if (!forceTone && explained.length) {
+    tone = explained.reduce((acc, x) => rank[x.ex.tone] > rank[acc] ? x.ex.tone : acc, "ok");
   }
-  const readableKinds = new Set(["detach", "suction", "debris"]);
-  const whyHint = i => {
-    if (i.k === "suction") return "Why: An enclosed hollow pocket was found in the slice image and confirmed by elevated vacuum/hydraulic resistance on the force sensor.";
-    if (i.k === "debris") return "Why: The build plate hit resistance earlier than your saved vat floor baseline during downward approach, so Z motion was stopped and lifted to protect the LCD.";
-    if (i.k === "foreign") return "Why: The printer's built-in force limit tripped while lowering the plate — check for cured debris in the vat or an unlocked build plate.";
-    return "";
-  };
-  $("alertbody").innerHTML = AL.shown.map(i => {
-    const hint = whyHint(i);
-    return `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
-      `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
-      (i.d ? `<div class="sub" style="${readableKinds.has(i.k) ? "margin-top:4px;color:var(--ink)" : "font-family: monospace; overflow-wrap: anywhere"}">${esc(i.d)}</div>` : "") +
-      (hint ? `<div class="sub" style="margin-top:4px">${esc(hint)}</div>` : "") + `</div>`;
+  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
+  const titleEl = $("alerttitle"), icoEl = $("alertico");
+  if (titleEl) {
+    const defTitle = tone === "ok" ? "Print Complete" : tone === "info" ? "Printer Notice" : tone === "warn" ? "Print Warning" : "Print Alert";
+    titleEl.textContent = title || (AL.shown.length === 1 && AL.shown[0].k === "suction" ? "Suction Cup Detected" : defTitle);
+  }
+  window.sgSetDlgTone(icoEl, titleEl, tone);
+  $("alertbody").innerHTML = explained.map(({i, ex}) => {
+    const meta = [i.t ? clock(i.t) : "just now", file ? esc(file) : "", i.layer >= 0 ? "Layer " + (i.layer + 1) : ""].filter(Boolean).join(" · ");
+    const showTech = ex.tech && ex.tech !== ex.lead && ex.tech !== ex.hint;
+    return `<div class="dlg-item">` +
+      `<div class="dlg-lead">${esc(ex.lead)}</div>` +
+      `<div class="dlg-meta">${meta}</div>` +
+      (ex.hint ? `<div class="dlg-hint">${esc(ex.hint)}</div>` : "") +
+      (showTech ? `<details class="dlg-tech"><summary>Technical details</summary><code>${esc(ex.tech)}</code></details>` : "") +
+      `</div>`;
   }).join("");
   if ($("alertinsp")) $("alertinsp").hidden = !hasTel;
   popupRender();
-  document.title = "⚠ " + (window.SG_BASE_TITLE || AL.title);
+  const baseTitle = window.SG_BASE_TITLE || AL.title;
+  document.title = (tone === "ok" ? "✓ " : tone === "info" ? "" : "⚠ ") + baseTitle;
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }
 if ($("alertinsp")) $("alertinsp").addEventListener("click", () => {
@@ -22621,9 +22839,12 @@ themeSet(curTheme(), false);
     const metricsHtml = det.metrics && det.metrics.length
       ? `<div class="sub" style="margin:6px 0 8px"><b>Why this alert appeared:</b> ${det.metrics.map(m => esc(m)).join(" · ")}</div>`
       : "";
-    const titleEl = $("detachtitle");
-    if (titleEl) titleEl.textContent = isAutoPaused ? "⏸ Print Paused" :
-      failed ? "⚠ Auto-Pause Delivery Failed" : requested ? "Auto-Pause Requested" : "⚠ Possible Print Detachment";
+    const titleEl = $("detachtitle"), icoEl = $("detachico");
+    if (titleEl) titleEl.textContent = isAutoPaused ? "Print Paused" :
+      failed ? "Auto-Pause Could Not Be Confirmed" : requested ? "Auto-Pause Requested" : "Possible Print Detachment";
+    if (typeof window.sgSetDlgTone === "function") {
+      window.sgSetDlgTone(icoEl, titleEl, isAutoPaused || requested ? "warn" : "bad", isAutoPaused ? "pause" : requested ? "info" : "bad");
+    }
     $("detachbody").innerHTML =
       `<p><b>${isAutoPaused
         ? `The printer is paused. Detachment alert at Layer ${det.first.layer}${orig}.`

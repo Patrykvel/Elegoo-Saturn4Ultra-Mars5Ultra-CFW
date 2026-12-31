@@ -296,7 +296,12 @@ $("msqsave").addEventListener("click", async () => {
   if (!Number.isInteger(levV) || levV < levLo || levV > levHi || !Number.isInteger(forV) || forV < forLo || forV > forHi) return;
   if (!fxIdle() || MS.qbusy) return;
   if (forV < levV) {
-    const ok = await ask({title: "Apply with I206 C below I205 E?", body: `Foreign matter limit (<b>${forV}</b>) is lower than levelling force (<b>${levV}</b>). Continue anyway?`, ok: "Apply", danger: true});
+    const ok = await ask({
+      title: "Foreign-matter limit is below leveling force",
+      body: `Your Foreign Matter limit (<b>${forV}</b>) is lower than the Leveling Force (<b>${levV}</b>). Because leveling presses harder than the foreign-matter threshold, the printer may stop with false debris errors during leveling. Apply anyway?`,
+      ok: "Apply anyway",
+      danger: true
+    });
     if (!ok) return;
   }
   const edits = [];
@@ -418,19 +423,65 @@ const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: nul
 window.sgHasAlert = () => Array.isArray(AL.shown) && AL.shown.length > 0;
 const POP = {open: false, shown: false, busy: false};
 const alKey = a => a.t * 1000 + a.n % 1000;
+const DLG_ICONS = {
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  bad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="10" y2="18"/><line x1="14" y1="6" x2="14" y2="18"/></svg>'
+};
+window.sgSetDlgTone = function (icoEl, titleEl, tone, iconKey) {
+  const t = tone === "ok" || tone === "warn" || tone === "info" ? tone : "bad";
+  if (icoEl) {
+    icoEl.className = "dlg-ico " + t;
+    icoEl.innerHTML = DLG_ICONS[iconKey || t] || DLG_ICONS.info;
+  }
+  if (titleEl) titleEl.className = "dlg-t-" + t;
+};
 function popupInfo() {
   const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
   const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
-  if (ps === 8) return {title: "⚠ Stop printing", msg: `The printing has stopped${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
-  if (ps === 9) return {title: "Print completed", msg: `Print completed${fn ? ": " + fn : ""}. A confirmation dialog is open on the printer touchscreen — dismiss it before starting the next print.`, short: `Print completed${fn ? " (" + fn + ")" : ""} — confirmation dialog is open on the printer touchscreen.`, layer};
-  if (p && p.ErrorNumber) return {title: "⚠ Print error", msg: `Print error (code ${p.ErrorNumber})${fn ? " for " + fn : ""}. A confirmation dialog is open on the printer touchscreen.`, short: `Print error (code ${p.ErrorNumber}) — confirmation dialog is open on the printer touchscreen.`, layer};
-  return {title: "⚠ Printer touchscreen dialog", msg: "A confirmation dialog is open on the printer touchscreen. Dismiss it before starting the next print.", short: "A confirmation dialog is open on the printer touchscreen.", layer};
+  if (ps === 9) return {
+    tone: "ok", title: "Print Complete",
+    msg: fn ? `${fn} finished successfully!` : "Your print finished successfully!",
+    hint: "Confirm on the printer touchscreen — or click below — before starting your next print.",
+    short: `✓ Print complete${fn ? " (" + fn + ")" : ""} — confirm on the printer touchscreen before starting the next print.`,
+    layer
+  };
+  if (ps === 8) return {
+    tone: "warn", title: "Print Stopped",
+    msg: fn ? `${fn} was stopped.` : "The print was stopped.",
+    hint: "Confirm on the printer touchscreen — or click below — to clear the prompt before starting a new job.",
+    short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation prompt is open on the printer touchscreen.`,
+    layer
+  };
+  if (p && p.ErrorNumber) return {
+    tone: "bad", title: "Print Error",
+    msg: fn ? `The printer stopped with a print error while printing ${fn}.` : "The printer stopped with a print error.",
+    hint: "Check the printer touchscreen for the exact message, inspect the build plate and vat, and confirm on screen before retrying.",
+    tech: `Error code ${p.ErrorNumber}`,
+    short: `Print error (code ${p.ErrorNumber}) — check the printer touchscreen and confirm before retrying.`,
+    layer
+  };
+  return {
+    tone: "info", title: "Touchscreen Prompt Open",
+    msg: "A confirmation prompt is waiting on the printer touchscreen.",
+    hint: "Confirm it on the screen — or click below — before starting your next print.",
+    short: "A confirmation prompt is waiting on the printer touchscreen.",
+    layer
+  };
 }
 function popupRender() {
   const bar = $("popbar"), btn = $("popdismiss"), dbtn = $("alertdismiss");
   if (!bar) return;
   bar.hidden = !POP.open;
-  if (POP.open) $("popmsg").textContent = popupInfo().short;
+  if (POP.open) {
+    const info = popupInfo();
+    bar.classList.toggle("ok", info.tone === "ok");
+    $("popmsg").textContent = info.short;
+  } else {
+    bar.classList.remove("ok");
+  }
   if (btn) { btn.disabled = POP.busy; btn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
   if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
 }
@@ -444,7 +495,7 @@ async function popupPoll() {
     if (open && !POP.shown) {
       POP.shown = true;
       const info = popupInfo();
-      alertShow([{key: -4, t: null, m: info.msg, d: "", layer: info.layer}], info.title);
+      alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
     } else if (!open && was) {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.length && AL.shown.every(x => x.key === -4)) $("alertdlg").close();
@@ -462,12 +513,12 @@ async function popupDismiss() {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2)) $("alertdlg").close();
       if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
-      toast("Touchscreen dialog dismissed");
+      toast("Touchscreen prompt dismissed");
     } else {
-      toast("Dialog is still visible on the printer — try again", true);
+      toast("The prompt is still visible on the printer — please try again", true);
     }
   } catch (err) {
-    toast("Dismiss failed: " + err.message, true);
+    toast("Could not dismiss touchscreen prompt: " + err.message, true);
   } finally {
     POP.busy = false; popupRender();
   }
@@ -502,45 +553,170 @@ function alertsStatus() {
     const pitem = AL.shown.find(x => x.key === -4);
     if (pitem && $("alertdlg").open) {
       const info = popupInfo();
-      if (pitem.m !== info.msg || pitem.layer !== info.layer) {
-        pitem.m = info.msg; pitem.layer = info.layer;
-        alertShow([], info.title);
+      if (pitem.m !== info.msg || pitem.layer !== info.layer || pitem.tone !== info.tone) {
+        pitem.m = info.msg; pitem.hint = info.hint; pitem.d = info.tech || ""; pitem.tone = info.tone; pitem.layer = info.layer;
+        alertShow([], info.title, info.tone);
       }
     }
   }
   if (AL.err === null) { AL.err = e; return; }
   if (e && e !== AL.err && Date.now() - AL.at > 60000)
-    alertShow([{key: -1, t: null, m: `The printer reports a print error (number ${e}) for ${p.Filename || "the job"}`, d: "", layer: p.CurrentLayer}]);
+    alertShow([{
+      key: -1, k: "error", tone: "bad", t: null,
+      m: `The printer reported a print error${p.Filename ? " for " + p.Filename : ""}.`,
+      hint: "Check the printer touchscreen for the exact message, inspect the vat and build plate, and confirm on screen before retrying.",
+      d: `Error code ${e}`,
+      layer: p.CurrentLayer
+    }], "Print Error", "bad");
   AL.err = e;
 }
-function alertShow(items, title) {
+function alertExplain(i) {
+  const k = i.k || "", raw = String(i.d || "").trim(), msg = String(i.m || "").trim();
+  if (i.hint) return {lead: msg, hint: i.hint, tech: raw, tone: i.tone || "bad"};
+  if (k === "foreign") return {
+    lead: "Foreign matter detected in the vat",
+    hint: "The build plate hit unexpected resistance while moving down, so the printer stopped to protect the LCD screen. Inspect the vat for cured debris or fallen supports and verify the build plate is clean and locked securely.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "debris") {
+    if (/sg_foregin_triger_ths/i.test(raw)) return {
+      lead: "Foreign-matter protection restored automatically",
+      hint: "The printer's built-in foreign-matter force limit was disabled in memory at startup and has been restored to a safe default.",
+      tech: raw, tone: "warn"
+    };
+    if (/mix_overload/i.test(raw)) return {
+      lead: "Resin mixing stopped due to unexpected resistance",
+      hint: "The build plate felt higher force than expected while stirring. Inspect the vat for cured debris before starting mixing again.",
+      tech: raw, tone: "bad"
+    };
+    return {
+      lead: msg || "Possible debris detected in the vat",
+      hint: "The build plate hit resistance higher than your saved vat floor during downward approach, so motion stopped and lifted to protect the LCD. Inspect the vat or run Vat Clean before printing.",
+      tech: raw, tone: "bad"
+    };
+  }
+  if (k === "resin_high") return {
+    lead: "Too much resin in the vat",
+    hint: "The resin level is above the MAX line. Remove a small amount of resin so it cannot overflow when the build plate lowers.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "resin_low") return {
+    lead: "Not enough resin in the vat",
+    hint: "The resin level is below the MIN line for this print. Top up the vat with resin before starting again.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "probe") return {
+    lead: "Could not detect the resin surface",
+    hint: "Make sure there is enough resin in the vat, the build plate is clean and locked tightly, and no cured pieces are stuck to the plate or release film.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "level") return {
+    lead: "Auto-leveling did not complete",
+    hint: "Make sure the build plate is clean and locked firmly, the vat is seated flat with no cured debris inside, and try again.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "calibrate") {
+    if (/auto-reset/i.test(msg)) return {
+      lead: "Force sensor zero reading was reset",
+      hint: "The force sensor drifted while the plate was at the top of Z. The safety guard was reset automatically and will re-calibrate on your next print.",
+      tech: raw, tone: "warn"
+    };
+    return {
+      lead: msg || "Force sensor calibration did not complete",
+      hint: "Make sure nothing is touching the build plate or vat, check that the plate is locked firmly, and retry.",
+      tech: raw, tone: "bad"
+    };
+  }
+  if (k === "home") return {
+    lead: "Build plate homing failed",
+    hint: "The Z-axis could not reach its home position. Check that nothing is blocking the carriage or limit switch, then try homing again.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "sensor") return {
+    lead: msg || "Force sensor signal was temporarily lost",
+    hint: "Dynamic Tilt switched to a full safe tilt stroke and skipped detachment checks for this layer. If this repeats, power-cycle the printer.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "heat") {
+    if (/runaway/i.test(raw)) return {
+      lead: "Vat heater stopped for safety",
+      hint: "The resin temperature did not rise as expected, so the heater was turned off automatically. Check the vat temperature sensor and heater connection.",
+      tech: raw, tone: "bad"
+    };
+    if (/vboost/i.test(raw)) return {
+      lead: msg || "Resin heater boosted temperature for thick resin",
+      hint: "The force sensor detected thick resin, so the target temperature was raised automatically to help resin flow smoothly.",
+      tech: raw, tone: "info"
+    };
+    return {
+      lead: msg || "Resin heater notice",
+      hint: "Check the vat temperature and heater settings in Print Tuning.",
+      tech: raw, tone: "warn"
+    };
+  }
+  if (k === "suction") return {
+    lead: msg || "Suction cup detected",
+    hint: "An enclosed hollow pocket in the model created vacuum suction on the release film. Peel protection is slowing the release automatically — consider adding drain holes in your slicer.",
+    tech: raw, tone: "warn"
+  };
+  if (k === "detach") return {
+    lead: msg || "Possible print detachment detected",
+    hint: "Peel force dropped unexpectedly, which usually means part of the model detached from the build plate or supports. Pause and inspect the plate and release film.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "efc") return {
+    lead: "Display compensation paused the print for safety",
+    hint: "The Elephant Foot / XY frame update could not complete in time on this layer, so UV light was kept off and a pause was requested to prevent a bad exposure.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "mx") return {
+    lead: "Multi-Exposure paused the print for safety",
+    hint: "A Multi-Exposure frame update could not complete in time on this layer, so UV light was turned off and a pause was requested to protect the print.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "aw") return {
+    lead: "Anti-Warp paused the print for safety",
+    hint: "An Anti-Warp multi-pass step could not complete safely on this layer, so UV light was turned off and a pause was requested to protect the print.",
+    tech: raw, tone: "bad"
+  };
+  if (k === "error") return {
+    lead: msg || "The printer reported a print error",
+    hint: "Check the printer touchscreen for details, inspect the vat and build plate, and confirm on screen before retrying.",
+    tech: raw, tone: "bad"
+  };
+  return {lead: msg || "Printer notice", hint: "", tech: raw, tone: i.tone || "bad"};
+}
+function alertShow(items, title, forceTone) {
   for (const it of items) if (!AL.shown.some(x => x.key === it.key && x.m === it.m)) AL.shown.push(it);
   AL.at = Date.now();
   const file = status && status.PrintInfo && status.PrintInfo.Filename;
-  const onlySuction = AL.shown.length > 0 && AL.shown.every(i => i.k === "suction");
-  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
-  const titleEl = $("alerttitle");
-  if (titleEl) {
-    titleEl.textContent = title || (onlySuction ? "⚠ Suction Cup Detected" : "⚠ Print alert");
-    titleEl.style.color = onlySuction ? "var(--warn)" : "var(--bad)";
+  const explained = AL.shown.map(i => ({i, ex: alertExplain(i)}));
+  const rank = {ok: 0, info: 1, warn: 2, bad: 3};
+  let tone = forceTone || "bad";
+  if (!forceTone && explained.length) {
+    tone = explained.reduce((acc, x) => rank[x.ex.tone] > rank[acc] ? x.ex.tone : acc, "ok");
   }
-  const readableKinds = new Set(["detach", "suction", "debris"]);
-  const whyHint = i => {
-    if (i.k === "suction") return "Why: An enclosed hollow pocket was found in the slice image and confirmed by elevated vacuum/hydraulic resistance on the force sensor.";
-    if (i.k === "debris") return "Why: The build plate hit resistance earlier than your saved vat floor baseline during downward approach, so Z motion was stopped and lifted to protect the LCD.";
-    if (i.k === "foreign") return "Why: The printer's built-in force limit tripped while lowering the plate — check for cured debris in the vat or an unlocked build plate.";
-    return "";
-  };
-  $("alertbody").innerHTML = AL.shown.map(i => {
-    const hint = whyHint(i);
-    return `<div style="margin-top: 12px"><div style="font-weight: 500; color: var(--ink); font-size: 15px">${esc(i.m)}</div>` +
-      `<div class="sub">${i.t ? clock(i.t) : "just now"}${file ? " · " + esc(file) : ""}${i.layer >= 0 ? " · layer " + (i.layer + 1) : ""}</div>` +
-      (i.d ? `<div class="sub" style="${readableKinds.has(i.k) ? "margin-top:4px;color:var(--ink)" : "font-family: monospace; overflow-wrap: anywhere"}">${esc(i.d)}</div>` : "") +
-      (hint ? `<div class="sub" style="margin-top:4px">${esc(hint)}</div>` : "") + `</div>`;
+  const hasTel = AL.shown.some(i => i.k === "suction" || i.k === "detach");
+  const titleEl = $("alerttitle"), icoEl = $("alertico");
+  if (titleEl) {
+    const defTitle = tone === "ok" ? "Print Complete" : tone === "info" ? "Printer Notice" : tone === "warn" ? "Print Warning" : "Print Alert";
+    titleEl.textContent = title || (AL.shown.length === 1 && AL.shown[0].k === "suction" ? "Suction Cup Detected" : defTitle);
+  }
+  window.sgSetDlgTone(icoEl, titleEl, tone);
+  $("alertbody").innerHTML = explained.map(({i, ex}) => {
+    const meta = [i.t ? clock(i.t) : "just now", file ? esc(file) : "", i.layer >= 0 ? "Layer " + (i.layer + 1) : ""].filter(Boolean).join(" · ");
+    const showTech = ex.tech && ex.tech !== ex.lead && ex.tech !== ex.hint;
+    return `<div class="dlg-item">` +
+      `<div class="dlg-lead">${esc(ex.lead)}</div>` +
+      `<div class="dlg-meta">${meta}</div>` +
+      (ex.hint ? `<div class="dlg-hint">${esc(ex.hint)}</div>` : "") +
+      (showTech ? `<details class="dlg-tech"><summary>Technical details</summary><code>${esc(ex.tech)}</code></details>` : "") +
+      `</div>`;
   }).join("");
   if ($("alertinsp")) $("alertinsp").hidden = !hasTel;
   popupRender();
-  document.title = "⚠ " + (window.SG_BASE_TITLE || AL.title);
+  const baseTitle = window.SG_BASE_TITLE || AL.title;
+  document.title = (tone === "ok" ? "✓ " : tone === "info" ? "" : "⚠ ") + baseTitle;
   if (!$("alertdlg").open) $("alertdlg").showModal();
 }
 if ($("alertinsp")) $("alertinsp").addEventListener("click", () => {

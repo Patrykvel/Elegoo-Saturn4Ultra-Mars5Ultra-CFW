@@ -1028,19 +1028,20 @@ tr:last-child td{border-bottom:none}
       <h3>Preparation (Built-In Puck &amp; Optional Spacers)</h3>
       <ul>
         <li><strong>Print the Domed Calibration Puck (<code>_cfw_level_puck_5mm.goo</code>):</strong> Click <strong>Upload &amp; Print Domed Calibration Puck</strong> right in the Bed Leveling tab. Its spherical top guarantees one clean point of contact even on a badly tilted plate.</li>
-        <li><strong>Optional 3 mm Leveling Spacers:</strong> Enable <strong>6&times; 3 mm Leveling Spacers</strong> to include 4 spacers (+ 2 spares) alongside the puck in the exact same print (0 extra minutes) — or download <code>cfw_level_spacer_3mm.stl</code> to print them on an FDM printer in PETG/ABS/ASA. Installing 4 spacers on the corner leveling posts gives you smooth up-and-down adjustment range in both directions (tighten gently to a light stop, then back each screw out 3 turns / 1.5 mm).</li>
+        <li><strong>Optional 3 mm Leveling Spacers:</strong> Enable <strong>6&times; 3 mm Leveling Spacers</strong> to include 4 spacers (+ 2 spares) alongside the puck in the exact same print (0 extra minutes) — or download <code>cfw_level_spacer_3mm.stl</code> to print them on an FDM printer in PETG/ABS/ASA. Installing 4 spacers on the corner leveling posts gives you smooth up-and-down adjustment range in both directions (tighten gently to a light stop, then back each M4 screw out 2 turns / 1.4 mm).</li>
+        <li><strong>Steel Washer Alternative (no plastic creep):</strong> Printed spacers sit under constant spring load and may creep over time. If your screw heads (<code>~7.4 mm</code>) do not seat cleanly on the wider housing hole (<code>~8.8 mm</code>), you can use steel washers instead: a larger washer (<code>~2.5 mm</code> thick, or stacked) glued to the housing, plus a smaller washer under the screw head that turns with the screw. Use a <strong>&Oslash;6.25&ndash;6.4 mm inner hole</strong> (standard <strong>M6</strong> washer = <code>6.4 mm</code> ID) so it clears the <code>~6.0 mm</code> (<code>5.97 mm</code>) screw shank freely without binding while bridging the housing hole.</li>
       </ul>
 
       <h3>Running the 7-Step Wizard (~5 Minutes)</h3>
       <ol class="steps">
         <li>Remove the resin vat completely, wipe the LCD glass and build plate dry and spotless, click <strong>Home Z Axis</strong>, then <strong>Lift Plate to 100 mm</strong> for plenty of hand room.</li>
         <li>Turn on <strong>2 Hz No-UV LCD Targets</strong> — safe blinking rings appear directly on the LCD (with UV LEDs completely OFF at <code>0%</code> and fans off) so you know the exact millimeter spot for Center, Front-Left, Front-Right, Back-Left, and Back-Right.</li>
-        <li>Place your domed puck on the blinking ring and click <strong>Measure Active Target</strong>. The plate tares in air, descends gently (<code>7 &rarr; 3 &rarr; 0.15 mm/s</code>), stops cleanly at <code>150 g</code>, records Z, and lifts back to <code>100 mm</code>. (An <strong>Emergency Stop Probe</strong> button is always one tap away.)</li>
+        <li>Place your domed puck on the blinking ring and click <strong>Measure Active Target</strong>. The plate tares in air, descends gently (<code>7 &rarr; 3 &rarr; 0.15 mm/s</code>), stops cleanly at <code>150 g</code>, records Z, and lifts back to the height set in <strong>Lift between points</strong> (<code>40</code>, <code>60</code> or <code>100 mm</code>, default <code>100 mm</code>; always at least <code>30 mm</code> above contact). (An <strong>Emergency Stop Probe</strong> button is always one tap away.)</li>
         <li>On <strong>Step 7 (Adjust)</strong>, turn each corner Allen screw exactly like a clock face:
           <ul>
-            <li><code>01:00 CW</code> = 1 hour clockwise (<code>30&deg;</code>, one-twelfth of a full turn).</li>
-            <li><code>00:30 CCW</code> = half an hour counter-clockwise (<code>15&deg;</code>).</li>
-            <li><code>03:00 CW</code> = quarter turn clockwise (<code>90&deg;</code>).</li>
+            <li><code>01:00 CW</code> = one full turn clockwise (<code>360&deg;</code>).</li>
+            <li><code>00:30 CCW</code> = half a turn counter-clockwise (<code>180&deg;</code>).</li>
+            <li><code>00:15 CW</code> = quarter turn clockwise (<code>90&deg;</code>).</li>
           </ul>
         </li>
         <li>Tap <strong>Re-Probe Single Corner</strong> (to check just one adjusted corner immediately) or <strong>Re-Probe 4 Corners</strong>. Once all 4 corners are within ~<code>0.02&ndash;0.05 mm</code>, click <strong>Save Leveling Result</strong> so the measurement persists across reboots.</li>
@@ -1276,6 +1277,7 @@ tr:last-child td{border-bottom:none}
             <tr><td><strong>Force Sensor 40 Hz (16K)</strong></td><td>Stock <code>5 Hz</code></td><td>Switch to <code>40 Hz</code> + power cycle for best accuracy; switch back to <code>5 Hz</code> before stock restore.</td></tr>
             <tr><td><strong>Job CSV Logging</strong></td><td><code>ON</code></td><td>Records <code>sglog/</code> sessions for Telemetry Studio.</td></tr>
             <tr><td><strong>Auto-check OrbitOS Updates</strong></td><td><code>ON</code></td><td>Browser checks GitHub (5-min cache); printer stays offline.</td></tr>
+            <tr><td><strong>Number Format</strong></td><td><code>1,740.5</code></td><td>Thousands and decimal separators on the dashboard: <code>1,740.5</code>, <code>1 740.5</code>, <code>1740.5</code>, or European <code>1 740,5</code> (space thousands, comma decimal). Saved per browser; inputs, commands and logs are not affected.</td></tr>
             <tr><td><strong>Telnet (Port 23)</strong></td><td><code>OFF</code></td><td>Keep OFF unless actively debugging over local LAN.</td></tr>
             <tr><td><strong>Color Theme</strong></td><td><code>Auto (System)</code></td><td>3 dark (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) + 3 light (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>).</td></tr>
           </tbody>

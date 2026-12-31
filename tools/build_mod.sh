@@ -150,6 +150,16 @@ else
     cp "$SGVERIFY_BUILD_DIR/sgverify.stripped" "$EXTRA/mod/sgverify"
 fi
 chmod 755 "$EXTRA/mod/sgverify"
+# On-printer boot animation marker (sgbootmark.c + mods/src/bootmark/orbitos.png): used by cfw_update.sh (OTA) and deploy_live.py
+if [ -n "${PREBUILT_SGBOOTMARK:-}" ] && [ -f "$PREBUILT_SGBOOTMARK" ]; then
+    cp "$PREBUILT_SGBOOTMARK" "$EXTRA/mod/sgbootmark"
+else
+    SGBOOTMARK_BUILD_DIR="$B/sgbootmark"
+    SGBOOTMARK_OUT="$SGBOOTMARK_BUILD_DIR" WORK="$WORK" tools/build_sgbootmark.sh > "$B/build_sgbootmark.log"
+    cp "$SGBOOTMARK_BUILD_DIR/sgbootmark.stripped" "$EXTRA/mod/sgbootmark"
+fi
+chmod 755 "$EXTRA/mod/sgbootmark"
+cp mods/src/bootmark/orbitos.png "$EXTRA/mod/orbitos.png"
 SSH="${SSH:-1}"
 [ "$SSH" = 0 ] || [ "$SSH" = 1 ] || { echo "SSH must be 0 or 1"; exit 2; }
 if [ "$SSH" = 1 ]; then
@@ -178,7 +188,7 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
         chmod 755 "$2/customer/app0.sh" "$2/customer/mod"
         find "$2/customer/mod" -type f -exec chmod 644 {} +
         find "$2/customer/mod" -type f -name "*.sh" -exec chmod 755 {} +
-        chmod 755 "$2/customer/mod/sgcam" "$2/customer/mod/sgverify"   # executable programs; the chmod 644 above would drop +x (build 47 bug)
+        chmod 755 "$2/customer/mod/sgcam" "$2/customer/mod/sgverify" "$2/customer/mod/sgbootmark"   # executable programs; the chmod 644 above would drop +x (build 47 bug)
         [ ! -f "$2/customer/mod/sgsshd" ] || chmod 755 "$2/customer/mod/sgsshd"
         chmod 600 "$2/customer/mod/shadow"
         find "$2/customer" -type f -name "*:Zone.Identifier" -delete
@@ -234,7 +244,7 @@ else
     chmod 755 "$CFW_PKG/files/app0.sh" "$CFW_PKG/files/mod"
     find "$CFW_PKG/files/mod" -type f -exec chmod 644 {} +
     find "$CFW_PKG/files/mod" -type f -name "*.sh" -exec chmod 755 {} +
-    chmod 755 "$CFW_PKG/files/mod/sgcam" "$CFW_PKG/files/mod/sgverify"
+    chmod 755 "$CFW_PKG/files/mod/sgcam" "$CFW_PKG/files/mod/sgverify" "$CFW_PKG/files/mod/sgbootmark"
     [ ! -f "$CFW_PKG/files/mod/sgsshd" ] || chmod 755 "$CFW_PKG/files/mod/sgsshd"
     find "$CFW_PKG/files" -type f -name "*:Zone.Identifier" -delete
 fi

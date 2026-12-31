@@ -345,7 +345,7 @@ cmd_apply() {
 
     {
         for f in app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh \
-                 mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/cfw_pub.key \
+                 mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/sgbootmark mod/orbitos.png mod/cfw_pub.key \
                  mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh \
                  mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh \
                  mod/gauge_5hz.bin mod/gauge_40hz.bin mod/cs1237_fix.ko \
@@ -499,6 +499,9 @@ cmd_apply() {
     fi
 
     sync
+    if [ ! -f "$mod_dir/bootmark_disable" ] && [ -x "$mod_dir/sgbootmark" ] && [ -f "$mod_dir/orbitos.png" ]; then
+        "$mod_dir/sgbootmark" "$customer_dir" "$cur_target" "$mod_dir/orbitos.png" >/dev/null 2>&1 || true
+    fi
     rm -rf "$stage_dir"
 
     printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\nGAUGE_AUTO40=0\nGAUGE_AUTO40_VER=\n' \

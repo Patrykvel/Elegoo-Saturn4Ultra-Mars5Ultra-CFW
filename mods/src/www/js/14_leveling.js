@@ -76,10 +76,18 @@
     {id: "adjust", short: "Adjust",      title: "Turn the 2.5 mm Allen screws to match each angle & arrow",    spot: -1, cmd: null}
   ];
 
+  // Plate height between two points; the "Lift to 100 mm" button in Step 1 is separate and does not change
+  const LVL_LIFTS = [40, 60, 100];
+  const lvlPick = (key, list, def) => {
+    try { const v = +localStorage.getItem(key); return list.includes(v) ? v : def; }
+    catch (_) { return def; }
+  };
+
   const LV = {
     mode: "wizard",     // "wizard" | "paper"
     step: 0,            // 0..6
     fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
+    lift: lvlPick("sgLvlLift", LVL_LIFTS, 100), // mm, saved in this browser
     pfg: 150,           // 4-paper check stop force
     pitch: 0.5,         // M3 = 0.5 mm/rev
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
@@ -569,6 +577,13 @@
       bb.disabled = !d || printing;
     }
 
+    for (const b of $("lvllift").querySelectorAll("button[data-lift]")) {
+      const on = +b.dataset.lift === LV.lift;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = !d || busy || printing;
+    }
+
     // Wizard action buttons
     $("lvlback").hidden = LV.step === 0;
     $("lvlback").disabled = LV.step === 0 || busy;
@@ -683,11 +698,19 @@
     lvlRender();
   });
 
+  $("lvllift").addEventListener("click", e => {
+    const b = e.target.closest("button[data-lift]");
+    if (!b || b.disabled) return;
+    LV.lift = +b.dataset.lift;
+    try { localStorage.setItem("sgLvlLift", String(LV.lift)); } catch (_) {}
+    lvlRender();
+  });
+
   $("lvlprobe").addEventListener("click", async () => {
     const st = LVL_STEPS[LV.step];
     if (!st.cmd) return;
     try {
-      await cmd(`lvlprobe ${st.cmd} ${LV.fg}`);
+      await cmd(`lvlprobe ${st.cmd} ${LV.fg} ${LV.lift}`);
     } catch (e) { toast(e.message, true); }
   });
 

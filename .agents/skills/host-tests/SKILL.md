@@ -22,6 +22,7 @@ Host `gcc`, `python3`, and `arm-linux-gnueabihf-gcc` are all installed. If host 
 | `sgefctest.c` | `sgefcalg.h` Elephant Foot RLE erosion, edge dimming, 6-zone cal | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgefctest mods/src/sgtap/sgefctest.c -lm && /tmp/sgefctest` |
 | `sgxytest.c` | `sgxyalg.h` RLE-domain XY shrinkage scaler (AA, Nearest, clipping) | host C | `gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -o /tmp/sgxytest mods/src/sgtap/sgxytest.c -lm && /tmp/sgxytest` |
 | `sgawtest.c` | `sgawalg.h` Anti-Warp streaming 2/3-pass partial exposure masks | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgawtest mods/src/sgtap/sgawtest.c -lm && /tmp/sgawtest` |
+| `sgleveltest.c` | `sglevel.c` puck probe state machine (lift height between points, missing puck, high contact) | host C | `gcc -O2 -Wall -Wextra -Werror -Wno-unused-function -fsanitize=address,undefined -o /tmp/sgleveltest mods/src/sgtap/sgleveltest.c && /tmp/sgleveltest` |
 | `sgmxtest.c` | `sgmxmask.h` RLE masks | host C + Py | `gcc -O2 -o /tmp/sgmxtest mods/src/sgtap/sgmxtest.c && /tmp/sgmxtest DUMP.bin OUT`, then `python3 tools/analysis/mx_mask_check.py` (see header) |
 | `tools/test_diag_redaction.py` | `sgwebd.tcl` `redact_sed` filter for `GET /api/diag` | host Py | `python3 -m unittest tools/test_diag_redaction.py` |
 | `sgwtest.c` | Wait Times Testing module (`#include`d by `sgtap.c`, not standalone) | built into lib | build with `tools/build_sgtap.sh` |

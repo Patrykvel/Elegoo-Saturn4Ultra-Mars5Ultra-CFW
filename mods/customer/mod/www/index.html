@@ -5879,6 +5879,14 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
                 <span class="sub">LCD placement rings (UV off)</span>
                 <button type="button" class="btn" id="lvlblinkbtn" data-tip-t="2 Hz No-UV LCD Targets" data-tip-d="Blinks 5 puck placement targets on the LCD at 2 Hz with UV completely OFF (0%) so you can position the puck accurately">LCD Targets: Off</button>
               </div>
+              <div class="lvl-ctlrow">
+                <span class="sub">Lift between points</span>
+                <div class="seg" id="lvllift" role="group" aria-label="Plate height between points">
+                  <button type="button" data-lift="40">40 mm</button>
+                  <button type="button" data-lift="60">60 mm</button>
+                  <button type="button" data-lift="100" class="on">100 mm</button>
+                </div>
+              </div>
               <div class="sub lvl-statusline" id="lvlst">Idle</div>
             </div>
 
@@ -18626,7 +18634,8 @@ themeSet(curTheme(), false);
     lvlhome: ["Home Z Axis", "Homes the Z axis to the optical endstop so Z coordinates are referenced cleanly before probing."],
     lvllift40:["Lift Plate to 100 mm", "Raises the build plate to Z = 100 mm to give plenty of hand clearance to remove the vat, clean the LCD, and place or move the calibration puck."],
     lvlblinkbtn:["2 Hz No-UV LCD Targets", "Blinks 5 puck placement rings on the LCD at 2 Hz with UV LEDs completely OFF (0%) and fan off, so you can position the calibration puck accurately without guesswork."],
-    lvlprobe:["Measure Active Target", "Tares the force sensor in air (0.5 s), approaches at 7 mm/s -> 3 mm/s -> 0.15 mm/s (tight +0.8 mm probe window on corners), stops via SG_Z_STOP at 150 g below spring preload, records Z, and lifts to Z = 100 mm."],
+    lvlprobe:["Measure Active Target", "Tares the force sensor in air (0.5 s), approaches at 7 mm/s -> 3 mm/s -> 0.15 mm/s (tight +0.8 mm probe window on corners), stops via SG_Z_STOP at 150 g below spring preload, records Z, and lifts to the height chosen in Lift between points."],
+    lvllift: ["Lift Between Points", "Plate height after each measured point, saved in this browser. 100 mm gives the most hand room. 40 mm shortens a full 5-point run by about 1.5 minutes, but leaves less room to move the puck. The measurement itself does not change."],
     lvlstop: ["Emergency Stop Probe", "Immediately sends SG_Z_STOP to halt the Z axis and abort the active bed leveling probe."],
     lvlreprobe:["Re-Probe 4 Corners", "Jumps back to Front-Left (keeping the learned Center puck height) so you can quickly re-measure all 4 corners after screw adjustments."],
     lvlre1row:["Re-Probe Single Corner", "Jumps straight to FL, FR, BL or BR with its 2 Hz LCD ring enabled, lets you place the puck and measure just that one corner, then automatically returns to Step 7 (Adjust) with the updated screw map."],
@@ -26181,10 +26190,18 @@ themeSet(curTheme(), false);
     {id: "adjust", short: "Adjust",      title: "Turn the 2.5 mm Allen screws to match each angle & arrow",    spot: -1, cmd: null}
   ];
 
+  // Plate height between two points; the "Lift to 100 mm" button in Step 1 is separate and does not change
+  const LVL_LIFTS = [40, 60, 100];
+  const lvlPick = (key, list, def) => {
+    try { const v = +localStorage.getItem(key); return list.includes(v) ? v : def; }
+    catch (_) { return def; }
+  };
+
   const LV = {
     mode: "wizard",     // "wizard" | "paper"
     step: 0,            // 0..6
     fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
+    lift: lvlPick("sgLvlLift", LVL_LIFTS, 100), // mm, saved in this browser
     pfg: 150,           // 4-paper check stop force
     pitch: 0.5,         // M3 = 0.5 mm/rev
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
@@ -26674,6 +26691,13 @@ themeSet(curTheme(), false);
       bb.disabled = !d || printing;
     }
 
+    for (const b of $("lvllift").querySelectorAll("button[data-lift]")) {
+      const on = +b.dataset.lift === LV.lift;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = !d || busy || printing;
+    }
+
     // Wizard action buttons
     $("lvlback").hidden = LV.step === 0;
     $("lvlback").disabled = LV.step === 0 || busy;
@@ -26788,11 +26812,19 @@ themeSet(curTheme(), false);
     lvlRender();
   });
 
+  $("lvllift").addEventListener("click", e => {
+    const b = e.target.closest("button[data-lift]");
+    if (!b || b.disabled) return;
+    LV.lift = +b.dataset.lift;
+    try { localStorage.setItem("sgLvlLift", String(LV.lift)); } catch (_) {}
+    lvlRender();
+  });
+
   $("lvlprobe").addEventListener("click", async () => {
     const st = LVL_STEPS[LV.step];
     if (!st.cmd) return;
     try {
-      await cmd(`lvlprobe ${st.cmd} ${LV.fg}`);
+      await cmd(`lvlprobe ${st.cmd} ${LV.fg} ${LV.lift}`);
     } catch (e) { toast(e.message, true); }
   });
 

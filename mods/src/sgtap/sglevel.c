@@ -3,8 +3,8 @@
  * #included by sgtap.c after sgdisp.c; ticked at 20 Hz from sgwait.c's wait thread (sglevel_idle / sglevel_step).
  *
  * Commands (sgwebd /api/cmd -> sgweb.c):
- *   "lvlprobe center [FORCE_G]"          probe center puck (default 250 g, range 100..600 g) -> learns Z_center, lifts to 100 mm
- *   "lvlprobe corner <0..3> [FORCE_G]"   probe corner 0=FL, 1=FR, 2=BL, 3=BR (fast approach to Z_center+2.5 mm), lifts to 100 mm
+ *   "lvlprobe center [FORCE_G [LIFT_MM]]"  probe center puck (default 150 g, range 100..600 g) -> learns Z_center, lifts to LIFT_MM (40..100, default 100)
+ *   "lvlprobe corner <0..3> [FORCE_G [LIFT_MM]]"  probe corner 0=FL, 1=FR, 2=BL, 3=BR (fast approach to Z_center+8 mm), lifts to LIFT_MM
  *   "lvlprobe paper [FORCE_G]"           Low-Force 4-Paper Check: probe to first contact and STAY at contact for paper check / micro-jog
  *   "lvlprobe jog <DELTA_MM>"            safe micro-jog (-0.10..+0.10 mm @ 0.20 mm/s) that works below Z=0 at contact
  *   "lvlprobe stop"                      immediate SG_Z_STOP and abort active probe
@@ -34,7 +34,10 @@
 #define LVL_TARE_TICKS    10      /* 0.5 s tare in air at 20 Hz */
 #define LVL_HOLD_TICKS    5       /* 0.25 s settle hold after SG_Z_STOP */
 #define LVL_STALE_TICKS   (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
-#define LVL_LIFT_TARGET_MM 100.0  /* clearance height after corner/center probe so hand can move puck */
+#define LVL_LIFT_DEF_MM   100.0   /* default clearance height after corner/center probe so hand can move puck */
+#define LVL_LIFT_MIN_MM   40.0
+#define LVL_LIFT_MAX_MM   100.0
+#define LVL_LIFT_CLEAR_MM 30.0    /* the lift always ends at least this far above the contact point */
 #define LVL_BLINK_MAX_MS  900000ull /* 15 min safety timeout for no-UV LCD blink */
 
 enum {
@@ -72,6 +75,7 @@ static struct {
     uint32_t trig0;
     uint32_t idle0;
     double force_g;
+    double lift_mm;
     double z_base;
     double z_start;
     double z_fast;
@@ -119,6 +123,17 @@ static const char *lvl_mode_name(int m)
     case LVL_M_PAPER:  return "paper";
     default:           return "idle";
     }
+}
+
+/* Z target of the lift after a probe that ended at z_from; never below z_from */
+static double lvl_lift_target(double z_from)
+{
+    double z_up = lvl.lift_mm;
+    if (z_up < z_from + LVL_LIFT_CLEAR_MM)
+        z_up = z_from + LVL_LIFT_CLEAR_MM;
+    if (z_up > SG_Z_MAX_MM - 10.0)
+        z_up = SG_Z_MAX_MM - 10.0;
+    return z_up > z_from ? z_up : z_from;
 }
 
 static void lvl_load_saved(void)
@@ -186,6 +201,7 @@ static void sglevel_init(void)
     pthread_mutex_lock(&lvl_lock);
     memset(&lvl, 0, sizeof lvl);
     lvl.force_g = LVL_DEF_FORCE_G;
+    lvl.lift_mm = LVL_LIFT_DEF_MM;
     pthread_mutex_unlock(&lvl_lock);
     lvl_ok = 1;
 }
@@ -555,25 +571,39 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
     }
 
     int mode = LVL_M_NONE;
-    double fg = LVL_DEF_FORCE_G;
-    double v[2];
+    double fg = LVL_DEF_FORCE_G, lift = LVL_LIFT_DEF_MM;
+    double v[3];
     if (strncmp(c, "center", 6) == 0) {
         mode = LVL_M_CENTER;
-        if (parse_nums(c + 6, v, 1) == 1)
+        int n = parse_nums(c + 6, v, 2);
+        if (n < 0) {
+            snprintf(res, len, "error: use lvlprobe center [force_g [lift_mm]]");
+            return;
+        }
+        if (n >= 1)
             fg = v[0];
+        if (n >= 2)
+            lift = v[1];
     } else if (strncmp(c, "paper", 5) == 0) {
         mode = LVL_M_PAPER;
-        if (parse_nums(c + 5, v, 1) == 1)
+        int n = parse_nums(c + 5, v, 1);
+        if (n < 0) {
+            snprintf(res, len, "error: use lvlprobe paper [force_g]");
+            return;
+        }
+        if (n >= 1)
             fg = v[0];
     } else if (strncmp(c, "corner", 6) == 0) {
-        int n = parse_nums(c + 6, v, 2);
+        int n = parse_nums(c + 6, v, 3);
         if (n < 1 || v[0] < 0.0 || v[0] > 3.0) {
-            snprintf(res, len, "error: use lvlprobe corner 0..3 [force_g]");
+            snprintf(res, len, "error: use lvlprobe corner 0..3 [force_g [lift_mm]]");
             return;
         }
         mode = LVL_M_FL + (int)v[0];
         if (n >= 2)
             fg = v[1];
+        if (n >= 3)
+            lift = v[2];
     } else {
         snprintf(res, len, "error: use lvlprobe center|corner|paper|stop|clear|save");
         return;
@@ -581,6 +611,10 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
 
     if (fg < LVL_MIN_FORCE_G || fg > LVL_MAX_FORCE_G) {
         snprintf(res, len, "error: force must be %.0f..%.0f g", LVL_MIN_FORCE_G, LVL_MAX_FORCE_G);
+        return;
+    }
+    if (lift < LVL_LIFT_MIN_MM || lift > LVL_LIFT_MAX_MM) {
+        snprintf(res, len, "error: lift height must be %.0f..%.0f mm", LVL_LIFT_MIN_MM, LVL_LIFT_MAX_MM);
         return;
     }
     if (HW(H_PSTATE) == 10 || s_active) {
@@ -611,6 +645,7 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
     lvl.trig0 = lg_z_trig;
     lvl.idle0 = lg_z_idle;
     lvl.force_g = fg;
+    lvl.lift_mm = lift;
     lvl.z_base = zb;
     lvl.z_start = pos;
     lvl.z_now = pos;
@@ -872,9 +907,7 @@ static void sglevel_idle(uint64_t now_ms)
             /* Note: p+0x50 holds the Z_MOVE target during motion, so missing-puck is detected
              * when Z finishes reaching floor_z (lg_z_idle advances) without any contact. */
             if (lg_z_idle != lvl.idle0 && now_ms >= lvl.fast_min_ms) {
-                double z_up = LVL_LIFT_TARGET_MM;
-                if (z_up > SG_Z_MAX_MM - 10.0)
-                    z_up = SG_Z_MAX_MM - 10.0;
+                double z_up = lvl_lift_target(lvl.z_now);
                 lvl.z_ret = z_up;
                 lvl.st = LVL_LIFT;
                 lvl.idle0 = lg_z_idle;
@@ -906,7 +939,7 @@ static void sglevel_idle(uint64_t now_ms)
                 snprintf(lvl.msg, sizeof lvl.msg, "At contact: Z=%.2f mm (%.0f g) — check 4 papers",
                          lvl.z_hit, g_rel);
             } else {
-                /* Save Center or Corner reading, then lift to 150 mm clearance so user can slide puck */
+                /* Save Center or Corner reading, then lift to the chosen clearance height so user can slide puck */
                 int all4 = 0;
                 if (lvl.mode == LVL_M_CENTER) {
                     lvl.has_c = 1;
@@ -917,10 +950,7 @@ static void sglevel_idle(uint64_t now_ms)
                     lvl.z_k[idx] = lvl.z_hit;
                     all4 = lvl.has_k[0] && lvl.has_k[1] && lvl.has_k[2] && lvl.has_k[3];
                 }
-                double z_up = LVL_LIFT_TARGET_MM;
-                if (z_up > SG_Z_MAX_MM - 10.0)
-                    z_up = SG_Z_MAX_MM - 10.0;
-                lvl.z_ret = z_up;
+                lvl.z_ret = lvl_lift_target(lvl.z_hit);
                 lvl.st = LVL_LIFT;
                 lvl.idle0 = lg_z_idle;
                 lvl.stage_ms = now_ms;

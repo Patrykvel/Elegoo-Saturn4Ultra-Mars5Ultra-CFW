@@ -844,7 +844,7 @@ static int ta_active(void)
 }
 
 static void ta_prepare_layer(int layer1, int preview);
-static void man_prepare_layer(int layer1, int preview);
+static int man_prepare_layer(int layer1, int preview);
 static int man_geom_peek(int layer1, double *peak_band_out);
 
 static int dl_ready(void)
@@ -903,6 +903,8 @@ static int dl_observe(uint32_t speed)      /* the base values of a watched relea
     if (dl.no_baseline)
         raw = 0.0;
     sp_get_layer_geom(layer1, &cm2, &chord, &mono, &max_isl, &isl_cnt, &max_cav);
+    if (!ta_active() && !sl.active)
+        man_prepare_layer(layer1, 0);
     pthread_mutex_lock(&t_lock);
     dl_job_check();
     if (cm2 > 0.05 && (layer1 <= 0 || layer1 != dl_ctl.prev_layer)) {
@@ -1598,7 +1600,7 @@ static int man_geom_peek(int layer1, double *peak_band_out)   /* t_lock held */
     return ok;
 }
 
-static void man_prepare_layer(int layer1, int preview)   /* no locks held */
+static int man_prepare_layer(int layer1, int preview)   /* no locks held */
 {
     struct sgman_cfg mc;
     struct lp_geom lg;
@@ -1610,7 +1612,7 @@ static void man_prepare_layer(int layer1, int preview)   /* no locks held */
     mc = man_cfg;
     pthread_mutex_unlock(&t_lock);
     if (!mc.raft_auto && !mc.dl_neck)
-        return;
+        return 0;
 
     uintptr_t pp = HW(SG_PPTR);
     if (pp && !(pp & 3))
@@ -1633,7 +1635,7 @@ static void man_prepare_layer(int layer1, int preview)   /* no locks held */
         max_isl = lg.max_isl_cm2;
         isl_cnt = lg.isl_cnt;
     }
-    if (sp_idle && man_st.cur_layer != layer1) {
+    if (!preview && sp_idle && man_st.cur_layer != layer1) {
         sgauto_state_reset(&man_st);
         man_st.f_neck = 1.0;
         man_st.neck_ratio = 1.0;
@@ -1643,8 +1645,12 @@ static void man_prepare_layer(int layer1, int preview)   /* no locks held */
         struct sgauto_state tmp;
         struct sgauto_state *st = preview ? &tmp : &man_st;
         int base = bot + (trans > 4 ? trans - 4 : 0);
-        if (preview)
-            tmp = man_st;
+        if (preview) {
+            if (sp_idle && man_st.cur_layer != layer1)
+                sgauto_state_reset(&tmp);
+            else
+                tmp = man_st;
+        }
         in_raft = sgauto_update_raft(st, layer1, base, z_mm, gv, cm2, max_isl, isl_cnt);
         if (layer1 <= bot + trans)
             in_raft = 1;
@@ -1655,14 +1661,17 @@ static void man_prepare_layer(int layer1, int preview)   /* no locks held */
     } else {
         in_raft = (layer1 <= sp_cfg.base_layers) ? 1 : 0;
     }
-    if (mc.dl_neck) {
-        sgauto_update_neck(&man_st, layer1, in_raft, gv, cm2, preview);
-    } else {
-        man_st.f_neck = 1.0;
-        man_st.neck_ratio = 1.0;
+    if (!preview) {
+        if (mc.dl_neck) {
+            sgauto_update_neck(&man_st, layer1, in_raft, gv, cm2, 0);
+        } else {
+            man_st.f_neck = 1.0;
+            man_st.neck_ratio = 1.0;
+        }
+        man_st.cur_layer = layer1;
     }
-    man_st.cur_layer = layer1;
     pthread_mutex_unlock(&t_lock);
+    return in_raft;
 }
 
 static int sgtilt_man_wait(int layer0, int *in_raft, int *dw_rate, int *dw_win_auto, int *dw_area)
@@ -1672,11 +1681,13 @@ static int sgtilt_man_wait(int layer0, int *in_raft, int *dw_rate, int *dw_win_a
     pthread_mutex_lock(&t_lock);
     mc = man_cfg;
     pthread_mutex_unlock(&t_lock);
-    if (mc.raft_auto && l1 > 0)
-        man_prepare_layer(l1, 1);
-    pthread_mutex_lock(&t_lock);
-    raft = (man_st.flags & SGAUTO_F_RAFT) ? 1 : 0;
-    pthread_mutex_unlock(&t_lock);
+    if (mc.raft_auto && l1 > 0) {
+        raft = man_prepare_layer(l1, 1);
+    } else {
+        pthread_mutex_lock(&t_lock);
+        raft = (man_st.flags & SGAUTO_F_RAFT) ? 1 : 0;
+        pthread_mutex_unlock(&t_lock);
+    }
     if (in_raft) *in_raft = raft;
     if (dw_rate) *dw_rate = mc.dw_rate;
     if (dw_win_auto) *dw_win_auto = mc.dw_win_auto;

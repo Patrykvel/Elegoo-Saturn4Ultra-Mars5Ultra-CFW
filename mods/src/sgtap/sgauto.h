@@ -28,9 +28,9 @@
 #endif
 #endif
 
-#define SGAUTO_PRESET_DELICATE 0   /* 260 g/cm^2: fragile miniatures, light supports, brittle resin */
-#define SGAUTO_PRESET_BALANCED 1   /* 400 g/cm^2: everyday standard & ABS-like resins */
-#define SGAUTO_PRESET_TOUGH    2   /* 540 g/cm^2: fast mode — sturdy supports, ABS-like/tough resin */
+#define SGAUTO_PRESET_DELICATE 0   /* 320 g/cm^2: fragile miniatures, light supports, brittle resin */
+#define SGAUTO_PRESET_BALANCED 1   /* 480 g/cm^2: everyday standard & ABS-like resins */
+#define SGAUTO_PRESET_TOUGH    2   /* 640 g/cm^2: fast mode — sturdy supports, ABS-like/tough resin */
 
 #define SGAUTO_STRESS_MIN      80
 #define SGAUTO_STRESS_MAX      700
@@ -51,10 +51,48 @@
 #define SGAUTO_VISC_VISCOUS    3   /* 1.30..1.75x */
 #define SGAUTO_VISC_HEAVY      4   /* > 1.75x */
 
+#ifndef SGAUTO_LCD_MM_H
+#ifdef SG_LCD_MM_H
+#define SGAUTO_LCD_MM_H SG_LCD_MM_H
+#else
+#define SGAUTO_LCD_MM_H 122.88
+#endif
+#endif
+
+static double sgauto_sqrt(double x)
+{
+    double r;
+    if (x <= 0.0)
+        return 0.0;
+    r = x > 1.0 ? x * 0.5 : 1.0;
+    for (int i = 0; i < 16; i++)
+        r = 0.5 * (r + x / r);
+    return r;
+}
+
+static double sgauto_acos_deg(double x)
+{
+    int neg = 0;
+    double ret;
+    if (x <= -1.0) return 180.0;
+    if (x >= 1.0) return 0.0;
+    if (x < 0.0) {
+        neg = 1;
+        x = -x;
+    }
+    ret = -0.0187293;
+    ret = ret * x + 0.0742610;
+    ret = ret * x - 0.2121144;
+    ret = ret * x + 1.5707288;
+    ret = ret * sgauto_sqrt(1.0 - x);
+    ret = ret * (180.0 / 3.14159265358979323846);
+    return neg ? 180.0 - ret : ret;
+}
+
 struct sgauto_cfg {
     int on;          /* 0 = Manual, 1 = Full Auto overlay */
     int preset;      /* 0 = Delicate, 1 = Balanced, 2 = Fast */
-    int stress_g;    /* 0 = preset default (260/400/540), else custom 80..700 g/cm^2 */
+    int stress_g;    /* 0 = preset default (320/480/640), else custom 80..700 g/cm^2 */
 };
 
 struct sgauto_in {
@@ -189,10 +227,39 @@ static int sgauto_stress_g(const struct sgauto_cfg *c)
     if (c && c->stress_g >= SGAUTO_STRESS_MIN && c->stress_g <= SGAUTO_STRESS_MAX)
         return c->stress_g;
     if (!c)
-        return 400;
-    if (c->preset == SGAUTO_PRESET_DELICATE) return 260;
-    if (c->preset == SGAUTO_PRESET_TOUGH)    return 540;
-    return 400;
+        return 480;
+    if (c->preset == SGAUTO_PRESET_DELICATE) return 320;
+    if (c->preset == SGAUTO_PRESET_TOUGH)    return 640;
+    return 480;
+}
+
+/* Per-preset peel force cap (g) scaled by printer LCD area (M5U < 160 cm^2 vs S4U) */
+static double sgauto_lim_max_g(int preset)
+{
+    if (SP_LCD_AREA_CM2 < 160.0)
+        return preset == SGAUTO_PRESET_DELICATE ? 5000.0 :
+               preset == SGAUTO_PRESET_TOUGH    ? 6500.0 : 5500.0;
+    return preset == SGAUTO_PRESET_DELICATE ? 8000.0 :
+           preset == SGAUTO_PRESET_TOUGH    ? 10000.0 : 8500.0;
+}
+
+/* Per-preset Release S1 base speed (deg/s), DL upper-band floor, and ramp factor */
+static double __attribute__((unused)) sgauto_base_r1_ds(int preset)
+{
+    return preset == SGAUTO_PRESET_DELICATE ? 72.0 :
+           preset == SGAUTO_PRESET_TOUGH    ? 128.0 : 100.0;
+}
+
+static double __attribute__((unused)) sgauto_dl_band_lo(int preset)
+{
+    return preset == SGAUTO_PRESET_DELICATE ? 0.82 :
+           preset == SGAUTO_PRESET_TOUGH    ? 0.90 : 0.86;
+}
+
+static double __attribute__((unused)) sgauto_dl_step_up(int preset)
+{
+    return preset == SGAUTO_PRESET_DELICATE ? 1.06 :
+           preset == SGAUTO_PRESET_TOUGH    ? 1.12 : 1.08;
 }
 
 static void sgauto_state_reset(struct sgauto_state *st)
@@ -300,7 +367,8 @@ static int sgauto_limit_g_neck(const struct sgauto_cfg *cfg, int geom_valid,
                                double peak_min, double f_neck, double *eff_cm2_out)
 {
     double stress = (double)sgauto_stress_g(cfg);
-    double lim_max = SP_LCD_AREA_CM2 < 160.0 ? 5000.0 : 8000.0;
+    int pre = cfg ? cfg->preset : SGAUTO_PRESET_BALANCED;
+    double lim_max = sgauto_lim_max_g(pre);
     return sgauto_limit_g_ex(stress, lim_max, geom_valid, cm2, peak_band_cm2, max_isl_cm2,
                              peak_min, f_neck, eff_cm2_out);
 }
@@ -676,7 +744,7 @@ static void sgauto_compute_idle(struct sgauto_state *st, const struct sgauto_cfg
     double stress = (double)sgauto_stress_g(cfg);
     double pmin = peak_min > 50.0 ? peak_min : 180.0;
     double lim_min = pmin + stress * 3.5;
-    double lim_max = SP_LCD_AREA_CM2 < 160.0 ? 5000.0 : 8000.0;
+    double lim_max = sgauto_lim_max_g(pre);
     if (lim_min < 400.0) lim_min = 400.0;
     st->cur_layer = 0;
     st->flags = (cfg && cfg->on) ? SGAUTO_F_ON : 0;
@@ -686,17 +754,17 @@ static void sgauto_compute_idle(struct sgauto_state *st, const struct sgauto_cfg
     st->peak_band_cm2 = 0.0;
     st->new_area_cm2 = 0.0;
     st->lim_eff = ((int)(sgauto_clampd(pmin + stress * 8.5, lim_min, lim_max) + 5.0) / 10) * 10;
-    st->rel_s1_ds = pre == 0 ? 50 : pre == 2 ? 100 : 80;
-    st->rel_s2_ds = pre == 0 ? 108 : pre == 2 ? 144 : 136;
+    st->rel_s1_ds = pre == 0 ? 72 : pre == 2 ? 128 : 100;
+    st->rel_s2_ds = pre == 0 ? 120 : pre == 2 ? 144 : 140;
     st->ret_s1_ds = pre == 0 ? 120 : pre == 2 ? 144 : 140;
-    st->ret_s2_ds = pre == 0 ? 36 : pre == 2 ? 56 : 50;
+    st->ret_s2_ds = pre == 0 ? 42 : pre == 2 ? 68 : 56;
     st->ret_ang_deg = 30;
     st->min_deg = pre == 0 ? 48 : 45;
     st->win_deg = pre == 0 ? 14.0 : pre == 2 ? 9.0 : 11.0;
     st->rebound_pct = pre == 0 ? 40.0 : pre == 2 ? 32.0 : 35.0;
-    st->dw_grad = pre == 0 ? 2.1 : pre == 2 ? 4.0 : 2.5;
-    st->dw_win = pre == 0 ? 0.7 : 0.5;
-    st->dw_min = pre == 0 ? 1.0 : 0.5;
+    st->dw_grad = pre == 0 ? 2.5 : pre == 2 ? 4.5 : 3.5;
+    st->dw_win = pre == 0 ? 0.6 : pre == 2 ? 0.4 : 0.5;
+    st->dw_min = pre == 0 ? 0.7 : pre == 2 ? 0.4 : 0.5;
     st->dw_max = pre == 2 ? 30.0 : 45.0;
 }
 
@@ -771,9 +839,10 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
          * squeeze-film damping by viscosity and previous squish (no binary 3000 g / 10 cm^2 step). */
         if (in->z_mm >= 0.0 && in->z_mm < 5.0) {
             double v_u = sgauto_clampd((visc - 1.20) / 0.30, 0.0, 1.0);
-            double sq_u = sgauto_clampd((st->last_squish_g - 1800.0) / 1800.0, 0.0, 1.0);
+            double sq_u = sgauto_clampd((st->last_squish_g - 1400.0) / 1000.0, 0.0, 1.0);
             double drv = v_u > sq_u ? v_u : sq_u;
-            double z_prox = sgauto_clampd((5.0 - in->z_mm) / 4.0, 0.0, 1.0) * drv;
+            double z_w = sgauto_clampd(5.0 - in->z_mm, 0.0, 1.0);
+            double z_prox = z_w * drv;
             if (z_prox > ret_solid_u)
                 ret_solid_u = z_prox;
         }
@@ -792,9 +861,9 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
         t1 = 100.0;
         t2 = pre == 0 ? 26.0 : pre == 2 ? 34.0 : 30.0;
     } else {
-        double base_r1 = pre == 0 ? 50.0 : pre == 2 ? 100.0 : 80.0;
-        double t2_light = pre == 0 ? 60.0 : pre == 2 ? 120.0 : 96.0;
-        double t2_solid = pre == 0 ? 36.0 : pre == 2 ? 56.0 : 50.0;
+        double base_r1 = sgauto_base_r1_ds(pre);
+        double t2_light = pre == 0 ? 72.0 : pre == 2 ? 128.0 : 108.0;
+        double t2_solid = pre == 0 ? 42.0 : pre == 2 ? 68.0 : 56.0;
         r1 = base_r1;
         if (visc > 1.35) {
             r1 *= sgauto_clampd(1.0 - (visc - 1.35) * 0.22, 0.72, 1.0);
@@ -809,7 +878,7 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
             if (nc < 22.0) nc = 22.0;
             if (r1 > nc) r1 = nc;
         }
-        r2 = pre == 0 ? 108.0 : pre == 2 ? 144.0 : 136.0;
+        r2 = pre == 0 ? 120.0 : pre == 2 ? 144.0 : 140.0;
         t1 = pre == 0 ? 120.0 : pre == 2 ? 144.0 : 140.0;
         t2 = t2_light + ret_solid_u * (t2_solid - t2_light);
         if (st->raft_done && st->raft_end_layer > 0 &&
@@ -832,17 +901,23 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
         fl |= SGAUTO_F_VISC_SLOW;
     }
     if (ret_solid_u > 0.0) {
-        double v_clamped = sgauto_clampd(visc, 0.85, 2.20);
+        double v_lo = st->last_squish_g > 1800.0 ? 1.0 : 0.85;
+        double v_clamped = sgauto_clampd(visc, v_lo, 2.20);
         t2 /= (1.0 + ret_solid_u * (v_clamped - 1.0));
     }
-    /* Closed-loop squish guard: if the previous retract exceeded 3500 g, throttle Return S2 directly */
-    if (!in_raft && st->last_squish_g > 3500.0) {
-        t2 *= sgauto_clampd(3500.0 / st->last_squish_g, 0.45, 1.0);
-        if (in->z_mm >= 0.0 && in->z_mm < 5.0) {
-            double u = sgauto_clampd((st->last_squish_g - 3500.0) / 2000.0, 0.0, 1.0);
-            double cap = pre == 0 ? 72.0 : pre == 2 ? 108.0 : 90.0;
-            if (r2 > cap)
-                r2 -= (r2 - cap) * u;
+    /* Closed-loop squish guard: throttle Return S2 directly (2200 g for Z <= 4 mm, fading to 3500 g at Z = 5 mm) */
+    {
+        double sq_thr = 3500.0;
+        if (in->z_mm >= 0.0 && in->z_mm < 5.0)
+            sq_thr = 3500.0 - 1300.0 * sgauto_clampd(5.0 - in->z_mm, 0.0, 1.0);
+        if (!in_raft && st->last_squish_g > sq_thr) {
+            t2 *= sgauto_clampd(sq_thr / st->last_squish_g, 0.45, 1.0);
+            if (in->z_mm >= 0.0 && in->z_mm < 5.0 && st->last_squish_g > 3500.0) {
+                double u = sgauto_clampd((st->last_squish_g - 3500.0) / 2000.0, 0.0, 1.0);
+                double cap = pre == 0 ? 72.0 : pre == 2 ? 108.0 : 90.0;
+                if (r2 > cap)
+                    r2 -= (r2 - cap) * u;
+            }
         }
     }
     if (in->geom_valid && in->max_isl_cm2 > 8.0) {
@@ -855,7 +930,10 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     {
         double ra = 20.0 + ret_solid_u * 10.0;
         int ret_ang;
-        if ((ret_solid_u > 0.0 || st->last_squish_g > 3500.0) &&
+        if (!in_raft && ret_solid_u <= 0.05 && in->z_mm >= 5.0 &&
+            st->last_squish_g < 400.0 && visc <= 1.25 && in->suction_state < 2) {
+            ra = pre == 0 ? 18.0 : 16.0;
+        } else if ((ret_solid_u > 0.0 || st->last_squish_g > 3500.0) &&
             (visc > 1.35 || st->last_squish_g > 3500.0 ||
              (in->z_mm >= 0.0 && in->z_mm < 5.0 && ret_solid_u >= 0.5))) {
             double ra_add = (visc > 1.35 ? (visc - 1.35) * 10.0 : 0.0) +
@@ -863,7 +941,7 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
                             (in->z_mm >= 0.0 && in->z_mm < 5.0 ? 4.0 : 0.0);
             ra += sgauto_clampd(ra_add, 0.0, 6.0);
         }
-        ret_ang = sgauto_even_speed(ra, 20, 36);
+        ret_ang = sgauto_even_speed(ra, 16, 36);
         if (!in_raft && st->wave_mpeak_lvl > 0) {
             ret_ang += 10 * st->wave_mpeak_lvl;
             if (ret_ang > 60) ret_ang = 60;
@@ -889,19 +967,29 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
         st->ret_ang_deg = ret_ang;
     }
 
-    /* Dynamic Tilt: reflow-aware min_deg, hinge-lever + FEP compensated win_deg, SNR rebound % */
-    min_d = pre == 0 ? 48.0 : 44.0;
-    if (in->geom_valid && in->max_isl_cm2 > 2.0) {
-        double isl_cap = in->max_isl_cm2 > 30.0 ? 30.0 : in->max_isl_cm2;
-        min_d += 0.45 * isl_cap;
-    }
-    if (visc > 1.20)
-        min_d += 6.0 * (visc - 1.20);
-    st->min_deg = (int)(sgauto_clampd(min_d + 12.0 * recovery, 42.0, 75.0) + 0.5);
-
+    /* Dynamic Tilt: physical reflow-gap min_deg (same R_mm / (0.077 * LCD_MM_H * lever) crank model as sgpeel.c),
+     * hinge-lever + FEP compensated win_deg, SNR rebound % */
     y_ref = (in->geom_valid && in->max_isl_ymax > 0.0) ? in->max_isl_ymax : (in->geom_valid ? in->ymax : 0.6);
     y_ref = sgauto_clampd(y_ref, 0.0, 1.0);
     lever = 1.0 - 0.68 * y_ref; /* matches sp_hinge_lever_y: 1.00 front -> 0.32 hinge */
+    min_d = pre == 0 ? 48.0 : 44.0;
+    if (in->geom_valid && in->cm2 > 0.001) {
+        double isl = in->max_isl_cm2 > 0.0 ? in->max_isl_cm2 : in->cm2;
+        double r_mm = 5.641895835477563 * sgauto_sqrt(isl);
+        double h_need = 0.15 + 0.045 * r_mm;
+        double h_max = 0.077 * SGAUTO_LCD_MM_H * lever;
+        double frac, gdeg;
+        if (visc > 1.20)
+            h_need *= 1.0 + 0.25 * sgauto_clampd(visc - 1.20, 0.0, 1.0);
+        frac = h_max > 0.01 ? (h_need / h_max) : 1.0;
+        gdeg = frac >= 0.96 ? 130.0 : sgauto_acos_deg(1.0 - 1.766044443118978 * frac);
+        if (gdeg > min_d)
+            min_d = gdeg;
+    } else if (visc > 1.20) {
+        min_d += 6.0 * (visc - 1.20);
+    }
+    st->min_deg = (int)(sgauto_clampd(min_d + 12.0 * recovery, 42.0, 130.0) + 0.5);
+
     win_base = pre == 0 ? 14.0 : pre == 2 ? 9.0 : 11.0;
     win_scale = sgauto_clampd(0.70 + 0.30 / lever, 1.0, 1.55);
     if (st->fep_n >= 4 && st->fep_lag_deg > 6.0)
@@ -939,12 +1027,17 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
             st->dw_min = 2.0;
             st->dw_max = 60.0;
         } else {
-            double dwg = pre == 0 ? 2.1 : pre == 2 ? 4.0 : 2.5;
-            double dww = slow_gauge ? (pre == 0 ? 1.2 : 1.0) : (pre == 0 ? 0.7 : 0.5);
-            double dwm = slow_gauge ? (pre == 0 ? 1.4 : 1.0) : (pre == 0 ? 1.0 : 0.5);
+            /* Calibrated solid-wall dw_grad (Etap 0 blooming test @ 40 Hz):
+             *   Delicate: 2.5..3.6 g / 0.6 s (4.2..6.0 g/s, Band 1 matte ref)
+             *   Balanced: 3.5..5.0 g / 0.5 s (7.0..10.0 g/s, Band 1..2)
+             *   Fast:     4.5..6.0 g / 0.4 s (11.2..15.0 g/s, Band 2 zero-blooming) */
+            double dwg = pre == 0 ? 2.5 : pre == 2 ? 4.5 : 3.5;
+            double dww = slow_gauge ? (pre == 0 ? 1.2 : 1.0) : (pre == 0 ? 0.6 : pre == 2 ? 0.4 : 0.5);
+            double dwm = slow_gauge ? (pre == 0 ? 1.2 : 1.0) : (pre == 0 ? 0.7 : pre == 2 ? 0.4 : 0.5);
             double dwmx = pre == 2 ? 30.0 : 45.0;
-            double dwg_hi = pre == 0 ? 3.5 : pre == 2 ? 5.2 : 4.0;
-            double dwg_noise_hi = dwg_hi + 1.5;
+            double dwg_hi = pre == 0 ? 3.6 : pre == 2 ? 6.0 : 5.0;
+            double dwg_cap = dwg_hi;
+            double dwg_noise_hi;
             if (visc > 1.30) {
                 double vu = sgauto_clampd((visc - 1.30) / 0.15, 0.0, 1.0);
                 double vw = pre == 2 ? (slow_gauge ? 1.0 : 0.6) : (slow_gauge ? 1.5 : 1.0);
@@ -962,8 +1055,18 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
                 dwm += add * iu;
             }
             if (in->geom_valid && in->cm2 > 3.0)
-                dwg += (in->cm2 - 3.0) * (pre == 2 ? 0.17 : pre == 0 ? 0.12 : 0.13);
+                dwg += (in->cm2 - 3.0) * (pre == 2 ? 0.14 : pre == 0 ? 0.10 : 0.12);
             dwg = sgauto_clampd(dwg, 1.5, dwg_hi);
+            /* Geometry-Aware Wait: pure support islands (max_isl < 0.5 cm^2, fading to 1.5 cm^2)
+             * have ~20x lower lateral outflow velocity than solid walls — relax dw_grad 2.5-3.0x
+             * so post-raft low-Z support layers do not stall for 35-45 s. */
+            if (in->geom_valid && in->suction_state < 2 && in->max_isl_cm2 < 1.5) {
+                double sup_u = sgauto_clampd((1.5 - in->max_isl_cm2) / 1.0, 0.0, 1.0);
+                double sup_mult = 1.0 + sup_u * (pre == 0 ? 1.5 : pre == 2 ? 2.0 : 1.75);
+                dwg_cap = dwg_hi * 2.8;
+                dwg = sgauto_clampd(dwg * sup_mult, dwg, dwg_cap);
+            }
+            dwg_noise_hi = dwg_cap + 1.5;
             if (in->nfloor_g > 0.0 && in->nfloor_g * 2.2 > dwg)
                 dwg = sgauto_clampd(in->nfloor_g * 2.2, dwg, dwg_noise_hi);
             st->dw_grad = (double)((int)(dwg * 20.0 + 0.5)) / 20.0;

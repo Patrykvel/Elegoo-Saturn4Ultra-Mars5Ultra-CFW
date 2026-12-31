@@ -4914,6 +4914,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
                 <button class="sb" data-sp="grad" data-d="1" aria-label="Raise Peel detection drop">+</button>
               </div>
             </div>
+            <label class="hsw tune-row" id="spautowrap">
+              <span>Auto angle by part size <span class="sub sub-xs" id="spautosub">Bigger or rear-hinge parts tilt further to keep the same resin reflow gap, smoothly up to full 140°</span></span>
+              <input type="checkbox" id="spauto" role="switch" checked>
+            </label>
             <label class="hsw tune-row" id="spviswrap">
               <span>Back-plate guard <span class="sub sub-xs">Waits until parts near the back of the build plate have peeled too</span></span>
               <input type="checkbox" id="spvis" role="switch" checked>
@@ -8207,10 +8211,11 @@ function renderClosedLoopPills() {
     const min = autoTilt ? TA.min : P.min;
     const tone = (r === "SENSOR_LOST" || r === "NO_SAMPLES" || r === "NO_GEOMETRY" || r === "STOP_NOT_APPLIED") ? "bad"
       : (r === "AUTO_SLOW_GATE" || r === "SUCTION_GATE" || r === "SECOND_PULL" || r === "REBOUND_LOST" || r === "NO_RELEASE" || r === "LATE_TRIGGER") ? "warn"
-      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE") ? "info" : "ok";
+      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE" || r === "AUTO_ANGLE" || r === "LARGE_PART") ? "info" : "ok";
     const shortRule = {
       MIN_ANGLE: "Min angle", MULTI_GATE: "Multi-part gate", AUTO_SLOW_GATE: "Auto-Slow gate",
       SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry", FOLLOW: "Follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large 140°",
       LIGHT_FOLLOW: "Light follow", RAFT: "Raft 140°", BASE: "Base 140°",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples", OBSERVE: "Observing",
       STOP_NOT_APPLIED: "Not applied", REBOUND_LOST: "Rebound lost", SECOND_PULL: "2nd pull",
@@ -8972,7 +8977,7 @@ async function authPoll() {
 // Draft edits (dial steps, number boxes) and the controls that only open a card stay usable. Not covered: the app's own
 // print control, file delete and upload (SDCP on :3030).
 const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwdb", "label:has(#dwdb)", "#dwapply", "#dwmaxw", "#tnapply", "#uapply", "#setsave", "#setrestore", "#cfgrestore", "#setdef", "#vatgo", "#vatstop",
-  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
+  "#dlapply", "#dlreset", "#dlas", "label:has(#dlas)", "#dlsuc", "label:has(#dlsuc)", "#spon", "label:has(#spon)", "#spvis", "label:has(#spvis)", "#spauto", "label:has(#spauto)", "#spsnap", "label:has(#spsnap)", "#spsave", "#spstate", "#zlon", "label:has(#zlon)", "#zlapply", "#xmminus", "#xmplus", "#xmgo", '[data-xm]:not([data-xm="c"])', "#exapply", "#exrevert", "#rpsw", "label:has(#rpsw)", "#rpsave", "#rpnew", "#rpdel", "#rpadd", "#rpcancel", "#jlsw", "label:has(#jlsw)", "#dwstate", "#hstate", "#dlstate", "#exstate", "#fxstate", "#tcstate",
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#sshsw", "label:has(#sshsw)", "#cloudsw", "label:has(#cloudsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
@@ -10087,7 +10092,7 @@ function setGroups(x, mask) {
   if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
   if (x.tauto) {
     const pN = ["Delicate", "Balanced", "Fast"][x.tauto[1]] || "Balanced";
-    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[260, 400, 540][x.tauto[1]] || 400} g/cm²`;
+    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[320, 480, 640][x.tauto[1]] || 480} g/cm²`;
     tiltRows.push(["Full Auto Tilt", x.tauto[0] ? `on · ${pN} (${sG})` : "off (Manual)"]);
   }
   const safeRows = [];
@@ -12202,15 +12207,15 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
   const b = e.target.closest("button[data-mload]"); if (!b) return;
   const pre = +b.dataset.mload;
   const presets = [
-    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 1.0, dwmx: 45, egrad: 7.0, emx: 60},
-    {name: "Balanced", st: 400, r1: 80, r2: 136, t1: 140, t2: 50, min: 45, win: 11, reb: 35, dwg: 5.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60},
-    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.5, dwm: 0.5, dwmx: 30, egrad: 14.0, emx: 45}
+    {name: "Delicate", st: 320, r1: 72, r2: 120, t1: 120, t2: 42, min: 48, win: 14, reb: 40, dwg: 4.2, dww: 0.6, dwm: 0.7, dwmx: 45, egrad: 7.0, emx: 60, dlr: 6},
+    {name: "Balanced", st: 480, r1: 100, r2: 140, t1: 140, t2: 56, min: 45, win: 11, reb: 35, dwg: 9.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60, dlr: 8},
+    {name: "Fast",     st: 640, r1: 128, r2: 144, t1: 144, t2: 68, min: 45, win: 9, reb: 32, dwg: 15.0, dww: 0.4, dwm: 0.4, dwmx: 30, egrad: 14.0, emx: 45, dlr: 12}
   ];
   const p = presets[pre]; if (!p) return;
   if (!await ask({title: `Load ${p.name} base into Manual?`, body: `Replaces your Manual Tilt, Dynamic Wait, Dynamic Lift, and Dynamic Tilt values with the <b>${p.name} (${p.st} g/cm²)</b> Physics v2 starting profile. Stays 100% Manual afterward.`, ok: `Load ${p.name}`})) return;
   const W = wait(), P = L && L.peel, n = 20;
   try {
-    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: 8});
+    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: p.dlr});
     if (W) {
       await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
       await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);
@@ -14074,6 +14079,12 @@ function tiltTabsSync() {
     $("spvis").disabled = taOn || !en || SPU.busy || !authed;
     $("spviswrap").classList.toggle("dis", !taOn && !en);
   }
+  if ($("spauto") && P) {
+    const en = hasTilt && P.auto !== undefined;
+    $("spauto").checked = taOn ? true : !!P.auto;
+    $("spauto").disabled = taOn || !en || SPU.busy || !authed;
+    $("spautowrap").classList.toggle("dis", !taOn && !en);
+  }
   if ($("dlas") && D) {
     $("dlas").checked = taOn ? true : D.as !== 0;
     $("dlas").disabled = taOn || !hasLift || DLS.busy || TL.busy || !authed;
@@ -14124,6 +14135,7 @@ function spStep(k, dir) {
 const tiltReasons = new Map(Object.entries({
   MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part geometry gate",
   AUTO_SLOW_GATE: "Auto-Slow geometry gate", SUCTION_GATE: "Suction cup geometry gate", NO_GEOMETRY: "Missing geometry fallback",
+  AUTO_ANGLE: "Angle from part size", LARGE_PART: "Large part, full 140°",
   FOLLOW: "Follow-through after separation", LIGHT_FOLLOW: "Follow-through below force threshold",
   RAFT: "Automatic raft protection", BASE: "Base layer protection",
   SENSOR_LOST: "Force signal lost or frozen", NO_SAMPLES: "No force samples",
@@ -14173,9 +14185,10 @@ function spRender() {
   $("spstate").textContent = P.on
     ? (last ? `On · ${lastStop}` : "On · ready for next print")
     : (last && P.tilt_reason === "OBSERVE" ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
+  const minTxt = P.auto ? `Min ${P.min}° (auto by size)` : `Min ${P.min}°`;
   const blTxt = P.bl > 0 ? ` · first ${P.bl} layers full 140°` : "";
   $("spsub").textContent = P.on
-    ? `Min ${P.min}° · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    ? `${minTxt} · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
     : `Using full 140° tilt · min ${P.min}° · +${P.win}° margin · ${P.grad}% drop · guard ${visTxt}${snapTxt}`;
   if (!SPU.dirty || !SPU.d) {
     SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
@@ -14370,6 +14383,11 @@ $("spvis").addEventListener("change", async () => {
   if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
     if (SPU.d) SPU.d.vis = want;
   } else { $("spvis").checked = !want; spDiagDraw(); }
+});
+$("spauto").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spauto").checked ? 1 : 0;
+  if (!await spSend(`peel auto ${want}`, want ? "Tilt angle follows the part size" : "Tilt angle uses Minimum tilt only")) $("spauto").checked = !want;
 });
 $("spsnap").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;
@@ -16039,9 +16057,9 @@ function featRender(force) {
     const sub = on ? `${pName} · ${ta.st} g/cm²${flags.length ? " · " + flags.join(" · ") : ""}` : "Adaptive tilt, lift & wait";
     const preRow = on
       ? `<div class="fauto-pre"><div class="seg full" role="group" aria-label="Full Auto stress budget">`
-        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (260 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.2–2.6 kg).">Delicate</button>`
-        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>`
-        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>`
+        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (320 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (72°/s S1, up to 8.0 kg S4U / 5.0 kg M5U).">Delicate</button>`
+        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (480 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (100°/s S1, up to 8.5 kg S4U / 5.5 kg M5U).">Balanced</button>`
+        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Fast (640 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (128°/s S1, up to 10.0 kg S4U / 6.5 kg M5U).">Fast</button>`
         + `</div></div>`
       : "";
     return `<div class="frow fauto-head${on ? " on" : " off"}"><div class="ftop">`
@@ -18470,6 +18488,7 @@ themeSet(curTheme(), false);
     dlapply: ["Apply Dynamic Lift", "Saves your Max Peel Force limit and Auto-Slow setting on the printer."],
     spreason: ["Dynamic Tilt stop reason", "Shows what set the last layer’s stop angle or prevented an early stop. Monitoring only means the angle is a prediction. See Tilt reason in Telemetry for the logged code."],
     spstate: ["Dynamic Tilt", "Stops tilting early once the layer has already peeled off and passed your safety margin, skipping empty travel up to 140° to finish prints faster. Brake shows the estimated deceleration in °/s² used to time the stop."],
+    spauto:  ["Auto Angle by Part Size", "Computes the physical resin reflow gap from island radius, hinge position, and printer vat depth (including next-layer lookahead when the next slice arrives over SPI during release). Scales smoothly up to full 140° with Minimum tilt as the lower limit; missing layer images use full 140°. Shared with Full Auto."],
     spvis:   ["Back-Plate Guard (Geometry Gate)", "Checks where your parts sit on the build plate so the vat doesn't stop early just because a front piece peeled while a back piece is still stuck."],
     spsnap:  ["Snap-off Finish", "Allows a brief speed increase in the last 12° of a shortened release. Full Auto can skip it when the load is high, tension returns or braking room is limited. The switch stays on when a layer skips the boost."],
     spmin:   ["Minimum Tilt (°)", "The smallest tilt angle allowed. Even if a layer peels very early, the vat always tilts at least this far before going back up. Your slow start layers always tilt the full 140°."],
@@ -24169,6 +24188,7 @@ themeSet(curTheme(), false);
       MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part gate",
       AUTO_SLOW_GATE: "Auto-Slow gate", SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry",
       FOLLOW: "Follow-through", LIGHT_FOLLOW: "Light follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large part, full stroke",
       RAFT: "Raft protection", BASE: "Base protection",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples",
       OBSERVE: "Observe only", STOP_NOT_APPLIED: "Full stroke",

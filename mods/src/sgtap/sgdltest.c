@@ -302,6 +302,80 @@ int main(void)
               "dl_ctl_update_auto_ex triggers anti-windup floor: aw=%d ds=%.2f", c.aw_active, dl_start_ds_min(&c, 80.0, 16.0));
     }
 
+    /* 15: dl_ctl_hold_ramp rollback, hold window, probe cancellation, safety step-down, and _ex path */
+    {
+        struct dl_cfg hcfg = {1, 3000, 1, 1};
+        struct dl_ctl h;
+        dl_ctl_reset(&h);
+        h.f = 0.50;
+        dl_ctl_update_auto(&h, &hcfg, 80.0, 1000.0, 0, 300.0, 8.0, 32.0, 1);
+        CHECK(h.mode == 2 && h.f > 0.50 && fabs(h.prev_f - 0.50) < 1e-6,
+              "pre-hold ramp occurred: mode=%d f=%.3f prev=%.3f", h.mode, h.f, h.prev_f);
+        dl_ctl_hold_ramp(&h, 4);
+        CHECK(fabs(h.f - 0.50) < 1e-6 && h.mode == 0 && h.ramp_hold == 4,
+              "hold_ramp rolled back to prev_f: f=%.3f mode=%d hold=%d", h.f, h.mode, h.ramp_hold);
+        for (int i = 0; i < 4; i++) {
+            dl_ctl_update_auto(&h, &hcfg, 80.0, 1000.0, 0, 300.0, 8.0, 32.0, 1);
+            CHECK(fabs(h.f - 0.50) < 1e-6 && h.mode == 0,
+                  "auto hold layer %d blocked ramp: f=%.3f mode=%d", i + 1, h.f, h.mode);
+        }
+        dl_ctl_update_auto(&h, &hcfg, 80.0, 1000.0, 0, 300.0, 8.0, 32.0, 1);
+        CHECK(h.f > 0.50 && h.mode == 2,
+              "auto resumed ramp after hold expired: f=%.3f mode=%d", h.f, h.mode);
+
+        /* Cancels as_rem probe restore while held */
+        dl_ctl_reset(&h);
+        h.f = 0.40;
+        h.as_rem = 2;
+        h.as_saved_f = 1.0;
+        dl_ctl_hold_ramp(&h, 2);
+        CHECK(h.as_rem == 0 && h.as_saved_f == 0.0, "hold_ramp cleared probe restore");
+        dl_ctl_update_auto(&h, &hcfg, 80.0, 1000.0, 0, 300.0, 8.0, 32.0, 1);
+        CHECK(fabs(h.f - 0.40) < 1e-6 && h.mode == 0, "probe restore stayed blocked: f=%.3f", h.f);
+
+        /* Never blocks downward safety step (peak_g > lim) */
+        dl_ctl_hold_ramp(&h, 3);
+        dl_ctl_update_auto(&h, &hcfg, 80.0, 6000.0, 0, 300.0, 8.0, 32.0, 0);
+        CHECK(h.f < 0.40 && h.mode == 1, "safety step-down still active while held: f=%.3f mode=%d", h.f, h.mode);
+
+        /* dl_ctl_update_ex also honors ramp_hold */
+        dl_ctl_reset(&h);
+        h.f = 0.50;
+        dl_ctl_hold_ramp(&h, 2);
+        for (int i = 0; i < 2; i++) {
+            dl_ctl_update_ex(&h, &hcfg, 80.0, 1000.0, 0, 10.0, 1.08);
+            CHECK(fabs(h.f - 0.50) < 1e-6 && h.mode == 0,
+                  "manual hold layer %d blocked ramp: f=%.3f mode=%d", i + 1, h.f, h.mode);
+        }
+        dl_ctl_update_ex(&h, &hcfg, 80.0, 1000.0, 0, 10.0, 1.08);
+        CHECK(h.f > 0.50 && h.mode == 2,
+              "manual resumed ramp after hold expired: f=%.3f mode=%d", h.f, h.mode);
+    }
+
+    /* 14: v2.1 post-raft climb recovery to static_floor_ds & per-preset band_lo_hi / step_up */
+    {
+        struct dl_ctl p;
+        struct dl_cfg pcfg = {1, 8000, 1, 1};
+        /* A) Trapped at 25 deg/s (f=0.25 of 100) after raft with mild peak 1.05*lim -> climbs to static_floor 40 deg/s */
+        dl_ctl_reset(&p);
+        p.f = 0.25;
+        dl_ctl_update_auto_ex2(&p, &pcfg, 100.0, 8400.0, 0, 300.0, 10.0, 40.0, 1, 10.0, 1.12, 0.90);
+        CHECK(p.f > 0.25 && p.f <= 0.40 && p.mode == 2 && p.aw_active == 1,
+              "post-raft climb recovery ramps toward static_floor: f=%.3f mode=%d aw=%d", p.f, p.mode, p.aw_active);
+        /* B) Real overload (> 1.08*lim = 8640 g) STILL brakes even below static_floor */
+        dl_ctl_update_auto_ex2(&p, &pcfg, 100.0, 9500.0, 0, 300.0, 10.0, 40.0, 1, 10.0, 1.12, 0.90);
+        CHECK(p.mode == 1, "real overload >1.08*lim still brakes: f=%.3f mode=%d", p.f, p.mode);
+        /* C) Fast band_lo_hi = 0.90 ramps at 86% lim (6880 g) when f >= 0.70, while Delicate 0.82 holds */
+        dl_ctl_reset(&p);
+        p.f = 0.78;
+        dl_ctl_update_auto_ex2(&p, &pcfg, 128.0, 6880.0, 0, 300.0, 12.0, 51.2, 1, 10.0, 1.12, 0.90);
+        CHECK(p.f > 0.78 && p.mode == 2, "Fast band_lo=0.90 ramps at 86%% lim: f=%.3f mode=%d", p.f, p.mode);
+        dl_ctl_reset(&p);
+        p.f = 0.78;
+        dl_ctl_update_auto_ex2(&p, &pcfg, 72.0, 6880.0, 0, 300.0, 12.0, 28.8, 1, 10.0, 1.06, 0.82);
+        CHECK(fabs(p.f - 0.78) < 1e-6 && p.mode == 0, "Delicate band_lo=0.82 holds at 86%% lim: f=%.3f mode=%d", p.f, p.mode);
+    }
+
     printf(fails ? "%d FAILED\n" : "all sgdl tests passed\n", fails);
     return fails != 0;
 }

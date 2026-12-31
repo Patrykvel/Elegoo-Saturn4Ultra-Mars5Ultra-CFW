@@ -48,8 +48,10 @@
 #endif
 #if defined(SG_LCD_MM_W) && defined(SG_LCD_MM_H)
 #define SP_LCD_AREA_CM2   ((SG_LCD_MM_W * SG_LCD_MM_H) / 100.0)
+#define SP_LCD_MM_H       SG_LCD_MM_H
 #else
 #define SP_LCD_AREA_CM2   250.0
+#define SP_LCD_MM_H       122.88
 #endif
 #define SP_DL_PEAKMIN     SG_PEEL_PEAKMIN   /* per-target fallback buoyancy-clearing peel threshold (g) */
 #define SP_PLATE_BUOY_K   0.27              /* submerged buoyancy wave + margin vs dry build-plate weight */
@@ -76,6 +78,7 @@ struct sp_cfg {
     int vis_mode;      /* Geometry gate: 0 = Off, 1 = On (smart hinge protection) */
     int geom_pct;      /* fixed 100 (kept for 9-field wire compatibility) */
     int snap;          /* 0 = off (default), 1 = final 12 deg high-speed vfast snap-off burst before brake */
+    int auto_min;      /* 1 = minimum angle follows the part size (sp_auto_gate); 0 = min_deg alone */
 };
 
 struct sp_geom {
@@ -560,6 +563,7 @@ static void sp_cfg_defaults(struct sp_cfg *c)
     c->vis_mode = 1;   /* Geometry gate ON by default (switchable Off in GUI) */
     c->geom_pct = 100;
     c->snap = 0;       /* Snap-off burst OFF by default (opt-in in Dynamic Tilt GUI) */
+    c->auto_min = 0;   /* the caller turns it on (sgtilt.c sp_load); Full Auto computes its own minimum */
 }
 
 static void sp_cfg_clamp(struct sp_cfg *c)
@@ -578,6 +582,7 @@ static void sp_cfg_clamp(struct sp_cfg *c)
     c->vis_mode = c->vis_mode > 0 ? 1 : 0; /* migrate legacy 1|2 -> 1 (On), 0 -> 0 (Off) */
     c->geom_pct = 100;
     c->snap = c->snap ? 1 : 0;
+    c->auto_min = c->auto_min ? 1 : 0;
 }
 
 static double sp_hinge_lever_y(double ymax)
@@ -601,6 +606,13 @@ static double sp_d_part(double eff_cm2, double ref_cm2)
     return 0.08 + 0.18 * area_f;
 }
 
+/* Area (cm^2) at which sp_geom_angle stops growing: 24% of the target LCD, at least 15 */
+static double sp_ref_cm2(void)
+{
+    double ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
+    return ref_cm2 < 15.0 ? 15.0 : ref_cm2;
+}
+
 /* Geometry-based minimum crank angle (deg) from layer image (hinge at ymax = 1.0),
  * normalized to 24% of target LCD area so S4U 12K/16K and Mars 5 Ultra scale identically.
  * Uses exact connected-island metrics (max_island_cm2 + max_island_ymax) when present so
@@ -614,9 +626,7 @@ static double sp_geom_angle(const struct sp_geom *gm)
     if (gm->cm2 <= 0.001)
         return 45.0;                   /* blank layer */
     cm2 = gm->cm2 < 0.0 ? 0.0 : gm->cm2;
-    ref_cm2 = 0.24 * SP_LCD_AREA_CM2;
-    if (ref_cm2 < 15.0)
-        ref_cm2 = 15.0;
+    ref_cm2 = sp_ref_cm2();
     if (gm->max_island_cm2 > 0.0) {
         double max_i = gm->max_island_cm2 > cm2 ? cm2 : gm->max_island_cm2;
         double rest = cm2 - max_i;
@@ -684,6 +694,73 @@ static double sp_peakmin_with_buoy(double base_pmin, double buoy_g)
     return base_pmin + buoy_g;
 }
 
+/* Physical reflow minimum tilt angle (deg), shared with sgauto.h:
+ * Required resin gap grows with equivalent island radius R = 10 * sqrt(A / pi) (mm),
+ * independent of LCD area, and is converted to eccentric crank angle via the real
+ * vat opening h_max(y) = 0.077 * SP_LCD_MM_H * lever(y) (~3 deg vat tilt at 140 deg crank).
+ * Continuous up to SP_MAX_DEG - SP_STOP_MARGIN (no cliff at a fixed % of LCD area). */
+static double sp_reflow_angle(const struct sp_geom *gm, double base_min)
+{
+    double isl, r_mm, h_need, y_ref, lever, h_max, frac, deg;
+    if (!gm || !gm->valid || gm->cm2 <= 0.001)
+        return base_min;
+    isl = gm->max_island_cm2 > 0.0 ? gm->max_island_cm2 : gm->cm2;
+    r_mm = 5.641895835477563 * sp_sqrt(isl); /* 10 * sqrt(isl / pi) */
+    h_need = 0.15 + 0.045 * r_mm;
+    y_ref = gm->max_island_ymax > 0.0 ? gm->max_island_ymax : gm->ymax;
+    if (y_ref < 0.0) y_ref = 0.0;
+    if (y_ref > 1.0) y_ref = 1.0;
+    lever = sp_hinge_lever_y(y_ref);
+    h_max = 0.077 * SP_LCD_MM_H * lever;
+    if (h_max <= 0.01)
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    frac = h_need / h_max;
+    if (frac >= 0.96)
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    deg = sp_acos_deg(1.0 - SP_CRANK_140 * frac);
+    if (deg < base_min) deg = base_min;
+    if (deg > SP_MAX_DEG - SP_STOP_MARGIN)
+        deg = SP_MAX_DEG - SP_STOP_MARGIN;
+    return deg;
+}
+
+/* Automatic minimum: physical reflow-gap angle counts for every layer, also with a single part,
+ * with min_deg as floor. Smoothly reaches LARGE_PART (full 140 deg) only when the needed gap
+ * approaches the vat's physical stroke at that hinge position; missing image stays full stroke. */
+static double sp_auto_gate(const struct sp_geom *gm, double min_deg, const char **why)
+{
+    double gdeg;
+    if (!gm || !gm->valid) {
+        *why = "NO_GEOMETRY";
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    }
+    if (gm->cm2 <= 0.001)
+        return min_deg;                    /* nothing exposed, nothing to refill */
+    gdeg = sp_reflow_angle(gm, 44.0);
+    if (gdeg >= SP_MAX_DEG - SP_STOP_MARGIN) {
+        *why = "LARGE_PART";
+        return SP_MAX_DEG - SP_STOP_MARGIN;
+    }
+    if (gdeg <= min_deg)
+        return min_deg;
+    *why = "AUTO_ANGLE";
+    return gdeg;
+}
+
+/* The resin has to refill for the NEXT layer, and its picture may arrive only during the release: raise the gate, never lower it. */
+static void sp_det_next_geom(struct sp_det *d, const struct sp_cfg *cfg, const struct sp_geom *gm)
+{
+    const char *why = d->gate_reason;
+    double g;
+    if (!cfg->auto_min || d->full_stroke || d->triggered)
+        return;
+    g = sp_auto_gate(gm, d->gate_deg, &why);
+    if (g > d->gate_deg) {
+        d->gate_deg = g;
+        d->gate_reason = why;
+    }
+}
+
 static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                          const struct sp_geom *gm, int layer1,
                          double base_raw, double k)
@@ -701,9 +778,15 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
     gate = (double)cfg->min_deg;
     d->gate_reason = "MIN_ANGLE";
     if (cfg->vis_mode > 0) {
+        int minor_tail = (gm && gm->valid && gm->cm2 > 0.0 &&
+                          gm->max_island_cm2 >= 0.65 * gm->cm2 &&
+                          ((gm->cm2 - gm->max_island_cm2) < 1.5 ||
+                           ((gm->cm2 - gm->max_island_cm2) < 2.5 &&
+                            (gm->ymax - gm->max_island_ymax) <= 0.16)));
         int staggered_multi = (gm && gm->valid && gm->zones == 1 && gm->island_count >= 2 &&
                                gm->max_island_cm2 >= 1.5 && (gm->ymax - gm->ymin) >= 0.25 &&
-                               gm->max_island_ymax > 0.0 && gm->max_island_ymax < gm->ymax - 0.08);
+                               gm->max_island_ymax > 0.0 && gm->max_island_ymax < gm->ymax - 0.08 &&
+                               !minor_tail);
         multi_or_blind = (!gm || !gm->valid || gm->zones >= 2 || staggered_multi);
         if (multi_or_blind) {
             /* Multi-part or missing image: full geometry gate blocks early front-part false trigger.
@@ -747,6 +830,14 @@ static void sp_det_start(struct sp_det *d, const struct sp_cfg *cfg,
                 gate = gdeg;
                 d->gate_reason = gm->suction_protect && gm->suction_state == 2 ? "SUCTION_GATE" : "AUTO_SLOW_GATE";
             }
+        }
+    }
+    if (cfg->auto_min) {
+        const char *why = d->gate_reason;
+        double g = sp_auto_gate(gm, gate, &why);
+        if (g > gate) {
+            gate = g;
+            d->gate_reason = why;
         }
     }
     d->nopeel_deg = npdeg;
@@ -813,7 +904,7 @@ static const char *sp_tilt_reason(const struct sp_det *d, const struct sp_cfg *c
         if (sp_det_sec_pull(d)) return "SECOND_PULL";
         if (!d->peak_sep && !d->nopeel) return "NO_RELEASE";
         if (sp_det_stop_target(d, cfg) >= SP_MAX_DEG - SP_STOP_MARGIN)
-            return "STOP_MARGIN";
+            return cfg->auto_min && d->gate_deg >= SP_MAX_DEG - SP_STOP_MARGIN ? d->gate_reason : "STOP_MARGIN";
         return "LATE_TRIGGER";
     }
     if (d->gate_deg >= d->sep_deg + cfg->win_deg) return d->gate_reason;

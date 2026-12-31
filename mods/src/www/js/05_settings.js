@@ -29,7 +29,7 @@ function setGroups(x, mask) {
   if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
   if (x.tauto) {
     const pN = ["Delicate", "Balanced", "Fast"][x.tauto[1]] || "Balanced";
-    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[260, 400, 540][x.tauto[1]] || 400} g/cm²`;
+    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[320, 480, 640][x.tauto[1]] || 480} g/cm²`;
     tiltRows.push(["Full Auto Tilt", x.tauto[0] ? `on · ${pN} (${sG})` : "off (Manual)"]);
   }
   const safeRows = [];

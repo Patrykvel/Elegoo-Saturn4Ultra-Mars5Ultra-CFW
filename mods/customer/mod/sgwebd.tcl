@@ -1229,7 +1229,7 @@ proc handle {c method path query host body origin} {
                          /media/mmcblk0p2/sglog/LEVELS.csv \
                          /media/mmcblk0p2/sglog/WAIT /media/mmcblk0p2/sglog/WAITEARLY /media/mmcblk0p2/sglog/WAITOV \
                          /media/mmcblk0p2/sglog/WAIT2 /media/mmcblk0p2/sglog/K /media/mmcblk0p2/sglog/PLATE \
-                         /media/mmcblk0p2/sglog/DYNLIFT /media/mmcblk0p2/sglog/SMARTPEEL /media/mmcblk0p2/sglog/TILT \
+                         /media/mmcblk0p2/sglog/DYNLIFT /media/mmcblk0p2/sglog/SMARTPEEL /media/mmcblk0p2/sglog/TILTANGLE /media/mmcblk0p2/sglog/TILT \
                          /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
                          /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
                          /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL /media/mmcblk0p2/sglog/VATGUARD; do
@@ -1843,10 +1843,11 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "xmove angle out of range (0..140)"] }
             } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "vatguard det 2" || $cmd eq "vatguard det beep 0" || $cmd eq "vatguard det beep 1" || $cmd eq "vatguard det ignore" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
-            } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
+            } elseif {[regexp {^lvlprobe (?:paper(?: ([0-9]{3}))?|center(?: ([0-9]{3})(?: (?:[4-9][0-9]|100))?)?)$} $cmd -> lfp lfg]} {
+                if {$lfg eq ""} { set lfg $lfp }
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlprobe jog [+-]0\.(0[1-9]|10)$} $cmd]} {
-            } elseif {[regexp {^lvlprobe corner ([0-3])( ([0-9]{3}))?$} $cmd -> - lfg]} {
+            } elseif {[regexp {^lvlprobe corner [0-3](?: ([0-9]{3})(?: (?:[4-9][0-9]|100))?)?$} $cmd -> lfg]} {
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe corner force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlblink 1( (-1|[0-4]))?$} $cmd]} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {
@@ -1874,6 +1875,7 @@ proc handle {c method path query host body origin} {
                 if {$pmin_deg < 40 || $pmin_deg > 130 || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80} { return [err $c 400 "peel parameter out of range"] }
             } elseif {[regexp {^peel set ([01]) ([0-9]{2,3}) ([0-9]{2,3}) ([0-9]{1,3}) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,2}(\.[0-9])?) ([0-9]{1,3}(\.[0-9])?) ([012])( ([0-9]{2,3}))?$} $cmd -> pon pmin_deg pbase pbl pwin - pgrad - pband - pvis - pgpct]} {
                 if {$pmin_deg < 40 || $pmin_deg > 130 || $pbase < 60 || $pbase > 140 || $pbase < $pmin_deg || $pbl < 0 || $pbl > 999 || $pwin < 0 || $pwin > 40 || $pgrad < 10 || $pgrad > 80 || $pband < 0 || $pband > 100 || ($pgpct ne "" && ($pgpct < 50 || $pgpct > 150))} { return [err $c 400 "peel parameter out of range"] }
+            } elseif {[regexp {^peel auto [01]$} $cmd]} {
             } elseif {[regexp {^tiltauto ([01]) ([012])( ([0-9]{1,3}))?$} $cmd -> taon tapre tastx tast]} {
                 if {$tast ne "" && $tast != 0 && ($tast < 80 || $tast > 700)} { return [err $c 400 "tiltauto stress out of range (0 or 80..700 g/cm2)"] }
             } elseif {[regexp {^manadv ([01]) ([0-9]{1,2}) ([01]) ([01]) ([01]) ([0-9]{1,4}) ([01]) ([0-9]{2,3}) ([01]) ([01]) ([0-9]{2}) ([0-9]{1,2})$} $cmd -> mra mrr mdwr mdwa mdws mrsq mdlsm mdlst mdln mdlaw mdlm mdlr]} {

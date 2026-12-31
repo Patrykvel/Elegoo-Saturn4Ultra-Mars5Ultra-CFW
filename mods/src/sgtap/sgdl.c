@@ -48,6 +48,8 @@ struct dl_ctl {
     double aw_ref_v1;    /* Full Auto Physics v2 anti-windup reference speed (deg/s) */
     double aw_ref_stress;/* Full Auto Physics v2 anti-windup reference stress (g/cm^2) */
     int aw_active;       /* 1 if static-adhesion anti-windup floor held speed on last update */
+    int ramp_hold;       /* >0: block upward ramp / probe restore after WORK_DROP/SHAPE_SHIFT/CHATTER */
+    double prev_f;       /* f before last update (allows rollback if sp_finish flags damage) */
 };
 
 static double dl_ctl_sqrt(double x)
@@ -86,6 +88,22 @@ static void dl_ctl_reset(struct dl_ctl *c)
     c->aw_ref_v1 = 0.0;
     c->aw_ref_stress = 0.0;
     c->aw_active = 0;
+    c->ramp_hold = 0;
+    c->prev_f = 0.0;
+}
+
+static void __attribute__((unused)) dl_ctl_hold_ramp(struct dl_ctl *c, int layers)
+{
+    if (!c)
+        return;
+    if (c->mode == 2 && c->prev_f > 0.0 && c->prev_f < c->f) {
+        c->f = c->prev_f;
+        c->mode = 0;
+    }
+    c->as_rem = 0;
+    c->as_saved_f = 0.0;
+    if (layers > c->ramp_hold)
+        c->ramp_hold = layers;
 }
 
 /* Start speed (deg/s) with custom minimum floor [DL_MIN_DS..40.0] */
@@ -385,9 +403,16 @@ static void dl_ctl_update_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double 
 
     if (min_f > 1.0)
         min_f = 1.0;
+    int hold = c->ramp_hold > 0;
+    if (c->ramp_hold > 0)
+        c->ramp_hold--;
     c->f = base_ds > 0.0 ? cur / base_ds : 1.0;
+    c->prev_f = c->f;
     if (c->as_rem > 0) {
-        if (peak_g < 0.55 * lim) {
+        if (hold) {
+            c->as_rem = 0;
+            c->as_saved_f = 0.0;
+        } else if (peak_g < 0.55 * lim) {
             /* Closed-loop early-exit: peel was light despite area jump -> cancel remaining slow layers */
             c->as_rem = 0;
             if (c->as_saved_f > c->f)
@@ -397,8 +422,7 @@ static void dl_ctl_update_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double 
             c->as_saved_f = 0.0;
             c->mode = 0;
             return;
-        }
-        if (peak_g >= low) {
+        } else if (peak_g >= low) {
             /* Force is already inside or above target band: hand back to closed-loop controller
              * so next layer's Auto-Slow tail recovery never overwrites a proportional step-down. */
             c->as_rem = 0;
@@ -423,7 +447,7 @@ static void dl_ctl_update_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double 
         /* When Auto-Slow is enabled, geometry feed-forward + overhang guard already drop speed
          * before any solid floor/body starts, so thin support layers can ramp up to full base_ds. */
         double np_cap = (cfg && cfg->auto_slow) ? 1.0 : DL_NOPEEL_CAP;
-        if (c->f < np_cap) {
+        if (!hold && c->f < np_cap) {
             c->f *= ramp;
             if (c->f > np_cap)
                 c->f = np_cap;
@@ -432,7 +456,7 @@ static void dl_ctl_update_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double 
             c->mode = 0;
         }
     } else if (peak_g < low) {
-        if (c->f < 1.0) {
+        if (!hold && c->f < 1.0) {
             c->f *= ramp;
             c->mode = 2;
         } else {
@@ -459,27 +483,36 @@ static void __attribute__((unused)) dl_ctl_update(struct dl_ctl *c, const struct
     dl_ctl_update_ex(c, cfg, base_ds, peak_g, nopeel, DL_MIN_DS, DL_STEP_UP);
 }
 
-/* Full Auto / Manual v2 closed-loop update with stress-normalized static-adhesion anti-windup,
- * custom min speed floor, and configurable ramp factor [1.04..1.15]. */
-static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
-                                  double peak_g, int nopeel, double pmin, double eff_cm2,
-                                  double static_floor_ds, int clean_aw, double min_ds, double step_up)
+/* Full Auto / Manual v2.1 closed-loop update with stress-normalized static-adhesion anti-windup,
+ * post-raft climb recovery to static_floor_ds, custom min speed floor, ramp factor, and upper band_lo. */
+static void dl_ctl_update_auto_ex2(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+                                   double peak_g, int nopeel, double pmin, double eff_cm2,
+                                   double static_floor_ds, int clean_aw, double min_ds,
+                                   double step_up, double band_lo_hi)
 {
     double lo_ds = min_ds < DL_MIN_DS ? DL_MIN_DS : (min_ds > 40.0 ? 40.0 : min_ds);
     double ramp = step_up < 1.04 ? 1.04 : (step_up > 1.15 ? 1.15 : step_up);
+    double bhi = band_lo_hi < 0.70 ? 0.70 : (band_lo_hi > 0.94 ? 0.94 : band_lo_hi);
     double cur = dl_start_ds_min(c, base_ds, lo_ds);
     double lim = cfg->limit > 100 ? (double)cfg->limit : 100.0;
-    double band_lo = (c->f < 0.70 ? 0.95 : 0.82) * lim;
+    double band_lo = (c->f < 0.70 ? 0.95 : bhi) * lim;
     double cur_stress = (peak_g > pmin && eff_cm2 > 0.0) ? ((peak_g - pmin) / (eff_cm2 > 1.0 ? eff_cm2 : 1.0)) : 0.0;
     double floor_ds = lo_ds;
     double lo_f = (base_ds > 0.0) ? (lo_ds / base_ds) : 0.001;
 
     if (lo_f > 1.0)
         lo_f = 1.0;
+    int hold = c->ramp_hold > 0;
+    if (c->ramp_hold > 0)
+        c->ramp_hold--;
     c->f = base_ds > 0.0 ? cur / base_ds : 1.0;
+    c->prev_f = c->f;
     c->aw_active = 0;
     if (c->as_rem > 0) {
-        if (peak_g < 0.75 * lim) {
+        if (hold) {
+            c->as_rem = 0;
+            c->as_saved_f = 0.0;
+        } else if (peak_g < 0.75 * lim) {
             c->as_rem = 0;
             if (c->as_saved_f > c->f)
                 c->f = c->as_saved_f;
@@ -488,8 +521,7 @@ static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, do
             c->as_saved_f = 0.0;
             c->mode = 0;
             return;
-        }
-        if (peak_g >= band_lo) {
+        } else if (peak_g >= band_lo) {
             c->as_rem = 0;
             c->as_saved_f = 0.0;
         } else {
@@ -522,20 +554,35 @@ static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, do
         }
     }
     if (peak_g > lim) {
-        double ratio = (DL_PROP_AIM * lim) / peak_g;
-        double min_f = base_ds > 0.0 ? floor_ds / base_ds : 0.001;
-        if (ratio < 0.45)
-            ratio = 0.45;
-        if (ratio > DL_DROP_MAX)
-            ratio = DL_DROP_MAX;
-        if (min_f > 1.0)
-            min_f = 1.0;
-        c->f *= ratio;
-        if (c->f < min_f)
-            c->f = min_f;
-        c->mode = 1;
+        /* Post-raft static-adhesion climb recovery: when trapped below static_floor_ds on a
+         * clean layer with only mild excess (<= 1.08 * lim), climb back toward static_floor_ds
+         * instead of stalling at 20-30 deg/s where slowing further cannot reduce static peel. */
+        if (clean_aw && !hold && static_floor_ds > lo_ds && cur < static_floor_ds &&
+            peak_g <= 1.08 * lim && base_ds > 0.0) {
+            double sf_f = static_floor_ds / base_ds;
+            if (sf_f > 1.0)
+                sf_f = 1.0;
+            c->f *= ramp;
+            if (c->f > sf_f)
+                c->f = sf_f;
+            c->aw_active = 1;
+            c->mode = 2;
+        } else {
+            double ratio = (DL_PROP_AIM * lim) / peak_g;
+            double min_f = base_ds > 0.0 ? floor_ds / base_ds : 0.001;
+            if (ratio < 0.45)
+                ratio = 0.45;
+            if (ratio > DL_DROP_MAX)
+                ratio = DL_DROP_MAX;
+            if (min_f > 1.0)
+                min_f = 1.0;
+            c->f *= ratio;
+            if (c->f < min_f)
+                c->f = min_f;
+            c->mode = 1;
+        }
     } else if (nopeel || peak_g < band_lo) {
-        if (c->f < 1.0) {
+        if (!hold && c->f < 1.0) {
             c->f *= ramp;
             if (c->f > 1.0)
                 c->f = 1.0;
@@ -543,6 +590,15 @@ static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, do
         } else {
             c->mode = 0;
         }
+    } else if (clean_aw && !hold && static_floor_ds > lo_ds && cur < static_floor_ds && base_ds > 0.0) {
+        double sf_f = static_floor_ds / base_ds;
+        if (sf_f > 1.0)
+            sf_f = 1.0;
+        c->f *= ramp;
+        if (c->f > sf_f)
+            c->f = sf_f;
+        c->aw_active = 1;
+        c->mode = 2;
     } else {
         c->mode = 0;
     }
@@ -557,13 +613,22 @@ static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, do
         c->f = 0.001;
 }
 
+/* Backwards-compatible wrapper with default 0.82 upper band_lo */
+static void dl_ctl_update_auto_ex(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+                                  double peak_g, int nopeel, double pmin, double eff_cm2,
+                                  double static_floor_ds, int clean_aw, double min_ds, double step_up)
+{
+    dl_ctl_update_auto_ex2(c, cfg, base_ds, peak_g, nopeel, pmin, eff_cm2,
+                           static_floor_ds, clean_aw, min_ds, step_up, 0.82);
+}
+
 /* Full Auto Physics v2 closed-loop update (wrapper using default DL_MIN_DS and 1.08 ramp) */
-static void dl_ctl_update_auto(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
+static void __attribute__((unused)) dl_ctl_update_auto(struct dl_ctl *c, const struct dl_cfg *cfg, double base_ds,
                                double peak_g, int nopeel, double pmin, double eff_cm2,
                                double static_floor_ds, int clean_aw)
 {
-    dl_ctl_update_auto_ex(c, cfg, base_ds, peak_g, nopeel, pmin, eff_cm2,
-                          static_floor_ds, clean_aw, DL_MIN_DS, 1.08);
+    dl_ctl_update_auto_ex2(c, cfg, base_ds, peak_g, nopeel, pmin, eff_cm2,
+                           static_floor_ds, clean_aw, DL_MIN_DS, 1.08, 0.82);
 }
 
 #endif

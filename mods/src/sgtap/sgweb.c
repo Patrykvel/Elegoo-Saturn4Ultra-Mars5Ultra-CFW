@@ -160,6 +160,7 @@ struct lp_geom {
 static void sglayer_tick(void);
 static int sglayer_geom_ex(struct lp_geom *out, int use_envelope);
 static int sglayer_geom(struct lp_geom *out);
+static unsigned sglayer_seq(void);
 static int sglayer_json(char *buf, size_t len);
 static int sgdisp_json(char *buf, size_t len);
 static int u_idle, u_print;

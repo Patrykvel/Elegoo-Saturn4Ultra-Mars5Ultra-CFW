@@ -830,15 +830,15 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
   const b = e.target.closest("button[data-mload]"); if (!b) return;
   const pre = +b.dataset.mload;
   const presets = [
-    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 1.0, dwmx: 45, egrad: 7.0, emx: 60},
-    {name: "Balanced", st: 400, r1: 80, r2: 136, t1: 140, t2: 50, min: 45, win: 11, reb: 35, dwg: 5.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60},
-    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.5, dwm: 0.5, dwmx: 30, egrad: 14.0, emx: 45}
+    {name: "Delicate", st: 320, r1: 72, r2: 120, t1: 120, t2: 42, min: 48, win: 14, reb: 40, dwg: 4.2, dww: 0.6, dwm: 0.7, dwmx: 45, egrad: 7.0, emx: 60, dlr: 6},
+    {name: "Balanced", st: 480, r1: 100, r2: 140, t1: 140, t2: 56, min: 45, win: 11, reb: 35, dwg: 9.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60, dlr: 8},
+    {name: "Fast",     st: 640, r1: 128, r2: 144, t1: 144, t2: 68, min: 45, win: 9, reb: 32, dwg: 15.0, dww: 0.4, dwm: 0.4, dwmx: 30, egrad: 14.0, emx: 45, dlr: 12}
   ];
   const p = presets[pre]; if (!p) return;
   if (!await ask({title: `Load ${p.name} base into Manual?`, body: `Replaces your Manual Tilt, Dynamic Wait, Dynamic Lift, and Dynamic Tilt values with the <b>${p.name} (${p.st} g/cm²)</b> Physics v2 starting profile. Stays 100% Manual afterward.`, ok: `Load ${p.name}`})) return;
   const W = wait(), P = L && L.peel, n = 20;
   try {
-    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: 8});
+    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: p.dlr});
     if (W) {
       await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
       await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);

@@ -852,6 +852,12 @@ function tiltTabsSync() {
     $("spvis").disabled = taOn || !en || SPU.busy || !authed;
     $("spviswrap").classList.toggle("dis", !taOn && !en);
   }
+  if ($("spauto") && P) {
+    const en = hasTilt && P.auto !== undefined;
+    $("spauto").checked = taOn ? true : !!P.auto;
+    $("spauto").disabled = taOn || !en || SPU.busy || !authed;
+    $("spautowrap").classList.toggle("dis", !taOn && !en);
+  }
   if ($("dlas") && D) {
     $("dlas").checked = taOn ? true : D.as !== 0;
     $("dlas").disabled = taOn || !hasLift || DLS.busy || TL.busy || !authed;
@@ -902,6 +908,7 @@ function spStep(k, dir) {
 const tiltReasons = new Map(Object.entries({
   MIN_ANGLE: "Minimum angle", MULTI_GATE: "Multi-part geometry gate",
   AUTO_SLOW_GATE: "Auto-Slow geometry gate", SUCTION_GATE: "Suction cup geometry gate", NO_GEOMETRY: "Missing geometry fallback",
+  AUTO_ANGLE: "Angle from part size", LARGE_PART: "Large part, full 140°",
   FOLLOW: "Follow-through after separation", LIGHT_FOLLOW: "Follow-through below force threshold",
   RAFT: "Automatic raft protection", BASE: "Base layer protection",
   SENSOR_LOST: "Force signal lost or frozen", NO_SAMPLES: "No force samples",
@@ -951,9 +958,10 @@ function spRender() {
   $("spstate").textContent = P.on
     ? (last ? `On · ${lastStop}` : "On · ready for next print")
     : (last && P.tilt_reason === "OBSERVE" ? `Off (watching) · would stop ~${last[5].toFixed(0)}°` : "Off · watching only");
+  const minTxt = P.auto ? `Min ${P.min}° (auto by size)` : `Min ${P.min}°`;
   const blTxt = P.bl > 0 ? ` · first ${P.bl} layers full 140°` : "";
   $("spsub").textContent = P.on
-    ? `Min ${P.min}° · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
+    ? `${minTxt} · +${P.win}° margin · ${P.grad}% drop${blTxt} · guard ${visTxt}${snapTxt}` + (P.sn > 0 ? ` · avg saved ${P.sav.toFixed(1)}° (${P.sn} layers)` : "")
     : `Using full 140° tilt · min ${P.min}° · +${P.win}° margin · ${P.grad}% drop · guard ${visTxt}${snapTxt}`;
   if (!SPU.dirty || !SPU.d) {
     SPU.d = {min: P.min, win: P.win, grad: P.grad, vis, snap};
@@ -1148,6 +1156,11 @@ $("spvis").addEventListener("change", async () => {
   if (await spSend(spLine(P.on, cur), want ? "Geometry gate enabled" : "Geometry gate disabled")) {
     if (SPU.d) SPU.d.vis = want;
   } else { $("spvis").checked = !want; spDiagDraw(); }
+});
+$("spauto").addEventListener("change", async () => {
+  const P = L && L.peel; if (!P) return;
+  const want = $("spauto").checked ? 1 : 0;
+  if (!await spSend(`peel auto ${want}`, want ? "Tilt angle follows the part size" : "Tilt angle uses Minimum tilt only")) $("spauto").checked = !want;
 });
 $("spsnap").addEventListener("change", async () => {
   const P = L && L.peel; if (!P) return;

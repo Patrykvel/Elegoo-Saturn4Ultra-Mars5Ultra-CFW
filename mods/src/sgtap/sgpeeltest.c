@@ -1145,14 +1145,177 @@ static void test_auto_repull(void)
     assert(sp_short_s2(10, 136, 50, 0) == 136);
 }
 
+static void test_staggered_multi_minor_tail(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+
+    sp_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.vis_mode = 1;
+    cfg.min_deg = 45;
+    cfg.base_layers = 10;
+    sp_cfg_clamp(&cfg);
+
+    /* 1. DD_Pumpkin: dominant shell (13.3/14.2 cm^2) with tiny rear support tail (y=0.97 vs 0.89) */
+    {
+        struct sp_geom gm = {1, 14.2, 0.15, 0.97, 1, 0.0, 0.0, 0, 13.3, 6, 0.89, 0.0, 0.0, 0.0, 0, 0, 0};
+        sp_det_start(&d, &cfg, &gm, 300, 0.0, 1.0);
+        assert(strcmp(d.gate_reason, "MIN_ANGLE") == 0);
+        assert(d.gate_deg == (double)cfg.min_deg);
+        assert(d.long_single == 1);
+    }
+
+    /* 2. Distant rear solid part (rem=2.0 cm^2 >= 1.5, diff=0.40 > 0.16) stays MULTI_GATE */
+    {
+        struct sp_geom gm = {1, 17.0, 0.15, 0.90, 1, 0.0, 0.0, 0, 15.0, 3, 0.50, 0.0, 0.0, 0.0, 0, 0, 0};
+        sp_det_start(&d, &cfg, &gm, 300, 0.0, 1.0);
+        assert(strcmp(d.gate_reason, "MULTI_GATE") == 0);
+        assert(d.gate_deg == d.geom_deg);
+    }
+
+    /* 3. Balanced two-part staggered layout (5.5/10.0 cm^2 < 0.65) stays MULTI_GATE */
+    {
+        struct sp_geom gm = {1, 10.0, 0.15, 0.90, 1, 0.0, 0.0, 0, 5.5, 2, 0.55, 0.0, 0.0, 0.0, 0, 0, 0};
+        sp_det_start(&d, &cfg, &gm, 300, 0.0, 1.0);
+        assert(strcmp(d.gate_reason, "MULTI_GATE") == 0);
+        assert(d.gate_deg == d.geom_deg);
+    }
+    printf("PASS test_staggered_multi_minor_tail\n");
+}
+
+/* Physical reflow-gap minimum (cfg.auto_min): scales by equivalent island radius R_mm
+ * and vat depth SP_LCD_MM_H * lever(y) via eccentric crank geometry (smooth, zero cliff). */
+static void test_auto_angle(void)
+{
+    struct sp_cfg cfg;
+    struct sp_det d;
+    struct sp_geom gm = {.valid=1, .zones=1, .island_count=1, .cm2=4.8, .max_island_cm2=4.8, .ymin=0.45, .ymax=0.55, .max_island_ymax=0.55};
+    struct sp_geom next;
+    const double full = SP_MAX_DEG - SP_STOP_MARGIN;
+    /* Area whose physical reflow gap reaches 96% of full vat stroke at rear hinge y=0.95 */
+    const double h_rear = 0.077 * SP_LCD_MM_H * sp_hinge_lever_y(0.95);
+    const double r_full = (0.96 * h_rear - 0.15) / 0.045;
+    const double full_cm2 = (r_full * r_full * 3.14159265358979323846) / 100.0 + 2.0;
+    double prev = 0.0, front_deg, rear_deg;
+
+    sp_cfg_defaults(&cfg);
+    assert(cfg.auto_min == 0);
+    cfg.on = 1;
+    cfg.min_deg = 50;
+    sp_cfg_clamp(&cfg);
+    /* Off: a huge single part gets the plain minimum, as before */
+    gm.cm2 = gm.max_island_cm2 = full_cm2;
+    gm.ymax = gm.max_island_ymax = 0.95;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 50.0 && !strcmp(d.gate_reason, "MIN_ANGLE"));
+
+    cfg.auto_min = 1;
+    /* Small part: the minimum decides */
+    gm.cm2 = gm.max_island_cm2 = 2.0;
+    gm.ymax = gm.max_island_ymax = 0.55;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 50.0 && !strcmp(d.gate_reason, "MIN_ANGLE"));
+    /* Hinge-lever compensation: same island near rear hinge needs more tilt than near front */
+    gm.cm2 = gm.max_island_cm2 = 25.0;
+    gm.ymax = gm.max_island_ymax = 0.25;
+    front_deg = sp_reflow_angle(&gm, 44.0);
+    gm.ymax = gm.max_island_ymax = 0.85;
+    rear_deg = sp_reflow_angle(&gm, 44.0);
+    assert(rear_deg > front_deg + 15.0);
+    /* Medium-large part near the hinge: reflow angle decides, and it stops there */
+    gm.cm2 = gm.max_island_cm2 = 30.0;
+    gm.ymax = gm.max_island_ymax = 0.80;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg > 50.0 && d.gate_deg < full && !strcmp(d.gate_reason, "AUTO_ANGLE"));
+    assert(d.vfast_gate == 0.0);           /* only the stop moves, the speed switch does not */
+    sp_det_feed(&d, &cfg, -2000.0, 20.0);
+    for (int i = 0; i < SP_DL_NRISE + 1; i++)
+        assert(!(sp_det_feed(&d, &cfg, -100.0, 26.0 + 0.3 * i) & 1));
+    assert(!(sp_det_angle(&d, &cfg, d.gate_deg - 1.0) & 1));
+    assert(sp_det_angle(&d, &cfg, d.gate_deg + 0.1) & 1);
+    /* The user's minimum still wins when it is higher; independent of the back-plate guard */
+    cfg.min_deg = 120;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 120.0);
+    cfg.min_deg = 50;
+    cfg.vis_mode = 0;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg > 50.0 && !strcmp(d.gate_reason, "AUTO_ANGLE"));
+    cfg.vis_mode = 1;
+    /* Huge rear-hinge monolith needing full vat gap: no shortening at all, even with clean separation */
+    gm.cm2 = gm.max_island_cm2 = full_cm2;
+    gm.ymax = gm.max_island_ymax = 0.95;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == full && !d.full_stroke);
+    sp_det_feed(&d, &cfg, -2000.0, 20.0);
+    for (int i = 0; i < SP_DL_NRISE + 1; i++)
+        sp_det_feed(&d, &cfg, -100.0, 26.0 + 0.3 * i);
+    d.brake_lead = SP_BRAKE_LEAD_MAX;
+    for (double a = 30.0; a <= SP_MAX_DEG; a += 0.5)
+        assert(!(sp_det_angle(&d, &cfg, a) & 1));
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "LARGE_PART"));
+    /* Unknown island size: the whole area counts as one part */
+    gm.max_island_cm2 = 0.0;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == full);
+    /* No picture of the layer: full stroke */
+    sp_det_start(&d, &cfg, NULL, 60, 0.0, 1.0);
+    assert(d.gate_deg == full);
+    d.peak_sep = d.n = 1;
+    assert(!strcmp(sp_tilt_reason(&d, &cfg, 1, 0, 0, 0), "NO_GEOMETRY"));
+    /* Smooth & monotonic with area (zero cliff: adjacent 0.5 cm^2 steps never jump > 6 deg) */
+    gm.ymax = gm.max_island_ymax = 0.95;
+    prev = 50.0;
+    for (double c = 0.0; c <= full_cm2 + 10.0; c += 0.5) {
+        gm.cm2 = gm.max_island_cm2 = c;
+        sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+        assert(d.gate_deg >= prev && d.gate_deg >= 50.0 && d.gate_deg <= full);
+        assert(d.gate_deg - prev < 12.0);
+        prev = d.gate_deg;
+    }
+    /* Next-layer lookahead during release: raise, never lower, never after stop or on base layer */
+    gm.cm2 = gm.max_island_cm2 = 2.0;
+    gm.ymax = gm.max_island_ymax = 0.55;
+    next = gm;
+    next.cm2 = next.max_island_cm2 = 30.0;
+    next.ymax = next.max_island_ymax = 0.80;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    assert(d.gate_deg == 50.0);
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg > 50.0 && !strcmp(d.gate_reason, "AUTO_ANGLE"));
+    next.cm2 = next.max_island_cm2 = full_cm2;
+    next.ymax = next.max_island_ymax = 0.95;
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == full && !strcmp(d.gate_reason, "LARGE_PART"));
+    sp_det_next_geom(&d, &cfg, &gm);
+    assert(d.gate_deg == full);
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    d.triggered = 1;
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == 50.0);
+    cfg.auto_min = 0;
+    d.triggered = 0;
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == 50.0);
+    cfg.auto_min = 1;
+    cfg.base_layers = 60;
+    sp_det_start(&d, &cfg, &gm, 60, 0.0, 1.0);
+    sp_det_next_geom(&d, &cfg, &next);
+    assert(d.gate_deg == SP_MAX_DEG && d.full_stroke);
+    printf("PASS test_auto_angle\n");
+}
+
 int main(void)
 {
+    test_auto_angle();
     test_auto_repull();
     test_late_pull_and_suction_gate();
     test_warning_expiry();
     test_tilt_reasons();
     test_single_part_no_slowdown_and_rear_nopeel_guard();
     test_long_single_zone_vfast_guard();
+    test_staggered_multi_minor_tail();
     test_brake_lead_compensation_and_safety();
     test_multipart_hinge_protection();
     test_invalid_image_fallback();

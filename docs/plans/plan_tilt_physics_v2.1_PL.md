@@ -66,21 +66,27 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 | **`L750`** | ściana `15,0 cm²` (`isl = 12,9`) | `245 g` | `+1 g` już po **`0,8 s`** | Szybkie wyciszenie w cieplejszej żywicy |
 | **`L920`** | ściana `21,6 cm²` (`isl = 12,4`) | `418 g` | `@0,5s +90 g (−150 g/s)` → `@1,0s +46 g` → `@1,5s +16 g` → `@2,2s +2 g`, koniec **`2,75 s`** | Kandydat do skrócenia o ~`40%`, jeśli próg bloomingu to `15–30 g/s` |
 
-### 2.3 20-minutowy protokół kalibracji progu bloomingu (5 pasów)
-- **Generator i plik STL:** `python3 tools/gen_blooming_test.py` → [`out/blooming_test/blooming_cal_45x45x16mm.stl`](../../out/blooming_test/blooming_cal_45x45x16mm.stl) (czysty stdlib Python, kontrola 2-manifold).
-- **Model testowy:** pionowy klocek `45×45×16,0 mm` (`457` warstw przy `35 µm`, pełny przekrój ~`20 cm²`), dolna fazka `1 mm` pod szpachelkę w strefie `L1–29` (`Z ≤ 1,0 mm`), gładkie pionowe ścianki + drobne nacięcia znacznikowe 45° (bez overhangów) wyłącznie na przednim lewym narożniku na wysokościach granic pasów `L50/131/211/291/371`.
-- **Slicing i druk:** warstwa `35 µm`, prosto na płycie roboczej bez podpór; żywica gęstsza (np. stara `Anycubic Standard` — najtrudniejszy przypadek).
-- **Zmiana w locie wyłącznie `dw_grad` (po ~80 warstw na pas):**
-  1. `L50–130`: **`5 g/s`** *(referencja idealna — zero bloomingu)*
-  2. `L131–210`: **`15 g/s`**
-  3. `L211–290`: **`30 g/s`**
-  4. `L291–370`: **`60 g/s`**
-  5. `L371–450`: **`Dynamic Wait OFF` (`0 s`)** *(referencja z wyraźnym bloomingiem)*
-- **Ocena:** porównanie ścianki pod światło + wyciąg rzeczywistych `dF/dt` i `ΔF` w fazie `exposure` z CSV wyznacza stałą progową $C_{\text{bloom}}$ (bezpieczeństwo z marginesem).
+### 2.3 Wynik testu kalibracji progu bloomingu (Etap 0 — wykonany 2026-12-31)
+- **Generator / automatyzacja:** `python3 tools/gen_blooming_test.py` → [`out/blooming_test/blooming_cal_45x45x16mm.stl`](../../out/blooming_test/blooming_cal_45x45x16mm.stl) (`45×45×16,0 mm`, `458` warstw @ `35 µm`, pełny przekrój `~20 cm²`, dolna fazka `1 mm`, 5 nacięć znacznikowych `L50/131/211/291/371`), sterowany automatycznie przez [`tools/blooming_auto.py`](../../tools/blooming_auto.py).
+- **Warunki (*worst-case*):** `s4u12k_revB` (40 Hz), stara ~5-letnia **`Anycubic ECO UV Resin`**, nowa FEP, log `20261231_121923_8c249512_blooming_cal_45x45x16mm.lumen.csv.gz`.
 
-### 2.4 Docelowa reguła *Geometry-Aware Wait* (po Etapie 0)
-- **Czyste podpory poza raftem (`!in_raft && max_isl_cm2 < 0.5`):** próg `dw_grad` `2,5–3×` luźniejszy (z bezpieczną klamrą przeciw rozwarstwieniu / zapadnięciu na rafcie) — ucina 35–45-sekundowe pauzy na `L16–30`.
-- **Lite ściany (`max_isl_cm2 >= 1.5`):** skalowanie względem zmierzonego $C_{\text{bloom}}$ (`Delicate ≈ 0,5×`, `Balanced ≈ 0,8×`, `Fast ≈ 1,0×`) + w `Fast @ 40 Hz`: `dw_win = 0,4 s / dw_min = 0,4 s` (`16` próbek na okno — wystarczająco dla OLS).
+![Kalibracja bloomingu — 5 pasów dw_grad](../images/blooming_cal_45x45x16mm_annotated.svg)
+
+| Pas (nacięcie) | Próg | `wait` med | `squish` | `exp_g0` | Realne `dF/dt` | Ocena wizualna ścianki |
+|---|---|---:|---:|---:|---:|---|
+| `L1–49` *(baza + fazka)* | `5 g/s` | `25,45 s` | `4142 g` | `593 g` | `6,4 g/s` | Czysta baza, brak zniekształceń |
+| **Pas 1:** `L50–130` | **`5 g/s`** | `22,82 s` | `2080 g` | `349 g` | **`6,3 g/s`** | **Referencja — 100% równy mat** |
+| **Pas 2:** `L131–210` | **`15 g/s`** | `10,93 s` | `1737 g` | `206 g` | **`16,5 g/s`** | **Zero bloomingu** (tylko minimalna zmiana odbicia światła; `wait` **−52%**) |
+| **Pas 3:** `L211–290` | **`30 g/s`** | `6,53 s` | `1534 g` | `355 g` | **`32,9 g/s`** | Gładka ścianka bez nadlewki, lekka zmiana połysku (`wait` **−71%**) |
+| **Pas 4:** `L291–370` | **`60 g/s`** | `3,80 s` | `1329 g` | `456 g` | **`73,2 g/s`** | Wyraźniejszy połysk krawędzi, blisko granicy, wciąż bez piany (`wait` **−83%**) |
+| **Pas 5:** `L371–457` | **`DW OFF`** | `0,06 s` | — | `3125 g` | *(brak waitu)* | **Ciężki blooming** — chropowata, żelowa nadlewka na całej ściance |
+
+- **Wniosek kalibracyjny ($C_{\text{bloom}}$):** na litym bloku `45×45 mm` w gęstej żywicy fizyczny blooming pojawia się dopiero **powyżej `60 g/s`**, a **`15 g/s`** (Pas 2) jest całkowicie czysty. Daje to bezpieczną drabinkę dla litych ścianek (`40 Hz`): **`Delicate` `4,2–6,0 g/s`** (Pas 1), **`Balanced` `7,0–10,0 g/s`** (Pas 1–2), **`Fast` `11,2–15,0 g/s`** (Pas 2).
+
+### 2.4 Docelowa reguła *Geometry-Aware Wait* (wdrożona w Etapie 2)
+- **Raft (`in_raft`):** bez zmian, pełny rygor (`dw_min = 2,0 s`, `dw_max = 60 s`).
+- **Czyste podpory poza raftem (`!in_raft && max_isl_cm2 < 0,5`):** próg `dw_grad` **`2,5–3×` luźniejszy** (płynne przejście w `0,5..1,5 cm²`, z bezpieczną klamrą) — ucina 35–45-sekundowe pauzy na `L16–30`.
+- **Lite ściany (`max_isl_cm2 >= 1,5`):** `Delicate` `2,5→3,6 g` / `0,6 s` (`4,2–6,0 g/s`), `Balanced` `3,5→5,0 g` / `0,5 s` (`7,0–10,0 g/s`), `Fast` `4,5→6,0 g` / `0,4 s` (`11,2–15,0 g/s`) + w `Fast @ 40 Hz`: `dw_win = 0,4 s / dw_min = 0,4 s`.
 
 ---
 
@@ -97,10 +103,9 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 | **DL `band_lo` (`f >= 0,7`)** | `0,82 × lim` | `0,82 × lim` | **`0,86 × lim`** | **`0,90 × lim`** |
 | **DL `step_up`** | `1,08` | `1,06` | `1,08` | **`1,12`** |
 | **`Return S2` (light → solid)** | `96→50 / 120→56°/s` | **`72→42°/s`** | **`108→56°/s`** | **`128→68°/s`** |
-| **`DW` 40 Hz (`win / min / grad`)** | `0,5 / 0,5 / 2,5–4,0 g` | **`0,6 / 0,7 / 2,2 g`** | **`0,5 / 0,5 / 3,0 g`** | **`0,4 / 0,4 / 4,5 g`¹** |
+| **`DW` 40 Hz (`win / min / grad`)** | `0,5 / 0,5 / 2,5–4,0 g` | **`0,6 / 0,7 / 2,5→3,6 g`** | **`0,5 / 0,5 / 3,5→5,0 g`** | **`0,4 / 0,4 / 4,5→6,0 g`** |
 | **`DW` 5 Hz (`win / min`)** | `1,0 / 1,0 s` | `1,2 / 1,2 s` | `1,0 / 1,0 s` | `1,0 / 1,0 s` |
 
-¹ Wartość `dw_grad` dla `Fast` zostanie ostatecznie skorygowana po Etapie 0 (kalibracja $C_{\text{bloom}}$).  
 **Pliki C do synchronizacji przy wdrożeniu:** [`sgauto.h`](../../mods/src/sgtap/sgauto.h) (presety, `lim_max`, DW), [`sgdl.c`](../../mods/src/sgtap/sgdl.c) (`band_lo`, `step_up`), [`sgtilt.c`](../../mods/src/sgtap/sgtilt.c) (w tym `base_r1_preset` w wywołaniu `dl_ctl_update_auto` oraz `man_cfg` / `Load *` w WebGUI).
 
 ### 3.2 Dynamic Lift ([`sgdl.c`](../../mods/src/sgtap/sgdl.c) + [`sgtilt.c`](../../mods/src/sgtap/sgtilt.c))
@@ -126,6 +131,23 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 ### 3.7 Wagi `visc_idx` (hipoteza `60/30/10` vs `50/25/25`)
 - **Bez zmian w ciemno:** w `sgauto_update_viscosity()` zostają obecne wagi `50/25/25`; hipoteza `60/30/10` zostanie porównana offline w **Tilt Sim Lab (Test A/B)** na pełnych logach `DD_Pumpkin_Lychee` i `KorokDiorama` zanim cokolwiek zmienimy.
 
+### 3.8 Fizyczny model minimalnego kąta napływu + lookahead następnej warstwy ([`sgpeel.c`](../../mods/src/sgtap/sgpeel.c), [`sgauto.h`](../../mods/src/sgtap/sgauto.h), [`sgtilt.c`](../../mods/src/sgtap/sgtilt.c), [`sglayer.c`](../../mods/src/sgtap/sglayer.c))
+- **Motywacja (follow-up po PR #57):** pierwotne skalowanie przez `%` powierzchni LCD (`0,24 × LCD_AREA_CM2`) ze skokowym progiem `LARGE_PART = 140°` miało trzy wady fizyczne:
+  1. Ta sama bryła `29 cm²` dostawała `140°` na Mars 5 Ultra vs `~57°` na Saturn 4 Ultra 12K (stosunek powierzchni `2,25×`, mimo że fizyczna głębokość ramienia kuwety różni się o `1,58×`: `77,76 mm` vs `122,88 mm`).
+  2. Skokowy próg (cliff) przy `24%` LCD dawał uskok rzędu `+55..68°` na zmianie pola o `0,3 cm²`.
+  3. Liniowe skalowanie po polu $A$ i kącie $\theta$ zamiast promienia napływu $R \propto \sqrt{A}$ i rzeczywistej szczeliny korbowodu $h \propto 1 - \cos\theta$.
+- **Wspólny wzór fizyczny (Full Auto + Manual `peel auto 1`):**
+  - Promień równoważny największej wyspy: $R_{\text{mm}} = 10\sqrt{A_{\text{isl}}/\pi}$.
+  - Wymagana szczelina napływu żywicy: $h_{\text{need}} = 0,15 + 0,045 \cdot R_{\text{mm}}\ [\text{mm}]$ (w Full Auto dodatkowo mnożona przez $1 + 0,25 \cdot \text{clamp}(\text{visc} - 1,20,\ 0,\ 1)$, ponieważ czas napływu $\tau \propto \eta/h^3$).
+  - Pełna fizyczna szczelina kuwety w punkcie $y$ (ok. `3°` pochylenia kuwety przy `140°` korbowodu): $h_{\max}(y) = 0,077 \cdot \text{SG\_LCD\_MM\_H} \cdot (1 - 0,68\,y)$, gdzie `SG_LCD_MM_H` = `77,76 mm` (M5U), `118,37 mm` (S4U 16K), `122,88 mm` (S4U 12K).
+  - Wymagany kąt korbowodu: $\theta = \arccos\!\bigl(1 - (1 - \cos 140^\circ)\cdot h_{\text{need}} / h_{\max}(y)\bigr)$, płynnie aż do `134°` (`LARGE_PART` / pełne `140°` przy `frac >= 0,96`, **zero cliffa**), z podłogą `44/48°` (Full Auto) lub `min_deg` użytkownika (Manual).
+- **Lookahead następnej warstwy (`sglayer_seq` + `sp_det_next_geom`):** aktywny w **obu trybach** (Full Auto i Manual `peel auto 1`). Gdy podczas zrywania warstwy `N` przyjdzie po SPI ramka warstwy `N+1`, `sp_poll` przelicza `sp_auto_gate` dla `N+1` i może podnieść (nigdy obniżyć) bramkę kąta przed hamowaniem.
+- **Wynik bramki A/B w Tilt Sim Lab (3 realne modele × 3 presety, `0` `early_stop`, `0` `overload`):**
+  - `auto_mode_test` (`1634` w.): `0,00 min` zmiany (`94,70 / 78,80 / 76,60 min`).
+  - `support_mk16a1_body`: `−0,1 / −0,3 / 0,00 min` (`158,10 / 122,50 / 114,30 min`).
+  - `DD_Pumpkin_Lychee` (`3728` w., skorupa przy samym tylnym zawiasie `y = 0,85–0,89`): `+3,5 / +6,4 / +7,4 min` (`+0,7..1,8%` na ~7 h druku) w zamian za realną szczelinę napływu `~1,05 mm` przy zawiasie.
+  - Przykładowe kąty dla tej samej bryły `24,9 cm²` (`y = 0,6..0,8`): **M5U `72,9–85,2°`** (zgodne z wydrukiem testowym PR #57), **S4U 12K `56,4–65,2°`** (ta sama fizyczna szczelina `1,42 mm`).
+
 ---
 
 ## 4. Szacowany bilans czasu na realnych logach `v1.5.6`
@@ -141,8 +163,8 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 
 ## 5. Bramki walidacji i kolejność wdrożenia
 
-- [ ] **Etap 0 — Kalibracja i pełne dane:** wykonać 20-minutowy test bloomingu (5 pasów, sekcja 2.3) oraz pobrać pełny log po zakończeniu `DD_Pumpkin_Lychee` i uzupełnić Przypadek #3 w [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md).
+- [x] **Etap 0 — Kalibracja i pełne dane:** wykonany test bloomingu 5 pasów (`45×45×16 mm`, `Anycubic ECO UV Resin`, wynik w sekcji 2.3 + [`blooming_cal_45x45x16mm_annotated.svg`](../images/blooming_cal_45x45x16mm_annotated.svg)) oraz uzupełniony pełny log `DD_Pumpkin_Lychee` (`L1–L3728`) w [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md).
 - [x] **Etap 1 — Poprawki bezpieczeństwa w C:** `SGCURVE_F_CHATTER` (z EMA `chatter_ema`), blokada rampy (`dl_ctl_hold_ramp`) po `WORK_DROP`/`SHAPE_SHIFT`/`CHATTER`, Low-Z Stefan guard (`Z < 4–5 mm`), wyjątek `minor_tail` w `staggered_multi` + testy hostowe ASan/UBSan (`sgautotest`, `sgdltest`, `sgpeeltest`, `sgcurvetest`, `sgheattest`), ARM build `s4u12k_revB` (`AA=1`) i testy **Tilt Sim Lab** (`sil_asan_smoke` + `make test`).
-- [ ] **Etap 2 — Nastawy v2.1 i *Geometry-Aware Wait*:** nowa drabinka presetów, per-preset `band_lo`/`step_up`, naprawa anti-windup po rafcie, reguła `dw_grad` z $C_{\text{bloom}}$, synchronizacja przycisków `Load *` w WebGUI oraz dokumentacji (plus offline'owe porównanie wag `visc_idx` `60/30/10` vs `50/25/25`).
-- [ ] **Etap 3 — Bramka A/B:** **Tilt Sim Lab (Test A/B)** oraz `tools/analysis/log_audit.py --sim` na całej bibliotece przypadków (`auto_mode_test`, `DD_Pumpkin`, `support_mk16a1_body`, `KorokDiorama`, `Aaliyah 16K`). **Kryterium przejścia:** `0` nowych alertów `HIGH`, brak regresji na `KorokDiorama`, `suction_test_tower` i `Aaliyah`.
+- [x] **Etap 2 — Nastawy v2.1 i *Geometry-Aware Wait*:** nowa drabinka presetów (`320/480/640 g/cm²`, `72/100/128°/s`, `lim_max` S4U `8,0/8,5/10,0 kg` & M5U `5,0/5,5/6,5 kg`), per-preset `band_lo` (`0,82/0,86/0,90`) i `step_up` (`1,06/1,08/1,12`), naprawa anti-windup po rafcie (`dl_ctl_update_auto_ex2`), `ret_ang 16–18°` dla czystego korpusu, *Geometry-Aware Wait* (`4,2–6,0 / 7,0–10,0 / 11,2–15,0 g/s` na litych ścianach + `2,5–3×` luźniej na czystych podporach `< 0,5 cm²`), synchronizacja WebGUI (`Load *`, tooltipy) + testy ASan/UBSan (`5/5`) i ARM build `s4u12k_revB`.
+- [x] **Etap 3 — Bramka A/B:** **Tilt Sim Lab (`v2.0 HEAD → v2.1`)** na `DD_Pumpkin_Lychee`, `auto_mode_test`, `support_mk16a1_body`, `suction_test_tower` (× 3 presety): **`0` nowych alertów `HIGH`**, redukcja `MED` (`DD_Pumpkin Fast 2→1`, `auto_mode Delicate 1→0`), zysk czasu `DD_Pumpkin Fast −79,9 min`, `auto_mode Fast −7,0 min` (`Wait −22%`), `Delicate −41,1 min`.
 - [ ] **Etap 4 — Druk weryfikacyjny 1:1:** test na `s4u12k_revB`, wpis wyników do [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md) i aktualizacja [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md).

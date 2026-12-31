@@ -70,7 +70,7 @@ Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`)
 
 ## Przypadek #3 · `20261230_235334_DD_Pumpkin_Lychee` (pełny druk `L1–L3728`)
 
-- **Sprzęt / soft:** `s4u12k_revB`, CFW `v1.5.6`, Full Auto `Fast` (nie przełączany w trakcie), `35 µm`, `3728` warstw (`Zmax = 130,5 mm`), **`5,80 h`**, nowa FEP (w pliku `RESIN` figuruje `Elegoo 8k ABS-Like 3.0 clay` — w rzeczywistości **stara `Anycubic Standard`**).
+- **Sprzęt / soft:** `s4u12k_revB`, CFW `v1.5.6`, Full Auto `Fast` (nie przełączany w trakcie), `35 µm`, `3728` warstw (`Zmax = 130,5 mm`), **`5,80 h`**, nowa FEP (w pliku `RESIN` figuruje `Elegoo 8k ABS-Like 3.0 clay` — w rzeczywistości **stara ~5-letnia `Anycubic ECO UV Resin`**).
 - **Lepkość i adhezja:** `Early (L≤50)`: `t_tail = 1464 ms`, `r500 = 0,60`, `squish_p90 = 5161 g`; `Clean Body (Z≥5 mm, n=2534)`: **`visc_idx = 0,88x [Normal]`**, `t_tail = 200 ms`, `r500 = 0,05`, `wait = 1,6 s`; trend **`1,00x → 0,85x` (−0,15, rzednięcie z temperaturą)** (`MidZ 5–15 mm`: `tTail = 371 ms`, `r500 = 0,19`, `vSlw = 125` → `High 40–80 mm`: `tTail = 167 ms`, `r500 = 0,02`, `vSlw = 0`).
 - **Wynik telemetrii (`L1–L3728`):** `wait` med `1,3 s` / p90 `2,1 s` / max `45,0 s` (`settled: 3720`, `max: 8`), `peak` med `4575 g` / p95 `7002 g` / max `13 842 g`, `Sep = 29,8°`, `short = 100%` (zysk `88°`), `pull_guard = 0`, `SUC_GUARD = 0`, `V1 = 100°/s` na `3232` w. (`< 40°/s` na `204` w.).
 

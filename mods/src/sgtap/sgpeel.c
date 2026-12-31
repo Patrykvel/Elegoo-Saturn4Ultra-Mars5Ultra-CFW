@@ -60,7 +60,7 @@
 #define SP_DL_NRISE       (SG_GAUGE_CS1237 ? 4 : 2) /* 40 Hz CS1237: 4 samples (~100 ms); 5 Hz UART: 2 samples (~400 ms) */
 #define SP_DL_NOPEEL      20.0              /* base deg with < peak_min = no peel at front edge */
 
-#define SP_BRAKE_DEFF_INIT 400.0            /* deg/s^2 safe seed (never undershoots gate on fast TMC5130 decel) */
+#define SP_BRAKE_DEFF_INIT 1400.0           /* deg/s^2 seed (first shortened layer lead ~1.6 deg @ 72 deg/s, avoids 4.5 deg undershoot) */
 #define SP_BRAKE_DEFF_MIN  40.0
 #define SP_BRAKE_DEFF_MAX  4000.0           /* 12K TMC5130 stops from 75 deg/s in ~0.7 deg (~4000 deg/s^2) */
 #define SP_BRAKE_LEAD_K    0.85             /* under-predict slightly so we never stop short */

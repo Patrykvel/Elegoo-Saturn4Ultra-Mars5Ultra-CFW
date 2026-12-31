@@ -117,10 +117,13 @@ static void sgcurve_feed(struct sgcurve_acc *a, double force_g, double deg)
         if (a->n >= 2) {
             double df1 = a->prev_f - a->prev2_f;
             double df2 = f - a->prev_f;
-            /* Count only true slope-reversing zig-zags (oscillation/stick-slip), not smooth fast peak curvature */
+            /* Count only true slope-reversing zig-zags using symmetric reversal amplitude
+             * 2*min(|df1|,|df2|): identical to |df2-df1| on real oscillation, while preventing
+             * a steep post-peel drop hitting a +2..16 g flat-floor tick from inflating chatter. */
             if ((df1 > 0.0 && df2 < 0.0) || (df1 < 0.0 && df2 > 0.0)) {
-                double d2 = df2 - df1;
-                if (d2 < 0.0) d2 = -d2;
+                double a1 = df1 < 0.0 ? -df1 : df1;
+                double a2 = df2 < 0.0 ? -df2 : df2;
+                double d2 = 2.0 * (a1 < a2 ? a1 : a2);
                 a->chatter_sum += d2;
                 if (d2 > a->chatter_max)
                     a->chatter_max = d2;

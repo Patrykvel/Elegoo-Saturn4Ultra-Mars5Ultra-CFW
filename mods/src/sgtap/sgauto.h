@@ -243,6 +243,12 @@ static double sgauto_lim_max_g(int preset)
            preset == SGAUTO_PRESET_TOUGH    ? 10000.0 : 8500.0;
 }
 
+/* Build-plate squish threshold scale (1.0 on S4U 12K/16K; 0.625 on M5U matching 5/8 lim_max) */
+static inline double sgauto_sq_scale(void)
+{
+    return SP_LCD_AREA_CM2 < 160.0 ? 0.625 : 1.0;
+}
+
 /* Per-preset Release S1 base speed (deg/s), DL upper-band floor, and ramp factor */
 static double __attribute__((unused)) sgauto_base_r1_ds(int preset)
 {
@@ -573,7 +579,7 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
             double v_t = sgauto_clampd(0.55 + t_tail / 1350.0, 0.55, 1.80);
             double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.72, 0.55, 1.80) : v_t;
             double v_w = wait_s > 0.5 ? sgauto_clampd(0.60 + wait_s / 25.0, 0.60, 1.80) : v_t;
-            double v_inst = sgauto_clampd(0.50 * v_t + 0.25 * v_r + 0.25 * v_w, 0.55, 1.80);
+            double v_inst = sgauto_clampd(0.60 * v_t + 0.30 * v_r + 0.10 * v_w, 0.55, 1.80);
             st->visc_idx = (st->visc_n == 0) ? v_inst : (0.78 * st->visc_idx + 0.22 * v_inst);
             st->visc_tail_ms = (st->visc_n == 0) ? t_tail : (0.78 * st->visc_tail_ms + 0.22 * t_tail);
             if (r500 >= 0.0)
@@ -594,7 +600,7 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
             double v_t = sgauto_clampd(0.55 + t_tail / 420.0, 0.55, 2.50);
             double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.30, 0.55, 2.50) : v_t;
             double v_w = wait_s > 0.2 ? sgauto_clampd(0.60 + wait_s / 5.0, 0.60, 2.50) : 1.0;
-            v_inst = 0.50 * v_t + 0.25 * v_r + 0.25 * v_w;
+            v_inst = 0.60 * v_t + 0.30 * v_r + 0.10 * v_w;
             if (ref_a >= 0.5 && squish_hold_g > 0.0) {
                 double stress = squish_hold_g / ref_a;
                 if (stress > 120.0) {
@@ -788,7 +794,7 @@ static double sgauto_guard_start(const struct sgauto_state *st, double start)
 
 static int sgauto_snap_allowed(const struct sgauto_state *st)
 {
-    return !st->recovery && st->last_squish_g < 3500.0 &&
+    return !st->recovery && st->last_squish_g < 3500.0 * sgauto_sq_scale() &&
            !(st->flags & (SGAUTO_F_RAFT | SGAUTO_F_SUC_GUARD | SGAUTO_F_OVERHANG));
 }
 
@@ -832,6 +838,7 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
         fl |= SGAUTO_F_NECK_GUARD;
 
     /* Tilt Speeds: Release S1 feed-forward, Release S2 (vfast), Return 2-stage (Stefan 1/h^3 landing) */
+    double sq_s = sgauto_sq_scale();
     double ret_solid_u = 1.0;
     if (!in_raft && in->geom_valid && in->suction_state < 2) {
         ret_solid_u = sgauto_clampd((in->max_isl_cm2 - 1.0) / 4.0, 0.0, 1.0);
@@ -839,7 +846,7 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
          * squeeze-film damping by viscosity and previous squish (no binary 3000 g / 10 cm^2 step). */
         if (in->z_mm >= 0.0 && in->z_mm < 5.0) {
             double v_u = sgauto_clampd((visc - 1.20) / 0.30, 0.0, 1.0);
-            double sq_u = sgauto_clampd((st->last_squish_g - 1400.0) / 1000.0, 0.0, 1.0);
+            double sq_u = sgauto_clampd((st->last_squish_g - 1400.0 * sq_s) / (1000.0 * sq_s), 0.0, 1.0);
             double drv = v_u > sq_u ? v_u : sq_u;
             double z_w = sgauto_clampd(5.0 - in->z_mm, 0.0, 1.0);
             double z_prox = z_w * drv;
@@ -901,19 +908,20 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
         fl |= SGAUTO_F_VISC_SLOW;
     }
     if (ret_solid_u > 0.0) {
-        double v_lo = st->last_squish_g > 1800.0 ? 1.0 : 0.85;
+        double v_lo = st->last_squish_g > 1800.0 * sq_s ? 1.0 : 0.85;
         double v_clamped = sgauto_clampd(visc, v_lo, 2.20);
         t2 /= (1.0 + ret_solid_u * (v_clamped - 1.0));
     }
-    /* Closed-loop squish guard: throttle Return S2 directly (2200 g for Z <= 4 mm, fading to 3500 g at Z = 5 mm) */
+    /* Closed-loop squish guard: throttle Return S2 directly (2200*sq_s for Z <= 4 mm, fading to 3500*sq_s at Z = 5 mm) */
     {
-        double sq_thr = 3500.0;
+        double sq_hi = 3500.0 * sq_s;
+        double sq_thr = sq_hi;
         if (in->z_mm >= 0.0 && in->z_mm < 5.0)
-            sq_thr = 3500.0 - 1300.0 * sgauto_clampd(5.0 - in->z_mm, 0.0, 1.0);
+            sq_thr = (3500.0 - 1300.0 * sgauto_clampd(5.0 - in->z_mm, 0.0, 1.0)) * sq_s;
         if (!in_raft && st->last_squish_g > sq_thr) {
             t2 *= sgauto_clampd(sq_thr / st->last_squish_g, 0.45, 1.0);
-            if (in->z_mm >= 0.0 && in->z_mm < 5.0 && st->last_squish_g > 3500.0) {
-                double u = sgauto_clampd((st->last_squish_g - 3500.0) / 2000.0, 0.0, 1.0);
+            if (in->z_mm >= 0.0 && in->z_mm < 5.0 && st->last_squish_g > sq_hi) {
+                double u = sgauto_clampd((st->last_squish_g - sq_hi) / (2000.0 * sq_s), 0.0, 1.0);
                 double cap = pre == 0 ? 72.0 : pre == 2 ? 108.0 : 90.0;
                 if (r2 > cap)
                     r2 -= (r2 - cap) * u;
@@ -929,15 +937,16 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     /* Waveform closed-loop corrections (debounced M-peak, Plateau, Chatter) */
     {
         double ra = 20.0 + ret_solid_u * 10.0;
+        double sq_hi = 3500.0 * sq_s;
         int ret_ang;
         if (!in_raft && ret_solid_u <= 0.05 && in->z_mm >= 5.0 &&
-            st->last_squish_g < 400.0 && visc <= 1.25 && in->suction_state < 2) {
+            st->last_squish_g < 400.0 * sq_s && visc <= 1.25 && in->suction_state < 2) {
             ra = pre == 0 ? 18.0 : 16.0;
-        } else if ((ret_solid_u > 0.0 || st->last_squish_g > 3500.0) &&
-            (visc > 1.35 || st->last_squish_g > 3500.0 ||
+        } else if ((ret_solid_u > 0.0 || st->last_squish_g > sq_hi) &&
+            (visc > 1.35 || st->last_squish_g > sq_hi ||
              (in->z_mm >= 0.0 && in->z_mm < 5.0 && ret_solid_u >= 0.5))) {
             double ra_add = (visc > 1.35 ? (visc - 1.35) * 10.0 : 0.0) +
-                            (st->last_squish_g > 3500.0 ? 4.0 : 0.0) +
+                            (st->last_squish_g > sq_hi ? 4.0 : 0.0) +
                             (in->z_mm >= 0.0 && in->z_mm < 5.0 ? 4.0 : 0.0);
             ra += sgauto_clampd(ra_add, 0.0, 6.0);
         }

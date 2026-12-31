@@ -899,6 +899,44 @@ static void test_reflow_min_deg_hinge_and_lcd(void)
     assert(m_big > 80 && m_big <= 130);
 }
 
+static void test_m5u_squish_scale(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+    double sq_s = sgauto_sq_scale();
+
+    if (SP_LCD_AREA_CM2 < 160.0)
+        assert(sq_s > 0.62 && sq_s < 0.63);
+    else
+        assert(sq_s == 1.0);
+
+    /* Snap-off guard scales with printer plate size (2300 g blocks M5U, allows S4U) */
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    cfg.preset = SGAUTO_PRESET_TOUGH;
+    sgauto_state_reset(&st);
+    st.last_squish_g = 2300.0;
+    if (SP_LCD_AREA_CM2 < 160.0)
+        assert(sgauto_snap_allowed(&st) == 0);
+    else
+        assert(sgauto_snap_allowed(&st) == 1);
+
+    /* Low-Z Return S2 guard throttles M5U already at 2000 g (above 1375 g) while S4U stays above 2200 g threshold */
+    memset(&in, 0, sizeof in);
+    in.layer1 = 35; in.bot_layers = 5; in.trans_layers = 6; in.z_mm = 2.0;
+    in.geom_valid = 1; in.cm2 = 6.0; in.max_isl_cm2 = 0.2; in.isl_cnt = 10;
+    in.ymax = 0.5; in.max_isl_ymax = 0.5; in.peak_min = 250.0;
+    st.raft_done = 1;
+    st.raft_end_layer = 15;
+    st.last_squish_g = 2000.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    if (SP_LCD_AREA_CM2 < 160.0)
+        assert(st.ret_s2_ds <= 55.0);
+    else
+        assert(st.ret_s2_ds >= 80.0);
+}
+
 int main(void)
 {
     test_recovery_and_early_wait();
@@ -915,6 +953,7 @@ int main(void)
     test_low_z_stefan_guard();
     test_geometry_aware_wait_and_clean_ret_ang();
     test_reflow_min_deg_hinge_and_lcd();
+    test_m5u_squish_scale();
     printf("sgautotest: all passed\n");
     return 0;
 }

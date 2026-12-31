@@ -278,6 +278,18 @@ static void test_calibrated_chatter_ema(void)
     sgcurve_finish(&st, &a, 27, 0, 8.0, 1200.0, 1);
     assert(st.chatter_g >= 15.0 && st.chatter_g <= 21.0);
     assert((st.flags & SGCURVE_F_CHATTER) == 0);
+
+    /* 3. Post-peel floor corner immunity (real DD_Pumpkin L457 shape): steep drop into +2 g flat-floor tick
+     * must NOT inflate chatter_g via asymmetric |df2 - df1| */
+    {
+        double l457[] = {9, 247, 1221, 2622, 4106, 5617, 6983, 6187, 1467, 85, 87, 73, 75, 72, 74, 73, 72, 74, 72, 73};
+        sgcurve_acc_reset(&a);
+        for (int i = 0; i < (int)(sizeof l457 / sizeof l457[0]); i++)
+            sgcurve_feed(&a, l457[i], i * 3.5);
+        sgcurve_finish(&st, &a, 28, 0, 21.3, 6983.0, 1);
+        assert(st.chatter_g < 5.0);
+        assert((st.flags & SGCURVE_F_CHATTER) == 0);
+    }
 }
 
 int main(void)

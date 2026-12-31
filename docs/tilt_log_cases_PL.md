@@ -1,3 +1,5 @@
+**Język:** [English *(primary)*](tilt_log_cases.md) · Polski
+
 # Tilt Physics · Baza przypadków z logów (Tilt v2 + ML / symulator)
 
 Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`). Cel podwójny:
@@ -93,3 +95,28 @@ Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`)
 - **Czas / objaw:** **`11,09 h`** vs `~7 h` na stockowym Saturnie.
 - **Okno / przyczyna (`speed_pinned`):** `cap = 2000 g`, `target = 1500 g`, `floor = 20% (10°/s)` vs `peak_g` med `2299 g` / p95 `4432 g` / max `11 666 g`; `snap = 0` i `ymax = 1,00` (`stop_deg` med `88,6°`) przykleiły `rel_v1` do `10–12°/s` na **`1756 / 2951` warstw** (`lift = 5,69 h`), a stare `WAIT` (`dw_min = 1,0 s / dw_win = 1,0 s`) dołożyło `150,8 min` fazy `wait`.
 - **Symulacja `v1.5.5+` Full Auto:** `Balanced` → `V1` med `80°/s`, `≤12°/s`: `83` w., `~6,0–6,5 h`; `Fast` → `100°/s`, `≤12°/s`: `3` w., `~5,5–5,9 h`, `0` naruszeń przyssawki.
+
+---
+
+## Przypadek #5 · `20261231_161226_DD_Pumpkin_Lychee` (`v2.1` + unified auto angle, 1:1 vs Przypadek #3)
+
+- **Sprzęt / soft:** `s4u12k_revB` (40 Hz), CFW `v1.5.6` + **Tilt Physics v2.1** + *unified auto angle*, Full Auto `Fast` (`128°/s`, `640 g/cm²`, `lim_max = 10 kg`), `35 µm`, nowa FEP, żywica **`Anycubic ECO UV Resin`** (gęsta żywica testowa, `expo_set = 2,1 s` vs `2,0 s` w Przypadku #3).
+- **Sklejony log:** `3721` warstw (`L1–L548` z `20261231_161226` + wznowienie `boot19` `L556–L3728`; brak `7` warstw z przerwy gniazdka ≈ `0,8 min`).
+- **Porównanie 1:1 vs Przypadek #3 (`v2.0`):**
+
+| Metryka | `v2.0` (Przypadek #3) | **`v2.1`** (Przypadek #5) | Różnica |
+|---|---:|---:|---:|
+| **Czas łączny (peel span)** | `344,7 min` (`5,74 h`) | **`318,3 min` (`5,30 h`)** | **`−26,4 min` (`−7,7%`)** *(po normalizacji ekspozycji `+6,3 min`: **`~−32,6 min` / `−9,5%`**)* |
+| **Fazy: `wait` / `lift` / `exposure`** | `163,1 / 47,8 / 126,4 min` | **`138,9 / 40,1 / 132,7 min`** | `wait −24,2 m` (`−14,8%`), `lift −7,7 m` (`−16,1%`), `expo +6,3 m` |
+| **Czysty `wait_s` (całość / med korpus)** | `110,5 min` / `1,30 s` | **`91,8 min` / `1,05 s`** | `−18,7 min` / `−19%` |
+| **Low-Z podpory `L15–50` / `WAIT_MAX`** | `788 s` (`13,14 min`) / **`8×`** | **`458 s` (`7,64 min`) / `0×`** | **`−42%`**, max `25,7 s` |
+| **`LOW_Z_FAST_RETURN` / `HIGH_SQUISH ≥3500 g`** | **`11`** / `50` | **`0`** / **`40`** | Low-Z Stefan guard wyeliminował wszystkie `11` |
+| **Post-raft climb `L16–158` (`start_ds` med)** | `26,8°/s` (`<40°/s: 143`) | **`51,2°/s`** (`<40°/s: 35`) | Zator po rafcie usunięty |
+| **Deadband `L351–463` (`start_ds` med)** | `78,5°/s` (`max 91,5`) | **`128,0°/s`** (`max 128,0`) | Martwa strefa usunięta |
+| **Hamowanie (`stop_deg − brake_deg`)** | `1,20°` (`p95 1,30°`) | **`1,90°`** (`p95 2,00°`, `max 2,60°`) | Pewne zatrzymanie TMC5130 przy `128°/s` |
+| **Unified auto angle & `MULTI_GATE`** | `gate 51,0°` / `MG: 1236` | **`gate 62,0°`** / `AUTO_ANGLE: 946`, `MG: 1074` | `770/1074` ma 2. wyspę `≥ 4,0 cm²`; tylko `19` `< 2,5 cm²` (`minor_tail` działa) |
+| **Bezpieczeństwo** | `pull_guard=0`, `suc≥2=0` | **`pull_guard=0`**, `suc≥2=0`, `WD=0`, `SS=0`, `det=0` | Czysto |
+| **Lepkość (`log_audit.py`)** | `Early t_tail 1464 ms` / `Body 0,88x` (`1,00→0,85x`) | **`Early t_tail 1457 ms` / `Body 0,82x`** (`0,97→0,79x`) | `squish_p90` start `5161 → 5468 g` (gęstsza mieszanka) |
+
+- **Nowe znalezisko (`sgcurve.h` — błąd narożnika w `chatter_g`):** w logu padły `264` flagi `SGCURVE_F_CHATTER` (`L113..L3681`, np. `L457 = 69,4 g` na zupełnie gładkiej krzywej), ponieważ `|df2 - df1|` liczy ostry spadek po oderwaniu uderzający w płaskie dno (`+2..16 g`) jako pełną amplitudę odwrócenia. Test offline z symetryczną miarą `2 * min(|df1|, |df2|)` zbija fałszywe trafienia `curve_bins` z **`300 → 3`** (`L457`: `74,5 → 0,6 g`, syntetyczny narożnik dna `79,9 → 1,7 g`), zachowując pełną czułość na prawdziwe drgania (syntetyczny zig-zag typu `Korok` = `31,8 g`, realne `L202–203` = `38,9–43,7 g`).
+- **Symulacja Tilt Sim Lab (po rekalibracji: `7` sesji, `12 124` warstw):** SIL replay `lim_eff_body_mae = 12,8 g`, `start_ds_mae = 5,08°/s`. Na wszystkich scenariuszach fizycznych (`calibrated`, `thin`, `std`, `viscous_cold`, `stretched_fep`, `slow_gauge`) **`0` `EARLY_STOP`** i **`0` `OVERLOAD_RUN`** (`DD_Pumpkin Delicate −80,7 m`, `Balanced −5,4 m`, `Fast −9,9 m`).

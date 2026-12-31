@@ -1,3 +1,5 @@
+**Język:** [English *(primary)*](tilt_physics_notes.md) · Polski
+
 # Tilt Physics v2 · Centrum wiedzy i ustalenia
 
 Sprawdzono w kodzie `HEAD` (`v1.5.6`, baza `5f2e555`). Przy zmianach nastaw sprawdź przede wszystkim [sgauto.h](../mods/src/sgtap/sgauto.h), [sgdl.c](../mods/src/sgtap/sgdl.c), [sgpeel.c](../mods/src/sgtap/sgpeel.c), [sgcurve.h](../mods/src/sgtap/sgcurve.h), [sgtilt.c](../mods/src/sgtap/sgtilt.c) i [sgwait.c](../mods/src/sgtap/sgwait.c).
@@ -7,7 +9,7 @@ Sprawdzono w kodzie `HEAD` (`v1.5.6`, baza `5f2e555`). Przy zmianach nastaw spra
 | Zakres | Dokument | Rola |
 |---|---|---|
 | **Aktualny kod i nastawy** | [sgauto.h](../mods/src/sgtap/sgauto.h) · [dynamic_tilt.txt](dynamic_tilt.txt) · ten plik | Jedyne źródło prawdy o działającym algorytmie `v1.5.6` |
-| **Plan kolejnej iteracji v2.1** | [plan_tilt_physics_v2.1_PL.md](plans/plan_tilt_physics_v2.1_PL.md) | Drabinka presetów, poprawki DL/Stefan/`MULTI_GATE`/chatter i test bloomingu |
+| **Plan kolejnej iteracji v2.1** | [plan_tilt_physics_v2.1.md](plans/plan_tilt_physics_v2.1.md) · [PL](plans/plan_tilt_physics_v2.1_PL.md) | Drabinka presetów, poprawki DL/Stefan/`MULTI_GATE`/chatter i test bloomingu |
 | **Baza przypadków z logów** | [tilt_log_cases_PL.md](tilt_log_cases_PL.md) | Etykietowane okna warstw (*ground truth*) i cechy pod ML / symulator |
 | **Specyfikacja bazowa v2.0 + patenty** | [plan_tilt_physics_v2_PL.md](plans/plan_tilt_physics_v2_PL.md) · [EN](plans/plan_tilt_physics_v2.md) | Architektura v2.0, cytowania patentów i literatury (Mrázek, Wu et al., Formlabs, Prusa) |
 | **Przewodniki wizualne** | [tilt_physics_v2_PL.pdf](tilt_physics_v2_PL.pdf) · [tilt_algorithm_v2_PL.pdf](tilt_algorithm_v2_PL.pdf) · [tilt_control_guide_PL.md](tilt_control_guide_PL.md) | Materiały poglądowe dla użytkowników |
@@ -46,7 +48,7 @@ Przykłady izolują jedną korektę przed zaokrągleniem i pozostałymi ogranicz
 - Raft i silna przyssawka (`suction_state >= 2`) są wykluczone z nauki. Poniżej 5 mm bliskość platformy wydłuża odpływ żywicy. Po rafcie w tej strefie estymata ma limit 1,80. Pierwsza próbka z korpusu miesza się z wcześniejszą oceną po połowie.
 - Dla korpusu główna ścieżka łączy znormalizowane wartości czasu zaniku siły o połowę od +300 ms (50%), udziału siły pozostałej w próbkach +500…700 ms (25%) i czasu oczekiwania (25%). Duża siła utrzymująca się na jednostkę powierzchni może podnieść wynik. Kolejne aktualizacje zachowują 82% poprzedniej oceny i 18% nowej.
 
-**Poprawki z audytu już obecne w kodzie** obejmują interpolację przejścia przez połowę siły, oznaczenie braku próbki +500 ms oraz odróżnienie urwanego pomiaru od szybkiego zaniku. Jeśli siła nie spadła do połowy, obserwowany czas jest dolną granicą. Do nauki taki wynik kwalifikuje się dopiero od 800 ms. Wagi 60/30/10 pozostają hipotezą do porównania na tych samych logach.
+**Poprawki z audytu już obecne w kodzie** obejmują interpolację przejścia przez połowę siły, oznaczenie braku próbki +500 ms oraz odróżnienie urwanego pomiaru od szybkiego zaniku. Jeśli siła nie spadła do połowy, obserwowany czas jest dolną granicą. Do nauki taki wynik kwalifikuje się dopiero od 800 ms. Wagi 60/30/10 zweryfikowano offline (`DD_Pumpkin v2.0/v2.1`, `auto_mode_test`): mediany `Body` niemal identyczne (`0,941/0,941`, `0,855/0,853`, `0,807/0,800`), `MidZ` minimalnie bardziej czułe (`+0,018`), mniejsza zależność od `wait_s` przy zmianach `dw_grad` (`final` `−0,013..−0,038`).
 
 ## Jak sprawdzić wpływ temperatury
 

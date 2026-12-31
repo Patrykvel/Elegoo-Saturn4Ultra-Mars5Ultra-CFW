@@ -1,4 +1,4 @@
-**Język:** Polski | [Mapa docs i protokół zmian](../tilt_physics_notes_PL.md) | [Plan bazowy v2.0](plan_tilt_physics_v2_PL.md) | [Baza przypadków z logów](../tilt_log_cases_PL.md)
+**Język:** [English *(primary)*](plan_tilt_physics_v2.1.md) · Polski | [Mapa docs i protokół zmian](../tilt_physics_notes_PL.md) | [Plan bazowy v2.0](plan_tilt_physics_v2_PL.md) | [Baza przypadków z logów](../tilt_log_cases_PL.md)
 
 # Tilt Physics v2.1 — plan ulepszeń, drabinka presetów i kalibracja bloomingu
 
@@ -129,7 +129,11 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 - Domyślnie **`OFF`** (na `1600` warstwach dokładałoby `~8–10 min`). Rozważyć jako opcję wyłącznie, gdyby testy `128°/s` wykazały rozrywanie świeżej („zielonej”) warstwy.
 
 ### 3.7 Wagi `visc_idx` (hipoteza `60/30/10` vs `50/25/25`)
-- **Bez zmian w ciemno:** w `sgauto_update_viscosity()` zostają obecne wagi `50/25/25`; hipoteza `60/30/10` zostanie porównana offline w **Tilt Sim Lab (Test A/B)** na pełnych logach `DD_Pumpkin_Lychee` i `KorokDiorama` zanim cokolwiek zmienimy.
+- **Test offline wykonany** na `DD_Pumpkin v2.0`, `DD_Pumpkin v2.1` i `auto_mode_test`:
+  - mediany `Body` niemal identyczne (`0,941/0,941`, `0,855/0,853`, `0,807/0,800`);
+  - `MidZ (5–15 mm)` dla gęstej żywicy minimalnie bardziej czułe (`+0,018`: `1,311→1,329`, `1,245→1,263`);
+  - końcowy odczyt mniej obciążony `wait_s` (`0,635→0,608`, `0,741→0,728`, `0,621→0,583`).
+- Czyste odwiązanie pomiaru lepkości od zmian `dw_grad`; **wdrożone (`60/30/10`) w Etapie 4** w `sgauto_update_viscosity()`.
 
 ### 3.8 Fizyczny model minimalnego kąta napływu + lookahead następnej warstwy ([`sgpeel.c`](../../mods/src/sgtap/sgpeel.c), [`sgauto.h`](../../mods/src/sgtap/sgauto.h), [`sgtilt.c`](../../mods/src/sgtap/sgtilt.c), [`sglayer.c`](../../mods/src/sgtap/sglayer.c))
 - **Motywacja (follow-up po PR #57):** pierwotne skalowanie przez `%` powierzchni LCD (`0,24 × LCD_AREA_CM2`) ze skokowym progiem `LARGE_PART = 140°` miało trzy wady fizyczne:
@@ -150,14 +154,18 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 
 ---
 
-## 4. Szacowany bilans czasu na realnych logach `v1.5.6`
+## 4. Szacowany bilans czasu na realnych logach `v1.5.6` i wynik druku weryfikacyjnego
 
 | Wydruk | `S1 → 128°/s` | Naprawa DL (`band_lo` / floor / `10 kg`) | Naprawa `MULTI_GATE` | Szybszy `Return S2` (korpus) | `DW 0,4 s` (40 Hz) | **Łącznie** |
 |---|---:|---:|---:|---:|---:|---:|
 | **`auto_mode_test`** (`1634` w., dziś `130 min`) | `−2,9 min` | `−1,4 min` | `0 min` | `−1,3 min` | `−4,0 min` | **`~−9,6 min`** |
 | **`DD_Pumpkin_Lychee`** (`L1–1037` z bieżącego logu) | `−1,2 min` | **`−6,3 min`** | **`−3,7 min`** | `−1,8 min` | `−2,5 min` | **`~−15,5 min`** *(prognoza `3728` w.: `~−35..45 min`)* |
 
-*(Dodatkowo *Geometry-Aware Wait* dla czystych podpór może odzyskać kolejne minuty na `L16–50`.)*
+- **Wynik pełnego druku 1:1 (`DD_Pumpkin_Lychee`, `s4u12k_revB`, Full Auto `Fast`, `3721` sklejonych warstw):**
+  - Łączny czas (peel span): `344,7 min (5,74 h)` → **`318,3 min (5,30 h)`** (**`−26,4 min` / `−7,7%`** surowo; **`~−32,6 min` / `−9,5%`** po normalizacji `+6,3 min` dodatkowej ekspozycji `126,4 → 132,7 min`, `expo_set 2,0 → 2,1 s`).
+  - Fazy: `wait 163,1 → 138,9 min` (**`−24,2 min`**, czysty `wait_s 110,5 → 91,8 min`), `lift 47,8 → 40,1 min` (**`−7,7 min`**).
+  - Low-Z (`L15–50`): `788 → 458 s` (**`−42%`**), **`WAIT_MAX: 8 → 0`**, **`LOW_Z_FAST_RETURN: 11 → 0`**, `HIGH_SQUISH ≥3500 g: 50 → 40`.
+  - Bezpieczeństwo: **`pull_guard = 0`**, `suction >= 2 = 0`, `WORK_DROP = 0`, `SHAPE_SHIFT = 0`, `brake_dist = 1,90°` przy `128°/s`.
 
 ---
 
@@ -167,7 +175,9 @@ gdzie $R$ to promień wyspy, $h$ to grubość warstwy, $k \approx 20\text{–}50
 - [x] **Etap 1 — Poprawki bezpieczeństwa w C:** `SGCURVE_F_CHATTER` (z EMA `chatter_ema`), blokada rampy (`dl_ctl_hold_ramp`) po `WORK_DROP`/`SHAPE_SHIFT`/`CHATTER`, Low-Z Stefan guard (`Z < 4–5 mm`), wyjątek `minor_tail` w `staggered_multi` + testy hostowe ASan/UBSan (`sgautotest`, `sgdltest`, `sgpeeltest`, `sgcurvetest`, `sgheattest`), ARM build `s4u12k_revB` (`AA=1`) i testy **Tilt Sim Lab** (`sil_asan_smoke` + `make test`).
 - [x] **Etap 2 — Nastawy v2.1 i *Geometry-Aware Wait*:** nowa drabinka presetów (`320/480/640 g/cm²`, `72/100/128°/s`, `lim_max` S4U `8,0/8,5/10,0 kg` & M5U `5,0/5,5/6,5 kg`), per-preset `band_lo` (`0,82/0,86/0,90`) i `step_up` (`1,06/1,08/1,12`), naprawa anti-windup po rafcie (`dl_ctl_update_auto_ex2`), `ret_ang 16–18°` dla czystego korpusu, *Geometry-Aware Wait* (`4,2–6,0 / 7,0–10,0 / 11,2–15,0 g/s` na litych ścianach + `2,5–3×` luźniej na czystych podporach `< 0,5 cm²`), synchronizacja WebGUI (`Load *`, tooltipy) + testy ASan/UBSan (`5/5`) i ARM build `s4u12k_revB`.
 - [x] **Etap 3 — Bramka A/B:** **Tilt Sim Lab (`v2.0 HEAD → v2.1`)** na `DD_Pumpkin_Lychee`, `auto_mode_test`, `support_mk16a1_body`, `suction_test_tower` (× 3 presety): **`0` nowych alertów `HIGH`**, redukcja `MED` (`DD_Pumpkin Fast 2→1`, `auto_mode Delicate 1→0`), zysk czasu `DD_Pumpkin Fast −79,9 min`, `auto_mode Fast −7,0 min` (`Wait −22%`), `Delicate −41,1 min`.
-- [ ] **Etap 4 — Druk weryfikacyjny 1:1 + drobne poprawki końcowe (M5U / brake seed):**
-  - test 1:1 na `s4u12k_revB` (`DD_Pumpkin_Lychee`, Full Auto `Fast`), wpis wyników do [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md) i aktualizacja [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md);
-  - skalowanie progów `last_squish_g` w `sgauto.h` przez współczynnik `SG_*` (`sq_scale = 1,0` dla S4U 12K/16K, `~0,625` dla M5U odpowiednio do `lim_max` `5/8` i mniejszej płyty `119 cm²` vs `251–269 cm²`: Low-Z `1400/1800/2200 g → ~875/1125/1375 g`, korpus `400/3500 g → ~250/2190 g`) + test jednostkowy w `sgautotest.c`;
-  - podniesienie `SP_BRAKE_DEFF_INIT` w `sgpeel.c` z `400.0` do `~1200–1600 deg/s²` (wg raportu M5U Discussion #10: eliminuje zbyt wczesne zatrzymanie pierwszej skracanej warstwy o `4,5°` poniżej `gate_deg` przy szybkim hamowaniu TMC5130) + weryfikacja `sgpeeltest.c`.
+- [x] **Etap 4 — Druk weryfikacyjny 1:1 + poprawki końcowe (M5U / brake seed / chatter corner / `visc_idx`):**
+  - [x] test 1:1 i ocena fizyczna OK na `s4u12k_revB` (`DD_Pumpkin_Lychee`, Full Auto `Fast`, `318,3` vs `344,7 min`, `~−32,6 min` po normalizacji ekspozycji, `0` `WAIT_MAX`/`LOW_Z_FAST_RETURN`/`pull_guard`), wpis do [`../tilt_log_cases.md`](../tilt_log_cases.md) / [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md) (Przypadek #5) i [`../tilt_physics_notes.md`](../tilt_physics_notes.md);
+  - [x] skalowanie progów `last_squish_g` w `sgauto.h` przez `sgauto_sq_scale()` (`1,0` S4U, `0,625` M5U) + `test_m5u_squish_scale()` (S4U + M5U ASan/UBSan);
+  - [x] podniesienie `SP_BRAKE_DEFF_INIT` w `sgpeel.c` z `400.0` do `1400.0 deg/s²` (lead `< 2,0°` @ `72°/s`) + weryfikacja `sgpeeltest.c`;
+  - [x] poprawka błędu narożnika `chatter` w `sgcurve.h` (`2.0 * min(|df1|, |df2|)`) + test odporności `L457` w `sgcurvetest.c`;
+  - [x] wagi `visc_idx` przełączone na `60/30/10` w `sgauto.h`; zaliczone 6/6 testów hostowych ASan/UBSan, ARM build `s4u12k_revB` (`AA=1`) i Tilt Sim Lab (`sil_asan_smoke` + `make test`).

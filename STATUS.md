@@ -9,6 +9,7 @@
 6/6 supported: `s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B` (1,378/1,378 sig words verified). Active test build: `s4u12k_revB` (`VARIANT=normal`).
 
 ## Recently Completed
+- **Force view on the touch screen (opt-in, Mars 5 Ultra Rev B)** — `sgscreen.c`: "Force chart" button on the print page, chart of the last ~4 layers. Default OFF. [`docs/screen_force.txt`](docs/screen_force.txt).
 - **Boot mark (opt-in, `BOOTMARK=1`, Mars 5 Ultra)** — `tools/boot_mark.py` adds "with OrbitOS" to the 36 stock boot frames at build time; no Elegoo image in the repo. Seen on a Mars 5 Ultra Rev B with the frames copied directly; the built image was only checked in an emulator.
 - **Tilt Physics notes** — checked viscosity hysteresis, S2 scaling and wait changes against `85423d7`, linked the resin measurement workflow and split UV limits.
 - **Parallel SSH builds (PR #55)** — merged `flock` before the shared Dropbear cache check. CI passed. Three concurrent callers with a simulated compiler triggered 1/0/1 builds for empty/warm/stale caches.

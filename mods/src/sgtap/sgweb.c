@@ -166,6 +166,11 @@ static int sgdisp_json(char *buf, size_t len);
 static int u_idle, u_print;
 static volatile int u_ok;
 
+/* sgscreen.c */
+static void sgscreen_tick(void);
+static void sgscreen_cmd(const char *c, char *res, size_t len);
+static int sgscreen_json(char *buf, size_t len);
+
 static double sp_peakmin_from_plate(double plate_g);
 static char sg_livedir[128] = "/tmp/sgweb";
 static int w_init, w_auto = 1, w_cal_ready, w_cal_done, w_cal_skip;
@@ -714,6 +719,8 @@ static void run_cmd(const char *id, char *c)
         sgtilt_slowen_cmd(c + 11, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "tilt2 ", 6) == 0) {
         sgtilt_fix_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "screen ", 7) == 0) {
+        sgscreen_cmd(c + 7, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "joblog ", 7) == 0) {
         if (c[7] == '0' || c[7] == '1')
             joblog_set(c[7] == '1');
@@ -933,6 +940,8 @@ static void write_live(void)
     if (len < (int)sizeof buf)
         len += sgalerts_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
+        len += sgscreen_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
         len += sgheat_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgwait_json(buf + len, sizeof buf - (size_t)len);
@@ -995,6 +1004,7 @@ static void sgweb_tick(void)
     static unsigned ticks;
     if (!w_init)
         sgweb_init();
+    sgscreen_tick();
     if (!w_cal_ready || ticks % 20 == 0)
         load_settings();
     sgwait_tick(ticks % 20 == 0);
@@ -1026,6 +1036,7 @@ static void sgweb_fast_tick(void)
 {
     if (!w_init)
         return;
+    sgscreen_tick();
     poll_cmds();
     write_live();
 }

@@ -1,0 +1,32 @@
+FORCE VIEW ON THE PRINTER'S TOUCH SCREEN (sgscreen.c, sgscreen.h; SG_HAS_FORCE_SCREEN; default OFF)
+===================================================================================================
+Mars 5 Ultra Rev B, 480 x 800 screen. Display only: nothing is written to the app, its settings, the motors or the light.
+
+What it shows
+  A "Force chart" button in the header bar of the app's two print pages. A tap opens a full-screen view: force of the last ~4 layers,
+  lines at the start of peel / wait / exposure, force now, phase, Peel last / max, Squish last, Layer time. The round cross closes it.
+  "last" = the last finished layer; Squish and Layer time change when the next peel starts, Peel when the next wait starts.
+
+How
+  - The app draws each frame into the hidden half of /dev/fb0 and shows it with ioctl(FBIOPAN_DISPLAY). Our ioctl wrapper runs just before that
+    call and draws into the finished frame. No app function or address is used, so there is no patch point and no signature.
+  - The app has two print pages: the ring (it returns there by itself after a while without a touch) and the page with settings / pause / stop.
+    Both are recognised by the frames and dark gaps of the picture (scr_page). Any other picture: no button.
+    After 5 minutes on the ring page without a touch the app dims it to 60 % and leaves it so [reproduced on printer]: recognised as page 3,
+    the button is dimmed too and an open view stays.
+    The green rings pulse: at their largest they reach line ~45, into the header strip (seen on a photo of the printer). Green there is fine.
+  - Touch: /dev/input/event0 through our read wrapper. Touches meant for us never reach the app. The Mars 5 Ultra panel counts y from the
+    BOTTOM (screen line = 800 - value) [reproduced on printer].
+  - The view closes at once when the print pauses or ends, and when the app shows anything but a print page for 1.5 s (a dialog, an error).
+    Not at the first such frame: the first frame of the ring page is dimmed and without the ring [emulator].
+  - Drawn twice a second by a thread with nice 10, only while the view is open. The frames in RAM (~4.6 MB) are touched only once it is opened.
+
+Switches
+  Dashboard: System -> Printer & Firmware -> "Force chart on the printer screen" ("screen 0|1", kept in sglog/SCREEN).
+  Kill switch: /customer/mod/sgscreen_disable. live.json "scr": null = not on this printer / killed, else {ok,on,btn,open,n,draw_ms,blit_ms,hook_ms}.
+
+Other printers
+  Saturn 4 Ultra: SG_HAS_FORCE_SCREEN 0, only empty stand-ins are compiled. It needs that screen's size, the points of its print pages and the
+  direction of its touch panel. Mars 5 Ultra Rev A: 0 as well, not looked at.
+
+Font: Inter (SIL OFL 1.1, LICENSES/OFL-1.1-Inter.txt) as 4 bit glyphs, made by tools/gen_scrfont.py.

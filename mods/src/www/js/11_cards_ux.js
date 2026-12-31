@@ -285,6 +285,7 @@
     navcam:  ["Camera Live View", "Opens a dedicated full-width camera preview tab on mobile and tablet screens. Starts the stream automatically and stops it when you switch away."],
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
     jlsw:    ["Job Datalogging (CSV)", "Records per-print force sensor, tilt, wait, and exposure telemetry to /media/mmcblk0p2/sglog/ for post-print analysis."],
+    scrsw:   ["Force Chart on the Printer Screen", "Mars 5 Ultra Rev B. Adds a \u201cForce chart\u201d button to the header of the print page on the printer's own touch screen. It opens a live chart of the last ~4 layers with the start of peel, wait and exposure, and five figures. Display only: it changes nothing in the print. Off by default."],
     telsw:   ["Telnet Access (Port 23)", "Enables or disables local LAN root telnet access on port 23 (protected by your dashboard password). Keep off when not needed."],
     sshsw:   ["SSH Access (Port 22)", "Enables or disables encrypted root access over your LAN. Only your own SSH public key can log in; there is no password login. Keep off when not needed."],
     cloudsw: ["Elegoo Cloud (Matrix App)", "Unblocks Elegoo/Chitu cloud servers so the Elegoo Matrix mobile app and account binding work. Blocked by default to prevent official OTA updates from overwriting CFW."],

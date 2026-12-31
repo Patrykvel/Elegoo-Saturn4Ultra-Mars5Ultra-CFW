@@ -54,6 +54,8 @@ jobs:
           gcc -O2 -Wall -Wextra -Werror -DSG_LCD_W=8520u -DSG_LCD_H=4320u -DSG_LCD_MM_W=153.36 -DSG_LCD_MM_H=77.76 -DSG_RLE_MAXRUN=125u \
             -o /tmp/sglayertest_m5u mods/src/sgtap/sglayertest.c -lm
           /tmp/sglayertest_m5u
+          gcc -O2 -Wall -Wextra -Werror -o /tmp/sgscreentest mods/src/sgtap/sgscreentest.c
+          /tmp/sgscreentest
           gcc -O2 -Wall -Wextra -Werror -o /tmp/sgverify mods/src/sgtap/sgverify.c
           /tmp/sgverify selftest
 

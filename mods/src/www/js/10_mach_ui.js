@@ -620,6 +620,10 @@ function cxTick() {
 setInterval(() => { const J = L && L.job, sw = $("jlsw"); sw.disabled = !J || J.log === undefined || !!FEAT.busy; if (J && J.log !== undefined && document.activeElement !== sw) sw.checked = !!J.log; }, 500);
 $("jlsw").addEventListener("click", e => { e.preventDefault(); const J = L && L.job; if (!J || J.log === undefined) return;
   featSend("Job logging", ["joblog " + (J.log ? 0 : 1)], "Job logging " + (J.log ? "off" : "on")); });
+// Force chart on the printer's touch screen: live.json scr (null = not on this printer), off by default
+setInterval(() => { const S = L && L.scr, sw = $("scrsw"); $("scrrow").hidden = !S; sw.disabled = !S || !!FEAT.busy; if (S && document.activeElement !== sw) sw.checked = !!S.on; }, 500);
+$("scrsw").addEventListener("click", e => { e.preventDefault(); const S = L && L.scr; if (!S) return;
+  featSend("Force chart on the printer screen", ["screen " + (S.on ? 0 : 1)], "Force chart on the printer screen " + (S.on ? "off" : "on")); });
 // Dynamic wait and Dynamic lift: shown as soon as the logger data has them (the old open / close buttons are hidden)
 function dwdlOpen() { try { if (!DW.open && wait()) waitOpen(true); } catch (e) {} }
 setInterval(() => { dwdlOpen(); cxTick(); }, 500); dwdlOpen(); cxTick();

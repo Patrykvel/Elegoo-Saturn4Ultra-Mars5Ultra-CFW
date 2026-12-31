@@ -734,10 +734,11 @@ function renderClosedLoopPills() {
     const min = autoTilt ? TA.min : P.min;
     const tone = (r === "SENSOR_LOST" || r === "NO_SAMPLES" || r === "NO_GEOMETRY" || r === "STOP_NOT_APPLIED") ? "bad"
       : (r === "AUTO_SLOW_GATE" || r === "SUCTION_GATE" || r === "SECOND_PULL" || r === "REBOUND_LOST" || r === "NO_RELEASE" || r === "LATE_TRIGGER") ? "warn"
-      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE") ? "info" : "ok";
+      : (r === "MULTI_GATE" || r === "RAFT" || r === "BASE" || r === "OBSERVE" || r === "AUTO_ANGLE" || r === "LARGE_PART") ? "info" : "ok";
     const shortRule = {
       MIN_ANGLE: "Min angle", MULTI_GATE: "Multi-part gate", AUTO_SLOW_GATE: "Auto-Slow gate",
       SUCTION_GATE: "Suction gate", NO_GEOMETRY: "No geometry", FOLLOW: "Follow-through",
+      AUTO_ANGLE: "Part size", LARGE_PART: "Large 140°",
       LIGHT_FOLLOW: "Light follow", RAFT: "Raft 140°", BASE: "Base 140°",
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples", OBSERVE: "Observing",
       STOP_NOT_APPLIED: "Not applied", REBOUND_LOST: "Rebound lost", SECOND_PULL: "2nd pull",

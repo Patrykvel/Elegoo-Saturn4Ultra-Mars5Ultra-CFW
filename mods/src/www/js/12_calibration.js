@@ -1948,7 +1948,7 @@
         $("callh").disabled = false;
         $("callhlock").hidden = true;
         $("calmodname").textContent = name;
-        $("calmodinfo").textContent = `${stl.wMm.toFixed(1)} × ${stl.dMm.toFixed(1)} × ${stl.hMm.toFixed(1)} mm · ${stl.nTri.toLocaleString()} tris`;
+        $("calmodinfo").textContent = `${stl.wMm.toFixed(1)} × ${stl.dMm.toFixed(1)} × ${stl.hMm.toFixed(1)} mm · ${fmtNum(stl.nTri)} tris`;
       } else if (/\.(goo|ctb)$/i.test(name)) {
         const goo = /\.goo$/i.test(name) ? parseGOO(buf) : parseCTB(buf);
         CAL.mod = {kind: "goo", name, wMm: goo.wMm, dMm: goo.dMm, hMm: goo.hMm, goo};

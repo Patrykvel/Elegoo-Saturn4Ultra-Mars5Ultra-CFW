@@ -6389,6 +6389,15 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       </div>
       <label class="hsw"><span>Auto-check for OrbitOS updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
       <div class="msrow">
+        <div class="minw0"><div class="fw5">Number format</div><div class="sub">Thousands and decimal separators for displayed values. Saved in this browser.</div></div>
+        <div class="seg" id="numfmt" role="group" aria-label="Number format">
+          <button type="button" data-nf="comma" aria-pressed="false" aria-label="Comma thousands, dot decimal">1,740.5</button>
+          <button type="button" data-nf="space" aria-pressed="false" aria-label="Space thousands, dot decimal">1&nbsp;740.5</button>
+          <button type="button" data-nf="none" aria-pressed="false" aria-label="No thousands separator, dot decimal">1740.5</button>
+          <button type="button" data-nf="eu" aria-pressed="false" aria-label="European: space thousands, comma decimal">1&nbsp;740,5</button>
+        </div>
+      </div>
+      <div class="msrow">
         <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
         <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
       </div>
@@ -7009,7 +7018,14 @@ const ST = {sdcp: {ok: false, err: "connecting"}, sensor: {ok: false, err: "conn
 const fmtT = ms => { if (ms == null || ms < 0) return "–"; const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(x).padStart(2, "0")}s`; };
-const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? Math.round(g).toLocaleString("en-US") : g.toFixed(Math.abs(g) < 10 ? 1 : 0));
+// number format of the numbers shown on the page (System → Number format, kept in this browser). Display only: inputs, commands and files never use it.
+const NUM_SEPS = {comma: ",", space: "\u00a0", none: "", eu: "\u00a0"};
+const NUM_DECS = {comma: ".", space: ".", none: ".", eu: ","};
+const NF = {sep: (() => { try { const s = localStorage.getItem("sgNumFmt"); return Object.keys(NUM_SEPS).includes(s) ? s : "comma"; } catch (e) { return "comma"; } })()};
+const fmtDec = s => NUM_DECS[NF.sep] === "," ? String(s).replace(/\./g, ",") : String(s);
+const fmtNum = n => { const s = n.toLocaleString("en-US").replace(/,/g, NUM_SEPS[NF.sep]); return NUM_DECS[NF.sep] === "," ? s.replace(/\./g, ",") : s; };
+const fmtFix = (n, d) => fmtDec(n.toFixed(d));
+const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? fmtNum(Math.round(g)) : fmtFix(g, Math.abs(g) < 10 ? 1 : 0));
 const grams = raw => L && L.ref ? (raw - L.ref.raw) / L.k : null;
 // printer timestamps are the printer's wall clock (= the router's time, 8.23): print them as they are, no browser zone
 const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false, timeZone: "UTC"});
@@ -7183,14 +7199,14 @@ function render() {
     const rm = active && pi ? remainingMs(pi) : null;
     $("remain").textContent = rm ? (rm.est ? "~" : "") + fmtT(rm.ms) : "–";
     if (rm) { $("remain").dataset.tipT = "Estimated Remaining"; $("remain").dataset.tipD = "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : ""); } else { delete $("remain").dataset.tipT; delete $("remain").dataset.tipD; }
-    $("tuv").textContent = st.TempOfUVLED != null ? st.TempOfUVLED.toFixed(1) + " °C" : "–";
+    $("tuv").textContent = st.TempOfUVLED != null ? fmtFix(st.TempOfUVLED, 1) + " °C" : "–";
     const H = heat(), hasH = hasHeater(H), tgt = heatTarget();
     const noVat = !!H && !hasH;
     $("ttankbox").hidden = noVat;
     $("tempsrow").classList.toggle("noheat", noVat);
     const tv = vatTemperature();
     const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
-    $("ttank").innerHTML = (Number.isFinite(tv) ? `${tv.toFixed(1)} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
+    $("ttank").innerHTML = (Number.isFinite(tv) ? `${fmtFix(tv, 1)} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
       (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
@@ -7198,9 +7214,9 @@ function render() {
     else $("phase").className = "phase";
     { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
       const ok = Z && Z.now != null && Z.zero != null;
-      $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
+      $("zpos").textContent = ok ? `Z position ${fmtFix(Z.now - Z.zero, 3)} mm` : "";
       $("zpos").dataset.tipT = "Z Position"; $("zpos").dataset.tipD = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
-    $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
+    $("film").textContent = st.ReleaseFilm != null ? fmtNum(st.ReleaseFilm) +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
     if ($("filmbar")) {
       const hasMax = st.ReleaseFilm != null && attrs && attrs.ReleaseFilmMax > 0;
@@ -7235,7 +7251,7 @@ function render() {
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
-  if ($("raw")) $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("raw")) $("raw").textContent = last ? `raw ${fmtNum(last[2])}` : "";
   if ($("fhz")) {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";
@@ -7287,7 +7303,7 @@ function render() {
     }
   }
   { const lt = layerTimings(), lc = lt.last;
-    $("lcyc").textContent = lc ? lc.sec.toFixed(1) + " s" : "–";
+    $("lcyc").textContent = lc ? fmtFix(lc.sec, 1) + " s" : "–";
     $("lcyc").dataset.tipT = lc ? `Layer ${sessionLayerNumber(lc.layer)} Cycle` : "Layer Cycle"; }
   const job = L && L.job;
   $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + sessionLayerNumber(job.layer) : "") : "Idle";
@@ -7327,22 +7343,22 @@ function render() {
         ? ("dlpill" + (!dup && csFixed && steady37 ? " on" : " red"))
         : ("dlpill" + (dup ? " red" : fast ? " on" : ""));
       const txt = dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
-        fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
-        `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
+        fast ? `${fmtFix(G.hz, 1)} Hz · ${fmtFix(G.dt, 1)} ms` :
+        `${fmtFix(G.hz, 1)} Hz · ${G.dt.toFixed(0)} ms`;
       if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
       if (dp) {
         dp.hidden = false; dp.className = cls;
         dp.textContent = dup ? "Cache dup" :
-          isCs1237 ? (csFixed && steady37 ? "37 Hz · fix" : csFixed ? `${G.hz.toFixed(1)} Hz · drift` : `${G.hz.toFixed(1)} Hz · stock`) :
+          isCs1237 ? (csFixed && steady37 ? "37 Hz · fix" : csFixed ? `${fmtFix(G.hz, 1)} Hz · drift` : `${fmtFix(G.hz, 1)} Hz · stock`) :
           (fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`);
       }
       if (ds) {
         const tot = L && L.frames > 0 ? L.frames : 0;
-        const pct = tot > 0 && bad > 0 ? ` (${(bad * 100 / tot).toFixed(1)}%)` : "";
+        const pct = tot > 0 && bad > 0 ? ` (${fmtFix(bad * 100 / tot, 1)}%)` : "";
         const drvTxt = isCs1237 ? (csFixed ? "CS1237 fix (raw) · " : "CS1237 stock (filtered) · ") : "";
         const errTxt = isCs1237 ? (csFixed ? `Rail rej ${bad}${pct}` : `Glitch rej ${bad}${pct}`) : `CRC err ${bad}${pct}`;
         const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
-        ds.textContent = `${drvTxt}Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · ${errTxt}${blTxt}`;
+        ds.textContent = `${drvTxt}Poll ${fmtFix(G.hz, 1)} Hz · Unique ${fmtFix(G.uhz, 1)} Hz · dt ${fmtFix(G.dt, 1)} ms · Noise ${fmtFix(G.sd, 2)} g RMS · ${errTxt}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;
@@ -7450,7 +7466,7 @@ function zchkRender() {
   if (!Z || !Z.ok || !Z.st) { bar.hidden = true; return; }
   const fmtOff = g => {
     const a = Math.abs(g), s = g >= 0 ? "+" : "−";
-    return a >= 1000 ? `${s}${(a / 1000).toFixed(1)} kg` : `${s}${Math.round(a)} g`;
+    return a >= 1000 ? `${s}${fmtFix(a / 1000, 1)} kg` : `${s}${Math.round(a)} g`;
   };
   if (Z.st === 1) {
     bar.hidden = false;
@@ -7844,7 +7860,7 @@ function fmtAvgPull(wk, spanDeg) {
   if (!Number.isFinite(wk)) return "–";
   const deg = (Number.isFinite(spanDeg) && spanDeg >= 5) ? spanDeg : 60;
   const g = wk / deg;
-  if (g >= 1000) return `${(g / 1000).toFixed(2)} kg`;
+  if (g >= 1000) return `${fmtFix(g / 1000, 2)} kg`;
   return `${Math.round(g)} g`;
 }
 window.sgFmtAvgPull = fmtAvgPull;
@@ -7865,7 +7881,7 @@ window.sgBuildWaveSvg = function(cur, ref, opts) {
   let maxG = tile ? Math.max(20, peakG * 1.18) : Math.max(isTime ? 100 : 200, peakG);
   if (!tile) maxG = Math.ceil((maxG * 1.12) / 100) * 100;
   const useKg = maxG >= 2000;
-  const fmtY = v => useKg ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
+  const fmtY = v => useKg ? `${fmtFix(v / 1000, v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
   const rawMaxX = Math.max(arrC.length, arrR.length) * stepX;
   const maxX = isTime
     ? Math.max(0.8, Math.min(1.6, Math.ceil(rawMaxX * 5) / 5))
@@ -8323,7 +8339,7 @@ function drawChart() {
     c.beginPath(); c.moveTo(L_, Math.round(Y(g)) + .5); c.lineTo(W - R, Math.round(Y(g)) + .5); c.stroke();
     c.setLineDash([]);
     c.fillStyle = isZero ? TH.ink2 : TH.caxisY; c.textAlign = "right";
-    c.fillText(step < 1 ? g.toFixed(1) : Math.round(g).toLocaleString("en-US"), L_ - 6, Y(g));
+    c.fillText(step < 1 ? fmtFix(g, 1) : fmtNum(Math.round(g)), L_ - 6, Y(g));
   }
   // x labels: seconds ago
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";
@@ -8543,7 +8559,7 @@ function drawLayerChart(c, W, H) {
     c.beginPath(); c.moveTo(L_, y); c.lineTo(W - R, y); c.stroke();
     c.setLineDash([]);
     c.fillStyle = g === 0 ? TH.ink2 : TH.caxisY; c.textAlign = "right";
-    c.fillText(Math.round(g).toLocaleString("en-US"), L_ - 6, y);
+    c.fillText(fmtNum(Math.round(g)), L_ - 6, y);
   }
   if (hasArea) {
     c.fillStyle = TH.cblue; c.textAlign = "left";
@@ -10664,6 +10680,19 @@ if ($("cfwautosw")) {
     if (e.target.checked) cfwCheckUpdates(false);
     else cfwShowBadge(null);
   });
+}
+if ($("numfmt")) {
+  const nfRender = () => { for (const b of $("numfmt").querySelectorAll("button")) {
+    const on = b.dataset.nf === NF.sep; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); } };
+  $("numfmt").addEventListener("click", e => {
+    const b = e.target.closest("button[data-nf]"); if (!b) return;
+    NF.sep = b.dataset.nf;
+    try { localStorage.setItem("sgNumFmt", NF.sep); } catch (err) {}
+    nfRender();
+    try { drawChart(); } catch (err) {}
+    try { render(); } catch (err) {}
+  });
+  nfRender();
 }
 if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
 if ($("updbadge")) $("updbadge").addEventListener("click", () => {
@@ -16346,18 +16375,18 @@ function calLiveUpdate() {
     pill.className = ST.sensor.ok ? "dlpill" : "dlpill bad";
     return;
   }
-  const rawTxt = `${Math.round(raw).toLocaleString("en-US")} raw`;
+  const rawTxt = `${fmtNum(Math.round(raw))} raw`;
   if (st.kind === "noplate") {
     lbl.textContent = "Live Z-arm reading";
     val.textContent = rawTxt;
   } else if (st.kind === "plate" && C.noplate != null) {
     const dg = (C.noplate - raw) / k;
     lbl.textContent = "Change from empty arm (expected plate)";
-    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+    val.textContent = `${dg >= 0 ? "+" : ""}${fmtNum(Math.round(dg))} g · ${rawTxt}`;
   } else if (st.kind === "load" && C.plate != null) {
     const dg = (C.plate - raw) / k, exp = W(st.i);
     lbl.textContent = `Added on plate (expected ${exp} g)`;
-    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+    val.textContent = `${dg >= 0 ? "+" : ""}${fmtNum(Math.round(dg))} g · ${rawTxt}`;
   } else {
     lbl.textContent = "Live reading";
     val.textContent = rawTxt;
@@ -16602,7 +16631,7 @@ function calTick() {
   C.cap = null;
   if (st.kind === "noplate") {
     C.noplate = m;
-    C.savedMsg = `✓ Step 1 saved: empty arm ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)`;
+    C.savedMsg = `✓ Step 1 saved: empty arm ${fmtNum(Math.round(m))} raw (±${(sd / k).toFixed(2)} g)`;
   } else if (st.kind === "plate") {
     if (Math.abs(m - C.noplate) < PLATE_MIN_RAW) {
       $("progtxt").innerHTML = `<span class="warn-txt">Build plate not detected (only ${Math.abs((C.noplate - m) / k).toFixed(1)} g change). Mount the empty build plate and try again.</span>`;
@@ -16619,7 +16648,7 @@ function calTick() {
     }
     const p = C.pts[st.i];
     p.zero = C.plate; p.load = m; p.w = W(st.i);
-    C.savedMsg = `✓ Step ${st.i + 3} saved: Weight ${st.i + 1} (${p.w} g) · Δ ${Math.round(C.plate - m).toLocaleString("en-US")} raw`;
+    C.savedMsg = `✓ Step ${st.i + 3} saved: Weight ${st.i + 1} (${p.w} g) · Δ ${fmtNum(Math.round(C.plate - m))} raw`;
   }
   $("progtxt").textContent = "";
   $("bar").style.width = "0";
@@ -16656,11 +16685,11 @@ function calResult() {
     `<div class="cal-wiz-verdict ${good ? "ok" : "warn"}">${verdict}</div>` +
     `<div class="cal-wiz-kpis">` +
       `<div class="stat"><div class="label">Sensitivity</div><b>${kDisp}</b><div class="sub">raw/g${deltaTxt}</div></div>` +
-      `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${Math.round(dPlate).toLocaleString("en-US")} raw</div></div>` +
+      `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${fmtNum(Math.round(dPlate))} raw</div></div>` +
       `<div class="stat"><div class="label">Peel floor</div><b>${plateOk ? peak_min.toFixed(0) + " g" : "–"}</b><div class="sub">${Math.round(PLATE_BUOY_K * 100)}% of plate</div></div>` +
     `</div>` +
     `<table class="res"><tr><th>Weight</th><th>Sensor change</th><th>Sensitivity</th><th>Measured</th><th>Error</th></tr>` +
-    rows.map(r => `<tr><td>${r.w} g</td><td>${Math.round(r.d).toLocaleString("en-US")}</td><td>${r.ki.toFixed(2)}</td>` +
+    rows.map(r => `<tr><td>${r.w} g</td><td>${fmtNum(Math.round(r.d))}</td><td>${r.ki.toFixed(2)}</td>` +
       `<td>${r.reads.toFixed(1)} g</td><td>${(r.err >= 0 ? "+" : "") + r.err.toFixed(1)} g</td></tr>`).join("") + `</table>` +
     `<div class="sub mt-2">Tip: you can remove the last weight from the build plate now.</div>`;
   if ($("calapply")) $("calapply").onclick = calApply;
@@ -18642,6 +18671,7 @@ themeSet(curTheme(), false);
     updbadge:["OrbitOS Update Available", "A newer OrbitOS firmware release was found on GitHub. Click to view release notes, open the GitHub release page, or automatically download and install the verified bundle for this printer."],
     cfwchk:  ["Check for OrbitOS Updates", "Queries GitHub from your browser to check whether a newer OrbitOS release is available for this printer target."],
     cfwautosw:["Auto-Check OrbitOS Updates", "Automatically checks GitHub from your browser when opening or refreshing the dashboard (5-minute cache). The printer itself does not need internet access."],
+    numfmt:  ["Number Format", "Thousands and decimal separators for displayed numbers on this dashboard: 1,740.5 (default), 1 740.5, 1740.5, or European 1 740,5 (space thousands, comma decimal). Values you type, printer commands, logs and downloads are not affected."],
     stockrestore:["Return to Stock Firmware", "Reverts the printer to its cached original Elegoo firmware via U-Boot eMMC upgrade. Rewrites IPL and U-Boot (do not power off during flashing). Logs in sglog/, backups in mg/, and saved machine settings remain on separate partitions."],
     gpill:   ["Force Sensor Sample Rate", "Live reading rate over the last 2 s:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz mode (best for Dynamic Tilt &amp; Dynamic Wait)<br><b style=\"color:var(--ink)\">Neutral</b> — stock 5 Hz mode (16K)<br><b style=\"color:var(--warn)\">Amber</b> — low/unstable rate or stock driver active"],
     gdiagpill:["Force Sensor Diagnostics", "Live driver mode, sample rate, interval, noise level, and rejected glitches:<br><br><b style=\"color:var(--gtxt)\">Green</b> — steady ~40 Hz with clean readings<br><b style=\"color:var(--warn)\">Amber</b> — stock driver, drifting rate, or sensor dropouts"],
@@ -21026,7 +21056,7 @@ themeSet(curTheme(), false);
         $("callh").disabled = false;
         $("callhlock").hidden = true;
         $("calmodname").textContent = name;
-        $("calmodinfo").textContent = `${stl.wMm.toFixed(1)} × ${stl.dMm.toFixed(1)} × ${stl.hMm.toFixed(1)} mm · ${stl.nTri.toLocaleString()} tris`;
+        $("calmodinfo").textContent = `${stl.wMm.toFixed(1)} × ${stl.dMm.toFixed(1)} × ${stl.hMm.toFixed(1)} mm · ${fmtNum(stl.nTri)} tris`;
       } else if (/\.(goo|ctb)$/i.test(name)) {
         const goo = /\.goo$/i.test(name) ? parseGOO(buf) : parseCTB(buf);
         CAL.mod = {kind: "goo", name, wMm: goo.wMm, dMm: goo.dMm, hMm: goo.hMm, goo};
@@ -22942,7 +22972,7 @@ themeSet(curTheme(), false);
     const ls = TEL.layers, rs = TEL.rows;
     const peelMatched = ls.filter(l => TEL.peelMap.has(l.layer)).length;
     $("telst").textContent = label || (TEL.mode === "live" ? "Live Print Telemetry" : TEL.job);
-    $("telmsub").textContent = (TEL.printer ? `${TEL.printer} · ` : "") + `${ls.length} layers · ${rs.length.toLocaleString()} samples` +
+    $("telmsub").textContent = (TEL.printer ? `${TEL.printer} · ` : "") + `${ls.length} layers · ${fmtNum(rs.length)} samples` +
       (peelMatched ? ` · ${peelMatched} peel_log layers paired` : TEL.hasPeel && !ls.length ? " · waiting for first layer…" : " · session CSV only (no .peel.csv)");
     const badge = $("telbadge");
     badge.hidden = false;

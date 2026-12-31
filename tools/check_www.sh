@@ -72,6 +72,23 @@ if (fs.existsSync(manualPath)) {
   if (numeric.length) throw new Error("Numeric #ch-N manual anchors forbidden (use semantic slugs): " + numeric.join(", "));
 }
 
+// 2c) Number format: every grouped number goes through fmtNum() (System → Number format), display text only
+const wwwJs = "mods/src/www/js/";
+for (const f of fs.readdirSync(wwwJs)) {
+  const own = fs.readFileSync(wwwJs + f, "utf8").split("\n").filter(l => !l.startsWith("const fmtNum ="));
+  const bad = own.findIndex(l => /toLocaleString\((?:"en-US")?\)/.test(l));
+  if (bad >= 0) throw new Error(`${f}: use fmtNum() for grouped numbers: ${own[bad].trim().slice(0, 120)}`);
+}
+const coreSrc = fs.readFileSync(wwwJs + "01_core.js", "utf8").split("\n").filter(l => /^const (NUM_SEPS|NUM_DECS|NF|fmtDec|fmtNum|fmtFix|fmtG) =/.test(l)).join("\n");
+for (const [saved, want] of [[null, "1,740|-12,345|999|1.5|0.4|1,740.5"], ["comma", "1,740|-12,345|999|1.5|0.4|1,740.5"],
+                             ["space", "1\u00a0740|-12\u00a0345|999|1.5|0.4|1\u00a0740.5"],
+                             ["none", "1740|-12345|999|1.5|0.4|1740.5"],
+                             ["eu", "1\u00a0740|-12\u00a0345|999|1,5|0,4|1\u00a0740,5"],
+                             ["constructor", "1,740|-12,345|999|1.5|0.4|1,740.5"]]) {
+  const got = vm.runInNewContext(`${coreSrc}\n[fmtG(1740.4), fmtNum(-12345), fmtG(999), fmtG(1.5), fmtG(0.4), fmtNum(1740.5)].join("|")`, {localStorage: {getItem: () => saved}});
+  if (got !== want) throw new Error(`Number format "${saved}": got ${got}, want ${want}`);
+}
+
 // 3) Procedural .goo V3.0 RLE smoke tests across all 3 printer targets (12K / 16K / M5U)
 const calSrc = fs.readFileSync("mods/src/www/js/12_calibration.js", "utf8");
 const fakeCtx = () => new Proxy({

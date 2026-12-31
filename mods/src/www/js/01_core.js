@@ -220,7 +220,14 @@ const ST = {sdcp: {ok: false, err: "connecting"}, sensor: {ok: false, err: "conn
 const fmtT = ms => { if (ms == null || ms < 0) return "–"; const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(x).padStart(2, "0")}s`; };
-const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? Math.round(g).toLocaleString("en-US") : g.toFixed(Math.abs(g) < 10 ? 1 : 0));
+// number format of the numbers shown on the page (System → Number format, kept in this browser). Display only: inputs, commands and files never use it.
+const NUM_SEPS = {comma: ",", space: "\u00a0", none: "", eu: "\u00a0"};
+const NUM_DECS = {comma: ".", space: ".", none: ".", eu: ","};
+const NF = {sep: (() => { try { const s = localStorage.getItem("sgNumFmt"); return Object.keys(NUM_SEPS).includes(s) ? s : "comma"; } catch (e) { return "comma"; } })()};
+const fmtDec = s => NUM_DECS[NF.sep] === "," ? String(s).replace(/\./g, ",") : String(s);
+const fmtNum = n => { const s = n.toLocaleString("en-US").replace(/,/g, NUM_SEPS[NF.sep]); return NUM_DECS[NF.sep] === "," ? s.replace(/\./g, ",") : s; };
+const fmtFix = (n, d) => fmtDec(n.toFixed(d));
+const fmtG = g => g == null ? "–" : (Math.abs(g) >= 1000 ? fmtNum(Math.round(g)) : fmtFix(g, Math.abs(g) < 10 ? 1 : 0));
 const grams = raw => L && L.ref ? (raw - L.ref.raw) / L.k : null;
 // printer timestamps are the printer's wall clock (= the router's time, 8.23): print them as they are, no browser zone
 const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour12: false, timeZone: "UTC"});
@@ -394,14 +401,14 @@ function render() {
     const rm = active && pi ? remainingMs(pi) : null;
     $("remain").textContent = rm ? (rm.est ? "~" : "") + fmtT(rm.ms) : "–";
     if (rm) { $("remain").dataset.tipT = "Estimated Remaining"; $("remain").dataset.tipD = "From the pace of the last layers" + (rm.est ? " (few layers timed yet)" : ""); } else { delete $("remain").dataset.tipT; delete $("remain").dataset.tipD; }
-    $("tuv").textContent = st.TempOfUVLED != null ? st.TempOfUVLED.toFixed(1) + " °C" : "–";
+    $("tuv").textContent = st.TempOfUVLED != null ? fmtFix(st.TempOfUVLED, 1) + " °C" : "–";
     const H = heat(), hasH = hasHeater(H), tgt = heatTarget();
     const noVat = !!H && !hasH;
     $("ttankbox").hidden = noVat;
     $("tempsrow").classList.toggle("noheat", noVat);
     const tv = vatTemperature();
     const hon = hasH && (H.on !== undefined ? !!H.on : H.state > 0);                   // heater output on (the app's heat_control lines; an older library: the heater mode)
-    $("ttank").innerHTML = (Number.isFinite(tv) ? `${tv.toFixed(1)} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
+    $("ttank").innerHTML = (Number.isFinite(tv) ? `${fmtFix(tv, 1)} °C` + (tgt != null ? ` <span class="warm">/ ${tgt}</span>` : "") : "–") +
       (hon ? '<i class="hdot" data-tip-t="Heater On" aria-label="Heater on"></i>' : "");
     const Wt = wait();
     if (!active && hasH && H.pre) { $("phase").textContent = "Pre-heating vat"; $("phase").className = "phase warm"; }
@@ -409,9 +416,9 @@ function render() {
     else $("phase").className = "phase";
     { const Z = L && L.zm;                                                 // live Z position = plate position minus the Z zero of the machine settings (rewritten by the levelling)
       const ok = Z && Z.now != null && Z.zero != null;
-      $("zpos").textContent = ok ? `Z position ${(Z.now - Z.zero).toFixed(3)} mm` : "";
+      $("zpos").textContent = ok ? `Z position ${fmtFix(Z.now - Z.zero, 3)} mm` : "";
       $("zpos").dataset.tipT = "Z Position"; $("zpos").dataset.tipD = "Live plate height above the Z zero (the floor contact measured by the last levelling); 0 = the plate touches the floor of the vat"; }
-    $("film").textContent = st.ReleaseFilm != null ? st.ReleaseFilm.toLocaleString("en-US") +
+    $("film").textContent = st.ReleaseFilm != null ? fmtNum(st.ReleaseFilm) +
       (attrs && attrs.ReleaseFilmMax ? ` / ${attrs.ReleaseFilmMax / 1000}k` : "") : "–";
     if ($("filmbar")) {
       const hasMax = st.ReleaseFilm != null && attrs && attrs.ReleaseFilmMax > 0;
@@ -446,7 +453,7 @@ function render() {
   $("g").textContent = gTxt;
   if ($("gmob")) $("gmob").firstChild.textContent = gTxt;
   if ($("ftime")) $("ftime").textContent = last ? clock(last[1]) : "–";
-  if ($("raw")) $("raw").textContent = last ? `raw ${last[2].toLocaleString("en-US")}` : "";
+  if ($("raw")) $("raw").textContent = last ? `raw ${fmtNum(last[2])}` : "";
   if ($("fhz")) {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";
@@ -498,7 +505,7 @@ function render() {
     }
   }
   { const lt = layerTimings(), lc = lt.last;
-    $("lcyc").textContent = lc ? lc.sec.toFixed(1) + " s" : "–";
+    $("lcyc").textContent = lc ? fmtFix(lc.sec, 1) + " s" : "–";
     $("lcyc").dataset.tipT = lc ? `Layer ${sessionLayerNumber(lc.layer)} Cycle` : "Layer Cycle"; }
   const job = L && L.job;
   $("ph").textContent = job && job.active ? (PHASE[job.phase] || job.phase) + (job.layer >= 0 ? " " + sessionLayerNumber(job.layer) : "") : "Idle";
@@ -538,22 +545,22 @@ function render() {
         ? ("dlpill" + (!dup && csFixed && steady37 ? " on" : " red"))
         : ("dlpill" + (dup ? " red" : fast ? " on" : ""));
       const txt = dup ? `Dup ${G.uhz.toFixed(0)} Hz` :
-        fast ? `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(1)} ms` :
-        `${G.hz.toFixed(1)} Hz · ${G.dt.toFixed(0)} ms`;
+        fast ? `${fmtFix(G.hz, 1)} Hz · ${fmtFix(G.dt, 1)} ms` :
+        `${fmtFix(G.hz, 1)} Hz · ${G.dt.toFixed(0)} ms`;
       if (gp) { gp.hidden = false; gp.className = cls; gp.textContent = txt; }
       if (dp) {
         dp.hidden = false; dp.className = cls;
         dp.textContent = dup ? "Cache dup" :
-          isCs1237 ? (csFixed && steady37 ? "37 Hz · fix" : csFixed ? `${G.hz.toFixed(1)} Hz · drift` : `${G.hz.toFixed(1)} Hz · stock`) :
+          isCs1237 ? (csFixed && steady37 ? "37 Hz · fix" : csFixed ? `${fmtFix(G.hz, 1)} Hz · drift` : `${fmtFix(G.hz, 1)} Hz · stock`) :
           (fast ? "40 Hz" : G.hz < 10 ? "5 Hz stock" : `${G.hz.toFixed(0)} Hz`);
       }
       if (ds) {
         const tot = L && L.frames > 0 ? L.frames : 0;
-        const pct = tot > 0 && bad > 0 ? ` (${(bad * 100 / tot).toFixed(1)}%)` : "";
+        const pct = tot > 0 && bad > 0 ? ` (${fmtFix(bad * 100 / tot, 1)}%)` : "";
         const drvTxt = isCs1237 ? (csFixed ? "CS1237 fix (raw) · " : "CS1237 stock (filtered) · ") : "";
         const errTxt = isCs1237 ? (csFixed ? `Rail rej ${bad}${pct}` : `Glitch rej ${bad}${pct}`) : `CRC err ${bad}${pct}`;
         const blTxt = !BL ? "" : BL.st === 1 ? ` · BL dump ${BL.n}/${BL.tot}` : BL.st === 2 ? " · BL dumped (16 KB)" : BL.st < 0 && BL.err ? ` · BL: ${BL.err}` : "";
-        ds.textContent = `${drvTxt}Poll ${G.hz.toFixed(1)} Hz · Unique ${G.uhz.toFixed(1)} Hz · dt ${G.dt.toFixed(1)} ms · Noise ${G.sd.toFixed(2)} g RMS · ${errTxt}${blTxt}`;
+        ds.textContent = `${drvTxt}Poll ${fmtFix(G.hz, 1)} Hz · Unique ${fmtFix(G.uhz, 1)} Hz · dt ${fmtFix(G.dt, 1)} ms · Noise ${fmtFix(G.sd, 2)} g RMS · ${errTxt}${blTxt}`;
       }
     } else {
       if (gp) gp.hidden = true;
@@ -661,7 +668,7 @@ function zchkRender() {
   if (!Z || !Z.ok || !Z.st) { bar.hidden = true; return; }
   const fmtOff = g => {
     const a = Math.abs(g), s = g >= 0 ? "+" : "−";
-    return a >= 1000 ? `${s}${(a / 1000).toFixed(1)} kg` : `${s}${Math.round(a)} g`;
+    return a >= 1000 ? `${s}${fmtFix(a / 1000, 1)} kg` : `${s}${Math.round(a)} g`;
   };
   if (Z.st === 1) {
     bar.hidden = false;

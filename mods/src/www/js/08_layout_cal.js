@@ -1193,18 +1193,18 @@ function calLiveUpdate() {
     pill.className = ST.sensor.ok ? "dlpill" : "dlpill bad";
     return;
   }
-  const rawTxt = `${Math.round(raw).toLocaleString("en-US")} raw`;
+  const rawTxt = `${fmtNum(Math.round(raw))} raw`;
   if (st.kind === "noplate") {
     lbl.textContent = "Live Z-arm reading";
     val.textContent = rawTxt;
   } else if (st.kind === "plate" && C.noplate != null) {
     const dg = (C.noplate - raw) / k;
     lbl.textContent = "Change from empty arm (expected plate)";
-    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+    val.textContent = `${dg >= 0 ? "+" : ""}${fmtNum(Math.round(dg))} g · ${rawTxt}`;
   } else if (st.kind === "load" && C.plate != null) {
     const dg = (C.plate - raw) / k, exp = W(st.i);
     lbl.textContent = `Added on plate (expected ${exp} g)`;
-    val.textContent = `${dg >= 0 ? "+" : ""}${Math.round(dg).toLocaleString("en-US")} g · ${rawTxt}`;
+    val.textContent = `${dg >= 0 ? "+" : ""}${fmtNum(Math.round(dg))} g · ${rawTxt}`;
   } else {
     lbl.textContent = "Live reading";
     val.textContent = rawTxt;
@@ -1449,7 +1449,7 @@ function calTick() {
   C.cap = null;
   if (st.kind === "noplate") {
     C.noplate = m;
-    C.savedMsg = `✓ Step 1 saved: empty arm ${Math.round(m).toLocaleString("en-US")} raw (±${(sd / k).toFixed(2)} g)`;
+    C.savedMsg = `✓ Step 1 saved: empty arm ${fmtNum(Math.round(m))} raw (±${(sd / k).toFixed(2)} g)`;
   } else if (st.kind === "plate") {
     if (Math.abs(m - C.noplate) < PLATE_MIN_RAW) {
       $("progtxt").innerHTML = `<span class="warn-txt">Build plate not detected (only ${Math.abs((C.noplate - m) / k).toFixed(1)} g change). Mount the empty build plate and try again.</span>`;
@@ -1466,7 +1466,7 @@ function calTick() {
     }
     const p = C.pts[st.i];
     p.zero = C.plate; p.load = m; p.w = W(st.i);
-    C.savedMsg = `✓ Step ${st.i + 3} saved: Weight ${st.i + 1} (${p.w} g) · Δ ${Math.round(C.plate - m).toLocaleString("en-US")} raw`;
+    C.savedMsg = `✓ Step ${st.i + 3} saved: Weight ${st.i + 1} (${p.w} g) · Δ ${fmtNum(Math.round(C.plate - m))} raw`;
   }
   $("progtxt").textContent = "";
   $("bar").style.width = "0";
@@ -1503,11 +1503,11 @@ function calResult() {
     `<div class="cal-wiz-verdict ${good ? "ok" : "warn"}">${verdict}</div>` +
     `<div class="cal-wiz-kpis">` +
       `<div class="stat"><div class="label">Sensitivity</div><b>${kDisp}</b><div class="sub">raw/g${deltaTxt}</div></div>` +
-      `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${Math.round(dPlate).toLocaleString("en-US")} raw</div></div>` +
+      `<div class="stat"><div class="label">Build plate</div><b>${plateOk ? plate_g.toFixed(0) + " g" : "Check"}</b><div class="sub">${fmtNum(Math.round(dPlate))} raw</div></div>` +
       `<div class="stat"><div class="label">Peel floor</div><b>${plateOk ? peak_min.toFixed(0) + " g" : "–"}</b><div class="sub">${Math.round(PLATE_BUOY_K * 100)}% of plate</div></div>` +
     `</div>` +
     `<table class="res"><tr><th>Weight</th><th>Sensor change</th><th>Sensitivity</th><th>Measured</th><th>Error</th></tr>` +
-    rows.map(r => `<tr><td>${r.w} g</td><td>${Math.round(r.d).toLocaleString("en-US")}</td><td>${r.ki.toFixed(2)}</td>` +
+    rows.map(r => `<tr><td>${r.w} g</td><td>${fmtNum(Math.round(r.d))}</td><td>${r.ki.toFixed(2)}</td>` +
       `<td>${r.reads.toFixed(1)} g</td><td>${(r.err >= 0 ? "+" : "") + r.err.toFixed(1)} g</td></tr>`).join("") + `</table>` +
     `<div class="sub mt-2">Tip: you can remove the last weight from the build plate now.</div>`;
   if ($("calapply")) $("calapply").onclick = calApply;

@@ -987,7 +987,7 @@
     const ls = TEL.layers, rs = TEL.rows;
     const peelMatched = ls.filter(l => TEL.peelMap.has(l.layer)).length;
     $("telst").textContent = label || (TEL.mode === "live" ? "Live Print Telemetry" : TEL.job);
-    $("telmsub").textContent = (TEL.printer ? `${TEL.printer} · ` : "") + `${ls.length} layers · ${rs.length.toLocaleString()} samples` +
+    $("telmsub").textContent = (TEL.printer ? `${TEL.printer} · ` : "") + `${ls.length} layers · ${fmtNum(rs.length)} samples` +
       (peelMatched ? ` · ${peelMatched} peel_log layers paired` : TEL.hasPeel && !ls.length ? " · waiting for first layer…" : " · session CSV only (no .peel.csv)");
     const badge = $("telbadge");
     badge.hidden = false;

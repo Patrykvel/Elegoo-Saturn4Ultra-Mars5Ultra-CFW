@@ -594,6 +594,19 @@ if ($("cfwautosw")) {
     else cfwShowBadge(null);
   });
 }
+if ($("numfmt")) {
+  const nfRender = () => { for (const b of $("numfmt").querySelectorAll("button")) {
+    const on = b.dataset.nf === NF.sep; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); } };
+  $("numfmt").addEventListener("click", e => {
+    const b = e.target.closest("button[data-nf]"); if (!b) return;
+    NF.sep = b.dataset.nf;
+    try { localStorage.setItem("sgNumFmt", NF.sep); } catch (err) {}
+    nfRender();
+    try { drawChart(); } catch (err) {}
+    try { render(); } catch (err) {}
+  });
+  nfRender();
+}
 if ($("cfwchk")) $("cfwchk").addEventListener("click", () => cfwCheckUpdates(true));
 if ($("updbadge")) $("updbadge").addEventListener("click", () => {
   const rb = cfwGetReboot();

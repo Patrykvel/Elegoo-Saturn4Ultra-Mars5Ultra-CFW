@@ -1430,6 +1430,15 @@
       </div>
       <label class="hsw"><span>Auto-check for OrbitOS updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
       <div class="msrow">
+        <div class="minw0"><div class="fw5">Number format</div><div class="sub">Thousands and decimal separators for displayed values. Saved in this browser.</div></div>
+        <div class="seg" id="numfmt" role="group" aria-label="Number format">
+          <button type="button" data-nf="comma" aria-pressed="false" aria-label="Comma thousands, dot decimal">1,740.5</button>
+          <button type="button" data-nf="space" aria-pressed="false" aria-label="Space thousands, dot decimal">1&nbsp;740.5</button>
+          <button type="button" data-nf="none" aria-pressed="false" aria-label="No thousands separator, dot decimal">1740.5</button>
+          <button type="button" data-nf="eu" aria-pressed="false" aria-label="European: space thousands, comma decimal">1&nbsp;740,5</button>
+        </div>
+      </div>
+      <div class="msrow">
         <div class="minw0"><div class="fw5">Machine settings file</div><div class="sub" id="machinfo">Printer's saved settings</div></div>
         <button class="btn" id="machopen" aria-expanded="false">Configure…</button>
       </div>

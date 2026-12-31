@@ -550,6 +550,7 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
     double r500 = -1.0;
     int t_tail_censored = 0;
     double t_tail = sgauto_wait_tail_ms_ex(wait_bins, wait_nbins, &r500, &t_tail_censored);
+    double sq_s = sgauto_sq_scale();
     int is_lowz = in_raft || (z_mm >= 0.0 && z_mm < 5.0);
 
     if (squish_g > 0.0)
@@ -558,7 +559,7 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
     /* A raft is useful for settling but must not train the resin estimate.
      * Ignore isolated splashes and windows too short to show a slow tail. */
     st->slow_tail = 0.0;
-    if (is_lowz && suction_state < 2 && squish_g >= 500.0 && r500 > 0.35 &&
+    if (is_lowz && suction_state < 2 && squish_g >= 500.0 * sq_s && r500 > 0.35 &&
         (!t_tail_censored || t_tail >= 800.0)) {
         st->slow_tail = sgauto_clampd((t_tail - 400.0) / 500.0, 0.0, 1.0) *
                         sgauto_clampd((r500 - 0.35) / 0.20, 0.0, 1.0);
@@ -575,7 +576,8 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
         /* Post-raft Low-Z regime (Z < 5 mm): build-plate proximity inflates squeeze-film
          * relaxation even for thin resins, so use conservative low-Z normalization and cap
          * at 1.80x until clean body samples (Z >= 5 mm) arrive. */
-        if (st->visc_body_n == 0 && t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) && squish_g >= 500.0) {
+        if (st->visc_body_n == 0 && t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) &&
+            squish_g >= 500.0 * sq_s) {
             double v_t = sgauto_clampd(0.55 + t_tail / 1350.0, 0.55, 1.80);
             double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.72, 0.55, 1.80) : v_t;
             double v_w = wait_s > 0.5 ? sgauto_clampd(0.60 + wait_s / 25.0, 0.60, 1.80) : v_t;
@@ -595,7 +597,7 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
         double ref_a = max_isl_cm2 >= 0.5 ? max_isl_cm2 : (cm2 >= 0.5 ? cm2 : 0.0);
         double v_inst = -1.0;
 
-        if (t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) && squish_g >= 200.0) {
+        if (t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) && squish_g >= 200.0 * sq_s) {
             /* Primary speed-invariant path using 100 ms/bin wait waveform */
             double v_t = sgauto_clampd(0.55 + t_tail / 420.0, 0.55, 2.50);
             double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.30, 0.55, 2.50) : v_t;

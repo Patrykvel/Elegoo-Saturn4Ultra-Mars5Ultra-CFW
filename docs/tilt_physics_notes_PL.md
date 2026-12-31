@@ -10,6 +10,7 @@ Sprawdzono w kodzie `HEAD` (`v1.5.6`, baza `5f2e555`). Przy zmianach nastaw spra
 |---|---|---|
 | **Aktualny kod i nastawy** | [sgauto.h](../mods/src/sgtap/sgauto.h) · [dynamic_tilt.txt](dynamic_tilt.txt) · ten plik | Jedyne źródło prawdy o działającym algorytmie `v1.5.6` |
 | **Plan kolejnej iteracji v2.1** | [plan_tilt_physics_v2.1.md](plans/plan_tilt_physics_v2.1.md) · [PL](plans/plan_tilt_physics_v2.1_PL.md) | Drabinka presetów, poprawki DL/Stefan/`MULTI_GATE`/chatter i test bloomingu |
+| **Roadmapa v2.2** | [plan_tilt_physics_v2.2.md](plans/plan_tilt_physics_v2.2.md) · [PL](plans/plan_tilt_physics_v2.2_PL.md) | Normalizacja `t_tail` po wielkości wyspy, `visc_idx` w `peel_log.csv`, `chatter` i weryfikacja M5U |
 | **Baza przypadków z logów** | [tilt_log_cases_PL.md](tilt_log_cases_PL.md) | Etykietowane okna warstw (*ground truth*) i cechy pod ML / symulator |
 | **Specyfikacja bazowa v2.0 + patenty** | [plan_tilt_physics_v2_PL.md](plans/plan_tilt_physics_v2_PL.md) · [EN](plans/plan_tilt_physics_v2.md) | Architektura v2.0, cytowania patentów i literatury (Mrázek, Wu et al., Formlabs, Prusa) |
 | **Przewodniki wizualne** | [tilt_physics_v2_PL.pdf](tilt_physics_v2_PL.pdf) · [tilt_algorithm_v2_PL.pdf](tilt_algorithm_v2_PL.pdf) · [tilt_control_guide_PL.md](tilt_control_guide_PL.md) | Materiały poglądowe dla użytkowników |

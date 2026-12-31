@@ -27,25 +27,31 @@ static void test_limit_geometry_scaling(void)
     assert(eff >= 4.59 && eff <= 4.61);
     assert(lim_mini >= 2670 && lim_mini <= 2690);
 
-    /* 3. Large plate (60 cm^2, peak_band 14) scales linearly at 0.75 slope above 6 cm^2 -> eff = 46.5, capped at 8000 g */
-    cfg.preset = SGAUTO_PRESET_DELICATE; /* 320 g/cm^2, lim_max = 8000 g */
+    /* 3. Large plate (60 cm^2, peak_band 14) scales linearly at 0.75 slope above 6 cm^2 -> eff = 46.5, capped at lim_max */
+    int cap_del = SP_LCD_AREA_CM2 < 160.0 ? 5000 : 8000;
+    int cap_bal = SP_LCD_AREA_CM2 < 160.0 ? 5500 : 8500;
+    int cap_tgh = SP_LCD_AREA_CM2 < 160.0 ? 6500 : 10000;
+    cfg.preset = SGAUTO_PRESET_DELICATE; /* 320 g/cm^2, lim_max = 8000 g (S4U) / 5000 g (M5U) */
     lim_3row = sgauto_limit_g(&cfg, 1, 60.0, 14.0, 3.0, 250.0, &eff);
     assert(eff >= 46.4 && eff <= 46.6);
-    assert(lim_3row == 8000);
+    assert(lim_3row == cap_del);
 
-    /* 4. Medium-large part (18 cm^2, peak_band 10): eff = 6 + 0.75*12 = 15.0 -> 250 + 320*15 = 5050 g */
+    /* 4. Medium-large part (18 cm^2, peak_band 10): eff = 6 + 0.75*12 = 15.0 -> 250 + 320*15 = 5050 g (capped at 5000 on M5U) */
     lim_1row = sgauto_limit_g(&cfg, 1, 18.0, 10.0, 3.0, 250.0, &eff);
     assert(eff >= 14.9 && eff <= 15.1);
-    assert(lim_1row >= 5040 && lim_1row <= 5060);
+    if (SP_LCD_AREA_CM2 < 160.0)
+        assert(lim_1row == 5000);
+    else
+        assert(lim_1row >= 5040 && lim_1row <= 5060);
 
-    /* 5. Huge solid monolith (50 cm^2 single island): per-preset lim_max 8000 / 8500 / 10000 g on S4U */
+    /* 5. Huge solid monolith (50 cm^2 single island): per-preset lim_max 8000/8500/10000 g (S4U) or 5000/5500/6500 g (M5U) */
     lim_mono = sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff);
     assert(eff >= 38.9 && eff <= 39.1);
-    assert(lim_mono == 8000);
+    assert(lim_mono == cap_del);
     cfg.preset = SGAUTO_PRESET_BALANCED;
-    assert(sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff) == 8500);
+    assert(sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff) == cap_bal);
     cfg.preset = SGAUTO_PRESET_TOUGH;
-    assert(sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff) == 10000);
+    assert(sgauto_limit_g(&cfg, 1, 50.0, 35.0, 35.0, 250.0, &eff) == cap_tgh);
 
     /* 6. Missing RLE image falls back cleanly inside safe clamps (250 + 480*8.5 = 4330 g) */
     cfg.preset = SGAUTO_PRESET_BALANCED;
@@ -807,7 +813,7 @@ static void test_geometry_aware_wait_and_clean_ret_ang(void)
     sgauto_state_reset(&st);
     st.raft_done = 1;
     st.visc_idx = 1.0;
-    st.last_squish_g = 250.0;
+    st.last_squish_g = 200.0;
     memset(&in, 0, sizeof in);
     in.bot_layers = 5;
     in.layer1 = 40;
@@ -935,6 +941,17 @@ static void test_m5u_squish_scale(void)
         assert(st.ret_s2_ds <= 55.0);
     else
         assert(st.ret_s2_ds >= 80.0);
+
+    /* Viscosity squish gates (500 g Low-Z, 200 g Body) scale by sq_scale() on M5U */
+    {
+        const int body_wave[12] = {100, 150, 120, 80, 55, 38, 25, 16, 10, 6, 4, 2};
+        sgauto_state_reset(&st);
+        sgauto_update_viscosity(&st, 0, 15.0, 4.0, 2.0, 0, 150.0, 38.0, 1.0, body_wave, 12);
+        if (SP_LCD_AREA_CM2 < 160.0)
+            assert(st.visc_body_n == 1 && st.visc_n == 1);
+        else
+            assert(st.visc_body_n == 0 && st.visc_n == 0);
+    }
 }
 
 int main(void)

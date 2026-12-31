@@ -12,6 +12,7 @@
 #   BUNDLE_ONLY=1 tools/build_mod.sh NAME -> build only out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + MD5SUMS (skips fakeroot, UBIFS, ChituUpgrade.bin)
 #   SSH=0 tools/build_mod.sh NAME        -> omits the optional SSH server (default 1: tools/build_ssh.sh, still OFF on the printer until enabled)
 #                                           SSH_KEYS=<file> = authorized_keys for the USB image (default: the placeholder, which is refused); never in the bundle
+#   BOOTMARK=1 tools/build_mod.sh NAME   -> USB image (all 6 targets): OrbitOS logo and name under the stock logo of the boot animation (default 0: tools/boot_mark.py)
 #   -> out/NAME/ChituUpgrade.bin + out/NAME/cfw_update_<target>_v<X.Y.Z>.tar.gz + out/NAME/MD5SUMS
 #
 # Steps: copy work/fs/customer under fakeroot (ownership kept), copy the overlay on top
@@ -75,6 +76,12 @@ if [ "$CPU_PATCH" = 1 ] && [ "$TARGET_CPU_PATCH" != 1 ]; then
     exit 2
 fi
 CPU_UI_MS="${CPU_UI_MS:-50}"
+BOOTMARK="${BOOTMARK:-0}"
+[ "$BOOTMARK" = 0 ] || [ "$BOOTMARK" = 1 ] || { echo "BOOTMARK must be 0 or 1"; exit 2; }
+if [ "$BOOTMARK" = 1 ]; then
+    case "$TARGET_ID" in m5u_*|s4u12k_*|s4u16k_*) ;; *) echo "error: BOOTMARK=1 is unsupported on $TARGET_ID" >&2; exit 2 ;; esac
+    [ "$BUNDLE_ONLY" = 0 ] || { echo "error: BOOTMARK=1 requires a full ChituUpgrade.bin image (unset BUNDLE_ONLY)" >&2; exit 2; }
+fi
 MULTIEXPO="${MULTIEXPO:-$TARGET_HAS_MULTIEXPO}"
 [ "$MULTIEXPO" = 0 ] || [ "$MULTIEXPO" = 1 ] || { echo "MULTIEXPO must be 0 or 1"; exit 2; }
 if [ "$MULTIEXPO" = 1 ] && [ "$TARGET_HAS_MULTIEXPO" != 1 ]; then
@@ -189,6 +196,7 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
             GF="$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"
             python3 tools/patch_gauge_40hz.py "$GF" "$GF" --dump-bl --version 1.1.6 --date 2026-12-20
         fi
+        if [ "$8" = 1 ]; then python3 tools/boot_mark.py "$2/customer" "$9"; fi
         # UBIFS keeps whole seconds only: round the new timestamps so the verify is exact
         T="@$(date +%s)"
         find "$2/customer/mod" "$2/customer/app0.sh" "$2/customer" -maxdepth 0 -exec touch -h -d "$T" {} +
@@ -196,7 +204,15 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
         (cd mods/customer && find . -type f ! -name "*:Zone.Identifier") | while read -r p; do touch -h -d "$T" "$2/customer/$p"; done
         if [ "$4" = 1 ]; then touch -h -d "$T" "$2/customer/resources/chitu"; fi
         if [ "$7" != 0 ]; then touch -h -d "$T" "$2/customer/resources/upgrade_cbd_app_lcd_strain_gauge_1.1.0.bin"; fi
-    ' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE" "$GAUGE40"
+        if [ "$8" = 1 ]; then
+            case "$9" in
+                m5u_*)    BM_RANGE="3001 3036" ;;
+                s4u12k_*) BM_RANGE="2801 2836" ;;
+                s4u16k_*) BM_RANGE="2801 2851" ;;
+            esac
+            for n in $(seq $BM_RANGE); do touch -h -d "$T" "$2/customer/resources/image/$n.png"; done
+        fi
+    ' sh "$WORK" "$B" "$EXTRA" "$CPU_PATCH" "$CPU_UI_MS" "$RELEASE" "$GAUGE40" "$BOOTMARK" "$TARGET_ID"
 
     python3 tools/build_volume.py "$WORK" customer "$B/customer.ubifs" --root "$B/customer" --state "$STATE"
     python3 tools/pack.py "$WORK" "$OUT" --only customer --replace customer="$B/customer.ubifs"
@@ -205,7 +221,7 @@ if [ "$BUNDLE_ONLY" = 0 ]; then
     $PY tools/unpack.py "$OUT" "$B/verify" --extract-fs > "$B/verify.log"
     tools/compare_fs.sh "$B/customer" "$STATE" "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot"
 
-    echo; echo "== changes vs stock (expected: app0.sh + mod/, + resources/chitu with CPU_PATCH=1)"
+    echo; echo "== changes vs stock (expected: app0.sh + mod/, + resources/chitu with CPU_PATCH=1, + boot animation frames with BOOTMARK=1)"
     tools/compare_fs.sh "$WORK/fs/customer" "$WORK/fs/customer.fakeroot" \
         "$B/verify/fs/customer" "$B/verify/fs/customer.fakeroot" || true
 

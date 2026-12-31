@@ -60,4 +60,4 @@ jobs:
       - name: Run Python unit tests (Ed25519, diag redaction, sgwebd security, image packer)
         run: |
           python3 tools/ed25519.py selftest
-          python3 -m unittest -v tools/test_diag_redaction.py tools/test_sgwebd_host.py tools/test_pack.py
+          python3 -m unittest -v tools/test_diag_redaction.py tools/test_sgwebd_host.py tools/test_pack.py tools/test_boot_mark.py

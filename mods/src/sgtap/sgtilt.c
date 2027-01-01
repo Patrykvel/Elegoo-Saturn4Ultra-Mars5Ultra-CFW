@@ -3925,23 +3925,29 @@ static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_
 
 #if SG_HAS_CPL
 /* Direct STAGE3 tilt release plan for Custom Print Loop (zero T_PROFPTR hacking). */
-static int sgtilt_cpl_plan_release(int layer0, double *out_deg, double *out_spd_ds, int *out_mode)
+static int sgtilt_cpl_plan_release(int layer0, double *out_deg, double *out_spd_ds,
+                                   double *out_ret_ds, int *out_mode)
 {
-    double deg, rel1 = 0.0, rel2 = 0.0, rel_ang = 0.0, spd;
+    double deg, ret1 = 0.0, ret2 = 0.0, ret_ang = 0.0;
+    double rel1 = 0.0, rel2 = 0.0, rel_ang = 0.0, spd, rspd;
     uint32_t pr;
     if (!tp_ok || !h_ok)
         return 0;
     deg = (double)HF(SG_MACH + 0x58);
     if (!(deg >= 40.0 && deg <= 180.0))
         deg = 140.0;
-    if (!tp_logical_stage(layer0, NULL, NULL, NULL, &rel1, &rel2, &rel_ang))
+    if (!tp_logical_stage(layer0, &ret1, &ret2, &ret_ang, &rel1, &rel2, &rel_ang))
         return 0;
     spd = (rel_ang > 0.0 && rel1 > 0.0) ? rel1 : (rel2 > 0.0 ? rel2 : rel1);
     if (!(spd >= 10.0 && spd <= 144.0))
         spd = 36.0;
+    rspd = (ret_ang > 0.0 && ret1 > 0.0) ? ret1 : (ret2 > 0.0 ? ret2 : ret1);
+    if (!(rspd >= 10.0 && rspd <= 144.0))
+        rspd = 36.0;
     pr = HW(T_PROFPTR);
     if (out_deg) *out_deg = deg;
     if (out_spd_ds) *out_spd_ds = spd;
+    if (out_ret_ds) *out_ret_ds = rspd;
     if (out_mode) *out_mode = (pr == T_PROF || pr == T_PROF + 0x38u) ? (int)HB(pr + 0x31) : 0;
     return 1;
 }

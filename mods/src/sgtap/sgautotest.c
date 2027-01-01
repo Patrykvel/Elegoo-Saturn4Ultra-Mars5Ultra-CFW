@@ -173,7 +173,7 @@ static void test_fep_lag_viscosity_hinge_and_overhang(void)
     assert(st.dw_grad >= 2.4 * 2.2 - 0.1 && st.dw_grad <= 5.5);
 
     /* Thin support forest on Fast at normal body height & normal viscosity -> fast Return S2 (128 deg/s, 16 deg clean body),
-     * 128 deg/s Release S1 & Geometry-Aware pure-support dw_grad (3.0x base = 13.5 g, noise-capped <= 18.3 g) */
+     * 128 deg/s Release S1 & Geometry-Aware pure-support dw_grad (capped at <= 12.0 g / 0.4 s = 30 g/s Band 3 ceiling) */
     st.visc_idx = 1.0;
     st.visc_n = 0;
     st.last_squish_g = 200.0;
@@ -188,7 +188,13 @@ static void test_fep_lag_viscosity_hinge_and_overhang(void)
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.rel_s1_ds == 128);
     assert(st.ret_s2_ds == 128 && st.ret_ang_deg == 16);
-    assert(st.dw_grad >= 13.4 && st.dw_grad <= 18.4);
+    assert(st.dw_grad >= 11.9 && st.dw_grad <= 12.05);
+
+    /* Detail islands >= 1.0 cm^2 stay on solid-wall Band 2 (no Geometry-Aware relaxation) */
+    in.max_isl_cm2 = 1.0;
+    in.nfloor_g = 0.5;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_grad >= 4.45 && st.dw_grad <= 4.55);
 
     /* Calibrated solid-wall dw_grad (max_isl >= 1.5 cm^2): 4.2-6.0 / 7.0-10.0 / 11.2-15.0 g/s on 40 Hz */
     in.nfloor_g = 0.5;
@@ -826,10 +832,10 @@ static void test_geometry_aware_wait_and_clean_ret_ang(void)
     in.peak_min = 350.0;
     in.gauge_hz = 40;
 
-    /* 1. Pure supports post-raft: dw_grad relaxed 3.0x on Fast (4.5 -> 13.5 g) */
+    /* 1. Pure supports post-raft: dw_grad relaxed on Fast (4.5 -> 11.95 g <= 30 g/s Band 3 ceiling) */
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 0.4 && st.dw_min == 0.4);
-    assert(st.dw_grad >= 13.4 && st.dw_grad <= 13.6);
+    assert(st.dw_grad >= 11.9 && st.dw_grad <= 12.05);
 
     /* 2. Solid wall (>= 1.5 cm^2): full blooming-calibrated strictness (Fast 4.5..6.0 g) */
     in.cm2 = 20.0;
@@ -847,7 +853,7 @@ static void test_geometry_aware_wait_and_clean_ret_ang(void)
     cfg.preset = SGAUTO_PRESET_DELICATE;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.ret_ang_deg == 18);
-    assert(st.dw_grad >= 6.2 && st.dw_grad <= 6.3); /* Delicate 2.5x on pure supports = 6.25 g */
+    assert(st.dw_grad >= 5.45 && st.dw_grad <= 5.55); /* Delicate 2.2x on pure supports = 5.50 g (<= 13.3 g/s) */
 
     /* 4. Raft remains untouched regardless of preset */
     sgauto_state_reset(&st);

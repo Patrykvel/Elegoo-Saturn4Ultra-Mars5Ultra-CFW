@@ -44,9 +44,11 @@ typedef struct {
     int      z_idle_val;
     int      n_tilt_move;
     double   last_tilt_deg, last_tilt_spd;
+    int      n_tilt_ret;
+    double   last_ret_deg, last_ret_spd;
     int      n_z_move;
     double   last_z_dst, last_z_spd;
-    int      seq_log[8]; /* 1=tilt_move, 2=z_move */
+    int      seq_log[8]; /* 1=tilt_move, 2=z_move, 3=tilt_return */
     int      seq_n;
 } mock_hal_t;
 
@@ -141,6 +143,15 @@ static void m_tilt_move(void *c, double deg, double spd)
     m->tilt_idle_val = 0;
     if (m->seq_n < 8) m->seq_log[m->seq_n++] = 1;
 }
+static void m_tilt_ret(void *c, double deg, double spd)
+{
+    mock_hal_t *m = (mock_hal_t *)c;
+    m->n_tilt_ret++;
+    m->last_ret_deg = deg;
+    m->last_ret_spd = spd;
+    m->tilt_idle_val = 0;
+    if (m->seq_n < 8) m->seq_log[m->seq_n++] = 3;
+}
 static int m_tilt_idle(void *c) { return ((mock_hal_t *)c)->tilt_idle_val; }
 static void m_z_move(void *c, double dst, double spd)
 {
@@ -156,7 +167,7 @@ static int m_z_idle(void *c) { return ((mock_hal_t *)c)->z_idle_val; }
 static const sgcpl_hal_t MOCK_HAL = {
     m_now, m_wait, m_heat, m_plan, m_stream, m_commit, m_fan, m_uv_on, m_uv_off, m_flags, m_temp,
     m_pass_done, m_layer_done,
-    m_plan_s3, m_tilt_move, m_tilt_idle, m_z_move, m_z_idle
+    m_plan_s3, m_tilt_move, m_tilt_ret, m_tilt_idle, m_z_move, m_z_idle
 };
 
 static void init_mock(mock_hal_t *m)
@@ -416,7 +427,7 @@ static void test_stage3_direct_tilt_and_hybrid_z(void)
     /* 1. Parallel mode (standard Tilt + Z simultaneous) */
     sgcpl_reset(&st); init_mock(&m);
     m.tilt_idle_val = 1; m.z_idle_val = 1;
-    m.s3_plan = (sgcpl_s3_plan_t){ 1, 200u, 150u, 140.0, 48.0, 5.0, 3.0, 0, 0 };
+    m.s3_plan = (sgcpl_s3_plan_t){ 1, 200u, 150u, 140.0, 48.0, 60.0, 5.0, 3.0, 0, 0, 0 };
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_ENTER, 7, -1, 1000u) == CPL_ACT_DELEGATE);
     /* Wait After Cure (100 < 200) */
     m.now = 1100u;
@@ -445,30 +456,36 @@ static void test_stage3_direct_tilt_and_hybrid_z(void)
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 7, -1, 1000u) == CPL_ACT_HANDOFF_STOCK_END);
     assert(st.s3_peels_done == 1 && st.s3_phase == CPL_S3_DONE);
 
-    /* 2. Sequential Hybrid Z-Lift (Tilt finishes first, THEN Z lifts) */
+    /* 2. Sequential Hybrid Z-Lift in Normal mode (Tilt Release -> Z-Lift -> Tilt Return -> Handoff) */
     sgcpl_reset(&st); init_mock(&m);
     m.tilt_idle_val = 1; m.z_idle_val = 1;
-    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 8.5, 4.0, 1, 1 };
+    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 64.0, 8.5, 4.0, 1, 1, 1 };
     sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_ENTER, 8, -1, 1000u);
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 8, -1, 1000u) == CPL_ACT_HANDLED);
-    assert(m.n_tilt_move == 1 && m.n_z_move == 0 && st.s3_phase == CPL_S3_PEEL);
+    assert(m.n_tilt_move == 1 && m.n_z_move == 0 && m.n_tilt_ret == 0 && st.s3_phase == CPL_S3_PEEL);
     /* Tilt finishes -> Z launches now! */
     m.tilt_idle_val = 1;
     m.now = 3000u;
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 8, -1, 1000u) == CPL_ACT_HANDLED);
     assert(m.n_z_move == 1 && m.last_z_dst == 8.5 && m.last_z_spd == 4.0 && st.s3_phase == CPL_S3_LIFT);
-    assert(m.seq_n == 2 && m.seq_log[0] == 1 && m.seq_log[1] == 2);
-    /* Z finishes -> Wait After Lift (0ms) -> handoff */
+    /* Z finishes -> Normal mode launches Tilt Return (140 -> 0 deg)! */
     m.z_idle_val = 1;
     m.now = 3500u;
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 8, -1, 1000u) == CPL_ACT_HANDLED);
+    assert(m.n_tilt_ret == 1 && m.last_ret_deg == 140.0 && m.last_ret_spd == 64.0 && st.s3_phase == CPL_S3_RETURN);
+    assert(m.seq_n == 3 && m.seq_log[0] == 1 && m.seq_log[1] == 2 && m.seq_log[2] == 3);
+    /* Tilt Return finishes -> Wait After Lift (0ms) -> handoff */
+    m.tilt_idle_val = 1;
+    m.now = 5500u;
+    assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 8, -1, 1000u) == CPL_ACT_HANDLED);
+    assert(st.s3_phase == CPL_S3_WAIT_LIFT);
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 8, -1, 1000u) == CPL_ACT_HANDOFF_STOCK_END);
     assert(st.s3_peels_done == 1);
 
     /* 3. Watchdog timeout in CPL_S3_PEEL (30000 ms) */
     sgcpl_reset(&st); init_mock(&m);
     m.tilt_idle_val = 1; m.z_idle_val = 1;
-    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 5.0, 3.0, 0, 0 };
+    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 60.0, 5.0, 3.0, 0, 0, 0 };
     sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_ENTER, 9, -1, 1000u);
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 9, -1, 1000u) == CPL_ACT_HANDLED);
     assert(st.s3_phase == CPL_S3_PEEL);
@@ -481,7 +498,7 @@ static void test_stage3_direct_tilt_and_hybrid_z(void)
     /* 4. Watchdog timeout in CPL_S3_LIFT (30000 ms) */
     sgcpl_reset(&st); init_mock(&m);
     m.tilt_idle_val = 1; m.z_idle_val = 1;
-    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 8.5, 4.0, 1, 1 };
+    m.s3_plan = (sgcpl_s3_plan_t){ 1, 0u, 0u, 140.0, 24.0, 60.0, 8.5, 4.0, 1, 0, 1 };
     sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_ENTER, 10, -1, 1000u);
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 10, -1, 1000u) == CPL_ACT_HANDLED);
     m.tilt_idle_val = 1;

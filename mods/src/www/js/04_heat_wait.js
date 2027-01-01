@@ -487,8 +487,9 @@ function waitRender() {
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
     const earlyAct = !taOn && printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
     const cooling = !!(H && H.hp && W.active && W.settled && !W.fixed);
-    const gTgt = taOn ? TA.dwg : effGrad(W, W.active ? W.layer : curL);
-    const wTgt = taOn ? TA.dww : W.win;
+    const gTgt = (W.active && W.tg > 0) ? W.tg : (taOn ? TA.dwg : effGrad(W, W.active ? W.layer : curL));
+    const wTgt = (W.active && W.tw > 0) ? W.tw : (taOn ? TA.dww : W.win);
+    const rmAct = !!(W.active && W.rm);
     const mTgt = taOn ? TA.dwm : effMin(W, curL);
     const mxTgt = taOn ? TA.dwmx : effMax(W, curL);
     liveNow = W.active ? (W.fixed ? `Layer ${sessionLayerNumber(W.layer)}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
@@ -498,6 +499,7 @@ function waitRender() {
     livePct = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
     liveGrad = W.active && !W.fixed
       ? (cooling ? `Settled · waiting for heater off before UV` :
+        rmAct ? `Force rate <b>${W.g >= 0 ? W.g.toFixed(2) + " g/s" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g/s` :
         `Force variation <b>${W.g >= 0 ? (W.g * wTgt).toFixed(2) + " g" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g${taOn ? (TA.raft ? " (Auto-N raft)" : " (Full Auto)") : earlyAct ? ` (early L1–${en})` : ""}`)
       : `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
         (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");

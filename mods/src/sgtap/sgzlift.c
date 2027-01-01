@@ -54,7 +54,7 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
 {
     int layer, st, flag;
     (void)now_ms;
-    if (!zl_ok || sgcpl_is_active())
+    if (!zl_ok)
         return;
     zl.idle_n = 0;
     layer = HI(P + W_LAYER);
@@ -112,7 +112,7 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
 
 #if SG_HAS_CPL
 /* Compute Z single-rise target natively for CPL STAGE3 without mutating P+ZL_LIFTP/ZL_LSPD. */
-static void sgzl_cpl_adjust(uintptr_t P, int layer, double *z_dst, double *z_spd)
+static void __attribute__((unused)) sgzl_cpl_adjust(uintptr_t P, int layer, double *z_dst, double *z_spd)
 {
     float drop, lift, ld, step = 0.0f;
     int bot = 0, tr = 0, why = 0;

@@ -150,15 +150,29 @@ static void zc_save(void)
     write_small(path, line, n);
 }
 
+static int zc_tilt_deg(double *out_deg)
+{
+    uint32_t p = HW(SG_Z_PTR + 4u);
+    double d, deg;
+    if (p < 0x100000u || p > 0x10000000u || (p & 3u))
+        return 0;
+    d = *(volatile double *)(uintptr_t)(p + SG_AX_MM_PER_STEP);
+    if (!(d > 1e-5 && d < 1.0) || !HB(p + SG_AX_HOMED))
+        return 0;
+    deg = (double)HI(p + SG_AX_POS_STEPS) * d;
+    if (!(deg >= -30.0 && deg <= 360.0))
+        return 0;
+    if (out_deg)
+        *out_deg = deg;
+    return 1;
+}
+
 static int zc_tilt_is_zero(void)
 {
-    int32_t x;
-    if (!t_ok)
+    double deg = 0.0;
+    if (!zc_tilt_deg(&deg))
         return 0;
-    t_lock_spi();
-    x = t_read(R_XACTUAL);
-    t_unlock_spi();
-    return (x >= -2 && x <= 2);
+    return (deg >= -1.5 && deg <= 1.5);
 }
 
 static uint64_t cpl_s1_t0_ms = 0u;
@@ -166,6 +180,8 @@ static double   cpl_s1_cur_pk_g = 0.0;
 static int      cpl_s1_obs = 0;
 static uint32_t cpl_s1_last_ms = 0u;
 static double   cpl_s1_last_pk_g = 0.0;
+static double   cpl_s1_prev_isl = 0.0;
+static int      zc_s1_watch = 0;
 
 static void zc_peek_comp_g(double *force_g, uint64_t *age_ms)
 {
@@ -242,7 +258,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
         cpl_s1_obs = 0;
     }
 
-    if (!zc_ok || (!zc_cfg.squish_on && !zc_s1_active && !zc_s1_wait_tilt && !zc_s1_aborted))
+    if (!zc_ok || (!zc_cfg.squish_on && !zc_s1_active && !zc_s1_wait_tilt && !zc_s1_aborted && !zc_s1_watch))
         return orig(fsm, msg);
 
     if (ev == CPL_EV_ENTER) {
@@ -250,20 +266,36 @@ static int cpl_stage1_hook(void *fsm, void *msg)
         zc_s1_active = 0;
         zc_s1_wait_tilt = 0;
         zc_s1_aborted = 0;
+        zc_s1_watch = 0;
         zc_prev_ms = 0u;
         sgzc_reset_layer(&zc_st);
         r = orig(fsm, msg);
         if (sg_gauge_hz() >= 20) {
-            int zok = 0;
+            int zok = 0, ebot = 0, etrans = 0, have_g = 0;
+            int layer0 = HI(P + SG_PO_LAYER);
+            struct lp_geom lg;
             double z_now = zm_live_mm(&zok);
             double z_zero = 0.0;
             double z_tgt = (double)HF(P + SG_PO_ZT);
+            memset(&lg, 0, sizeof lg);
+            have_g = sgla_geom_for_layer(layer0, &lg) || sglayer_geom(&lg);
+            sgexpo_eff_layers(P, &ebot, &etrans);
             if (zok && zm_zero_mm(&z_zero) &&
                 z_now > z_tgt + 0.05 && z_tgt >= z_zero - 0.05 && z_tgt < SG_Z_MAX_MM) {
-                /* Stop stock's competing Z descent so Tilt Return finishes to 0 deg before Z-Squish */
-                ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
-                zc_s1_wait_tilt = 1;
+                if (sgzc_should_squish(&zc_cfg, layer0 < ebot,
+                                       cpl_st.last_wait_ms, cpl_s1_last_pk_g,
+                                       have_g, lg.max_isl_cm2, cpl_s1_prev_isl)) {
+                    /* Heavy/slow-wait layer: stop stock Z so Tilt Return finishes to 0 deg before Z-Squish */
+                    ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
+                    zc_s1_wait_tilt = 1;
+                } else {
+                    /* Light/fast-wait layer: 0.0 s overhead stock descent with 40 Hz reactive safety brake */
+                    zc_st.layers_skipped++;
+                    zc_s1_watch = 1;
+                }
             }
+            if (have_g && lg.max_isl_cm2 > 0.0)
+                cpl_s1_prev_isl = lg.max_isl_cm2;
         }
         cpl_sync_busy();
         return r;
@@ -275,6 +307,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
             zc_s1_wait_tilt = 0;
             zc_s1_aborted = 0;
         }
+        zc_s1_watch = 0;
         sgzc_reset_layer(&zc_st);
         cpl_sync_busy();
         return orig(fsm, msg);
@@ -293,8 +326,63 @@ static int cpl_stage1_hook(void *fsm, void *msg)
         cpl_sync_busy();
     }
 
-    if (!zc_s1_active)
+    if (!zc_s1_active) {
+        /* Reactive 40 Hz brake on skipped light layers (only triggers if force unexpectedly spikes) */
+        if (zc_s1_watch && zc_cfg.squish_on && cpl_s1_cur_pk_g >= zc_cfg.f_cap_g * 0.80) {
+            int zok = 0, z0ok = 0;
+            double z_now = zm_live_mm(&zok), z_zero = 0.0;
+            double z_tgt = (double)HF(P + SG_PO_ZT);
+            z0ok = zm_zero_mm(&z_zero);
+            if (zok && z0ok && z_tgt >= z_zero - 0.05 && z_tgt < SG_Z_MAX_MM) {
+                sgzc_in_t in;
+                sgzc_cmd_t cmd;
+                double fg = 0.0, df = 0.0, d_step = 0.0;
+                uint64_t age = 9999u;
+                uint32_t zp = z_axis(&d_step);
+                double fk = s_active ? s_k : w_k;
+                int32_t fths = HI(SG_MACH + SG_MS_FOREIGN);
+                zc_read_gauge(&fg, &df, &age);
+                memset(&in, 0, sizeof in);
+                in.now_ms = raw_us() / 1000u;
+                in.is_40hz = (sg_gauge_hz() >= 20);
+                in.z_homed = zp ? (HB(zp + SG_AX_HOMED) != 0) : 0;
+                in.z_armed = (HI(SG_Z_ARMED) != 0);
+                in.z_idle = ((int (*)(int))(uintptr_t)SG_AXIS_IDLE)(0);
+                in.tilt_is_zero = zc_tilt_is_zero();
+                in.z_now_mm = z_now;
+                in.z_zero_mm = z_zero;
+                in.z_target_mm = z_tgt;
+                in.z_max_mm = SG_Z_MAX_MM;
+                in.foreign_cap_g = (fk > 0.0 && fths > 0) ? ((double)fths * 100.0 / fk) : 0.0;
+                in.gauge_fresh = (age <= 100u);
+                in.gauge_age_ms = age;
+                in.force_comp_g = fg;
+                in.df_dt_gs = df;
+                sgzc_phase_t rph = sgzc_reactive_brake(&zc_st, &zc_cfg, &in, &cmd);
+                if (rph == SGZC_ABORT_FORCE) {
+                    int l1 = HI(P + SG_PO_LAYER) + 1;
+                    char amsg[96], araw[96];
+                    ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
+                    zc_s1_watch = 0;
+                    zc_s1_aborted = 0;
+                    cpl_sync_busy();
+                    snprintf(amsg, sizeof amsg, "Z-Squish force limit exceeded on layer %d (%.0f g) — paused", l1, fg);
+                    snprintf(araw, sizeof araw, "zc_rbrk_abort L%d fg=%.0f", l1, fg);
+                    alert_add(6, "cpl", amsg, araw);
+                    sg_sdcp_action("pause", l1, "zc_force_abort");
+                    return orig(fsm, msg);
+                }
+                if (rph == SGZC_HOLD) {
+                    ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
+                    zc_s1_watch = 0;
+                    zc_s1_active = 1;
+                    cpl_sync_busy();
+                    return 0;
+                }
+            }
+        }
         return orig(fsm, msg);
+    }
 
     /* Run closed-loop Z-Squish only when descending from above z_target */
     {
@@ -350,11 +438,11 @@ static int cpl_stage1_hook(void *fsm, void *msg)
             int l1 = HI(P + SG_PO_LAYER) + 1;
             ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
             zc_s1_active = 0;
-            zc_s1_aborted = 1;
+            zc_s1_aborted = 0;
             cpl_sync_busy();
             alert_add(6, "zctrl", "Z-Squish hard force cap exceeded — Z stopped, pause requested", "zctrl_force_cap");
             sg_sdcp_action("pause", l1, "zctrl_force_cap");
-            return 0;
+            return orig(fsm, msg);
         }
         if (ph == SGZC_FALLBACK) {
             zc_s1_active = 0;
@@ -898,6 +986,19 @@ static void cpl_h_uv_off(void *ctx)
 
 static void cpl_h_uv_on(void *ctx, uint8_t pwm)
 {
+    {
+        double tdeg = 0.0;
+        if (zc_tilt_deg(&tdeg) && (tdeg < -2.0 || tdeg > 2.0)) {
+            int l1 = ctx ? (HI((uintptr_t)ctx + SG_PO_LAYER) + 1) : 0;
+            char amsg[96], araw[96];
+            cpl_h_uv_off(ctx);
+            snprintf(amsg, sizeof amsg, "CPL UV blocked on L%d: tilt at %.1f deg (not 0) — paused", l1, tdeg);
+            snprintf(araw, sizeof araw, "cpl_uv_tilt_guard L%d deg=%.1f", l1, tdeg);
+            alert_add(6, "cpl", amsg, araw);
+            sg_sdcp_action("pause", l1, "cpl_tilt_not_zero");
+            return;
+        }
+    }
     ((void (*)(int, int))(uintptr_t)SG_MX_UVON)(2, (int)pwm);
 #ifdef SGTAP_AA
     {
@@ -950,16 +1051,16 @@ static double cpl_h_uv_temp_c(void *ctx)
 static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
 {
     uintptr_t P = (uintptr_t)ctx;
-    double deg = 0.0, spd = 0.0, z_zero = 0.0;
+    double deg = 0.0, spd = 0.0, ret_spd = 0.0, z_zero = 0.0;
     int tmode = 0;
     float wac, wal, z_dst, z_spd;
 
     if (!P || (P & 3u) || !out)
         return -1;
-    if (!sgtilt_cpl_plan_release(layer0, &deg, &spd, &tmode))
+    if (!sgtilt_cpl_plan_release(layer0, &deg, &spd, &ret_spd, &tmode))
         return -1;
-    if (tmode != 0 || !zc_ok || !zc_cfg.hybrid_on)
-        return 1; /* Delegate Normal mode (tmode=1) and non-Hybrid prints to stock STAGE3 + t_ops[3] 100 Hz Tilt Physics + native 0x7ad68 peel recorder */
+    if ((tmode != 0 && tmode != 1) || !zc_ok || !zc_cfg.hybrid_on)
+        return 1; /* Delegate rare Z-first mode (tmode=2) and non-Hybrid prints to stock STAGE3 + t_ops[3] 100 Hz Tilt Physics */
 
     wac = HF(P + SG_PO_WAC);
     wal = HF(P + SG_PO_WAL);
@@ -969,9 +1070,6 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
     z_spd = HF(P + ZL_LSPD);
     if (!(z_dst >= -5.0f && z_dst < (float)SG_Z_MAX_MM)) z_dst = 0.0f;
     if (!(z_spd > 0.0f && z_spd <= 30.0f)) z_spd = 0.0f;
-    float z_dst2 = HF(P + ZL_LIFTP2);
-    float z_spd2 = HF(P + ZL_LSPD2);
-    int has_z2 = (z_spd2 > 0.0f && (z_dst2 > 0.001f || z_dst2 < -0.001f));
 
     memset(out, 0, sizeof *out);
     out->valid = 1;
@@ -979,9 +1077,11 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
     out->wait_after_lift_ms = (uint32_t)wal;
     out->tilt_deg = deg;
     out->tilt_spd_ds = spd;
+    out->ret_spd_ds = ret_spd;
     out->z_dst_mm = (double)z_dst;
     out->z_spd_mms = (double)z_spd;
     out->z_after_tilt = (tmode == 1) ? 1 : 0;
+    out->tilt_return_in_s3 = (tmode == 1) ? 1 : 0;
 
     /* Conditional sequential Hybrid Z-Lift (clamped to SG_Z_MAX_MM - 2.0, zero P+ZL_LIFTP mutation) */
     if (zc_ok && zc_cfg.hybrid_on && !SG_READONLY && zm_zero_mm(&z_zero)) {
@@ -1004,10 +1104,8 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
             zc_st.hybrid_lifts++;
         }
     }
-    if (!out->is_hybrid && has_z2)
-        return 1; /* cleanly delegate 2-stage slicer Z-Lift layers to stock STAGE3 so they never under-lift */
     if (!out->is_hybrid)
-        sgzl_cpl_adjust(P, layer0, &out->z_dst_mm, &out->z_spd_mms);
+        return 1; /* Non-hybrid layers use stock STAGE3 + t_ops[3] 100 Hz Tilt Physics + native 0x7ad68 peel recorder */
     if (out->z_spd_mms > 0.0 && zm_zero_mm(&z_zero)) {
         double lo = out->is_hybrid ? z_zero : (z_zero - 0.05);
         if (out->z_dst_mm < lo)
@@ -1023,6 +1121,13 @@ static void cpl_h_tilt_move(void *ctx, double deg, double spd_ds)
     (void)ctx;
     set_phase("lift");
     ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(1, 0, (float)deg, (float)spd_ds);
+}
+
+static void cpl_h_tilt_return(void *ctx, double deg, double spd_ds)
+{
+    (void)ctx;
+    set_phase("rest");
+    ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(1, 29, (float)(-2.0 * deg), (float)spd_ds);
 }
 
 static int cpl_h_tilt_idle(void *ctx)
@@ -1059,6 +1164,7 @@ static const sgcpl_hal_t cpl_hal = {
     cpl_h_on_layer_done,
     cpl_h_plan_stage3,
     cpl_h_tilt_move,
+    cpl_h_tilt_return,
     cpl_h_tilt_idle,
     cpl_h_z_move,
     cpl_h_z_idle
@@ -1110,8 +1216,6 @@ static int cpl_stage3_hook(void *fsm, void *msg)
     cpl_fsm_fn orig = (cpl_fsm_fn)(uintptr_t)SG_FSM_S3_FN;
     uintptr_t P;
     int ev, emode, layer0;
-    uint64_t t0;
-    sgcpl_act_t act;
 
     if (!cpl_ok || SG_READONLY || !fsm || !msg)
         return orig(fsm, msg);
@@ -1122,20 +1226,42 @@ static int cpl_stage3_hook(void *fsm, void *msg)
     ev = HI((uintptr_t)msg);
     emode = HI(SG_UI + SG_UI_EMODE);
     layer0 = HI(P + SG_PO_LAYER);
-    t0 = read_u64(P + SG_PO_S3_T0);
 
-    act = sgcpl_on_stage3(&cpl_st, &cpl_hal, (void *)P, ev, layer0, emode, t0);
-    cpl_sync_busy();
-    if (act == CPL_ACT_HANDLED)
-        return 0;
-    if (act == CPL_ACT_HANDOFF_STOCK_END) {
-        /* Hand off to stock STAGE3 sub==3 elapsed path (layer++, pause, last-layer STOPPING, STAGE1 transition) */
-        HB(P + SG_PO_S3_SUB) = 3u;
-        HW(P + SG_PO_S3_T0) = 0u;
-        HW(P + SG_PO_S3_T0 + 4u) = 0u;
-        __sync_synchronize();
-        return orig(fsm, msg);
+    /* Apply Hybrid Z-Lift natively via stock STAGE3 (P+ZL_LIFTP/ZL_LSPD) so stock chitu runs
+     * its exact Tilt Release + Hybrid Z-Lift + 2-stage Tilt Return + 0x7ad68 peel recorder
+     * identically in both Normal (tmode=1) and Fast (tmode=0) modes. */
+    if (ev == CPL_EV_ENTER && emode == -1 && zc_ok && zc_cfg.hybrid_on) {
+        double z_zero = 0.0;
+        if (zm_zero_mm(&z_zero)) {
+            int bot = 0, tr = 0;
+            double z_tgt = (double)HF(P + SG_PO_ZT), lift_dst = 0.0;
+            struct lp_geom lg;
+            unsigned la_fl = 0u;
+            int suc_st = sgtilt_suction_protect_active() ? 2 : 0;
+            double prev_pk = sgtilt_last_peel_peak_g();
+            int cav_p = (sgla_window_for_layer(layer0, &la_fl, NULL) && (la_fl & 8u)) ? 1 : 0;
+            int have_g = sgla_geom_for_layer(layer0, &lg) || sglayer_geom(&lg);
+            float z_spd2 = HF(P + ZL_LSPD2);
+            sgexpo_eff_layers(P, &bot, &tr);
+            if (!(z_spd2 > 0.0f) &&
+                sgzc_plan_hybrid_lift(&zc_cfg, layer0 < bot + tr, suc_st, cav_p,
+                                      have_g ? lg.cm2 : 0.0, prev_pk,
+                                      z_tgt, z_zero, SG_Z_MAX_MM, &lift_dst)) {
+                if (lift_dst < z_zero)
+                    lift_dst = z_zero;
+                if (lift_dst > SG_Z_MAX_MM - 2.0)
+                    lift_dst = SG_Z_MAX_MM - 2.0;
+                HF(P + ZL_LIFTP) = (float)lift_dst;
+                HF(P + ZL_LSPD) = (float)zc_cfg.v_fast_mms;
+                __sync_synchronize();
+                zc_st.hybrid_lifts++;
+                cpl_st.s3_peels_done++;
+            }
+        }
     }
+    cpl_st.s3_phase = (ev == CPL_EV_ENTER) ? CPL_S3_WAIT_CURE :
+                      (ev == CPL_EV_EXIT || ev == CPL_EV_STOP) ? CPL_S3_IDLE : cpl_st.s3_phase;
+    cpl_sync_busy();
     return orig(fsm, msg);
 }
 
@@ -1145,10 +1271,17 @@ static void sgcpl_init(void)
     double v[5];
     if (cpl_inited)
         return;
+    if (!in_chitu) {
+        cpl_inited = 1;
+        return;
+    }
+    if (!w_ok)
+        return; /* wait_init() runs asynchronously on wait_thread; retry on next 4 Hz tick */
     cpl_inited = 1;
     sgzc_cfg_defaults(&zc_cfg);
+    zc_cfg.max_settle_ms = 0u; /* STAGE2 40 Hz Dynamic Wait handles post-arrival settling (no double-wait) */
     sgzc_reset(&zc_st);
-    if (!in_chitu || !w_ok || access(CPL_DISABLE, F_OK) == 0)
+    if (access(CPL_DISABLE, F_OK) == 0)
         return;
     for (unsigned i = 0; i < sizeof cpl_sig_target / sizeof cpl_sig_target[0]; i++)
         if (HW(cpl_sig_target[i].a) != cpl_sig_target[i].w)
@@ -1202,9 +1335,11 @@ static void sgcpl_tick(void)
         zc_s1_active = 0;
         zc_s1_wait_tilt = 0;
         zc_s1_aborted = 0;
+        zc_s1_watch = 0;
         cpl_s1_obs = 0;
         cpl_s1_last_ms = 0u;
         cpl_s1_last_pk_g = 0.0;
+        cpl_s1_prev_isl = 0.0;
         cpl_fsm_busy = 0;
         return;
     }
@@ -1322,10 +1457,10 @@ static void sgzctrl_cmd(const char *c, char *res, size_t len)
         zc_save();
         snprintf(res, len, "zctrl off");
     } else if (strncmp(c, "status", 6) == 0) {
-        snprintf(res, len, "zctrl sq=%d hyb=%d fcap=%.0f cush=%.2f hlift=%.1f done=%u hyb_n=%u stops=%u ab=%u",
+        snprintf(res, len, "zctrl sq=%d hyb=%d fcap=%.0f cush=%.2f hlift=%.1f done=%u skip=%u rbrk=%u hyb_n=%u stops=%u ab=%u",
                  zc_cfg.squish_on, zc_cfg.hybrid_on, zc_cfg.f_cap_g, zc_cfg.cushion_mm, zc_cfg.hybrid_lift_mm,
-                 (unsigned)zc_st.layers_squished, (unsigned)zc_st.hybrid_lifts,
-                 (unsigned)zc_st.stops_n, (unsigned)zc_st.aborts);
+                 (unsigned)zc_st.layers_squished, (unsigned)zc_st.layers_skipped, (unsigned)zc_st.reactive_brakes,
+                 (unsigned)zc_st.hybrid_lifts, (unsigned)zc_st.stops_n, (unsigned)zc_st.aborts);
     } else {
         int n = parse_nums(c, v, 5);
         if (n < 2) {
@@ -1345,21 +1480,24 @@ static void sgzctrl_cmd(const char *c, char *res, size_t len)
 
 static int sgcpl_json(char *buf, size_t len)
 {
+    double tdeg = 0.0;
     if (!cpl_ok)
         return snprintf(buf, len, ",\"cpl\":null");
+    (void)zc_tilt_deg(&tdeg);
     return snprintf(buf, len,
-                    ",\"cpl\":{\"on\":%d,\"hook\":%d,\"ph\":%d,\"s3\":%d,\"mp\":%d,\"l\":%d,\"w_ms\":%u,\"s1_ms\":%u,\"s1_pk\":%.1f,"
+                    ",\"cpl\":{\"on\":%d,\"hook\":%d,\"ph\":%d,\"s3\":%d,\"mp\":%d,\"l\":%d,\"tdeg\":%.1f,\"w_ms\":%u,\"s1_ms\":%u,\"s1_pk\":%.1f,"
                     "\"done\":%u,\"pass\":%u,\"peel\":%u,\"fb\":%u,\"ab\":%u,\"err\":%d,"
                     "\"zc\":{\"ok\":%d,\"sq\":%d,\"hyb\":%d,\"fcap\":%.0f,\"cush\":%.2f,"
-                    "\"hlift\":%.1f,\"ph\":%d,\"done\":%u,\"hyb_n\":%u,\"stops\":%u,\"ab\":%u}}",
+                    "\"hlift\":%.1f,\"ph\":%d,\"done\":%u,\"skip\":%u,\"rbrk\":%u,\"hyb_n\":%u,\"stops\":%u,\"ab\":%u}}",
                     cpl_on, sgcpl_is_active(), (int)cpl_st.s2_phase, (int)cpl_st.s3_phase,
-                    (int)cpl_mp.kind, cpl_st.layer0, (unsigned)cpl_st.last_wait_ms,
+                    (int)cpl_mp.kind, cpl_st.layer0, tdeg, (unsigned)cpl_st.last_wait_ms,
                     (unsigned)cpl_s1_last_ms, cpl_s1_last_pk_g,
                     (unsigned)cpl_st.layers_done, (unsigned)cpl_st.passes_done,
                     (unsigned)cpl_st.s3_peels_done,
                     (unsigned)cpl_st.fallbacks, (unsigned)cpl_st.aborts, cpl_st.last_err,
                     zc_ok, zc_cfg.squish_on, zc_cfg.hybrid_on, zc_cfg.f_cap_g, zc_cfg.cushion_mm,
                     zc_cfg.hybrid_lift_mm, (int)zc_st.phase, (unsigned)zc_st.layers_squished,
+                    (unsigned)zc_st.layers_skipped, (unsigned)zc_st.reactive_brakes,
                     (unsigned)zc_st.hybrid_lifts, (unsigned)zc_st.stops_n, (unsigned)zc_st.aborts);
 }
 

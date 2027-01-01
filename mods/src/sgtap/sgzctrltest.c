@@ -101,9 +101,9 @@ static void test_hard_safety_guards(void)
     sgzc_cfg_defaults(&cfg);
     cfg.squish_on = 1;
 
-    /* 1. Hard force cap (1500 g) -> instant stop + ABORT_FORCE */
+    /* 1. Hard force cap (5000 g) -> instant stop + ABORT_FORCE */
     sgzc_reset(&st); base_in(&in);
-    in.force_comp_g = 1520.0;
+    in.force_comp_g = 5050.0;
     assert(sgzc_squish_step(&st, &cfg, &in, &cmd) == SGZC_ABORT_FORCE);
     assert(cmd.do_stop == 1 && st.aborts == 1);
 
@@ -163,6 +163,66 @@ static void test_hybrid_z_lift_policy(void)
     printf("  [ok] Hybrid Z-Lift policy (bottom skip, clean tilt, suction/cav_persist, M5U Zmax clamp)\n");
 }
 
+static void test_adaptive_gate_and_reactive_brake(void)
+{
+    sgzc_cfg_t cfg;
+    sgzc_state_t st;
+    sgzc_in_t in;
+    sgzc_cmd_t cmd;
+
+    sgzc_cfg_defaults(&cfg);
+    cfg.squish_on = 1;
+
+    /* Self-calibrating gate: bottom, prev_wait >= 2000 ms, anti-ping-pong prev_s1_pk >= 50% f_cap, or solid jump */
+    assert(sgzc_should_squish(&cfg, 1, 0u, 0.0, 1, 21.4, 0.0) == 1);          /* bottom layer */
+    assert(sgzc_should_squish(&cfg, 0, 11800u, 100.0, 1, 9.1, 9.1) == 1);    /* wait >= 2s */
+    assert(sgzc_should_squish(&cfg, 0, 800u, 320.0, 1, 9.1, 9.1) == 1);      /* anti-ping-pong: force >= 300g */
+    assert(sgzc_should_squish(&cfg, 0, 600u, 120.0, 1, 10.0, 10.0) == 0);    /* thin warm resin: wait < 2s & low force -> 0.0s skip! */
+    assert(sgzc_should_squish(&cfg, 0, 420u, 3.0, 1, 0.5, 0.5) == 0);        /* light body layer -> 0.0s skip */
+    assert(sgzc_should_squish(&cfg, 0, 4500u, 100.0, 1, 3.0, 3.0) == 1);     /* cold thick resin on small 3 cm^2 -> wait >= 2s engages */
+    assert(sgzc_should_squish(&cfg, 0, 420u, 3.0, 1, 15.0, 0.5) == 1);       /* sudden support->solid jump (>=8 cm^2 & >=2x prev) */
+    assert(sgzc_should_squish(&cfg, 0, 420u, 100.0, 0, 0.0, 0.0) == 0);      /* unknown geom, low wait & low force -> skip */
+
+    /* max_settle_ms == 0 finishes immediately on arrival (hands settling to CPL Dynamic Wait 40 Hz) */
+    {
+        sgzc_cfg_t c0 = cfg;
+        c0.max_settle_ms = 0u;
+        sgzc_reset(&st); base_in(&in);
+        in.z_now_mm = 10.2; in.force_comp_g = 100.0;
+        assert(sgzc_squish_step(&st, &c0, &in, &cmd) == SGZC_CLOSED);
+        in.now_ms = 1500u; in.z_now_mm = 10.001; in.df_dt_gs = -80.0;
+        assert(sgzc_squish_step(&st, &c0, &in, &cmd) == SGZC_DONE);
+        assert(st.layers_squished == 1);
+    }
+
+    /* Reactive brake: benign force -> SGZC_IDLE (stock runs full speed) */
+    sgzc_reset(&st); base_in(&in);
+    in.z_now_mm = 10.3; in.force_comp_g = 220.0;
+    assert(sgzc_reactive_brake(&st, &cfg, &in, &cmd) == SGZC_IDLE);
+    assert(cmd.do_stop == 0 && st.reactive_brakes == 0);
+
+    /* Unexpected compression spike >= f_cap -> SGZC_HOLD, then seamlessly finishes via sgzc_squish_step */
+    in.now_ms = 2000u; in.force_comp_g = 630.0;
+    assert(sgzc_reactive_brake(&st, &cfg, &in, &cmd) == SGZC_HOLD);
+    assert(cmd.do_stop == 1 && st.reactive_brakes == 1 && st.stops_n == 1);
+    in.now_ms = 2500u; in.force_comp_g = 350.0; in.df_dt_gs = -15.0; in.z_idle = 1;
+    assert(sgzc_squish_step(&st, &cfg, &in, &cmd) == SGZC_CLOSED);
+    assert(cmd.do_move == 1 && fabs(cmd.speed_mms - cfg.v_min_mms) < 1e-4);
+    in.now_ms = 3000u; in.z_now_mm = 10.001; in.df_dt_gs = -8.0;
+    assert(sgzc_squish_step(&st, &cfg, &in, &cmd) == SGZC_SETTLE);
+    in.now_ms = 3100u; in.df_dt_gs = -5.0;
+    assert(sgzc_squish_step(&st, &cfg, &in, &cmd) == SGZC_DONE);
+    assert(st.layers_squished == 1);
+
+    /* Reactive brake hard cap (5000 g) -> ABORT_FORCE */
+    sgzc_reset(&st); base_in(&in);
+    in.force_comp_g = 5100.0;
+    assert(sgzc_reactive_brake(&st, &cfg, &in, &cmd) == SGZC_ABORT_FORCE);
+    assert(cmd.do_stop == 1 && st.aborts == 1);
+
+    printf("  [ok] Adaptive Z-Squish gate (0.0 s light skip) + 40 Hz reactive brake & handoff\n");
+}
+
 int main(void)
 {
     printf("sgzctrltest:\n");
@@ -170,6 +230,7 @@ int main(void)
     test_5hz_rejected_to_fallback();
     test_hard_safety_guards();
     test_hybrid_z_lift_policy();
+    test_adaptive_gate_and_reactive_brake();
     printf("ALL OK\n");
     return 0;
 }

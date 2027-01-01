@@ -29,6 +29,7 @@
 #define CPL_MAX_PASS         8
 #define CPL_UV_OVERHEAT_C    65.0
 #define CPL_S3_MOVE_TIMEOUT_MS 30000u
+#define CPL_S3_START_GRACE_MS  60u
 
 typedef enum {
     CPL_ACT_HANDLED = 0,
@@ -49,8 +50,9 @@ typedef enum {
     CPL_S3_WAIT_CURE = 1,
     CPL_S3_PEEL = 2,
     CPL_S3_LIFT = 3,
-    CPL_S3_WAIT_LIFT = 4,
-    CPL_S3_DONE = 5
+    CPL_S3_RETURN = 4,
+    CPL_S3_WAIT_LIFT = 5,
+    CPL_S3_DONE = 6
 } sgcpl_s3_phase_t;
 
 typedef struct {
@@ -59,9 +61,11 @@ typedef struct {
     uint32_t wait_after_lift_ms;
     double   tilt_deg;       /* target tilt release angle (deg) */
     double   tilt_spd_ds;    /* tilt release speed (deg/s) */
+    double   ret_spd_ds;     /* tilt return speed (deg/s) for Normal mode (tmode=1) */
     double   z_dst_mm;       /* target Z lift height (mm) */
     double   z_spd_mms;      /* Z lift speed (mm/s, <= 0 = skip Z move) */
     int      z_after_tilt;   /* 0 = parallel (mode 0), 1 = sequential Tilt then Z (Hybrid Z-Lift / mode 1) */
+    int      tilt_return_in_s3; /* 1 = Normal mode (tmode=1): STAGE3 returns tilt to 0 deg before STAGE1 */
     int      is_hybrid;      /* 1 = Hybrid Z-Lift triggered */
 } sgcpl_s3_plan_t;
 
@@ -97,6 +101,7 @@ typedef struct {
     /* STAGE3 direct Tilt Peel + Hybrid Z-Lift HAL */
     int      (*plan_stage3)(void *ctx, int layer0, sgcpl_s3_plan_t *out);
     void     (*tilt_move)(void *ctx, double deg, double spd_ds);
+    void     (*tilt_return)(void *ctx, double deg, double spd_ds);
     int      (*tilt_idle)(void *ctx);
     void     (*z_move)(void *ctx, double dst_mm, double spd_mms);
     int      (*z_idle)(void *ctx);
@@ -359,7 +364,7 @@ static sgcpl_act_t sgcpl_on_stage2(sgcpl_state_t *st, const sgcpl_hal_t *hal, vo
 }
 
 /* Process one STAGE3 FSM event (Wait After Cure -> Direct Tilt Peel + Parallel/Sequential Hybrid Z-Lift -> Wait After Lift -> stock handoff). */
-static sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx,
+static inline sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx,
                                    int ev, int layer0, int emode, uint64_t stock_t0_ms)
 {
     uint64_t now;
@@ -434,6 +439,8 @@ static sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, vo
     }
 
     if (st->s3_phase == CPL_S3_PEEL) {
+        if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) < CPL_S3_START_GRACE_MS)
+            return CPL_ACT_HANDLED;
         if (hal->tilt_idle && !hal->tilt_idle(ctx)) {
             if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) >= CPL_S3_MOVE_TIMEOUT_MS) {
                 st->last_err = 5;
@@ -452,7 +459,33 @@ static sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, vo
     }
 
     if (st->s3_phase == CPL_S3_LIFT) {
+        if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) < CPL_S3_START_GRACE_MS)
+            return CPL_ACT_HANDLED;
         if (hal->z_idle && !hal->z_idle(ctx)) {
+            if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) >= CPL_S3_MOVE_TIMEOUT_MS) {
+                st->last_err = 5;
+                st->aborts++;
+                st->s3_phase = CPL_S3_DONE;
+                return CPL_ACT_DELEGATE;
+            }
+            return CPL_ACT_HANDLED;
+        }
+        /* Normal mode (tmode=1): stock STAGE1 skips Tilt Return, so STAGE3 returns tilt to 0 deg */
+        if (st->s3_plan.tilt_return_in_s3 && hal->tilt_return) {
+            hal->tilt_return(ctx, st->s3_plan.tilt_deg, st->s3_plan.ret_spd_ds);
+            st->s3_move_t0_ms = now;
+            st->s3_phase = CPL_S3_RETURN;
+            return CPL_ACT_HANDLED;
+        }
+        st->s3_t0_ms = now;
+        st->s3_phase = CPL_S3_WAIT_LIFT;
+        return CPL_ACT_HANDLED;
+    }
+
+    if (st->s3_phase == CPL_S3_RETURN) {
+        if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) < CPL_S3_START_GRACE_MS)
+            return CPL_ACT_HANDLED;
+        if (hal->tilt_idle && !hal->tilt_idle(ctx)) {
             if (now >= st->s3_move_t0_ms && (now - st->s3_move_t0_ms) >= CPL_S3_MOVE_TIMEOUT_MS) {
                 st->last_err = 5;
                 st->aborts++;

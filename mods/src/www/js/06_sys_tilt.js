@@ -1211,6 +1211,83 @@ $("zlapply").addEventListener("click", async () => {
   ZL.busy = false; zlRender();
 });
 
+// ---------- Custom Print Loop (sgcpl.c): "cpl on|off" (Z-Control stays CLI/code-only until further tested) ----------
+const CPL = {busy: false};
+const CPL_MP_NAMES = ["1-pass", ".lumen", "Multi-Expo", "Anti-Warp", "EFC 2-Stage"];
+function cplRender() {
+  const card = $("cplcard");
+  if (!card) return;
+  const C = L && L.cpl, authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
+  const pill = $("cplpill"), st = $("cplstate"), sub = $("cplsub"), sw = $("cplsw");
+  if (!C) {
+    st.textContent = "Unavailable";
+    sub.textContent = "Custom Print Loop is not active in this firmware build";
+    pill.textContent = "N/A"; pill.className = "dlpill";
+    sw.checked = false; sw.disabled = true;
+    return;
+  }
+  const on = !!C.on, hook = !!C.hook, hasErr = (C.err || 0) !== 0 || (C.ab || 0) > 0;
+  sw.checked = on;
+  sw.disabled = CPL.busy || !authed;
+  if (hook) {
+    const mp = CPL_MP_NAMES[C.mp || 0] || "1-pass";
+    st.textContent = C.l >= 0 ? `Active · Layer ${C.l + 1}` : "Active";
+    sub.textContent = `Hooked in print loop · mode: ${mp}`;
+    pill.textContent = hasErr ? `ERR ${C.err}` : "LIVE";
+    pill.className = "dlpill " + (hasErr ? "red" : "on");
+  } else if (on) {
+    st.textContent = "Armed";
+    sub.textContent = "Will hook automatically when the next print starts";
+    pill.textContent = "ARMED";
+    pill.className = "dlpill lo";
+  } else {
+    st.textContent = "Off";
+    sub.textContent = "Stock print loop active · opt-in deterministic 40 Hz layer loop";
+    pill.textContent = "OFF";
+    pill.className = "dlpill";
+  }
+  $("cpl-wms").textContent = C.w_ms > 0 ? (C.w_ms / 1000).toFixed(2) + " s" : "–";
+  $("cpl-lp").textContent = `${C.done || 0} / ${C.pass || 0}`;
+  $("cpl-peel").textContent = `${C.peel || 0}`;
+  const LA = L && L.la;
+  const laAct = !!(LA && LA.act && LA.src && LA.src !== "none");
+  $("cpl-la").textContent = laAct ? `${String(LA.src).toUpperCase()} · +${LA.ahead || 0}` : "SPI";
+  $("cpl-err").textContent = `${C.fb || 0} / ${C.err || 0}`;
+  if ($("cpl-mode")) $("cpl-mode").textContent = hook ? (CPL_MP_NAMES[C.mp || 0] || "1-pass") : (on ? "Armed" : "Stock");
+  const labox = $("cpl-labox");
+  if (labox) {
+    if (laAct) {
+      const src = String(LA.src).toUpperCase();
+      const sc = LA.scan >= 0 ? LA.scan + 1 : 0, tot = LA.tot || 0, fl = LA.fl || 0;
+      const tags = [];
+      if ((fl & 1) && LA.re >= 0) tags.push(`Raft exit L${LA.re + 1}`);
+      if (fl & 2) tags.push("Neck ahead");
+      if (fl & 4) tags.push("Overhang");
+      if (fl & 8) tags.push("Cavity");
+      if (fl & 16) tags.push("Area jump");
+      $("cpl-latitle").textContent = `Lookahead ${src} · Scanned L${sc}${tot ? " / " + tot : ""} (+${LA.ahead || 0} ahead)`;
+      $("cpl-lasub").textContent = `SPI verified: ${LA.chk || 0} (${LA.mis || 0} mismatch, max Δ${(LA.mdcm2 || 0).toFixed(2)} cm²) · Used: ${LA.used || 0} layers`;
+      const lp = $("cpl-lapill");
+      lp.textContent = (LA.mis || 0) >= 3 ? "SPI FALLBACK" : (tags.length ? tags.join(" · ") : "CLEAR");
+      lp.className = "dlpill " + ((LA.mis || 0) >= 3 ? "red" : (tags.length ? "lo" : "on"));
+      labox.hidden = false;
+    } else {
+      labox.hidden = true;
+    }
+  }
+}
+if ($("cplsw")) {
+  $("cplsw").addEventListener("change", async () => {
+    const on = $("cplsw").checked;
+    CPL.busy = true; cplRender();
+    try {
+      const r = await cmd(on ? "cpl on" : "cpl off");
+      if (r && r.res) toast(r.res, /^error:/i.test(r.res));
+    } catch (e) { toast("Custom Print Loop: " + e.message, true); }
+    CPL.busy = false; cplRender();
+  });
+}
+
 // ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
 const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
 const WTPH = {prep: "Preparing", calibrate: "Calibrating (zero in air)", probe: "Probing for the resin", level: "Levelling", release: "Release", "return": "Return",

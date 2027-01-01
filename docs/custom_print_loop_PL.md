@@ -2,8 +2,8 @@
 
 > **Wersja angielska (EN):** [`docs/custom_print_loop.md`](custom_print_loop.md)  
 > **Plan architektoniczny:** [`docs/plans/plan_custom_print_loop_PL.md`](plans/plan_custom_print_loop_PL.md)  
-> **Status:** Zaimplementowane i zweryfikowane (testy hostowe ASan/UBSan + testy live Dry-Run na `s4u12k_revB`); Etap 4 (port na pozostałe 5/6 targetów) w planie.  
-> **Stan domyślny:** **OFF (opt-in)** w `<csvdir>/CPL` oraz `<csvdir>/ZCTRL`. Przy `cpl off` drukarka działa w 100% identycznie jak przed zmianami.
+> **Status:** Zaimplementowane i zweryfikowane na **6/6 targetach (`SG_HAS_CPL = 1`, 1 534/1 534 słów sygnatur)** oraz na realnych wydrukach z żywicy (`s4u12k_revB`).  
+> **Stan domyślny:** **CPL** opt-in (`<csvdir>/CPL`), **tryby z ruszaniem osi Z (`Closed-Loop Z-Squish` + `Hybrid Z-Lift`) pozostają wyłącznie w kodzie/CLI (`<csvdir>/ZCTRL`, ukryte w WebGUI, domyślnie OFF)** do czasu dalszych testów. Przy `cpl off` drukarka działa w 100% identycznie jak przed zmianami.
 
 ---
 
@@ -91,8 +91,14 @@ Wcześniej `libsgtap.so` sterował wydrukiem „z boku”, ścigając się wątk
 
 ---
 
-## 6. Obsługa targetów i weryfikacja
+## 6. Obsługa targetów, testy na żywicy i wnioski
 
-- **Zportowane targety:** `s4u12k_revB` (`SG_HAS_CPL = 1`, `237/237` słów sygnatur). Pozostałe 5 targetów (`s4u12k_revA`, `m5u_revA/B`, `s4u16k_revA/B`) kompilują się czysto z `SG_HAS_CPL = 0` i czekają na Etap 4.
-- **Testy hostowe ASan/UBSan:** `sgcpltest` (6/6), `sgzctrltest` (4/4), `sglookaheadtest` (7/7), `tools/test_diag_redaction.py` (1/1).
-- **Test live Dry-Run (`s4u12k_revB`, `UV OFF`):** zweryfikowano `.goo` + EFC 2-Stage (`mp=4`, `t1=19.91 s`, `t2=2.10–2.11 s`), 40 Hz Wait z bramką `efc_swapping`, bezpośredni Tilt Peel w `STAGE3` (`peel=2`), `cpl dryskip 1`, przerwanie `STOP` w locie i czyste odpięcie `cpl off` (`hook 1 -> 0`). Kolejny krok: pełny wydruk testowy na realnej żywicy na `s4u12k_revB`, następnie Etap 4 (port 6/6 targetów).
+- **Zportowane targety:** **6/6** (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`, `SG_HAS_CPL = 1`, `1 534/1 534` słów sygnatur w `tools/analysis/check_addrs.py`). Na 16K ruch Z w CPL dodatkowo blokuje grzałkę kuwety (`sgcpl_z_motion_active()` → `peel_phase`).
+- **Testy hostowe ASan/UBSan:** `sgcpltest` (6/6), `sgzctrltest` (5/5), `sgautotest`, `sglookaheadtest` (7/7), `tools/test_diag_redaction.py` (1/1).
+- **Realne wydruki z żywicy (`s4u12k_revB`, 40 Hz):**
+  1. **`3DWorkSLACalibrationTest.goo`** (195 warstw, `CPL ON`, `zctrl OFF`, `auto:Fast`): `done=195/195`, `la chk=195/195 mdcm2=0.0`, `195/195 settled`, `fb=0, ab=0, err=0`.
+  2. **`suction_cup_40x40x12mm.lumen`** (240 warstw @ 50 µm, `1.18 h`, `CPL ON`, `Hybrid Z-Lift ON 3.0 mm`, `Z-Squish ON 600 g`, Normal): `done=240/240`, `pass=240`, `peel=230`, `la chk=240/240 mdcm2=0.00 mis=0`, `240/240 settled`, dokładność osi Z po 230× Hybrid Lift + 229× Z-Squish: **`p99_err = 0.00 µm`, `max_err = 0.60 µm`**, `stops=0, ab=0, err=0`.
+- **Wnioski dotyczące trybów z ruchem osi Z (`Hybrid Z-Lift` / `Z-Squish`) — na razie tylko w kodzie:**
+  - **Brak skrócenia czasu druku:** mimo wyraźnego spadku siły docisku (baza `7.1 kg → 2.2 kg` / `−69%`, ścianki przyssawki `~1.0 kg`), sam ruch Z-Lift + powrót Z-Squish dokłada ok. **`+4.5 s/warstwę`** (`~6.1 s/warstwę` łącznego ruchu Z+Tilt vs `~1.5 s/warstwę` dla samego Tiltu).
+  - **Zbyt czułe progi wyzwalania dla ogólnego użytku:** obecny próg `prev_peel_peak_g >= 3500 g` / `suction == 1` wyzwoliłby się na **84.2% warstw** dużego wydruku (`DD_Pumpkin_Lychee`: `3 128 / 3 716` warstw, `+1 h 44 min` narzutu).
+  - **Decyzja:** rdzeń **CPL** (40 Hz Dynamic Wait, natywny multi-pass, Lookahead 2.5D, interlok `|tdeg| > 2°` przed UV) jest stabilny i gotowy, natomiast **Z-Squish i Hybrid Z-Lift wymagają dalszych testów jakościowych A/B i zaostrzenia progów (np. `>= 8–9 kg` / trwała komora ssąca)** — dlatego na razie **zostają wyłącznie w kodzie/CLI (`zctrl`) i są ukryte w WebGUI**.

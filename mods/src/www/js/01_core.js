@@ -104,6 +104,29 @@ function lpRender() {
   $("jltog").textContent = showLayer ? "3D" : "LAYER";
   $("jthumbwrap").hidden = $("jthumb").hidden && $("jlayer").hidden;
   if ($("pvempty")) $("pvempty").hidden = !$("jthumbwrap").hidden;
+  const lap = $("lapill");
+  if (lap) {
+    const LA = L && L.la;
+    if (LA && LA.act && LA.src && LA.src !== "none") {
+      const src = String(LA.src).toUpperCase();
+      const sc = (LA.scan >= 0 ? LA.scan + 1 : 0);
+      const tot = LA.tot || 0;
+      const fl = LA.fl || 0;
+      const tags = [];
+      if ((fl & 1) && LA.re >= 0) tags.push(`Raft exit L${LA.re + 1}`);
+      if (fl & 2) tags.push("Neck ahead");
+      if (fl & 4) tags.push("Overhang");
+      if (fl & 8) tags.push("Cavity");
+      if (fl & 16) tags.push("Area jump");
+      lap.textContent = `${src} +${LA.ahead || 0}`;
+      lap.className = "dlpill " + ((LA.mis || 0) >= 3 ? "red" : (tags.length ? "lo" : "on"));
+      lap.dataset.tipT = `Lookahead (${src} · +${LA.ahead || 0} layers)`;
+      lap.dataset.tipD = `Pre-scanned L${sc}${tot ? "/" + tot : ""} · SPI checks: ${LA.chk || 0} (${LA.mis || 0} mismatch) · Used: ${LA.used || 0}` + (tags.length ? ` · Ahead: ${tags.join(", ")}` : " · Window clear");
+      lap.hidden = false;
+    } else {
+      lap.hidden = true;
+    }
+  }
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
     const islStr = li.isl > 0 ? ` · ${li.isl} ${li.isl === 1 ? "island" : "islands"} (max ${(li.max_isl || 0).toFixed(1)} cm²)` : "";
@@ -605,6 +628,7 @@ function render() {
   fanRender();
   spRender();
   zlRender();
+  if (typeof cplRender === "function") cplRender();
   tiltTabsSync();
   lpRender();
   zchkRender();

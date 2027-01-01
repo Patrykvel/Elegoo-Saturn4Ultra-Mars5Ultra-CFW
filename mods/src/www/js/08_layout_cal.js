@@ -10,7 +10,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard", "cplcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -132,7 +132,7 @@ WIDE.mobApply();
 const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
-  tuning:      ["tunhubbar", "tiltcard", "dwcard"],
+  tuning:      ["tunhubbar", "tiltcard", "dwcard", "cplcard"],
   files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "awcard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
@@ -141,7 +141,7 @@ const TAB_CARDS = {
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
-  tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
+  tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning", cplcard: "tuning",
   fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
   calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", awcard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
@@ -363,7 +363,7 @@ $("navtabs").addEventListener("click", e => {
 const tabOpenObs = new MutationObserver(ms => {
   for (const m of ms) {
     const el = m.target;
-    if (el.id === "dwcard" || el.id === "tiltcard" || el.id === "featcard") continue;
+    if (el.id === "dwcard" || el.id === "tiltcard" || el.id === "cplcard" || el.id === "featcard") continue;
     if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
   }
 });

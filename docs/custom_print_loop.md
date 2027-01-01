@@ -2,8 +2,8 @@
 
 > **Polish version:** [`docs/custom_print_loop_PL.md`](custom_print_loop_PL.md)  
 > **Architectural plan:** [`docs/plans/plan_custom_print_loop_PL.md`](plans/plan_custom_print_loop_PL.md)  
-> **Status:** Implemented & verified (host ASan/UBSan + live Dry-Run on `s4u12k_revB`); Stage 4 (port to remaining 5/6 targets) pending.  
-> **Default state:** **OFF (opt-in)** via `<csvdir>/CPL` and `<csvdir>/ZCTRL`. When `cpl off`, printer behavior is 100% identical to stock/classic `libsgtap.so`.
+> **Status:** Implemented & verified on **6/6 targets (`SG_HAS_CPL = 1`, 1,534/1,534 sig words)** and validated on real-resin prints (`s4u12k_revB`).  
+> **Default state:** **CPL** opt-in (`<csvdir>/CPL`); **Z-motion modes (`Closed-Loop Z-Squish` + `Hybrid Z-Lift`) stay code/CLI-only (`<csvdir>/ZCTRL`, hidden from WebGUI, OFF by default)** pending further testing. When `cpl off`, printer behavior is 100% identical to stock/classic `libsgtap.so`.
 
 ---
 
@@ -91,8 +91,14 @@ Before CPL, `libsgtap.so` controlled printing from **side-channel polling thread
 
 ---
 
-## 6. Target Support & Verification
+## 6. Target Support, Real-Resin Validation & Findings
 
-- **Ported targets:** `s4u12k_revB` (`SG_HAS_CPL = 1`, `237/237` sig words verified). Remaining 5 targets (`s4u12k_revA`, `m5u_revA/B`, `s4u16k_revA/B`) compile cleanly with `SG_HAS_CPL = 0` and are scheduled for Stage 4.
-- **Host ASan/UBSan tests:** `sgcpltest` (6/6), `sgzctrltest` (4/4), `sglookaheadtest` (7/7), `tools/test_diag_redaction.py` (1/1).
-- **Live Dry-Run (`s4u12k_revB`, `UV OFF`):** Verified `.goo` + EFC 2-Stage (`mp=4`, `t1=19.91 s`, `t2=2.10–2.11 s`), 40 Hz Wait + `efc_swapping` gate, direct `STAGE3` Tilt Peel (`peel=2`), `cpl dryskip 1`, mid-layer `STOP`, and clean `cpl off` unhook (`hook 1 -> 0`). Next milestone: full real-resin test print on `s4u12k_revB`, then Stage 4 (6/6 targets).
+- **Ported targets:** **6/6** (`s4u16k_revA/B`, `s4u12k_revA/B`, `m5u_revA/B`, `SG_HAS_CPL = 1`, `1,534/1,534` sig words via `tools/analysis/check_addrs.py`). On 16K, CPL Z-motion also gates vat heating (`sgcpl_z_motion_active()` → `peel_phase`).
+- **Host ASan/UBSan tests:** `sgcpltest` (6/6), `sgzctrltest` (5/5), `sgautotest`, `sglookaheadtest` (7/7), `tools/test_diag_redaction.py` (1/1).
+- **Real-resin validation (`s4u12k_revB`, 40 Hz):**
+  1. **`3DWorkSLACalibrationTest.goo`** (195 layers, `CPL ON`, `zctrl OFF`, `auto:Fast`): `done=195/195`, `la chk=195/195 mdcm2=0.0`, `195/195 settled`, `fb=0, ab=0, err=0`.
+  2. **`suction_cup_40x40x12mm.lumen`** (240 layers @ 50 µm, `1.18 h`, `CPL ON`, `Hybrid Z-Lift ON 3.0 mm`, `Z-Squish ON 600 g`, Normal): `done=240/240`, `pass=240`, `peel=230`, `la chk=240/240 mdcm2=0.00 mis=0`, `240/240 settled`, Z-axis precision after 230× Hybrid Lift + 229× Z-Squish: **`p99_err = 0.00 µm`, `max_err = 0.60 µm`**, `stops=0, ab=0, err=0`.
+- **Z-motion mode findings (`Hybrid Z-Lift` / `Z-Squish`) — code-only for now:**
+  - **No print-time reduction:** although peak squish force dropped significantly (base `7.1 kg → 2.2 kg` / `−69%`, suction walls `~1.0 kg`), Z-Lift + Z-Squish return adds **`~4.5 s/layer`** of extra motion (`~6.1 s/layer` total Z+Tilt vs `~1.5 s/layer` Tilt-only).
+  - **Triggers too sensitive for general prints:** current `prev_peel_peak_g >= 3500 g` / `suction == 1` triggers would fire on **84.2% of layers** of a large real print (`DD_Pumpkin_Lychee`: `3,128 / 3,716` layers, `+1h 44m` overhead).
+  - **Decision:** core **CPL** (40 Hz Dynamic Wait, native multi-pass, Lookahead 2.5D, `|tdeg| > 2°` UV interlock) is solid, while **Z-Squish & Hybrid Z-Lift need further A/B quality testing and tighter triggers (e.g. `>= 8–9 kg` / persistent cavity only)** — kept **code/CLI-only (`zctrl`) and hidden from WebGUI** for now.

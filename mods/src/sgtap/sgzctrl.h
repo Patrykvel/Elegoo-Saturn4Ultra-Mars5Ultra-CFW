@@ -18,13 +18,15 @@
 #include <stddef.h>
 #include <string.h>
 
-#define SGZC_HARD_CAP_G         1500.0   /* absolute compression ceiling above tare (g) */
+#define SGZC_HARD_CAP_G         5000.0   /* absolute compression ceiling above tare (g; also bounded by foreign_cap_g) */
 #define SGZC_BLOOM_DFDT_GS      15.0     /* zero-blooming settle slope (Tilt Physics v2.1) */
 #define SGZC_TILT_INTERLOCK_MM  3.0      /* tilt must be 0 deg below z_target + this */
 #define SGZC_Z_UPPER_MARGIN_MM  2.0      /* stop at least 2 mm below SG_Z_MAX_MM */
 #define SGZC_Z_LOWER_TOL_MM     0.02     /* never command below z_target - 0.02 or z_zero */
 #define SGZC_ARRIVE_TOL_MM      0.002    /* ~3 Z steps (1.875 um) arrival tolerance */
 #define SGZC_STALE_40HZ_MS      500u     /* 40 Hz required; 5 Hz falls back to stock */
+#define SGZC_GATE_WAIT_MS       2000u    /* prev Dynamic Wait >= 2.0 s triggers Z-Squish */
+#define SGZC_GATE_JUMP_ISL_CM2  8.0      /* Lookahead sudden solid-island jump (>= 8 cm^2 & >= 2x prev) */
 
 typedef enum {
     SGZC_IDLE = 0,
@@ -86,6 +88,8 @@ typedef struct {
     double       peak_comp_g;
     uint32_t     stops_n;
     uint32_t     layers_squished;
+    uint32_t     layers_skipped;
+    uint32_t     reactive_brakes;
     uint32_t     hybrid_lifts;
     uint32_t     aborts;
     uint32_t     fallbacks;
@@ -171,6 +175,67 @@ static inline int sgzc_plan_hybrid_lift(const sgzc_cfg_t *cfg, int is_bottom,
         return 0;
     *lift_target_mm = dst;
     return 1;
+}
+
+/* Adaptive gate: self-calibrating trigger for Z-Squish (0.0 s overhead on light layers & thin resin).
+ * Engages ONLY when:
+ *   1. Bottom layer (plate-to-FEP interface, elephant's foot & 2-7 kg spring deflection), OR
+ *   2. Previous Dynamic Wait >= 2000 ms (resin/geometry actually needed slow relaxation), OR
+ *   3. Previous Z-descent squeeze >= 50% f_cap (prevents ON/OFF ping-pong when Z-Squish shortens wait), OR
+ *   4. Lookahead detects a sudden jump to a large solid island (>= 8 cm^2 and >= 2x prev island). */
+static inline int sgzc_should_squish(const sgzc_cfg_t *cfg, int is_bottom,
+                                     uint32_t prev_wait_ms, double prev_squish_g,
+                                     int have_geom, double max_isl_cm2, double prev_isl_cm2)
+{
+    if (!cfg || !cfg->squish_on)
+        return 0;
+    if (is_bottom)
+        return 1;
+    if (prev_wait_ms >= SGZC_GATE_WAIT_MS)
+        return 1;
+    if (prev_squish_g >= cfg->f_cap_g * 0.50)
+        return 1;
+    if (have_geom && max_isl_cm2 >= SGZC_GATE_JUMP_ISL_CM2 &&
+        (prev_isl_cm2 <= 0.1 || max_isl_cm2 >= prev_isl_cm2 * 2.0))
+        return 1;
+    return 0;
+}
+
+/* Zero-overhead in-flight reactive brake during stock STAGE1 on skipped light layers.
+ * Returns SGZC_IDLE if force is benign, SGZC_HOLD to take over softly, or SGZC_ABORT_FORCE. */
+static inline sgzc_phase_t sgzc_reactive_brake(sgzc_state_t *st, const sgzc_cfg_t *cfg,
+                                               const sgzc_in_t *in, sgzc_cmd_t *cmd)
+{
+    double hard_cap, eff_cap;
+    memset(cmd, 0, sizeof *cmd);
+    if (!st || !cfg || !in || !cfg->squish_on)
+        return SGZC_IDLE;
+    if (!in->is_40hz || !in->z_homed || !in->z_armed ||
+        in->gauge_age_ms > SGZC_STALE_40HZ_MS || !in->tilt_is_zero)
+        return SGZC_IDLE;
+    hard_cap = sgzc_hard_cap(in);
+    if (in->force_comp_g >= hard_cap) {
+        cmd->do_stop = 1;
+        st->peak_comp_g = in->force_comp_g;
+        st->phase = SGZC_ABORT_FORCE;
+        st->aborts++;
+        return SGZC_ABORT_FORCE;
+    }
+    eff_cap = cfg->f_cap_g;
+    if (eff_cap > hard_cap * 0.85)
+        eff_cap = hard_cap * 0.85;
+    if (in->force_comp_g >= eff_cap && in->z_now_mm > in->z_target_mm + SGZC_ARRIVE_TOL_MM) {
+        cmd->do_stop = 1;
+        st->t0_ms = in->now_ms;
+        st->peak_comp_g = in->force_comp_g;
+        st->last_cmd_z = -1.0;
+        st->last_cmd_spd = 0.0;
+        st->stops_n++;
+        st->reactive_brakes++;
+        st->phase = SGZC_HOLD;
+        return SGZC_HOLD;
+    }
+    return SGZC_IDLE;
 }
 
 /* One tick of Closed-Loop Z-Squish.
@@ -278,6 +343,11 @@ static sgzc_phase_t sgzc_squish_step(sgzc_state_t *st, const sgzc_cfg_t *cfg,
 
     if (st->phase == SGZC_CLOSED) {
         if (in->z_now_mm <= in->z_target_mm + SGZC_ARRIVE_TOL_MM) {
+            if (cfg->max_settle_ms == 0u) {
+                st->layers_squished++;
+                st->phase = SGZC_DONE;
+                return st->phase;
+            }
             st->settle_t0_ms = in->now_ms;
             st->phase = SGZC_SETTLE;
             return st->phase;

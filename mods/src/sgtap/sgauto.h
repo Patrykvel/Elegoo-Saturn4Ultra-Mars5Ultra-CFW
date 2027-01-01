@@ -1146,16 +1146,20 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
             if (in->geom_valid && in->cm2 > 3.0)
                 dwg += (in->cm2 - 3.0) * (pre == 2 ? 0.14 : pre == 0 ? 0.10 : 0.12);
             dwg = sgauto_clampd(dwg, 1.5, dwg_hi);
-            /* Geometry-Aware Wait: pure support islands (max_isl < 0.5 cm^2, fading to 1.5 cm^2)
-             * have ~20x lower lateral outflow velocity than solid walls — relax dw_grad 2.5-3.0x
-             * so post-raft low-Z support layers do not stall for 35-45 s. */
-            if (in->geom_valid && in->suction_state < 2 && in->max_isl_cm2 < 1.5) {
-                double sup_u = sgauto_clampd((1.5 - in->max_isl_cm2) / 1.0, 0.0, 1.0);
-                double sup_mult = 1.0 + sup_u * (pre == 0 ? 1.5 : pre == 2 ? 2.0 : 1.75);
-                dwg_cap = dwg_hi * 2.8;
+            /* Geometry-Aware Wait: pure support islands (max_isl < 0.5 cm^2, fading to 1.0 cm^2)
+             * have ~20x lower lateral outflow velocity than solid walls — relax dw_grad so
+             * post-raft low-Z support layers do not stall, while staying <= Band 3 (30 g/s Fast,
+             * 20 g/s Balanced, ~13 g/s Delicate) from the blooming calibration block. */
+            if (in->geom_valid && in->suction_state < 2 && in->max_isl_cm2 < 1.0) {
+                double sup_u = sgauto_clampd((1.0 - in->max_isl_cm2) / 0.5, 0.0, 1.0);
+                double sup_mult = 1.0 + sup_u * (pre == 0 ? 1.2 : pre == 2 ? 1.65 : 1.5);
+                double sup_cap = (pre == 0) ? 8.0 : (pre == 2) ? 12.0 : 10.0;
+                dwg_cap = dwg_hi + (sup_cap - dwg_hi) * sup_u;
                 dwg = sgauto_clampd(dwg * sup_mult, dwg, dwg_cap);
+                dwg_noise_hi = sup_cap;
+            } else {
+                dwg_noise_hi = dwg_cap + 1.5;
             }
-            dwg_noise_hi = dwg_cap + 1.5;
             if (in->nfloor_g > 0.0 && in->nfloor_g * 2.2 > dwg)
                 dwg = sgauto_clampd(in->nfloor_g * 2.2, dwg, dwg_noise_hi);
             st->dw_grad = (double)((int)(dwg * 20.0 + 0.5)) / 20.0;

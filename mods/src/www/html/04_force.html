@@ -112,6 +112,7 @@
         <button type="button" role="tab" data-ttab="spd" aria-selected="false" data-tip-t="Tilt Speed" data-tip-d="Set how fast the vat tilts down to peel each layer and lifts back up — slower for the first layers, faster for the rest."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
         <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Slows down peeling when suction gets high, then speeds up as soon as the layer pulls free from the film."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
         <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Stops tilting early once the layer has already peeled off, skipping wasted travel to make prints faster."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
+        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
       </div>
       <div class="tauto-hub" id="tautohub" hidden>
         <div class="seg" id="tautomode" role="group" aria-label="Tilt Control mode">
@@ -640,6 +641,53 @@
           <div class="dw-steps" id="spsteps" data-for="spdiag"></div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="card" id="cplcard" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Custom Print Loop</span>
+          <span class="dlpill" id="cplpill">OFF</span>
+        </div>
+        <div class="status" id="cplstate">Off</div>
+        <div class="sub" id="cplsub">Opt-in deterministic layer loop (40 Hz wait, native multi-pass, direct tilt peel)</div>
+      </div>
+    </div>
+
+    <div class="fgrp-box mt-3">
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="cplsw">Enable Custom Print Loop</label>
+          <div class="sub">Runs Dynamic Wait at 40 Hz and handles EFC / Anti-Warp / Multi Exposure / .lumen natively. Hooks automatically at the start of the next print; switching off restores stock at the layer boundary.</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="cplsw" role="switch"></label>
+      </div>
+    </div>
+
+    <div class="stats mt-3" id="cplstats">
+      <div class="stat"><span class="label">Wait (40 Hz)</span><b id="cpl-wms">–</b></div>
+      <div class="stat"><span class="label">Layers / Passes</span><b id="cpl-lp">–</b></div>
+      <div class="stat"><span class="label">Tilt Peels</span><b id="cpl-peel">–</b></div>
+      <div class="stat"><span class="label">Lookahead</span><b id="cpl-la">–</b></div>
+      <div class="stat"><span class="label">Fallbacks / Err</span><b id="cpl-err">–</b></div>
+      <div class="stat"><span class="label">Exposure Mode</span><b id="cpl-mode">–</b></div>
+    </div>
+
+    <div class="fgrp-box mt-3" id="cpl-labox" hidden>
+      <div class="tune-row">
+        <div class="minw0">
+          <div class="tune-title" id="cpl-latitle">Lookahead Pre-scanner</div>
+          <div class="sub" id="cpl-lasub">–</div>
+        </div>
+        <span class="dlpill on" id="cpl-lapill">CLEAR</span>
+      </div>
+    </div>
+
+    <div class="tune-about mt-sm">
+      <b>About Custom Print Loop</b>
+      Custom Print Loop hooks the printer's per-layer state machine in RAM without modifying firmware code. Your Tilt Physics, Dynamic Wait, Resin Profiles, EFC, Anti-Warp, and Multi Exposure algorithms work identically, with lower latency and cleaner multi-pass sequencing. Switching it off cleanly hands control back to stock on the next layer boundary.
     </div>
   </section>
   </div>

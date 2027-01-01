@@ -90,6 +90,12 @@ static void sgmx_cmd(const char *c, char *res, size_t len)
     snprintf(res, len, "error: not in this build (Multi Exposure is in the AA variant)");
 }
 
+static void sgmx_dry_cmd(const char *c, char *res, size_t len)
+{
+    (void)c;
+    snprintf(res, len, "error: not in this build (Dry-Run is in the AA variant)");
+}
+
 static void sgmx_tick(void)
 {
 }

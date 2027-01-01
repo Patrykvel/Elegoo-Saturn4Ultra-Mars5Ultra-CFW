@@ -774,9 +774,23 @@ function mxSummary(M) {
 }
 function mxBadgeRender() {
   const M = L && L.mx, mxOn = !!(M && M.on);
+  const dryAvail = !!(M && M.dry_ui === 1 && Array.isArray(M.dry));
+  const dryOn = dryAvail && !!M.dry[0], dryCuts = dryAvail ? (M.dry[1] || 0) : 0;
   const EF = L && L.efc, efcCalOn = !!(EF && EF.cal);
-  const wrap = $("mxbadgewrap"), badge = $("mxbadge"), efcBadge = $("efccalstatus");
-  if (wrap) wrap.hidden = !(mxOn || efcCalOn);
+  const wrap = $("mxbadgewrap"), badge = $("mxbadge"), efcBadge = $("efccalstatus"), dryBadge = $("drybadge");
+  const dryRow = $("dryrow"), drySw = $("drysw");
+  if (dryRow) dryRow.hidden = !dryAvail;
+  if (drySw && !drySw.dataset.busy) drySw.checked = dryOn;
+  if (wrap) wrap.hidden = !(mxOn || efcCalOn || dryOn);
+  if (dryBadge) {
+    dryBadge.hidden = !dryOn;
+    if (dryOn) {
+      dryBadge.textContent = dryCuts > 0 ? `DRY-RUN · UV OFF (${dryCuts})` : "DRY-RUN · UV OFF";
+      const tip = "The UV lamp is COMPLETELY DISABLED for this print job (LCD still masks layers and axes still move). Turns off automatically after the job ends.";
+      if (typeof window.sgSetTip === "function") window.sgSetTip("drybadge", "Dry-Run Active (UV OFF)", tip);
+      else { dryBadge.setAttribute("data-tip-t", "Dry-Run Active (UV OFF)"); dryBadge.setAttribute("data-tip-d", tip); }
+    }
+  }
   if (badge) {
     badge.hidden = !mxOn;
     if (mxOn) {
@@ -810,6 +824,34 @@ function mxBadgeRender() {
       cp.className = "dlpill";
     }
   }
+}
+if ($("drysw")) {
+  $("drysw").addEventListener("change", async () => {
+    const sw = $("drysw"), want = sw.checked;
+    if (want) {
+      sw.checked = false;
+      const ok = await ask({
+        title: "Enable Dry-Run (UV lamp completely OFF)?",
+        body: "<b>This completely disables the UV LED lamp during printing!</b><ul style=\"margin: 8px 0 0; padding-left: 18px\"><li>The resin will <b>NOT</b> cure at all.</li><li>The LCD screen still masks each layer and the Z-axis and tilt mechanism still move normally.</li><li>Intended only for testing (e.g. lookahead, Z/tilt motion, LCD stream).</li><li>Automatically turns back <b>OFF</b> after the print job ends.</li></ul>",
+        ok: "Yes, disable UV lamp",
+        danger: true
+      });
+      if (!ok) return;
+    }
+    sw.dataset.busy = "1";
+    sw.disabled = true;
+    try {
+      await cmd(want ? "dryrun 1" : "dryrun 0");
+      sw.checked = want;
+      toast(want ? "Dry-Run ON — UV lamp completely disabled for next/current job" : "Dry-Run OFF — UV lamp enabled");
+    } catch (e) {
+      sw.checked = !want;
+      toast("Failed to toggle Dry-Run: " + (e.message || e), true);
+    } finally {
+      delete sw.dataset.busy;
+      sw.disabled = false;
+    }
+  });
 }
 function featRender(force) {
   exStudioSyncDots();

@@ -139,6 +139,7 @@ static void sgdisp_test6(const char *c, char *res, size_t len);
 static void sgdisp_clean(const char *c, char *res, size_t len);
 static void sgdisp_tick(void);
 static void sgmx_cmd(const char *c, char *res, size_t len);
+static void sgmx_dry_cmd(const char *c, char *res, size_t len);
 static void sgmx_tick(void);
 static int sgmx_json(char *buf, size_t len);
 static void sgefc_cmd(const char *c, char *res, size_t len);
@@ -158,6 +159,15 @@ struct lp_geom {
     double peak_band_cm2, new_area_cm2;
 };
 static void sglayer_tick(void);
+static void sgla_tick(void);
+static int sgla_geom_for_layer(int layer0, struct lp_geom *out);
+static int sgla_window_for_layer(int layer0, unsigned *flags_out, int *raft_exit_out);
+static int sgla_json(char *buf, size_t len);
+static void sgcpl_tick(void);
+static int sgcpl_is_active(void);
+static void sgcpl_cmd(const char *c, char *res, size_t len);
+static void sgzctrl_cmd(const char *c, char *res, size_t len);
+static int sgcpl_json(char *buf, size_t len);
 static int sglayer_geom_ex(struct lp_geom *out, int use_envelope);
 static int sglayer_geom(struct lp_geom *out);
 static unsigned sglayer_seq(void);
@@ -698,6 +708,10 @@ static void run_cmd(const char *id, char *c)
         sgexpo_resin_cmd(c + 6, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "zlift ", 6) == 0) {
         sgzl_cmd(c + 6, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "cpl ", 4) == 0) {
+        sgcpl_cmd(c + 4, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "zctrl ", 6) == 0) {
+        sgzctrl_cmd(c + 6, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "expo ", 5) == 0) {
         sgexpo_cmd(c + 5, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "wait ", 5) == 0) {
@@ -777,6 +791,8 @@ static void run_cmd(const char *id, char *c)
         sgdisp_clean(c + 9, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "mx ", 3) == 0) {
         sgmx_cmd(c + 3, cmd_res, sizeof cmd_res);
+    } else if (strncmp(c, "dryrun ", 7) == 0) {
+        sgmx_dry_cmd(c + 7, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "efc ", 4) == 0) {
         sgefc_cmd(c + 4, cmd_res, sizeof cmd_res);
     } else if (strncmp(c, "aw ", 3) == 0) {
@@ -970,6 +986,10 @@ static void write_live(void)
         len += sglumen_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sglayer_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sgla_json(buf + len, sizeof buf - (size_t)len);
+    if (len < (int)sizeof buf)
+        len += sgcpl_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)
         len += sgdisp_json(buf + len, sizeof buf - (size_t)len);
     if (len < (int)sizeof buf)

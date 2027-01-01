@@ -52,6 +52,8 @@ the other files into one translation unit (static, no headers).
 | `sgexpo.c` | exposure time override per layer class (also armed before a job) |
 | `sgtilt.c`, `sgdl.c`, `sgpeel.c`, `sgauto.h`, `sgcurve.h` | unified Tilt Control: custom tilt speeds (Normal + Fast mode via `T_PROFPTR`), two-stage fix, opt-in Quiet Tilt PWM (`PWM_FREQ 1→0`), Dynamic Lift (`sgdl.c`: Manual `dl_ctl_update`/`dl_ctl_geom_cav` + Full Auto `dl_ctl_update_auto`/`dl_ctl_geom_auto` with static-adhesion anti-windup), Dynamic Tilt (`sgpeel.c`: geometry gate, self-calibrating `sp_deff` braking lead via `XACTUAL` `Δx/Δt`, `long_single` `vfast` guard, 18 `tilt_reason` codes), **Full Auto Tilt Physics v2** (`sgauto.h`: non-destructive overlay, `260/400/540 g/cm² × eff_peel_cm2`, `support_neck` `SGAUTO_F_NECK_GUARD`, Auto-N raft exit, 2-stage soft return, FEP stretch lag, Squish Viscosity Index, overhang `new_area_cm2` guard, Dynamic Wait noise-floor), waveform scanner (`sgcurve.h`: `F(θ)`, `shape_r`, `work_gdeg`, wait decay tail) — `sgdl.c`, `sgpeel.c`, `sgauto.h`, `sgcurve.h` are pure C, host-tested |
 | `sglayer.c`, `sglayer_cc.h` | SPI RLE layer stream tap producing live `640×360` preview and exact connected-component geometry (`cm2`, `max_island_cm2`, `cav`, `ymin`/`ymax`, `zones`, `LP_MIN_VAL=8` AA floor, 600 ms burst timeout, `sglayer_geom_ex` exact UV-latch read) |
+| `sglookahead.h`, `sglookahead_rt.c` | shadow-mode lookahead geometry & 2.5D classifier for `.goo` V3.0 (detached `nice(15)` worker) and `.lumen` (single-sector & `MULTI_SECTOR` fed from `sglumen_rt.c`), reusing `sglayer_cc.h` (`live.json` `"la"`) |
+| `sgcpl_fsm.h`, `sgcpl.c`, `sgzctrl.h` | Custom Print Loop v1 + Z-Control (`SG_HAS_CPL`, opt-in `<csvdir>/CPL` & `<csvdir>/ZCTRL` default OFF): zero-`.text`-patch RAM FSM hook on `STAGE1`/`STAGE2`/`STAGE3` (`P+0x90/0xa0/0xb0`), deterministic Wait + 1/N-pass LCD+UV (`.lumen` `MULTI_SECTOR`), 40 Hz closed-loop Z-Squish & conditional Hybrid Z-Lift with hard LCD/tilt/force guards (`live.json` `"cpl"`) |
 | `sgfan.c` | Smart UV Fan PWM controller (25 kHz ultrasonic, OFF by default) |
 | `sgzmon.c` | Z monitor: print height per layer from the Z step counter and the app's Z targets; `LEVELS.csv` (Z zero found by each job's levelling) |
 | `sgmach.c` | machine settings file (live struct + app saver), Flex Plate set |
@@ -119,7 +121,7 @@ Active Anti-Warp (`sgaw.c`, AA only, default OFF) and optional diagnostics (`/cu
 
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
 `sgcam_disable`, `sgheat_disable`, `sgheat_range_disable` (16K print restart hysteresis only), `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `sgdet_disable`, `sglevel_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`, `sgaw_disable`,
-`sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
+`sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sgla_disable`, `sgcpl_disable`, `sgzctrl_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the vat out): `touch /media/mmcblk0p2/sglog/DRYRUN` before the print; deleted ~5 s after the job ends (`sgmx.c`, `live.json` `mx.dry`).
 
@@ -166,6 +168,7 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | `docs/plans/project-plan.md` | Master CFW project plan, completed feature inventory & roadmap |
 | `docs/plans/plan_full_auto_tilt.md` | Historical v1 Full Auto Tilt Control plan (implemented in v1.5.x; superseded by `tilt_physics_notes_PL.md` / `plan_tilt_physics_v2.1_PL.md`) |
 | `docs/plans/plan_lumen_format.md` | Future implementation plan for LUMEN (`v1.0`) print format support |
+| `docs/plans/plan_custom_print_loop_PL.md` | Architectural plan (PL): `.goo`/`.ctb` lookahead, closed-loop Z-Squish & Hybrid Z-Lift, and Custom Print Loop on `chitu` HAL |
 | `docs/user_manual.html` | End-user dashboard manual (built from `docs/manual_src.html`) |
 
 ## Facts that cost time to find

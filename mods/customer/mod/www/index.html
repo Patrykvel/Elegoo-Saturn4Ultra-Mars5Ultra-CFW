@@ -3862,6 +3862,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       <div class="job-pv" id="mobpvslot"></div>
     </div>
     <div class="clpills mt-2" id="mxbadgewrap" hidden>
+      <span class="dlpill red lg" id="drybadge" hidden></span>
       <span class="dlpill on lg" id="mxbadge" hidden></span>
       <span class="dlpill on lg" id="efccalstatus" hidden></span>
     </div>
@@ -3895,6 +3896,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
       <div><span class="label">Release film</span><b id="film">–</b><div class="filmbar" id="filmbar" hidden><div></div></div></div>
     </div>
     <label class="hsw mt-1" id="camrow" hidden><span>Camera <span class="sub fw4">· live view</span></span><input type="checkbox" id="camsw" role="switch" aria-label="Camera live view"></label>
+    <label class="hsw mt-1" id="dryrow" hidden><span>Dry-Run <span class="sub fw4">· UV off</span></span><input type="checkbox" id="drysw" role="switch" aria-label="Dry-Run (disable UV lamp)"></label>
     <details class="pc-drawer" id="platecard">
       <summary class="pc-sum" data-tip-t="Plate Control" data-tip-d="Raise, lower, or home the build plate while the printer is idle">
         <span class="pc-sum-l">Plate Control <span class="sub fw4" id="pcz"></span></span>
@@ -15996,9 +15998,23 @@ function mxSummary(M) {
 }
 function mxBadgeRender() {
   const M = L && L.mx, mxOn = !!(M && M.on);
+  const dryAvail = !!(M && M.dry_ui === 1 && Array.isArray(M.dry));
+  const dryOn = dryAvail && !!M.dry[0], dryCuts = dryAvail ? (M.dry[1] || 0) : 0;
   const EF = L && L.efc, efcCalOn = !!(EF && EF.cal);
-  const wrap = $("mxbadgewrap"), badge = $("mxbadge"), efcBadge = $("efccalstatus");
-  if (wrap) wrap.hidden = !(mxOn || efcCalOn);
+  const wrap = $("mxbadgewrap"), badge = $("mxbadge"), efcBadge = $("efccalstatus"), dryBadge = $("drybadge");
+  const dryRow = $("dryrow"), drySw = $("drysw");
+  if (dryRow) dryRow.hidden = !dryAvail;
+  if (drySw && !drySw.dataset.busy) drySw.checked = dryOn;
+  if (wrap) wrap.hidden = !(mxOn || efcCalOn || dryOn);
+  if (dryBadge) {
+    dryBadge.hidden = !dryOn;
+    if (dryOn) {
+      dryBadge.textContent = dryCuts > 0 ? `DRY-RUN · UV OFF (${dryCuts})` : "DRY-RUN · UV OFF";
+      const tip = "The UV lamp is COMPLETELY DISABLED for this print job (LCD still masks layers and axes still move). Turns off automatically after the job ends.";
+      if (typeof window.sgSetTip === "function") window.sgSetTip("drybadge", "Dry-Run Active (UV OFF)", tip);
+      else { dryBadge.setAttribute("data-tip-t", "Dry-Run Active (UV OFF)"); dryBadge.setAttribute("data-tip-d", tip); }
+    }
+  }
   if (badge) {
     badge.hidden = !mxOn;
     if (mxOn) {
@@ -16032,6 +16048,34 @@ function mxBadgeRender() {
       cp.className = "dlpill";
     }
   }
+}
+if ($("drysw")) {
+  $("drysw").addEventListener("change", async () => {
+    const sw = $("drysw"), want = sw.checked;
+    if (want) {
+      sw.checked = false;
+      const ok = await ask({
+        title: "Enable Dry-Run (UV lamp completely OFF)?",
+        body: "<b>This completely disables the UV LED lamp during printing!</b><ul style=\"margin: 8px 0 0; padding-left: 18px\"><li>The resin will <b>NOT</b> cure at all.</li><li>The LCD screen still masks each layer and the Z-axis and tilt mechanism still move normally.</li><li>Intended only for testing (e.g. lookahead, Z/tilt motion, LCD stream).</li><li>Automatically turns back <b>OFF</b> after the print job ends.</li></ul>",
+        ok: "Yes, disable UV lamp",
+        danger: true
+      });
+      if (!ok) return;
+    }
+    sw.dataset.busy = "1";
+    sw.disabled = true;
+    try {
+      await cmd(want ? "dryrun 1" : "dryrun 0");
+      sw.checked = want;
+      toast(want ? "Dry-Run ON — UV lamp completely disabled for next/current job" : "Dry-Run OFF — UV lamp enabled");
+    } catch (e) {
+      sw.checked = !want;
+      toast("Failed to toggle Dry-Run: " + (e.message || e), true);
+    } finally {
+      delete sw.dataset.busy;
+      sw.disabled = false;
+    }
+  });
 }
 function featRender(force) {
   exStudioSyncDots();
@@ -18074,14 +18118,14 @@ function popupRecentAlert() {
 function popupInfo() {
   const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
   const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
-  if (POP.kind === "dual_std") {
-    if (ps === 0 && POP.rfile) {
-      const lyTxt = POP.rlayer >= 0 ? ` at layer ${POP.rlayer}` : "";
+  if (POP.kind === "dual_pl" || POP.kind === "dual_std") {
+    if (POP.kind === "dual_pl" || (ps === 0 && POP.rfile)) {
+      const ftxt = POP.rfile ? `${POP.rfile}${POP.rlayer >= 0 ? " at layer " + POP.rlayer : ""}` : "the interrupted print";
       return {
         tone: "warn", title: "Power-Loss Recovery",
-        msg: `Printing was interrupted (${POP.rfile}${lyTxt}). Continue printing or cancel?`,
+        msg: `Printing was interrupted (${ftxt}). Continue printing or cancel?`,
         hint: "Choose Continue Printing to resume from the interrupted layer, or Cancel to discard the recovery job.",
-        short: `⚡ Power-loss recovery on printer (${POP.rfile}${lyTxt}) — Continue or Cancel.`,
+        short: `⚡ Power-loss recovery on printer (${ftxt}) — Continue or Cancel.`,
         layer: POP.rlayer >= 0 ? POP.rlayer : -1,
         priLabel: "Continue Printing", secLabel: "Cancel", priAct: "confirm", secAct: "cancel"
       };
@@ -18233,7 +18277,7 @@ async function popupDismiss(isSec) {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2 || x.k === "resin_low" || x.k === "resin_high" || x.k === "probe" || x.k === "foreign")) $("alertdlg").close();
       if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
-      const msg = reqAct === "cancel" ? "Cancelled on printer" : reqAct === "continue" ? "Mandatory printing started" : (prevKind === "dual_std" ? "Confirmed on printer" : "Touchscreen prompt dismissed");
+      const msg = reqAct === "cancel" ? "Cancelled on printer" : reqAct === "continue" ? "Mandatory printing started" : (prevKind === "dual_pl" ? "Resuming print on printer" : prevKind === "dual_std" ? "Confirmed on printer" : "Touchscreen prompt dismissed");
       toast(msg);
     } else if (POP.kind !== prevKind) {
       // Transitioned to a follow-up dialog (e.g. Mandatory printing -> Confirm mandatory printing, or Cancel -> Confirm)
@@ -18976,6 +19020,7 @@ themeSet(curTheme(), false);
     cdl:     ["Peel Force Limit", "Overlays your Dynamic Lift max peel force limit and 75–100% steady deadband directly on the force chart (synced with Telemetry)."],
     fcoptbtn:["Chart Options", "Show or hide chart overlays (Stages, Force Fill, Peel Limit), Auto-tare, and Force Sensor calibration shortcuts."],
     camsw:   ["Live Camera Stream", "Starts the local RTSP-to-MP4 camera relay (:8091). Idle with zero CPU load when switched off."],
+    drysw:   ["Dry-Run (UV Lamp OFF)", "Completely disables the UV LED lamp during printing so layers mask on the LCD without curing resin. Resets automatically after the job finishes."],
     camfs:   ["Camera Full Screen", "Expands the live camera feed to full screen (uses native fullscreen or a full-viewport fallback on iOS/PWA)."],
     navcam:  ["Camera Live View", "Opens a dedicated full-width camera preview tab on mobile and tablet screens. Starts the stream automatically and stops it when you switch away."],
     tlsw:    ["Layer Timelapse", "Captures one camera frame per layer for upcoming print jobs and saves timelapses locally on the printer."],
@@ -19024,6 +19069,7 @@ themeSet(curTheme(), false);
     calbotn: ["Bottom Layers", "Number of bottom layers baked into the generated calibration .goo file (1–20). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 4 for .stl)."],
     caltrn:  ["Transition Layers", "Number of linear transition layers baked into the generated calibration .goo file (0–30). Auto-filled from the selected Resin Profile; when blank in the profile, uses the loaded .goo/.ctb file's value (or 6 for .stl)."],
     mxbadge: ["Multi Exposure Active", "Per-zone calibration exposure is currently active for normal layers and will turn off automatically when the print ends."],
+    drybadge:["Dry-Run Active (UV OFF)", "The UV lamp is completely disabled for the current job (no curing). Automatically resets to OFF when the job ends."],
     efccalstatus: ["6-Zone Elephant Foot Calibration Active", "6-zone Elephant Foot calibration is active for bottom & transition layers and turns off automatically when the print ends."],
     zchkfix: ["Reset Sensor Zero", "Saves the current free build-plate reading as the new zero point so a bad startup reading won't falsely abort your next print. Make sure nothing is pressing on the build plate first."],
     zchkdis: ["Hide Notice", "Hides this confirmation message. No further action is required."],

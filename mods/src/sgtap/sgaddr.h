@@ -12,6 +12,7 @@
  *
  * Hardware capability contract (feature modules check ONLY these SG_* macros, never model names):
  *   SG_HAS_HEATER       1 = built-in vat heater + tank_* fields in SG_MACH; 0 = no vat heater
+ *   SG_HAS_CPL          1 = Custom Print Loop FSM RAM hook addresses verified; 0 = not yet ported
  *   SG_GAUGE_CS1237     1 = /dev/cs1237_device 40 Hz ADC (NRISE=4); 0 = /dev/ttyS1 5 Hz UART (NRISE=2)
  *   SG_GAUGE_K_DEFAULT  default uncalibrated counts/g (400.0 on CS1237 12K/M5U; 100.33 on 16K UART)
  *   SG_UV_PWM_FPGA      1 = Rev B FPGA UV PWM0 (read via SG_DSP_PWM_GET); 0 = Rev A SoC pwm0 sysfs
@@ -42,6 +43,7 @@
 /* ---- Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s) ---- */
 #define SG_BOARD          "Mars 5 Ultra Rev B V1.5.1B"
 #define SG_HAS_HEATER     0
+#define SG_HAS_CPL        0
 #define SG_GAUGE_CS1237   1
 #define SG_UV_PWM_FPGA    1
 #define SG_SPI_RAW_STREAM 1
@@ -204,6 +206,7 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 /* ---- Mars 5 Ultra Rev A (V1.4.3, zhinengpai-3ds006) ---- */
 #define SG_BOARD          "Mars 5 Ultra Rev A V1.4.3"
 #define SG_HAS_HEATER     0
+#define SG_HAS_CPL        0
 #define SG_GAUGE_CS1237   1
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 1
@@ -366,6 +369,16 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 /* ---- Saturn 4 Ultra 12K Rev B (V1.5.4B, zhinengpai-3ds006s) ---- */
 #define SG_BOARD          "12K Rev B V1.5.4B"
 #define SG_HAS_HEATER     0
+#define SG_HAS_CPL        1
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_S1_FN      0x76198u
+#define SG_FSM_S2_FN      0x770c0u
+#define SG_FSM_S3_FN      0x730acu
+#define SG_FSM_TRANS      0xca894u        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_LCD_CMD        0x7ca94u        /* int lcd_cmd(uint8_t cmd): 8 = commit frame */
+#define SG_FAN_CTRL       0x7b69cu        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
 #define SG_UV_PWM_FPGA    1
 #define SG_SPI_RAW_STREAM 1
@@ -523,11 +536,19 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x7b334, 0xe5d42000}, {0x7b338, 0xe5d41001}, {0x7b344, 0xe5d52102}, {0x7b350, 0xe5d43000},
     {0x7b354, 0xe5d52101}, {0x7b35c, 0x030733c8}, {0x7b360, 0x0340302d},
 };
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x7558c, 0xe3062198}, {0x75598, 0xe284008c}, {0x755a8, 0xe30720c0}, {0x755b4, 0xe284009c},
+    {0x755c4, 0xe30320ac}, {0x755d0, 0xe28400ac}, {0x76198, 0xe92d4ff0}, {0x761a4, 0xe5913000},
+    {0x770c0, 0xe92d43f0}, {0x770cc, 0xe5913000}, {0x730ac, 0xe5913000}, {0x730b0, 0xe92d40f0},
+    {0xca894, 0xe92d43f0}, {0xca898, 0xe1a06000}, {0xca89c, 0xe590e008},
+    {0x7b69c, 0xe3043550}, {0x7b6a0, 0xe3403039}, {0x7b6a4, 0xe5d320f1},
+};
 
 #elif defined(SGTAP_TARGET_S4U12K_REVA)
 /* ---- Saturn 4 Ultra 12K Rev A (V1.5.3, zhinengpai-3ds006) ---- */
 #define SG_BOARD          "12K Rev A V1.5.3"
 #define SG_HAS_HEATER     0
+#define SG_HAS_CPL        0
 #define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 1
@@ -690,6 +711,7 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 /* ---- Saturn 4 Ultra 16K Rev B (V1.5.7B, zhinengpai-3dbs009s) ---- */
 #define SG_BOARD          "16K Rev B V1.5.7B"
 #define SG_HAS_HEATER     1
+#define SG_HAS_CPL        0
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8ac10u
 #define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */
@@ -875,6 +897,7 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 /* ---- Saturn 4 Ultra 16K Rev A (V1.5.9, zhinengpai-3dbs009, default) ---- */
 #define SG_BOARD          "16K Rev A V1.5.9"
 #define SG_HAS_HEATER     1
+#define SG_HAS_CPL        0
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8aae0u
 #define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */

@@ -18,6 +18,7 @@ fi
 TARGET_CFLAG="${TARGET_CFLAG:--DSGTAP_TARGET_S4U16K_REVA}"
 CFLAGS="$CFLAGS $TARGET_CFLAG"
 [ "${READONLY:-0}" != 1 ] || CFLAGS="$CFLAGS -DSGTAP_READONLY=1"
+[ "${RELEASE:-0}" != 1 ] || CFLAGS="$CFLAGS -DSG_RELEASE_BUILD=1"
 # AA=1: the "AA" variant with the board link tracer + LCD / fan / UV control (sgspi.c, sgdisp.c); default 0 = stand-ins in sgnoaa.c.
 # The test programs sgspitest / sgdisptest need AA=1.
 if [ "${AA:-0}" = 1 ]; then

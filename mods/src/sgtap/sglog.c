@@ -65,6 +65,8 @@ static void sgzmon_csv(char *buf, size_t len);
 static void sgmx_on_print_file(const char *path);   /* sgmx.c / sgnoaa.c: auto-arm CFWMX .goo on reprint */
 static void sgefc_on_print_file(const char *path);  /* sgefc.c / sgnoaa.c: auto-arm CFWEFC .goo on reprint */
 static void sglumen_on_print_file(const char *path);/* sglumen_rt.c / sgnoaa.c: auto-arm CFWLUM .lumen.goo */
+static void sgla_on_print_file(const char *path);   /* sglookahead_rt.c: shadow lookahead (.goo) */
+static void sgla_on_session_end(void);              /* sglookahead_rt.c: release FD/ctx on job end */
 static int sgsys_cpu(double *cpu);
 static int sgheat_out(void);
 static void sgheat_emergency_off(void);
@@ -996,6 +998,7 @@ static void csv_open(void)
         sgmx_on_print_file(file);
         sgefc_on_print_file(file);
         sglumen_on_print_file(file);
+        sgla_on_print_file(file);
     }
     b = strrchr(file, '/');
     snprintf(base, sizeof base, "%s", b ? b + 1 : (*file ? file : "unknown"));
@@ -1133,6 +1136,7 @@ static void session_end(void)
     }
     s_active = s_pending = 0;
     s_phase_code = 0;
+    sgla_on_session_end();
     s_layer_live = -1;
     if (cpath[0]) {
         size_t cl = strlen(cpath);

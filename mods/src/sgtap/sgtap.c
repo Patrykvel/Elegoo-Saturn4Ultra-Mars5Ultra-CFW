@@ -218,9 +218,11 @@ static int matches(const char *path)
 #endif
 #include "sglevel.c"
 #include "sglayer.c"
+#include "sglookahead_rt.c"
 #ifdef SGTAP_AA
 #include "sglumen_rt.c"
 #endif
+#include "sgcpl.c"
 
 static void track_open(int fd, const char *path)
 {
@@ -776,6 +778,7 @@ static void atfork_child(void)
     tcsv_peel_pend = 0;
     memcpy(&wt_lock, &fresh, sizeof wt_lock);
     memcpy(&lp_lock, &fresh, sizeof lp_lock);
+    sgla_atfork_child();
 #ifdef SGTAP_AA
     memcpy(&spi_lock, &fresh, sizeof spi_lock);
     memcpy(&mx_lock, &fresh, sizeof mx_lock);

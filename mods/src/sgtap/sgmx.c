@@ -579,6 +579,43 @@ static void dry_cut(void)                /* UV lit during an exposure: switch it
     }
 }
 
+static void sgmx_dry_cmd(const char *c, char *res, size_t len)
+{
+    char path[160];
+#ifdef SG_RELEASE_BUILD
+    (void)c;
+    (void)path;
+    snprintf(res, len, "error: not available in release build");
+    return;
+#else
+    while (*c == ' ')
+        c++;
+    if (SG_READONLY) {
+        snprintf(res, len, "error: read-only mode");
+        return;
+    }
+    dry_path(path, sizeof path);
+    if (c[0] == '1' && (c[1] == '\0' || c[1] == ' ' || c[1] == '\n' || c[1] == '\r')) {
+        int fd;
+        mkdir(sg_csvdir, 0755);
+        fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0) {
+            snprintf(res, len, "error: dryrun open failed");
+            return;
+        }
+        close(fd);
+        dry_cuts = 0;
+        dry_on = 1;
+        snprintf(res, len, "dryrun on");
+    } else if (c[0] == '0' && (c[1] == '\0' || c[1] == ' ' || c[1] == '\n' || c[1] == '\r')) {
+        dry_clear();
+        snprintf(res, len, "dryrun off");
+    } else {
+        snprintf(res, len, "error: usage: dryrun 0|1");
+    }
+#endif
+}
+
 static void *mx_thread(void *arg)
 {
     int seen = 0, idle = 0, in = 0, act_seen = 0, done_n = 0, dry_tick = 0, dry_seen = 0, dry_idle = 0;
@@ -942,16 +979,21 @@ static void sgmx_tick(void)
 static int sgmx_json(char *buf, size_t len)
 {
     int n;
+#ifdef SG_RELEASE_BUILD
+    int dry_ui = 0;
+#else
+    int dry_ui = 1;
+#endif
     if (!mx_avail)
         return 0;
     pthread_mutex_lock(&mx_lock);
     n = snprintf(buf, len, ",\"mx\":{\"on\":%d,\"nz\":%d,\"t\":[%.3f,%.3f,%.3f,%.3f],\"t6\":[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f],\"t8\":[%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f],\"mirx\":%d,\"miry\":%d,\"from\":%d,\"st\":%d,\"k\":%d,\"n\":%d,\"cap\":%u,\"over\":%u,"
-                 "\"err\":\"%s\",\"pl\":[%d,%d,%d,%.0f,%u],\"hb\":[%u,%u,%u],\"dry\":[%d,%u],\"layers\":[",
+                 "\"err\":\"%s\",\"pl\":[%d,%d,%d,%.0f,%u],\"hb\":[%u,%u,%u],\"dry\":[%d,%u],\"dry_ui\":%d,\"layers\":[",
                  mx_on ? 1 : 0, mx_nz, mx_t[0], mx_t[1], mx_t[2], mx_t[3],
                  mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5],
                  mx_t[0], mx_t[1], mx_t[2], mx_t[3], mx_t[4], mx_t[5], mx_t[6], mx_t[7],
                  mx_mirx, mx_miry, mx_from, mx_st, mx_k, mx_n, mx_ready_seq, mx_overs, mx_err,
-                 mxp.valid, mxp.layer, mxp.n, mxp.preset, mxp.content, mx_hb, mx_exps, mx_planned, dry_on ? 1 : 0, dry_cuts);
+                 mxp.valid, mxp.layer, mxp.n, mxp.preset, mxp.content, mx_hb, mx_exps, mx_planned, dry_on ? 1 : 0, dry_cuts, dry_ui);
     for (int i = mxl.n - 1; i >= 0 && n < (int)len; i--)
         n += snprintf(buf + n, len - (size_t)n, "%s[%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f]", i == mxl.n - 1 ? "" : ",", mxl.r[i].layer, mxl.r[i].nst,
                       mxl.r[i].skipped, mxl.r[i].got[0], mxl.r[i].got[1], mxl.r[i].got[2], mxl.r[i].got[3], mxl.r[i].total);

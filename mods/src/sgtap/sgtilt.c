@@ -1398,7 +1398,8 @@ static void sp_geom_from_layer(struct sp_geom *g, const struct lp_geom *lg)
 static void sp_latch_geom(int force, int layer1)
 {
     struct lp_geom lg;
-    if (!sglayer_geom_ex(&lg, !force))
+    int have = (layer1 > 0 && sgla_geom_for_layer(layer1 - 1, &lg));
+    if (!have && !sglayer_geom_ex(&lg, !force))
         return;
     pthread_mutex_lock(&t_lock);
     if (lg.seq != sp_geom_seq || (force && layer1 == sp_geom_layer)) {
@@ -1471,7 +1472,7 @@ static void ta_prepare_layer(int layer1, int preview)    /* no locks held */
         }
     }
     in.peak_min = pmin;
-    have_lg = sglayer_geom(&lg);
+    have_lg = (layer1 > 0 && sgla_geom_for_layer(layer1 - 1, &lg)) || sglayer_geom(&lg);
     pthread_mutex_lock(&t_lock);
     if (sp_cur_geom.valid && (layer1 <= 0 || sp_geom_layer == layer1)) {
         in.geom_valid = 1;
@@ -1623,7 +1624,7 @@ static int man_prepare_layer(int layer1, int preview)   /* no locks held */
         bot = sgwait_bot_layers();
     z = zm_now_mm(&zok);
     z_mm = (zok && zm_zero_mm(&z0) && z >= z0 - 0.5) ? (z - z0) : -1.0;
-    have_lg = sglayer_geom(&lg);
+    have_lg = (layer1 > 0 && sgla_geom_for_layer(layer1 - 1, &lg)) || sglayer_geom(&lg);
 
     pthread_mutex_lock(&t_lock);
     if (sp_cur_geom.valid && (layer1 <= 0 || sp_geom_layer == layer1)) {
@@ -2066,6 +2067,14 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         double pmin = sg_peel_peakmin();
         double ref_raw = 0.0;
         sp_det_start(&sp.det, &cfg, &gm, sp.layer, dl.base_raw, k_eff);
+        if (cfg.auto_min && sp.layer > 0) {
+            struct lp_geom nlg;
+            if (sgla_geom_for_layer(sp.layer, &nlg)) {
+                struct sp_geom next;
+                sp_geom_from_layer(&next, &nlg);
+                sp_det_next_geom(&sp.det, &cfg, &next);
+            }
+        }
         sp.det.full_auto = auto_on;
         sgcurve_acc_reset(&sp.cacc);
         {

@@ -1975,7 +1975,7 @@ proc handle {c method path query host body origin} {
                 if {$dlst ne "" && ([scan $dlst %d dlsn] != 1 || $dlsn < 1 || $dlsn > 100000)} { return [err $c 400 "dynlift settle out of range"] }
             } elseif {$cmd eq "dynlift reset"} {
             } elseif {[regexp {^gsync ([01] [01] [0-9]{1,3}|search)$} $cmd]} {
-            } elseif {[regexp {^(slowlayers|tilt2|joblog|calskip) [01]$} $cmd]} {
+            } elseif {[regexp {^(slowlayers|tilt2|joblog|calskip|dryrun) [01]$} $cmd]} {
             } elseif {[regexp {^slowbeep (0|1|test)$} $cmd]} {
             } elseif {$cmd eq "lcdoff"} {
             } elseif {$cmd eq "bldump"} {

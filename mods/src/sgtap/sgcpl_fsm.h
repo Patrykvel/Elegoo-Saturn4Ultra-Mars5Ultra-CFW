@@ -1,0 +1,270 @@
+/*
+ * sgcpl_fsm.h - Pure C Custom Print Loop state machine (STAGE2 Wait + 1/N-pass LCD+UV,
+ * plus STAGE3 scaffold) for libsgtap.so, host-testable via sgcpltest.c.
+ *
+ * Design invariants:
+ *   - Non-blocking per-tick FSM matching chitu's (fsm, msg) event ABI:
+ *       2 = ENTER, 3 = TICK, 4 = EXIT, 5 = PAUSE, 6 = STOP.
+ *   - Single guaranteed UV-off cleanup path (sgcpl_safe_uv_off) on every STOP, EXIT,
+ *     overheat (>= 65 C), or SPI stream failure.
+ *   - Zero-risk fallback (CPL_ACT_DELEGATE) for stock calibration (emode != -1),
+ *     ENTER/PAUSE/STOP, or unhandled states.
+ *   - Clean end-of-exposure handoff (CPL_ACT_HANDOFF_STOCK_END) so stock chitu runs
+ *     its exact elapsed-time, history, CS1237 recorder stop, Power-Loss checkpoint,
+ *     and STAGE3 transition.
+ */
+#ifndef SGCPL_FSM_H
+#define SGCPL_FSM_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+#define CPL_EV_ENTER         2
+#define CPL_EV_TICK          3
+#define CPL_EV_EXIT          4
+#define CPL_EV_PAUSE         5
+#define CPL_EV_STOP          6
+
+#define CPL_MAX_PASS         8
+#define CPL_UV_OVERHEAT_C    65.0
+
+typedef enum {
+    CPL_ACT_HANDLED = 0,
+    CPL_ACT_DELEGATE = 1,
+    CPL_ACT_HANDOFF_STOCK_END = 2
+} sgcpl_act_t;
+
+typedef enum {
+    CPL_S2_IDLE = 0,
+    CPL_S2_WAIT = 1,
+    CPL_S2_EXPO = 2,
+    CPL_S2_DONE = 3
+} sgcpl_s2_phase_t;
+
+typedef struct {
+    uint32_t dur_ms;         /* exposure duration of this pass (ms) */
+    uint8_t  pwm;            /* UV PWM 0..255 */
+    uint8_t  need_stream;    /* 1 = call hal->stream_pass before lcd_commit */
+} sgcpl_pass_t;
+
+typedef struct {
+    int          valid;
+    int          n_pass;     /* 1..CPL_MAX_PASS */
+    uint32_t     min_wait_ms;
+    uint32_t     max_wait_ms;
+    sgcpl_pass_t pass[CPL_MAX_PASS];
+} sgcpl_plan_t;
+
+typedef struct {
+    uint64_t (*now_ms)(void *ctx);
+    int      (*wait_ready)(void *ctx, uint64_t wait_el_ms, uint32_t min_ms, uint32_t max_ms);
+    int      (*heater_ready)(void *ctx);
+    int      (*plan_layer)(void *ctx, int layer0, sgcpl_plan_t *out);
+    int      (*stream_pass)(void *ctx, int layer0, int pass_idx);
+    void     (*lcd_commit)(void *ctx);
+    void     (*fan_set)(void *ctx, int mode);
+    void     (*uv_on)(void *ctx, uint8_t pwm);
+    void     (*uv_off)(void *ctx);
+    void     (*set_flags)(void *ctx, int wait_st, int expo_flag, uint64_t xstart_ms);
+    double   (*uv_temp_c)(void *ctx);
+} sgcpl_hal_t;
+
+typedef struct {
+    sgcpl_s2_phase_t s2_phase;
+    int              layer0;
+    int              pass_idx;
+    int              uv_is_on;
+    int              pause_req;
+    uint64_t         wait_t0_ms;
+    uint64_t         pass_t0_ms;
+    sgcpl_plan_t     plan;
+    /* Telemetry counters */
+    uint32_t         layers_done;
+    uint32_t         passes_done;
+    uint32_t         fallbacks;
+    uint32_t         aborts;
+    int              last_err; /* 0=ok, 1=plan, 2=stream, 3=overheat, 4=stop */
+} sgcpl_state_t;
+
+static inline void sgcpl_reset(sgcpl_state_t *st)
+{
+    memset(st, 0, sizeof *st);
+    st->layer0 = -1;
+}
+
+static inline void sgcpl_safe_uv_off(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx)
+{
+    if (st->uv_is_on) {
+        if (hal && hal->uv_off)
+            hal->uv_off(ctx);
+        if (hal && hal->fan_set)
+            hal->fan_set(ctx, 1);
+        if (hal && hal->set_flags)
+            hal->set_flags(ctx, 0, 0, 0u);
+        st->uv_is_on = 0;
+    }
+}
+
+static int sgcpl_begin_pass(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx,
+                            int pass_idx, uint64_t now)
+{
+    const sgcpl_pass_t *p = &st->plan.pass[pass_idx];
+    if (p->need_stream && hal->stream_pass) {
+        if (hal->stream_pass(ctx, st->layer0, pass_idx) != 0) {
+            st->last_err = 2;
+            st->aborts++;
+            return -1;
+        }
+    }
+    if (hal->lcd_commit)
+        hal->lcd_commit(ctx);
+    if (p->dur_ms > 0u && p->pwm > 0u) {
+        if (hal->fan_set)
+            hal->fan_set(ctx, 2);
+        if (hal->uv_on)
+            hal->uv_on(ctx, p->pwm);
+        st->uv_is_on = 1;
+    }
+    st->pass_idx = pass_idx;
+    st->pass_t0_ms = now;
+    if (hal->set_flags)
+        hal->set_flags(ctx, 0, 1, now);
+    return 0;
+}
+
+/* Process one STAGE2 FSM event.
+ * emode: *(int *)(SG_UI + SG_UI_EMODE); stock normal print is -1.
+ * stock_wait_t0_ms: P + SG_PO_START (ms) set by STAGE1 when entering wait-after-retract. */
+static sgcpl_act_t sgcpl_on_stage2(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx,
+                                   int ev, int layer0, int emode, uint64_t stock_wait_t0_ms)
+{
+    uint64_t now;
+    if (!st || !hal || !hal->now_ms)
+        return CPL_ACT_DELEGATE;
+
+    /* Stock calibration mode: always delegate completely to stock chitu */
+    if (emode != -1) {
+        sgcpl_safe_uv_off(st, hal, ctx);
+        st->s2_phase = CPL_S2_IDLE;
+        st->fallbacks++;
+        return CPL_ACT_DELEGATE;
+    }
+
+    if (ev == CPL_EV_ENTER) {
+        st->s2_phase = CPL_S2_IDLE;
+        st->layer0 = layer0;
+        st->pass_idx = 0;
+        st->pause_req = 0;
+        st->last_err = 0;
+        st->wait_t0_ms = stock_wait_t0_ms;
+        memset(&st->plan, 0, sizeof st->plan);
+        /* Let stock STAGE2 ENTER wait on P+0xf0 image queue & emit UI status 10 */
+        return CPL_ACT_DELEGATE;
+    }
+
+    if (ev == CPL_EV_PAUSE) {
+        st->pause_req = 1;
+        /* Stock sets P+0x2fc = 1 so STAGE3 pauses cleanly after peel */
+        return CPL_ACT_DELEGATE;
+    }
+
+    if (ev == CPL_EV_STOP) {
+        sgcpl_safe_uv_off(st, hal, ctx);
+        st->s2_phase = CPL_S2_IDLE;
+        st->last_err = 4;
+        return CPL_ACT_DELEGATE;
+    }
+
+    if (ev == CPL_EV_EXIT) {
+        sgcpl_safe_uv_off(st, hal, ctx);
+        st->s2_phase = CPL_S2_IDLE;
+        return CPL_ACT_DELEGATE;
+    }
+
+    if (ev != CPL_EV_TICK)
+        return CPL_ACT_DELEGATE;
+
+    now = hal->now_ms(ctx);
+
+    if (st->s2_phase == CPL_S2_IDLE) {
+        st->layer0 = layer0;
+        st->wait_t0_ms = stock_wait_t0_ms ? stock_wait_t0_ms : now;
+        memset(&st->plan, 0, sizeof st->plan);
+        if (!hal->plan_layer || hal->plan_layer(ctx, layer0, &st->plan) != 0 ||
+            !st->plan.valid || st->plan.n_pass < 1 || st->plan.n_pass > CPL_MAX_PASS) {
+            st->last_err = 1;
+            st->fallbacks++;
+            return CPL_ACT_DELEGATE;
+        }
+        st->s2_phase = CPL_S2_WAIT;
+    }
+
+    if (st->s2_phase == CPL_S2_WAIT) {
+        uint64_t el = now >= st->wait_t0_ms ? (now - st->wait_t0_ms) : 0u;
+        int w_ok = hal->wait_ready ? hal->wait_ready(ctx, el, st->plan.min_wait_ms, st->plan.max_wait_ms)
+                                   : (el >= st->plan.max_wait_ms);
+        if (!w_ok)
+            return CPL_ACT_HANDLED;
+        if (hal->heater_ready && !hal->heater_ready(ctx))
+            return CPL_ACT_HANDLED;
+        /* Wait & heater gate cleared -> start pass 0 */
+        if (sgcpl_begin_pass(st, hal, ctx, 0, now) != 0) {
+            sgcpl_safe_uv_off(st, hal, ctx);
+            st->s2_phase = CPL_S2_DONE;
+            return CPL_ACT_HANDOFF_STOCK_END;
+        }
+        st->s2_phase = CPL_S2_EXPO;
+        return CPL_ACT_HANDLED;
+    }
+
+    if (st->s2_phase == CPL_S2_EXPO) {
+        /* UV LED overheat safety guard */
+        if (hal->uv_temp_c) {
+            double tc = hal->uv_temp_c(ctx);
+            if (tc >= CPL_UV_OVERHEAT_C) {
+                sgcpl_safe_uv_off(st, hal, ctx);
+                st->last_err = 3;
+                st->aborts++;
+                st->s2_phase = CPL_S2_DONE;
+                return CPL_ACT_HANDOFF_STOCK_END;
+            }
+        }
+        {
+            const sgcpl_pass_t *p = &st->plan.pass[st->pass_idx];
+            uint64_t el = now >= st->pass_t0_ms ? (now - st->pass_t0_ms) : 0u;
+            if (el < (uint64_t)p->dur_ms)
+                return CPL_ACT_HANDLED;
+        }
+        /* Current pass finished -> UV off immediately */
+        sgcpl_safe_uv_off(st, hal, ctx);
+        st->passes_done++;
+
+        if (st->pass_idx + 1 < st->plan.n_pass) {
+            if (sgcpl_begin_pass(st, hal, ctx, st->pass_idx + 1, now) != 0) {
+                sgcpl_safe_uv_off(st, hal, ctx);
+                st->s2_phase = CPL_S2_DONE;
+                return CPL_ACT_HANDOFF_STOCK_END;
+            }
+            return CPL_ACT_HANDLED;
+        }
+
+        /* All passes complete -> hand off to stock end-of-exposure accounting & STAGE3 */
+        st->layers_done++;
+        st->s2_phase = CPL_S2_DONE;
+        return CPL_ACT_HANDOFF_STOCK_END;
+    }
+
+    /* CPL_S2_DONE: let stock finish transition */
+    return CPL_ACT_DELEGATE;
+}
+
+/* STAGE3 scaffold (v1 delegates cleanly to stock STAGE3 while tracking clean layer boundaries). */
+static inline sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx, int ev)
+{
+    if (st && (ev == CPL_EV_ENTER || ev == CPL_EV_STOP))
+        sgcpl_safe_uv_off(st, hal, ctx);
+    return CPL_ACT_DELEGATE;
+}
+
+#endif /* SGCPL_FSM_H */

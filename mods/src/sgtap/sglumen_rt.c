@@ -265,6 +265,7 @@ static void lum_stop_worker(void)
         lum_worker_pid = -1;
     }
     lum_clean_tmp_rle();
+    sgla_on_lumen_end();
     pthread_mutex_lock(&lum_lock);
     lum_inburst = 0;
     lum_burst_seq = 0;
@@ -598,9 +599,17 @@ static void *lum_thread_fn(void *arg)
             lum_ok_cnt = 0;
             null_since = 0;
             if (lum_start_worker(pbuf, fp) == 0) {
+                int bot = 0, tr = 0;
+                uintptr_t P0 = HW(SG_PPTR);
+                if (P0 && !(P0 & 3u))
+                    sgexpo_eff_layers(P0, &bot, &tr);
+                sgla_on_lumen_start(pbuf, lum_layers, (uint32_t)(bot > 0 ? bot : 0),
+                                    (uint32_t)(tr > 0 ? tr : 0));
                 lum_active = 1;
-                if (lum_layers > 0 && lum_request_layer(0, LUM_NEXT_RLE, &lum_next_plan, 10000) == 0)
+                if (lum_layers > 0 && lum_request_layer(0, LUM_NEXT_RLE, &lum_next_plan, 10000) == 0) {
                     lum_predec_layer = 0;
+                    sgla_feed_lumen_file(0u, LUM_NEXT_RLE, lum_next_plan.nsec, lum_next_plan.exp_ms);
+                }
             } else {
                 lum_active = 0;
             }
@@ -665,6 +674,7 @@ static void *lum_thread_fn(void *arg)
                     } else if (lum_cur_layer == target && lum_cur_plan.valid) {
                         ready = 1;
                     } else if (lum_request_layer((uint32_t)target, LUM_CUR_RLE, &lum_cur_plan, 10000) == 0) {
+                        sgla_feed_lumen_file((uint32_t)target, LUM_CUR_RLE, lum_cur_plan.nsec, lum_cur_plan.exp_ms);
                         ready = 1;
                     }
                     if (ready) {
@@ -676,7 +686,7 @@ static void *lum_thread_fn(void *arg)
                         if (lum_inject_file(inj, 1) == 0) {
                             lum_cur_layer = target;
                             lum_ok_cnt++;
-                            if (lum_cur_plan.nsec >= 2 && !SG_READONLY) {
+                            if (lum_cur_plan.nsec >= 2 && !SG_READONLY && !sgcpl_is_active()) {
                                 double tot_ms = 0.0;
                                 for (int s = 0; s < lum_cur_plan.nsec; s++)
                                     tot_ms += (double)lum_cur_plan.exp_ms[s];
@@ -690,8 +700,10 @@ static void *lum_thread_fn(void *arg)
                             }
                             uint32_t next_l = (uint32_t)target + 1u;
                             if (next_l < lum_layers && lum_predec_layer != (int)next_l &&
-                                lum_request_layer(next_l, LUM_NEXT_RLE, &lum_next_plan, 10000) == 0)
+                                lum_request_layer(next_l, LUM_NEXT_RLE, &lum_next_plan, 10000) == 0) {
                                 lum_predec_layer = (int)next_l;
+                                sgla_feed_lumen_file(next_l, LUM_NEXT_RLE, lum_next_plan.nsec, lum_next_plan.exp_ms);
+                            }
                         }
                     }
                 }

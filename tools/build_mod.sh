@@ -126,9 +126,9 @@ elif [ -d mods/src/sgtap ]; then
     # Multi Exposure (sgmx.c) needs the board link code of sgspi.c / sgdisp.c; targets without it (e.g. 12K) use AA=0 (sgnoaa.c stand-ins)
     SGTAP_BUILD_DIR="$B/sgtap"
     if [ "$VARIANT" = aa ] || [ "$MULTIEXPO" = 1 ]; then
-        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=1 tools/build_sgtap.sh > "$B/build_sgtap.log"
+        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" RELEASE="$RELEASE" AA=1 tools/build_sgtap.sh > "$B/build_sgtap.log"
     else
-        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" AA=0 tools/build_sgtap.sh > "$B/build_sgtap.log"
+        SGTAP_OUT="$SGTAP_BUILD_DIR" SGTAP_LIB_ONLY=1 TARGET_CFLAG="$TARGET_CFLAG" TARGET_HAS_AA="$TARGET_HAS_AA" READONLY="${READONLY:-0}" RELEASE="$RELEASE" AA=0 tools/build_sgtap.sh > "$B/build_sgtap.log"
     fi
     cp "$SGTAP_BUILD_DIR/libsgtap.stripped.so" "$EXTRA/mod/libsgtap.so"
 fi

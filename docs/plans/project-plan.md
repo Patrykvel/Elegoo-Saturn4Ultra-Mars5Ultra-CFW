@@ -9,6 +9,7 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 - **Tilt Physics v2.2** ([PL](plan_tilt_physics_v2.2_PL.md) / [EN](plan_tilt_physics_v2.2.md)) — szkic kolejnej iteracji, obejmujący telemetrię lepkości i kalibrację na różnych żywicach.
 - **[`plan_anti_warp.md`](plan_anti_warp.md)** — silnik *Anti-Warp* (wdrożony: 2/3-pass partial exposure w strumieniu SPI RLE + Calibration Zone)
 - **[`plan_lumen_format.md`](plan_lumen_format.md)** — obsługa otwartego formatu druku *LUMEN (`v1.0`)* (wdrożony: `sglumen` + `sglumen_rt.c` + `MULTI_SECTOR`)
+- **[`plan_custom_print_loop_PL.md`](plan_custom_print_loop_PL.md)** — szkic architektoniczny: lookahead `.goo`/`.ctb`, kontrola osi Z (*Z-Squish* + hybrydowy *Z-Lift*) i *Custom Print Loop* na HAL-u `chitu` (bez hakowania `T_PROFPTR` / `W_EXPO`)
 
 **Punkt wyjścia:** `RELEASE V1.5.6` (`main`, zweryfikowane `1,378/1,378` słowa sygnatur na 6/6 targetach)<br>
 **Specyfikacja sprzętu i macierz możliwości (`SG_*`):** [`docs/printers/README.md`](../printers/README.md) · **Architektura:** [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md)

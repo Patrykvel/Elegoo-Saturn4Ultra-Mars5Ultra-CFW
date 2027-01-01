@@ -1680,7 +1680,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wc.min_s = min_s = auto_dw ? am : wait_min_for(wc.layer);
     maxw_s = auto_dw ? amx : wait_max_for(wc.layer);
     pthread_mutex_unlock(&wlock);
-    if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
+    if ((sgla_geom_for_layer(wc.layer, &lg) || sglayer_geom(&lg)) && lg.cm2 > 0.05) {
         wc.cm2 = lg.cm2;
         wc.max_isl = lg.max_isl_cm2;
         if (!auto_dw && wc.area_scale) {
@@ -1712,6 +1712,11 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
             }
             if ((lg.max_cav_cm2 >= 0.5 || lg.tot_cav_cm2 >= 0.8) && sgtilt_suction_protect_active())
                 wc.suction_guard = 1;
+            else if (sgtilt_suction_protect_active()) {
+                unsigned la_fl = 0u;
+                if (sgla_window_for_layer(wc.layer, &la_fl, NULL) && (la_fl & 8u)) /* SGLA_F_CAV_PERSIST */
+                    wc.suction_guard = 1;
+            }
         }
     }
     int off = 0;
@@ -1806,7 +1811,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
             min_eff = boost;           /* wide base after supports or confirmed suction cup: guard settle */
     } else if (!wc.bottom && !is_early && min_eff > win_eff) {
         struct lp_geom lg;
-        if (sglayer_geom(&lg) && lg.cm2 > 0.05) {
+        if ((sgla_geom_for_layer(wc.layer, &lg) || sglayer_geom(&lg)) && lg.cm2 > 0.05) {
             int thin_supports = (lg.max_isl_cm2 > 0.0)
                 ? (lg.max_isl_cm2 < 1.0 && lg.cm2 < 25.0)
                 : (lg.cm2 < 12.0 && lg.chord_mm > 0.0 && lg.mono < 0.15);

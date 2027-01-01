@@ -810,7 +810,11 @@ static void cpl_h_on_layer_done(void *ctx, int layer0, int ok)
 static void cpl_h_lcd_commit(void *ctx)
 {
     (void)ctx;
+#if SG_SPI_RAW_STREAM
     ((int (*)(uint8_t))(uintptr_t)SG_LCD_CMD)((uint8_t)SG_LCD_COMMIT_CMD);
+#else
+    ((int (*)(void))(uintptr_t)SG_LCD_CMD)();
+#endif
 }
 
 static void cpl_h_fan_set(void *ctx, int mode)
@@ -1151,6 +1155,11 @@ static int sgcpl_is_active(void)
     return cpl_ok && cpl_on && cpl_hooked_P != 0u;
 }
 
+static int sgcpl_z_motion_active(void)
+{
+    return sgcpl_is_active() && (zc_s1_active || cpl_st.s3_phase == CPL_S3_LIFT);
+}
+
 static void sgcpl_cmd(const char *c, char *res, size_t len)
 {
     if (SG_READONLY) {
@@ -1251,6 +1260,7 @@ static int sgcpl_json(char *buf, size_t len)
 
 static void sgcpl_tick(void) {}
 static int sgcpl_is_active(void) { return 0; }
+static int sgcpl_z_motion_active(void) { return 0; }
 static void sgcpl_cmd(const char *c, char *res, size_t len)
 {
     (void)c;

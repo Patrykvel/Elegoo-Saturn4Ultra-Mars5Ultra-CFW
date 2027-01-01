@@ -43,7 +43,27 @@
 /* ---- Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s) ---- */
 #define SG_BOARD          "Mars 5 Ultra Rev B V1.5.1B"
 #define SG_HAS_HEATER     0
-#define SG_HAS_CPL        0
+#define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x73ef0u
+#define SG_FSM_LEVEL_FN   0x73d88u
+#define SG_FSM_S1_FN      0x76118u
+#define SG_FSM_S2_FN      0x77040u
+#define SG_FSM_S3_FN      0x7302cu
+#define SG_FSM_TRANS      0xca814u        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x50164u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x244u          /* P + 0x244: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x248u          /* P + 0x248: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x2f2u          /* P + 0x2f2: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x308u          /* P + 0x308: STAGE3 u64 ms timestamp */
+#define SG_LCD_CMD        0x7ca14u        /* int lcd_cmd(uint8_t cmd): 8 = commit frame */
+#define SG_LCD_COMMIT_CMD 8u              /* 0x08 on raw-stream 12K/M5U */
+#define SG_FAN_CTRL       0x7b61cu        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_GAUGE_CS1237   1
 #define SG_UV_PWM_FPGA    1
 #define SG_SPI_RAW_STREAM 1
@@ -201,12 +221,41 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x7b2b4, 0xe5d42000}, {0x7b2b8, 0xe5d41001}, {0x7b2c4, 0xe5d52102}, {0x7b2d0, 0xe5d43000},
     {0x7b2d4, 0xe5d52101}, {0x7b2dc, 0x030733c8}, {0x7b2e0, 0x0340302d},
 };
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x7550c, 0xe3062118}, {0x75518, 0xe284008c}, {0x75528, 0xe3072040}, {0x75534, 0xe284009c},
+    {0x75544, 0xe303202c}, {0x75550, 0xe28400ac}, {0x73ef0, 0xe5913000}, {0x73ef4, 0xe92d4070},
+    {0x73d88, 0xe5913000}, {0x73d8c, 0xe92d4070}, {0x76118, 0xe92d4ff0}, {0x76124, 0xe5913000},
+    {0x77040, 0xe92d43f0}, {0x7704c, 0xe5913000}, {0x7302c, 0xe5913000}, {0x73030, 0xe92d40f0},
+    {0xca814, 0xe92d43f0}, {0xca818, 0xe1a06000}, {0xca81c, 0xe590e008}, {0x50164, 0xe30e3ee4},
+    {0x50168, 0xe340302e}, {0x7b61c, 0xe3043550}, {0x7b620, 0xe3403039}, {0x7b624, 0xe5d320f1},
+    {0x7ca14, 0xe92d4030}, {0x7ca18, 0xe3064000},
+};
 
 #elif defined(SGTAP_TARGET_M5U_REVA)
 /* ---- Mars 5 Ultra Rev A (V1.4.3, zhinengpai-3ds006) ---- */
 #define SG_BOARD          "Mars 5 Ultra Rev A V1.4.3"
 #define SG_HAS_HEATER     0
-#define SG_HAS_CPL        0
+#define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x73e88u
+#define SG_FSM_LEVEL_FN   0x73d20u
+#define SG_FSM_S1_FN      0x760b0u
+#define SG_FSM_S2_FN      0x76fd8u
+#define SG_FSM_S3_FN      0x72fc4u
+#define SG_FSM_TRANS      0xca7acu        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x50164u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x244u          /* P + 0x244: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x248u          /* P + 0x248: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x2f2u          /* P + 0x2f2: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x308u          /* P + 0x308: STAGE3 u64 ms timestamp */
+#define SG_LCD_CMD        0x7c9acu        /* int lcd_cmd(uint8_t cmd): 8 = commit frame */
+#define SG_LCD_COMMIT_CMD 8u              /* 0x08 on raw-stream 12K/M5U */
+#define SG_FAN_CTRL       0x7b5b4u        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_GAUGE_CS1237   1
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 1
@@ -363,6 +412,15 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x7b23c, 0xe3014a98}, {0x7b240, 0xe340402f}, {0x7b244, 0xe3035550}, {0x7b248, 0xe3405039},
     {0x7b24c, 0xe5d42000}, {0x7b250, 0xe5d41001}, {0x7b25c, 0xe5d52102}, {0x7b268, 0xe5d43000},
     {0x7b26c, 0xe5d52101}, {0x7b274, 0x030633c8}, {0x7b278, 0x0340302d},
+};
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x754a4, 0xe30620b0}, {0x754b0, 0xe284008c}, {0x754c0, 0xe3062fd8}, {0x754cc, 0xe284009c},
+    {0x754dc, 0xe3022fc4}, {0x754e8, 0xe28400ac}, {0x73e88, 0xe5913000}, {0x73e8c, 0xe92d4070},
+    {0x73d20, 0xe5913000}, {0x73d24, 0xe92d4070}, {0x760b0, 0xe92d4ff0}, {0x760bc, 0xe5913000},
+    {0x76fd8, 0xe92d43f0}, {0x76fe4, 0xe5913000}, {0x72fc4, 0xe5913000}, {0x72fc8, 0xe92d40f0},
+    {0xca7ac, 0xe92d43f0}, {0xca7b0, 0xe1a06000}, {0xca7b4, 0xe590e008}, {0x50164, 0xe30d3ee4},
+    {0x50168, 0xe340302e}, {0x7b5b4, 0xe3033550}, {0x7b5b8, 0xe3403039}, {0x7b5bc, 0xe5d320f1},
+    {0x7c9ac, 0xe92d4030}, {0x7c9b0, 0xe3054000},
 };
 
 #elif defined(SGTAP_TARGET_S4U12K_REVB)
@@ -561,7 +619,27 @@ static const struct { uint32_t a, w; } cpl_sig_target[] = {
 /* ---- Saturn 4 Ultra 12K Rev A (V1.5.3, zhinengpai-3ds006) ---- */
 #define SG_BOARD          "12K Rev A V1.5.3"
 #define SG_HAS_HEATER     0
-#define SG_HAS_CPL        0
+#define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x73e88u
+#define SG_FSM_LEVEL_FN   0x73d20u
+#define SG_FSM_S1_FN      0x760b0u
+#define SG_FSM_S2_FN      0x76fd8u
+#define SG_FSM_S3_FN      0x72fc4u
+#define SG_FSM_TRANS      0xca7acu        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x50164u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x244u          /* P + 0x244: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x248u          /* P + 0x248: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x2f2u          /* P + 0x2f2: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x308u          /* P + 0x308: STAGE3 u64 ms timestamp */
+#define SG_LCD_CMD        0x7c9acu        /* int lcd_cmd(uint8_t cmd): 8 = commit frame */
+#define SG_LCD_COMMIT_CMD 8u              /* 0x08 on raw-stream 12K/M5U */
+#define SG_FAN_CTRL       0x7b5b4u        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
 #define SG_UV_PWM_FPGA    0
 #define SG_SPI_RAW_STREAM 1
@@ -719,12 +797,41 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x7b24c, 0xe5d42000}, {0x7b250, 0xe5d41001}, {0x7b25c, 0xe5d52102}, {0x7b268, 0xe5d43000},
     {0x7b26c, 0xe5d52101}, {0x7b274, 0x030633c8}, {0x7b278, 0x0340302d},
 };
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x754a4, 0xe30620b0}, {0x754b0, 0xe284008c}, {0x754c0, 0xe3062fd8}, {0x754cc, 0xe284009c},
+    {0x754dc, 0xe3022fc4}, {0x754e8, 0xe28400ac}, {0x73e88, 0xe5913000}, {0x73e8c, 0xe92d4070},
+    {0x73d20, 0xe5913000}, {0x73d24, 0xe92d4070}, {0x760b0, 0xe92d4ff0}, {0x760bc, 0xe5913000},
+    {0x76fd8, 0xe92d43f0}, {0x76fe4, 0xe5913000}, {0x72fc4, 0xe5913000}, {0x72fc8, 0xe92d40f0},
+    {0xca7ac, 0xe92d43f0}, {0xca7b0, 0xe1a06000}, {0xca7b4, 0xe590e008}, {0x50164, 0xe30d3ee4},
+    {0x50168, 0xe340302e}, {0x7b5b4, 0xe3033550}, {0x7b5b8, 0xe3403039}, {0x7b5bc, 0xe5d320f1},
+    {0x7c9ac, 0xe92d4030}, {0x7c9b0, 0xe3054000},
+};
 
 #elif defined(SGTAP_TARGET_S4U16K_REVB)
 /* ---- Saturn 4 Ultra 16K Rev B (V1.5.7B, zhinengpai-3dbs009s) ---- */
 #define SG_BOARD          "16K Rev B V1.5.7B"
 #define SG_HAS_HEATER     1
-#define SG_HAS_CPL        0
+#define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x78fb0u
+#define SG_FSM_LEVEL_FN   0x78c2cu
+#define SG_FSM_S1_FN      0x7bc98u
+#define SG_FSM_S2_FN      0x7d0e4u
+#define SG_FSM_S3_FN      0x79eb0u
+#define SG_FSM_TRANS      0xd3ffcu        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x546b4u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x254u          /* P + 0x254: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x258u          /* P + 0x258: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x30au          /* P + 0x30a: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x320u          /* P + 0x320: STAGE3 u64 ms timestamp */
+#define SG_LCD_CMD        0x833e8u        /* int lcd_commit(void): sends {0x29,0,0,0} */
+#define SG_LCD_COMMIT_CMD 0x29u           /* unused on 16K (hardcoded inside SG_LCD_CMD) */
+#define SG_FAN_CTRL       0x81c94u        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8ac10u
 #define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */
@@ -905,12 +1012,41 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x8191c, 0xe5d42000}, {0x81920, 0xe5d41001}, {0x8192c, 0xe5d52102}, {0x81938, 0xe5d43000},
     {0x8193c, 0xe5d52101}, {0x81944, 0x03013680}, {0x81948, 0x0340302e},
 };
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x7ce00, 0xe30b2c98}, {0x7ce0c, 0xe284008c}, {0x7ce1c, 0xe30d20e4}, {0x7ce28, 0xe284009c},
+    {0x7ce38, 0xe3092eb0}, {0x7ce44, 0xe28400ac}, {0x78fb0, 0xe92d40f0}, {0x78fb4, 0xe1a05000},
+    {0x78c2c, 0xe5913000}, {0x78c30, 0xe92d4070}, {0x7bc98, 0xe92d4ff0}, {0x7bca4, 0xe5913000},
+    {0x7d0e4, 0xe92d4ff0}, {0x7d0f0, 0xe5913000}, {0x79eb0, 0xe5913000}, {0x79eb4, 0xe92d4ff0},
+    {0xd3ffc, 0xe92d43f0}, {0xd4000, 0xe1a06000}, {0xd4004, 0xe590e008}, {0x546b4, 0xe30a3124},
+    {0x546b8, 0xe340302f}, {0x81c94, 0xe30f3a30}, {0x81c98, 0xe3403039}, {0x81c9c, 0xe5d320f1},
+    {0x833e8, 0xe92d4030}, {0x833ec, 0xe3014590}, {0x833f8, 0xe3a03029},
+};
 
 #else /* SGTAP_TARGET_S4U16K_REVA (default) */
 /* ---- Saturn 4 Ultra 16K Rev A (V1.5.9, zhinengpai-3dbs009, default) ---- */
 #define SG_BOARD          "16K Rev A V1.5.9"
 #define SG_HAS_HEATER     1
-#define SG_HAS_CPL        0
+#define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
+#define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
+#define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
+#define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x78e80u
+#define SG_FSM_LEVEL_FN   0x78afcu
+#define SG_FSM_S1_FN      0x7bb68u
+#define SG_FSM_S2_FN      0x7cfb4u
+#define SG_FSM_S3_FN      0x79d80u
+#define SG_FSM_TRANS      0xd3eccu        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x546b4u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x254u          /* P + 0x254: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x258u          /* P + 0x258: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x30au          /* P + 0x30a: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x320u          /* P + 0x320: STAGE3 u64 ms timestamp */
+#define SG_LCD_CMD        0x832b8u        /* int lcd_commit(void): sends {0x29,0,0,0} */
+#define SG_LCD_COMMIT_CMD 0x29u           /* unused on 16K (hardcoded inside SG_LCD_CMD) */
+#define SG_FAN_CTRL       0x81b64u        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_H_DEV          0x2fed38u
 #define SG_H_SETSTATE     0x8aae0u
 #define SG_MACH_TANK_RANGE2 0x1acu /* int32 C, lower restart delta */
@@ -1094,6 +1230,15 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
     {0x817dc, 0xe30d4d00}, {0x817e0, 0xe340402f}, {0x817e4, 0xe30f5a30}, {0x817e8, 0xe3405039}, {0x817ec, 0xe5d42000},
     {0x817f0, 0xe5d41001}, {0x817fc, 0xe5d52102}, {0x81808, 0xe5d43000}, {0x8180c, 0xe5d52101},
     {0x81814, 0x03013680}, {0x81818, 0x0340302e},
+};
+static const struct { uint32_t a, w; } cpl_sig_target[] = {
+    {0x7ccd0, 0xe30b2b68}, {0x7ccdc, 0xe284008c}, {0x7ccec, 0xe30c2fb4}, {0x7ccf8, 0xe284009c},
+    {0x7cd08, 0xe3092d80}, {0x7cd14, 0xe28400ac}, {0x78e80, 0xe92d40f0}, {0x78e84, 0xe1a05000},
+    {0x78afc, 0xe5913000}, {0x78b00, 0xe92d4070}, {0x7bb68, 0xe92d4ff0}, {0x7bb74, 0xe5913000},
+    {0x7cfb4, 0xe92d4ff0}, {0x7cfc0, 0xe5913000}, {0x79d80, 0xe5913000}, {0x79d84, 0xe92d4ff0},
+    {0xd3ecc, 0xe92d43f0}, {0xd3ed0, 0xe1a06000}, {0xd3ed4, 0xe590e008}, {0x546b4, 0xe30a3124},
+    {0x546b8, 0xe340302f}, {0x81b64, 0xe30f3a30}, {0x81b68, 0xe3403039}, {0x81b6c, 0xe5d320f1},
+    {0x832b8, 0xe92d4030}, {0x832bc, 0xe3014590}, {0x832c8, 0xe3a03029},
 };
 #endif
 

@@ -166,6 +166,7 @@ static int sgla_window_for_layer(int layer0, unsigned *flags_out, int *raft_exit
 static int sgla_json(char *buf, size_t len);
 static void sgcpl_tick(void);
 static int sgcpl_is_active(void);
+static int sgcpl_z_motion_active(void);
 static void sgcpl_cmd(const char *c, char *res, size_t len);
 static void sgzctrl_cmd(const char *c, char *res, size_t len);
 static int sgcpl_json(char *buf, size_t len);

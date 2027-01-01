@@ -167,6 +167,7 @@ static int sgla_json(char *buf, size_t len);
 static void sgcpl_tick(void);
 static int sgcpl_is_active(void);
 static int sgcpl_z_motion_active(void);
+static void sgcpl_last_s1_stats(uint32_t *s1_ms, double *s1_pk_g, uint32_t *w_ms);
 static void sgcpl_cmd(const char *c, char *res, size_t len);
 static void sgzctrl_cmd(const char *c, char *res, size_t len);
 static int sgcpl_json(char *buf, size_t len);
@@ -927,12 +928,17 @@ static void write_live(void)
     else
         len += snprintf(buf + len, sizeof buf - (size_t)len, "null");
     js(file, sizeof file, file);
-    len += snprintf(buf + len, sizeof buf - (size_t)len,
-                    ",\"auto\":{\"on\":%d,\"note\":\"%s\"},\"job\":{\"active\":%d,\"phase\":\"%s\","
-                    "\"layer\":%d,\"csv\":\"%s\",\"file\":\"%s\",\"start\":%ld,\"log\":%d},"
-                    "\"cmd\":{\"id\":\"%s\",\"res\":\"%s\"},\"cq\":%d",
-                    w_auto, auto_note, s_active, s_active ? s_phase : "", s_active ? s_layer : -1,
-                    csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res, cq_n);
+    {
+        char ph_cur[16] = "";
+        if (s_active)
+            get_phase_copy(ph_cur, sizeof ph_cur);
+        len += snprintf(buf + len, sizeof buf - (size_t)len,
+                        ",\"auto\":{\"on\":%d,\"note\":\"%s\"},\"job\":{\"active\":%d,\"phase\":\"%s\","
+                        "\"layer\":%d,\"csv\":\"%s\",\"file\":\"%s\",\"start\":%ld,\"log\":%d},"
+                        "\"cmd\":{\"id\":\"%s\",\"res\":\"%s\"},\"cq\":%d",
+                        w_auto, auto_note, s_active, ph_cur, s_active ? s_layer : -1,
+                        csv, file, (long)s_start_wall, joblog_on(), cmd_id, cmd_res, cq_n);
+    }
     {
         double ghz = 0.0, guhz = 0.0, gdt = 0.0, gsd = 0.0;
         double k_abs = w_k < 0.0 ? -w_k : w_k;

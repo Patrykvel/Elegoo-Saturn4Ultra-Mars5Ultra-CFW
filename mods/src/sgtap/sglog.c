@@ -826,6 +826,16 @@ static uint64_t s_idle_tick;           /* log tick of the first of the consecuti
 static uint64_t s_start_us;
 static int s_layer = -1;
 static char s_phase[16] = "start";
+static pthread_mutex_t phase_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void get_phase_copy(char *out, size_t len)
+{
+    if (!out || !len)
+        return;
+    pthread_mutex_lock(&phase_lock);
+    snprintf(out, len, "%s", s_phase);
+    pthread_mutex_unlock(&phase_lock);
+}
 static int32_t s_zero;
 static double s_ref, s_k = SG_GAUGE_K_DEFAULT, cal_sum;   /* grams: (raw - s_ref) / s_k */
 static int cal_n, cal_done;
@@ -972,7 +982,9 @@ static void session_start(uint64_t start_us)
     s_layer = -1;
     s_layer_live = -1;
     s_phase_code = 10;
+    pthread_mutex_lock(&phase_lock);
     snprintf(s_phase, sizeof s_phase, "start");
+    pthread_mutex_unlock(&phase_lock);
     /* zero = median of raw/100 over the 2 s before the start line */
     pthread_mutex_lock(&glock);
     for (unsigned i = 0; i < HIST && i < hpos; i++) {
@@ -1246,9 +1258,11 @@ static void csv_row(void)
         snprintf(layer, sizeof layer, "%d", s_layer);
     else
         layer[0] = 0;
-    if (!cal_done && cal_n && strcmp(s_phase, "calibrate") != 0)
+    char ph_cur[16];
+    get_phase_copy(ph_cur, sizeof ph_cur);
+    if (!cal_done && cal_n && strcmp(ph_cur, "calibrate") != 0)
         calib_done();
-    if (have && !cal_done && strcmp(s_phase, "calibrate") == 0) {
+    if (have && !cal_done && strcmp(ph_cur, "calibrate") == 0) {
         cal_sum += last;
         cal_n++;
     }
@@ -1261,7 +1275,7 @@ static void csv_row(void)
     if (strcmp(wait, ",,,") != 0 && strcmp(expo, ",,,") == 0)       /* the wait row also carries the planned exposure of its layer (z_ret_mm / z_step_um are on it already) */
         sgexpo_plan_csv(expo, sizeof expo);
     sgzmon_csv(zmon, sizeof zmon);
-    if (!s_wait0_us && strcmp(s_phase, "wait") == 0)
+    if (!s_wait0_us && strcmp(ph_cur, "wait") == 0)
         s_wait0_us = now;
     if (s_wait0_us) {
         unsigned long ws = (unsigned long)((now - s_wait0_us) / 1000000u);
@@ -1270,7 +1284,7 @@ static void csv_row(void)
     if (sgsys_cpu(&cp))
         snprintf(cpu, sizeof cpu, "%.1f", cp);
     {
-        const char *ph = sgphase_app(s_phase);
+        const char *ph = sgphase_app(ph_cur);
         if (have)
             csv_printf("%s.%03ld,%.3f,%s,%s,%.1f,%.1f,%.1f,%s%s,%s%s%s%s%s,%d%s%s\n", ts,
                        rt.tv_nsec / 1000000, (now - s_start_us) / 1e6, layer, ph,
@@ -1307,8 +1321,10 @@ static uint8_t phase_to_code(const char *p)
 
 static void set_phase(const char *p)
 {
+    pthread_mutex_lock(&phase_lock);
     snprintf(s_phase, sizeof s_phase, "%s", p);
     s_phase_code = s_active ? phase_to_code(p) : 0;
+    pthread_mutex_unlock(&phase_lock);
 }
 
 /* ---- alerts: lines of the app log that mean a job was stopped or refused (foreign matter, resin too high / too low, probe /

@@ -181,8 +181,8 @@ static int w_done_layer = -1;          /* last layer whose wait started in this 
 /* shared with the writer thread (live.json, CSV): under wlock */
 static pthread_mutex_t wlock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
-    int active, layer, bottom, fixed, heating, rpw, settled;
-    double el, max, grad, diff, nfloor;/* s, s, g/s (grad < 0 = not known yet), diff (g), noise floor (g) */
+    int active, layer, bottom, fixed, heating, rpw, settled, rate_mode;
+    double el, max, grad, diff, nfloor, tgt_g, tgt_w;/* s, s, g/s (grad < 0 = not known yet), diff (g), noise floor (g), active target */
     int n, ntot, ns, nm, nh;           /* dynamic layers, total layers, settled, reached max, heated (this job) */
     double saved;                      /* s */
     struct { int layer; float used; int end, heated; } last[W_LAST];
@@ -1800,6 +1800,9 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     wstat.rpw = wc.rp;
     wstat.el = 0;
     wstat.max = wc.max_ms / 1000.0;    /* actual ceiling in force (Resin Profile wait, explicit Max wait, or slicer wait) */
+    wstat.tgt_g = wc.grad_g;
+    wstat.tgt_w = wc.win_s;
+    wstat.rate_mode = wc.rate_mode;
     wstat.grad = -1;
     wstat.diff = -1;
     pthread_mutex_unlock(&wlock);
@@ -2571,12 +2574,12 @@ static int sgwait_json(char *buf, size_t len)
                  "\"en\":%d,\"egrad\":%.2f,\"emin\":%.1f,\"emax\":%.1f,"
                  "\"min2\":%.2f,\"min2n\":%d,\"grad2\":%.2f,\"win2\":%.2f,\"ng\":%d,"
                  "\"db\":%d,\"wt\":%d,\"ov\":%d,\"pf\":1,\"heat_ok\":%d,\"botn\":%d,\"botf\":%d,\"active\":%d,\"settled\":%d,\"layer\":%d,\"bottom\":%d,\"fixed\":%d,\"heating\":%d,\"rpw\":%d,"
-                 "\"el\":%.2f,\"max\":%.2f,\"g\":%.2f,\"d\":%.2f,\"nf\":%.2f,\"prev\":%.2f,\"n\":%d,\"ntot\":%d,\"ns\":%d,\"nm\":%d,"
+                 "\"el\":%.2f,\"max\":%.2f,\"tg\":%.2f,\"tw\":%.2f,\"rm\":%d,\"g\":%.2f,\"d\":%.2f,\"nf\":%.2f,\"prev\":%.2f,\"n\":%d,\"ntot\":%d,\"ns\":%d,\"nm\":%d,"
                  "\"nh\":%d,\"saved\":%.1f,\"last\":[",
                  wset.dw, wset.wh, wset.grad, wset.win, wset.min, wset.maxw,
                  wearly.n, wearly.grad, wearly.min, wearly.maxw,
                  wm2.min2, wm2.n, wm2.grad2, wm2.win2, wm2.ng, wset.db, wset.wt, wov.on, h_heat, w_bot, w_bot_file, wstat.active, wstat.settled,
-                 wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.grad, wstat.diff, wstat.nfloor,
+                 wstat.layer, wstat.bottom, wstat.fixed, wstat.heating, wstat.rpw, wstat.el, wstat.max, wstat.tgt_g, wstat.tgt_w, wstat.rate_mode, wstat.grad, wstat.diff, wstat.nfloor,
                  w_prev_s, wstat.n, wstat.ntot, wstat.ns, wstat.nm, wstat.nh, wstat.saved);
     for (int i = 0; i < wstat.nlast && n < (int)len; i++)
         n += snprintf(buf + n, len - (size_t)n, "[%d,%.2f,%d,%d]%s", wstat.last[i].layer,

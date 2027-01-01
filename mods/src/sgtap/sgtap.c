@@ -784,6 +784,8 @@ static void atfork_child(void)
     memcpy(&zlim_lock, &fresh, sizeof zlim_lock);
     memcpy(&wc_lock, &fresh, sizeof wc_lock);
     memcpy(&wlock, &fresh, sizeof wlock);
+    memcpy(&phase_lock, &fresh, sizeof phase_lock);
+    memcpy(&expo_step_lock, &fresh, sizeof expo_step_lock);
     memcpy(&elock, &fresh, sizeof elock);
     memcpy(&zm_lock, &fresh, sizeof zm_lock);
     memcpy(&vat_lock, &fresh, sizeof vat_lock);

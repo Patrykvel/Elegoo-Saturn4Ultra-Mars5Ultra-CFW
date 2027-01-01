@@ -113,6 +113,8 @@ struct sgauto_in {
     double peak_min;         /* active buoyancy-compensated peel floor (g) */
     double nfloor_g;         /* Dynamic Wait live sensor noise floor (g, <= 0 if unknown) */
     int gauge_hz;            /* sensor sample rate in Hz (0 = default 40 Hz; < 15 = slow 5 Hz) */
+    unsigned la_flags;       /* optional Lookahead 2.5D window flags (SGLA_F_*) */
+    int la_raft_exit;        /* optional 0-based raft-exit layer from Lookahead (-1/0 = none) */
 };
 
 struct sgauto_state {
@@ -122,6 +124,7 @@ struct sgauto_state {
     int raft_jump_layer;     /* actual observed transition, never a late enable */
     int raft_low_run;        /* consecutive post-raft candidate layers (debounce >= 2) */
     int raft_last_layer;     /* last 1-based layer evaluated (prevents wait+lift double-count) */
+    int la_raft_exit_1;      /* latched 1-based raft exit layer from Lookahead 2.5D window */
     double raft_peak_cm2;    /* max area observed during early raft layers */
     double raft_peak_isl;    /* max island observed during early raft layers */
 
@@ -875,6 +878,21 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     int base = in->bot_layers + (in->trans_layers > 4 ? in->trans_layers - 4 : 0);
     in_raft = sgauto_update_raft(in->preview ? &preview : st, in->layer1, base, in->z_mm,
                                 in->geom_valid, in->cm2, in->max_isl_cm2, in->isl_cnt);
+    /* Lookahead 2.5D exact raft-exit: latch ahead of time (window drops it once reached) and exit immediately on the first post-raft layer */
+    if (!in->preview && in->la_raft_exit > 0 && st->la_raft_exit_1 == 0)
+        st->la_raft_exit_1 = in->la_raft_exit + 1;
+    {
+        int eff_la_exit1 = st->la_raft_exit_1 > 0 ? st->la_raft_exit_1
+                         : (in->la_raft_exit > 0 ? in->la_raft_exit + 1 : 0);
+        if (in_raft && eff_la_exit1 > 0 && in->layer1 >= eff_la_exit1 &&
+            in->layer1 > in->bot_layers + in->trans_layers) {
+            struct sgauto_state *rst = in->preview ? &preview : st;
+            rst->raft_done = 1;
+            rst->raft_end_layer = in->layer1 - 1;
+            rst->raft_jump_layer = in->layer1;
+            in_raft = 0;
+        }
+    }
     if (in->layer1 <= in->bot_layers + in->trans_layers)
         in_raft = 1;
     if (in_raft)
@@ -884,6 +902,9 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     st->peak_band_cm2 = in->geom_valid ? in->peak_band_cm2 : 0.0;
     st->new_area_cm2 = in->geom_valid ? in->new_area_cm2 : 0.0;
     sgauto_update_neck(st, in->layer1, in_raft, in->geom_valid, in->cm2, in->preview);
+    /* Lookahead 2.5D support-neck pre-arming (SGLA_F_NECK_AHEAD = 1u<<1) before body flares */
+    if (!in_raft && (in->la_flags & 2u) && st->f_neck > 0.85)
+        st->f_neck = 0.85;
     st->lim_eff = sgauto_limit_g_neck(cfg, in->geom_valid, in->cm2, in->peak_band_cm2,
                                       in->max_isl_cm2, in->peak_min, st->f_neck, &eff_cm2);
     st->eff_peel_cm2 = eff_cm2;

@@ -29,6 +29,11 @@ typedef struct {
     int      uv_live;
     int      last_fan;
     int      last_expo_flag;
+    int      n_flags;
+    uint64_t xstart_log[16];
+    int      uv_on_pass_idx[16];
+    sgcpl_state_t *st_ref;
+    int      s3_delegate_rc;
     int      n_pass_done;
     uint32_t pass_done_ms[16];
     int      n_layer_done;
@@ -80,6 +85,8 @@ static void m_uv_on(void *c, uint8_t pwm)
 {
     mock_hal_t *m = (mock_hal_t *)c;
     assert(m->uv_live == 0); /* never double-enable without off */
+    if (m->st_ref && m->n_uv_on < 16)
+        m->uv_on_pass_idx[m->n_uv_on] = m->st_ref->pass_idx;
     m->n_uv_on++;
     m->last_pwm = pwm;
     m->uv_live = 1;
@@ -92,8 +99,12 @@ static void m_uv_off(void *c)
 }
 static void m_flags(void *c, int ws, int ef, uint64_t xs)
 {
-    (void)ws; (void)xs;
-    ((mock_hal_t *)c)->last_expo_flag = ef;
+    mock_hal_t *m = (mock_hal_t *)c;
+    (void)ws;
+    if (m->n_flags < 16)
+        m->xstart_log[m->n_flags] = xs;
+    m->n_flags++;
+    m->last_expo_flag = ef;
 }
 static double m_temp(void *c) { return ((mock_hal_t *)c)->uv_temp; }
 static void m_pass_done(void *c, int layer0, int pass_idx, uint32_t actual_ms)
@@ -116,6 +127,8 @@ static int m_plan_s3(void *c, int layer0, sgcpl_s3_plan_t *out)
 {
     mock_hal_t *m = (mock_hal_t *)c;
     (void)layer0;
+    if (m->s3_delegate_rc > 0)
+        return m->s3_delegate_rc;
     *out = m->s3_plan;
     return m->s3_plan.valid ? 0 : -1;
 }
@@ -201,6 +214,7 @@ static void test_multi_pass_lumen_and_efc(void)
     mock_hal_t m;
     sgcpl_reset(&st);
     init_mock(&m);
+    m.st_ref = &st;
     m.plan.valid = 1;
     m.plan.n_pass = 3;
     m.plan.min_wait_ms = 0u;
@@ -224,7 +238,10 @@ static void test_multi_pass_lumen_and_efc(void)
     /* Pass 2 ends -> handoff (E_FLAG stays 1 for stock end-of-exposure accounting) */
     m.now = 5500u;
     assert(sgcpl_on_stage2(&st, &MOCK_HAL, &m, CPL_EV_TICK, 10, -1, 1000u) == CPL_ACT_HANDOFF_STOCK_END);
-    assert(m.uv_live == 0 && m.last_expo_flag == 1 && m.n_uv_off == 3 && m.n_commit == 3 && st.passes_done == 3 && st.layers_done == 1);
+    assert(m.uv_live == 0 && m.last_expo_flag == 1 && m.n_uv_off == 3 && m.n_commit == 0 && st.passes_done == 3 && st.layers_done == 1);
+    /* Regression checks: pass_idx updated BEFORE uv_on; xstart_ms set ONLY on pass 0; no duplicate lcd_commit after stream_pass */
+    assert(m.n_uv_on == 3 && m.uv_on_pass_idx[0] == 0 && m.uv_on_pass_idx[1] == 1 && m.uv_on_pass_idx[2] == 2);
+    assert(m.n_flags == 3 && m.xstart_log[0] == 1000u && m.xstart_log[1] == 0u && m.xstart_log[2] == 0u);
     printf("  [ok] 3-pass MULTI_SECTOR/EFC (UV off between swaps, exact per-pass PWM/ms)\n");
 }
 
@@ -477,7 +494,14 @@ static void test_stage3_direct_tilt_and_hybrid_z(void)
     assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 10, -1, 1000u) == CPL_ACT_DELEGATE);
     assert(st.last_err == 5 && st.aborts == 1 && st.s3_phase == CPL_S3_DONE);
 
-    printf("  [ok] STAGE3 direct Tilt Peel + parallel/sequential Hybrid Z-Lift + watchdog + stock handoff\n");
+    /* 5. Clean STAGE3 delegation (plan_stage3 returns 1) keeps fallbacks == 0 */
+    sgcpl_reset(&st); init_mock(&m);
+    m.s3_delegate_rc = 1;
+    sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_ENTER, 11, -1, 1000u);
+    assert(sgcpl_on_stage3(&st, &MOCK_HAL, &m, CPL_EV_TICK, 11, -1, 1000u) == CPL_ACT_DELEGATE);
+    assert(st.fallbacks == 0 && st.s3_phase == CPL_S3_DONE && m.n_tilt_move == 0 && m.n_z_move == 0);
+
+    printf("  [ok] STAGE3 direct Tilt Peel + parallel/sequential Hybrid Z-Lift + watchdog + clean delegate + stock handoff\n");
 }
 
 int main(void)

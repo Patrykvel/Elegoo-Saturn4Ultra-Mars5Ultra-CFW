@@ -179,8 +179,9 @@ static int sgcpl_begin_pass(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx
             return -1;
         }
     }
-    if (hal->lcd_commit)
+    if (hal->lcd_commit && !p->need_stream)
         hal->lcd_commit(ctx);
+    st->pass_idx = pass_idx;
     if (p->dur_ms > 0u && p->pwm > 0u) {
         if (hal->fan_set)
             hal->fan_set(ctx, 2);
@@ -189,10 +190,9 @@ static int sgcpl_begin_pass(sgcpl_state_t *st, const sgcpl_hal_t *hal, void *ctx
         st->uv_is_on = 1;
     }
     t_on = hal->now_ms ? hal->now_ms(ctx) : now;
-    st->pass_idx = pass_idx;
     st->pass_t0_ms = t_on;
     if (hal->set_flags)
-        hal->set_flags(ctx, 0, 1, t_on);
+        hal->set_flags(ctx, 0, 1, pass_idx == 0 ? t_on : 0u);
     return 0;
 }
 
@@ -400,11 +400,18 @@ static sgcpl_act_t sgcpl_on_stage3(sgcpl_state_t *st, const sgcpl_hal_t *hal, vo
     now = hal->now_ms(ctx);
 
     if (st->s3_phase == CPL_S3_IDLE) {
+        int pr;
         st->s3_layer0 = layer0;
         st->s3_t0_ms = stock_t0_ms ? stock_t0_ms : now;
         memset(&st->s3_plan, 0, sizeof st->s3_plan);
-        if (!hal->plan_stage3 || hal->plan_stage3(ctx, layer0, &st->s3_plan) != 0 ||
-            !st->s3_plan.valid || !(st->s3_plan.tilt_deg > 0.0 && st->s3_plan.tilt_spd_ds > 0.0)) {
+        pr = hal->plan_stage3 ? hal->plan_stage3(ctx, layer0, &st->s3_plan) : -1;
+        if (pr > 0) {
+            /* Clean delegation to stock STAGE3 (e.g. Normal mode where Tilt Return lives in STAGE3) */
+            st->s3_phase = CPL_S3_DONE;
+            return CPL_ACT_DELEGATE;
+        }
+        if (pr != 0 || !st->s3_plan.valid ||
+            !(st->s3_plan.tilt_deg > 0.0 && st->s3_plan.tilt_spd_ds > 0.0)) {
             st->s3_phase = CPL_S3_DONE;
             st->fallbacks++;
             return CPL_ACT_DELEGATE;

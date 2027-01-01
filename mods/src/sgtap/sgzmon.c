@@ -47,6 +47,23 @@ static double zm_now_mm(int *ok)
     return mm;
 }
 
+/* Live Z position readable even while the Z axis is moving (used by Z-Squish in STAGE1). */
+static double zm_live_mm(int *ok)
+{
+    double d;
+    uint32_t p;
+    *ok = 0;
+    if (!in_chitu || !(p = z_axis(&d)))
+        return 0;
+    if (!HB(p + SG_AX_HOMED))
+        return 0;
+    double mm = HI(p + SG_AX_POS_STEPS) * d;
+    if (mm < -1 || mm > HI(p + SG_AX_MAX_STEPS) * d + 1)
+        return 0;
+    *ok = 1;
+    return mm;
+}
+
 /* the Z zero of the MACHINE SETTINGS (I0 A0 Y, float at 0x39fa30 + 0x40, as sgmach.c): the app builds the Z targets of a print from it (file heights on top,
  * checked live: zero 5.85, targets 5.95 / 6.05 / 6.10 for a file with 0.1 / 0.1 / 0.05 mm layers) and the levelling rewrites it. NOT the Z axis
  * struct's own +0x38 copy: that one is only refreshed at the next start (5.80 while the setting was 5.85), it gave a first layer of 150 um instead of 100. */

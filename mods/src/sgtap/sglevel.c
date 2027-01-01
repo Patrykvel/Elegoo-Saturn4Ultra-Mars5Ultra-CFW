@@ -184,7 +184,7 @@ static int sglevel_probe_active(void)
     pthread_mutex_lock(&lvl_lock);
     st = lvl.st;
     pthread_mutex_unlock(&lvl_lock);
-    return (st == LVL_FAST || st == LVL_PROBE);
+    return (st == LVL_FAST || st == LVL_SLOW || st == LVL_PROBE);
 }
 
 static void sglevel_init(void)

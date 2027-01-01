@@ -64,6 +64,8 @@ static int cpl_inited;
 static int cpl_ok;
 static volatile int cpl_on;          /* default 0 (opt-in) */
 static volatile int cpl_dry_skip;    /* dev-only: bypass PROBE/LEVEL when DRYRUN active (default 0) */
+static volatile int cpl_dry_cached;  /* cached DRYRUN flag refreshed at 4 Hz in sgcpl_tick() */
+static volatile int cpl_fsm_busy;    /* 1 while STAGE1 Z-Squish, STAGE2, or STAGE3 is mid-layer */
 static uintptr_t cpl_hooked_P;
 static sgcpl_state_t cpl_st;
 
@@ -76,6 +78,18 @@ static int zc_s1_active;
 static int zc_s1_wait_tilt;
 static int zc_s1_aborted;
 static int cpl_uv_duty0;
+
+static inline void cpl_sync_busy(void)
+{
+    cpl_fsm_busy = (zc_s1_active || zc_s1_wait_tilt ||
+                    cpl_st.s2_phase == CPL_S2_WAIT ||
+                    cpl_st.s2_phase == CPL_S2_EXPO ||
+                    cpl_st.s2_phase == CPL_S2_DWELL ||
+                    cpl_st.s3_phase == CPL_S3_WAIT_CURE ||
+                    cpl_st.s3_phase == CPL_S3_PEEL ||
+                    cpl_st.s3_phase == CPL_S3_LIFT ||
+                    cpl_st.s3_phase == CPL_S3_WAIT_LIFT);
+}
 
 static void cpl_save(void)
 {
@@ -90,9 +104,7 @@ static int cpl_dryrun_active(void)
 #ifdef SG_RELEASE_BUILD
     return 0;
 #else
-    char dry_path[160];
-    snprintf(dry_path, sizeof dry_path, "%s/DRYRUN", sg_csvdir);
-    return access(dry_path, F_OK) == 0;
+    return cpl_dry_cached;
 #endif
 }
 
@@ -149,13 +161,17 @@ static int zc_tilt_is_zero(void)
     return (x >= -2 && x <= 2);
 }
 
-static void zc_read_gauge(double *force_g, double *df_dt_gs, uint64_t *age_ms)
+static uint64_t cpl_s1_t0_ms = 0u;
+static double   cpl_s1_cur_pk_g = 0.0;
+static int      cpl_s1_obs = 0;
+static uint32_t cpl_s1_last_ms = 0u;
+static double   cpl_s1_last_pk_g = 0.0;
+
+static void zc_peek_comp_g(double *force_g, uint64_t *age_ms)
 {
     double raw = 0.0, k = s_active ? s_k : w_k, zraw = 0.0;
     const char *rsrc = NULL;
-    uint64_t now = raw_us() / 1000u;
     *force_g = 0.0;
-    *df_dt_gs = 0.0;
     *age_ms = 9999u;
     if (k == 0.0 || !sg_hist_mean(1, &raw) || !cur_ref(&zraw, &rsrc))
         return;
@@ -168,10 +184,19 @@ static void zc_read_gauge(double *force_g, double *df_dt_gs, uint64_t *age_ms)
         uint64_t nu = now_us();
         *age_ms = (last_us > 0u && nu >= last_us) ? ((nu - last_us) / 1000u) : 9999u;
     }
-    /* Compression is positive force into the vat */
+    /* Compression into the vat is positive; clamp negative tension/buoyancy to 0 */
     *force_g = (raw - zraw) / k;
     if (*force_g < 0.0)
-        *force_g = -(*force_g);
+        *force_g = 0.0;
+}
+
+static void zc_read_gauge(double *force_g, double *df_dt_gs, uint64_t *age_ms)
+{
+    uint64_t now = raw_us() / 1000u;
+    *df_dt_gs = 0.0;
+    zc_peek_comp_g(force_g, age_ms);
+    if (*age_ms >= 9999u)
+        return;
     if (zc_prev_ms > 0u && now > zc_prev_ms && (now - zc_prev_ms) < 500u)
         *df_dt_gs = (*force_g - zc_prev_f) * 1000.0 / (double)(now - zc_prev_ms);
     zc_prev_f = *force_g;
@@ -184,12 +209,41 @@ static int cpl_stage1_hook(void *fsm, void *msg)
     uintptr_t P;
     int ev;
 
-    if (!cpl_ok || !cpl_on || !zc_ok || !zc_cfg.squish_on || SG_READONLY || !fsm || !msg)
+    if (!cpl_ok || SG_READONLY || !fsm || !msg)
         return orig(fsm, msg);
     P = (uintptr_t)HW((uintptr_t)fsm + 20u);
-    if (!P || (P & 3u))
+    if (!P || (P & 3u) || cpl_hooked_P != P)
         return orig(fsm, msg);
     ev = HI((uintptr_t)msg);
+
+    /* Passive STAGE1 telemetry (runs even with Z-Squish OFF, zero motion impact) */
+    if (ev == CPL_EV_ENTER) {
+        double fg = 0.0;
+        uint64_t age = 9999u;
+        cpl_s1_t0_ms = raw_us() / 1000u;
+        cpl_s1_cur_pk_g = 0.0;
+        cpl_s1_obs = 1;
+        zc_peek_comp_g(&fg, &age);
+        if (age <= 200u && fg > cpl_s1_cur_pk_g)
+            cpl_s1_cur_pk_g = fg;
+    } else if (ev == CPL_EV_TICK && cpl_s1_obs) {
+        double fg = 0.0;
+        uint64_t age = 9999u;
+        zc_peek_comp_g(&fg, &age);
+        if (age <= 200u && fg > cpl_s1_cur_pk_g)
+            cpl_s1_cur_pk_g = fg;
+    } else if (ev == CPL_EV_EXIT && cpl_s1_obs) {
+        uint64_t now_ms = raw_us() / 1000u;
+        cpl_s1_last_ms = (now_ms >= cpl_s1_t0_ms && (now_ms - cpl_s1_t0_ms) < 600000u)
+                         ? (uint32_t)(now_ms - cpl_s1_t0_ms) : 0u;
+        cpl_s1_last_pk_g = cpl_s1_cur_pk_g;
+        cpl_s1_obs = 0;
+    } else if (ev == CPL_EV_STOP) {
+        cpl_s1_obs = 0;
+    }
+
+    if (!zc_ok || (!zc_cfg.squish_on && !zc_s1_active && !zc_s1_wait_tilt && !zc_s1_aborted))
+        return orig(fsm, msg);
 
     if (ev == CPL_EV_ENTER) {
         int r;
@@ -201,7 +255,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
         r = orig(fsm, msg);
         if (sg_gauge_hz() >= 20) {
             int zok = 0;
-            double z_now = zm_now_mm(&zok);
+            double z_now = zm_live_mm(&zok);
             double z_zero = 0.0;
             double z_tgt = (double)HF(P + SG_PO_ZT);
             if (zok && zm_zero_mm(&z_zero) &&
@@ -211,6 +265,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
                 zc_s1_wait_tilt = 1;
             }
         }
+        cpl_sync_busy();
         return r;
     }
     if (ev == CPL_EV_STOP || ev == CPL_EV_EXIT) {
@@ -221,6 +276,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
             zc_s1_aborted = 0;
         }
         sgzc_reset_layer(&zc_st);
+        cpl_sync_busy();
         return orig(fsm, msg);
     }
     if (ev != CPL_EV_TICK)
@@ -234,6 +290,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
             return 0; /* wait for Tilt Return to settle at 0 deg */
         zc_s1_wait_tilt = 0;
         zc_s1_active = 1;
+        cpl_sync_busy();
     }
 
     if (!zc_s1_active)
@@ -241,12 +298,16 @@ static int cpl_stage1_hook(void *fsm, void *msg)
 
     /* Run closed-loop Z-Squish only when descending from above z_target */
     {
-        int zok = 0;
-        double z_now = zm_now_mm(&zok);
+        int zok = 0, z0ok = 0;
+        double z_now = zm_live_mm(&zok);
         double z_zero = 0.0;
         double z_tgt = (double)HF(P + SG_PO_ZT);
-        if (!zok || !zm_zero_mm(&z_zero) || !(z_tgt >= z_zero - 0.05 && z_tgt < SG_Z_MAX_MM)) {
+        z0ok = zm_zero_mm(&z_zero);
+        if (!zok || !z0ok || !(z_tgt >= z_zero - 0.05 && z_tgt < SG_Z_MAX_MM)) {
+            if (z0ok && z_tgt >= z_zero - 0.02 && z_tgt < SG_Z_MAX_MM - 2.0)
+                ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(0, 0, (float)z_tgt, 0.5f);
             zc_s1_active = 0;
+            cpl_sync_busy();
             return orig(fsm, msg);
         }
 
@@ -290,12 +351,14 @@ static int cpl_stage1_hook(void *fsm, void *msg)
             ((void (*)(int))(uintptr_t)SG_Z_STOP)(0);
             zc_s1_active = 0;
             zc_s1_aborted = 1;
+            cpl_sync_busy();
             alert_add(6, "zctrl", "Z-Squish hard force cap exceeded — Z stopped, pause requested", "zctrl_force_cap");
             sg_sdcp_action("pause", l1, "zctrl_force_cap");
             return 0;
         }
         if (ph == SGZC_FALLBACK) {
             zc_s1_active = 0;
+            cpl_sync_busy();
             /* Ensure Z finishes descending to z_tgt instead of exposing in mid-air */
             if (z_now > z_tgt + 0.01 && z_tgt >= z_zero - 0.02 && z_tgt < SG_Z_MAX_MM - 2.0)
                 ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(0, 0, (float)z_tgt, 0.5f);
@@ -304,6 +367,7 @@ static int cpl_stage1_hook(void *fsm, void *msg)
         if (ph == SGZC_FAST || ph == SGZC_CLOSED || ph == SGZC_HOLD || ph == SGZC_SETTLE)
             return 0;
         zc_s1_active = 0;
+        cpl_sync_busy();
         return orig(fsm, msg);
     }
 }
@@ -566,17 +630,13 @@ static int cpl_plan_efc(uintptr_t P, int layer0, int dry, sgcpl_plan_t *out)
 static int cpl_h_plan_layer(void *ctx, int layer0, sgcpl_plan_t *out)
 {
     uintptr_t P = (uintptr_t)ctx;
-    char dry_path[160];
-    int dry;
+    int dry = cpl_dry_cached;
     float expo_ms, uv_f, wait_ms, extra_ms;
 
     if (!P || (P & 3u) || !out)
         return -1;
     if (cpl_mp.kind != CPL_MP_NONE && cpl_mp.layer0 != layer0)
         cpl_h_on_layer_done(ctx, cpl_mp.layer0, 0);
-
-    snprintf(dry_path, sizeof dry_path, "%s/DRYRUN", sg_csvdir);
-    dry = (access(dry_path, F_OK) == 0);
 
     wait_ms = HF(P + SG_PO_WAIT);
     extra_ms = HF(P + SG_PO_EXTRA);
@@ -587,8 +647,11 @@ static int cpl_h_plan_layer(void *ctx, int layer0, sgcpl_plan_t *out)
     out->min_wait_ms = 0u;
     out->max_wait_ms = (uint32_t)(wait_ms + extra_ms);
     if (cpl_st.s2_phase == CPL_S2_IDLE) {
+        /* Apply Resin Profiles / Manual Exposure synchronously before reading P+SG_PO_EXPO/UV (even when Wait=0) */
+        uint64_t now_ms = raw_us() / 1000u;
+        sgexpo_step(P, now_ms);
         /* Start 40+ Hz Dynamic Wait directly on STAGE2 entry */
-        sgwait_cpl_begin(P, cpl_st.wait_t0_ms, raw_us() / 1000u, &out->min_wait_ms, &out->max_wait_ms);
+        sgwait_cpl_begin(P, cpl_st.wait_t0_ms, now_ms, &out->min_wait_ms, &out->max_wait_ms);
     } else if (cpl_st.s2_phase == CPL_S2_WAIT) {
         /* Wait finished -> finalize Dynamic Wait stats/tare before Pass 0 UV ON */
         sgwait_cpl_finish(P, raw_us() / 1000u);
@@ -841,7 +904,13 @@ static void cpl_h_uv_on(void *ctx, uint8_t pwm)
         int duty = dsp_uv_duty_now();
         if (cpl_st.pass_idx == 0) {
             cpl_uv_duty0 = duty;
-        } else if (cpl_uv_duty0 > 0 && duty != cpl_uv_duty0) {
+        } else if (cpl_mp.kind == CPL_MP_LUMEN) {
+            if (pwm > 0u && duty <= 0) {
+                alert_add(6, "cpl", "CPL UV failed to ignite on .lumen sector", "cpl_uv_dark");
+                cpl_h_uv_off(ctx);
+            }
+        } else if (cpl_uv_duty0 > 0 && pwm == cpl_st.plan.pass[0].pwm &&
+                   !sgexpo_uv_override_active() && duty != cpl_uv_duty0) {
             alert_add(6, "cpl", "CPL UV PWM mismatch after swap", "cpl_pwm_mismatch");
             cpl_h_uv_off(ctx);
         }
@@ -858,6 +927,12 @@ static void cpl_h_set_flags(void *ctx, int wait_st, int expo_flag, uint64_t xsta
         return;
     HB(P + SG_PO_STATE) = (uint8_t)wait_st;
     HB(P + SG_PO_FLAG) = (uint8_t)expo_flag;
+    if (expo_flag)
+        set_phase("exposure");
+    else if (wait_st == 2)
+        set_phase("wait");
+    else
+        set_phase("rest");
     if (xstart_ms) {
         HW(P + SG_PO_XSTART) = (uint32_t)(xstart_ms & 0xFFFFFFFFu);
         HW(P + SG_PO_XSTART + 4u) = (uint32_t)(xstart_ms >> 32);
@@ -883,8 +958,8 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
         return -1;
     if (!sgtilt_cpl_plan_release(layer0, &deg, &spd, &tmode))
         return -1;
-    if (tmode == 2)
-        return -1; /* delegate rare Z-first stock mode */
+    if (tmode != 0 || !zc_ok || !zc_cfg.hybrid_on)
+        return 1; /* Delegate Normal mode (tmode=1) and non-Hybrid prints to stock STAGE3 + t_ops[3] 100 Hz Tilt Physics + native 0x7ad68 peel recorder */
 
     wac = HF(P + SG_PO_WAC);
     wal = HF(P + SG_PO_WAL);
@@ -930,7 +1005,7 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
         }
     }
     if (!out->is_hybrid && has_z2)
-        return -1; /* delegate 2-stage slicer Z-Lift layers to stock STAGE3 so they never under-lift */
+        return 1; /* cleanly delegate 2-stage slicer Z-Lift layers to stock STAGE3 so they never under-lift */
     if (!out->is_hybrid)
         sgzl_cpl_adjust(P, layer0, &out->z_dst_mm, &out->z_spd_mms);
     if (out->z_spd_mms > 0.0 && zm_zero_mm(&z_zero)) {
@@ -946,6 +1021,7 @@ static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
 static void cpl_h_tilt_move(void *ctx, double deg, double spd_ds)
 {
     (void)ctx;
+    set_phase("lift");
     ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(1, 0, (float)deg, (float)spd_ds);
 }
 
@@ -996,18 +1072,26 @@ static int cpl_stage2_hook(void *fsm, void *msg)
     uint64_t wt0;
     sgcpl_act_t act;
 
-    if (!cpl_ok || !cpl_on || SG_READONLY || !fsm || !msg)
+    if (!cpl_ok || SG_READONLY || !fsm || !msg)
         return orig(fsm, msg);
     P = (uintptr_t)HW((uintptr_t)fsm + 20u);
-    if (!P || (P & 3u))
+    if (!P || (P & 3u) || cpl_hooked_P != P)
         return orig(fsm, msg);
 
     ev = HI((uintptr_t)msg);
+    if (ev == CPL_EV_ENTER && cpl_s1_obs) {
+        uint64_t now_ms = raw_us() / 1000u;
+        cpl_s1_last_ms = (now_ms >= cpl_s1_t0_ms && (now_ms - cpl_s1_t0_ms) < 600000u)
+                         ? (uint32_t)(now_ms - cpl_s1_t0_ms) : 0u;
+        cpl_s1_last_pk_g = cpl_s1_cur_pk_g;
+        cpl_s1_obs = 0;
+    }
     emode = HI(SG_UI + SG_UI_EMODE);
     layer0 = HI(P + SG_PO_LAYER);
     wt0 = read_u64(P + SG_PO_START);
 
     act = sgcpl_on_stage2(&cpl_st, &cpl_hal, (void *)P, ev, layer0, emode, wt0);
+    cpl_sync_busy();
     if (act == CPL_ACT_HANDLED)
         return 0;
     if (act == CPL_ACT_HANDOFF_STOCK_END) {
@@ -1029,10 +1113,10 @@ static int cpl_stage3_hook(void *fsm, void *msg)
     uint64_t t0;
     sgcpl_act_t act;
 
-    if (!cpl_ok || !cpl_on || SG_READONLY || !fsm || !msg)
+    if (!cpl_ok || SG_READONLY || !fsm || !msg)
         return orig(fsm, msg);
     P = (uintptr_t)HW((uintptr_t)fsm + 20u);
-    if (!P || (P & 3u))
+    if (!P || (P & 3u) || cpl_hooked_P != P)
         return orig(fsm, msg);
 
     ev = HI((uintptr_t)msg);
@@ -1041,6 +1125,7 @@ static int cpl_stage3_hook(void *fsm, void *msg)
     t0 = read_u64(P + SG_PO_S3_T0);
 
     act = sgcpl_on_stage3(&cpl_st, &cpl_hal, (void *)P, ev, layer0, emode, t0);
+    cpl_sync_busy();
     if (act == CPL_ACT_HANDLED)
         return 0;
     if (act == CPL_ACT_HANDOFF_STOCK_END) {
@@ -1101,6 +1186,13 @@ static void sgcpl_tick(void)
         sgcpl_init();
     if (!cpl_ok || SG_READONLY || !is_owner())
         return;
+#ifndef SG_RELEASE_BUILD
+    {
+        char dry_path[160];
+        snprintf(dry_path, sizeof dry_path, "%s/DRYRUN", sg_csvdir);
+        cpl_dry_cached = (access(dry_path, F_OK) == 0);
+    }
+#endif
     P = HW(SG_PPTR);
     if (!P || (P & 3u)) {
         if (cpl_mp.kind != CPL_MP_NONE)
@@ -1110,16 +1202,26 @@ static void sgcpl_tick(void)
         zc_s1_active = 0;
         zc_s1_wait_tilt = 0;
         zc_s1_aborted = 0;
+        cpl_s1_obs = 0;
+        cpl_s1_last_ms = 0u;
+        cpl_s1_last_pk_g = 0.0;
+        cpl_fsm_busy = 0;
         return;
     }
     if (cpl_on && cpl_hooked_P != P) {
-        if (HW(P + SG_FSM_S1_OFF) == SG_FSM_S1_FN &&
+        /* Attach only at the start of a fresh print (never mid-layer) to avoid double-exposing an active layer */
+        if (HB(P + SG_PO_STATE) == 0 && HB(P + SG_PO_FLAG) == 0 &&
+            HB(P + SG_PO_S3_SUB) == 0 && HI(P + SG_PO_LAYER) == 0 &&
+            HW(P + SG_FSM_S1_OFF) == SG_FSM_S1_FN &&
             HW(P + SG_FSM_S2_OFF) == SG_FSM_S2_FN &&
             HW(P + SG_FSM_S3_OFF) == SG_FSM_S3_FN) {
             sgcpl_reset(&cpl_st);
             sgzc_reset(&zc_st);
             cpl_mp.kind = CPL_MP_NONE;
             cpl_uv_duty0 = 0;
+            cpl_fsm_busy = 0;
+            cpl_hooked_P = P;
+            __sync_synchronize();
             if (HW(P + SG_FSM_PROBE_OFF) == SG_FSM_PROBE_FN)
                 HW(P + SG_FSM_PROBE_OFF) = (uint32_t)(uintptr_t)cpl_probe_hook;
             if (HW(P + SG_FSM_LEVEL_OFF) == SG_FSM_LEVEL_FN)
@@ -1129,12 +1231,8 @@ static void sgcpl_tick(void)
             HW(P + SG_FSM_S2_OFF) = (uint32_t)(uintptr_t)cpl_stage2_hook;
             HW(P + SG_FSM_S3_OFF) = (uint32_t)(uintptr_t)cpl_stage3_hook;
             __sync_synchronize();
-            cpl_hooked_P = P;
         }
-    } else if (!cpl_on && cpl_hooked_P == P &&
-               (cpl_st.s2_phase == CPL_S2_IDLE || cpl_st.s2_phase == CPL_S2_DONE) &&
-               (cpl_st.s3_phase == CPL_S3_IDLE || cpl_st.s3_phase == CPL_S3_DONE) &&
-               !zc_s1_active && !zc_s1_wait_tilt) {
+    } else if (!cpl_on && cpl_hooked_P == P && !cpl_fsm_busy) {
         if (HW(P + SG_FSM_PROBE_OFF) == (uint32_t)(uintptr_t)cpl_probe_hook)
             HW(P + SG_FSM_PROBE_OFF) = SG_FSM_PROBE_FN;
         if (HW(P + SG_FSM_LEVEL_OFF) == (uint32_t)(uintptr_t)cpl_level_hook)
@@ -1152,12 +1250,20 @@ static void sgcpl_tick(void)
 
 static int sgcpl_is_active(void)
 {
-    return cpl_ok && cpl_on && cpl_hooked_P != 0u;
+    return cpl_ok && cpl_hooked_P != 0u;
 }
 
 static int sgcpl_z_motion_active(void)
 {
     return sgcpl_is_active() && (zc_s1_active || cpl_st.s3_phase == CPL_S3_LIFT);
+}
+
+static void sgcpl_last_s1_stats(uint32_t *s1_ms, double *s1_pk_g, uint32_t *w_ms)
+{
+    int act = sgcpl_is_active();
+    if (s1_ms)  *s1_ms  = act ? cpl_s1_last_ms : 0u;
+    if (s1_pk_g) *s1_pk_g = act ? cpl_s1_last_pk_g : 0.0;
+    if (w_ms)   *w_ms   = act ? cpl_st.last_wait_ms : 0u;
 }
 
 static void sgcpl_cmd(const char *c, char *res, size_t len)
@@ -1242,12 +1348,13 @@ static int sgcpl_json(char *buf, size_t len)
     if (!cpl_ok)
         return snprintf(buf, len, ",\"cpl\":null");
     return snprintf(buf, len,
-                    ",\"cpl\":{\"on\":%d,\"hook\":%d,\"ph\":%d,\"s3\":%d,\"mp\":%d,\"l\":%d,\"w_ms\":%u,"
+                    ",\"cpl\":{\"on\":%d,\"hook\":%d,\"ph\":%d,\"s3\":%d,\"mp\":%d,\"l\":%d,\"w_ms\":%u,\"s1_ms\":%u,\"s1_pk\":%.1f,"
                     "\"done\":%u,\"pass\":%u,\"peel\":%u,\"fb\":%u,\"ab\":%u,\"err\":%d,"
                     "\"zc\":{\"ok\":%d,\"sq\":%d,\"hyb\":%d,\"fcap\":%.0f,\"cush\":%.2f,"
                     "\"hlift\":%.1f,\"ph\":%d,\"done\":%u,\"hyb_n\":%u,\"stops\":%u,\"ab\":%u}}",
                     cpl_on, sgcpl_is_active(), (int)cpl_st.s2_phase, (int)cpl_st.s3_phase,
                     (int)cpl_mp.kind, cpl_st.layer0, (unsigned)cpl_st.last_wait_ms,
+                    (unsigned)cpl_s1_last_ms, cpl_s1_last_pk_g,
                     (unsigned)cpl_st.layers_done, (unsigned)cpl_st.passes_done,
                     (unsigned)cpl_st.s3_peels_done,
                     (unsigned)cpl_st.fallbacks, (unsigned)cpl_st.aborts, cpl_st.last_err,
@@ -1261,6 +1368,12 @@ static int sgcpl_json(char *buf, size_t len)
 static void sgcpl_tick(void) {}
 static int sgcpl_is_active(void) { return 0; }
 static int sgcpl_z_motion_active(void) { return 0; }
+static void sgcpl_last_s1_stats(uint32_t *s1_ms, double *s1_pk_g, uint32_t *w_ms)
+{
+    if (s1_ms) *s1_ms = 0u;
+    if (s1_pk_g) *s1_pk_g = 0.0;
+    if (w_ms) *w_ms = 0u;
+}
 static void sgcpl_cmd(const char *c, char *res, size_t len)
 {
     (void)c;

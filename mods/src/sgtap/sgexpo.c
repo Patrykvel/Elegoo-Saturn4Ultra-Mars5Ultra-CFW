@@ -30,6 +30,7 @@
 
 static int e_ok;                                      /* code verified */
 static pthread_mutex_t elock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t expo_step_lock = PTHREAD_MUTEX_INITIALIZER; /* outermost lock guarding ex.* across wait_thread & CPL */
 static struct { int bon, non; float b, n; } eset;      /* the override in force (ms), under elock */
 static struct {                                        /* shown / logged, under elock */
     int job, mode_ok, layer, bot, trans, total, heap_ok;
@@ -838,13 +839,14 @@ static void e_close_exposure(uint64_t now_ms)
     pthread_mutex_unlock(&elock);
 }
 
-/* every 50 ms from the wait thread while P is valid */
+/* every 50 ms from the wait thread while P is valid, or synchronously from CPL before reading P+E_EXPO/UV */
 static void sgexpo_step(uintptr_t P, uint64_t now_ms)
 {
     int st, flag, layer;
     uint64_t t0;
     if (!e_ok)
         return;
+    pthread_mutex_lock(&expo_step_lock);
     ex.idle_n = 0;
     layer = HI(P + W_LAYER);
     if (ex.last_layer > 1 && layer < ex.last_layer - 1) {    /* a new job without P going to 0 */
@@ -889,13 +891,28 @@ static void sgexpo_step(uintptr_t P, uint64_t now_ms)
     } else if (flag == 0 && ex.in) {
         e_close_exposure(now_ms);
     }
+    pthread_mutex_unlock(&expo_step_lock);
 }
+
+#if defined(SGTAP_AA) && SG_HAS_CPL
+static int sgexpo_uv_override_active(void)
+{
+    int on;
+    if (!e_ok)
+        return 0;
+    pthread_mutex_lock(&expo_step_lock);
+    on = (ex.uv >= 30 && ex.uv < 100);
+    pthread_mutex_unlock(&expo_step_lock);
+    return on;
+}
+#endif
 
 /* every 50 ms from the wait thread while P is 0 */
 static void sgexpo_idle(uint64_t now_ms)
 {
     if (!e_ok)
         return;
+    pthread_mutex_lock(&expo_step_lock);
     if (ex.in)
         e_close_exposure(now_ms);
     if (++ex.idle_n == 60) {                                  /* 3 s without a print job: the override ends with the job */
@@ -906,6 +923,7 @@ static void sgexpo_idle(uint64_t now_ms)
         ex.last_layer = -1;
         ex.wait_t0 = 0;
     }
+    pthread_mutex_unlock(&expo_step_lock);
 }
 
 static int rp_loaded;

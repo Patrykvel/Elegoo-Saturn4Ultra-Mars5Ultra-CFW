@@ -1017,6 +1017,47 @@ static void test_v22_geometry_independent_viscosity(void)
     assert(st_shell.visc_cls >= SGAUTO_VISC_VISCOUS && st_shell.visc_idx >= 1.60);
 }
 
+static void test_lookahead_25d_prearm(void)
+{
+    struct sgauto_cfg cfg;
+    struct sgauto_state st;
+    struct sgauto_in in;
+    int lim_base, lim_pre;
+
+    sgauto_cfg_defaults(&cfg);
+    cfg.on = 1;
+    sgauto_state_reset(&st);
+    memset(&in, 0, sizeof in);
+    in.bot_layers = 5;
+    in.trans_layers = 5;
+    in.geom_valid = 1;
+    in.peak_min = 350.0;
+    in.gauge_hz = 40;
+
+    /* 1. Exact raft-exit via la_raft_exit: latched on layer 12, then window rotates to -1 on layer 14 */
+    in.layer1 = 12; in.z_mm = 0.60; in.cm2 = 25.0; in.max_isl_cm2 = 25.0; in.isl_cnt = 1;
+    in.la_raft_exit = 13;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert((st.flags & SGAUTO_F_RAFT) != 0 && !st.raft_done && st.la_raft_exit_1 == 14);
+
+    in.layer1 = 14; in.z_mm = 0.70; in.cm2 = 1.2; in.max_isl_cm2 = 0.3; in.isl_cnt = 8;
+    in.la_raft_exit = -1; /* simulates sglookahead.h forward-only window rotation */
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert((st.flags & SGAUTO_F_RAFT) == 0 && st.raft_done == 1 && st.raft_end_layer == 13);
+
+    /* 2. SGLA_F_NECK_AHEAD (bit 1) pre-arms SGAUTO_F_NECK_GUARD and derates lim_eff */
+    in.layer1 = 40; in.z_mm = 2.0; in.cm2 = 8.0; in.max_isl_cm2 = 4.0; in.isl_cnt = 2;
+    in.la_flags = 0u;
+    sgauto_compute_layer(&st, &cfg, &in);
+    lim_base = st.lim_eff;
+    assert((st.flags & SGAUTO_F_NECK_GUARD) == 0);
+
+    in.layer1 = 41; in.la_flags = 2u; /* SGLA_F_NECK_AHEAD */
+    sgauto_compute_layer(&st, &cfg, &in);
+    lim_pre = st.lim_eff;
+    assert((st.flags & SGAUTO_F_NECK_GUARD) != 0 && st.f_neck <= 0.851 && lim_pre < lim_base);
+}
+
 int main(void)
 {
     test_recovery_and_early_wait();
@@ -1035,6 +1076,7 @@ int main(void)
     test_reflow_min_deg_hinge_and_lcd();
     test_m5u_squish_scale();
     test_v22_geometry_independent_viscosity();
+    test_lookahead_25d_prearm();
     printf("sgautotest: all passed\n");
     return 0;
 }

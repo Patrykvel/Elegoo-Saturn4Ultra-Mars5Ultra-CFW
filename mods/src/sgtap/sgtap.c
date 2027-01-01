@@ -221,6 +221,7 @@ static int matches(const char *path)
 #ifdef SGTAP_AA
 #include "sglumen_rt.c"
 #endif
+#include "sgscreen.c"
 
 static void track_open(int fd, const char *path)
 {
@@ -245,6 +246,8 @@ ssize_t read(int fd, void *buf, size_t n)
 {
     ssize_t r;
     resolve();
+    if (fd >= 0 && fd == scr_ev_fd && is_owner())
+        return scr_touch_read(fd, buf, n);      /* touch panel: our own touches stay here (sgscreen.c) */
     r = real_read(fd, buf, n);
     if (r > 0 && fd >= 0 && fd < MAX_FD && tracked[fd] && is_owner()) {
         int e = errno;
@@ -348,6 +351,8 @@ static int do_open(int (*fn)(const char *, int, ...), const char *path, int flag
     }
     if (fd >= 0 && active && is_owner() && path && spi_match[0] && strncmp(path, spi_match, strlen(spi_match)) == 0)
         spi_fd = fd;                  /* the board link: only remembered, traced only with sgcap/FPGATRACE */
+    if (fd >= 0 && active && is_owner() && path)
+        scr_on_open(fd, path);
     errno = e;
     return fd;
 }
@@ -604,6 +609,8 @@ int close(int fd)
         spi_fd = -1;
     if (SG_GAUGE_CS1237 && fd >= 0 && fd == cs1237_fd && is_owner())
         sglog_on_cs1237_close(fd);
+    if (fd >= 0 && (fd == scr_fb_fd || fd == scr_ev_fd) && is_owner())
+        scr_on_close(fd);
     if (fd >= 0 && fd < MAX_FD && tracked[fd] && is_owner()) {
         int i;
         tracked[fd] = 0;
@@ -764,6 +771,7 @@ static void atfork_child(void)
     owner_pid = getpid();
     memcpy(&lock, &fresh, sizeof lock);
     memcpy(&al_lock, &fresh, sizeof al_lock);
+    sgscreen_atfork_child();
     memcpy(&zlim_lock, &fresh, sizeof zlim_lock);
     memcpy(&wlock, &fresh, sizeof wlock);
     memcpy(&elock, &fresh, sizeof elock);

@@ -110,7 +110,7 @@ These signals can coexist. The peel CSV records one `tilt_reason` per layer. Che
   cached stock image, and arms U-Boot's own recovery (`EMMCUpgradeEnable`).
 
 ## Settings and data files (`/media/mmcblk0p2/sglog/`)
-See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, profiles/, K, PLATE, CAL_SKIP, TILTCUSTOM, DYNLIFT, SMARTPEEL,
+See the table at the end of `docs/user_manual.html` (WAIT, SETTINGS, SCREEN, profiles/, K, PLATE, CAL_SKIP, TILTCUSTOM, DYNLIFT, SMARTPEEL,
 TILTAUTO, QUIETTILT, FAN, GSYNC, MULTIEXPO, layertilt/, UISLEEP, machine_backups/, mod_backup/, LEVELS.csv, peel_log.csv,
 the job CSVs ...). Live backups of replaced files go to `live_backup_<date>/` by convention.
 
@@ -119,7 +119,7 @@ Active Anti-Warp (`sgaw.c`, AA only, default OFF) and optional diagnostics (`/cu
 
 `touch /customer/mod/<name>` then restart / power-cycle: `sgtap_disable` (whole library), `sgwebd_disable`,
 `sgcam_disable`, `sgheat_disable`, `sgheat_range_disable` (16K print restart hysteresis only), `sgwait_disable`, `sgexpo_disable`, `sgzmon_disable`, `sgvat_disable`, `sgdet_disable`, `sglevel_disable`, `zguard_disable`, `sgmx_disable`, `sgefc_disable`, `sgaw_disable`,
-`sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`.
+`sgtilt_disable`, `sgpeel_disable`, `sgauto_disable`, `sgmach_disable`, `sgfan_disable`, `sglayer_disable`, `sglumen_disable`, `machguard_disable`, `sguisleep_disable`, `sgscreen_disable`.
 Job logging off: `touch /media/mmcblk0p2/sglog/DISABLE`.
 Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the vat out): `touch /media/mmcblk0p2/sglog/DRYRUN` before the print; deleted ~5 s after the job ends (`sgmx.c`, `live.json` `mx.dry`).
 
@@ -127,6 +127,7 @@ Screen-only dry run (AA variant, no UV for one job, e.g. stream capture with the
 | File | Topic |
 |---|---|
 | `docs/ARCHITECTURE.md` | High-level system architecture, `libsgtap` modules, key structs, kill switches |
+| `docs/screen_force.txt` | Force view on the touch screen (Mars 5 Ultra Rev B): frame buffer, touch, page recognition |
 | `docs/BUILDING.md` | Toolchain setup, 6-target unpacking/building, flashing, stock recovery |
 | `docs/printers/README.md` | **6-target hardware capability matrix (`SG_*`), Feature Impact Map & porting guide** |
 | `docs/printers/saturn_4_ultra_16k.md` | Saturn 4 Ultra 16K (`Rev A V1.5.9` & `Rev B V1.5.7B`) hardware & binary reference |

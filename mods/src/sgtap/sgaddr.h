@@ -41,6 +41,7 @@
 #if defined(SGTAP_TARGET_M5U_REVB)
 /* ---- Mars 5 Ultra Rev B (V1.5.1B, zhinengpai-3ds006s) ---- */
 #define SG_BOARD          "Mars 5 Ultra Rev B V1.5.1B"
+#define SG_HAS_FORCE_SCREEN 1     /* the force view on the touch screen (sgscreen.c): 480 x 800 */
 #define SG_HAS_HEATER     0
 #define SG_GAUGE_CS1237   1
 #define SG_UV_PWM_FPGA    1
@@ -1069,6 +1070,9 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_MS_FOREIGN_HI   (SG_GAUGE_CS1237 ? 48000 : 12000)
 #define SG_MS_FOREIGN_DEF  (SG_GAUGE_CS1237 ? 30000 : 3000)
 
+#ifndef SG_HAS_FORCE_SCREEN
+#define SG_HAS_FORCE_SCREEN 0
+#endif
 #ifndef SG_GAUGE_K_DEFAULT
 #define SG_GAUGE_K_DEFAULT (SG_GAUGE_CS1237 ? 400.0 : 100.33)
 #endif

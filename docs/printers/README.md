@@ -41,6 +41,7 @@ This directory is the **single source of truth** for printer-specific hardware d
 | **`SG_GAUGE_CS1237`** | `0` (`/dev/ttyS1` external MCU UART, ~5 Hz stock or optional 40 Hz) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) | `1` (`/dev/cs1237_device` GPIO ADC, 40 Hz, `NRISE=4`) |
 | **`SG_UV_PWM_FPGA`** | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) | `0` (Rev A SoC `pwm0`) / `1` (Rev B FPGA PWM0) |
 | **Cooling Fan PWM** | `SG_PWM_FAN_CH=3` (FPGA SPI ch 1, fixed period) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) | `SG_PWM_FAN_CH=2` (SoC `pwm1`, 25 kHz capable) |
+| **`SG_HAS_FORCE_SCREEN`** | `0` | `0` | `0` (Rev A, unverified) / `1` (Rev B: [force view on the 480 × 800 touch screen](../screen_force.txt)) |
 | **`SG_SPI_RAW_STREAM`** | `0` (`0x28/2a/2c/29` 4B cmds, `0x3c` pkt, `0x4c` tail) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) | `1` (`{0xfe,...}` 2B cmds, raw 4096 B chunks) |
 | **`SG_STREAM_MIRX` / `SG_STREAM_MIRY`** | `1` / `1` (180° vs front view per `exposure_test_image0.bin`, [GOO pixels retain stream order](../exposure_lcd_pipeline.txt)) | `1` / `1` (180° vs front view, GOO pixels retain stream order in emulation) | `1` / `1` (180° vs front view, GOO pixels retain stream order in emulation) |
 | **`SG_LCD_W` × `SG_LCD_H`** | `15120 × 6230` (10" 16K) | `11520 × 5120` (10" 12K) | `8520 × 4320` (7" 9K, 18 µm XY) |

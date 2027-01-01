@@ -160,6 +160,24 @@ function layerExt() {
   return m;
 }
 let readings = [], lastSeq = 0, L = null, winS = 120, hover = null;
+let _jrLen = -1, _jrSeq = -1, _jrCsv = null, _jrVal = null;
+function jobRawRange(jobCsv) {
+  if (_jrLen === readings.length && _jrSeq === lastSeq && _jrCsv === jobCsv) return _jrVal;
+  let mn = Infinity, mx = -Infinity, found = false;
+  if (jobCsv) {
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i];
+      if (r[5] !== jobCsv) continue;
+      const v = r[2];
+      if (v > mx) mx = v;
+      if (v < mn) mn = v;
+      found = true;
+    }
+  }
+  _jrLen = readings.length; _jrSeq = lastSeq; _jrCsv = jobCsv;
+  _jrVal = found ? {mn, mx} : null;
+  return _jrVal;
+}
 let temps = [];                                    // [t, vat C] from live.json "heat" (sgheat.c)
 // the Force card history (readings + vat temperatures, last 15 min) survives a page reload: kept in localStorage of this browser
 const FC_KEY = "sgfc:" + location.host;
@@ -470,11 +488,9 @@ function render() {
     }
   }
   const jobCsv = L && L.job.csv;
-  const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
-  if (L && L.ref && jobR.length) {
-    let mx = -Infinity, mn = Infinity;
-    for (const r of jobR) { const g = grams(r[2]); if (g > mx) mx = g; if (g < mn) mn = g; }
-    $("peak").textContent = fmtG(mx) + " g"; $("min").textContent = fmtG(mn) + " g";
+  const jr = L && L.ref && jobCsv ? jobRawRange(jobCsv) : null;
+  if (jr) {
+    $("peak").textContent = fmtG(grams(jr.mx)) + " g"; $("min").textContent = fmtG(grams(jr.mn)) + " g";
   } else { $("peak").textContent = "–"; $("min").textContent = "–"; }
   { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs, else the last layer of the last job
     let e = null;
@@ -594,7 +610,7 @@ function render() {
   zchkRender();
   alertsCheck();
   liveActSync(dispG);
-  drawChart();
+  if (typeof chartOnData === "function") chartOnData(); else drawChart();
 }
 
 // ---------- Live Activity Pill (non-Overview tabs) + Dynamic Browser Tab Title ----------

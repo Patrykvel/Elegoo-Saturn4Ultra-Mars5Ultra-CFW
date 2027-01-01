@@ -768,8 +768,95 @@ function renderClosedLoopPills() {
   renderPrintSignals();
 }
 
-function drawChart() {
+const CHART_JITTER_BUF_S = 0.22; // 220 ms playback buffer absorbs 100 ms live.json cadence + Wi-Fi/eMMC jitter
+let _chartHead = null;           // smoothed right-edge timestamp (printer seconds)
+let _chartClockOff = null;       // EMA of (latestSampleT - performance.now() / 1000)
+let _chartRaf = 0;               // active requestAnimationFrame handle
+let _chartLastFrameMs = 0;       // performance.now() of previous rAF
+let _chartLastDataMs = 0;        // performance.now() when readings last advanced
+let _chartLastLatestT = -Infinity;
+
+function chartNeedRaf() {
+  if (document.hidden || chartMode !== "live" || chartPaused) return false;
+  if (typeof curTab !== "undefined" && curTab !== "overview") return false;
+  if (!L || !L.ref || !readings.length) return false;
+  const box = $("chartbox");
+  return !!(box && box.clientWidth && box.clientHeight);
+}
+
+function chartStopRaf() {
+  if (_chartRaf) { cancelAnimationFrame(_chartRaf); _chartRaf = 0; }
+  _chartLastFrameMs = 0;
+}
+
+function chartStartRaf() {
+  if (!_chartRaf && chartNeedRaf()) {
+    _chartLastFrameMs = 0;
+    _chartRaf = requestAnimationFrame(chartFrame);
+  }
+}
+
+function chartFrame(nowMs) {
+  _chartRaf = 0;
+  if (!chartNeedRaf()) { _chartLastFrameMs = 0; return; }
+  const latestT = readings[readings.length - 1][1];
+  const firstT = readings[0][1];
+  const nowS = nowMs / 1000;
+  if (_chartClockOff === null || !Number.isFinite(_chartClockOff)) {
+    _chartClockOff = latestT - nowS;
+  }
+  const idealT = Math.min(latestT, Math.max(firstT, nowS + _chartClockOff - CHART_JITTER_BUF_S));
+  const dt = _chartLastFrameMs ? Math.min(0.1, Math.max(0, (nowMs - _chartLastFrameMs) / 1000)) : 0;
+  _chartLastFrameMs = nowMs;
+  if (_chartHead === null || !Number.isFinite(_chartHead) || Math.abs(idealT - _chartHead) > 1.0) {
+    _chartHead = idealT;
+  } else if (dt > 0) {
+    _chartHead += dt;
+    const err = idealT - _chartHead;
+    // Gentle PLL slew keeps scroll speed steady (~1.00x) while tracking long-term clock drift
+    _chartHead += err * Math.min(1, dt * 2.0);
+    if (_chartHead > latestT) _chartHead = latestT;
+    if (_chartHead < firstT) _chartHead = firstT;
+  }
+  drawChart(_chartHead);
+  if (nowMs - _chartLastDataMs < 1500 || _chartHead < latestT - 0.002) {
+    _chartRaf = requestAnimationFrame(chartFrame);
+  } else {
+    _chartLastFrameMs = 0;
+  }
+}
+
+function chartOnData() {
   renderClosedLoopPills();
+  const nowMs = performance.now();
+  const latestT = readings.length ? readings[readings.length - 1][1] : -Infinity;
+  if (Number.isFinite(latestT) && latestT !== _chartLastLatestT) {
+    const sampleOff = latestT - nowMs / 1000;
+    if (latestT < _chartLastLatestT - 2 || _chartClockOff === null || Math.abs(sampleOff - _chartClockOff) > 1.0) {
+      _chartClockOff = sampleOff;
+      _chartHead = null;
+    } else {
+      _chartClockOff += (sampleOff - _chartClockOff) * 0.12;
+    }
+    _chartLastLatestT = latestT;
+    _chartLastDataMs = nowMs;
+  }
+  if (chartNeedRaf()) {
+    chartStartRaf();
+  } else {
+    chartStopRaf();
+    drawChart();
+  }
+}
+
+function drawChart(tEndOverride) {
+  if (tEndOverride === undefined) {
+    renderClosedLoopPills();
+    if (chartNeedRaf()) {
+      chartStartRaf();
+      if (_chartHead !== null && Number.isFinite(_chartHead)) tEndOverride = _chartHead;
+    }
+  }
   const cv = $("chart"), box = $("chartbox"), dpr = window.devicePixelRatio || 1;
   const W = box.clientWidth, H = box.clientHeight;
   if (!W || !H) return;
@@ -781,20 +868,42 @@ function drawChart() {
 
   const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
   const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
-  const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
+  const useSmooth = typeof tEndOverride === "number" && Number.isFinite(tEndOverride) && !chartPaused && srcReadings.length > 0;
+  const tEnd = useSmooth ? tEndOverride : (srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000);
+  const t0 = tEnd - winS;
   const pts = [];
   if (L && L.ref && srcReadings.length) {
-    let prevT = -Infinity, needSort = false;
-    for (let i = 0; i < srcReadings.length; i++) {
+    // Binary search for the first reading near t0 so 60fps rAF stays O(window) even with 15m/36k samples
+    let bLo = 0, bHi = srcReadings.length;
+    while (bLo < bHi) {
+      const mid = (bLo + bHi) >> 1;
+      if (srcReadings[mid][1] < t0) bLo = mid + 1; else bHi = mid;
+    }
+    const startIdx = Math.max(0, bLo - 4);
+    let prevT = -Infinity, needSort = false, nextAfter = null;
+    for (let i = startIdx; i < srcReadings.length; i++) {
       const r = srcReadings[i], t = r[1];
-      if (t < t0 || t > tEnd + 1) continue;
+      if (t < t0) continue;
+      if (t > tEnd) {
+        if (useSmooth) { nextAfter = r; break; }
+        if (t > tEnd + 1) break;
+      }
       if (t < prevT) needSort = true;
       prevT = t;
       pts.push([t, grams(r[2]), r]);
     }
     if (needSort) pts.sort((a, b) => a[0] - b[0]);
+    // Linearly interpolate right-edge sample at tEnd so the live curve & glowing head dot glide smoothly at display FPS
+    if (useSmooth && nextAfter && pts.length) {
+      const prev = pts[pts.length - 1], dtSpan = nextAfter[1] - prev[0];
+      if (dtSpan > 1e-4 && dtSpan <= 1.0 && tEnd > prev[0]) {
+        const f = (tEnd - prev[0]) / dtSpan;
+        const interpRaw = prev[2][2] + (nextAfter[2] - prev[2][2]) * f;
+        pts.push([tEnd, grams(interpRaw), prev[2]]);
+      }
+    }
   }
-  const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
+  const tp = srcTemps.filter(p => p[0] >= t0 && p[0] <= tEnd), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
   const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
 
@@ -1132,7 +1241,8 @@ const box = $("chartbox");
 box.addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); hover = r.width ? (e.clientX - r.left) * (box.clientWidth / r.width) : 0; drawChart(); });
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
 $("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
-  chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
+  chartMode = b.dataset.m; hover = null; chartModeSync();
+  if (chartMode === "live") chartOnData(); else { chartStopRaf(); drawChart(); } });
 $("czoom").addEventListener("click", () => {
   waitZoom = !waitZoom;
   $("czoom").classList.toggle("active", waitZoom);
@@ -1144,7 +1254,11 @@ $("cpause").addEventListener("click", () => {
   pauseSnap = chartPaused ? {readings: readings.slice(), temps: temps.slice()} : null;
   $("cpause").textContent = chartPaused ? "▶ Resume" : "⏸ Pause";
   $("cpause").classList.toggle("paused", chartPaused);
-  drawChart();
+  if (chartPaused) { chartStopRaf(); drawChart(); } else { _chartHead = null; chartOnData(); }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) chartStopRaf();
+  else { _chartHead = null; chartOnData(); }
 });
 $("win").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   winS = +b.dataset.s; for (const x of $("win").children) x.classList.toggle("on", x === b); drawChart(); });

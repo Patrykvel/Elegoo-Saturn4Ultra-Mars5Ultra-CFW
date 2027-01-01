@@ -172,7 +172,7 @@ async function pollLive() {
       try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
       try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
     }
-    if (!liveTimer) liveTimer = setTimeout(pollLive, Math.max(25, 125 - (Date.now() - liveStartMs)));
+    if (!liveTimer) liveTimer = setTimeout(pollLive, Math.max(20, 100 - (Date.now() - liveStartMs)));
   }
 }
 // Wake stalled keep-alive fetches immediately when Chrome brings a backgrounded/throttled tab back to foreground

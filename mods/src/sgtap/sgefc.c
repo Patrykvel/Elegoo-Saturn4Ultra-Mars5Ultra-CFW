@@ -652,20 +652,23 @@ static void *efc_thread(void *arg)
 {
     int last_done_layer = -1;
     int was_job = 0;
+    int fast_poll = 0;
     (void)arg;
     efc_tid = (pid_t)syscall(SYS_gettid);
     for (;;) {
-        struct timespec ts = { 0, 10000000 };   /* 10 ms poll */
+        struct timespec ts = { 0, fast_poll ? 10000000 : 100000000 };   /* 10 ms when printing+active, 100 ms idle */
         nanosleep(&ts, NULL);
         int xy_x = 10000, xy_y = 10000, xy_aa = 1;
         int xy_on = (xy_avail && sgexpo_rp_xy(&xy_x, &xy_y, &xy_aa));
         if (!efc_avail || (!efc_on && !xy_on && !aw_on && !aw_enabled && aw_pre_layer < 0) || SG_READONLY) {
             efc_swapping = 0;
             efc_clear_pre();
+            fast_poll = 0;
             continue;
         }
         uintptr_t P = HW(W_PPTR);
         int job = (P && !(P & 3) && s_active);
+        fast_poll = job;
         if (!job) {
             if (was_job) {
                 was_job = 0;
@@ -728,7 +731,7 @@ static void *efc_thread(void *arg)
         if (aw_pre_layer >= 0 && layer != aw_pre_layer)
             aw_clear_pre();
         if (aw_pre_layer >= 0 && aw_pre_layer == layer) {
-            if (HB(P + E_FLAG) == 1) {
+            if (!sgcpl_is_active() && HB(P + E_FLAG) == 1) {
                 aw_run_passes(P, layer);
                 last_done_layer = layer;
             }
@@ -796,7 +799,7 @@ static void *efc_thread(void *arg)
                 uint32_t orig_len = 0;
                 efc_swapping = 1;
                 float sw = HF(P + W_WAIT), raised = 0.0f;
-                if (sw >= 0.0f && sw < 3.6e6f) {
+                if (!sgcpl_is_active() && sw >= 0.0f && sw < 3.6e6f) {
                     raised = sw + 5000.0f;
                     HF(P + W_WAIT) = raised;
                     __sync_synchronize();
@@ -874,7 +877,7 @@ static void *efc_thread(void *arg)
 
                         /* Guard against UV turning on mid-prepare/SPI-swap (16K erosion + SPI can take >2 s) */
                         float sw = HF(P + W_WAIT), raised = 0.0f;
-                        if (sw >= 0.0f && sw < 3.6e6f) {
+                        if (!sgcpl_is_active() && sw >= 0.0f && sw < 3.6e6f) {
                             raised = sw + 5000.0f;
                             HF(P + W_WAIT) = raised;
                             __sync_synchronize();
@@ -937,9 +940,11 @@ static void *efc_thread(void *arg)
                     }
                 }
             } else if (HB(P + E_FLAG) == 1) {
-                efc_run_2stage(P, layer, nlay, (double)inset_um / 1000.0, edge_pct, cal_on, cz,
-                               xy_x, xy_y, xy_aa);
-                last_done_layer = layer;
+                if (!sgcpl_is_active()) {
+                    efc_run_2stage(P, layer, nlay, (double)inset_um / 1000.0, edge_pct, cal_on, cz,
+                                   xy_x, xy_y, xy_aa);
+                    last_done_layer = layer;
+                }
             }
         } else {
             /* 1-Stage Erosion / Edge Dim: transform & swap during Wait Before Print (before UV turns on) */
@@ -964,7 +969,7 @@ static void *efc_thread(void *arg)
                 efc_swapping = 1;
                 float sw = HF(P + W_WAIT), raised = 0.0f;
                 int hold_uv = 0;
-                if (sw >= 0.0f && sw < 3.6e6f) {
+                if (!sgcpl_is_active() && sw >= 0.0f && sw < 3.6e6f) {
                     raised = sw + 5000.0f;
                     HF(P + W_WAIT) = raised;
                     __sync_synchronize();

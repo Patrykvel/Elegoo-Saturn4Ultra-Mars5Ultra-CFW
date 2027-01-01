@@ -56,7 +56,7 @@
 #define ZCHK_FIX_TICKS   10       /* 5.0 s steady at 2 Hz -> auto-rezero */
 #define ZCHK_COOLDOWN_MS 30000ull /* min ms between auto-rezeros */
 #define ZCHK_MAX_AUTO_G  6000.0   /* max |diff_g| eligible for automatic re-zero (larger may be a broken load cell) */
-#define VAT_STALE_TICKS  (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
+#define VAT_STALE_TICKS  20       /* 0.5 s at 40 Hz event-driven / 1.0 s at 20 Hz (5 Hz gauge) -> abort probe */
 
 static pthread_mutex_t zchk_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
@@ -929,6 +929,15 @@ static void vat_guard_trip(int zok, double z_now, uint64_t now_ms, const char *m
     vat.g_trip_sdcp_n = 1;
     snprintf(vat.g_trip_msg, sizeof vat.g_trip_msg, "%s", msg);
     alert_add(6, "debris", msg, raw);
+}
+
+static int sgvat_probe_active(void)
+{
+    int st;
+    pthread_mutex_lock(&vat_lock);
+    st = vat.st;
+    pthread_mutex_unlock(&vat_lock);
+    return (st == VAT_FAST || st == VAT_PROBE);
 }
 
 /* 20 Hz from sgwait.c when a print job is active */

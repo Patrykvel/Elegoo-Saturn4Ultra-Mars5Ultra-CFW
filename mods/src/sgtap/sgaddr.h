@@ -370,14 +370,25 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 #define SG_BOARD          "12K Rev B V1.5.4B"
 #define SG_HAS_HEATER     0
 #define SG_HAS_CPL        1
+#define SG_FSM_PROBE_OFF  0x50u           /* P + 0x4c + 4: PROBE handler ptr in heap RAM */
+#define SG_FSM_LEVEL_OFF  0x60u           /* P + 0x5c + 4: LEVEL handler ptr in heap RAM */
+#define SG_FSM_S1_SLOT    0x8cu           /* P + 0x8c: STAGE1 state slot for fsm_transition */
 #define SG_FSM_S1_OFF     0x90u           /* P + 0x8c + 4: STAGE1 handler ptr in heap RAM */
 #define SG_FSM_S2_OFF     0xa0u           /* P + 0x9c + 4: STAGE2 handler ptr in heap RAM */
 #define SG_FSM_S3_OFF     0xb0u           /* P + 0xac + 4: STAGE3 handler ptr in heap RAM */
+#define SG_FSM_PROBE_FN   0x73f70u
+#define SG_FSM_LEVEL_FN   0x73e08u
 #define SG_FSM_S1_FN      0x76198u
 #define SG_FSM_S2_FN      0x770c0u
 #define SG_FSM_S3_FN      0x730acu
 #define SG_FSM_TRANS      0xca894u        /* void fsm_transition(void *fsm, void *state_slot) */
+#define SG_AXIS_IDLE      0x50164u        /* int axis_is_idle(int axis): 0=Z, 1=Tilt */
+#define SG_PO_WAC         0x244u          /* P + 0x244: Wait After Cure (float ms) */
+#define SG_PO_WAL         0x248u          /* P + 0x248: Wait After Lift (float ms) */
+#define SG_PO_S3_SUB      0x2f2u          /* P + 0x2f2: STAGE3 sub-state (1..5) */
+#define SG_PO_S3_T0       0x308u          /* P + 0x308: STAGE3 u64 ms timestamp */
 #define SG_LCD_CMD        0x7ca94u        /* int lcd_cmd(uint8_t cmd): 8 = commit frame */
+#define SG_LCD_COMMIT_CMD 8u              /* 0x08 on raw-stream 12K/M5U; 0x29 on 16K */
 #define SG_FAN_CTRL       0x7b69cu        /* void fan_ctrl(int mode): 2 = exposing, 1 = idle */
 #define SG_GAUGE_CS1237   1               /* /dev/cs1237_device (cs1237.ko, 40 Hz, PGA 128), not /dev/ttyS1 */
 #define SG_UV_PWM_FPGA    1
@@ -538,9 +549,11 @@ static const struct { uint32_t a, w; } tr_sig_target[] = {
 };
 static const struct { uint32_t a, w; } cpl_sig_target[] = {
     {0x7558c, 0xe3062198}, {0x75598, 0xe284008c}, {0x755a8, 0xe30720c0}, {0x755b4, 0xe284009c},
-    {0x755c4, 0xe30320ac}, {0x755d0, 0xe28400ac}, {0x76198, 0xe92d4ff0}, {0x761a4, 0xe5913000},
+    {0x755c4, 0xe30320ac}, {0x755d0, 0xe28400ac}, {0x73f70, 0xe5913000}, {0x73f74, 0xe92d4070},
+    {0x73e08, 0xe5913000}, {0x73e0c, 0xe92d4070}, {0x76198, 0xe92d4ff0}, {0x761a4, 0xe5913000},
     {0x770c0, 0xe92d43f0}, {0x770cc, 0xe5913000}, {0x730ac, 0xe5913000}, {0x730b0, 0xe92d40f0},
     {0xca894, 0xe92d43f0}, {0xca898, 0xe1a06000}, {0xca89c, 0xe590e008},
+    {0x50164, 0xe30e3ee4}, {0x50168, 0xe340302e},
     {0x7b69c, 0xe3043550}, {0x7b6a0, 0xe3403039}, {0x7b6a4, 0xe5d320f1},
 };
 

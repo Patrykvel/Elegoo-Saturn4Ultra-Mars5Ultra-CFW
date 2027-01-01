@@ -54,7 +54,7 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
 {
     int layer, st, flag;
     (void)now_ms;
-    if (!zl_ok)
+    if (!zl_ok || sgcpl_is_active())
         return;
     zl.idle_n = 0;
     layer = HI(P + W_LAYER);
@@ -109,6 +109,62 @@ static void sgzl_step(uintptr_t P, uint64_t now_ms)
         zl.last_lift = drop + step;
     }
 }
+
+#if SG_HAS_CPL
+/* Compute Z single-rise target natively for CPL STAGE3 without mutating P+ZL_LIFTP/ZL_LSPD. */
+static void sgzl_cpl_adjust(uintptr_t P, int layer, double *z_dst, double *z_spd)
+{
+    float drop, lift, ld, step = 0.0f;
+    int bot = 0, tr = 0, why = 0;
+    if (!zl_ok || !P || (P & 3u) || !z_dst || !z_spd)
+        return;
+    zl.idle_n = 0;
+    if (zl.cur_layer > 1 && layer < zl.cur_layer - 1)
+        zl_reset_job();
+    if (layer != zl.cur_layer) {
+        zl.prev_layer = zl.cur_layer;
+        zl.prev_drop = zl.cur_drop;
+        zl.cur_layer = layer;
+        zl.cur_drop = HF(P + ZL_DROPP);
+    }
+    if (zl.done_layer == layer)
+        return;
+    zl.done_layer = layer;
+    drop = zl.cur_drop;
+    lift = HF(P + ZL_LIFTP);
+    ld = HF(P + ZL_LDIST);
+    sgexpo_eff_layers(P, &bot, &tr);
+    if (!zl_on || SG_READONLY)
+        why = 6;
+    else if (layer < bot + tr)
+        why = 1;
+    else if (zl.prev_layer != layer - 1 || !(zl.prev_drop > 0.0f || zl.prev_drop <= 0.0f))
+        why = 2;
+    else {
+        step = drop - zl.prev_drop;
+        if (!(step > 0.004f))
+            why = 2;
+        else if (HF(P + ZL_LIFTP2) != 0.0f || HF(P + ZL_LSPD2) != 0.0f || !(ld > 0.0f) || lift < drop ||
+                 lift - (drop + ld) > 0.005f || lift - (drop + ld) < -0.005f)
+            why = 3;
+        else if (!(step > ld + 0.002f))
+            why = 4;
+        else if (step > 0.6f)
+            why = 5;
+    }
+    if (why) {
+        zl.n_skip++;
+        zl.why = why;
+        return;
+    }
+    *z_dst = (double)(drop + step);
+    *z_spd = zl_speed;
+    zl.n_ok++;
+    zl.last_layer = layer;
+    zl.last_step = step;
+    zl.last_lift = drop + step;
+}
+#endif
 
 /* every 50 ms from the wait thread while P is 0 */
 static void sgzl_idle(uint64_t now_ms)

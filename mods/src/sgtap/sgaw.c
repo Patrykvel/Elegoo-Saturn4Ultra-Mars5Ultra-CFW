@@ -327,7 +327,7 @@ static int aw_prepare_layer(uintptr_t P, int layer, int xy_on, int xy_x, int xy_
 
     efc_swapping = 1;
     sw = HF(P + W_WAIT);
-    if (sw >= 0.0f && sw < 3.6e6f) {
+    if (!sgcpl_is_active() && sw >= 0.0f && sw < 3.6e6f) {
         raised = sw + 15000.0f;
         HF(P + W_WAIT) = raised;
         __sync_synchronize();

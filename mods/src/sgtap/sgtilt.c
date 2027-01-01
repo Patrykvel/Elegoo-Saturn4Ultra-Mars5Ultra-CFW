@@ -192,9 +192,7 @@ static int t_tlen, t_tfd = -1;
 
 static uint64_t raw_us(void)           /* the app's clock (0xd2db0), in us */
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC_RAW, &t);
-    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+    return sg_raw_us();
 }
 
 static void t_lock_spi(void)   { pthread_mutex_lock((pthread_mutex_t *)(uintptr_t)T_MUTEX); }
@@ -3865,10 +3863,15 @@ static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_
                             double *rel1, double *rel2, double *rel_ang)
 {
     uint32_t pr;
-    int blk2;
+    int blk2, use_custom = 0;
     unsigned o;
     if (!tp_ok || !h_ok || !w_ok)
         return 0;
+    if (sgcpl_is_active()) {
+        pthread_mutex_lock(&t_lock);
+        use_custom = (tc_on || dl_cfg.on);
+        pthread_mutex_unlock(&t_lock);
+    }
     pthread_mutex_lock(&sl_lock);
     if (sl.active) {
         if (ret1) *ret1 = sl.set[0];
@@ -3885,6 +3888,8 @@ static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_
         pthread_mutex_unlock(&sl_lock);
         return 0;
     }
+    if (use_custom && pr == T_PROF + 0x38u)
+        pr = T_PROF;
     blk2 = layer0 >= (int)HW(pr + 0x34);
     o = blk2 ? 6u : 0u;
     if (ret1) *ret1 = (double)HF(pr + 4u * (o + 0u));
@@ -3901,6 +3906,40 @@ static int tp_logical_stage(int layer0, double *ret1, double *ret2, double *ret_
     pthread_mutex_unlock(&sl_lock);
     return 1;
 }
+
+#if SG_HAS_CPL
+/* Direct STAGE3 tilt release plan for Custom Print Loop (zero T_PROFPTR hacking). */
+static int sgtilt_cpl_plan_release(int layer0, double *out_deg, double *out_spd_ds, int *out_mode)
+{
+    double deg, rel1 = 0.0, rel2 = 0.0, rel_ang = 0.0, spd;
+    uint32_t pr;
+    if (!tp_ok || !h_ok)
+        return 0;
+    deg = (double)HF(SG_MACH + 0x58);
+    if (!(deg >= 40.0 && deg <= 180.0))
+        deg = 140.0;
+    if (!tp_logical_stage(layer0, NULL, NULL, NULL, &rel1, &rel2, &rel_ang))
+        return 0;
+    spd = (rel_ang > 0.0 && rel1 > 0.0) ? rel1 : (rel2 > 0.0 ? rel2 : rel1);
+    if (!(spd >= 10.0 && spd <= 144.0))
+        spd = 36.0;
+    pr = HW(T_PROFPTR);
+    if (out_deg) *out_deg = deg;
+    if (out_spd_ds) *out_spd_ds = spd;
+    if (out_mode) *out_mode = (pr == T_PROF || pr == T_PROF + 0x38u) ? (int)HB(pr + 0x31) : 0;
+    return 1;
+}
+
+static double sgtilt_last_peel_peak_g(void)
+{
+    double pk = 0.0;
+    pthread_mutex_lock(&t_lock);
+    if (dl_nh > 0)
+        pk = dl_hist[dl_nh - 1].peak;
+    pthread_mutex_unlock(&t_lock);
+    return pk;
+}
+#endif
 
 /* the live profile as N, A..Y (0 = not available) */
 static int sgtilt_read(double v[13])
@@ -4183,7 +4222,7 @@ static void tp_sync_profptr(int in_wait)
     if (!tp_ok || !h_ok || !w_ok)
         return;
     printing = HW(H_PSTATE) == 10;
-    if (!printing) {
+    if (!printing || sgcpl_is_active()) {
         pthread_mutex_lock(&sl_lock);
         if (tp_s2_over && HW(T_PROFPTR) == T_PROF) {
             tp_flat_restore_locked();

@@ -1953,6 +1953,13 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^zlift (on|off)$} $cmd]} {
             } elseif {[regexp {^zlift (speed|[01]) ([0-9]+(\.[0-9]{1,3})?)$} $cmd -> - zsp]} {
                 if {$zsp < 0.05 || $zsp > 5.0} { return [err $c 400 "zlift speed out of range (0.05..5.0)"] }
+            } elseif {[regexp {^cpl (on|off|status)$} $cmd]} {
+            } elseif {[regexp {^cpl dryskip [01]$} $cmd]} {
+            } elseif {[regexp {^zctrl (off|status)$} $cmd]} {
+            } elseif {[regexp {^zctrl ([01]) ([01])(?: ([0-9]{3,4})(?: ([0-9]+\.[0-9]{1,2})(?: ([0-9]+\.?[0-9]{0,2}))?)?)?$} $cmd -> zsq zhyb zfc zcu zhl]} {
+                if {$zfc ne "" && ($zfc < 200 || $zfc > 1200)} { return [err $c 400 "zctrl fcap out of range (200..1200 g)"] }
+                if {$zcu ne "" && ($zcu < 0.20 || $zcu > 1.50)} { return [err $c 400 "zctrl cushion out of range (0.20..1.50 mm)"] }
+                if {$zhl ne "" && ($zhl < 1.0 || $zhl > 6.0)} { return [err $c 400 "zctrl hlift out of range (1.0..6.0 mm)"] }
             } elseif {[regexp {^wtest (stop|start [0-9]{1,2}(\.[0-9]{1,3})? [1-9][0-9]{0,2})$} $cmd]} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "xmove angle out of range (0..140)"] }

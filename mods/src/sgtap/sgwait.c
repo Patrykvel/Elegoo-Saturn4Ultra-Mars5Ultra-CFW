@@ -87,9 +87,11 @@ static void sgzmon_idle(uint64_t now_ms);
 static void sgzmon_init(void);
 static void sgvat_step(uintptr_t P, uint64_t now_ms);    /* sgvat.c */
 static void sgvat_idle(uint64_t now_ms);
+static int  sgvat_probe_active(void);
 static void sgvat_init(void);
 static void sglevel_init(void);                          /* sglevel.c */
 static void sglevel_idle(uint64_t now_ms);
+static int  sglevel_probe_active(void);
 static void sglevel_step(void);
 static void sgvat_get_cfg(int *on, int *det, int *beep);
 static void sgvat_set_cfg(int on, int det, int beep);
@@ -131,6 +133,7 @@ static wsnap_t wsaved;                 /* the Standard snapshot <csvdir>/SETTING
 static double sgexpo_rp_wait_ms(uintptr_t P, int layer, int fallback_bottom);
 static int sgexpo_rp_bot(uintptr_t P, int layer);
 static void sgexpo_eff_layers(uintptr_t P, int *bot_out, int *trans_out);
+static pthread_mutex_t wc_lock = PTHREAD_MUTEX_INITIALIZER; /* outermost lock guarding wc across wait_thread & CPL */
 static struct {
     int active, layer, bottom, dyn, fixed, handsoff, heat, heating, released, settled;
     uint64_t t0;                       /* app wait start, ms */
@@ -195,9 +198,7 @@ static struct {
 
 static uint64_t mono_raw_ms(void)      /* the app's clock (0xd2db0) */
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC_RAW, &t);
-    return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
+    return sg_raw_ms();
 }
 
 static int valid_wait(double grad, double win, double min)
@@ -1738,9 +1739,11 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     if (!off && wov.on && dw && (!wc.bottom || db)) {
         double ceil_ms = (valid_maxw(maxw_s) ? maxw_s : WOV_CEIL_DEF) * 1000.0;
         float v = (float)(ceil_ms > wc.extra ? ceil_ms - wc.extra : 0.0);
-        if (!SG_READONLY) HF(P + W_WAIT) = v; /* Dynamic Wait takes full control over slicer & resin-profile wait */
-        wc.written = v;                /* finish_wait puts the slicer value back */
-        wc.wrote = 1;
+        if (!SG_READONLY && !sgcpl_is_active()) {
+            HF(P + W_WAIT) = v; /* Dynamic Wait takes full control over slicer & resin-profile wait */
+            wc.written = v;     /* finish_wait puts the slicer value back */
+            wc.wrote = 1;
+        }
         wc.max_ms = ceil_ms;
         wc.ovd = 1;
     } else if (!off) {
@@ -1749,9 +1752,11 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
             float v = (float)(rp_w - wc.extra);
             if (v < 0)
                 v = 0;
-            if (!SG_READONLY) HF(P + W_WAIT) = v; /* resin profile fixed wait when Dynamic Wait is off */
-            wc.written = v;
-            wc.wrote = 1;
+            if (!SG_READONLY && !sgcpl_is_active()) {
+                HF(P + W_WAIT) = v; /* resin profile fixed wait when Dynamic Wait is off */
+                wc.written = v;
+                wc.wrote = 1;
+            }
             wc.max_ms = rp_w;
             wc.slicer_ms = rp_w;
             wc.rp = 1;
@@ -1909,7 +1914,7 @@ static void step_wait(uintptr_t P, uint64_t now_ms)
             wc.settle_hits = 0;
         }
     }
-    if (wc.dyn && wc.settled && !wc.released && !sgefc_busy_wait() && !sglumen_busy_wait() && wc.target_ms < wc.max_ms) {
+    if (wc.dyn && wc.settled && !wc.released && !sgcpl_is_active() && !sgefc_busy_wait() && !sglumen_busy_wait() && wc.target_ms < wc.max_ms) {
         float v = (float)(wc.target_ms - wc.extra);
         if (v < 0)
             v = 0;
@@ -2290,12 +2295,91 @@ static void prearm_wait(uintptr_t P)
     w_pre.written = v;
 }
 
+static void wait_tl_on_start(uint64_t t0)
+{
+    if (tl_ee && t0 > tl_ee && t0 - tl_ee < 120000)
+        tl_D = (long)(t0 - tl_ee);                   /* this cycle's exposure end -> wait start, used for the next trigger */
+    else
+        tl_D = -1;
+    tl_Dz = (tl_zs && t0 > tl_zs && t0 - tl_zs < 120000) ? (long)(t0 - tl_zs) : -1;
+    {
+        char ln[160];
+        int fd, n = snprintf(ln, sizeof ln, "layer %d exp_end->wait %ld  exp_end->Zstep %ld  Zstep->wait %ld  anchor %s  trigger %s\n", s_layer,
+                             tl_D, tl_zs && tl_ee ? (long)(tl_zs - tl_ee) : -1L, tl_Dz, tl_use_z ? "Z" : "exp_end", tl_sent ? "early" : "late");
+        if (tl_on && (fd = real_open("/tmp/sgtl.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644)) >= 0) {
+            (void)!write(fd, ln, (size_t)n);
+            real_close(fd);
+        }
+    }
+    tl_ee = 0;
+    tl_zs = 0;
+    if (!tl_sent)                                    /* nothing was scheduled (first cycle, or no measurement yet): late, at the wait start */
+        sgtl_trigger(s_layer, 0);
+    tl_sent = 0;
+    tl_fire = 0;
+}
+
+#if SG_HAS_CPL
+/* Direct 40+ Hz Dynamic Wait hooks called from CPL STAGE2 (zero 20 Hz lag, zero P+W_WAIT writes). */
+static void sgwait_cpl_begin(uintptr_t P, uint64_t t0, uint64_t now_ms,
+                             uint32_t *out_min_ms, uint32_t *out_max_ms)
+{
+    if (!w_ok || !P || (P & 3u))
+        return;
+    pthread_mutex_lock(&wc_lock);
+    if (wc.active)
+        finish_wait(P, now_ms);
+    w_last_t0 = t0;
+    begin_wait(P, t0, now_ms);
+    if (out_min_ms)
+        *out_min_ms = wc.dyn ? (uint32_t)(wc.min_s * 1000.0 + 0.5) : (uint32_t)(wc.max_ms + 0.5);
+    if (out_max_ms)
+        *out_max_ms = (uint32_t)(wc.max_ms + 0.5);
+    pthread_mutex_unlock(&wc_lock);
+    wait_tl_on_start(t0);
+}
+
+static int sgwait_cpl_step(uintptr_t P, uint64_t now_ms)
+{
+    double el;
+    int done;
+    if (!w_ok)
+        return 1;
+    pthread_mutex_lock(&wc_lock);
+    if (!wc.active) {
+        pthread_mutex_unlock(&wc_lock);
+        return 1;
+    }
+    step_wait(P, now_ms);
+    el = now_ms > wc.t0 ? (double)(now_ms - wc.t0) : 0.0;
+    if (wc.dyn && wc.settled && el >= wc.target_ms)
+        done = 1;
+    else
+        done = (el >= wc.max_ms);
+    pthread_mutex_unlock(&wc_lock);
+    return done;
+}
+
+static void sgwait_cpl_finish(uintptr_t P, uint64_t now_ms)
+{
+    if (!w_ok)
+        return;
+    pthread_mutex_lock(&wc_lock);
+    if (wc.active)
+        finish_wait(P, now_ms);
+    pthread_mutex_unlock(&wc_lock);
+}
+#endif
+
 static void *wait_thread(void *arg)
 {
     struct timespec next;
+    int fast_probe = 0;
     (void)arg;
     clock_gettime(CLOCK_MONOTONIC, &next);
     for (;;) {
+        unsigned seen_pos = sg_hist_pos();
+        unsigned wake_seq = sg_sample_wake_seq();
         uintptr_t P = HW(W_PPTR);
         uint64_t now_ms = mono_raw_ms();
         if (!P || (P & 3)) {
@@ -2303,8 +2387,10 @@ static void *wait_thread(void *arg)
             tl_D = tl_Dz = -1;
             w_pre.active = 0;
             w_done_layer = -1;
+            pthread_mutex_lock(&wc_lock);
             if (wc.active)
                 finish_wait(0, now_ms);
+            pthread_mutex_unlock(&wc_lock);
             print_heat_off();
             sgexpo_idle(now_ms);
             sgzl_idle(now_ms);
@@ -2315,10 +2401,15 @@ static void *wait_thread(void *arg)
         } else {
             int st = HB(P + W_STATE);
             uint64_t t0 = read_u64(P + W_START);
-            if (wc.active && (st != 2 || t0 != wc.t0))
-                finish_wait(P, now_ms);
-            if (!wc.active && st != 2 && HB(P + W_EXPO) == 0)
-                prearm_wait(P);
+            int cpl_owns = sgcpl_is_active();
+            if (!cpl_owns) {
+                pthread_mutex_lock(&wc_lock);
+                if (wc.active && (st != 2 || t0 != wc.t0))
+                    finish_wait(P, now_ms);
+                if (!wc.active && st != 2 && HB(P + W_EXPO) == 0)
+                    prearm_wait(P);
+                pthread_mutex_unlock(&wc_lock);
+            }
             /* only a wait the app has just started (we look 20 times a second) */
             {
                 int ex = HB(P + W_EXPO);                         /* end of an exposure: schedule the next timelapse trigger */
@@ -2360,32 +2451,22 @@ static void *wait_thread(void *arg)
                     sgtl_trigger(tl_fire_layer, tl_ideal > now_ms ? (long)(tl_ideal - now_ms) : 0);
                 }
             }
-            if (!wc.active && st == 2 && t0 != w_last_t0 && t0 <= now_ms && now_ms - t0 < 3000) {
-                w_last_t0 = t0;
-                begin_wait(P, t0, now_ms);
-                if (tl_ee && t0 > tl_ee && t0 - tl_ee < 120000)
-                    tl_D = (long)(t0 - tl_ee);                   /* this cycle's exposure end -> wait start, used for the next trigger */
-                else
-                    tl_D = -1;
-                tl_Dz = (tl_zs && t0 > tl_zs && t0 - tl_zs < 120000) ? (long)(t0 - tl_zs) : -1;
-                {
-                    char ln[160];
-                    int fd, n = snprintf(ln, sizeof ln, "layer %d exp_end->wait %ld  exp_end->Zstep %ld  Zstep->wait %ld  anchor %s  trigger %s\n", s_layer,
-                                         tl_D, tl_zs && tl_ee ? (long)(tl_zs - tl_ee) : -1L, tl_Dz, tl_use_z ? "Z" : "exp_end", tl_sent ? "early" : "late");
-                    if (tl_on && (fd = real_open("/tmp/sgtl.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644)) >= 0) {
-                        (void)!write(fd, ln, (size_t)n);
-                        real_close(fd);
-                    }
+            if (!cpl_owns) {
+                int started = 0;
+                pthread_mutex_lock(&wc_lock);
+                if (!wc.active && st == 2 && t0 != w_last_t0 && t0 <= now_ms && now_ms - t0 < 3000) {
+                    w_last_t0 = t0;
+                    begin_wait(P, t0, now_ms);
+                    started = 1;
                 }
-                tl_ee = 0;
-                tl_zs = 0;
-                if (!tl_sent)                                    /* nothing was scheduled (first cycle, or no measurement yet): late, at the wait start */
-                    sgtl_trigger(s_layer, 0);
-                tl_sent = 0;
-                tl_fire = 0;
+                pthread_mutex_unlock(&wc_lock);
+                if (started)
+                    wait_tl_on_start(t0);
+                pthread_mutex_lock(&wc_lock);
+                if (wc.active)
+                    step_wait(P, now_ms);
+                pthread_mutex_unlock(&wc_lock);
             }
-            if (wc.active)
-                step_wait(P, now_ms);
             print_heat_step(P, now_ms);
             sgexpo_step(P, now_ms);
             sgzl_step(P, now_ms);
@@ -2394,6 +2475,16 @@ static void *wait_thread(void *arg)
             sglevel_step();
         }
         sgwtest_poll();                           /* Wait Times Testing sequencer (sgwtest.c), 20 Hz */
+        if (sg_gauge_hz() >= 20 && (sgvat_probe_active() || sglevel_probe_active())) {
+            /* 40 Hz event-driven probing for Vat Debris Guard & Guided Bed Leveling */
+            (void)sg_wait_sample(seen_pos, wake_seq, 30);
+            fast_probe = 1;
+            continue;
+        }
+        if (fast_probe) {
+            fast_probe = 0;
+            clock_gettime(CLOCK_MONOTONIC, &next);
+        }
         next.tv_nsec += 50000000;                 /* 20 Hz */
         if (next.tv_nsec >= 1000000000) {
             next.tv_nsec -= 1000000000;

@@ -209,6 +209,8 @@ static inline int sgla_parse_ctb_hdr(const uint8_t *hdr, size_t len, uint64_t fi
     h.magic = sgla_le32(hdr + 0x00);
     if (h.magic == 0x12fd0019u)
         return SGLA_ERR_CTB_ENC;
+    if (h.magic == 0x12fd0107u && sgla_le32(hdr + 0x08) == 0x30u && sgla_le32(hdr + 0x10) >= 5u)
+        return SGLA_ERR_CTB_ENC;
     if (h.magic != 0x12fd0086u && h.magic != 0x12fd0106u && h.magic != 0x12fd0107u)
         return SGLA_ERR_BAD_HDR;
     h.version      = sgla_le32(hdr + 0x04);

@@ -120,6 +120,18 @@ static uint64_t now_us(void)
     return (uint64_t)ts.tv_sec * 1000000u + ts.tv_nsec / 1000u;
 }
 
+static inline uint64_t sg_raw_us(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+
+static inline uint64_t sg_raw_ms(void)
+{
+    return sg_raw_us() / 1000u;
+}
+
 static void resolve(void)
 {
     if (!real_read) {
@@ -282,13 +294,16 @@ ssize_t write(int fd, const void *buf, size_t n)
         int e = errno;
         if (lum_active) {
             sglumen_on_spi_write(buf, (size_t)r);
-        } else if (!lum_tid || (pid_t)syscall(SYS_gettid) != lum_tid) {
-            if (mx_cap)
-                sgmx_capture(buf, (size_t)r);
-            if (efc_cap)
-                sgefc_capture(buf, (size_t)r);
-            if (lp_en)
-                sglayer_capture(buf, (size_t)r);
+        } else {
+            pid_t mytid = (lum_tid || cpl_swap_tid) ? (pid_t)syscall(SYS_gettid) : 0;
+            if ((!lum_tid || mytid != lum_tid) && (!cpl_swap_tid || mytid != cpl_swap_tid)) {
+                if (mx_cap)
+                    sgmx_capture(buf, (size_t)r);
+                if (efc_cap)
+                    sgefc_capture(buf, (size_t)r);
+                if (lp_en)
+                    sglayer_capture(buf, (size_t)r);
+            }
         }
         if (spi_on)
             sgspi_log(1, buf, (size_t)r);
@@ -767,6 +782,7 @@ static void atfork_child(void)
     memcpy(&lock, &fresh, sizeof lock);
     memcpy(&al_lock, &fresh, sizeof al_lock);
     memcpy(&zlim_lock, &fresh, sizeof zlim_lock);
+    memcpy(&wc_lock, &fresh, sizeof wc_lock);
     memcpy(&wlock, &fresh, sizeof wlock);
     memcpy(&elock, &fresh, sizeof elock);
     memcpy(&zm_lock, &fresh, sizeof zm_lock);

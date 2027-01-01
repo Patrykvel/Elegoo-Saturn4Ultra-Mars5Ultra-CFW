@@ -114,6 +114,16 @@ static inline void sgzc_reset(sgzc_state_t *st)
     st->phase = SGZC_IDLE;
 }
 
+static inline void sgzc_reset_layer(sgzc_state_t *st)
+{
+    st->phase = SGZC_IDLE;
+    st->t0_ms = 0u;
+    st->settle_t0_ms = 0u;
+    st->last_cmd_z = 0.0;
+    st->last_cmd_spd = 0.0;
+    st->peak_comp_g = 0.0;
+}
+
 static inline double sgzc_clamp_z(double z, double z_zero, double z_target, double z_max)
 {
     double lo = z_target - SGZC_Z_LOWER_TOL_MM;

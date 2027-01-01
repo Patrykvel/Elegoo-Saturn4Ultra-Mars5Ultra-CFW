@@ -709,7 +709,7 @@ static void *lum_thread_fn(void *arg)
                 }
             }
         }
-        usleep(lum_active ? 2000 : 100000);
+        usleep(lum_active ? (sgcpl_is_active() ? 10000 : 2000) : 100000);
     }
     return NULL;
 }

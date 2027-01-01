@@ -82,9 +82,7 @@ static struct {                      /* last layers for the card */
 
 static uint64_t mx_raw_us(void)
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC_RAW, &t);
-    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+    return sg_raw_us();
 }
 
 static void mx_seterr(const char *m)
@@ -631,7 +629,8 @@ static void *mx_thread(void *arg)
             dry_poll();
         }
         if (dry_on && pok) {
-            ts.tv_nsec = 2000000;
+            if (!sgcpl_is_active())
+                ts.tv_nsec = 2000000;
             dry_seen = 1;
             dry_idle = 0;
             if (HB(P + E_FLAG) == 1)
@@ -668,7 +667,7 @@ static void *mx_thread(void *arg)
             if (flag == 1 && !in) {
                 in = 1;
                 mx_exps++;
-                if (mx_on && mx_avail && mx_plan_layer(P)) {
+                if (mx_on && mx_avail && !sgcpl_is_active() && mx_plan_layer(P)) {
                     mx_planned++;
                     mx_run(P);
                 }

@@ -154,6 +154,9 @@ static void test_hybrid_z_lift_policy(void)
     assert(sgzc_plan_hybrid_lift(&cfg, 0, 2, 0, 10.0, 1200.0, 20.0, 5.0, 220.0, &dst) == 1);
     assert(fabs(dst - 24.0) < 1e-4);
     assert(sgzc_plan_hybrid_lift(&cfg, 0, 0, 1, 10.0, 1200.0, 20.0, 5.0, 220.0, &dst) == 1);
+    /* Prev-layer peel force trigger (>= 3500 g) */
+    assert(sgzc_plan_hybrid_lift(&cfg, 0, 0, 0, 10.0, 3600.0, 20.0, 5.0, 220.0, &dst) == 1);
+    assert(fabs(dst - 24.0) < 1e-4);
     /* Clamped to M5U Z_max - 2.0 = 163.0 mm near top */
     assert(sgzc_plan_hybrid_lift(&cfg, 0, 2, 0, 10.0, 1200.0, 161.5, 5.0, 165.0, &dst) == 1);
     assert(fabs(dst - 163.0) < 1e-4);

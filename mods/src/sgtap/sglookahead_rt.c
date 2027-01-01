@@ -182,15 +182,19 @@ static void la_lum_stop_worker(void)
         la_lum_from_fd = -1;
     }
     if (la_lum_pid > 0) {
-        int status = 0;
+        int status = 0, reaped = 0;
         for (int i = 0; i < 20; i++) {
             pid_t r = waitpid(la_lum_pid, &status, WNOHANG);
-            if (r == la_lum_pid || r < 0)
+            if (r == la_lum_pid || r < 0) {
+                reaped = 1;
                 break;
+            }
             usleep(10000);
         }
-        kill(la_lum_pid, SIGTERM);
-        waitpid(la_lum_pid, &status, 0);
+        if (!reaped) {
+            kill(la_lum_pid, SIGTERM);
+            waitpid(la_lum_pid, &status, 0);
+        }
         la_lum_pid = -1;
     }
     la_lum_clean_tmp();
@@ -490,6 +494,9 @@ static void *la_thread_fn(void *arg)
             int fd, rc = SGLA_ERR_IO;
 
             la_close_goo_fd();
+#ifdef SGTAP_AA
+            la_lum_stop_worker();
+#endif
             if (ctx) {
                 free(ctx);
                 ctx = NULL;

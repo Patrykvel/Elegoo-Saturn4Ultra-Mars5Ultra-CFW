@@ -33,7 +33,7 @@
 #define LVL_LIFT_SPD      7.0f    /* fast return lift back to clearance height */
 #define LVL_TARE_TICKS    10      /* 0.5 s tare in air at 20 Hz */
 #define LVL_HOLD_TICKS    5       /* 0.25 s settle hold after SG_Z_STOP */
-#define LVL_STALE_TICKS   (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
+#define LVL_STALE_TICKS   20      /* 0.5 s at 40 Hz event-driven / 1.0 s at 20 Hz (5 Hz gauge) -> abort probe */
 #define LVL_LIFT_TARGET_MM 100.0  /* default clearance height after corner/center probe so hand can move puck */
 #define LVL_LIFT_MIN_MM    40.0
 #define LVL_LIFT_MAX_MM    100.0
@@ -176,6 +176,15 @@ static int lvl_save_file(void)
     int n = snprintf(buf, sizeof buf, "#sglvl 1 %ld %.4f %.4f %.4f %.4f %.4f %.0f\n",
                      ts, zc, k0, k1, k2, k3, fg);
     return write_small(p, buf, n) ? 0 : -2;
+}
+
+static int sglevel_probe_active(void)
+{
+    int st;
+    pthread_mutex_lock(&lvl_lock);
+    st = lvl.st;
+    pthread_mutex_unlock(&lvl_lock);
+    return (st == LVL_FAST || st == LVL_PROBE);
 }
 
 static void sglevel_init(void)

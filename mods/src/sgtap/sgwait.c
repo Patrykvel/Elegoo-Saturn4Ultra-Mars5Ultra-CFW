@@ -1383,6 +1383,7 @@ static void print_heat_step(uintptr_t P, uint64_t now_ms)
     ph = s_phase_code;
     in.pre_print_phase = (ph == 7 || ph == 8 || ph == 9 || ph == 10 || ph == 11);
     in.peel_phase = (ph == 1);
+    in.peel_speed_ds = in.peel_phase ? sgtilt_peel_speed_ds() : 0.0;
     in.hw_mode = HW(H_DEV + 0x114);
     if (in.p_valid) {
         in.exposing = (HB(P + W_EXPO) != 0);

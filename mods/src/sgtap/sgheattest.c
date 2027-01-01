@@ -571,21 +571,42 @@ static void test_peel_phase_psu_guard(void)
     in.exposing = 1;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "exposure"));
 
-    /* Immediately after UV ends, peel/release ("lift") keeps heater OFF for 144 W PSU headroom */
+    /* Immediately after UV ends, peel/release ("lift") with unknown/fast speed keeps heater OFF for 144 W PSU headroom */
     in.exposing = 0;
     in.peel_phase = 1;
+    in.peel_speed_ds = 0.0;
     in.now_ms += 500;
     in.now_us = in.now_ms * 1000;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "peel") && !c.ours && c.armed);
 
+    /* Slow peel (<= 35 deg/s, e.g. viscous resin pinned at 10 deg/s) allows heating */
+    in.peel_speed_ds = 10.0;
+    in.now_ms += 500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request") && c.ours && c.armed);
+
+    /* Boundary 35.0 deg/s still allowed */
+    in.peel_speed_ds = PHEAT_SLOW_PEEL_DS;
+    in.now_ms += 500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request") && c.ours);
+
+    /* Mid-peel acceleration (vfast / snap > 35 deg/s) immediately turns heater OFF without disarming */
+    in.peel_speed_ds = 50.0;
+    in.now_ms += 500;
+    in.now_us = in.now_ms * 1000;
+    assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "peel") && !c.ours && c.armed && !c.runaway);
+
     /* Peel finishes -> heater turns ON cleanly */
     in.peel_phase = 0;
+    in.peel_speed_ds = 0.0;
     in.now_ms += 2500;
     in.now_us = in.now_ms * 1000;
     assert(pheat_step(&c, &in) == PHEAT_ACT_ON && !strcmp(c.decision, "request") && c.ours);
 
-    /* Entering peel while heating -> immediately turns OFF without disarming or runaway */
+    /* Entering fast peel while heating -> immediately turns OFF without disarming or runaway */
     in.peel_phase = 1;
+    in.peel_speed_ds = 100.0;
     in.now_ms += 500;
     in.now_us = in.now_ms * 1000;
     assert(pheat_step(&c, &in) == PHEAT_ACT_OFF && !strcmp(c.decision, "peel") && !c.ours && c.armed && !c.runaway);

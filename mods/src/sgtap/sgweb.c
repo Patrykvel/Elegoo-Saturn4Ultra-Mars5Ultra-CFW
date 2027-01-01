@@ -107,6 +107,7 @@ static int sgfan_json(char *buf, size_t len);
 static int sgtilt_tc_get(double v[13], int *on);
 static void sgtilt_tc_set(const double v[13], int on);
 static void sgtilt_dl_get(int v[7]);
+static double sgtilt_peel_speed_ds(void);
 static int sgtilt_suction_protect_active(void);
 static int dl_valid(const double v[5]);
 static int sgtilt_fix_get(void);

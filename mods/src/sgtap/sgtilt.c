@@ -51,6 +51,7 @@
 #define T_WREG     SG_T_WREG    /* int wreg(int idx, int reg, int32_t val) */
 #define T_RREG     SG_T_RREG    /* int rreg(int idx, int reg, int32_t *val) */
 #define T_MOVE     SG_T_MOVE    /* ops+0x0c: move(idx, step, speed, wait) */
+#define R_RAMPMODE 0x20        /* 0 = positioning, 1 = velocity (+), 2 = velocity (-), 3 = hold */
 #define R_XACTUAL  0x21
 #define R_VACTUAL  0x22
 #define R_VMAX     0x27
@@ -1180,7 +1181,14 @@ static int sp_geom_layer;
 static volatile int sp_short_pend;
 static volatile int sp_short_s2_skip;
 static volatile int32_t sp_short_steps;
+static volatile int sp_live_ds10; /* live active peel speed in 0.1 deg/s, 0 when not in peel */
 static double sp_deff = SP_BRAKE_DEFF_INIT; /* calibrated TMC5130 decel (deg/s^2), under t_lock */
+
+static double sgtilt_peel_speed_ds(void)
+{
+    int v = sp_live_ds10;
+    return v > 0 ? (double)v * 0.1 : 0.0;
+}
 
 static struct {
     int armed, active, braking, brake_still, layer, new_job, sensor_lost, await_s2;
@@ -2049,6 +2057,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
     sp.lim_eff = lim_eff;
     sp.auto_flags = auto_fl;
     sp.cur_vmax_ds = dl.start_ds > 1.0 ? dl.start_ds : 36.0;
+    sp_live_ds10 = (int)(sp.cur_vmax_ds * 10.0 + 0.5);
     sp.brake_v_ds = 0.0;
     sp.vel_x = x0;
     sp.vel_us = sp.t0_us;
@@ -2194,6 +2203,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         if (vf && !dl.switched && !sp.braking && t_read(R_XTARGET) == dl.target) {
             t_write(R_VMAX, (int32_t)vf);
             sp.cur_vmax_ds = (double)vf * T_DEG;
+            sp_live_ds10 = (int)(sp.cur_vmax_ds * 10.0 + 0.5);
             sp.det.s2_ds = sp.cur_vmax_ds;
             sp.det.s2_deg = deg;
             dl.switched = 1;
@@ -2208,6 +2218,7 @@ static int sp_handle_ev(int ev, int32_t x, double deg, uint64_t now)   /* T_MUTE
         t_sw.pending = 0;          /* cancel any pending stage-2 speed switch */
         dl.switched = 1;           /* prevent Dynamic Lift from writing VMAX while braking */
         t_write(R_VMAX, 0);        /* smooth hardware ramp deceleration */
+        t_write(R_RAMPMODE, 1);    /* velocity mode (+): bypass stock VSTOP floor (16K creeps at ~17.25 deg/s in mode 0) */
         if (sp.brake_v_ds < 5.0) {
             double v_ds = sp.vel_ds;
             if (v_ds < 5.0 || v_ds > 160.0)
@@ -2251,12 +2262,14 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
     }
     if (t_tgen != sp.gen || now > sp.deadline_us) {
         if (sp.braking) {
+            t_write(R_RAMPMODE, 0);
             t_write(R_VMAX, (int32_t)sp.vmax_restore);
             sp.braking = 0;
         }
         sp.sensor_lost = 1;    /* cancelled or incomplete release */
         sp_fill_dl(df);
         sp.armed = 0;
+        sp_live_ds10 = 0;
         sp.await_s2 = 0;
         return 0;
     }
@@ -2277,12 +2290,14 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             if (actual > 19911) actual = 19911;
             if (!ax) {
                 /* The original full target is still installed. Resume towards it. */
+                t_write(R_RAMPMODE, 0);
                 t_write(R_VMAX, (int32_t)sp.vmax_restore);
                 sp.braking = 0;
                 /* Keep the attempted stop visible as STOP_NOT_APPLIED. */
                 return 1;
             }
             t_write(R_XTARGET, x);
+            t_write(R_RAMPMODE, 0);
             t_write(R_VMAX, (int32_t)sp.vmax_restore);
             *(volatile int32_t *)(uintptr_t)(ax + SG_AX_POS_STEPS) = actual;
             sp_short_steps = actual;
@@ -2295,6 +2310,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
             sp_fill_dl(df);
             sp.braking = 0;
             sp.armed = 0;
+            sp_live_ds10 = 0;
             sp.await_s2 = 0;
             return 0;
         }
@@ -2376,6 +2392,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
                     t_sw.pending = 0;
                     t_write(R_VMAX, (int32_t)snap_v);
                     sp.cur_vmax_ds = (double)snap_v * T_DEG;
+                    sp_live_ds10 = (int)(sp.cur_vmax_ds * 10.0 + 0.5);
                     sp.det.snap_ds = sp.cur_vmax_ds;
                     sp.det.snap_deg = deg;
                     if (!sp.det.s2_ds) {
@@ -2401,6 +2418,7 @@ static int sp_poll(struct sp_fin *f, struct dl_fin *df)   /* T_MUTEX held */
         sp_fill_fin(f, sp.active, 0, SP_MAX_DEG);
         sp_fill_dl(df);
         sp.armed = 0;
+        sp_live_ds10 = 0;
         return 0;
     }
     return 1;
@@ -3094,6 +3112,7 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
                 dl.target = tg;
                 sp.await_s2 = 0;
                 sp.cur_vmax_ds = (double)speed * T_DEG;
+                sp_live_ds10 = (int)(sp.cur_vmax_ds * 10.0 + 0.5);
                 sp.vmax_restore = (seq_pair_ok && dl_vfast) ? dl_vfast : speed;
                 sp.deadline_us = raw_us() + (uint64_t)((rem_deg / v_est * 1.5 + 2.0) * 1e6);
                 if (seq_pair_ok && dl_vfast)
@@ -3211,6 +3230,7 @@ static int t_poll(void)
                 t_write(R_VMAX, (int32_t)t_sw.v2);
                 if (sp.armed && t_sw.dir > 0) {
                     sp.cur_vmax_ds = (double)t_sw.v2 * T_DEG;
+                    sp_live_ds10 = (int)(sp.cur_vmax_ds * 10.0 + 0.5);
                     sp.det.s2_ds = sp.cur_vmax_ds;
                     sp.det.s2_deg = (x - sp.x0) * T_DEG;
                 }

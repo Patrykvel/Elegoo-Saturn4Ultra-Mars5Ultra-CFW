@@ -9,7 +9,7 @@
  *   - Arms only once actual layer printing starts (wait, UV, or layer increment).
  *   - Turns OFF on last layer / print complete, pause, idle, or 120 s activity stall.
  *   - Guarantees OFF before & throughout UV exposure (both W_EXPO flag and UV PWM readback).
- *   - Guarantees OFF during tilt peel/release (phase "lift") to keep 144 W PSU headroom & clean SG readings.
+ *   - Guarantees OFF during fast tilt peel/release (phase "lift" > PHEAT_SLOW_PEEL_DS) for 144 W PSU headroom; allows heating during slow peel (<= 35 deg/s) so viscous lifts do not starve the vat heater.
  *   - Thermostat hysteresis (OFF at target + 0.3 C, 30 s hold, ON at <= target - 0.2 C).
  *   - Target capped to [PHEAT_TMIN, PHEAT_TMAX] (20..45 C); hard ceiling min(max_c - 1, 50 C).
  *   - Thermal runaway guard: 12 min continuous heating without >= 0.4 C rise -> latched OFF + alert.
@@ -62,6 +62,9 @@
 #ifndef PHEAT_PREUV_TIMEOUT_MS
 #define PHEAT_PREUV_TIMEOUT_MS 15000ull
 #endif
+#ifndef PHEAT_SLOW_PEEL_DS
+#define PHEAT_SLOW_PEEL_DS    35.0
+#endif
 
 /* Stock mode 0 clears the latch before UV. Mode 2 then needs T < target
  * minus range2. Narrow wide restart bands to 0 only for our active pulse
@@ -99,6 +102,7 @@ struct pheat_in {
     int exposing;
     int uv_pwm_on;
     int peel_phase;
+    double peel_speed_ds;
     int wait_active;
     int wait_settled;
     double wait_el_ms;
@@ -226,8 +230,11 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         return PHEAT_ACT_OFF;
     }
 
-    /* 5b. Peel / release phase guard: keep 128 W heater off during peak tilt motor load (144 W PSU) */
-    if (in->peel_phase) {
+    /* 5b. Peel / release phase guard: keep 128 W heater off during fast tilt moves (144 W PSU),
+     * but allow heating during slow release (<= PHEAT_SLOW_PEEL_DS, e.g. viscous resin at 10-35 deg/s)
+     * so long 5-10 s lifts do not starve the heater and cool the vat. */
+    if (in->peel_phase &&
+        !(in->peel_speed_ds > 0.0 && in->peel_speed_ds <= PHEAT_SLOW_PEEL_DS)) {
         c->decision = "peel";
         c->ours = 0;
         c->run_us = 0;

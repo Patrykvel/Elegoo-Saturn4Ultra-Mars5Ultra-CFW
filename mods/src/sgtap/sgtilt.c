@@ -2528,9 +2528,10 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
                                fo.peak_g, fo.peak_min, squish_g, wait_s, ema_s, wait_max);
         /* Always-on Squish Viscosity Index (runs in both Manual and Full Auto) */
         if (wave_valid)
-            sgauto_update_viscosity(&ta_st, in_r, z_mm, fo.cm2, fo.max_isl_cm2, fo.suction,
-                                    squish_g, squish_hold_g, wait_s,
-                                    fo.wait_nbins > 0 ? fo.wait_bins : NULL, fo.wait_nbins);
+            sgauto_update_viscosity_ex(&ta_st, in_r, z_mm, fo.cm2, fo.max_isl_cm2, fo.suction,
+                                       squish_g, squish_hold_g, wait_s,
+                                       fo.wait_nbins > 0 ? fo.wait_bins : NULL, fo.wait_nbins,
+                                       fo.geom_valid ? fo.chord_mm : 0.0);
         fo.visc_idx = ta_st.visc_n > 0 ? ta_st.visc_idx : 0.0;
         fo.visc_tail_ms = ta_st.visc_n > 0 ? (int)(ta_st.visc_tail_ms + 0.5) : 0;
         if (fo.auto_flags & SGAUTO_F_ON)

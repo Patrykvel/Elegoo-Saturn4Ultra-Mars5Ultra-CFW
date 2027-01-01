@@ -147,6 +147,7 @@ struct sgauto_state {
     int visc_body_n;         /* clean Z >= 5 mm body samples (0 = early low-Z estimate only) */
     int visc_cls;            /* SGAUTO_VISC_LEARNING..HEAVY (with hysteresis) */
     int visc_thick_run;      /* consecutive clean layers with visc_idx >= 1.30 (for heat boost/suggest) */
+    double visc_deff_env;    /* decaying hydraulic chord envelope (mm) for step-down ledge guard */
     double last_squish_g;    /* most recent retract squish peak (g) for closed-loop Return S2 guard */
     double slow_tail;        /* previous long, sustained low-Z squeeze, independent of resin EMA */
     int recovery;            /* clean releases remaining after abnormal peel */
@@ -540,21 +541,38 @@ static int sgauto_visc_classify(int prev_cls, int visc_n, double idx)
 }
 
 /* Always-on Squish Viscosity Index estimator (runs in both Manual and Full Auto).
- * Combines inertial-free drainage tail half-life (t_tail from +0.3 s), +0.5 s hold/peak ratio,
- * and settling duration, with suction-cup veto and separate low-Z vs body calibration. */
-static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double z_mm,
-                                    double cm2, double max_isl_cm2, int suction_state,
-                                    double squish_g, double squish_hold_g, double wait_s,
-                                    const int *wait_bins, int wait_nbins)
+ * Combines inertial-free drainage tail half-life (t_tail from +0.3 s) and +0.5 s hold/peak ratio,
+ * normalized by effective hydraulic drainage chord d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))
+ * when chord_mm > 0.5 (separates solid monoliths from thin-walled hollow shells), with suction-cup
+ * veto, step-down ledge guard, and separate low-Z vs body calibration. */
+static void sgauto_update_viscosity_ex(struct sgauto_state *st, int in_raft, double z_mm,
+                                       double cm2, double max_isl_cm2, int suction_state,
+                                       double squish_g, double squish_hold_g, double wait_s,
+                                       const int *wait_bins, int wait_nbins, double chord_mm)
 {
     double r500 = -1.0;
     int t_tail_censored = 0;
     double t_tail = sgauto_wait_tail_ms_ex(wait_bins, wait_nbins, &r500, &t_tail_censored);
     double sq_s = sgauto_sq_scale();
     int is_lowz = in_raft || (z_mm >= 0.0 && z_mm < 5.0);
+    int has_geom = (chord_mm > 0.5);
+    double d_eff = 0.0, d_c = 20.0;
+    int step_down = 0;
 
     if (squish_g > 0.0)
         st->last_squish_g = squish_g;
+
+    if (has_geom) {
+        double d_isl = max_isl_cm2 > 0.1 ? sgauto_sqrt(100.0 * max_isl_cm2) : chord_mm;
+        double prev_env = st->visc_deff_env;
+        d_eff = (d_isl > 0.5 && d_isl < chord_mm) ? d_isl : chord_mm;
+        d_c = sgauto_clampd(d_eff, 6.0, 55.0);
+        if (!in_raft) {
+            st->visc_deff_env = (prev_env > 0.0 && prev_env * 0.90 > d_c) ? (prev_env * 0.90) : d_c;
+            if (prev_env > 1.35 * d_c)
+                step_down = 1;
+        }
+    }
 
     /* A raft is useful for settling but must not train the resin estimate.
      * Ignore isolated splashes and windows too short to show a slow tail. */
@@ -576,12 +594,23 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
         /* Post-raft Low-Z regime (Z < 5 mm): build-plate proximity inflates squeeze-film
          * relaxation even for thin resins, so use conservative low-Z normalization and cap
          * at 1.80x until clean body samples (Z >= 5 mm) arrive. */
+        if (has_geom && t_tail == 0.0 && (max_isl_cm2 < 5.0 || d_eff < 18.0))
+            t_tail = -1.0;
         if (st->visc_body_n == 0 && t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) &&
             squish_g >= 500.0 * sq_s) {
-            double v_t = sgauto_clampd(0.55 + t_tail / 1350.0, 0.55, 1.80);
-            double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.72, 0.55, 1.80) : v_t;
-            double v_w = wait_s > 0.5 ? sgauto_clampd(0.60 + wait_s / 25.0, 0.60, 1.80) : v_t;
-            double v_inst = sgauto_clampd(0.60 * v_t + 0.30 * v_r + 0.10 * v_w, 0.55, 1.80);
+            double v_inst;
+            if (has_geom) {
+                double t_sq = 0.41 * d_c * d_c;
+                double t_ref_lz = sgauto_sqrt(400.0 * 400.0 + t_sq * t_sq);
+                double v_t = sgauto_clampd(0.35 + 0.65 * (t_tail / t_ref_lz), 0.55, 1.80);
+                double v_r = r500 >= 0.0 ? sgauto_clampd(0.35 + 0.65 * (r500 / 0.46), 0.55, 1.80) : v_t;
+                v_inst = sgauto_clampd(0.65 * v_t + 0.35 * v_r, 0.55, 1.80);
+            } else {
+                double v_t = sgauto_clampd(0.55 + t_tail / 1350.0, 0.55, 1.80);
+                double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.72, 0.55, 1.80) : v_t;
+                double v_w = wait_s > 0.5 ? sgauto_clampd(0.60 + wait_s / 25.0, 0.60, 1.80) : v_t;
+                v_inst = sgauto_clampd(0.60 * v_t + 0.30 * v_r + 0.10 * v_w, 0.55, 1.80);
+            }
             st->visc_idx = (st->visc_n == 0) ? v_inst : (0.78 * st->visc_idx + 0.22 * v_inst);
             st->visc_tail_ms = (st->visc_n == 0) ? t_tail : (0.78 * st->visc_tail_ms + 0.22 * t_tail);
             if (r500 >= 0.0)
@@ -597,21 +626,40 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
         double ref_a = max_isl_cm2 >= 0.5 ? max_isl_cm2 : (cm2 >= 0.5 ? cm2 : 0.0);
         double v_inst = -1.0;
 
-        if (t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) && squish_g >= 200.0 * sq_s) {
-            /* Primary speed-invariant path using 100 ms/bin wait waveform */
-            double v_t = sgauto_clampd(0.55 + t_tail / 420.0, 0.55, 2.50);
-            double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.30, 0.55, 2.50) : v_t;
-            double v_w = wait_s > 0.2 ? sgauto_clampd(0.60 + wait_s / 5.0, 0.60, 2.50) : 1.0;
-            v_inst = 0.60 * v_t + 0.30 * v_r + 0.10 * v_w;
-            if (ref_a >= 0.5 && squish_hold_g > 0.0) {
-                double stress = squish_hold_g / ref_a;
-                if (stress > 120.0) {
-                    double v_s = sgauto_clampd(0.55 + stress / 110.0, 0.55, 2.50);
-                    if (v_s > v_inst)
-                        v_inst = 0.70 * v_inst + 0.30 * v_s;
+        /* On small islands (d_eff < 18 mm or max_isl < 5 cm^2), even normal/viscous resins drain
+         * below the +0.3 s inertial gate, so sub-100 ms / 0 ms tails carry no viscosity signal. */
+        if (has_geom && (d_eff < 18.0 || max_isl_cm2 < 5.0) &&
+            (t_tail == 0.0 || (t_tail >= 0.0 && t_tail < 100.0 && (r500 < 0.0 || r500 < 0.015))))
+            t_tail = -1.0;
+
+        if (!step_down && t_tail >= 0.0 && (!t_tail_censored || t_tail >= 800.0) && squish_g >= 200.0 * sq_s) {
+            if (has_geom) {
+                /* Geometry-independent v2.2 path: quadrature sum of mechanical relaxation floor
+                 * and Stefan squeeze-film drainage (~d_eff^2), calibrated on 12K/16K towers + shells. */
+                double t_sq = 0.41 * d_c * d_c;
+                double t_ref = sgauto_sqrt(170.0 * 170.0 + t_sq * t_sq);
+                double r_sq = 0.00021 * d_c * d_c;
+                double r_ref = sgauto_sqrt(0.05 * 0.05 + r_sq * r_sq);
+                double v_t = sgauto_clampd(0.30 + 0.70 * (t_tail / t_ref), 0.55, 2.50);
+                double v_r = r500 >= 0.0 ? sgauto_clampd(0.30 + 0.70 * (r500 / r_ref), 0.55, 2.50) : v_t;
+                double w_r = sgauto_clampd((d_c - 10.0) / 20.0, 0.0, 0.30);
+                v_inst = sgauto_clampd((1.0 - w_r) * v_t + w_r * v_r, 0.55, 2.50);
+            } else {
+                /* Legacy path when chord_mm is unavailable */
+                double v_t = sgauto_clampd(0.55 + t_tail / 420.0, 0.55, 2.50);
+                double v_r = r500 >= 0.0 ? sgauto_clampd(0.55 + r500 / 0.30, 0.55, 2.50) : v_t;
+                double v_w = wait_s > 0.2 ? sgauto_clampd(0.60 + wait_s / 5.0, 0.60, 2.50) : 1.0;
+                v_inst = 0.60 * v_t + 0.30 * v_r + 0.10 * v_w;
+                if (ref_a >= 0.5 && squish_hold_g > 0.0) {
+                    double stress = squish_hold_g / ref_a;
+                    if (stress > 120.0) {
+                        double v_s = sgauto_clampd(0.55 + stress / 110.0, 0.55, 2.50);
+                        if (v_s > v_inst)
+                            v_inst = 0.70 * v_inst + 0.30 * v_s;
+                    }
                 }
+                v_inst = sgauto_clampd(v_inst, 0.55, 2.50);
             }
-            v_inst = sgauto_clampd(v_inst, 0.55, 2.50);
             st->visc_tail_ms = (st->visc_body_n == 0) ? t_tail : (0.82 * st->visc_tail_ms + 0.18 * t_tail);
             if (r500 >= 0.0)
                 st->visc_r500 = (st->visc_body_n == 0) ? r500 : (0.82 * st->visc_r500 + 0.18 * r500);
@@ -648,6 +696,15 @@ static void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double
             }
         }
     }
+}
+
+static inline void sgauto_update_viscosity(struct sgauto_state *st, int in_raft, double z_mm,
+                                           double cm2, double max_isl_cm2, int suction_state,
+                                           double squish_g, double squish_hold_g, double wait_s,
+                                           const int *wait_bins, int wait_nbins)
+{
+    sgauto_update_viscosity_ex(st, in_raft, z_mm, cm2, max_isl_cm2, suction_state,
+                               squish_g, squish_hold_g, wait_s, wait_bins, wait_nbins, 0.0);
 }
 
 /* Post-layer feedback update: FEP stretch/lag EMA and Resin Viscosity Index EMA */

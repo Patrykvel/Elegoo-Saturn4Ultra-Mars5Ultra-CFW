@@ -97,3 +97,24 @@ Consolidated journal of real printer logs (`session.csv` + `peel_log.csv`). Dual
 
 - **Diagnostic finding & fix (`sgcurve.h` chatter corner bug):** `264` false `SGCURVE_F_CHATTER` flags (`L113..L3681`, e.g. `L457 = 69.4 g` on a smooth curve) came from `|df2 - df1|` counting a steep post-peel drop hitting a `+2..16 g` flat-floor tick as full reversal amplitude. Replaced with symmetric reversal amplitude `2.0 * min(|df1|, |df2|)`, dropping `curve_bins` proxy hits **`300 → 3`** (`L457: 74.5 → 0.6 g`, synthetic floor corner `79.9 → 1.7 g`) while keeping true zig-zag oscillation (`Korok` synthetic `31.8 g`, `L202–203` `38.9–43.7 g`) detected.
 - **Tilt Sim Lab (recalibrated to `7` sessions / `12,124` rows):** SIL replay `lim_eff_body_mae = 12.8 g`, `start_ds_mae = 5.08°/s`. Across all 6 physics scenarios (`calibrated`, `thin`, `std`, `viscous_cold`, `stretched_fep`, `slow_gauge`): **`0` `EARLY_STOP`** and **`0` `OVERLOAD_RUN`** (`DD_Pumpkin Delicate −80.7 m`, `Balanced −5.4 m`, `Fast −9.9 m`).
+
+---
+
+## Case #6 · Paired Multi-Resin Viscosity Calibration Towers (`visc_cal_tower_v22.stl`, `s4u12k_revB`)
+
+- **Setup:** `s4u12k_revB` (`37 Hz`), CFW `v1.5.7` + Tilt Physics v2.2 Stage 1 (`peel_log.csv` `visc_idx`/`visc_tail_ms`), Full Auto `Balanced` (`cpl off`), `50 µm` (`480` layers, `50 × 50 × 24 mm`, 6 zones: `25 → 20 → 12 → 4×2 → 1×2 → 0.5 cm²`), flat on build plate.
+- **Resins (TDS @ 25 °C):**
+  - **`Anycubic ECO / Plant-Based`** (`20270101_024721`, `200–300 mPa·s`)
+  - **`Phrozen Aqua Hyperfine Purple`** (`20270101_154820`, `300–350 mPa·s`)
+
+| Zone (`max_isl` / `chord`) | ECO `t_tail` / `r500` | Hyperfine `t_tail` / `r500` | Ratio (`Hyp/ECO`) | v2.1 `visc_idx` (`ECO / Hyp`) | **v2.2 `visc_idx` (`ECO / Hyp`)** |
+|---|---:|---:|---:|---:|---:|
+| **Z0 Low-Z** (`25 cm²` / `50 mm`) | `1052 ms` / `0.46` | `1100 ms` / `0.47` | `1.05×` | `1.27 / 1.33` | **`0.97 / 1.01`** |
+| **Z1 Mono** (`20 cm²` / `44.7 mm`) | `859 ms` / `0.41` | `969 ms` / `0.45` | `1.13×` | `2.31 / 2.36` *(false Heavy!)* | **`1.00 / 1.07`** |
+| **Z2 Mono** (`12 cm²` / `34.7 mm`) | `438 ms` / `0.23` | `516 ms` / `0.27` | `1.18×` | `1.52 / 1.69` | **`0.98 / 1.08`** *(step `−0.01 / +0.02`!)* |
+| **Z3 4×2** (`2 cm²` / `14.2 mm`) | `0 ms` *(bug)* / `0.00` | *(ledge L262)* | — | `0.58 / 1.55` *(false Thin!)* | **`0.86 / 0.93`** *(held clean)* |
+
+- **Key physics findings (resolved in Tilt Physics v2.2 Stage 2):**
+  1. **Drainage scales with hydraulic chord squared (`d_eff^2`), not raw `max_isl_cm2`:** across the constant-temperature `20 → 12 cm²` boundary (`L165–180` vs `L185–200`), `t_tail` dropped by **`1.709×` (ECO)** and **`1.678×` (Hyperfine)** — matching `(44.7 / 34.7)^2 = 1.659×` (`p = 1.01–1.05` in area). Cross-checking hollow `DD_Pumpkin` (`max_isl = 18.2 cm²`, `chord = 8.0 mm`, `t_tail = 179 ms`) against solid `8c` (`max_isl = 20.2 cm²`, `chord = 45.0 mm`, `t_tail = 798 ms`) proved that `d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))` unifies solid monoliths and thin-walled hollow shells via quadrature reference `t_ref = sqrt(170^2 + (0.41 * d_eff^2)^2)`.
+  2. **Small-island fast-drainage false-Thin bug:** in ECO Z3 (`4×2 cm²`), `squish = 380 g >= 250 g` drained below `15 g` within `0.3 s`, causing `sgauto_wait_tail_ms_ex()` to return `0.0 ms` and crash `visc_idx` to `0.58×` [Thin]. Gating fast/noise-floor tails on `d_eff < 18 mm || max_isl < 5 cm²` eliminates this collapse.
+  3. **Step-down ledge transient (`L262`):** immediately above a wide monolith shelf (`< 0.5 mm`), the shelf still dominates squeeze-film drainage while `d_eff` has already dropped; a decaying `visc_deff_env` envelope (`prev_env > 1.35 * d_c`) skips viscosity updates during step-down overhangs.

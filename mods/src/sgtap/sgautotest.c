@@ -954,6 +954,69 @@ static void test_m5u_squish_scale(void)
     }
 }
 
+static void test_v22_geometry_independent_viscosity(void)
+{
+    struct sgauto_state st_eco, st_hyp, st_shell;
+    /* Real 12K calibration tower waveforms (50 um, Balanced):
+     * Anycubic ECO (200-300 mPa.s) vs Phrozen Aqua Hyperfine (300-350 mPa.s) */
+    const int eco_20[16] = {646, 992, 1382, 1171, 947, 808, 717, 647, 583, 540, 505, 472, 439, 410, 385, 360};
+    const int eco_12[14] = {166, 419, 863, 579, 419, 320, 266, 227, 193, 167, 148, 132, 118, 105};
+    const int eco_4x2[10] = {5, 25, 380, 98, 33, 12, 5, 3, 1, 0};
+    const int hyp_20[16] = {705, 1008, 1412, 1170, 982, 863, 764, 697, 644, 593, 551, 519, 488, 460, 435, 410};
+    const int hyp_12[14] = {237, 484, 931, 677, 485, 394, 334, 284, 252, 225, 200, 181, 164, 149};
+    const int hyp_ledge[12] = {385, 198, 96, 57, 50, 43, 38, 34, 30, 27, 24, 21};
+    /* Real hollow shell (DD_Pumpkin L500 median: max_isl=14.6 cm2, chord=7.3 mm) vs thick hollow Korok */
+    const int pumpkin_hollow[12] = {161, 199, 467, 172, 85, 54, 34, 25, 18, 12, 8, 5};
+    const int korok_thick[16] = {390, 815, 585, 386, 308, 255, 222, 185, 155, 134, 117, 102, 88, 76, 65, 55};
+    double eco_v20, eco_v12, hyp_v20, hyp_v12;
+    int i;
+
+    /* 1. ECO 20 cm^2 -> 12 cm^2 -> 4x2 cm^2: stays Normal and within +-0.10 across step */
+    sgauto_state_reset(&st_eco);
+    for (i = 0; i < 12; i++)
+        sgauto_update_viscosity_ex(&st_eco, 0, 7.0, 20.0, 20.0, 0, 1382.0, 650.0, 12.0, eco_20, 16, 44.7);
+    eco_v20 = st_eco.visc_idx;
+    assert(st_eco.visc_cls == SGAUTO_VISC_NORMAL && eco_v20 >= 0.85 && eco_v20 <= 1.15);
+
+    for (i = 0; i < 12; i++)
+        sgauto_update_viscosity_ex(&st_eco, 0, 11.0, 12.0, 12.0, 0, 863.0, 230.0, 4.9, eco_12, 14, 34.7);
+    eco_v12 = st_eco.visc_idx;
+    assert(eco_v12 - eco_v20 >= -0.10 && eco_v12 - eco_v20 <= 0.10);
+
+    /* 4x2 cm^2 fast-drainage island must NOT falsely collapse learned viscosity to Thin (< 0.80) */
+    for (i = 0; i < 12; i++)
+        sgauto_update_viscosity_ex(&st_eco, 0, 15.0, 8.0, 2.0, 0, 380.0, 12.0, 1.0, eco_4x2, 10, 14.2);
+    assert(st_eco.visc_idx == eco_v12 && st_eco.visc_cls == SGAUTO_VISC_NORMAL);
+
+    /* 2. Hyperfine 20 cm^2 -> 12 cm^2 -> step-down ledge: consistently thicker than ECO, no ledge spike */
+    sgauto_state_reset(&st_hyp);
+    for (i = 0; i < 12; i++)
+        sgauto_update_viscosity_ex(&st_hyp, 0, 7.0, 20.0, 20.0, 0, 1412.0, 700.0, 13.8, hyp_20, 16, 44.7);
+    hyp_v20 = st_hyp.visc_idx;
+    assert(hyp_v20 > eco_v20 + 0.05 && hyp_v20 <= 1.25);
+
+    for (i = 0; i < 12; i++)
+        sgauto_update_viscosity_ex(&st_hyp, 0, 11.0, 12.0, 12.0, 0, 931.0, 285.0, 6.1, hyp_12, 14, 34.7);
+    hyp_v12 = st_hyp.visc_idx;
+    assert(hyp_v12 - hyp_v20 >= -0.10 && hyp_v12 - hyp_v20 <= 0.10);
+    assert(hyp_v12 > eco_v12 + 0.05);
+
+    /* Immediate step-down ledge (L262) must be gated by d_eff envelope -> no false Viscous spike */
+    sgauto_update_viscosity_ex(&st_hyp, 0, 13.1, 8.0, 2.0, 0, 384.0, 40.0, 2.8, hyp_ledge, 12, 14.2);
+    assert(st_hyp.visc_idx == hyp_v12);
+
+    /* 3. Hollow shell (large max_isl=14.6 cm^2, small chord=7.3 mm) stays Normal, while thick hollow detects Viscous */
+    sgauto_state_reset(&st_shell);
+    for (i = 0; i < 10; i++)
+        sgauto_update_viscosity_ex(&st_shell, 0, 30.0, 17.6, 14.6, 1, 467.0, 34.0, 1.5, pumpkin_hollow, 12, 7.3);
+    assert(st_shell.visc_cls == SGAUTO_VISC_NORMAL && st_shell.visc_idx >= 0.85 && st_shell.visc_idx <= 1.20);
+
+    sgauto_state_reset(&st_shell);
+    for (i = 0; i < 10; i++)
+        sgauto_update_viscosity_ex(&st_shell, 0, 30.0, 25.6, 12.7, 1, 815.0, 222.0, 5.5, korok_thick, 16, 9.0);
+    assert(st_shell.visc_cls >= SGAUTO_VISC_VISCOUS && st_shell.visc_idx >= 1.60);
+}
+
 int main(void)
 {
     test_recovery_and_early_wait();
@@ -971,6 +1034,7 @@ int main(void)
     test_geometry_aware_wait_and_clean_ret_ang();
     test_reflow_min_deg_hinge_and_lcd();
     test_m5u_squish_scale();
+    test_v22_geometry_independent_viscosity();
     printf("sgautotest: all passed\n");
     return 0;
 }

@@ -56,8 +56,8 @@
 #   GET  /api/ssh          {"avail":b,"on":b,"boot":b,"keys":n}; avail = 0 in images built without SSH=1
 #   POST /api/ssh          body "0" = off, "1" = on with the saved keys, "1\n<public key lines>" = save these ssh-ed25519 keys instead, then on
 #   GET  /api/ping
-#   GET  /api/popup        checks /dev/fb0 for an active single-button touchscreen Confirm modal (e.g. Print stopped/completed)
-#   POST /api/popup/dismiss injects a touch tap on the Confirm button (/dev/input/event0) if the modal is visible
+#   GET  /api/popup        checks /dev/fb0 for an active touchscreen modal ("confirm" 1-button, "dual" 2-button error, or "dual_std" 2-button Window 9 e.g. Power-Loss Recovery)
+#   POST /api/popup/dismiss injects a touch tap (/dev/input/event0) on the chosen modal button
 # Answers reflect Access-Control-Allow-Origin only for a validated Origin (http://<allowed-host>:3030), never "*".
 # DNS-rebinding defense: Host must be an IPv4 literal, localhost, the system hostname (or <hostname>.local),
 # or a hostname listed in /customer/mod/allowed_hosts (or SGWEBD_ALLOWED_HOSTS).
@@ -857,7 +857,7 @@ proc mach_backup {label} {
     return $name
 }
 
-# touchscreen single-button Confirm modal detection (/dev/fb0) and dismissal (/dev/input/event0)
+# touchscreen modal detection (/dev/fb0) and dismissal (/dev/input/event0)
 proc fb_px {f yoff stride x y} {
     seek $f [expr {($yoff + $y) * $stride + $x * 4}]
     set b [read $f 4]
@@ -865,8 +865,44 @@ proc fb_px {f yoff stride x y} {
     return [list [unpack $b -uintle 16 8] [unpack $b -uintle 8 8] [unpack $b -uintle 0 8]]
 }
 
-proc popup_open {} {
-    set res 0
+proc fb_is_green {rgb} {
+    lassign $rgb r g b
+    expr {$g >= 145 && $r <= 110 && $b <= 75 && ($g - $r) >= 60}
+}
+
+proc fb_is_grey {rgb lo hi} {
+    lassign $rgb r g b
+    expr {$r >= $lo && $r <= $hi && abs($r - $g) <= 10 && abs($g - $b) <= 10}
+}
+
+proc fb_check_dual {f yoff stride hy by1 by2 bt1 bt2 bm} {
+    foreach pt [list [list 100 $hy] [list 380 $hy]] {
+        if {![fb_is_grey [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] 30 80]} { return 0 }
+    }
+    foreach pt [list [list 60 $bt1] [list 136 $bt1] [list 210 $bt1] [list 60 $bt2] [list 136 $bt2] [list 210 $bt2]] {
+        if {![fb_is_green [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]]]} { return 0 }
+    }
+    foreach pt [list [list 252 $bt1] [list 434 $bt1] [list 252 $bt2] [list 434 $bt2] [list 434 $bm]] {
+        if {![fb_is_grey [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] 15 55]} { return 0 }
+    }
+    foreach pt [list [list 60 $by1] [list 420 $by1] [list 60 $by2] [list 420 $by2]] {
+        if {![fb_is_grey [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] 15 60]} { return 0 }
+    }
+    foreach pt [list [list 12 $bm] [list 468 $bm]] {
+        lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
+        if {$r < 0 || $r > 25 || $g > 25 || $b > 25} { return 0 }
+    }
+    return 1
+}
+
+# Returns:
+#   "confirm"  — 1-button green Confirm modal (y=200..510, btn y=452..486)
+#   "dual_pl"  — 2-button Power-Loss Recovery modal on Main screen (y=160..549, btns y=486..549: left green Continue, right dark Cancel)
+#   "dual_std" — 2-button standard Window 9 modal (y=200..510, btns y=446..510: left green Confirm, right dark Cancel)
+#   "dual"     — 2-button Printing Error modal on Print screen (y=200..590, btns y=527..590: left green Cancel printing, right dark Mandatory)
+#   ""         — no modal visible
+proc popup_state {} {
+    set res ""
     catch {
         set yoff 0
         set stride 1920
@@ -886,27 +922,57 @@ proc popup_open {} {
         }
         set f [open /dev/fb0 r]
         fconfigure $f -translation binary
+        # 1) Single-button green Confirm modal (y=200..510)
         set ok 1
-        foreach pt {{175 452} {240 452} {305 452} {175 486} {240 486} {305 486}} {
-            lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
-            if {$g < 145 || $r > 110 || $b > 75 || ($g - $r) < 60} { set ok 0; break }
+        foreach pt {{100 220} {380 220}} {
+            if {![fb_is_grey [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] 30 80]} { set ok 0; break }
+        }
+        if {$ok} {
+            foreach pt {{175 452} {240 452} {305 452} {175 486} {240 486} {305 486}} {
+                if {![fb_is_green [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]]]} { set ok 0; break }
+            }
         }
         if {$ok} {
             foreach pt {{100 469} {380 469} {240 415}} {
-                lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
-                if {$r < 15 || $r > 60 || abs($r - $g) > 10 || abs($g - $b) > 10} { set ok 0; break }
+                if {![fb_is_grey [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] 15 60]} { set ok 0; break }
             }
         }
         if {$ok} {
-            foreach pt {{100 220} {380 220}} {
-                lassign [fb_px $f $yoff $stride [lindex $pt 0] [lindex $pt 1]] r g b
-                if {$r < 30 || $r > 80 || abs($r - $g) > 10 || abs($g - $b) > 10} { set ok 0; break }
-            }
+            set res "confirm"
+        } elseif {[fb_check_dual $f $yoff $stride 180 220 475 492 543 518]} {
+            set res "dual_pl"
+        } elseif {[fb_check_dual $f $yoff $stride 220 260 436 452 503 478]} {
+            set res "dual_std"
+        } elseif {[fb_check_dual $f $yoff $stride 220 260 515 533 584 559]} {
+            set res "dual"
         }
         close $f
-        set res $ok
     }
     return $res
+}
+
+proc popup_resume_info {} {
+    set rfile ""
+    set rlayer -1
+    catch {
+        set f [open /media/mmcblk0p1/ui_param_ref.bin r]
+        fconfigure $f -translation binary
+        set s [read $f 4096]
+        close $f
+        set i [string first "\{" $s]
+        if {$i >= 0} { set s [string range $s $i end] }
+        set j [string last "\}" $s]
+        if {$j >= 0} { set s [string range $s 0 $j] }
+        if {[regexp {"resume_print"[ \t]*:[ \t]*1[^0-9]} $s]} {
+            if {[regexp {"resume_file_path"[ \t]*:[ \t]*"([^"]+)"} $s -> fp]} {
+                set rfile [file tail $fp]
+            }
+            if {[regexp {"resume_layer"[ \t]*:[ \t]*([0-9]+)} $s -> ly]} {
+                set rlayer $ly
+            }
+        }
+    }
+    return [list $rfile $rlayer]
 }
 
 proc ev_pkt {type code val} {
@@ -919,15 +985,15 @@ proc ev_pkt {type code val} {
     return $b
 }
 
-proc popup_tap_confirm {} {
+proc popup_tap {x y} {
     set ev [open /dev/input/event0 w]
     fconfigure $ev -translation binary -buffering none
     set down ""
     append down [ev_pkt 3 57 0]
-    append down [ev_pkt 3 53 240]
-    append down [ev_pkt 3 54 331]
-    append down [ev_pkt 3 0 240]
-    append down [ev_pkt 3 1 331]
+    append down [ev_pkt 3 53 $x]
+    append down [ev_pkt 3 54 $y]
+    append down [ev_pkt 3 0 $x]
+    append down [ev_pkt 3 1 $y]
     append down [ev_pkt 1 330 1]
     append down [ev_pkt 0 0 0]
     puts -nonewline $ev $down
@@ -1097,20 +1163,68 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"www\":\"[json_esc $page_ver]\",\"reboot\":\"[json_esc $rb]\",\"setup\":[expr {$locked ? "true" : "false"}]}"
         }
         "GET /api/popup" {
-            set open [popup_open]
-            reply $c 200 "{\"ok\":true,\"open\":[expr {$open ? "true" : "false"}]}"
+            set kind [popup_state]
+            set extra ""
+            if {$kind eq "dual_pl" || $kind eq "dual_std"} {
+                lassign [popup_resume_info] rf rl
+                if {$rf ne ""} {
+                    set extra ",\"resume_file\":\"[json_esc $rf]\",\"resume_layer\":$rl"
+                }
+            }
+            reply $c 200 "{\"ok\":true,\"open\":[expr {$kind ne "" ? "true" : "false"}],\"kind\":\"$kind\"$extra}"
         }
         "POST /api/popup/dismiss" {
-            if {![popup_open]} {
-                return [reply $c 200 {{"ok":true,"open":false,"already":true}}]
+            set kind [popup_state]
+            if {$kind eq ""} {
+                return [reply $c 200 {{"ok":true,"open":false,"kind":"","already":true}}]
             }
-            if {[catch {popup_tap_confirm} e]} {
-                log "popup dismiss failed: $e"
+            set act [string trim $body]
+            if {$kind eq "confirm"} {
+                if {$act ne "" && $act ne "confirm"} {
+                    return [err $c 400 "unexpected action for confirm dialog"]
+                }
+                set tx 240; set ty 331
+            } elseif {$kind eq "dual"} {
+                if {$act eq "cancel"} {
+                    set tx 135; set ty 241
+                } elseif {$act eq "continue"} {
+                    set tx 344; set ty 241
+                } else {
+                    return [err $c 400 "specify cancel or continue"]
+                }
+            } elseif {$kind eq "dual_pl"} {
+                if {$act eq "confirm"} {
+                    set tx 135; set ty 282
+                } elseif {$act eq "cancel"} {
+                    set tx 344; set ty 282
+                } else {
+                    return [err $c 400 "specify confirm or cancel"]
+                }
+            } elseif {$kind eq "dual_std"} {
+                if {$act eq "confirm"} {
+                    set tx 135; set ty 322
+                } elseif {$act eq "cancel"} {
+                    set tx 344; set ty 322
+                } else {
+                    return [err $c 400 "specify confirm or cancel"]
+                }
+            } else {
+                return [err $c 400 "unknown popup kind"]
+            }
+            if {[catch {popup_tap $tx $ty} e]} {
+                log "popup dismiss ($kind/$act) failed: $e"
                 return [err $c 500 "could not send touch event"]
             }
-            set still [popup_open]
-            log "popup dismiss: still_open=$still"
-            reply $c 200 "{\"ok\":true,\"open\":[expr {$still ? "true" : "false"}]}"
+            set still [popup_state]
+            set extra ""
+            if {$still eq "dual_pl" || $still eq "dual_std"} {
+                lassign [popup_resume_info] rf rl
+                if {$rf ne ""} {
+                    set extra ",\"resume_file\":\"[json_esc $rf]\",\"resume_layer\":$rl"
+                }
+            }
+            log "popup dismiss ($kind/$act): still=$still"
+            reply $c 200 "{\"ok\":true,\"open\":[expr {$still ne "" ? "true" : "false"}],\"kind\":\"$still\"$extra}"
         }
         "GET /api/stm32_bl.bin" {
             set blf "/media/mmcblk0p2/sglog/stm32_bl.bin"

@@ -417,11 +417,12 @@ if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link 
 // has not shown yet; the alerts shown are remembered in this browser (localStorage sgAlertSeen = unix time * 1000 + number of the newest one), so
 // an alert that came while no page was open pops up at the next visit. First visit of a browser: older alerts are not shown.
 // Fallback: the printer's own status stream (PrintInfo.ErrorNumber) changing to a new non-zero value while the page is open.
-// Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal (e.g. "The printing has stopped" / "Print completed");
-// POST /api/popup/dismiss injects a touch tap on Confirm via /dev/input/event0 so the dialog can be cleared remotely from the WebGUI.
+// Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal ("confirm") or the 2-button
+// Cancel printing / Mandatory printing warning modal ("dual", e.g. low resin); POST /api/popup/dismiss injects a touch tap
+// via /dev/input/event0 so either dialog can be answered remotely from the WebGUI.
 const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: null, at: 0, title: document.title};
 window.sgHasAlert = () => Array.isArray(AL.shown) && AL.shown.length > 0;
-const POP = {open: false, shown: false, busy: false};
+const POP = {open: false, kind: "", rfile: "", rlayer: -1, shown: false, busy: false, act: ""};
 const alKey = a => a.t * 1000 + a.n % 1000;
 const DLG_ICONS = {
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -438,22 +439,98 @@ window.sgSetDlgTone = function (icoEl, titleEl, tone, iconKey) {
   }
   if (titleEl) titleEl.className = "dlg-t-" + t;
 };
+function popupRecentAlert() {
+  if (!L || !Array.isArray(L.alerts) || !L.alerts.length) return null;
+  const minT = L.job && L.job.start ? (L.job.start - 10) : 0;
+  for (let i = L.alerts.length - 1; i >= 0; i--) {
+    const a = L.alerts[i];
+    if (minT && a.t && a.t < minT) break;
+    if (a.k === "resin_low" || a.k === "resin_high" || a.k === "probe" || a.k === "foreign" || a.k === "level" || a.k === "error") return a;
+  }
+  return null;
+}
 function popupInfo() {
   const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
   const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
+  if (POP.kind === "dual_pl" || POP.kind === "dual_std") {
+    if (POP.kind === "dual_pl" || (ps === 0 && POP.rfile)) {
+      const ftxt = POP.rfile ? `${POP.rfile}${POP.rlayer >= 0 ? " at layer " + POP.rlayer : ""}` : "the interrupted print";
+      return {
+        tone: "warn", title: "Power-Loss Recovery",
+        msg: `Printing was interrupted (${ftxt}). Continue printing or cancel?`,
+        hint: "Choose Continue Printing to resume from the interrupted layer, or Cancel to discard the recovery job.",
+        short: `⚡ Power-loss recovery on printer (${ftxt}) — Continue or Cancel.`,
+        layer: POP.rlayer >= 0 ? POP.rlayer : -1,
+        priLabel: "Continue Printing", secLabel: "Cancel", priAct: "confirm", secAct: "cancel"
+      };
+    }
+    return {
+      tone: "warn", title: "Confirm on Printer",
+      msg: "A confirmation dialog with two choices is waiting on the printer touchscreen.",
+      hint: "Choose Confirm (left green button) or Cancel (right button) on the printer.",
+      short: "Confirmation dialog is open on the printer touchscreen — Confirm or Cancel.",
+      layer,
+      priLabel: "Confirm", secLabel: "Cancel", priAct: "confirm", secAct: "cancel"
+    };
+  }
+  if (POP.kind === "dual") {
+    const ra = popupRecentAlert(), rk = ra ? ra.k : "", rd = ra ? String(ra.d || "").trim() : "";
+    const btns = {priLabel: "Cancel Printing", secLabel: "Mandatory Printing", priAct: "cancel", secAct: "continue"};
+    if (rk === "resin_low") return {
+      tone: "warn", title: "Low Resin Warning",
+      msg: "Resin not reaching the minimum value / No resin detected.",
+      hint: "Top up the vat and choose Cancel Printing, or choose Mandatory Printing to continue anyway.",
+      tech: rd,
+      short: `⚠ Low resin prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "resin_high") return {
+      tone: "warn", title: "Resin Level Too High",
+      msg: "Too much resin detected in the vat (above the MAX line).",
+      hint: "Remove excess resin and choose Cancel Printing, or choose Mandatory Printing to continue anyway.",
+      tech: rd,
+      short: `⚠ Resin too high prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "foreign") return {
+      tone: "bad", title: "Foreign Matter Detected",
+      msg: "Foreign matter detected in the vat.",
+      hint: "Inspect the vat and build plate before continuing. Cancel Printing is strongly recommended.",
+      tech: rd,
+      short: `Foreign matter prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — inspect vat before continuing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "probe") return {
+      tone: "warn", title: "Resin Detection Warning",
+      msg: "Could not detect the resin surface.",
+      hint: "Check the resin level and build plate, then choose Cancel Printing or Mandatory Printing.",
+      tech: rd,
+      short: `⚠ Resin detection prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    return {
+      tone: "warn", title: "Printing Error Prompt",
+      msg: "A printing warning dialog is waiting on the printer touchscreen.",
+      hint: "Choose Cancel Printing (recommended) or Mandatory Printing to continue.",
+      tech: rd || (p && p.ErrorNumber ? `Error code ${p.ErrorNumber}` : ""),
+      short: `Printing warning prompt is open on the printer touchscreen${fn ? " (" + fn + ")" : ""}.`,
+      layer, rk, ...btns
+    };
+  }
+  const single = {priLabel: "Confirm & dismiss on printer", secLabel: "", priAct: "", secAct: ""};
   if (ps === 9) return {
     tone: "ok", title: "Print Complete",
     msg: fn ? `${fn} finished successfully!` : "Your print finished successfully!",
     hint: "Confirm on the printer touchscreen — or click below — before starting your next print.",
     short: `✓ Print complete${fn ? " (" + fn + ")" : ""} — confirm on the printer touchscreen before starting the next print.`,
-    layer
+    layer, ...single
   };
   if (ps === 8) return {
     tone: "warn", title: "Print Stopped",
     msg: fn ? `${fn} was stopped.` : "The print was stopped.",
     hint: "Confirm on the printer touchscreen — or click below — to clear the prompt before starting a new job.",
     short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation prompt is open on the printer touchscreen.`,
-    layer
+    layer, ...single
   };
   if (p && p.ErrorNumber) return {
     tone: "bad", title: "Print Error",
@@ -461,41 +538,56 @@ function popupInfo() {
     hint: "Check the printer touchscreen for the exact message, inspect the build plate and vat, and confirm on screen before retrying.",
     tech: `Error code ${p.ErrorNumber}`,
     short: `Print error (code ${p.ErrorNumber}) — check the printer touchscreen and confirm before retrying.`,
-    layer
+    layer, ...single
   };
   return {
     tone: "info", title: "Touchscreen Prompt Open",
     msg: "A confirmation prompt is waiting on the printer touchscreen.",
     hint: "Confirm it on the screen — or click below — before starting your next print.",
     short: "A confirmation prompt is waiting on the printer touchscreen.",
-    layer
+    layer, ...single
   };
 }
 function popupRender() {
-  const bar = $("popbar"), btn = $("popdismiss"), dbtn = $("alertdismiss");
-  if (!bar) return;
-  bar.hidden = !POP.open;
-  if (POP.open) {
-    const info = popupInfo();
-    bar.classList.toggle("ok", info.tone === "ok");
-    $("popmsg").textContent = info.short;
-  } else {
-    bar.classList.remove("ok");
+  const bar = $("popbar"), btn = $("popdismiss"), cbtn = $("popcont"), dbtn = $("alertdismiss"), dcbtn = $("alertcont");
+  const info = POP.open ? popupInfo() : null;
+  const dual = !!(info && info.secAct);
+  if (bar) {
+    bar.hidden = !POP.open;
+    if (POP.open) {
+      bar.classList.toggle("ok", info.tone === "ok");
+      $("popmsg").textContent = info.short;
+    } else {
+      bar.classList.remove("ok");
+    }
   }
-  if (btn) { btn.disabled = POP.busy; btn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
-  if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
+  const priLbl = POP.busy && POP.act === (info ? info.priAct : "") ? "Sending…" : (info ? info.priLabel : "Confirm & dismiss on printer");
+  const secLbl = POP.busy && POP.act === (info ? info.secAct : "") ? "Sending…" : (info ? info.secLabel : "");
+  if (btn) { btn.disabled = POP.busy; btn.textContent = priLbl; }
+  if (cbtn) { cbtn.hidden = !dual; cbtn.disabled = POP.busy; cbtn.textContent = secLbl; }
+  if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = priLbl; }
+  if (dcbtn) { dcbtn.hidden = !dual; dcbtn.disabled = POP.busy; dcbtn.textContent = secLbl; }
 }
 async function popupPoll() {
   try {
     const r = await fetch(HELPER + "/api/popup", {cache: "no-store"});
     if (!r.ok) return;
-    const j = await r.json(), open = !!j.open;
-    const was = POP.open;
+    const j = await r.json(), open = !!j.open, kind = open ? (j.kind || "confirm") : "";
+    const was = POP.open, prevKind = POP.kind;
     POP.open = open;
-    if (open && !POP.shown) {
+    POP.kind = kind;
+    POP.rfile = j.resume_file || "";
+    POP.rlayer = typeof j.resume_layer === "number" ? j.resume_layer : -1;
+    if (open && (!POP.shown || prevKind !== kind)) {
       POP.shown = true;
       const info = popupInfo();
-      alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
+      const dupAlert = info.rk && $("alertdlg").open && AL.shown.some(x => x.k === info.rk);
+      if (dupAlert) {
+        popupRender();
+      } else {
+        AL.shown = AL.shown.filter(x => x.key !== -4);
+        alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
+      }
     } else if (!open && was) {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.length && AL.shown.every(x => x.key === -4)) $("alertdlg").close();
@@ -503,28 +595,43 @@ async function popupPoll() {
     popupRender();
   } catch (e) {}
 }
-async function popupDismiss() {
-  if (POP.busy) return;
-  POP.busy = true; popupRender();
+async function popupDismiss(isSec) {
+  if (POP.busy || !POP.open) return;
+  const info = popupInfo();
+  const reqAct = isSec ? info.secAct : info.priAct;
+  const prevKind = POP.kind;
+  POP.busy = true; POP.act = reqAct; popupRender();
   try {
-    const r = await helper("/api/popup/dismiss", "");
+    const r = await helper("/api/popup/dismiss", reqAct);
     POP.open = !!r.open;
+    POP.kind = POP.open ? (r.kind || "") : "";
+    POP.rfile = r.resume_file || "";
+    POP.rlayer = typeof r.resume_layer === "number" ? r.resume_layer : -1;
     if (!POP.open) {
       POP.shown = false;
-      if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2)) $("alertdlg").close();
+      if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2 || x.k === "resin_low" || x.k === "resin_high" || x.k === "probe" || x.k === "foreign")) $("alertdlg").close();
       if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
-      toast("Touchscreen prompt dismissed");
+      const msg = reqAct === "cancel" ? "Cancelled on printer" : reqAct === "continue" ? "Mandatory printing started" : (prevKind === "dual_pl" ? "Resuming print on printer" : prevKind === "dual_std" ? "Confirmed on printer" : "Touchscreen prompt dismissed");
+      toast(msg);
+    } else if (POP.kind !== prevKind) {
+      // Transitioned to a follow-up dialog (e.g. Mandatory printing -> Confirm mandatory printing, or Cancel -> Confirm)
+      POP.shown = true;
+      const next = popupInfo();
+      AL.shown = AL.shown.filter(x => x.key !== -4);
+      alertShow([{key: -4, k: "popup", tone: next.tone, t: null, m: next.msg, hint: next.hint, d: next.tech || "", layer: next.layer}], next.title, next.tone);
     } else {
       toast("The prompt is still visible on the printer — please try again", true);
     }
   } catch (err) {
     toast("Could not dismiss touchscreen prompt: " + err.message, true);
   } finally {
-    POP.busy = false; popupRender();
+    POP.busy = false; POP.act = ""; popupRender();
   }
 }
-if ($("popdismiss")) $("popdismiss").addEventListener("click", popupDismiss);
-if ($("alertdismiss")) $("alertdismiss").addEventListener("click", popupDismiss);
+if ($("popdismiss")) $("popdismiss").addEventListener("click", () => popupDismiss(false));
+if ($("alertdismiss")) $("alertdismiss").addEventListener("click", () => popupDismiss(false));
+if ($("popcont")) $("popcont").addEventListener("click", () => popupDismiss(true));
+if ($("alertcont")) $("alertcont").addEventListener("click", () => popupDismiss(true));
 function alertsCheck() {
   if (!L || !L.alerts) return;
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
@@ -540,11 +647,12 @@ function alertsCheck() {
     return;
   }
   alertShow(show.map(a => ({key: alKey(a), k: a.k || "", t: a.t, m: a.m, d: a.d, layer: a.layer})));
+  if (show.some(a => a.k === "resin_low" || a.k === "resin_high" || a.k === "probe" || a.k === "foreign")) setTimeout(popupPoll, 600);
 }
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
   const e = p.ErrorNumber || 0, ps = p.Status || 0;
-  if (AL.pstat !== null && (ps === 8 || ps === 9) && AL.pstat > 0 && AL.pstat < 8) {
+  if (AL.pstat !== null && ((ps === 8 || ps === 9) && AL.pstat > 0 && AL.pstat < 8 || (ps === 6 && AL.pstat !== 6 && (p.CurrentLayer || 0) === 0))) {
     setTimeout(popupPoll, 600);
   }
   AL.pstat = ps;

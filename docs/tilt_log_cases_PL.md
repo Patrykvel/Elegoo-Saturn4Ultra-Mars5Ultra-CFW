@@ -120,3 +120,24 @@ Zbiorczy dziennik realnych przypadków z logów (`session.csv` + `peel_log.csv`)
 
 - **Nowe znalezisko (`sgcurve.h` — błąd narożnika w `chatter_g`):** w logu padły `264` flagi `SGCURVE_F_CHATTER` (`L113..L3681`, np. `L457 = 69,4 g` na zupełnie gładkiej krzywej), ponieważ `|df2 - df1|` liczy ostry spadek po oderwaniu uderzający w płaskie dno (`+2..16 g`) jako pełną amplitudę odwrócenia. Test offline z symetryczną miarą `2 * min(|df1|, |df2|)` zbija fałszywe trafienia `curve_bins` z **`300 → 3`** (`L457`: `74,5 → 0,6 g`, syntetyczny narożnik dna `79,9 → 1,7 g`), zachowując pełną czułość na prawdziwe drgania (syntetyczny zig-zag typu `Korok` = `31,8 g`, realne `L202–203` = `38,9–43,7 g`).
 - **Symulacja Tilt Sim Lab (po rekalibracji: `7` sesji, `12 124` warstw):** SIL replay `lim_eff_body_mae = 12,8 g`, `start_ds_mae = 5,08°/s`. Na wszystkich scenariuszach fizycznych (`calibrated`, `thin`, `std`, `viscous_cold`, `stretched_fep`, `slow_gauge`) **`0` `EARLY_STOP`** i **`0` `OVERLOAD_RUN`** (`DD_Pumpkin Delicate −80,7 m`, `Balanced −5,4 m`, `Fast −9,9 m`).
+
+---
+
+## Przypadek #6 · Sparowane wieże kalibracji lepkości (`visc_cal_tower_v22.stl`, `s4u12k_revB`)
+
+- **Sprzęt / soft:** `s4u12k_revB` (`37 Hz`), CFW `v1.5.7` + Tilt Physics v2.2 Etap 1 (`peel_log.csv` `visc_idx`/`visc_tail_ms`), Full Auto `Balanced` (`cpl off`), `50 µm` (`480` warstw, `50 × 50 × 24 mm`, 6 stref: `25 → 20 → 12 → 4×2 → 1×2 → 0,5 cm²`), płasko na stole.
+- **Żywice (TDS @ 25 °C):**
+  - **`Anycubic ECO / Plant-Based`** (`20270101_024721`, `200–300 mPa·s`)
+  - **`Phrozen Aqua Hyperfine Purple`** (`20270101_154820`, `300–350 mPa·s`)
+
+| Strefa (`max_isl` / `chord`) | ECO `t_tail` / `r500` | Hyperfine `t_tail` / `r500` | Stosunek (`Hyp/ECO`) | v2.1 `visc_idx` (`ECO / Hyp`) | **v2.2 `visc_idx` (`ECO / Hyp`)** |
+|---|---:|---:|---:|---:|---:|
+| **Z0 Low-Z** (`25 cm²` / `50 mm`) | `1052 ms` / `0,46` | `1100 ms` / `0,47` | `1,05×` | `1,27 / 1,33` | **`0,97 / 1,01`** |
+| **Z1 Mono** (`20 cm²` / `44,7 mm`) | `859 ms` / `0,41` | `969 ms` / `0,45` | `1,13×` | `2,31 / 2,36` *(fałszywe Heavy!)* | **`1,00 / 1,07`** |
+| **Z2 Mono** (`12 cm²` / `34,7 mm`) | `438 ms` / `0,23` | `516 ms` / `0,27` | `1,18×` | `1,52 / 1,69` | **`0,98 / 1,08`** *(skok `−0,01 / +0,02`!)* |
+| **Z3 4×2** (`2 cm²` / `14,2 mm`) | `0 ms` *(bug)* / `0,00` | *(próg L262)* | — | `0,58 / 1,55` *(fałszywe Thin!)* | **`0,86 / 0,93`** *(stabilne)* |
+
+- **Kluczowe wnioski (wdrożone w Tilt Physics v2.2 Etap 2):**
+  1. **Drenaż skaluje się z kwadratem cięciwy hydraulicznej (`d_eff²`), a nie samym `max_isl_cm2`:** bezpośrednio na progu `20 → 12 cm²` (`L165–180` vs `L185–200`, stała temperatura) `t_tail` spadło o **`1,709×` (ECO)** i **`1,678×` (Hyperfine)** — idealnie zgodnie z `(44,7 / 34,7)² = 1,659×`. Zestawienie drążonego `DD_Pumpkin` (`max_isl = 18,2 cm²`, `chord = 8,0 mm`, `t_tail = 179 ms`) z pełnym `8c` (`max_isl = 20,2 cm²`, `chord = 45,0 mm`, `t_tail = 798 ms`) pokazało, że `d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))` z kwadraturową referencją `t_ref = sqrt(170² + (0,41 * d_eff²)²)` ujednolica pełne monolity i cienkościenne modele drążone.
+  2. **Błąd fałszywego „Thin” na małych wyspach:** w ECO Z3 (`4×2 cm²`) `squish = 380 g >= 250 g` spływał poniżej `15 g` w `< 0,3 s`, przez co `sgauto_wait_tail_ms_ex()` zwracało `0,0 ms` i zbijało `visc_idx` do `0,58×` [Thin]. Bramka dla `d_eff < 18 mm || max_isl < 5 cm²` usuwa to zapadanie się.
+  3. **Przejście przez próg w dół (`L262`):** tuż nad szeroką półką monolitu (`< 0,5 mm`) półka nadal dominuje ściskanie mimo mniejszego `d_eff`; obwiednia `visc_deff_env` (`prev_env > 1,35 * d_c`) wstrzymuje aktualizację lepkości na czas zejścia z progu.

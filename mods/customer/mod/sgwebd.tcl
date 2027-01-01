@@ -1843,10 +1843,11 @@ proc handle {c method path query host body origin} {
             } elseif {[regexp {^xmove ([0-9]{1,3})(\.[0-9])?$} $cmd -> xi xd]} {
                 if {$xi > 140 || ($xi == 140 && $xd ne "" && $xd ne ".0")} { return [err $c 400 "xmove angle out of range (0..140)"] }
             } elseif {$cmd eq "zmove top" || $cmd eq "zmove floor" || $cmd eq "zstop" || $cmd eq "zhome" || $cmd eq "sgzero" || $cmd eq "vatcheck start" || $cmd eq "vatcheck stop" || $cmd eq "vatguard 0" || $cmd eq "vatguard 1" || $cmd eq "vatguard det 0" || $cmd eq "vatguard det 1" || $cmd eq "vatguard det 2" || $cmd eq "vatguard det beep 0" || $cmd eq "vatguard det beep 1" || $cmd eq "vatguard det ignore" || $cmd eq "lvlprobe stop" || $cmd eq "lvlprobe clear" || $cmd eq "lvlprobe save" || $cmd eq "lvlblink 0"} {
-            } elseif {[regexp {^lvlprobe (center|paper)( ([0-9]{3}))?$} $cmd -> - lfg]} {
+            } elseif {[regexp {^lvlprobe (?:paper(?: ([0-9]{3}))?|center(?: ([0-9]{3})(?: (?:[4-9][0-9]|100))?)?)$} $cmd -> lfp lfg]} {
+                if {$lfg eq ""} { set lfg $lfp }
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlprobe jog [+-]0\.(0[1-9]|10)$} $cmd]} {
-            } elseif {[regexp {^lvlprobe corner ([0-3])( ([0-9]{3}))?$} $cmd -> - lfg]} {
+            } elseif {[regexp {^lvlprobe corner [0-3](?: ([0-9]{3})(?: (?:[4-9][0-9]|100))?)?$} $cmd -> lfg]} {
                 if {$lfg ne "" && ($lfg < 100 || $lfg > 600)} { return [err $c 400 "lvlprobe corner force out of range (100..600 g)"] }
             } elseif {[regexp {^lvlblink 1( (-1|[0-4]))?$} $cmd]} {
             } elseif {[regexp {^zmove ([+-])?([0-9]{1,3})(\.[0-9]{1,2})?$} $cmd -> zs zi zd]} {

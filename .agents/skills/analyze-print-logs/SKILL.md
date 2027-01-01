@@ -11,7 +11,8 @@ Pull logs from the printer (read-only) or inspect a user-submitted `/api/diag` b
 
 ### A. Pull from Local Test Printer (Requires User Approval)
 
-Never store `TPW` in any file. Pull `/media/mmcblk0p2/sglog/` via `tools/pull_sglog.sh` (outside sandbox, needs LAN access):
+- **Key-only SSH alias (`s4u12k` → `root@192.168.1.42`, passwordless, preferred for single-file pulls):** stream files with `ssh s4u12k 'cat /media/mmcblk0p2/sglog/<file>' > local_file` (never use `scp` — Dropbear/BusyBox on the printer has no `sftp-server`/`scp`).
+- **Full directory sync over telnet (`tools/pull_sglog.sh`, outside sandbox):** never store `TPW` in any file.
 
 ```bash
 TPW=<pw> tools/pull_sglog.sh 192.168.1.42
@@ -19,9 +20,10 @@ TPW=<pw> tools/pull_sglog.sh 192.168.1.42
 
 - Pass `-c` only if raw captures (`sgcap/`, several MB) are needed.
 - Output is verified by MD5 and extracted into `backups/sglog/sglog/` (git-ignored).
+- **Power-loss split logs:** if a print resumed after a power cut (`boot<N>_<name>`), pull both chronological chunks, stitch them in layer order before calibrating, and note any missing layer gap.
 - To inspect `chitu` app logs (`/media/mmcblk0p2/log`, `log1`, `log2`) or current mod state:
   ```bash
-  TPW=<pw> python3 tools/tsh.py 192.168.1.42 'tail -n 120 /media/mmcblk0p2/log; ls -lt /media/mmcblk0p2/sglog/ | head -15'
+  ssh s4u12k 'tail -n 120 /media/mmcblk0p2/log; ls -lt /media/mmcblk0p2/sglog/ | head -15'
   ```
 
 ### B. User-Submitted `/api/diag` Bundle (GitHub Issues / Remote Triage)
@@ -41,6 +43,8 @@ python3 tools/analysis/log_audit.py --sim --preset 1 <log1.csv[.gz]> [log2 ...]
 # Generate self-contained interactive 2D + 3D waterfall HTML report:
 python3 tools/analysis/log_audit.py --html backups/audit.html --sim <session.csv[.gz]>
 ```
+
+- **Tilt Sim Lab (`/home/patryk/tilt-sim-lab/`):** for closed-loop A/B audits across physics scenarios (`calibrated`, `thin`, `std`, `viscous_cold`, `stretched_fep`, `slow_gauge`) use `sim.audit` / `sim.comparison`; for ML retraining/tests use `/home/patryk/tilt-sim-lab/.venv/bin/python` (system `python3` has no `numpy`). Note that CSV-only `sim.audit` lacks 3D `sealed_cav_cm2` (`.goo` slices have it), and `ml_virtual_12k_40hz` can predict speed-independent low-Z forces — always judge regressions against the 6 physics plant scenarios.
 
 Then drill down with specialized scripts in `tools/analysis/` only if needed:
 

@@ -652,6 +652,13 @@ footer .foot-links{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-bottom:10px
       </article>
 
       <article class="card">
+        <h3>Full Auto Tilt Control</h3>
+        <img src="screenshots/full_auto.png" style="max-width:360px" alt="Full Auto on Fast with live settings for all four controls" loading="lazy">
+        <p>Start with <strong>Balanced</strong>, choose <strong>Delicate</strong> for fine supports or <strong>Fast</strong> for sturdy models. Full Auto adjusts wait time, peel speed, force limit and tilt angle together on each layer.</p>
+        <p>Prefer to tune individual values? Loading a Manual preset copies the settings once and leaves you in control.</p>
+        <a href="{manual_url}#full-auto">Compare presets and read the live force limits</a>
+      </article>
+      <article class="card">
         <h3>Dynamic Wait (Real-Time Squeeze-Out Settling)</h3>
         <img src="screenshots/mod_dynamic_wait.png" alt="Dynamic Wait settings and per-layer settling bars in the WebGUI" loading="lazy">
         <ul>

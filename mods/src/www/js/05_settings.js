@@ -29,7 +29,7 @@ function setGroups(x, mask) {
   if (x.peel) tiltRows.push(["Dynamic Tilt", `${onoff(x.peel[0])} · N ${x.peel[3]}L · min ${x.peel[1]}° · follow +${(+x.peel[4]).toFixed(0)}° · reb ${(+x.peel[5]).toFixed(0)}% · gate ${onoff(x.peel[7])}${hasPeelSnap ? ` · snap ${onoff(x.peel[8])}` : ""}`]);
   if (x.tauto) {
     const pN = ["Delicate", "Balanced", "Fast"][x.tauto[1]] || "Balanced";
-    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[260, 400, 540][x.tauto[1]] || 400} g/cm²`;
+    const sG = x.tauto[2] >= 80 ? `${x.tauto[2]} g/cm²` : `${[320, 480, 640][x.tauto[1]] || 480} g/cm²`;
     tiltRows.push(["Full Auto Tilt", x.tauto[0] ? `on · ${pN} (${sG})` : "off (Manual)"]);
   }
   const safeRows = [];
@@ -184,12 +184,12 @@ $("stockrestore").addEventListener("click", async () => {
     const flexOn = L && L.flex && L.flex.st === 1;
     const is16k = !!(L && L.heat && L.heat.has_heater);
     if (!await ask({title: "Return to stock firmware?", danger: true, ok: "Install stock and restart",
-      body: `The verified <b>${esc(j.version)}</b> stock image will replace this modified firmware. The printer will stop the print app, restart, and flash Elegoo's full stock image from internal storage. The dashboard and its features will be removed.` +
-        `<p style="color:var(--warn)"><b>Do not switch the printer off while the update bar is on its screen</b> (several minutes). Elegoo's full stock image also rewrites IPL and U-Boot (with U-Boot CRC checking disabled); a power loss during that write requires UART recovery.</p>` +
-        `<p style="color:var(--warn)"><b>Manually restart printer after reboot.</b> When the automatic reboot finishes, turn the printer off and back on with its physical power switch. A soft reboot can cause a self-check error.</p>` +
-        `<p class="sub"><b>What stays on separate storage partitions:</b> print files, CFW logs/backups (<code>/media/mmcblk0p2/sglog/</code> and <code>/media/mmcblk0p1/mg/</code>), and saved machine settings (<code>machine_param_ref.bin</code>, including any Machine Settings edits).</p>` +
-        (is16k ? `<p class="sub"><b>16K force sensor note:</b> if 40 Hz mode was ever used, the STM32 gauge header version remains bumped (even after switching back to 5 Hz), so a future Elegoo gauge update with a lower version number may be skipped by the gauge bootloader.</p>` : "") +
-        (flexOn ? `<p style="color:var(--warn)"><b>Flex Plate compensation is on.</b> Its Z settings will stay in the machine settings file after stock firmware returns. Keep the flex plate mounted until those values are reset for a standard plate.</p>` : "") +
+      body: `The verified <b>${esc(j.version)}</b> stock firmware will replace OrbitOS. The printer will restart and flash Elegoo's full stock image from internal storage, removing the dashboard and its features.` +
+        `<p style="color:var(--warn)"><b>Do not turn off the printer while the update progress bar is on screen</b> (several minutes). Losing power during the stock flash can leave the printer unable to boot.</p>` +
+        `<p style="color:var(--warn)"><b>Power cycle after the reboot finishes:</b> turn the printer OFF and back ON using its physical power switch to avoid a false self-check error.</p>` +
+        `<p class="sub"><b>What stays on the printer:</b> your print files, OrbitOS logs and backups, and saved machine settings.</p>` +
+        (is16k ? `<p class="sub"><b>16K force sensor note:</b> if 40 Hz mode was ever used, the sensor board keeps its bumped version number even after switching back to 5 Hz.</p>` : "") +
+        (flexOn ? `<p style="color:var(--warn)"><b>Flex Plate compensation is on.</b> Its Z offset will remain in machine settings after stock firmware returns — keep the flex plate mounted until those values are reset.</p>` : "") +
         pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
       init: () => pwEnter(["dpw"]),
       check: () => $("dpw").value ? "" : "Enter the printer password",
@@ -229,10 +229,11 @@ if ($("wwwupddlg")) {
     if ($("wwwupddlg").dataset.busy === "1") e.preventDefault();
   });
 }
-function cfwProgressModal(title, msg, sub, busy) {
-  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok");
+function cfwProgressModal(title, msg, sub, busy, tone) {
+  const dlg = $("wwwupddlg"), t = $("wwwupdtitle"), b = $("wwwupdbody"), ok = $("wwwupdok"), ico = $("wwwupdico");
   if (!dlg || !t || !b) return;
   if (busy) dlg.dataset.busy = "1"; else delete dlg.dataset.busy;
+  if (typeof window.sgSetDlgTone === "function") window.sgSetDlgTone(ico, t, tone || (busy ? "info" : "ok"));
   t.textContent = title;
   b.innerHTML = `<div class="updprog">${busy ? '<span class="updspin" aria-hidden="true"></span>' : ""}<div><b>${esc(msg)}</b></div></div>`
     + (sub ? `<p class="sub">${esc(sub)}</p>` : "");
@@ -262,12 +263,12 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     if (onStatus) onStatus(null, false);
     else cfwCloseProgressModal();
     const fileList = st.files && st.files.length
-      ? `<div class="sub" style="margin-top:8px;max-height:110px;overflow:auto;font-family:monospace">${st.files.map(esc).join("<br>")}</div>`
+      ? `<details class="dlg-tech"><summary>Files to update (${st.files.length})</summary><code>${st.files.map(esc).join("<br>")}</code></details>`
       : `<p class="sub">All ${st.total} files already match what is installed on the printer.</p>`;
     const warnPc = st.need_power_cycle
-      ? `<p style="color:var(--warn)"><b>Power cycle required after update.</b> Native components (<code>libsgtap.so</code> / boot scripts) will be updated — switch the printer off and back on with its physical power switch after installing.</p>`
+      ? `<p style="color:var(--warn)"><b>Power cycle required after update.</b> Core firmware components will be updated — switch the printer OFF and back ON with its physical power switch after installing.</p>`
       : st.need_sgwebd_restart
-      ? `<p class="sub">The helper service (<code>sgwebd</code>) will restart automatically (~10 s) after installing.</p>`
+      ? `<p class="sub">The web dashboard service will restart automatically (~10 s) after installing.</p>`
       : `<p class="sub">Only web dashboard files changed — takes effect right away after reloading the page.</p>`;
     if (!await ask({title: "Install OrbitOS update?", ok: st.changed ? "Install update" : "Re-verify & finish",
       body: `<b>Target verified:</b> ${esc(st.label)} (<code>${esc(st.target)}</code> · <code>${esc(st.board)}</code> · ${esc(st.stock_version)})<br>` +
@@ -358,7 +359,7 @@ async function cfwStageAndApply(ab, fileName, onStatus) {
     if (staged) { try { await helper("/api/cfw/clear", ""); } catch (e2) {} }
     info.textContent = "OrbitOS update failed: " + e.message;
     if (applying || !onStatus) {
-      cfwProgressModal("OrbitOS Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false);
+      cfwProgressModal("OrbitOS Update Failed", e.message, "No partial changes were applied. You can close this dialog and try again.", false, "bad");
     } else if (onStatus) {
       onStatus("OrbitOS update failed: " + e.message, true);
     }
@@ -602,7 +603,8 @@ if ($("numfmt")) {
     NF.sep = b.dataset.nf;
     try { localStorage.setItem("sgNumFmt", NF.sep); } catch (err) {}
     nfRender();
-    try { drawChart(); } catch (err) {}      // texts follow with the next poll, the canvas is redrawn here
+    try { drawChart(); } catch (err) {}
+    try { render(); } catch (err) {}
   });
   nfRender();
 }
@@ -931,12 +933,12 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
   if (!await ask({
     title: want === "40hz" ? "Enable Force Sensor 40 Hz mode?" : "Switch back to Stock 5 Hz mode?",
     ok: want === "40hz" ? "Install 40 Hz mode" : "Install Stock 5 Hz",
-    body: `<b>Current file:</b> ${esc(curLbl)} (<code>v${esc(GMODE.version || "?")}</code> · ${esc(GMODE.date || "?")})<br>` +
-      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (header automatically bumped to <code>v${esc(GMODE.next_version || "?")}</code> · ${esc(GMODE.next_date || "?")})<br>` +
-      `<p class="sub">The STM32G0 gauge bootloader only accepts a higher header version, so every switch bumps the version automatically to keep 5 Hz ↔ 40 Hz reversible.</p>` +
-      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so <code>chitu</code> flashes the gauge board at boot.</p>` +
+    body: `<b>Current mode:</b> ${esc(curLbl)} (v${esc(GMODE.version || "?")} · ${esc(GMODE.date || "?")})<br>` +
+      `<b>New mode:</b> <b>${esc(wantLbl)}</b> (v${esc(GMODE.next_version || "?")} · ${esc(GMODE.next_date || "?")})<br>` +
+      `<p class="sub">Each switch bumps the sensor firmware version automatically so you can switch freely between 5 Hz and 40 Hz anytime.</p>` +
+      `<p style="color:var(--warn)"><b>Physical power cycle required:</b> after installing, switch the printer OFF and back ON using its physical power switch so the printer updates the force sensor on startup.</p>` +
       (want === "40hz"
-        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock image cannot downgrade the gauge board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
+        ? `<p style="color:var(--warn)"><b>Note for restoring stock firmware later:</b> Elegoo's stock firmware cannot downgrade the sensor board. Switch this toggle back OFF (to Stock 5 Hz) and power-cycle before restoring stock firmware.</p>`
         : "") +
       pwBox("dpw", "Printer password", "current-password") + `<div class="derr" data-err></div>`,
     init: () => pwEnter(["dpw"]),
@@ -951,11 +953,11 @@ if ($("gmodesw")) $("gmodesw").addEventListener("click", async e => {
     await gaugeModeLoad();
     toast(`${wantLbl} staged (v${res.version}) — perform a physical power cycle now!`);
     await ask({
-      title: `${wantLbl} staged`,
+      title: `${wantLbl} ready to install`,
       ok: "OK",
       cancel: false,
-      body: `<b>Mode staged:</b> ${esc(wantLbl)} (<code>v${esc(res.version)}</code> · ${esc(res.date)})` +
-        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. On boot, the printer will automatically flash the STM32G0 gauge board over YMODEM.</p>`
+      body: `<b>Selected mode:</b> ${esc(wantLbl)} (v${esc(res.version)} · ${esc(res.date)})` +
+        `<p style="color:var(--warn)"><b>Power cycle required:</b> switch the printer OFF and back ON using its physical power switch. The printer will update the force sensor automatically on startup.</p>`
     });
   } catch (err) {
     toast("Gauge mode: " + err.message, true);

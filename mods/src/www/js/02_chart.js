@@ -359,7 +359,7 @@ function fmtAvgPull(wk, spanDeg) {
   if (!Number.isFinite(wk)) return "–";
   const deg = (Number.isFinite(spanDeg) && spanDeg >= 5) ? spanDeg : 60;
   const g = wk / deg;
-  if (g >= 1000) return `${(g / 1000).toFixed(2)} kg`;
+  if (g >= 1000) return `${fmtFix(g / 1000, 2)} kg`;
   return `${Math.round(g)} g`;
 }
 window.sgFmtAvgPull = fmtAvgPull;
@@ -380,7 +380,7 @@ window.sgBuildWaveSvg = function(cur, ref, opts) {
   let maxG = tile ? Math.max(20, peakG * 1.18) : Math.max(isTime ? 100 : 200, peakG);
   if (!tile) maxG = Math.ceil((maxG * 1.12) / 100) * 100;
   const useKg = maxG >= 2000;
-  const fmtY = v => useKg ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
+  const fmtY = v => useKg ? `${fmtFix(v / 1000, v >= 10000 ? 0 : 1)} kg` : `${Math.round(v)} g`;
   const rawMaxX = Math.max(arrC.length, arrR.length) * stepX;
   const maxX = isTime
     ? Math.max(0.8, Math.min(1.6, Math.ceil(rawMaxX * 5) / 5))
@@ -838,7 +838,7 @@ function drawChart() {
     c.beginPath(); c.moveTo(L_, Math.round(Y(g)) + .5); c.lineTo(W - R, Math.round(Y(g)) + .5); c.stroke();
     c.setLineDash([]);
     c.fillStyle = isZero ? TH.ink2 : TH.caxisY; c.textAlign = "right";
-    c.fillText(step < 1 ? g.toFixed(1) : fmtNum(Math.round(g)), L_ - 6, Y(g));
+    c.fillText(step < 1 ? fmtFix(g, 1) : fmtNum(Math.round(g)), L_ - 6, Y(g));
   }
   // x labels: seconds ago
   c.fillStyle = TH.muted; c.textAlign = "center"; c.textBaseline = "top";

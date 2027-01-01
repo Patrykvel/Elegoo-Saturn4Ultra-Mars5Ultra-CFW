@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Add "with OrbitOS" under the stock logo of the Mars 5 Ultra boot animation (BOOTMARK=1 tools/build_mod.sh, default off).
+"""Add the OrbitOS logo and name under the stock logo of the boot animation (BOOTMARK=1 tools/build_mod.sh, default off).
 
-Usage: boot_mark.py <customer dir>     changes resources/image/3001.png .. 3036.png in place
+Usage: boot_mark.py <customer dir> [target]     changes the target's boot animation PNGs in place
+  m5u_*    -> resources/image/3001.png .. 3036.png (36 frames, Mars 5 Ultra)
+  s4u12k_* -> resources/image/2801.png .. 2836.png (36 frames, Saturn 4 Ultra 12K)
+  s4u16k_* -> resources/image/2801.png .. 2851.png (51 frames, Saturn 4 Ultra 16K)
 
-The stock app draws these 36 full-screen frames while it starts. They are read from the user's own unpacked
-firmware; the repo only holds our text and icon (mods/src/bootmark/with_orbitos.png). The still picture before
+The stock app draws these full-screen frames while it starts. They are read from the user's own unpacked
+firmware; the repo only holds our logo and label (mods/src/bootmark/orbitos.png). The still picture before
 the animation is in the LOGO partition and stays stock. Every frame is checked before the first one is written:
 an unknown size or format, or anything but black where the mark goes, stops the build with nothing changed.
 Standard library only.
@@ -15,10 +18,15 @@ import sys
 import zlib
 
 FRAMES = range(3001, 3037)
+TARGET_FRAMES = {
+    "m5u": range(3001, 3037),
+    "s4u12k": range(2801, 2837),
+    "s4u16k": range(2801, 2852),
+}
 SIZE = (480, 800)
-POS = (135, 424)      # top left corner of the mark: between "Mars 5 Ultra" and the spinner
+POS = (106, 414)      # top left corner of the mark: centered between model text (y<=390) and the spinner (y>=531)
 MAX_BG = 16           # brightest stock pixel accepted under the mark (black background)
-MARK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mods", "src", "bootmark", "with_orbitos.png")
+MARK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mods", "src", "bootmark", "orbitos.png")
 
 
 def read_png(path):
@@ -101,12 +109,23 @@ def add_mark(path, mark):
     return png_rgb(w, h, px)
 
 
+def frames_for_target(target):
+    if not target:
+        return FRAMES
+    for prefix, rng in TARGET_FRAMES.items():
+        if target == prefix or target.startswith(prefix + "_"):
+            return rng
+    raise ValueError(f"unsupported target {target!r} (expected m5u_*, s4u12k_*, or s4u16k_*)")
+
+
 def main(argv):
-    if len(argv) != 2:
+    if len(argv) not in (2, 3):
         print(__doc__, file=sys.stderr)
         return 2
-    paths = [os.path.join(argv[1], "resources", "image", f"{n}.png") for n in FRAMES]
+    target = argv[2] if len(argv) == 3 else None
     try:
+        frames = frames_for_target(target)
+        paths = [os.path.join(argv[1], "resources", "image", f"{n}.png") for n in frames]
         mark = read_png(MARK)
         if mark[2] != 4:
             raise ValueError(f"{MARK}: expected RGBA")
@@ -118,7 +137,7 @@ def main(argv):
     for p, data in zip(paths, new):
         with open(p, "wb") as f:
             f.write(data)
-    print(f"boot mark: {len(paths)} frames, {old} -> {sum(map(len, new))} bytes")
+    print(f"boot mark ({target or 'default'}): {len(paths)} frames, {old} -> {sum(map(len, new))} bytes")
     return 0
 
 

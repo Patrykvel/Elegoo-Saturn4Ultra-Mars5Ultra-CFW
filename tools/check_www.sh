@@ -79,10 +79,13 @@ for (const f of fs.readdirSync(wwwJs)) {
   const bad = own.findIndex(l => /toLocaleString\((?:"en-US")?\)/.test(l));
   if (bad >= 0) throw new Error(`${f}: use fmtNum() for grouped numbers: ${own[bad].trim().slice(0, 120)}`);
 }
-const coreSrc = fs.readFileSync(wwwJs + "01_core.js", "utf8").split("\n").filter(l => /^const (NUM_SEPS|NF|fmtNum|fmtG) =/.test(l)).join("\n");
-for (const [saved, want] of [[null, "1,740|-12,345|999|1.5"], ["comma", "1,740|-12,345|999|1.5"], ["space", "1\u00a0740|-12\u00a0345|999|1.5"],
-                             ["none", "1740|-12345|999|1.5"], ["constructor", "1,740|-12,345|999|1.5"]]) {
-  const got = vm.runInNewContext(`${coreSrc}\n[fmtG(1740.4), fmtNum(-12345), fmtG(999), fmtG(1.5)].join("|")`, {localStorage: {getItem: () => saved}});
+const coreSrc = fs.readFileSync(wwwJs + "01_core.js", "utf8").split("\n").filter(l => /^const (NUM_SEPS|NUM_DECS|NF|fmtDec|fmtNum|fmtFix|fmtG) =/.test(l)).join("\n");
+for (const [saved, want] of [[null, "1,740|-12,345|999|1.5|0.4|1,740.5"], ["comma", "1,740|-12,345|999|1.5|0.4|1,740.5"],
+                             ["space", "1\u00a0740|-12\u00a0345|999|1.5|0.4|1\u00a0740.5"],
+                             ["none", "1740|-12345|999|1.5|0.4|1740.5"],
+                             ["eu", "1\u00a0740|-12\u00a0345|999|1,5|0,4|1\u00a0740,5"],
+                             ["constructor", "1,740|-12,345|999|1.5|0.4|1,740.5"]]) {
+  const got = vm.runInNewContext(`${coreSrc}\n[fmtG(1740.4), fmtNum(-12345), fmtG(999), fmtG(1.5), fmtG(0.4), fmtNum(1740.5)].join("|")`, {localStorage: {getItem: () => saved}});
   if (got !== want) throw new Error(`Number format "${saved}": got ${got}, want ${want}`);
 }
 

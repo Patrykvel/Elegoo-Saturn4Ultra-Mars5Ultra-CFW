@@ -553,7 +553,70 @@ static int g_ts = -1;                          /* trigger socket */
 static pid_t g_child;
 static char tl_base[200] = "";
 static unsigned tl_frames, tl_skipped, tl_failed;
+static unsigned tl_consec_fail;
+static int tl_tripped;                         /* 0 = ok, 1 = consecutive failures, 2 = chitu fd guard */
 static int tl_layer = -1;
+static pid_t g_chitu_pid;
+#define TL_MAX_CONSEC_FAIL 5
+#define CHITU_FD_LIMIT     512
+
+static int is_chitu_pid(pid_t pid)
+{
+    char p[48], b[32];
+    int fd;
+    ssize_t n;
+    if (pid <= 0)
+        return 0;
+    snprintf(p, sizeof p, "/proc/%d/comm", (int)pid);
+    fd = open(p, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    n = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n < 5)
+        return 0;
+    b[n] = 0;
+    return strncmp(b, "chitu", 5) == 0 && (b[5] == '\n' || b[5] == '\0');
+}
+
+/* Count open file descriptors of the running chitu process via /proc/<pid>/fd.
+ * Returns >= 0 on success, -1 if chitu is not found or unreadable. */
+static int chitu_fd_count(void)
+{
+    if (!is_chitu_pid(g_chitu_pid)) {
+        g_chitu_pid = 0;
+        DIR *proc = opendir("/proc");
+        if (!proc)
+            return -1;
+        struct dirent *de;
+        while ((de = readdir(proc)) != NULL) {
+            if (de->d_name[0] < '1' || de->d_name[0] > '9')
+                continue;
+            pid_t pid = (pid_t)to_int(de->d_name);
+            if (is_chitu_pid(pid)) {
+                g_chitu_pid = pid;
+                break;
+            }
+        }
+        closedir(proc);
+        if (g_chitu_pid <= 0)
+            return -1;
+    }
+    char p[48];
+    snprintf(p, sizeof p, "/proc/%d/fd", (int)g_chitu_pid);
+    DIR *d = opendir(p);
+    if (!d)
+        return -1;
+    int cnt = 0;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.')
+            continue;
+        cnt++;
+    }
+    closedir(d);
+    return cnt;
+}
 static double g_ideal;                         /* viewer path: the moment the picture should show (now_s clock); 0 = none */
 static uint8_t *g_cand;                        /* viewer path: the last key frame before g_ideal (SPS+PPS+IDR), kept in case it is nearer than the next one */
 static size_t g_cand_n;
@@ -604,7 +667,7 @@ static void check_others(void)
             if (strncmp(rq, "GET /status ", 12) == 0)
                 http_reply(x, 200, "application/json", "{\"idle\":0,\"busy\":1}");
             else if (strncmp(rq, "GET /tl ", 8) == 0) {
-                char j[600];
+                char j[768];
                 tl_status(j, sizeof j);
                 http_reply(x, 200, "application/json", j);
             } else if (strncmp(rq, "OPTIONS ", 8) == 0)
@@ -671,6 +734,14 @@ static void serve_stream(int cli)
         goto out;
     }
     fprintf(stderr, "sgcam: viewer: udp port %d (rcvbuf %d)\n", up, rcvbuf);
+    {
+        int fds = chitu_fd_count();
+        if (fds >= CHITU_FD_LIMIT) {
+            fprintf(stderr, "sgcam: viewer refused: chitu open fd count %d >= %d\n", fds, CHITU_FD_LIMIT);
+            fail(cli, "503 Service Unavailable", "camera paused: chitu fd limit guard");
+            goto out;
+        }
+    }
     rt = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in ra = {0};
     ra.sin_family = AF_INET;
@@ -808,10 +879,12 @@ static void serve_stream(int cli)
                                 }
                                 fprintf(stderr, "sgcam: timelapse picture %s from the live view, %+.0f ms from the ideal moment\n", ok ? "saved" : "FAILED",
                                         (wp ? g_cand_t - g_ideal : t - g_ideal) * 1000.0);
-                                if (ok)
+                                if (ok) {
                                     tl_frames++;
-                                else
+                                    tl_consec_fail = 0;
+                                } else {
                                     tl_failed++;
+                                }
                                 g_pend = 0;
                                 g_cand_n = 0;
                             }
@@ -1166,15 +1239,28 @@ static long long tl_total(int enforce)
     return total;
 }
 
+static void tl_account_exit(int st)
+{
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+        tl_frames++;
+        tl_consec_fail = 0;
+    } else {
+        tl_failed++;
+        tl_consec_fail++;
+        if (!tl_tripped && tl_consec_fail >= TL_MAX_CONSEC_FAIL) {
+            tl_tripped = 1;
+            fprintf(stderr, "sgcam: timelapse paused for job '%s' after %u consecutive camera failures (RTSP server unresponsive)\n",
+                    tl_base, tl_consec_fail);
+        }
+    }
+}
+
 static void tl_reap(void)
 {
     int st;
     if (g_child > 0 && waitpid(g_child, &st, WNOHANG) == g_child) {
         g_child = 0;
-        if (WIFEXITED(st) && WEXITSTATUS(st) == 0)
-            tl_frames++;
-        else
-            tl_failed++;
+        tl_account_exit(st);
     }
 }
 
@@ -1209,6 +1295,8 @@ static int tl_parse(char *m, ssize_t r)
     if (strcmp(b, tl_base) != 0) {                          /* a new job */
         snprintf(tl_base, sizeof tl_base, "%s", b);
         tl_frames = tl_skipped = tl_failed = 0;
+        tl_consec_fail = 0;
+        tl_tripped = 0;
     }
     tl_layer = layer;
     g_lead_ms = lead;
@@ -1223,9 +1311,23 @@ static void tl_trigger(void)
         if (!tl_parse(m, r))
             continue;
         tl_reap();
+        if (tl_tripped) {
+            tl_skipped++;
+            continue;
+        }
         if (g_child > 0) {
             tl_skipped++;
             continue;
+        }
+        {
+            int fds = chitu_fd_count();
+            if (fds >= CHITU_FD_LIMIT) {
+                tl_tripped = 2;
+                tl_skipped++;
+                fprintf(stderr, "sgcam: timelapse paused for job '%s': chitu open fd count %d >= %d\n",
+                        tl_base, fds, CHITU_FD_LIMIT);
+                continue;
+            }
         }
         tl_path(path, sizeof path);
         tl_total(1);
@@ -1262,9 +1364,9 @@ static void tl_status(char *out, size_t n)
     char fp[320];
     snprintf(fp, sizeof fp, "%s/TIMELAPSE", g_csvdir);
     snprintf(out, n, "{\"on\":%d,\"job\":\"%s\",\"frames\":%u,\"skipped\":%u,\"failed\":%u,\"layer\":%d,\"bytes\":%lld,\"free_mb\":%lld,\"busy\":%d,"
-             "\"dir\":\"%s\",\"total_mb\":%lld,\"limit_mb\":%lld,\"deleted\":%u,\"last_deleted\":\"%s\"}",
+             "\"dir\":\"%s\",\"total_mb\":%lld,\"limit_mb\":%lld,\"deleted\":%u,\"last_deleted\":\"%s\",\"tripped\":%d,\"chitu_fds\":%d}",
              access(fp, F_OK) == 0, tl_base, tl_frames, tl_skipped, tl_failed, tl_layer, bytes, freemb, g_child > 0,
-             tl_dir(), tl_total(0) / 1048576, TL_LIMIT_BYTES / 1048576, g_tl_deleted, g_tl_lastdel);
+             tl_dir(), tl_total(0) / 1048576, TL_LIMIT_BYTES / 1048576, g_tl_deleted, g_tl_lastdel, tl_tripped, chitu_fd_count());
 }
 
 /* ---- 64-bit chunked file upload (POST /upload) for >2 GB .ctb/.goo files ----
@@ -1868,7 +1970,8 @@ int main(int argc, char **argv)
                 else {
                     if (g_child > 0) {                      /* a timelapse picture is being taken: never two camera sessions */
                         int st;
-                        waitpid(g_child, &st, 0);
+                        if (waitpid(g_child, &st, 0) == g_child)
+                            tl_account_exit(st);
                         g_child = 0;
                     }
                     serve_stream(cli);
@@ -1877,7 +1980,7 @@ int main(int argc, char **argv)
                         ;
                 }
             } else if (strncmp(req, "GET /tl ", 8) == 0) {
-                char j[600];
+                char j[768];
                 tl_status(j, sizeof j);
                 http_reply(cli, 200, "application/json", j);
             } else if (strncmp(req, "GET /status ", 12) == 0) {

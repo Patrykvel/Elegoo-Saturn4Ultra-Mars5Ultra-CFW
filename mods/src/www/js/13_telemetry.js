@@ -636,9 +636,12 @@
     const metricsHtml = det.metrics && det.metrics.length
       ? `<div class="sub" style="margin:6px 0 8px"><b>Why this alert appeared:</b> ${det.metrics.map(m => esc(m)).join(" · ")}</div>`
       : "";
-    const titleEl = $("detachtitle");
-    if (titleEl) titleEl.textContent = isAutoPaused ? "⏸ Print Paused" :
-      failed ? "⚠ Auto-Pause Delivery Failed" : requested ? "Auto-Pause Requested" : "⚠ Possible Print Detachment";
+    const titleEl = $("detachtitle"), icoEl = $("detachico");
+    if (titleEl) titleEl.textContent = isAutoPaused ? "Print Paused" :
+      failed ? "Auto-Pause Could Not Be Confirmed" : requested ? "Auto-Pause Requested" : "Possible Print Detachment";
+    if (typeof window.sgSetDlgTone === "function") {
+      window.sgSetDlgTone(icoEl, titleEl, isAutoPaused || requested ? "warn" : "bad", isAutoPaused ? "pause" : requested ? "info" : "bad");
+    }
     $("detachbody").innerHTML =
       `<p><b>${isAutoPaused
         ? `The printer is paused. Detachment alert at Layer ${det.first.layer}${orig}.`

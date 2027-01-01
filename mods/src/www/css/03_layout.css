@@ -608,6 +608,7 @@
   .fxt td.act { color: var(--gtxt2); font-weight: 500; }
   .fxt td.dim { color: var(--muted); }
   .fxwarn { background: var(--warnbg); border-radius: var(--r-ctl); padding: 10px 12px; color: var(--warn); font-size: var(--fs-sm); line-height: 1.45; margin-top: 10px; }
+  .fxwarn.ok { background: var(--onbg); color: var(--gtxt); border: 1px solid var(--gbd); }
   .cal-head-l { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
   .qbtn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass-pill); color: var(--ink2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; display: inline-grid; place-items: center; text-decoration: none; flex: none; transition: background .15s, border-color .15s, color .15s; }
   .qbtn:hover { color: var(--ink); background: var(--glass-btn-hov); border-color: var(--bd3); }
@@ -773,6 +774,30 @@
   dialog .notes div { position: relative; padding-left: 16px; }
   dialog .notes div::before { content: ""; position: absolute; left: 2px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--gfill); }
   dialog .actions { margin-top: 14px; }
+  .dlg-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+  .dlg-head h3 { margin: 0; }
+  .dlg-ico { width: 32px; height: 32px; border-radius: var(--r-pill); display: grid; place-items: center; flex: none;
+    border: 1px solid var(--line); background: var(--fill1); color: var(--ink2); }
+  .dlg-ico svg { width: 18px; height: 18px; display: block; }
+  .dlg-ico.ok { background: var(--onbg); border-color: var(--gbd); color: var(--gtxt); }
+  .dlg-ico.warn { background: var(--amberbg); border-color: var(--amberbd); color: var(--ambertxt); }
+  .dlg-ico.bad { background: var(--dangerbg); border-color: var(--bad-bd); color: var(--errtxt); }
+  .dlg-ico.info { background: var(--lobg); border-color: var(--dlo); color: var(--lotagtxt); }
+  dialog .dlg-t-ok { color: var(--gtxt); }
+  dialog .dlg-t-warn { color: var(--warn); }
+  dialog .dlg-t-bad { color: var(--bad); }
+  dialog .dlg-t-info { color: var(--lotagtxt); }
+  .dlg-item { margin-top: var(--sp-md); padding-top: var(--sp-md); border-top: 1px solid var(--line); }
+  .dlg-item:first-child { margin-top: var(--sp-2); padding-top: 0; border-top: 0; }
+  .dlg-lead { font-weight: 600; color: var(--ink); font-size: var(--fs-base); line-height: 1.4; }
+  .dlg-meta { color: var(--muted); font-size: var(--fs-label); margin-top: var(--sp-1); }
+  .dlg-hint { color: var(--ink2); font-size: var(--fs-sm); margin-top: var(--sp-2); line-height: 1.45; }
+  .dlg-tech { margin-top: var(--sp-sm); }
+  .dlg-tech summary { color: var(--muted); font-size: var(--fs-xs); cursor: pointer; user-select: none; }
+  .dlg-tech summary:hover { color: var(--ink2); }
+  .dlg-tech code { display: block; margin-top: var(--sp-1); padding: var(--sp-sm); border-radius: var(--r-xs);
+    background: var(--input); border: 1px solid var(--line); color: var(--ink2); font-family: var(--font-mono);
+    font-size: var(--fs-xs); overflow-wrap: anywhere; max-height: 110px; overflow: auto; }
 
   /* guided calibration wizard popup */
   dialog.caldlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--sp-lg); }

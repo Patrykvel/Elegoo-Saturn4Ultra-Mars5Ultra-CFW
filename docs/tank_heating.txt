@@ -172,13 +172,37 @@ Rev B V1.5.7B stock thermostat (read-only disassembly, tank_temp_sensor 0x8a058)
 
 CFW mode 2 restart band (16K Rev A/B)
 - After a signature check of the range2 load, subtraction and comparison, narrow
-  SG_MACH+0x1ac to 1 C only for CFW print pulse requests if originally >1.
+  SG_MACH+0x1ac to 0 C only for CFW print pulse requests if originally >0.
   Mode 1 and 3 never acquire the override. Release on UV block, thermostat OFF,
   pause, end or lost job. sg_save_mach restores before saving, even on failure.
   A subsequent print tick can request it again. A stock write that changes the
-  field away from 1 supersedes our saved value. Stock saves outside the CFW
+  field away from 0 supersedes our saved value. Stock saves outside the CFW
   wrapper have not been verified on hardware.
 - Disable just this override at startup with /customer/mod/sgheat_range_disable.
-  At 45 C with zero compensation and original range2=5, the stock restart
-  threshold changes from <40 to <44 C. CFW requests OFF at 44.5 C or earlier
-  for UV and other guards. Neither value guarantees the actual temperature.
+  With range2=0 during active pulses and centered CFW hysteresis (ON <= target
+  - 0.2 C, OFF >= target + 0.3 C, 30 s hold), stock accepts restart below target
+  while CFW holds the vat centered on target instead of ~1 C below target.
+
+POWER_OFF_DETECT & HEATER EMERGENCY SHUTOFF (RE 2026-12-31, s4u16k_v157B)
+- `power_off_detect_routine` (`0x55150`) polls `gpio_read(4)` (`0x85b38`) every 10 ms.
+  It checks ONLY `val == 0` (`subs r5, r0, #0; beq 0x551dc`); any non-zero value —
+  including `-1` when `open()` fails with `EMFILE` at 1024 FDs — enters the 30-sample
+  debounce loop, logs `"power_detect != last_power_detect"` / `"i = 30"` /
+  `"power_detect = -1"`, and calls `exit(0)` (`0x5522c`) WITHOUT sending
+  `heat_control off` to the board-link MCU. Because the board-link MCU latches the
+  128 W vat heater MOSFET at 100%, a `chitu` exit while heating leaves the vat
+  energized indefinitely (observed: 34 C -> 54.4 C over ~50 min when a wedged stock
+  `rtsp_worker_fun` leaked 1 FD/layer from `sgcam` timelapse retries until `EMFILE`).
+- Two-layer CFW fix:
+  1. `sgcam.c`: per-job consecutive failure circuit breaker (`TL_MAX_CONSEC_FAIL = 5`)
+     pauses timelapse if RTSP stops answering; `chitu_fd_count()` guard (`CHITU_FD_LIMIT
+     = 512`) refuses new RTSP sessions (timelapse + live `/cam`) before `chitu` can
+     approach `RLIMIT_NOFILE`.
+  2. `sgheat.c` + `sglog.c`: `sgheat_emergency_off()` calls `H_SETSTATE(0)` and
+     `SG_DSP_PWM(4, 0)` (verified 3-word sig on `SG_DSP_PWM`) both when `sglog.c` sees
+     `power_detect != last_power_detect` / `power_detect = ` and from a
+     `__attribute__((destructor))` (`sgheat_on_exit`) on any `chitu` `exit()`.
+  3. `sgheat_ctl.h` + `sgwait.c`: `peel_phase` guard (`s_phase_code == 1`, `"lift"`)
+     keeps the 128 W vat heater OFF during peak tilt peel/release motor load so the
+     144 W (24 V x 6 A) PSU stays within its continuous budget and peel strain-gauge
+     measurements stay free of heater switching current ripple.

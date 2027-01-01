@@ -51,6 +51,8 @@ LOG_FILE = "/tmp/deploy_live.log"
 WWW_SRC = "mods/src/www"
 SGTAP_SRC = "mods/src/sgtap"
 SSH_SRC = "mods/src/ssh"
+BOOTMARK_SRC = "mods/src/bootmark"
+BOOTMARK_IMG = "mods/src/bootmark/orbitos.png"
 CUST_ROOT = "mods/customer"
 WWW_OUT = "mods/customer/mod/www/index.html"
 WWW_GZ_DIR = "build/www"
@@ -58,11 +60,12 @@ WWW_GZ_OUT = "build/www/app.gz.bin"
 WWW_STUB_OUT = "build/www/index.html"
 SGTAP_OUT = "build/sgtap/libsgtap.stripped.so"
 SGCAM_OUT = "build/sgcam/sgcam.stripped"
+SGBOOTMARK_OUT = "build/sgbootmark/sgbootmark.stripped"
 SSH_OUT = "build/ssh/sgsshd"
 SSH_LIC = "build/ssh/DROPBEAR_LICENSE"
 SSH_SCRIPT = "mods/src/ssh/sgssh.sh"
 
-EXEC_NAMES = {"libsgtap.so", "sgcam", "sgsshd"}
+EXEC_NAMES = {"libsgtap.so", "sgcam", "sgsshd", "sgbootmark"}
 SAFE_PRINT_REMOTES = {
     "/customer/mod/www/index.html",
     "/customer/mod/www/app.gz.bin",
@@ -159,7 +162,7 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
     files: set[str] = set()
     low = tok.lower()
     if low == "all":
-        comps.update({"www", "sgtap", "sgcam", "ssh"})
+        comps.update({"www", "sgtap", "sgcam", "ssh", "bootmark"})
         for root, _, names in os.walk(os.path.join(REPO_ROOT, CUST_ROOT)):
             for n in names:
                 full = os.path.join(root, n)
@@ -173,6 +176,8 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
         return {"sgtap"}, set()
     if low in ("sgcam", "cam"):
         return {"sgcam"}, set()
+    if low in ("bootmark", "sgbootmark", "orbitos", "logo"):
+        return {"bootmark"}, set()
     if low in ("ssh", "sgsshd", "sgssh", "sgssh.sh"):
         return {"ssh"}, set()
     if low in ("tcl", "sgwebd", "sgwebd.tcl"):
@@ -196,6 +201,8 @@ def resolve_explicit_target(token: str) -> tuple[set[str], set[str]]:
         return {"www"}, set()
     if cand == SGTAP_SRC + "/sgcam.c":
         return {"sgcam"}, set()
+    if cand == SGTAP_SRC + "/sgbootmark.c" or cand.startswith(BOOTMARK_SRC + "/") or cand == BOOTMARK_SRC:
+        return {"bootmark"}, set()
     if cand.startswith(SGTAP_SRC + "/") or cand == SGTAP_SRC:
         return {"sgtap"}, set()
     if cand.startswith(SSH_SRC + "/") or cand == SSH_SRC:
@@ -221,6 +228,8 @@ def _classify_paths(paths: list[str]) -> tuple[set[str], set[str]]:
             files.add(WWW_OUT)
         elif path == SGTAP_SRC + "/sgcam.c":
             comps.add("sgcam")
+        elif path == SGTAP_SRC + "/sgbootmark.c" or path.startswith(BOOTMARK_SRC + "/"):
+            comps.add("bootmark")
         elif path.startswith(SGTAP_SRC + "/") and (path.endswith(".c") or path.endswith(".h")):
             if not is_c_test_file(path):
                 comps.add("sgtap")
@@ -374,6 +383,18 @@ def build_and_collect(
         else:
             digest = run_build("sgcam", ["bash", "tools/build_sgcam.sh"], env, SGCAM_OUT, verbose)
             items.append({"name": "sgcam", "local": os.path.join(REPO_ROOT, SGCAM_OUT), "remote": "/customer/mod/sgcam", "mode": "755", "md5": digest})
+
+    if "bootmark" in comps:
+        if not os.path.isdir(os.path.join(REPO_ROOT, work, "fs", "rootfs", "lib")):
+            raise RuntimeError(f"Missing WORK rootfs lib: {work}/fs/rootfs/lib")
+        if dry_run:
+            log_line(f"PLAN  build sgbootmark (WORK={work}) -> {SGBOOTMARK_OUT} + {BOOTMARK_IMG}")
+            items.append({"name": "sgbootmark", "local": os.path.join(REPO_ROOT, SGBOOTMARK_OUT), "remote": "/customer/mod/sgbootmark", "mode": "755"})
+            items.append({"name": "orbitos.png", "local": os.path.join(REPO_ROOT, BOOTMARK_IMG), "remote": "/customer/mod/orbitos.png", "mode": "644"})
+        else:
+            digest = run_build("sgbootmark", ["bash", "tools/build_sgbootmark.sh"], env, SGBOOTMARK_OUT, verbose)
+            items.append({"name": "sgbootmark", "local": os.path.join(REPO_ROOT, SGBOOTMARK_OUT), "remote": "/customer/mod/sgbootmark", "mode": "755", "md5": digest})
+            items.append({"name": "orbitos.png", "local": os.path.join(REPO_ROOT, BOOTMARK_IMG), "remote": "/customer/mod/orbitos.png", "mode": "644", "md5": md5_file(os.path.join(REPO_ROOT, BOOTMARK_IMG))})
 
     if "ssh" in comps:
         if dry_run:
@@ -637,6 +658,15 @@ def deploy_items(
         # 5) Activate / restart hints
         names = {it["remote"] for it in todo}
         notes: list[str] = []
+        if "/customer/mod/sgbootmark" in names or "/customer/mod/orbitos.png" in names:
+            bm_out = sess.run(
+                f"if [ -x /customer/mod/sgbootmark ] && [ -f /customer/mod/orbitos.png ]; then "
+                f"/customer/mod/sgbootmark /customer {shlex.quote(actual_target)} /customer/mod/orbitos.png 2>&1; fi",
+                timeout=60,
+            ).strip()
+            if bm_out:
+                last_ln = [ln.strip() for ln in bm_out.splitlines() if ln.strip()][-1]
+                notes.append(last_ln)
         if restart and "/customer/mod/sgwebd.tcl" in names:
             rs = sess.run(
                 "for p in $(ps | grep '[j]imsh.*sgwebd\\.tcl' | while read pid _; do echo $pid; done); do kill $p 2>/dev/null; done; "
@@ -708,10 +738,16 @@ def watch_snapshot(watch_comps: set[str], watch_files: set[str]) -> dict[str, fl
     if "sgtap" in watch_comps:
         scan_dir(SGTAP_SRC, (".c", ".h"))
         snap.pop(SGTAP_SRC + "/sgcam.c", None)
+        snap.pop(SGTAP_SRC + "/sgbootmark.c", None)
     if "sgcam" in watch_comps:
         p = os.path.join(REPO_ROOT, SGTAP_SRC, "sgcam.c")
         if os.path.isfile(p):
             snap[SGTAP_SRC + "/sgcam.c"] = os.path.getmtime(p)
+    if "bootmark" in watch_comps:
+        scan_dir(BOOTMARK_SRC, (".png",))
+        p = os.path.join(REPO_ROOT, SGTAP_SRC, "sgbootmark.c")
+        if os.path.isfile(p):
+            snap[SGTAP_SRC + "/sgbootmark.c"] = os.path.getmtime(p)
     if watch_files == {"__ALL_CUSTOMER__"}:
         scan_dir(CUST_ROOT, skip_index=True)
     else:
@@ -733,6 +769,8 @@ def map_watch_changes(changed_paths: set[str]) -> tuple[set[str], set[str]]:
             comps.add("www")
         elif p == SGTAP_SRC + "/sgcam.c":
             comps.add("sgcam")
+        elif p == SGTAP_SRC + "/sgbootmark.c" or p.startswith(BOOTMARK_SRC + "/"):
+            comps.add("bootmark")
         elif p.startswith(SGTAP_SRC + "/"):
             if not is_c_test_file(p):
                 comps.add("sgtap")

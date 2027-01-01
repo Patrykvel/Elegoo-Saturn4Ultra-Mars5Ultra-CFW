@@ -101,6 +101,14 @@ class BootMark(unittest.TestCase):
         os.remove(self.path(3036))
         self.refused()
 
+    def test_target_ranges(self):
+        self.assertEqual(bm.frames_for_target("m5u_revB"), range(3001, 3037))
+        self.assertEqual(bm.frames_for_target("s4u12k_revB"), range(2801, 2837))
+        self.assertEqual(bm.frames_for_target("s4u16k_revA"), range(2801, 2852))
+        self.assertEqual(bm.frames_for_target("s4u16k_revB"), range(2801, 2852))
+        with self.assertRaises(ValueError):
+            bm.frames_for_target("unknown_revX")
+
 
 if __name__ == "__main__":
     unittest.main()

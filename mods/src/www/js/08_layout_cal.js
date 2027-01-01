@@ -912,9 +912,9 @@ function featRender(force) {
     const sub = on ? `${pName} · ${ta.st} g/cm²${flags.length ? " · " + flags.join(" · ") : ""}` : "Adaptive tilt, lift & wait";
     const preRow = on
       ? `<div class="fauto-pre"><div class="seg full" role="group" aria-label="Full Auto stress budget">`
-        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (260 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.2–2.6 kg).">Delicate</button>`
-        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>`
-        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>`
+        + `<button type="button" class="${ta.pre === 0 ? "on" : ""}" data-tapre="0" data-tip-t="Delicate (320 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (72°/s S1, up to 8.0 kg S4U / 5.0 kg M5U).">Delicate</button>`
+        + `<button type="button" class="${ta.pre === 1 ? "on" : ""}" data-tapre="1" data-tip-t="Balanced (480 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (100°/s S1, up to 8.5 kg S4U / 5.5 kg M5U).">Balanced</button>`
+        + `<button type="button" class="${ta.pre === 2 ? "on" : ""}" data-tapre="2" data-tip-t="Fast (640 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (128°/s S1, up to 10.0 kg S4U / 6.5 kg M5U).">Fast</button>`
         + `</div></div>`
       : "";
     return `<div class="frow fauto-head${on ? " on" : " off"}"><div class="ftop">`

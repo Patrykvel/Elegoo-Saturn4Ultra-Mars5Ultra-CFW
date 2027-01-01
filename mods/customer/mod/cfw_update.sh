@@ -51,7 +51,23 @@ check_idle() {
     case "$stamp" in ''|*[!0-9]*) echo "printer status has no clock"; return 1 ;; esac
     now=$(date +%s)
     [ "$now" -ge "$stamp" ] && [ $((now - stamp)) -le 5 ] || { echo "printer status is stale"; return 1; }
-    grep -q '"job":{"active":0,' "$live" || { echo "printer is printing"; return 1; }
+    if ! grep -q '"job":{"active":0,' "$live"; then
+        j_act=$(sed -n 's/.*"job":{"active":\([0-9]*\).*/\1/p' "$live" | head -n 1)
+        j_ph=$(sed -n 's/.*"job":{[^}]*"phase":"\([^"]*\)".*/\1/p' "$live" | head -n 1)
+        j_lay=$(sed -n 's/.*"job":{[^}]*"layer":\([-0-9]*\).*/\1/p' "$live" | head -n 1)
+        j_file=$(sed -n 's/.*"job":{[^}]*"file":"\([^"]*\)".*/\1/p' "$live" | head -n 1)
+        j_file=${j_file##*/}
+        if [ "$j_act" = 1 ]; then
+            detail="active=1"
+            [ -n "$j_ph" ] && detail="$detail, phase=$j_ph"
+            [ -n "$j_lay" ] && [ "$j_lay" != -1 ] && detail="$detail, layer=$j_lay"
+            [ -n "$j_file" ] && detail="$detail, file=$j_file"
+            echo "printer is printing ($detail) — if idle, wait ~30 s or power-cycle the printer"
+        else
+            echo "printer is printing (job state unavailable)"
+        fi
+        return 1
+    fi
     if ! grep -q '"xm":{"pos":[-0-9.]*,"idle":1,"busy":0,' "$live"; then
         if grep -q '"xm":{[^}]*"why":"the printer is not idle"' "$live"; then
             echo "printer is not idle (return to the main screen on the printer touchscreen)"
@@ -345,7 +361,7 @@ cmd_apply() {
 
     {
         for f in app0.sh mod/www mod/VERSION mod/BUILD mod/TARGET mod/hook.sh \
-                 mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/cfw_pub.key \
+                 mod/sgwebd.tcl mod/libsgtap.so mod/sgcam mod/sgverify mod/sgbootmark mod/orbitos.png mod/cfw_pub.key \
                  mod/machlib.tcl mod/machguard.tcl mod/machwatch.sh \
                  mod/stock_restore.sh mod/cfw_update.sh mod/gauge_mode.sh \
                  mod/gauge_5hz.bin mod/gauge_40hz.bin mod/cs1237_fix.ko \
@@ -499,6 +515,9 @@ cmd_apply() {
     fi
 
     sync
+    if [ ! -f "$mod_dir/bootmark_disable" ] && [ -x "$mod_dir/sgbootmark" ] && [ -f "$mod_dir/orbitos.png" ]; then
+        "$mod_dir/sgbootmark" "$customer_dir" "$cur_target" "$mod_dir/orbitos.png" >/dev/null 2>&1 || true
+    fi
     rm -rf "$stage_dir"
 
     printf 'APPLIED=%s\nBUILD=%s\nNEED_POWER_CYCLE=%s\nNEED_SGWEBD_RESTART=%s\nBACKUP=%s\nGAUGE_AUTO40=0\nGAUGE_AUTO40_VER=\n' \

@@ -30,8 +30,16 @@ No endorsement or rights to vendor firmware are included.
 ## Contributions
 
 Only submit work you have the right to share. Identify third-party
-material and its license in your pull request. Community contributions
-remain under the [OrbitOS Non-Commercial License 2.0](LICENSE) unless agreed otherwise.
-Contributors retain their copyright. Before including a contribution in a
-commercial license, the maintainer must obtain separate written permission
-covering commercial sublicensing or exclude that contribution.
+material and its license in your pull request. Contributors retain their
+copyright. By submitting a contribution (such as a pull request or patch)
+after the date of this clause, you grant the maintainer (Patrykvel) a
+worldwide, non-exclusive, royalty-free, perpetual, irrevocable license to
+use, copy, modify, distribute, and sublicense your contribution, including
+under the [OrbitOS Non-Commercial License 2.0](LICENSE) and under separate
+commercial licenses.
+
+Contributions submitted before this clause remain under the
+[OrbitOS Non-Commercial License 2.0](LICENSE) unless agreed otherwise;
+before including an earlier contribution in a commercial license, the
+maintainer must obtain separate written permission covering commercial
+sublicensing or exclude that contribution.

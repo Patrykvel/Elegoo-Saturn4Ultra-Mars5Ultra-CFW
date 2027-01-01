@@ -924,6 +924,14 @@
                 <span class="sub">LCD placement rings (UV off)</span>
                 <button type="button" class="btn" id="lvlblinkbtn" data-tip-t="2 Hz No-UV LCD Targets" data-tip-d="Blinks 5 puck placement targets on the LCD at 2 Hz with UV completely OFF (0%) so you can position the puck accurately">LCD Targets: Off</button>
               </div>
+              <div class="lvl-ctlrow">
+                <span class="sub">Lift between points</span>
+                <div class="seg" id="lvllift" role="group" aria-label="Plate height between points">
+                  <button type="button" data-lift="40">40 mm</button>
+                  <button type="button" data-lift="60">60 mm</button>
+                  <button type="button" data-lift="100" class="on">100 mm</button>
+                </div>
+              </div>
               <div class="sub lvl-statusline" id="lvlst">Idle</div>
             </div>
 
@@ -1422,11 +1430,12 @@
       </div>
       <label class="hsw"><span>Auto-check for OrbitOS updates<span class="sub d-blk">Checks GitHub from your browser on page load (5 min cache; printer stays offline).</span></span><input type="checkbox" id="cfwautosw" role="switch" checked></label>
       <div class="msrow">
-        <div class="minw0"><div class="fw5">Number format</div><div class="sub">Thousands separator for force and sensor values. The decimal mark is always a point. Saved in this browser.</div></div>
-        <div class="seg" id="numfmt" role="group" aria-label="Thousands separator">
-          <button type="button" data-nf="comma" aria-pressed="false" aria-label="Comma">1,740</button>
-          <button type="button" data-nf="space" aria-pressed="false" aria-label="Space">1&nbsp;740</button>
-          <button type="button" data-nf="none" aria-pressed="false" aria-label="None">1740</button>
+        <div class="minw0"><div class="fw5">Number format</div><div class="sub">Thousands and decimal separators for displayed values. Saved in this browser.</div></div>
+        <div class="seg" id="numfmt" role="group" aria-label="Number format">
+          <button type="button" data-nf="comma" aria-pressed="false" aria-label="Comma thousands, dot decimal">1,740.5</button>
+          <button type="button" data-nf="space" aria-pressed="false" aria-label="Space thousands, dot decimal">1&nbsp;740.5</button>
+          <button type="button" data-nf="none" aria-pressed="false" aria-label="No thousands separator, dot decimal">1740.5</button>
+          <button type="button" data-nf="eu" aria-pressed="false" aria-label="European: space thousands, comma decimal">1&nbsp;740,5</button>
         </div>
       </div>
       <div class="msrow" id="scrrow" hidden>

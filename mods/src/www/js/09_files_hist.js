@@ -196,7 +196,13 @@ $("flist").addEventListener("click", async e => {
       if (rem) loadProfiles();
     } catch (err) {
       if (/refused \(code /i.test(err.message) && typeof alertShow === "function") {
-        alertShow([{key: -3, t: null, m: `Could not start ${f.name}: ${err.message}. Check the printer touchscreen — a confirmation dialog (e.g. Print Complete or warning) may need to be confirmed first.`, d: "", layer: -1}]);
+        alertShow([{
+          key: -3, k: "start", tone: "warn", t: null,
+          m: `Could not start ${f.name} right now.`,
+          hint: "Make sure the printer is idle and no confirmation prompt (such as Print Complete or a warning) is waiting on the printer touchscreen.",
+          d: err.message,
+          layer: -1
+        }], "Could Not Start Print", "warn");
       }
       toast("Start failed: " + err.message, true);
     }

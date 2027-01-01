@@ -352,6 +352,7 @@ tr:last-child td{border-bottom:none}
       <li><a href="#tilt-speed">9. Tilt Speeds, Quiet &amp; Z Rise</a></li>
       <li><a href="#dynamic-lift">10. Dynamic Lift &amp; Suction Guard</a></li>
       <li><a href="#dynamic-tilt">11. Dynamic Tilt (Early Reversal)</a></li>
+      <li><a href="#full-auto">11a. Full Auto vs. Manual Presets</a></li>
     </ol>
 
     <div class="toc-grp">4 · Calibration &amp; Accuracy</div>
@@ -766,6 +767,45 @@ tr:last-child td{border-bottom:none}
       </p>
     </section>
 
+    <section class="doc-sec" id="full-auto">
+      <div class="sec-kicker">Group 3 · Tilt Control</div>
+      <h2><span class="num">11a</span> Full Auto vs. Manual Presets</h2>
+      <p>For a first print, open <strong>Tilt Control</strong>, switch on <strong>Full Auto</strong> and select <strong>Balanced</strong>. The switch decides who sets the tuning values. The three buttons tell Full Auto how gently to handle the print.</p>
+
+      <h3>What changes when I select Fast?</h3>
+      <ul>
+        <li><strong>Full Auto → Fast</strong> lets OrbitOS adjust all four controls together on each layer. Switch Full Auto off to return to your saved Manual settings.</li>
+        <li><strong>Manual → Load Fast</strong> replaces the settings in all four tabs once you confirm. You stay in Manual and can tune each value yourself. Dynamic features still respond to the sensor within your settings. Choose this route if, for example, you want a fast peel but a longer minimum wait.</li>
+      </ul>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Full Auto preset</th><th>Default stress setting</th><th>When to use it</th></tr></thead>
+          <tbody>
+            <tr><td>Delicate</td><td>260 g/cm²</td><td>Fine supports, fragile miniatures or brittle resin. The controller slows down at lower forces.</td></tr>
+            <tr><td>Balanced</td><td>400 g/cm²</td><td>Everyday prints or a new resin. Start here while you check how the model releases.</td></tr>
+            <tr><td>Fast</td><td>540 g/cm²</td><td>Sturdy models with reliable supports. Allows higher peel forces before slowing down.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Why does the speed change even on Fast?</h3>
+      <p>Imagine the first solid floor above a forest of thin supports. More resin now touches the film at once. Full Auto can slow the start of the peel before the force rises, then speed up after separation. It uses layer geometry and force readings to adjust:</p>
+      <ul>
+        <li><a href="#dynamic-lift">Dynamic Lift</a> — the force limit and starting speed for the peel.</li>
+        <li><a href="#tilt-speed">Tilt Speed</a> — how quickly the vat finishes opening and slows down on return.</li>
+        <li><a href="#dynamic-tilt">Dynamic Tilt</a> — how far the vat must travel before it can reverse. An uncertain release can require the full stroke.</li>
+        <li><a href="#dynamic-wait">Dynamic Wait</a> — how long to let resin settle before UV exposure, accounting for sensor noise and estimated resin viscosity.</li>
+      </ul>
+
+      <h3>How to read the live limits</h3>
+      <figure class="shot" style="max-width:565px">
+        <img src="screenshots/full_auto.png" alt="Full Auto set to Fast with a Dynamic Lift limit of 2210 g and a last tilt angle of 51 degrees" loading="lazy">
+        <figcaption>Fast is selected. The four rows show the settings in use for this print.</figcaption>
+      </figure>
+      <p><strong>540 g/cm²</strong> is the Fast preset’s force allowance per unit of effective peel area. <strong>1.1 cm²</strong> is the estimated area peeling at once. The calculation also includes a sensor baseline and a minimum allowance equivalent to 3.5 cm². With a 320 g baseline, this small layer gets a limit of <strong>320 + 540 × 3.5 = 2210 g</strong>.</p>
+      <p>All three Full Auto presets cap the calculated limit at <strong>8000 g on Saturn 4 Ultra 12K and 16K</strong> and <strong>5000 g on Mars 5 Ultra</strong>. Manual’s <strong>Load Fast</strong> starts with an editable 4000 g ceiling. These limits guide speed adjustments. A measured force spike can still exceed them.</p>
+    </section>
+
     <!-- ===================================================== -->
     <!-- GROUP 4: CALIBRATION & DIMENSIONAL ACCURACY           -->
     <!-- ===================================================== -->
@@ -988,19 +1028,20 @@ tr:last-child td{border-bottom:none}
       <h3>Preparation (Built-In Puck &amp; Optional Spacers)</h3>
       <ul>
         <li><strong>Print the Domed Calibration Puck (<code>_cfw_level_puck_5mm.goo</code>):</strong> Click <strong>Upload &amp; Print Domed Calibration Puck</strong> right in the Bed Leveling tab. Its spherical top guarantees one clean point of contact even on a badly tilted plate.</li>
-        <li><strong>Optional 3 mm Leveling Spacers:</strong> Enable <strong>6&times; 3 mm Leveling Spacers</strong> to include 4 spacers (+ 2 spares) alongside the puck in the exact same print (0 extra minutes) — or download <code>cfw_level_spacer_3mm.stl</code> to print them on an FDM printer in PETG/ABS/ASA. Installing 4 spacers on the corner leveling posts gives you smooth up-and-down adjustment range in both directions (tighten gently to a light stop, then back each screw out 3 turns / 1.5 mm).</li>
+        <li><strong>Optional 3 mm Leveling Spacers:</strong> Enable <strong>6&times; 3 mm Leveling Spacers</strong> to include 4 spacers (+ 2 spares) alongside the puck in the exact same print (0 extra minutes) — or download <code>cfw_level_spacer_3mm.stl</code> to print them on an FDM printer in PETG/ABS/ASA. Installing 4 spacers on the corner leveling posts gives you smooth up-and-down adjustment range in both directions (tighten gently to a light stop, then back each M4 screw out 2 turns / 1.4 mm).</li>
+        <li><strong>Steel Washer Alternative (no plastic creep):</strong> Printed spacers sit under constant spring load and may creep over time. If your screw heads (<code>~7.4 mm</code>) do not seat cleanly on the wider housing hole (<code>~8.8 mm</code>), you can use steel washers instead: a larger washer (<code>~2.5 mm</code> thick, or stacked) glued to the housing, plus a smaller washer under the screw head that turns with the screw. Use a <strong>&Oslash;6.25&ndash;6.4 mm inner hole</strong> (standard <strong>M6</strong> washer = <code>6.4 mm</code> ID) so it clears the <code>~6.0 mm</code> (<code>5.97 mm</code>) screw shank freely without binding while bridging the housing hole.</li>
       </ul>
 
       <h3>Running the 7-Step Wizard (~5 Minutes)</h3>
       <ol class="steps">
         <li>Remove the resin vat completely, wipe the LCD glass and build plate dry and spotless, click <strong>Home Z Axis</strong>, then <strong>Lift Plate to 100 mm</strong> for plenty of hand room.</li>
         <li>Turn on <strong>2 Hz No-UV LCD Targets</strong> — safe blinking rings appear directly on the LCD (with UV LEDs completely OFF at <code>0%</code> and fans off) so you know the exact millimeter spot for Center, Front-Left, Front-Right, Back-Left, and Back-Right.</li>
-        <li>Place your domed puck on the blinking ring and click <strong>Measure Active Target</strong>. The plate tares in air, descends gently (<code>7 &rarr; 3 &rarr; 0.15 mm/s</code>), stops cleanly at <code>150 g</code>, records Z, and lifts back to <code>100 mm</code>. (An <strong>Emergency Stop Probe</strong> button is always one tap away.)</li>
+        <li>Place your domed puck on the blinking ring and click <strong>Measure Active Target</strong>. The plate tares in air, descends gently (<code>7 &rarr; 3 &rarr; 0.15 mm/s</code>), stops cleanly at <code>150 g</code>, records Z, and lifts back to the height set in <strong>Lift between points</strong> (<code>40</code>, <code>60</code> or <code>100 mm</code>, default <code>100 mm</code>; always at least <code>30 mm</code> above contact). (An <strong>Emergency Stop Probe</strong> button is always one tap away.)</li>
         <li>On <strong>Step 7 (Adjust)</strong>, turn each corner Allen screw exactly like a clock face:
           <ul>
-            <li><code>01:00 CW</code> = 1 hour clockwise (<code>30&deg;</code>, one-twelfth of a full turn).</li>
-            <li><code>00:30 CCW</code> = half an hour counter-clockwise (<code>15&deg;</code>).</li>
-            <li><code>03:00 CW</code> = quarter turn clockwise (<code>90&deg;</code>).</li>
+            <li><code>01:00 CW</code> = one full turn clockwise (<code>360&deg;</code>).</li>
+            <li><code>00:30 CCW</code> = half a turn counter-clockwise (<code>180&deg;</code>).</li>
+            <li><code>00:15 CW</code> = quarter turn clockwise (<code>90&deg;</code>).</li>
           </ul>
         </li>
         <li>Tap <strong>Re-Probe Single Corner</strong> (to check just one adjusted corner immediately) or <strong>Re-Probe 4 Corners</strong>. Once all 4 corners are within ~<code>0.02&ndash;0.05 mm</code>, click <strong>Save Leveling Result</strong> so the measurement persists across reboots.</li>
@@ -1236,7 +1277,7 @@ tr:last-child td{border-bottom:none}
             <tr><td><strong>Force Sensor 40 Hz (16K)</strong></td><td>Stock <code>5 Hz</code></td><td>Switch to <code>40 Hz</code> + power cycle for best accuracy; switch back to <code>5 Hz</code> before stock restore.</td></tr>
             <tr><td><strong>Job CSV Logging</strong></td><td><code>ON</code></td><td>Records <code>sglog/</code> sessions for Telemetry Studio.</td></tr>
             <tr><td><strong>Auto-check OrbitOS Updates</strong></td><td><code>ON</code></td><td>Browser checks GitHub (5-min cache); printer stays offline.</td></tr>
-            <tr><td><strong>Number Format</strong></td><td><code>1,740</code></td><td>Thousands separator on the dashboard: comma, space (<code>1 740</code>) or none (<code>1740</code>). Saved per browser; inputs, commands and logs are not affected.</td></tr>
+            <tr><td><strong>Number Format</strong></td><td><code>1,740.5</code></td><td>Thousands and decimal separators on the dashboard: <code>1,740.5</code>, <code>1 740.5</code>, <code>1740.5</code>, or European <code>1 740,5</code> (space thousands, comma decimal). Saved per browser; inputs, commands and logs are not affected.</td></tr>
             <tr><td><strong>Force Chart on the Printer Screen</strong></td><td><code>OFF</code></td><td>Mars 5 Ultra Rev B: a &ldquo;Force chart&rdquo; button on the print page of the touch screen opens a live chart of the last ~4 layers. The cross closes it. Display only.</td></tr>
             <tr><td><strong>Telnet (Port 23)</strong></td><td><code>OFF</code></td><td>Keep OFF unless actively debugging over local LAN.</td></tr>
             <tr><td><strong>Color Theme</strong></td><td><code>Auto (System)</code></td><td>3 dark (<em>Midnight Glass</em>, <em>Carbon Amber</em>, <em>Space Graphite</em>) + 3 light (<em>Silver Frost</em>, <em>Titanium Mist</em>, <em>Sandstone Glass</em>).</td></tr>

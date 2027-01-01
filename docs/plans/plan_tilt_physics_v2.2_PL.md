@@ -1,0 +1,61 @@
+**Język:** [English *(primary)*](plan_tilt_physics_v2.2.md) · Polski
+
+# Plan: Tilt Physics v2.2 — Lepkość niezależna od geometrii, telemetria i kalibracja wielożywicowa
+
+**Status:** Szkic / Roadmapa *(kontynuacja ukończonego Tilt Physics v2.1 / `v1.5.7`)*  
+**Poprzednik:** [plan_tilt_physics_v2.1_PL.md](plan_tilt_physics_v2.1_PL.md) · **Centrum wiedzy:** [tilt_physics_notes_PL.md](../tilt_physics_notes_PL.md) · **Baza logów:** [tilt_log_cases_PL.md](../tilt_log_cases_PL.md)
+
+---
+
+## 1. Motywacja i kontekst
+
+Tilt Physics v2.1 zrealizowało cele szybkości, bezpieczeństwa i bloomingu na `s4u12k_revB` (`−9,5%` czasu po korekcie ekspozycji na `DD_Pumpkin_Lychee`, `0` `WAIT_MAX`, `0` `LOW_Z_FAST_RETURN`, `0` `pull_guard`, `brake_dist = 1,90°`).  
+Zostały **3 konkretne obszary**, których nie warto stroić „w ciemno” przed zebraniem logów z rzadszej żywicy oraz Mars 5 Ultra:
+
+1. **Zależność `t_tail` od wielkości wyspy (`max_isl_cm2`) w `sgauto_update_viscosity()` (`Z >= 5 mm`):**  
+   Z prawa Stefana ($\tau \propto \eta R^4 / (k h^3)$) czas połowicznego zaniku `t_tail` rośnie wraz z promieniem wyspy $R$. Obecnie `v_t = 0.55 + t_tail / 420.0` traktuje tak samo lity klocek `20 cm²` i ściankę `1,5 cm²`, więc **ta sama żywica** wypada jako „gęstsza” na dużych przekrojach.
+2. **Brak kolumny `visc_idx` w `peel_log.csv`:**  
+   `visc_idx` / `visc_cls` / `visc_tail_ms` widać na żywo w `/api/status` i WebGUI, ale nie są zapisywane warstwa po warstwie w `peel_log.csv`, co utrudnia analizę spadku lepkości przy nagrzewaniu kuwety bez odtwarzania w symulatorze SIL.
+3. **Wykorzystanie czystego `SGCURVE_F_CHATTER` i weryfikacja Mars 5 Ultra na żywo:**  
+   Po poprawce symetrycznej (`2 * min(|df1|, |df2|)`) fałszywe alarmy `chatter_g` spadły z `300 → 3` na `DD_Pumpkin`. Możemy bezpiecznie ocenić łagodne zwalnianie przy kolejnych prawdziwych warstwach `chatter`, a także potwierdzić telemetrię M5U (`SG_PEEL_PEAKMIN = 180 g`, `sq_scale = 0,625`).
+
+---
+
+## 2. Planowane pakiety prac
+
+### 2.1 Telemetria lepkości per warstwa (`sglog.c`, `peel_log.csv`, Telemetry Studio)
+- Dopisać kolumny `visc_idx` (float, 2 miejsca po przecinku) i `visc_tail_ms` (int) na końcu nagłówka `peel_log.csv` (z pełną kompatybilnością wsteczną dla starszych parserów i Tilt Sim Lab).
+- Dodać opcjonalny ślad `visc_idx` w Telemetry Studio (`mods/src/www/js/`), aby widzieć rozrzedzanie żywicy w miarę nagrzewania kuwety.
+- Zaktualizować Tilt Sim Lab (`sim/io.py`) pod odczyt nowych kolumn.
+
+### 2.2 Normalizacja estymatora lepkości względem geometrii (`sgauto.h`)
+- **Warunek wstępny (dane Etapu 0):** zebrać 2–3 pełne logi z tej samej drukarki na żywicach o wyraźnie różnej lepkości:
+  - **Rzadka / szybka żywica** (np. wodnozmywalna lub rzadka ABS-like @ 25–30 °C),
+  - **Żywica standardowa** (świeża ABS-like / 8K),
+  - **Gęsta żywica** (istniejące logi `Anycubic ECO` / `KorokDiorama`).
+- Dopasować współczynnik normalizacji $f(A_{\text{isl}})$ dla `t_tail` w korpusie (`Z >= 5 mm`) z klamrami bezpieczeństwa (bez wzmacniania drobnych podpór `< 1,0 cm²` i bez zaniżania dużych monolitów):
+  - Cel: `visc_idx` utrzymuje się w pasmie `±0,10` przy przejściu ze ścianek `2 cm²` na lite przekroje `20 cm²` przy stałej temperaturze żywicy.
+- Zachować ochronę `t_tail_censored` (`>= 800 ms`) i skalowanie `sgauto_sq_scale()` (`1,0` S4U / `0,625` M5U).
+
+### 2.3 Łagodne zwalnianie przy kolejnych warstwach `SGCURVE_F_CHATTER` (`sgcurve.h`, `sgdl.c`, `sgtilt.c`)
+- Po wyeliminowaniu artefaktów narożnikowych sprawdzić, czy `>= 2` kolejne warstwy z `SGCURVE_F_CHATTER` powinny lekko obniżyć `S1` (np. `× 0,90`, nie poniżej `static_floor`) obok obecnego `ramp_hold = 2`.
+- Potwierdzić zero fałszywych zadziałań na `DD_Pumpkin v2.1`, `auto_mode_test`, `Aaliyah` oraz szybszą ochronę na `KorokDiorama`.
+
+### 2.4 Weryfikacja Mars 5 Ultra (`m5u_*`) na żywych logach
+- Przeanalizować pierwsze pełne logi `peel_log.csv` z `m5u_revA/B` na v2.1 (`v1.5.7+`):
+  - potwierdzić próg `SG_PEEL_PEAKMIN = 180 g` na rzadkiej i gęstej żywicy,
+  - potwierdzić działanie `sq_scale = 0,625` (Low-Z Stefan guard oraz bramki lepkości `500/200 g`),
+  - potwierdzić, że `SP_BRAKE_DEFF_INIT = 1400 deg/s²` usuwa zbyt wczesne hamowanie na `L51`.
+
+### 2.5 Opcjonalnie: zewnętrzny raport „soft brake”
+- Jeśli pojawią się zewnętrzne logi (`start_ds, s2_cmd_ds, gate_deg, brake_deg, stop_deg, tilt_reason`) pokazujące dobieg `> 5°`, zweryfikować opóźnienie czujnika `5 Hz`, adaptację `SP_BRAKE_DEFF` i przejście `S2`.
+
+---
+
+## 3. Bramki walidacji (obowiązkowe przed wydaniem)
+
+- [ ] **Etap 0 — Dane wielożywicowe i M5U:** zebrać log rzadkiej żywicy + żywy log M5U; dopisać do [tilt_log_cases.md](../tilt_log_cases.md) / `_PL.md`.
+- [ ] **Etap 1 — Telemetria (`peel_log.csv`):** dodać kolumny `visc_idx` / `visc_tail_ms`, sprawdzić kompatybilność Tilt Sim Lab i WebGUI (`check_www.sh`).
+- [ ] **Etap 2 — Kod C i testy jednostkowe:** wdrożyć normalizację `t_tail` po `max_isl_cm2` + opcjonalne hamowanie po `chatter`; przejść wszystkie testy hostowe ASan/UBSan (`sgautotest` S4U + M5U, `sgcurvetest`, `sgdltest`, `sgpeeltest`) i build ARM `s4u12k_revB` (`AA=1`) bez ostrzeżeń.
+- [ ] **Etap 3 — Bramka Tilt Sim Lab (Test A/B):** `0` nowych alertów `HIGH`, `0` `EARLY_STOP` / `OVERLOAD_RUN`, stabilny `visc_idx` przy zmianach `max_isl_cm2`.
+- [ ] **Etap 4 — Druk weryfikacyjny 1:1 i dokumentacja:** weryfikacja na drukarce + aktualizacja [tilt_physics_notes.md](../tilt_physics_notes.md), [tilt_log_cases.md](../tilt_log_cases.md) i [STATUS.md](../../STATUS.md).

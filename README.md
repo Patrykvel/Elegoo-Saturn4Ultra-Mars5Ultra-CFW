@@ -8,7 +8,7 @@
 **Closed-loop 40 Hz dynamic resin printing, real-time LCD/RLE processing, a built-in browser STL calibration slicer, and a frosted-glass local web dashboard (Desktop & Mobile) for Elegoo Saturn 4 Ultra & Mars 5 Ultra.**
 
 <p>
-  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.6-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
+  <a href="https://github.com/Patrykvel/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/releases/latest"><img src="https://img.shields.io/badge/Latest%20OrbitOS-v1.5.7-2563eb?style=flat-square" alt="Latest OrbitOS Release" /></a>
   <img src="https://img.shields.io/badge/Targets-6%20(16K%20%C2%B7%2012K%20%C2%B7%20M5U%20Rev%20A%2FB)-0f766e?style=flat-square" alt="6 Supported Targets" />
   <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20LAN-334155?style=flat-square" alt="100% Local LAN" />
   <img src="https://img.shields.io/badge/License-OrbitOS_Non--Commercial_2.0-6366f1?style=flat-square" alt="OrbitOS Non-Commercial License 2.0" />
@@ -92,6 +92,27 @@ Every feature can be toggled independently — even **mid-print** (changes queue
 * **Live & Post-Print Replay:** Streams from layer 1 during active prints, replays any archived job from `sglog/` (automatic per-job `.peel.csv` archival), or opens local `.csv` + `.peel.csv` files via drag-and-drop.
 * **True 40 Hz Min/Max Force Envelope:** No short suction spike is ever averaged away — plots force envelope alongside solid area (`cm²`), islands, peel chord, Dynamic Wait, cycle/cure time, release/return speeds, Dynamic Tilt angles, Dynamic Lift factor, Auto-Slow start speed, vat temp (16K), and CPU load.
 * **Fast Diagnostics:** Drag-to-zoom across both charts, overview brush minimap, 5 instant view presets (`Overview`, `Peel & Force`, `Wait & Settle`, `Speeds & Tilt`, `Geometry`), automatic **anomaly jump pills** (Top-3 peaks, Max Wait, No-Peel, Slowed), per-layer **Algorithm Inspector**, mobile chart fullscreen, **1-click 4K PNG**, and **CSV/ZIP export**.
+
+</details>
+
+<details>
+<summary><b>Full Auto Tilt Control</b> — <i>When to use Delicate, Balanced or Fast, and how Manual presets differ</i></summary>
+
+<p align="center">
+  <img src="docs/screenshots/full_auto.png" width="360" alt="Full Auto on Fast with the live Dynamic Wait, Tilt Speed, Dynamic Lift and Dynamic Tilt settings" />
+</p>
+
+**Start with Full Auto → Balanced.** OrbitOS uses layer geometry and force readings to adjust Dynamic Wait, Tilt Speed, Dynamic Lift and Dynamic Tilt together on every layer. Even on Fast, it can slow down where thin supports meet a solid floor.
+
+| Full Auto preset | Default stress setting | Best for |
+|---|---|---|
+| Delicate | 260 g/cm² | Thin supports and brittle resin |
+| Balanced | 400 g/cm² | Everyday prints and new resins |
+| Fast | 540 g/cm² | Sturdy models with reliable supports |
+
+**Manual → Load Fast** copies starting values into all four tabs once, replacing your Manual settings after confirmation. Use it to tune individual values. Switching Full Auto off restores your saved Manual settings.
+
+The screenshot shows a **2210 g** limit for one layer. Full Auto caps the calculated limit at **8000 g** on both Saturn 4 Ultra models and **5000 g** on Mars 5 Ultra. [See how the limit is calculated in the user manual](https://patrykvel.github.io/Elegoo-Saturn4Ultra-Mars5Ultra-CFW/manual.html#full-auto).
 
 </details>
 

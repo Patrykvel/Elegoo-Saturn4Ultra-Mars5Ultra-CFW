@@ -3,12 +3,14 @@
 Główny dokument architektury, ukończonych funkcji oraz zaplanowanej roadmapy custom firmware (CFW) dla **Elegoo Saturn 4 Ultra (12K / 16K)** i **Mars 5 Ultra (9K)** (Rev A / Rev B = **6 targetów**).  
 Bieżący postęp sesji i najbliższe kroki są śledzone wyłącznie w [`STATUS.md`](../../STATUS.md).  
 Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
-- **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (wdrożony: dynamiczny limit `g/cm²` × aktywny pas frontu Y, waveform `F(θ)`, 18 kodów decyzji)
-- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — Full Auto Tilt Physics v2, wdrożone sterowanie i [przewodnik wizualny](../tilt_physics_v2_PL.pdf)
+- **[`plan_full_auto_tilt.md`](plan_full_auto_tilt.md)** — tryb *Full Auto Tilt Control* (historyczny plan v1, wdrożony: dynamiczny limit `g/cm²` × aktywny pas frontu Y, waveform `F(θ)`, 18 kodów decyzji)
+- **[`plan_tilt_physics_v2.md`](plan_tilt_physics_v2.md) / [`PL`](plan_tilt_physics_v2_PL.md)** — Full Auto Tilt Physics v2.0, wdrożone sterowanie i [przewodnik wizualny](../tilt_physics_v2_PL.pdf)
+- **Tilt Physics v2.1** ([PL](plan_tilt_physics_v2.1_PL.md) / [EN](plan_tilt_physics_v2.1.md)) — zakończone etapy 0–4. [Zasady zmian i walidacji](../tilt_physics_notes_PL.md) oraz [przypadki testowe](../tilt_log_cases_PL.md).
+- **Tilt Physics v2.2** ([PL](plan_tilt_physics_v2.2_PL.md) / [EN](plan_tilt_physics_v2.2.md)) — szkic kolejnej iteracji, obejmujący telemetrię lepkości i kalibrację na różnych żywicach.
 - **[`plan_anti_warp.md`](plan_anti_warp.md)** — silnik *Anti-Warp* (wdrożony: 2/3-pass partial exposure w strumieniu SPI RLE + Calibration Zone)
 - **[`plan_lumen_format.md`](plan_lumen_format.md)** — obsługa otwartego formatu druku *LUMEN (`v1.0`)* (wdrożony: `sglumen` + `sglumen_rt.c` + `MULTI_SECTOR`)
 
-**Punkt wyjścia:** `RELEASE V1.5.4+` (`main`, zweryfikowane `1,372/1,372` słowa sygnatur na 6/6 targetach)  
+**Punkt wyjścia:** `RELEASE V1.5.6` (`main`, zweryfikowane `1,378/1,378` słowa sygnatur na 6/6 targetach)<br>
 **Specyfikacja sprzętu i macierz możliwości (`SG_*`):** [`docs/printers/README.md`](../printers/README.md) · **Architektura:** [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md)
 
 ---
@@ -39,7 +41,7 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 ## 3. Funkcje wdrożone (Gotowe)
 
 ### 3.1 Platforma, bezpieczeństwo, aktualizacje i system
-- [x] **6/6 targetów z kontraktem `SG_*` (`sgaddr.h`, `tools/targets.py`, `check_addrs.py`)** — 100% weryfikacji sygnatur (`1,372/1,372` słów), zero `#ifdef` na modele w modułach funkcji.
+- [x] **6/6 targetów z kontraktem `SG_*` (`sgaddr.h`, `tools/targets.py`, `check_addrs.py`)** — 100% weryfikacji sygnatur (`1,378/1,378` słów), zero `#ifdef` na modele w modułach funkcji.
 - [x] **Patch busy-loopów CPU (`tools/patch_cpu.py`)** — obniżenie obciążenia CPU na wszystkich 6 binarkach `chitu` (UI sleep, skan kamery, UDP poll, poprawka wznowienia po „low resin”).
 - [x] **Tensometr 40 Hz na wszystkich drukarkach (`sglog.c`, `tools/patch_cs1237.py`, `gauge_mode.sh`)** — natywne 40 Hz CS1237 na 12K/M5U z 2-stopniowym filtrem anty-glitchowym (hold-off 10 próbek + rekurencyjna `median3`) oraz bezpieczny, przełączany na żywo z WebGUI tryb IRQ `5 Hz ↔ 40 Hz` na 16K.
 - [x] **Upload plików `> 2 GB` (`sgtap.c`)** — poprawka limitu 2 GB w stockowym `chitu`.
@@ -55,7 +57,8 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 - [x] **Unified Tilt Control — `Tilt Speed Profile` (`sgtilt.c`)** — naprawa stockowego błędu 2-stopniowego tiltu (TMC5130/fq6630), profile 1/2-stopniowe Release i Return (`10–144 °/s`, blok `1..N` i `>N`, działanie także w trybie Fast przez `T_PROFPTR`), **Slow Layers** per plik z opcjonalnym sygnałem dźwiękowym, ręczny **X Move** oraz **Quiet Tilt Motor** (`PWM_FREQ 1→0`, ~31 kHz).
 - [x] **Dynamic Lift + Auto-Slow (`sgdl.c`, `sgtilt.c`)** — adaptacyjna prędkość startu odrywania (`10 °/s` → sufit) z deadbandem `75–100%` limitu, proporcjonalnym krokiem w dół, łagodnym ramp-upem `+6%` i pre-spowolnieniem **Auto-Slow** przy nagłym skoku pełnej wyspy (`max_island_cm2`) z zamkniętopętlowym *early-exit* (`< 55%` limitu) i płynnym soft-handoffem na warstwie `N+1`.
 - [x] **Dynamic Tilt — Adaptacyjny kąt skoku (`sgpeel.c`, `sgtilt.c`)** — zunifikowany detektor oderwania (Option A, wspólny dla Lift i Tilt), płynne hamowanie sprzętowe `VMAX = 0` i synchronizacja `axis->cur_steps` (`45°–140°`), **Geometry Gate** z RLE (dźwignia zawiasu + ochrona wieloczęściowa), kalibrowana podłoga wyporności z masy stołu (`0.27 × plate_g` + live `sp_peakmin_with_buoy`), `reb_lost` / `sec_pull` guard, `skip_vfast` (limit `50 °/s` przed hamowaniem), opcjonalny **Snap-off finish (`12°`)**, 18 kodów przyczyny zatrzymania (`tilt_reason`), logowanie `peel_log.csv` + per-job `.peel.csv.gz`.
-- [x] **Full Auto Tilt Control & Waveform Scanner (`sgauto.h`, `sgcurve.h`, `sgtilt.c`, `sgpeel.c`, `sgdl.c`, `sgwait.c`, WebGUI)** — nieinwazyjna nakładka `Full Auto | Manual` z presetami `Delicate / Balanced / Tough`, dynamiczny limit siły `g/cm² × eff_peel_cm2`, `Auto-N` (raft), SNR-adaptacyjne parametry, adaptacyjne prędkości Release/Return, automatyczna koordynacja z Suction Cup Detector i Dynamic Wait, analiza fali oderwania `F(θ)` (`Peel Curve`, `shape_r`, `work`, `chatter`, `M-peak`), panel Cool Cyan + `Peel Curve` & `Signals` na Overview.
+- [x] **Full Auto Tilt Control & Waveform Scanner (`sgauto.h`, `sgcurve.h`, `sgtilt.c`, `sgpeel.c`, `sgdl.c`, `sgwait.c`, WebGUI)** — nieinwazyjna nakładka `Full Auto | Manual` z presetami `Delicate / Balanced / Fast`, dynamiczny limit siły `g/cm² × eff_peel_cm2`, `Auto-N` (raft), SNR-adaptacyjne parametry, adaptacyjne prędkości Release/Return, automatyczna koordynacja z Suction Cup Detector i Dynamic Wait, analiza fali oderwania `F(θ)` (`Peel Curve`, `shape_r`, `work`, `chatter`, `M-peak`), panel Cool Cyan + `Peel Curve` & `Signals` na Overview.
+- [x] **Manual v2 i profile żywic** — wczytywanie ustawień Delicate, Balanced lub Fast do ręcznej edycji, powiązanie Tilt i Wait z profilem żywicy oraz ochrona warstw bazowych przez Auto-N także przy wyłączonym Dynamic Lift.
 - [x] **Z Single Rise (`sgzlift.c`)** — zastąpienie stockowego wolnego 2-etapowego kroku Z (`0.05 mm/s`) jednym płynnym podnoszeniem podczas powrotu kadzi (`0.05–5.0 mm/s`).
 - [x] **Z-Axis Lift & Homing Control (`sgmach.c`, `sgheat.c`, `sgweb.c`, WebGUI)** — konfigurowalna prędkość podnoszenia Z po druku / pauzie / stopie / manualu (`1–12 mm/s`), tryb podnoszenia po druku (`Relative +mm` / `Always to Top`, `10–maxz mm`) oraz prędkość bazowania Z (`2–10 mm/s`, dotyk końcowy stałe `1.0 mm/s`), z trwałym zapisem `H_SAVEMACH` i auto-backupem `/api/zmotion`.
 - [x] **Plate Control & Z Monitor (`sgheat.c`, `sgzmon.c`)** — ręczny jog Z (`100 / 10 / 1 / 0.1 mm`), `Top`, `Floor` (`3 mm` / `6 mm` Flex Plate), natychmiastowy `Stop`, monitoring kroku Z w µm per warstwa oraz rejestr `LEVELS.csv`.
@@ -68,7 +71,7 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 - [x] **Per-Resin XY Shrinkage Compensation (`sgxyalg.h`, `sgefc.c`)** — niezależne skalowanie X/Y (`95–105%`) wokół środka stołu w locie w strumieniu RLE z trybami **Area-AA** (domyślny) i **Nearest** oraz detekcją przycinania krawędzi.
 - [x] **Resin Profiles z mocą UV `%` i Manual Exposure (`sgexpo.c`, `sgwebd.tcl`, WebGUI)** — profile per żywica i wysokość warstwy (`bottom`/`normal` exposure, wait, **UV Power `30–100%`** na Rev A SoC i Rev B FPGA, EFC, XY Shrinkage), ostrzeżenie o rozbieżności profilu z plikiem `.goo`, nadpisywanie czasu naświetlania na żywo w trakcie druku.
 - [x] **Exposure Calibration Studio (`12_calibration.js`, `sgmx.c`, `sgmxmask.h`)** — przeglądarkowy slicer `.stl`/`.goo`/`.ctb` w natywnej rozdzielczości LCD, 1–8 stref ekspozycji z wypukłymi **tabliczkami 3D** (`#1 1.85s · 35um · UV100%`), samouzbrajające się nagłówki `CFWMX`/`CFWEFC` przy ponownym druku, 1-click *Generate, Upload & Print*, **Spot Vat Clean** oraz **6-Zone LCD Test**.
-- [x] **Guided Bed Leveling (`sglevel.c`, `14_leveling.js`)** — 7-krokowy kreator z niskosiłowym pomiarem krążka (`100–600 g`), miganiem celownika LCD bez UV, przelicznikiem obrotów śrub w notacji zegarowej **Klipper `HH:MM`** (z wieloobrotową spiralą), wbudowanym generatorem krążka oraz testem **Low-Force 4-Paper Check**.
+- [x] **Guided Bed Leveling (`sglevel.c`, `14_leveling.js`)** — 7-krokowy kreator z niskosiłowym pomiarem krążka (`100–600 g`), miganiem celownika LCD bez UV, wyborem podniesienia stołu (40, 60 lub 100 mm), przelicznikiem obrotów śrub M4 (skok 0,7 mm) w notacji zegarowej **Klipper `HH:MM`** (z wieloobrotową spiralą), wbudowanym generatorem krążka oraz testem **Low-Force 4-Paper Check**.
 - [x] **Force Sensor Calibration Wizard (`08_layout_cal.js`, `sgweb.c`)** — 5-krokowy kreator kalibracji nachylenia `K` (`raw/g`) i masy suchego stołu `PLATE`, wykres regresji liniowej oraz automatyczne odzyskiwanie uszkodzonego zera po starcie (*boot-zero recovery*).
 
 ### 3.4 Ochrona kuwety, grzanie, chłodzenie i kamera
@@ -81,6 +84,7 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 - [x] **Kamera na żywo i Auto-Timelapse (`sgcam.c`, `sgwait.c`)** — strumień RTSP → fMP4 bez narzutu CPU przy zamkniętym podglądzie, pełne wsparcie **iOS Safari (`ManagedMediaSource`)**, natywny fullscreen oraz **Auto-Timelapse** H.264 zsynchronizowany z warstwą powyżej `Z = 40 mm` z limitem 2 GB.
 
 ### 3.5 WebGUI, Mobile Cockpit i Telemetry Studio
+- [x] **WebGUI po zakończeniu druku** — komunikat o udanym wydruku i uproszczone treści alertów. Format liczb uwzględnia wybór separatora tysięcy.
 - [x] **Modułowy frosted-glass WebGUI (`mods/src/www/` → `tools/build_www.py`, `audit_gui.py --strict`)** — 6 motywów (`Midnight Glass`, `Carbon Amber`, `Space Graphite`, `Silver Frost`, `Titanium Mist`, `Sandstone Glass` + `Auto`), skalowanie HiDPI/2K/4K, pływający sidebar, tooltipy `#sgtip`, karty drag-and-drop, domyślne tryby `Simulator` przy bezczynności i `Live layers` w trakcie druku.
 - [x] **Mobile Cockpit & Dedicated Camera Tab** — kompaktowy widok telefonu (`mob-compact`), 1-rzędowe zakładki Library, 1-ekranowe kreatory kalibracji, tryb Landscape Cockpit, fullscreen wykresów i osobna zakładka Camera.
 - [x] **Telemetry Studio & 4K PNG Export (`13_telemetry.js`)** — zsynchronizowane wykresy z pełną obwiednią 40 Hz min/max, skondensowany 4-kartowy pasek KPI (`Print`, `Peel Force`, `Tilt & Lift`, `Wait & Health`), podgląd `Max Island` / `Islands` / `Peel Stress (g/cm²)`, pigułki anomalii, stabilny 5-kolumnowy Algorithm Inspector z natywnym `Peel Curve` (i pływającym podglądem na wykresie), odtwarzanie skompresowanych logów `.csv.gz` z historii lub drag-and-drop oraz 1-click eksport **4K UHD PNG** i CSV/ZIP.
@@ -92,8 +96,9 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
 ### Faza A — Weryfikacja sprzętu i testy fizyczne *(Priorytet bieżący: P0)*
 - [ ] **A.1 Testy żywiczne Anti-Warp + Full Auto Tilt (`s4u12k_revB`)**
   - Fizyczny wydruk kuponów testowych A/B Anti-Warp (2-pass vs 3-pass) oraz pełny wydruk z łączonym Full Auto Tilt + Anti-Warp; zebranie 2–3 logów `.peel.csv.gz` jako bazy pod detekcję częściowego oderwania (B.2).
+  - Wspólny test Manual v2, ustawień Tilt/Wait z profilu żywicy i strefy kalibracji Anti-Warp.
 - [ ] **A.2 Weryfikacja Mars 5 Ultra na żywym wydruku (`m5u_revA` / `m5u_revB`)**
-  - Potwierdzenie podłogi wyporności `SG_PEEL_PEAKMIN = 180 g` i kalibracji `peel_log.csv` na fizycznym wydruku Mars 5 Ultra.
+  - Na logach z wydruku sprawdzić próg wyporności `SG_PEEL_PEAKMIN = 180 g` i skalowanie siły ściskania `sq_scale = 0,625`, w tym progi estymatora lepkości.
 - [ ] **A.3 Odbudowa Windows CFW Builder `.exe` po kolejnym release (`v1.5.5+`)**
   - Publikacja zaktualizowanego `docs/user_manual.html` na GitHub Pages (`publish-updates.yml`) oraz przebudowanie `.exe` (`build-windows-app.yml`).
 
@@ -108,7 +113,15 @@ Szczegółowe plany techniczne dużych modułów w [`docs/plans/`](.):
   - Automatyczne włączanie dzielenia ekspozycji Anti-Warp tylko na warstwach o dużym polu / długiej cięciwie (`max_island_cm2` / `chord_mm` powyżej progu), bez wydłużania czasu naświetlania drobnych podpór i detali.
 - [x] **B.5 Full Auto Tilt Physics v2 + wizualizator logów 2D/3D (`sgauto.h`, `sgdl.c`, `sgpeel.c`, `sgtilt.c`, `tools/analysis/log_audit.py`)**
   - [Plan PL](plan_tilt_physics_v2_PL.md) / [EN](plan_tilt_physics_v2.md) — limit zależny od szyjki, anti-windup, ochrona vfast, kompensacja hamowania, adaptacyjny Return S2 i Dynamic Wait.
-- [ ] **B.5a Walidacja sprzętowa** — porównanie wydruków 12K i 16K oraz potwierdzenie progu tła Mars 5 Ultra. Adaptacyjna pauza po UV pozostaje opcjonalna.
+- [ ] **B.5a Porównanie 12K i 16K** — wydruk referencyjny na 12K Rev B przeszedł kontrolę jakości. Pozostaje porównanie z 16K. Test Mars 5 Ultra opisano w A.2. Adaptacyjna pauza po UV pozostaje opcjonalna.
+- [x] **B.6 [Tilt Physics v2.1](plan_tilt_physics_v2.1_PL.md) — etapy 0–4**
+  - Kalibracja bloomingu, nowe limity i prędkości presetów, Dynamic Wait zależny od geometrii oraz wspólny dla Manual i Full Auto minimalny kąt tiltu potrzebny do napływu żywicy pod model z uwzględnieniem następnej warstwy.
+  - Poprawiona detekcja drgań (`chatter`), początkowe oszacowanie hamowania i wagi wskaźnika lepkości (60/30/10). Tilt Sim Lab skalibrowany na 7 sesjach.
+  - Na `s4u12k_revB` wydruk `DD_Pumpkin_Lychee` po wyrównaniu czasu ekspozycji był o 9,5% krótszy. Liczba zdarzeń `WAIT_MAX` spadła z 8 do 0, a `LOW_Z_FAST_RETURN` z 11 do 0.
+- [ ] **B.7 [Tilt Physics v2.2](plan_tilt_physics_v2.2_PL.md) — plan**
+  - Zapisywać `visc_idx` i `visc_tail_ms` dla każdej warstwy w `peel_log.csv`, dodać ich odczyt w Tilt Sim Lab i wykres `visc_idx` w Telemetry Studio.
+  - Zebrać 2–3 logi z jednej drukarki na żywicach o różnej lepkości, następnie sprawdzić, jak ograniczyć wpływ powierzchni wyspy na ocenę lepkości.
+  - Ocenić łagodne zwalnianie po wykryciu drgań na kolejnych warstwach. Opcjonalnie przygotować raport o hamowaniu.
 
 ### Faza C — Powiadomienia, Smart ETA, historia wydruków i PWA *(Priorytet: P1)*
 - [ ] **C.1 Lokalne powiadomienia i webhooki (`sgwebd.tcl`, WebGUI System)**

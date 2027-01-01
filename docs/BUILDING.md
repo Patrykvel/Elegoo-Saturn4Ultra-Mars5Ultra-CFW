@@ -68,8 +68,9 @@ WORK=work/m5u_v151B    VARIANT=normal tools/build_mod.sh <number>_<name>_m5u_rev
 * Output: `out/<name>/ChituUpgrade.bin` and `out/<name>/MD5SUMS`.
 * Optional switches: `RELEASE=1` (uses `mods/release/shadow`, a password file you create, instead of the dev password),
   `CPU_PATCH=0` (leave the stock busy loops of the UI thread), `CPU_UI_MS=<ms>`,
-  `BOOTMARK=1` (Mars 5 Ultra, USB image only, default 0: `tools/boot_mark.py` adds "with OrbitOS" under the logo of the
-  boot animation; the still LOGO partition picture before it stays stock).
+  `BOOTMARK=1` (all 6 targets, USB image only, default 0: `tools/boot_mark.py` adds the OrbitOS logo and name under the
+  stock logo of the boot animation — `3001..3036` on `m5u_*`, `2801..2836` on `s4u12k_*`, `2801..2851` on `s4u16k_*`;
+  the still LOGO partition picture before it stays stock).
 * The image header shows `build <number> · mod <version>` taken from the name and `mods/customer/mod/VERSION`.
 * Windows users who only want to build a ready-to-flash image from their stock `.bin` can also use the standalone
   **Saturn 4 Ultra CFW Builder** (`SGPATCH1` delta engine, see `README.md`).

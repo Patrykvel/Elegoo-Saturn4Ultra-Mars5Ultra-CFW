@@ -214,10 +214,89 @@ static void test_wait_squish_binning(void)
     assert(nb == 0);
 }
 
+static void test_calibrated_chatter_ema(void)
+{
+    struct sgcurve_state st;
+    struct sgcurve_acc a;
+
+    /* 1. KorokDiorama support chatter: peak=2200 g, clean baseline (~0 g), then ~27 g chatter triggers */
+    sgcurve_state_reset(&st);
+    for (int l = 20; l < 26; l++) {
+        feed_clean_bell(&a, 2200.0, 24.0, 60.0);
+        sgcurve_finish(&st, &a, l, 0, 8.2, 2200.0, 1);
+        assert((st.flags & SGCURVE_F_CHATTER) == 0);
+    }
+    assert(st.chatter_n == 6 && st.chatter_ema < 1.0);
+    sgcurve_acc_reset(&a);
+    for (int i = 0; i <= 30; i++) {
+        double d = i * 2.0;
+        double f = (i <= 6) ? (2200.0 * (double)i / 6.0)
+                            : (300.0 + ((i & 1) ? 9.0 : -9.0));
+        sgcurve_feed(&a, f, d);
+    }
+    sgcurve_finish(&st, &a, 26, 0, 8.2, 2200.0, 1);
+    assert(st.chatter_g >= 20.0 && st.chatter_g <= 35.0);
+    assert((st.flags & SGCURVE_F_CHATTER) != 0);
+    assert(st.chatter_n == 6 && st.chatter_ema < 1.0); /* baseline must not be poisoned */
+
+    /* 2. Noisy-machine EMA immunity: baseline ~5.5 g chatter -> 4.5x = ~24.6 g threshold */
+    sgcurve_state_reset(&st);
+    for (int l = 20; l < 26; l++) {
+        sgcurve_acc_reset(&a);
+        for (int i = 0; i <= 30; i++) {
+            double d = i * 2.0;
+            double f = (i <= 6) ? (1200.0 * (double)i / 6.0)
+                                : (300.0 + ((i & 1) ? 1.8 : -1.8));
+            sgcurve_feed(&a, f, d);
+        }
+        sgcurve_finish(&st, &a, l, 0, 8.0, 1200.0, 1);
+        assert((st.flags & SGCURVE_F_CHATTER) == 0);
+    }
+    assert(st.chatter_n == 6 && st.chatter_ema > 4.5 && st.chatter_ema < 6.5);
+
+    /* ~30 g spike triggers against ~24.6 g EMA threshold without poisoning baseline */
+    sgcurve_acc_reset(&a);
+    for (int i = 0; i <= 30; i++) {
+        double d = i * 2.0;
+        double f = (i <= 6) ? (1200.0 * (double)i / 6.0)
+                            : (300.0 + ((i & 1) ? 10.0 : -10.0));
+        sgcurve_feed(&a, f, d);
+    }
+    sgcurve_finish(&st, &a, 26, 0, 8.0, 1200.0, 1);
+    assert(st.chatter_g >= 27.0 && st.chatter_g <= 35.0);
+    assert((st.flags & SGCURVE_F_CHATTER) != 0);
+    assert(st.chatter_n == 6);
+
+    /* Moderate ~18 g bump stays below 4.5x EMA threshold -> no false positive */
+    sgcurve_acc_reset(&a);
+    for (int i = 0; i <= 30; i++) {
+        double d = i * 2.0;
+        double f = (i <= 6) ? (1200.0 * (double)i / 6.0)
+                            : (300.0 + ((i & 1) ? 6.0 : -6.0));
+        sgcurve_feed(&a, f, d);
+    }
+    sgcurve_finish(&st, &a, 27, 0, 8.0, 1200.0, 1);
+    assert(st.chatter_g >= 15.0 && st.chatter_g <= 21.0);
+    assert((st.flags & SGCURVE_F_CHATTER) == 0);
+
+    /* 3. Post-peel floor corner immunity (real DD_Pumpkin L457 shape): steep drop into +2 g flat-floor tick
+     * must NOT inflate chatter_g via asymmetric |df2 - df1| */
+    {
+        double l457[] = {9, 247, 1221, 2622, 4106, 5617, 6983, 6187, 1467, 85, 87, 73, 75, 72, 74, 73, 72, 74, 72, 73};
+        sgcurve_acc_reset(&a);
+        for (int i = 0; i < (int)(sizeof l457 / sizeof l457[0]); i++)
+            sgcurve_feed(&a, l457[i], i * 3.5);
+        sgcurve_finish(&st, &a, 28, 0, 21.3, 6983.0, 1);
+        assert(st.chatter_g < 5.0);
+        assert((st.flags & SGCURVE_F_CHATTER) == 0);
+    }
+}
+
 int main(void)
 {
     test_healthy_baseline_and_work_drop();
     test_shape_shift_chatter_and_plateau();
+    test_calibrated_chatter_ema();
     test_wait_m_peak_detector();
     test_wait_squish_binning();
     printf("sgcurvetest: all passed\n");

@@ -13,7 +13,7 @@ Host `gcc`, `python3`, and `arm-linux-gnueabihf-gcc` are all installed. If host 
 
 | Test | Covers | Type | Command |
 |---|---|---|---|
-| `sgautotest.c` | `sgauto.h` Full Auto Tilt Physics v2 (presets, raft, neck guard, viscosity index, wave feedback) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgautotest mods/src/sgtap/sgautotest.c -lm && /tmp/sgautotest` |
+| `sgautotest.c` | `sgauto.h` Full Auto Tilt Physics v2.1 (presets, raft, neck guard, viscosity index, wave feedback, S4U + M5U scaling) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgautotest mods/src/sgtap/sgautotest.c -lm && /tmp/sgautotest` **and M5U:** `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -DSP_LCD_AREA_CM2=128.0 -DSGAUTO_LCD_MM_H=80.64 -o /tmp/sgautotest_m5u mods/src/sgtap/sgautotest.c -lm && /tmp/sgautotest_m5u` |
 | `sgdltest.c` | `sgdl.c` Dynamic Lift (Manual + Full Auto anti-windup, `dl_ctl_geom_auto`, probe recovery) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgdltest mods/src/sgtap/sgdltest.c -lm && /tmp/sgdltest` |
 | `sgpeeltest.c` | `sgpeel.c` peel detector (geometry gate, brake lead `sp_deff`, `long_single`, `pure_supports`, 18 `tilt_reason` codes) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgpeeltest mods/src/sgtap/sgpeeltest.c -lm && /tmp/sgpeeltest` |
 | `sgcurvetest.c` | `sgcurve.h` peel waveform scanner (`shape_r`, `work_gdeg`, M-peak, chatter, plateau, wait tail) | host C | `gcc -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -o /tmp/sgcurvetest mods/src/sgtap/sgcurvetest.c -lm && /tmp/sgcurvetest` |
@@ -24,6 +24,7 @@ Host `gcc`, `python3`, and `arm-linux-gnueabihf-gcc` are all installed. If host 
 | `sgawtest.c` | `sgawalg.h` Anti-Warp streaming 2/3-pass partial exposure masks | host C | `gcc -O2 -Wall -Wextra -Werror -o /tmp/sgawtest mods/src/sgtap/sgawtest.c -lm && /tmp/sgawtest` |
 | `sgmxtest.c` | `sgmxmask.h` RLE masks | host C + Py | `gcc -O2 -o /tmp/sgmxtest mods/src/sgtap/sgmxtest.c && /tmp/sgmxtest DUMP.bin OUT`, then `python3 tools/analysis/mx_mask_check.py` (see header) |
 | `tools/test_diag_redaction.py` | `sgwebd.tcl` `redact_sed` filter for `GET /api/diag` | host Py | `python3 -m unittest tools/test_diag_redaction.py` |
+| Tilt Sim Lab (C SIL + ML) | End-to-end closed-loop `libsgtap` SIL bridge (`sgauto.h`, `sgdl.c`, `sgpeel.c`, `sgcurve.h`) & ML | host C + Py | `make -C /home/patryk/tilt-sim-lab all asan test && /home/patryk/tilt-sim-lab/build/sil_asan_smoke` *(use `/home/patryk/tilt-sim-lab/.venv/bin/python` for `sim.physics_ml` / `numpy`)* |
 | `sgwtest.c` | Wait Times Testing module (`#include`d by `sgtap.c`, not standalone) | built into lib | build with `tools/build_sgtap.sh` |
 | `sgtest.c`, `sglogtest.c`, `sgspitest.c`, `sgdisptest.c` | preload, logger (pty gauge), SPI tracer, LCD command | **on printer** (`/tmp`) | built by `tools/build_sgtap.sh` into `build/sgtap/`; run lines in each header; requires owner approval (`live-deploy` rules) |
 

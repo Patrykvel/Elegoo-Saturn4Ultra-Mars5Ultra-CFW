@@ -9,7 +9,8 @@
  *   - Arms only once actual layer printing starts (wait, UV, or layer increment).
  *   - Turns OFF on last layer / print complete, pause, idle, or 120 s activity stall.
  *   - Guarantees OFF before & throughout UV exposure (both W_EXPO flag and UV PWM readback).
- *   - Thermostat hysteresis (OFF at target - 0.5 C, 30 s hold, ON at <= target - 1.0 C).
+ *   - Guarantees OFF during tilt peel/release (phase "lift") to keep 144 W PSU headroom & clean SG readings.
+ *   - Thermostat hysteresis (OFF at target + 0.3 C, 30 s hold, ON at <= target - 0.2 C).
  *   - Target capped to [PHEAT_TMIN, PHEAT_TMAX] (20..45 C); hard ceiling min(max_c - 1, 50 C).
  *   - Thermal runaway guard: 12 min continuous heating without >= 0.4 C rise -> latched OFF + alert.
  */
@@ -29,10 +30,10 @@
 #define PHEAT_HARD_CAP_C      50.0
 #endif
 #ifndef PHEAT_OFF_BELOW
-#define PHEAT_OFF_BELOW       0.5
+#define PHEAT_OFF_BELOW       (-0.3)
 #endif
 #ifndef PHEAT_ON_BELOW
-#define PHEAT_ON_BELOW        1.0
+#define PHEAT_ON_BELOW        0.2
 #endif
 #ifndef PHEAT_HOLD_US
 #define PHEAT_HOLD_US         30000000ull
@@ -63,16 +64,17 @@
 #endif
 
 /* Stock mode 0 clears the latch before UV. Mode 2 then needs T < target
- * minus range2. Narrow wide restart bands only for our active pulse.
- * A saved value > 1 marks ownership. Never undo a concurrent stock edit. */
+ * minus range2. Narrow wide restart bands to 0 only for our active pulse
+ * so stock accepts T < target (centered hysteresis ON <= target - 0.2 C).
+ * A saved value > 0 marks ownership. Never undo a concurrent stock edit. */
 static inline void pheat_range_update(volatile int32_t *range, int32_t *saved, int pulse)
 {
     int32_t cur = *range;
-    if (*saved && cur != 1)
+    if (*saved && cur != 0)
         *saved = 0;
-    if (pulse && cur > 1) {
+    if (pulse && cur > 0) {
         *saved = cur;
-        *range = 1;
+        *range = 0;
     } else if (!pulse && *saved) {
         *range = *saved;
         *saved = 0;
@@ -96,6 +98,7 @@ struct pheat_in {
     uint32_t hw_mode;
     int exposing;
     int uv_pwm_on;
+    int peel_phase;
     int wait_active;
     int wait_settled;
     double wait_el_ms;
@@ -223,6 +226,14 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         return PHEAT_ACT_OFF;
     }
 
+    /* 5b. Peel / release phase guard: keep 128 W heater off during peak tilt motor load (144 W PSU) */
+    if (in->peel_phase) {
+        c->decision = "peel";
+        c->ours = 0;
+        c->run_us = 0;
+        return PHEAT_ACT_OFF;
+    }
+
     /* 6. Hard ceiling & thermal runaway guard */
     if (c->runaway) {
         c->decision = "runaway";
@@ -257,7 +268,7 @@ static enum pheat_act pheat_step(struct pheat_ctl *c, const struct pheat_in *in)
         }
     }
 
-    /* 7. Thermostat hysteresis (OFF at target - 0.5 C, 30 s hold, ON at <= target - 1.0 C) */
+    /* 7. Thermostat hysteresis (OFF at target + 0.3 C, 30 s hold, ON at <= target - 0.2 C) */
     if (in->target_c != c->last_tgt) {
         if (c->last_tgt > 0 && in->target_c > c->last_tgt)
             c->gov_off_us = 0;

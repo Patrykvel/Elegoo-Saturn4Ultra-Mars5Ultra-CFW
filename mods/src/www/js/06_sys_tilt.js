@@ -108,15 +108,17 @@ function tmPanel(key) {
 }
 // Inset grouped rows for each Release / Return block (clean, no repeated vat diagrams)
 function dialSvg(D, ia, i1, i2, ret, blk, attr, auto) {
-  const a = auto ? 50 : D[ia], what = ret ? "Return" : "Release", two = a > 0;
+  const a = D[ia], what = ret ? "Return" : "Release", two = auto || a > 0;
   if (!ret) {
     if (two) {
+      const motion = auto && attr === "f" && tiltAuto()?.on && autoMotion(L.tauto);
+      const switchText = motion?.done ? (motion.split < motion.stop ? `Peel at ${motion.split}°` : "No switch") : "Auto (Dyn. Lift)";
       const sw = auto
-        ? `<div class="tune-row vrow sw"><div class="minw0"><b>Switch to fast at</b><span class="sub d-blk">Handled automatically by Dynamic Lift</span></div><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift watches the force sensor and speeds up the instant the layer peels free">Auto (Dyn. Lift)</div></div>`
+        ? `<div class="tune-row vrow sw"><div class="minw0"><b>Switch to fast at</b><span class="sub d-blk">Handled automatically by Dynamic Lift</span></div><div class="vauto" data-tip-t="Auto (Dynamic Lift)" data-tip-d="Dynamic Lift uses the force sensor to detect separation. It can skip the speed increase when the vat is about to return.">${switchText}</div></div>`
         : tCtrl("Switch to fast at", "Tilt angle where peeling speeds up", "", ia, a, "°", `${what} stage angle, ${blk}`, attr);
-      return tCtrl("Stage 1 · Slow peel", "Gentle start to pull the layer off the film", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
+      return tCtrl("Stage 1 · Slow peel", motion ? `${motion.done ? "Recorded start" : "Estimated start"} · limit ${L.tauto.r1} °/s` : "Gentle start to pull the layer off the film", "s1", i1, D[i1], "°/s", `${what} stage 1 speed, ${blk}`, attr) +
         sw +
-        tCtrl("Stage 2 · Fast finish", "Faster tilt once the layer breaks free", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
+        tCtrl("Stage 2 · Fast finish", motion ? "Speed limit after separation" : "Faster tilt once the layer breaks free", "s2", i2, D[i2], "°/s", `${what} stage 2 speed, ${blk}`, attr);
     }
     return tCtrl("Release speed", "One steady speed for the whole peel", "s2", i2, D[i2], "°/s", `${what} speed, ${blk}`, attr) +
       tCtrl("Speed-up angle", "Set to 60° or higher to start slow and finish fast", "", ia, "off", "", `${what} stage angle, ${blk}`, attr);
@@ -143,6 +145,20 @@ function tBlockSet(blk) {
 for (const b of document.querySelectorAll("#tblockseg button[data-tblk]")) {
   b.addEventListener("click", () => tBlockSet(+b.dataset.tblk));
 }
+// History is one-based. Never attach a previous release to the new layer.
+function autoMotion(A) {
+  const active = L.job?.active && A.l > 0;
+  const dl = active && L.dl?.h?.at(-1);
+  const peel = active && L.peel?.h?.at(-1);
+  const done = dl && dl[0] === A.l;
+  const stop = peel && peel[0] === A.l && peel[2] && peel[5] > 0 ? peel[5] : 140;
+  const start = done ? dl[2] : active ? dlStart(A.r1, L.dl) : A.r1;
+  const split = done ? (dl[4] === 0 || dl[4] === 1 ? dl[3] : stop) : 55;
+  return {start, stop, split: Math.max(0, Math.min(stop, split)), done};
+}
+function dlStart(base, D) {
+  return +Math.min(base, Math.max(10, base * (D?.f ?? 1))).toFixed(1);
+}
 function tCurveDraw() {
   const svg = $("tcurve");
   if (!svg || !TL.d) return;
@@ -150,33 +166,39 @@ function tCurveDraw() {
   const [rAngI, rS1I, rS2I] = TDIAL["r" + b], [tAngI, tS1I, tS2I] = TDIAL["t" + b];
   const taOn = !!(L && L.tauto && L.tauto.ok && L.tauto.on);
   const auto = !!(L && L.dl && L.dl.on) || taOn;
-  const rAng = auto ? 55 : D[rAngI], rTwo = rAng > 0;
+  const motion = taOn && autoMotion(L.tauto);
+  const stroke = motion ? motion.stop : 140;
+  const rAng = motion ? motion.split : auto ? 55 : D[rAngI], rTwo = rAng > 0;
+  const singleSpeed = rAng >= stroke ? D[rS1I] : D[rS2I];
   const rS1 = D[rS1I], rS2 = D[rS2I], tS1 = D[tS1I], tAng = D[tAngI], tS2 = D[tS2I];
-  const dkey = `${b}|${D[0]}|${auto ? 1 : 0}|${taOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tS1}|${tAng}|${tS2}`;
-  if (svg.dataset.dkey === dkey) return;
-  svg.dataset.dkey = dkey;
+  const early = taOn ? L.tauto.l > 0 && L.tauto.l <= TSTOCK[0] : b === 0;
+  const fast = !!(L?.tilt?.s2 || L?.tilt?.s2o);
+  const dkey = `${fast}|${early}|${stroke}|${motion.done}|${b}|${D[0]}|${auto ? 1 : 0}|${taOn ? 1 : 0}|${rAng}|${rS1}|${rS2}|${tS1}|${tAng}|${tS2}`;
   const lbl = $("tcurvelbl"), badge = $("tcurvebadge");
   if (lbl) lbl.textContent = taOn
-    ? (L.tauto.raft ? `Full Auto live curve · Auto-N raft (L${L.tauto.l || 1})` : `Full Auto live curve${L.tauto.l > 0 ? ` · Layer ${L.tauto.l}` : ""}`)
+    ? (L.tauto.raft ? `Full Auto ${motion.done ? "release" : "preview"} · Auto-N raft (L${L.tauto.l || 1})` : `Full Auto ${motion.done ? "release" : "preview"}${L.tauto.l > 0 ? ` · Layer ${L.tauto.l}` : ""}`)
     : b === 0
       ? (D[0] > 0 ? `Tilt motion preview · First layers (1–${D[0]})` : "Tilt motion preview · First layers (off)")
       : `Tilt motion preview · Rest of print (> ${D[0]})`;
 
+  if (svg.dataset.dkey === dkey) return;
+  svg.dataset.dkey = dkey;
+
   // Compute proportional horizontal durations so faster speeds visibly look steeper
-  // Return moves 140° -> tAng° at tS1 (fast), then tAng° -> 0° at tS2 (soft landing)
+  // Return moves stroke -> tAng° at tS1 (fast), then tAng° -> 0° at tS2 (soft landing)
   const y0 = 128, y140 = 32;
-  const yOf = deg => y0 - (Math.max(0, Math.min(140, deg)) / 140) * (y0 - y140);
+  const yOf = deg => y0 - (Math.max(0, Math.min(140, deg)) / stroke) * (y0 - y140);
   const rDur1 = rTwo ? (rAng / Math.max(10, rS1)) : 0;
-  const rDur2 = rTwo ? ((140 - rAng) / Math.max(10, rS2)) : (140 / Math.max(10, rS2));
+  const rDur2 = rTwo ? ((stroke - rAng) / Math.max(10, rS2)) : (stroke / Math.max(10, rS2));
   const tTwo = tAng > 0;
-  const tDur1 = tTwo ? ((140 - tAng) / Math.max(10, tS1)) : (140 / Math.max(10, tS1));
-  const tDur2 = tTwo ? (tAng / Math.max(10, tS2)) : 0;
+  const tDur1 = tTwo ? (Math.max(0, stroke - tAng) / Math.max(10, tS1)) : (stroke / Math.max(10, tS1));
+  const tDur2 = tTwo ? (Math.min(stroke, tAng) / Math.max(10, tS2)) : 0;
   const tCycle = rDur1 + rDur2 + tDur1 + tDur2;
-  const stSpd = b === 0 ? TSTOCK[4] : TSTOCK[10];
+  const stSpd = early ? TSTOCK[4] : fast ? 144 : TSTOCK[10];
   const tStock = 280 / stSpd;
   const pct = Math.round(((tCycle - tStock) / tStock) * 100);
-  const pctTxt = Math.abs(pct) < 2 ? "stock speed" : pct < 0 ? `−${Math.abs(pct)}% vs stock` : `+${pct}% vs stock`;
-  if (badge) badge.textContent = `~${tCycle.toFixed(1)} s/cycle · ${pctTxt}`;
+  const pctTxt = `${pct > 0 ? "+" : ""}${pct}% vs stock`;
+  if (badge) badge.textContent = `~${tCycle.toFixed(1)} s/cycle · ${pctTxt} ${early ? "start" : fast ? "Fast" : "Normal"}`;
 
   const pauseDur = Math.max(0.25, tCycle * 0.08);
   const tot = Math.max(0.5, tCycle + pauseDur);
@@ -197,7 +219,8 @@ function tCurveDraw() {
     ? `M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} L${xRetSw.toFixed(1)},${yRetSw.toFixed(1)} Q${(xRetSw + (xEnd - xRetSw) * 0.75).toFixed(1)},${(y0 - (y0 - yRetSw) * 0.12).toFixed(1)} ${xEnd.toFixed(1)},${y0}`
     : `M${xPeak1.toFixed(1)},${y140} L${xPeak2.toFixed(1)},${y140} C${(xPeak2 + (xEnd - xPeak2) * 0.22).toFixed(1)},${y140} ${(xPeak2 + (xEnd - xPeak2) * 0.78).toFixed(1)},${y0} ${xEnd.toFixed(1)},${y0}`;
 
-  const relSvg = rTwo
+  const twoStages = rTwo && rAng < stroke;
+  const relSvg = twoStages
     ? `<g class="dg-p" data-p="1">`
       + `<path class="dg-zone" d="${dS1} L${xSw.toFixed(1)},${y0} Z" fill="url(#tc-bl)" opacity=".20"/>`
       + `<path d="${dS1}" fill="none" stroke="var(--blue)" stroke-width="6" stroke-linecap="round" opacity=".12"/>`
@@ -216,7 +239,7 @@ function tCurveDraw() {
       + `<path class="dg-zone" d="${dSingle} L${xPeak1.toFixed(1)},${y0} Z" fill="url(#tc-g)" opacity=".18"/>`
       + `<path d="${dSingle}" fill="none" stroke="var(--gfill)" stroke-width="6" stroke-linecap="round" opacity=".12"/>`
       + `<path class="dg-stroke" d="${dSingle}" fill="none" stroke="var(--gfill)" stroke-width="2.6" stroke-linecap="round"/>`
-      + `<text x="${((xL + xPeak1) / 2).toFixed(1)}" y="${((y0 + y140) / 2 - 8).toFixed(1)}" text-anchor="middle" fill="var(--gtxt)" font-size="10.2" font-weight="600">Release ${rS2}°/s</text>`
+      + `<text x="${((xL + xPeak1) / 2).toFixed(1)}" y="${((y0 + y140) / 2 - 8).toFixed(1)}" text-anchor="middle" fill="var(--gtxt)" font-size="10.2" font-weight="600">Release ${singleSpeed}°/s</text>`
       + `</g>`;
 
   const retSvg = `<g class="dg-p" data-p="3">`
@@ -232,17 +255,17 @@ function tCurveDraw() {
     sgDgDefs("tc", xL, y140, span, y0 - y140)
     + sgDgGrid(xL, xR, y140, y0)
     + `<line x1="${xL}" y1="${y140}" x2="${xR}" y2="${y140}" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`
-    + `<text x="${xL}" y="21" fill="var(--muted)" font-size="9.5">140° tilted</text>`
+    + `<text x="${xL}" y="21" fill="var(--muted)" font-size="9.5">${+stroke.toFixed(1)}° tilted</text>`
     + `<text x="${xL}" y="144" fill="var(--muted)" font-size="9.5">0° level</text>`
-    + `<text x="${xR}" y="144" text-anchor="end" fill="var(--muted)" font-size="9.5">${auto ? "Auto switch · Dyn. Lift" : rTwo ? `Release switch @ ${rAng}°` : "Single-stage release"} · ~${tCycle.toFixed(1)} s</text>`
+    + `<text x="${xR}" y="144" text-anchor="end" fill="var(--muted)" font-size="9.5">${motion ? (motion.done ? twoStages ? `Peel @ ${rAng}°` : "Single stage" : "Preview · assumed 55°") : auto ? "Auto switch · Dyn. Lift" : rTwo ? `Release switch @ ${rAng}°` : "Single-stage release"} · ~${tCycle.toFixed(1)} s</text>`
     + relSvg + retSvg;
 
   if ($("tsteps")) {
-    $("tsteps").innerHTML = rTwo
+    $("tsteps").innerHTML = twoStages
       ? `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i style="background:var(--blue)"></i>1. Slow peel (${rS1} °/s)</div><small>Gently starts tilting the vat off the film.</small></div>`
-        + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Fast finish (${rS2} °/s)</div><small>${auto ? "Dynamic Lift speeds up automatically after peel." : `Speeds up past ${rAng}° to finish the tilt.`}</small></div>`
+        + `<div class="dw-step" data-hl="2"><div class="dw-step-h"><i class="g"></i>2. Fast finish (${rS2} °/s)</div><small>${auto ? "Dynamic Lift can speed up after peel." : `Speeds up past ${rAng}° to finish the tilt.`}</small></div>`
         + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>3. Return (${tS1}${tAng > 0 ? ` → ${tS2}` : ""} °/s)</div><small>${tAng > 0 ? `Lifts back fast, then slows past ${tAng}° to land gently.` : "Lifts the vat back flat for the next layer."}</small></div>`
-      : `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Release (${rS2} °/s)</div><small>Single steady speed for the whole peel.</small></div>`
+      : `<div class="dw-step" data-hl="1"><div class="dw-step-h"><i class="g"></i>1. Release (${singleSpeed} °/s)</div><small>Single steady speed for the whole peel.</small></div>`
         + `<div class="dw-step" data-hl="3"><div class="dw-step-h"><i></i>2. Return (${tS1}${tAng > 0 ? ` → ${tS2}` : ""} °/s)</div><small>${tAng > 0 ? `Lifts back fast, then slows past ${tAng}° to land gently.` : "Lifts the vat back flat for the next layer."}</small></div>`;
   }
 }
@@ -275,7 +298,9 @@ function tiltRender() {
   }
   if (taOn) {
     const autoN = TA.raft ? (TA.l || 1) : (TA.rn || 0);
-    const liveD = [autoN, TA.t1, TA.t2, TA.r1, TA.r2, TA.ta, 50, TA.t1, TA.t2, TA.r1, TA.r2, TA.ta, 50];
+    const motion = autoMotion(TA);
+    const block = [TA.t1, TA.t2, motion.start, TA.r2, TA.ta, motion.split];
+    const liveD = [autoN, ...block, ...block];
     TL.d = liveD;
     TL.dirty = false;
     TL.nDirty = false;
@@ -362,7 +387,7 @@ $("tiltcard").addEventListener("click", e => {
 });
 
 // ---------- Dynamic lift (sgtilt.c / sgdl.c): "dynlift ON LIMIT" | "dynlift reset" ----------
-const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null, vmode: null, scen: "sweet"};
+const DLS = {d: null, dirty: false, busy: false, html: "", open: true, hov: null, lastD: null, vmode: "sim", scen: "sweet"};
 const DLB = {lim: [100, 20000, 100]};
 const dlClamp = (k, v) => Math.max(DLB[k][0], Math.min(DLB[k][1], Math.round(v)));
 const dlLow = lim => Math.max(50, Math.min(lim - 1, Math.round(lim * 0.75)));
@@ -502,7 +527,7 @@ function dlRender(fix) {
     if ($("dlramp") && document.activeElement !== $("dlramp")) $("dlramp").value = M.dlr;
   }
   $("dlband").textContent = taOn
-    ? `Full Auto (${TA.st} g/cm² · front ${TA.ec.toFixed(1)} cm²) · sweet spot ${bandLo}–${effLim} g`
+    ? `Full Auto (${TA.st} g/cm² · effective ${TA.ec.toFixed(1)} cm²) · sweet spot ${bandLo}–${effLim} g`
     : smOn
       ? `Stress budget ${M.dlst} g/cm² · cap ${effLim} g${M.dln ? " · Neck guard ON" : ""}`
       : `Sweet spot: ${bandLo}–${effLim} g · slows down above ${effLim} g, speeds up below ${bandLo} g`;
@@ -522,8 +547,7 @@ function dlRender(fix) {
   const st = $("dlstat"); st.hidden = false;
   if (!$("dllivepane").hidden) {
     const e = D.h[D.h.length - 1], sp = dlSpeeds();
-    let next = sp ? sp[0] * D.f : 0;
-    if (sp) next = Math.min(sp[0], Math.max(10, next));
+    const next = sp ? dlStart(sp[0], D) : 0;
     const headTxt = `Peel peak and ${effOn ? "start speed" : "speed"}, last ${D.h.length || 14} layers`;
     const sumHtml = (e ? `Layer ${e[0]} · peak <b>−${e[1]} g</b> · ` +
       (e[4] === 0 ? `separation seen at <b>${e[3]}°</b>` : effOn ? (e[4] === 1 ? `light peel: fast from <b>${e[3]}°</b>` : `no switch: separation not seen`) : e[4] === 1 ? `light peel (below floor)` : `separation not seen`) +
@@ -550,8 +574,7 @@ function dlSyncView(D) {
   const lastE = n ? arr[n - 1] : null;
   const hasLast = !!(lastE && lastE[1] > 50);
   if (!hasLast && DLS.scen === "last") DLS.scen = "sweet";
-  const printing = !!(L && L.job && L.job.active);
-  const mode = DLS.vmode || (printing && n > 0 ? "live" : "sim");
+  const mode = DLS.vmode;
   if ($("dlsimpane")) $("dlsimpane").hidden = mode !== "sim";
   if ($("dllivepane")) $("dllivepane").hidden = mode !== "live";
   if ($("dlvlivebtn")) $("dlvlivebtn").textContent = n > 0 ? `Live layers (${n})` : "Live layers";
@@ -594,10 +617,11 @@ function dlDiagDraw() {
   const rawLim = parseFloat($("dl-lim") ? $("dl-lim").value : "");
   const lim = Math.max(100, Math.min(20000, Number.isFinite(rawLim) ? rawLim : (d ? d.lim : (D ? D.lim : 3000))));
   const bandLo = dlLow(lim);
-  const rebPct = P && P.ok ? P.grad : 35;
-  const asOn = $("dlas") ? $("dlas").checked : !(D && D.as === 0);
+  const A = tiltAuto();
+  const rebPct = A?.on ? A.reb : P && P.ok ? P.grad : 35;
+  const asOn = A?.on || ($("dlas") ? $("dlas").checked : !(D && D.as === 0));
   const sp = dlSpeeds();
-  const s1 = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * (D ? D.f : 1)))) : 10;
+  const s1 = A?.on ? autoMotion(A).start : sp ? dlStart(sp[0], D) : 10;
   const s2 = sp ? Math.round(sp[1]) : 60;
   const lastE = D && D.h && D.h.length ? D.h[D.h.length - 1] : null;
   const sc = DLS.scen || "sweet";
@@ -806,15 +830,15 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
   const b = e.target.closest("button[data-mload]"); if (!b) return;
   const pre = +b.dataset.mload;
   const presets = [
-    {name: "Delicate", st: 260, r1: 50, r2: 108, t1: 120, t2: 36, min: 48, win: 14, reb: 40, dwg: 3.0, dww: 0.7, dwm: 1.0, dwmx: 45, egrad: 7.0, emx: 60},
-    {name: "Balanced", st: 400, r1: 80, r2: 136, t1: 140, t2: 50, min: 45, win: 11, reb: 35, dwg: 5.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60},
-    {name: "Fast",     st: 540, r1: 100, r2: 144, t1: 144, t2: 56, min: 45, win: 9, reb: 32, dwg: 8.0, dww: 0.5, dwm: 0.5, dwmx: 30, egrad: 14.0, emx: 45}
+    {name: "Delicate", st: 320, r1: 72, r2: 120, t1: 120, t2: 42, min: 48, win: 14, reb: 40, dwg: 4.2, dww: 0.6, dwm: 0.7, dwmx: 45, egrad: 7.0, emx: 60, dlr: 6},
+    {name: "Balanced", st: 480, r1: 100, r2: 140, t1: 140, t2: 56, min: 45, win: 11, reb: 35, dwg: 9.0, dww: 0.5, dwm: 0.5, dwmx: 45, egrad: 10.0, emx: 60, dlr: 8},
+    {name: "Fast",     st: 640, r1: 128, r2: 144, t1: 144, t2: 68, min: 45, win: 9, reb: 32, dwg: 15.0, dww: 0.4, dwm: 0.4, dwmx: 30, egrad: 14.0, emx: 45, dlr: 12}
   ];
   const p = presets[pre]; if (!p) return;
   if (!await ask({title: `Load ${p.name} base into Manual?`, body: `Replaces your Manual Tilt, Dynamic Wait, Dynamic Lift, and Dynamic Tilt values with the <b>${p.name} (${p.st} g/cm²)</b> Physics v2 starting profile. Stays 100% Manual afterward.`, ok: `Load ${p.name}`})) return;
   const W = wait(), P = L && L.peel, n = 20;
   try {
-    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: 8});
+    await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: p.dlr});
     if (W) {
       await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
       await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);

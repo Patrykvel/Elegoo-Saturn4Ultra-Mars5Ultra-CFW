@@ -247,8 +247,9 @@ setTimeout(() => {
     const needReboot = !!(info && info.reboot) || !!(rb && rb.build);
     const build = (info && info.build) || (rb && rb.build) || "";
     const applied = info && info.applied ? info.applied : 0;
-    const t = $("wwwupdtitle"), b = $("wwwupdbody"), dlg = $("wwwupddlg");
+    const t = $("wwwupdtitle"), b = $("wwwupdbody"), dlg = $("wwwupddlg"), ico = $("wwwupdico");
     if (t && b) {
+      if (typeof window.sgSetDlgTone === "function") window.sgSetDlgTone(ico, t, "ok");
       b.textContent = "";
       if (needReboot) {
         t.textContent = "Update Complete — Restart Printer";

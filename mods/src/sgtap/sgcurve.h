@@ -68,6 +68,8 @@ struct sgcurve_state {
     int ema_n;
     double work_ema;               /* EMA of work_gdeg / cm^2 */
     int work_n;
+    double chatter_ema;            /* EMA of chatter_g on clean non-raft layers */
+    int chatter_n;
     double prev_cm2;
 };
 
@@ -115,10 +117,13 @@ static void sgcurve_feed(struct sgcurve_acc *a, double force_g, double deg)
         if (a->n >= 2) {
             double df1 = a->prev_f - a->prev2_f;
             double df2 = f - a->prev_f;
-            /* Count only true slope-reversing zig-zags (oscillation/stick-slip), not smooth fast peak curvature */
+            /* Count only true slope-reversing zig-zags using symmetric reversal amplitude
+             * 2*min(|df1|,|df2|): identical to |df2-df1| on real oscillation, while preventing
+             * a steep post-peel drop hitting a +2..16 g flat-floor tick from inflating chatter. */
             if ((df1 > 0.0 && df2 < 0.0) || (df1 < 0.0 && df2 > 0.0)) {
-                double d2 = df2 - df1;
-                if (d2 < 0.0) d2 = -d2;
+                double a1 = df1 < 0.0 ? -df1 : df1;
+                double a2 = df2 < 0.0 ? -df2 : df2;
+                double d2 = 2.0 * (a1 < a2 ? a1 : a2);
                 a->chatter_sum += d2;
                 if (d2 > a->chatter_max)
                     a->chatter_max = d2;
@@ -345,6 +350,8 @@ static void sgcurve_finish(struct sgcurve_state *st, const struct sgcurve_acc *a
             /* Major geometry transition (e.g. raft -> supports -> solid body): reset baseline */
             st->ema_n = 0;
             st->work_n = 0;
+            st->chatter_n = 0;
+            st->chatter_ema = 0.0;
         }
     }
 
@@ -363,8 +370,12 @@ static void sgcurve_finish(struct sgcurve_state *st, const struct sgcurve_acc *a
                 fl |= SGCURVE_F_WORK_DROP;
         }
         if (a->n_d2 >= 8 && a->n_rev >= 3) {
-            double cthr = peak_g * 0.12;
-            if (cthr < 90.0) cthr = 90.0;
+            double cthr = peak_g * 0.008;
+            if (cthr < 14.0) cthr = 14.0;
+            if (st->chatter_n >= 4) {
+                double ema_thr = st->chatter_ema * 4.5;
+                if (ema_thr > cthr) cthr = ema_thr;
+            }
             if (chatter > cthr)
                 fl |= SGCURVE_F_CHATTER;
         }
@@ -393,6 +404,10 @@ static void sgcurve_finish(struct sgcurve_state *st, const struct sgcurve_acc *a
                 double w_per = a->work_gdeg / cm2;
                 st->work_ema = (st->work_n == 0) ? w_per : (0.78 * st->work_ema + 0.22 * w_per);
                 st->work_n++;
+            }
+            if (a->n_d2 >= 8 && !(fl & SGCURVE_F_CHATTER)) {
+                st->chatter_ema = (st->chatter_n == 0) ? chatter : (0.80 * st->chatter_ema + 0.20 * chatter);
+                st->chatter_n++;
             }
         }
     }

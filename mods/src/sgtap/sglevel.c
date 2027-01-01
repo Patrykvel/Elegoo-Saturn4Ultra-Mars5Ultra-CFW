@@ -34,7 +34,9 @@
 #define LVL_TARE_TICKS    10      /* 0.5 s tare in air at 20 Hz */
 #define LVL_HOLD_TICKS    5       /* 0.25 s settle hold after SG_Z_STOP */
 #define LVL_STALE_TICKS   (SG_GAUGE_CS1237 ? 10 : 20) /* 0.5 s (40 Hz) / 1.0 s (5 Hz) without fresh force -> abort probe */
-#define LVL_LIFT_TARGET_MM 100.0  /* clearance height after corner/center probe so hand can move puck */
+#define LVL_LIFT_TARGET_MM 100.0  /* default clearance height after corner/center probe so hand can move puck */
+#define LVL_LIFT_MIN_MM    40.0
+#define LVL_LIFT_MAX_MM    100.0
 #define LVL_BLINK_MAX_MS  900000ull /* 15 min safety timeout for no-UV LCD blink */
 
 enum {
@@ -72,6 +74,7 @@ static struct {
     uint32_t trig0;
     uint32_t idle0;
     double force_g;
+    double lift_mm;
     double z_base;
     double z_start;
     double z_fast;
@@ -556,26 +559,37 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
 
     int mode = LVL_M_NONE;
     double fg = LVL_DEF_FORCE_G;
-    double v[2];
+    double lift_mm = LVL_LIFT_TARGET_MM;
+    double v[3];
     if (strncmp(c, "center", 6) == 0) {
+        int n = parse_nums(c + 6, v, 2);
         mode = LVL_M_CENTER;
-        if (parse_nums(c + 6, v, 1) == 1)
+        if (n >= 1)
             fg = v[0];
+        if (n >= 2)
+            lift_mm = v[1];
     } else if (strncmp(c, "paper", 5) == 0) {
         mode = LVL_M_PAPER;
         if (parse_nums(c + 5, v, 1) == 1)
             fg = v[0];
     } else if (strncmp(c, "corner", 6) == 0) {
-        int n = parse_nums(c + 6, v, 2);
+        int n = parse_nums(c + 6, v, 3);
         if (n < 1 || v[0] < 0.0 || v[0] > 3.0) {
-            snprintf(res, len, "error: use lvlprobe corner 0..3 [force_g]");
+            snprintf(res, len, "error: use lvlprobe corner 0..3 [force_g] [lift_mm]");
             return;
         }
         mode = LVL_M_FL + (int)v[0];
         if (n >= 2)
             fg = v[1];
+        if (n >= 3)
+            lift_mm = v[2];
     } else {
         snprintf(res, len, "error: use lvlprobe center|corner|paper|stop|clear|save");
+        return;
+    }
+
+    if (lift_mm < LVL_LIFT_MIN_MM || lift_mm > LVL_LIFT_MAX_MM) {
+        snprintf(res, len, "error: lift must be %.0f..%.0f mm", LVL_LIFT_MIN_MM, LVL_LIFT_MAX_MM);
         return;
     }
 
@@ -611,6 +625,7 @@ static void sglevel_cmd(const char *c, char *res, size_t len)
     lvl.trig0 = lg_z_trig;
     lvl.idle0 = lg_z_idle;
     lvl.force_g = fg;
+    lvl.lift_mm = lift_mm;
     lvl.z_base = zb;
     lvl.z_start = pos;
     lvl.z_now = pos;
@@ -872,7 +887,7 @@ static void sglevel_idle(uint64_t now_ms)
             /* Note: p+0x50 holds the Z_MOVE target during motion, so missing-puck is detected
              * when Z finishes reaching floor_z (lg_z_idle advances) without any contact. */
             if (lg_z_idle != lvl.idle0 && now_ms >= lvl.fast_min_ms) {
-                double z_up = LVL_LIFT_TARGET_MM;
+                double z_up = lvl.lift_mm >= LVL_LIFT_MIN_MM ? lvl.lift_mm : LVL_LIFT_TARGET_MM;
                 if (z_up > SG_Z_MAX_MM - 10.0)
                     z_up = SG_Z_MAX_MM - 10.0;
                 lvl.z_ret = z_up;
@@ -917,7 +932,10 @@ static void sglevel_idle(uint64_t now_ms)
                     lvl.z_k[idx] = lvl.z_hit;
                     all4 = lvl.has_k[0] && lvl.has_k[1] && lvl.has_k[2] && lvl.has_k[3];
                 }
-                double z_up = LVL_LIFT_TARGET_MM;
+                double z_up = lvl.lift_mm >= LVL_LIFT_MIN_MM ? lvl.lift_mm : LVL_LIFT_TARGET_MM;
+                double z_min_up = lvl.z_hit + 30.0;
+                if (z_up < z_min_up)
+                    z_up = z_min_up;
                 if (z_up > SG_Z_MAX_MM - 10.0)
                     z_up = SG_Z_MAX_MM - 10.0;
                 lvl.z_ret = z_up;

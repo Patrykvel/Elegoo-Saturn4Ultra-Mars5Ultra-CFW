@@ -76,12 +76,20 @@
     {id: "adjust", short: "Adjust",      title: "Turn the 2.5 mm Allen screws to match each angle & arrow",    spot: -1, cmd: null}
   ];
 
+  // Plate height between two points; the "Lift to 100 mm" button in Step 1 is separate and unchanged
+  const LVL_LIFTS = [40, 60, 100];
+  const lvlPick = (key, list, def) => {
+    try { const v = +localStorage.getItem(key); return list.includes(v) ? v : def; }
+    catch (_) { return def; }
+  };
+
   const LV = {
     mode: "wizard",     // "wizard" | "paper"
     step: 0,            // 0..6
     fg: 150,            // 150 g trigger -> ~220-260 g repeatable peak at 0.10 mm/s
+    lift: lvlPick("sgLvlLift", LVL_LIFTS, 100), // mm, saved in this browser
     pfg: 150,           // 4-paper check stop force
-    pitch: 0.5,         // M3 = 0.5 mm/rev
+    pitch: 0.7,         // M4 = 0.7 mm/rev
     refIdx: -1,         // -1 = 4-corner average, 0..3 = specific corner (FL,FR,BL,BR)
     prevBusy: false,
     prevMode: "",
@@ -240,7 +248,7 @@
     </svg>`;
   }
 
-  // Tolerance: 0.015 mm (~11 deg on M3 0.5 mm/rev); corners within <= 0.015 mm show OK, >= 12 deg show exact angle.
+  // Tolerance: 0.015 mm (~8 deg on M4 0.7 mm/rev); corners within <= 0.015 mm show OK, >= 8 deg show exact angle.
   const LVL_TOL_MM = 0.015;
 
   // Pick reference corner minimizing how many screws must be turned (preferring CW tighten-only
@@ -336,7 +344,7 @@
           body += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.2" fill="${col}"/>`;
           // Curved arrow around screw
           const [asx, asy] = pt(c.cx, c.cy, R_arc, dir * 4);
-          const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.max(12, degAbs - 6));
+          const [aex, aey] = pt(c.cx, c.cy, R_arc, dir * Math.min(degAbs, Math.max(12, degAbs - 6)));
           const arcD = `M ${asx.toFixed(1)} ${asy.toFixed(1)} A ${R_arc} ${R_arc} 0 ${largeArc} ${sweep} ${aex.toFixed(1)} ${aey.toFixed(1)}`;
           body += `<path d="${arcD}" stroke="${col}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`;
           const tipDeg = dir * degAbs;
@@ -514,7 +522,7 @@
     $("lvlkicker").textContent = `Step ${LV.step + 1} of ${LVL_STEPS.length} · ${st.short}`;
     const vb = $("lvlvbadge");
     if (vb) {
-      if (LV.step === 6) vb.textContent = "M3 · 0.5 mm/rev";
+      if (LV.step === 6) vb.textContent = "M4 · 0.7 mm/rev";
       else if (d && d.blink) vb.textContent = "LCD 2 Hz · UV OFF";
       else vb.textContent = "UV: OFF";
     }
@@ -567,6 +575,13 @@
       bb.textContent = bon ? "LCD Targets: ON (2 Hz)" : "LCD Targets: Off";
       bb.classList.toggle("primary", bon);
       bb.disabled = !d || printing;
+    }
+
+    for (const b of $("lvllift").querySelectorAll("button[data-lift]")) {
+      const on = +b.dataset.lift === LV.lift;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.disabled = !d || busy || printing;
     }
 
     // Wizard action buttons
@@ -683,11 +698,19 @@
     lvlRender();
   });
 
+  $("lvllift").addEventListener("click", e => {
+    const b = e.target.closest("button[data-lift]");
+    if (!b || b.disabled) return;
+    LV.lift = +b.dataset.lift;
+    try { localStorage.setItem("sgLvlLift", String(LV.lift)); } catch (_) {}
+    lvlRender();
+  });
+
   $("lvlprobe").addEventListener("click", async () => {
     const st = LVL_STEPS[LV.step];
     if (!st.cmd) return;
     try {
-      await cmd(`lvlprobe ${st.cmd} ${LV.fg}`);
+      await cmd(`lvlprobe ${st.cmd} ${LV.fg} ${LV.lift}`);
     } catch (e) { toast(e.message, true); }
   });
 
@@ -761,7 +784,7 @@
       const ok = await ask({
         title: withSpacers ? "Upload & Print Puck + 6× 3mm Spacers?" : "Upload & Print Domed Calibration Puck?",
         body: withSpacers
-          ? "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm domed puck + 6× Ø8.0/6.25 × 3.0 mm M3 leveling spacers, 4 + 2 spares, 0 min extra) using your active Resin Profile, uploads it to the printer, and starts printing immediately."
+          ? "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm domed puck + 6× Ø8.0/6.25 × 3.0 mm M4 leveling spacers, 4 + 2 spares, 0 min extra) using your active Resin Profile, uploads it to the printer, and starts printing immediately."
           : "Generates <code>_cfw_level_puck_5mm.goo</code> (Ø24 × 5.5 mm flat base with centered spherical dome &amp; front rim notch) using your active Resin Profile, uploads it to the printer, and starts printing immediately.",
         ok: "Upload & Print"
       });

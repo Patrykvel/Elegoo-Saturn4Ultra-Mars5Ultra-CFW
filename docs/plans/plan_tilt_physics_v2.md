@@ -11,6 +11,8 @@
 
 **Layer physics** · [PDF](../tilt_physics_v2.pdf) · [HTML](../tilt_physics_v2.html)
 
+> **Navigation:** for the current code state, doc map, and mandatory pre-change checklist see [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md) (Polish). For the next iteration plan (preset ladder, blooming calibration, DL/Stefan/`MULTI_GATE`/chatter fixes) see [`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md). For real-print ground-truth cases see [`../tilt_log_cases_PL.md`](../tilt_log_cases_PL.md).
+
 ---
 
 ## 1. Implementation status
@@ -26,9 +28,10 @@
 |---|---:|---:|---:|---:|---:|
 | Delicate | 260 | 50 / 108 | 120 | 60 → 36 | 0.7 / 1.2 |
 | Balanced | 400 | 80 / 136 | 140 | 96 → 50 | 0.5 / 1.0 |
-| Fast | 540 | 100 / 144 | 144 | 120 → 56 | 0.4 / 1.0 |
+| Fast | 540 | 100 / 144 | 144 | 120 → 56 | 0.5² / 1.0 |
 
-¹ Light to solid cross-section before corrections. DW denotes window duration. Preset 2 retains compatibility with the former Tough preset. Balanced raft defaults are 30 / 90 outbound and 100 / 30 °/s inbound. Actual speeds can differ from commands.
+¹ Light to solid cross-section before corrections. DW denotes window duration. Preset 2 retains compatibility with the former Tough preset. Balanced raft defaults are 30 / 90 outbound and 100 / 30 °/s inbound. Actual speeds can differ from commands.  
+² `v1.5.6` uses `dw_win = 0.5 s` / `dw_min = 0.5 s` (40 Hz); [`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md) restores `0.4 s` after blooming threshold calibration.
 
 ## 3. From image to the next exposure
 

@@ -1,3 +1,5 @@
+> **Archival (historical v1 plan):** implemented in `v1.5.x`. For the current algorithm state, doc map, and mandatory pre-change checklist see [`../tilt_physics_notes_PL.md`](../tilt_physics_notes_PL.md); for the next iteration see [`plan_tilt_physics_v2.1_PL.md`](plan_tilt_physics_v2.1_PL.md).
+
 # Plan implementacji trybu **Full Auto Tilt Control**
 
 **Status:** Zaimplementowane na gałęzi `feat/full-auto-tilt` *(oczekuje na kalibrację progów `g/cm²` i weryfikację na żywych wydrukach `s4u12k_revB`)*  

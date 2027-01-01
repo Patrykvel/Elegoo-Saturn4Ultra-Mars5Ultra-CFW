@@ -561,7 +561,18 @@ int __xstat64(int ver, const char *path, struct stat64 *buf)
     if (active && is_owner() &&
         sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
         sglumen_vgoo_ensure(vreal, vgoo) == 0) {
-        return real_xstat64(ver, vgoo, buf);
+        int r = real_xstat64(ver, vgoo, buf);
+        if (r == 0 && buf) {
+            int e = errno;
+            struct stat64 rs;
+            if (real_xstat64(ver, vreal, &rs) == 0) {
+                buf->st_atim = rs.st_atim;
+                buf->st_mtim = rs.st_mtim;
+                buf->st_ctim = rs.st_ctim;
+            }
+            errno = e;
+        }
+        return r;
     }
     return real_xstat64(ver, path, buf);
 }
@@ -573,7 +584,18 @@ int __lxstat64(int ver, const char *path, struct stat64 *buf)
     if (active && is_owner() &&
         sglumen_vgoo_match(path, vreal, sizeof vreal, vgoo, sizeof vgoo) &&
         sglumen_vgoo_ensure(vreal, vgoo) == 0) {
-        return real_lxstat64(ver, vgoo, buf);
+        int r = real_lxstat64(ver, vgoo, buf);
+        if (r == 0 && buf) {
+            int e = errno;
+            struct stat64 rs;
+            if (real_lxstat64(ver, vreal, &rs) == 0) {
+                buf->st_atim = rs.st_atim;
+                buf->st_mtim = rs.st_mtim;
+                buf->st_ctim = rs.st_ctim;
+            }
+            errno = e;
+        }
+        return r;
     }
     return real_lxstat64(ver, path, buf);
 }

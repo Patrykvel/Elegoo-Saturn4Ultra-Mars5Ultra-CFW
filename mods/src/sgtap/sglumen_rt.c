@@ -212,8 +212,14 @@ static int sglumen_vgoo_ensure(const char *real_l, const char *vgoo)
     int rc = -1;
     if (pid > 0) {
         int st = 0;
-        if (waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0)
+        if (waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+            struct stat64 rs;
+            if (real_xstat64 && real_xstat64(3 /* _STAT_VER_LINUX */, real_l, &rs) == 0) {
+                struct timespec ts[2] = { rs.st_atim, rs.st_mtim };
+                (void)utimensat(AT_FDCWD, vgoo, ts, 0);
+            }
             rc = 0;
+        }
     }
     pthread_mutex_unlock(&lum_vgoo_lock);
     return rc;

@@ -320,7 +320,7 @@ def _ingest_csv(path, layers, meta):
                         "lim_eff", "auto_flags", "work_gdeg", "shape_r", "chatter_g",
                         "wait_peaks", "curve_flags", "cfg_on", "cfg_base", "cfg_reb", "cfg_pmin",
                         "s2_cmd_ds", "s2_deg", "snap_fired", "snap_cmd_ds", "snap_deg",
-                        "brake_deg", "repull_g", "pull_guard"
+                        "brake_deg", "repull_g", "pull_guard", "visc_idx", "visc_tail_ms"
                     ):
                         v = fnum(get(row, pfx + k))
                         if v is not None:

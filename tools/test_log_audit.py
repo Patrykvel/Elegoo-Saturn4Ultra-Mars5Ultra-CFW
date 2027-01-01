@@ -97,6 +97,19 @@ class LogAuditTest(unittest.TestCase):
         self.assertEqual(rep["peel"]["reasons"], {"SHORT_OK": 1})
         self.assertIn("SUCTION_CUP: 1 layers (L 1)", rep["anomalies"])
 
+    def test_visc_columns_optional_and_parsed(self):
+        self.peel.write_text(
+            "layer,peak_g,cm2,visc_idx,visc_tail_ms\n"
+            "1,2300,12.0,0.00,0\n"
+            "2,2100,12.0,1.18,265\n"
+        )
+        _, rows = log_audit.load_log(str(self.peel))
+        self.assertEqual(len(rows), 2)
+        self.assertAlmostEqual(rows[0]["visc_idx"], 0.0)
+        self.assertEqual(rows[0]["visc_tail_ms"], 0.0)
+        self.assertAlmostEqual(rows[1]["visc_idx"], 1.18)
+        self.assertEqual(rows[1]["visc_tail_ms"], 265.0)
+
 
 if __name__ == "__main__":
     unittest.main()

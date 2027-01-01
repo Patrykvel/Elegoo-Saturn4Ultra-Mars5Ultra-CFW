@@ -3877,7 +3877,10 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     </div>
     <div class="fxwarn" id="popbar" hidden role="alert">
       <div id="popmsg"></div>
-      <div class="actions"><button class="btn primary sm" type="button" id="popdismiss">Confirm &amp; dismiss on printer</button></div>
+      <div class="actions">
+        <button class="btn sm" type="button" id="popcont" hidden>Mandatory Printing</button>
+        <button class="btn primary sm" type="button" id="popdismiss">Confirm &amp; dismiss on printer</button>
+      </div>
     </div>
     <div class="fxwarn" id="zchkbar" hidden role="alert">
       <div id="zchkmsg"></div>
@@ -6643,6 +6646,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
     <div class="actions">
       <button class="btn" value="ok">Close</button>
       <button class="btn primary" type="button" id="alertinsp" hidden>Inspect Telemetry</button>
+      <button class="btn" type="button" id="alertcont" hidden>Mandatory Printing</button>
       <button class="btn primary" type="button" id="alertdismiss" hidden>Confirm &amp; dismiss on printer</button>
     </div>
   </form>
@@ -9040,7 +9044,7 @@ const WRITE_SEL = ["#auto", "label:has(#auto)", "#htemp", "#hpre", "#hhp", "#dwd
   "#fxsw", "#fxoff", "#fxon", "#tapply", "#tcon", "label:has(#tcon)",
   "#slsave", "#sldel", "#hdel", "#htldel", "#mapply", "#msqsave", "#mszsave", "#mszlmode button", "#calgo", "#calapply", "#logall", "#pwchange", "#cfwup", "#stockrestore", "#telsw", "label:has(#telsw)", "#sshsw", "label:has(#sshsw)", "#cloudsw", "label:has(#cloudsw)", "#gmodesw", "label:has(#gmodesw)",
   "#awsw", "label:has(#awsw)", "#awmode button", "#awapply", "#awreset", "#awgencal", "#awcard .sg-step-btn", "#awcard input", "label:has(#awphase)", "label:has(#awprev)",
-  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#alertdismiss", "#zchkfix",
+  "#efcsw", "label:has(#efcsw)", "#efcmode button", "#efctaper button", "#efclaymode button", "#efcapply", "#efcsaverp", "#efcgencal", "#efccard .sg-step-btn", "#efccard input", "#rpefcsw", "label:has(#rpefcsw)", "#rpheatsw", "label:has(#rpheatsw)", "#rpheaton button", "#popdismiss", "#popcont", "#alertdismiss", "#alertcont", "#zchkfix",
   "#plist button[data-pa]", "#mbaks button[data-restore]", "#mbaks button[data-delbak]", "#tlsw", "#featlist [data-sw]", "#featlist [data-note]", "#featlist label.fnote", "#featlist .fslider", "#featlist [data-detm]", "#featlist [data-tamode]", "#featlist [data-tapre]", "#featlist [data-mixd]", "#mixmin", "#mixinlinego", "#tautomode button", "#tautopre button", "#detbeep", "#detbeeptest",
   "#dwrate button", "#dwarea", "label:has(#dwarea)", "#traftmode button", "#tmanload button", "#tramp", "#trm", "#trp", "#tret-sq", "#tretsqm", "#tretsqp",
   "#dlsmode button", "#dl-stress", "#dlstm", "#dlstp", "#dlneck", "label:has(#dlneck)", "#dlaw", "label:has(#dlaw)", "#dlmin", "#dlminm", "#dlminp", "#dlramp", "#dlrmpm", "#dlrmpp",
@@ -18035,11 +18039,12 @@ if (location.hash === "#calibrate") setTimeout(calOpen, 1500);   // direct link 
 // has not shown yet; the alerts shown are remembered in this browser (localStorage sgAlertSeen = unix time * 1000 + number of the newest one), so
 // an alert that came while no page was open pops up at the next visit. First visit of a browser: older alerts are not shown.
 // Fallback: the printer's own status stream (PrintInfo.ErrorNumber) changing to a new non-zero value while the page is open.
-// Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal (e.g. "The printing has stopped" / "Print completed");
-// POST /api/popup/dismiss injects a touch tap on Confirm via /dev/input/event0 so the dialog can be cleared remotely from the WebGUI.
+// Touchscreen modal sync: GET /api/popup checks /dev/fb0 for the stock green Confirm modal ("confirm") or the 2-button
+// Cancel printing / Mandatory printing warning modal ("dual", e.g. low resin); POST /api/popup/dismiss injects a touch tap
+// via /dev/input/event0 so either dialog can be answered remotely from the WebGUI.
 const AL = {seen: +(lsGet("sgAlertSeen") || 0), shown: [], err: null, pstat: null, at: 0, title: document.title};
 window.sgHasAlert = () => Array.isArray(AL.shown) && AL.shown.length > 0;
-const POP = {open: false, shown: false, busy: false};
+const POP = {open: false, kind: "", rfile: "", rlayer: -1, shown: false, busy: false, act: ""};
 const alKey = a => a.t * 1000 + a.n % 1000;
 const DLG_ICONS = {
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -18056,22 +18061,98 @@ window.sgSetDlgTone = function (icoEl, titleEl, tone, iconKey) {
   }
   if (titleEl) titleEl.className = "dlg-t-" + t;
 };
+function popupRecentAlert() {
+  if (!L || !Array.isArray(L.alerts) || !L.alerts.length) return null;
+  const minT = L.job && L.job.start ? (L.job.start - 10) : 0;
+  for (let i = L.alerts.length - 1; i >= 0; i--) {
+    const a = L.alerts[i];
+    if (minT && a.t && a.t < minT) break;
+    if (a.k === "resin_low" || a.k === "resin_high" || a.k === "probe" || a.k === "foreign" || a.k === "level" || a.k === "error") return a;
+  }
+  return null;
+}
 function popupInfo() {
   const p = status && status.PrintInfo, ps = p ? (p.Status || 0) : 0, fn = p && p.Filename ? p.Filename : "";
   const layer = p && p.CurrentLayer >= 0 ? p.CurrentLayer : -1;
+  if (POP.kind === "dual_std") {
+    if (ps === 0 && POP.rfile) {
+      const lyTxt = POP.rlayer >= 0 ? ` at layer ${POP.rlayer}` : "";
+      return {
+        tone: "warn", title: "Power-Loss Recovery",
+        msg: `Printing was interrupted (${POP.rfile}${lyTxt}). Continue printing or cancel?`,
+        hint: "Choose Continue Printing to resume from the interrupted layer, or Cancel to discard the recovery job.",
+        short: `⚡ Power-loss recovery on printer (${POP.rfile}${lyTxt}) — Continue or Cancel.`,
+        layer: POP.rlayer >= 0 ? POP.rlayer : -1,
+        priLabel: "Continue Printing", secLabel: "Cancel", priAct: "confirm", secAct: "cancel"
+      };
+    }
+    return {
+      tone: "warn", title: "Confirm on Printer",
+      msg: "A confirmation dialog with two choices is waiting on the printer touchscreen.",
+      hint: "Choose Confirm (left green button) or Cancel (right button) on the printer.",
+      short: "Confirmation dialog is open on the printer touchscreen — Confirm or Cancel.",
+      layer,
+      priLabel: "Confirm", secLabel: "Cancel", priAct: "confirm", secAct: "cancel"
+    };
+  }
+  if (POP.kind === "dual") {
+    const ra = popupRecentAlert(), rk = ra ? ra.k : "", rd = ra ? String(ra.d || "").trim() : "";
+    const btns = {priLabel: "Cancel Printing", secLabel: "Mandatory Printing", priAct: "cancel", secAct: "continue"};
+    if (rk === "resin_low") return {
+      tone: "warn", title: "Low Resin Warning",
+      msg: "Resin not reaching the minimum value / No resin detected.",
+      hint: "Top up the vat and choose Cancel Printing, or choose Mandatory Printing to continue anyway.",
+      tech: rd,
+      short: `⚠ Low resin prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "resin_high") return {
+      tone: "warn", title: "Resin Level Too High",
+      msg: "Too much resin detected in the vat (above the MAX line).",
+      hint: "Remove excess resin and choose Cancel Printing, or choose Mandatory Printing to continue anyway.",
+      tech: rd,
+      short: `⚠ Resin too high prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "foreign") return {
+      tone: "bad", title: "Foreign Matter Detected",
+      msg: "Foreign matter detected in the vat.",
+      hint: "Inspect the vat and build plate before continuing. Cancel Printing is strongly recommended.",
+      tech: rd,
+      short: `Foreign matter prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — inspect vat before continuing.`,
+      layer, rk, ...btns
+    };
+    if (rk === "probe") return {
+      tone: "warn", title: "Resin Detection Warning",
+      msg: "Could not detect the resin surface.",
+      hint: "Check the resin level and build plate, then choose Cancel Printing or Mandatory Printing.",
+      tech: rd,
+      short: `⚠ Resin detection prompt on printer touchscreen${fn ? " (" + fn + ")" : ""} — Cancel or Mandatory Printing.`,
+      layer, rk, ...btns
+    };
+    return {
+      tone: "warn", title: "Printing Error Prompt",
+      msg: "A printing warning dialog is waiting on the printer touchscreen.",
+      hint: "Choose Cancel Printing (recommended) or Mandatory Printing to continue.",
+      tech: rd || (p && p.ErrorNumber ? `Error code ${p.ErrorNumber}` : ""),
+      short: `Printing warning prompt is open on the printer touchscreen${fn ? " (" + fn + ")" : ""}.`,
+      layer, rk, ...btns
+    };
+  }
+  const single = {priLabel: "Confirm & dismiss on printer", secLabel: "", priAct: "", secAct: ""};
   if (ps === 9) return {
     tone: "ok", title: "Print Complete",
     msg: fn ? `${fn} finished successfully!` : "Your print finished successfully!",
     hint: "Confirm on the printer touchscreen — or click below — before starting your next print.",
     short: `✓ Print complete${fn ? " (" + fn + ")" : ""} — confirm on the printer touchscreen before starting the next print.`,
-    layer
+    layer, ...single
   };
   if (ps === 8) return {
     tone: "warn", title: "Print Stopped",
     msg: fn ? `${fn} was stopped.` : "The print was stopped.",
     hint: "Confirm on the printer touchscreen — or click below — to clear the prompt before starting a new job.",
     short: `Print stopped${fn ? " (" + fn + ")" : ""} — confirmation prompt is open on the printer touchscreen.`,
-    layer
+    layer, ...single
   };
   if (p && p.ErrorNumber) return {
     tone: "bad", title: "Print Error",
@@ -18079,41 +18160,56 @@ function popupInfo() {
     hint: "Check the printer touchscreen for the exact message, inspect the build plate and vat, and confirm on screen before retrying.",
     tech: `Error code ${p.ErrorNumber}`,
     short: `Print error (code ${p.ErrorNumber}) — check the printer touchscreen and confirm before retrying.`,
-    layer
+    layer, ...single
   };
   return {
     tone: "info", title: "Touchscreen Prompt Open",
     msg: "A confirmation prompt is waiting on the printer touchscreen.",
     hint: "Confirm it on the screen — or click below — before starting your next print.",
     short: "A confirmation prompt is waiting on the printer touchscreen.",
-    layer
+    layer, ...single
   };
 }
 function popupRender() {
-  const bar = $("popbar"), btn = $("popdismiss"), dbtn = $("alertdismiss");
-  if (!bar) return;
-  bar.hidden = !POP.open;
-  if (POP.open) {
-    const info = popupInfo();
-    bar.classList.toggle("ok", info.tone === "ok");
-    $("popmsg").textContent = info.short;
-  } else {
-    bar.classList.remove("ok");
+  const bar = $("popbar"), btn = $("popdismiss"), cbtn = $("popcont"), dbtn = $("alertdismiss"), dcbtn = $("alertcont");
+  const info = POP.open ? popupInfo() : null;
+  const dual = !!(info && info.secAct);
+  if (bar) {
+    bar.hidden = !POP.open;
+    if (POP.open) {
+      bar.classList.toggle("ok", info.tone === "ok");
+      $("popmsg").textContent = info.short;
+    } else {
+      bar.classList.remove("ok");
+    }
   }
-  if (btn) { btn.disabled = POP.busy; btn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
-  if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = POP.busy ? "Dismissing…" : "Confirm & dismiss on printer"; }
+  const priLbl = POP.busy && POP.act === (info ? info.priAct : "") ? "Sending…" : (info ? info.priLabel : "Confirm & dismiss on printer");
+  const secLbl = POP.busy && POP.act === (info ? info.secAct : "") ? "Sending…" : (info ? info.secLabel : "");
+  if (btn) { btn.disabled = POP.busy; btn.textContent = priLbl; }
+  if (cbtn) { cbtn.hidden = !dual; cbtn.disabled = POP.busy; cbtn.textContent = secLbl; }
+  if (dbtn) { dbtn.hidden = !POP.open; dbtn.disabled = POP.busy; dbtn.textContent = priLbl; }
+  if (dcbtn) { dcbtn.hidden = !dual; dcbtn.disabled = POP.busy; dcbtn.textContent = secLbl; }
 }
 async function popupPoll() {
   try {
     const r = await fetch(HELPER + "/api/popup", {cache: "no-store"});
     if (!r.ok) return;
-    const j = await r.json(), open = !!j.open;
-    const was = POP.open;
+    const j = await r.json(), open = !!j.open, kind = open ? (j.kind || "confirm") : "";
+    const was = POP.open, prevKind = POP.kind;
     POP.open = open;
-    if (open && !POP.shown) {
+    POP.kind = kind;
+    POP.rfile = j.resume_file || "";
+    POP.rlayer = typeof j.resume_layer === "number" ? j.resume_layer : -1;
+    if (open && (!POP.shown || prevKind !== kind)) {
       POP.shown = true;
       const info = popupInfo();
-      alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
+      const dupAlert = info.rk && $("alertdlg").open && AL.shown.some(x => x.k === info.rk);
+      if (dupAlert) {
+        popupRender();
+      } else {
+        AL.shown = AL.shown.filter(x => x.key !== -4);
+        alertShow([{key: -4, k: "popup", tone: info.tone, t: null, m: info.msg, hint: info.hint, d: info.tech || "", layer: info.layer}], info.title, info.tone);
+      }
     } else if (!open && was) {
       POP.shown = false;
       if ($("alertdlg").open && AL.shown.length && AL.shown.every(x => x.key === -4)) $("alertdlg").close();
@@ -18121,28 +18217,43 @@ async function popupPoll() {
     popupRender();
   } catch (e) {}
 }
-async function popupDismiss() {
-  if (POP.busy) return;
-  POP.busy = true; popupRender();
+async function popupDismiss(isSec) {
+  if (POP.busy || !POP.open) return;
+  const info = popupInfo();
+  const reqAct = isSec ? info.secAct : info.priAct;
+  const prevKind = POP.kind;
+  POP.busy = true; POP.act = reqAct; popupRender();
   try {
-    const r = await helper("/api/popup/dismiss", "");
+    const r = await helper("/api/popup/dismiss", reqAct);
     POP.open = !!r.open;
+    POP.kind = POP.open ? (r.kind || "") : "";
+    POP.rfile = r.resume_file || "";
+    POP.rlayer = typeof r.resume_layer === "number" ? r.resume_layer : -1;
     if (!POP.open) {
       POP.shown = false;
-      if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2)) $("alertdlg").close();
+      if ($("alertdlg").open && AL.shown.every(x => x.key === -4 || x.key === -2 || x.k === "resin_low" || x.k === "resin_high" || x.k === "probe" || x.k === "foreign")) $("alertdlg").close();
       if (typeof sdcpSend === "function" && SD.ws && SD.ws.readyState === 1) sdcpSend(0);
-      toast("Touchscreen prompt dismissed");
+      const msg = reqAct === "cancel" ? "Cancelled on printer" : reqAct === "continue" ? "Mandatory printing started" : (prevKind === "dual_std" ? "Confirmed on printer" : "Touchscreen prompt dismissed");
+      toast(msg);
+    } else if (POP.kind !== prevKind) {
+      // Transitioned to a follow-up dialog (e.g. Mandatory printing -> Confirm mandatory printing, or Cancel -> Confirm)
+      POP.shown = true;
+      const next = popupInfo();
+      AL.shown = AL.shown.filter(x => x.key !== -4);
+      alertShow([{key: -4, k: "popup", tone: next.tone, t: null, m: next.msg, hint: next.hint, d: next.tech || "", layer: next.layer}], next.title, next.tone);
     } else {
       toast("The prompt is still visible on the printer — please try again", true);
     }
   } catch (err) {
     toast("Could not dismiss touchscreen prompt: " + err.message, true);
   } finally {
-    POP.busy = false; popupRender();
+    POP.busy = false; POP.act = ""; popupRender();
   }
 }
-if ($("popdismiss")) $("popdismiss").addEventListener("click", popupDismiss);
-if ($("alertdismiss")) $("alertdismiss").addEventListener("click", popupDismiss);
+if ($("popdismiss")) $("popdismiss").addEventListener("click", () => popupDismiss(false));
+if ($("alertdismiss")) $("alertdismiss").addEventListener("click", () => popupDismiss(false));
+if ($("popcont")) $("popcont").addEventListener("click", () => popupDismiss(true));
+if ($("alertcont")) $("alertcont").addEventListener("click", () => popupDismiss(true));
 function alertsCheck() {
   if (!L || !L.alerts) return;
   if (!AL.seen) { AL.seen = Math.max(1, ...L.alerts.map(alKey)); lsSet("sgAlertSeen", String(AL.seen)); return; }
@@ -18158,11 +18269,12 @@ function alertsCheck() {
     return;
   }
   alertShow(show.map(a => ({key: alKey(a), k: a.k || "", t: a.t, m: a.m, d: a.d, layer: a.layer})));
+  if (show.some(a => a.k === "resin_low" || a.k === "resin_high" || a.k === "probe" || a.k === "foreign")) setTimeout(popupPoll, 600);
 }
 function alertsStatus() {
   const p = status && status.PrintInfo; if (!p) return;
   const e = p.ErrorNumber || 0, ps = p.Status || 0;
-  if (AL.pstat !== null && (ps === 8 || ps === 9) && AL.pstat > 0 && AL.pstat < 8) {
+  if (AL.pstat !== null && ((ps === 8 || ps === 9) && AL.pstat > 0 && AL.pstat < 8 || (ps === 6 && AL.pstat !== 6 && (p.CurrentLayer || 0) === 0))) {
     setTimeout(popupPoll, 600);
   }
   AL.pstat = ps;
@@ -18946,8 +19058,10 @@ themeSet(curTheme(), false);
     lvlplift:["Lift Plate +15 mm", "Raises the build plate by 15 mm after checking the 4 paper strips."],
     lvlpstop:["Stop Z Motion", "Immediately stops Z motion and aborts any active touch-down probe."],
     rpxyaa:  ["Edge Resampling Mode", "Area AA uses box-filter area resampling on scaled run edges to keep sub-pixel precision and preserve slicer AA gradients. Nearest snaps edges to whole pixels without adding gray levels."],
-    popdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear a stopped/completed print dialog remotely before starting the next job."],
-    alertdismiss:["Dismiss Printer Dialog", "Sends a virtual tap to the green Confirm button on the printer touchscreen so you can clear this dialog remotely without walking over to the printer."],
+    popdismiss:["Confirm / Cancel on Printer", "Sends a virtual tap to the green button on the printer touchscreen (Confirm on single-button prompts, or Cancel printing on 2-button warning dialogs)."],
+    popcont:["Mandatory Printing (Continue Anyway)", "Sends a virtual tap to the right-hand Mandatory printing button on the printer touchscreen to bypass the resin/error warning and continue printing."],
+    alertdismiss:["Confirm / Cancel on Printer", "Sends a virtual tap to the green button on the printer touchscreen (Confirm on single-button prompts, or Cancel printing on 2-button warning dialogs)."],
+    alertcont:["Mandatory Printing (Continue Anyway)", "Sends a virtual tap to the right-hand Mandatory printing button on the printer touchscreen to bypass the warning and continue printing."],
     cfgbackup:["Full Config Backup (.json)", "Downloads a verified backup file (.json, wrapping an MD5-checked archive) of all printer settings, force calibration (k/plate), Configuration Profiles, Resin Profiles (with per-resin EFC), global EFC, Z-Lift, Tilt/Wait/Fan tuning, Machine Settings & Flex Plate, system flags, and any future CFW config files (never includes passwords or print logs)."],
     cfgrestore:["Restore Full Backup", "Uploads and MD5-verifies a CFW backup file (.json or legacy .tar.gz), lets you choose which sections to restore, creates an automatic safety backup first, and guards Machine Settings against cross-model restores."],
     tautostat:["Full Auto Live Status", "Shows peel area, force limit, raft state, FEP stretch and resin viscosity. Neck guard protects narrow supports. Static peel raises the speed floor when slowing barely reduces stress. After renewed tension, a shape change or a sharp drop in peel work, recovery holds back acceleration for four clean releases. Slow drainage near the plate can extend the settling window during learning."]
@@ -22344,6 +22458,9 @@ themeSet(curTheme(), false);
     {id: "dlf",    p: 2, name: "Dynamic Lift Factor", u: "", c: "--green", ag: "fac", kind: "step", on: false,
      tip: "Dynamic Lift adaptive speed factor (dl_f). Values below 1.0 indicate the algorithm is actively slowing release to stay under the peel force ceiling.",
      get: (r, l) => l ? l.dlF : r.dlF},
+    {id: "visc",   p: 2, name: "Viscosity",    u: "×",   c: "--cyellow",  ag: "visc", kind: "step",  on: false,
+     tip: "Squish Viscosity Index (visc_idx) from retract drainage tail (<0.80× thin, 0.80–1.30× normal, >1.30× viscous). Visualizes resin thinning as the vat warms up during a print.",
+     get: (r, l) => l ? l.viscIdx : NaN},
     {id: "asds",   p: 2, name: "Start Speed (AS)", u: "°/s", c: "--st1",  ag: "spd",  kind: "step",  on: false,
      tip: "Initial release speed chosen by Auto-Slow / Dynamic Lift at the start of the layer (start_ds from .peel.csv).",
      get: (r, l) => l ? l.startDs : NaN},
@@ -22361,7 +22478,7 @@ themeSet(curTheme(), false);
   const PRESETS = {
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
     peel:  ["force", "ppeak", "stress", "squish", "area", "cavity", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
-    wait:  ["force", "squish", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
+    wait:  ["force", "squish", "dwait", "ltime", "cure", "relv1", "visc", "tank", "heater", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
     geom:  ["force", "area", "maxisl", "cavity", "islcnt", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
@@ -22381,7 +22498,7 @@ themeSet(curTheme(), false);
   const fmtVal = (s, v) => {
     if (!Number.isFinite(v)) return "–";
     if (s.id === "heater") return v ? "ON" : "OFF";
-    const d = (s.u === "#" || s.u === "g/cm²") ? 0 : s.u === "" ? 2 : 1;
+    const d = (s.u === "#" || s.u === "g/cm²") ? 0 : (s.u === "" || s.u === "×") ? 2 : 1;
     return v.toFixed(d) + (s.u ? s.u : "");
   };
 
@@ -22425,7 +22542,8 @@ themeSet(curTheme(), false);
           iMc = idx("max_cav_cm2"), iCc = idx("cav_cnt"), iMcm = idx("max_cav_ymax"),
           iSuc = idx("suction"), iSq = idx("squish_g"), iDst = idx("det_st"),
           iWk = idx("work_gdeg"), iSr = idx("shape_r"), iCht = idx("chatter_g"),
-          iWpk = idx("wait_peaks"), iCfl = idx("curve_flags"), iCbn = idx("curve_bins"), iWbn = idx("wait_bins"), iPrn = idx("printer");
+          iWpk = idx("wait_peaks"), iCfl = idx("curve_flags"), iCbn = idx("curve_bins"), iWbn = idx("wait_bins"), iPrn = idx("printer"),
+          iVidx = idx("visc_idx"), iVtail = idx("visc_tail_ms");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -22471,7 +22589,9 @@ themeSet(curTheme(), false);
         curveFlags: iCfl >= 0 ? num(c[iCfl]) : NaN,
         curveBins: (iCbn >= 0 && c[iCbn]) ? c[iCbn].split(":").map(v => +v).filter(Number.isFinite) : null,
         waitBins: (iWbn >= 0 && c[iWbn]) ? c[iWbn].split(":").map(v => +v).filter(Number.isFinite) : null,
-        printer: (iPrn >= 0 && c[iPrn]) ? c[iPrn].trim() : ""
+        printer: (iPrn >= 0 && c[iPrn]) ? c[iPrn].trim() : "",
+        viscIdx: (iVidx >= 0 && num(c[iVidx]) > 0) ? num(c[iVidx]) : NaN,
+        viscTailMs: iVtail >= 0 ? num(c[iVtail]) : NaN
       });
     }
     return map;
@@ -22575,7 +22695,7 @@ themeSet(curTheme(), false);
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN, peakMin: NaN,
           cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, maxIsl: NaN, islCnt: NaN, maxIslYm: NaN,
-          maxCav: NaN, cavCnt: NaN, maxCavYm: NaN, suction: NaN, squishG: NaN, squishStress: NaN, startDs: NaN, shortened: 0,
+          maxCav: NaN, cavCnt: NaN, maxCavYm: NaN, suction: NaN, squishG: NaN, squishStress: NaN, viscIdx: NaN, viscTailMs: NaN, startDs: NaN, shortened: 0,
           dlPeak: dlPeaks.get(r.layer) ?? NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
@@ -22625,6 +22745,7 @@ themeSet(curTheme(), false);
         l.maxIsl = p.maxIsl; l.islCnt = p.islCnt; l.maxIslYm = p.maxIslYm;
         l.maxCav = p.maxCav; l.cavCnt = p.cavCnt; l.maxCavYm = p.maxCavYm;
         l.suction = p.suction; l.squishG = p.squishG;
+        l.viscIdx = p.viscIdx; l.viscTailMs = p.viscTailMs;
         l.workGdeg = p.workGdeg; l.shapeR = p.shapeR; l.chatterG = p.chatterG;
         l.waitPeaks = p.waitPeaks; l.curveFlags = p.curveFlags; l.curveBins = p.curveBins; l.waitBins = p.waitBins;
         l.startDs = p.startDs; l.shortened = p.shortened; l.tiltReason = p.tiltReason;
@@ -22949,10 +23070,12 @@ themeSet(curTheme(), false);
     TEL.hasIslands = false;
     TEL.hasCavities = false;
     TEL.hasSquish = false;
+    TEL.hasVisc = false;
     for (const p of TEL.peelMap.values()) {
       if (Number.isFinite(p.maxIsl) || Number.isFinite(p.islCnt)) TEL.hasIslands = true;
       if (Number.isFinite(p.maxCav) && p.maxCav > 0) TEL.hasCavities = true;
       if (Number.isFinite(p.squishG) && p.squishG > 0) TEL.hasSquish = true;
+      if (Number.isFinite(p.viscIdx) && p.viscIdx > 0) TEL.hasVisc = true;
     }
     const parsed = parseSessionCsv(csvText, TEL.peelMap, TEL.mode !== "live");
     TEL.rows = parsed.rows;
@@ -23284,13 +23407,14 @@ themeSet(curTheme(), false);
     if (s.id === "maxisl" || s.id === "islcnt") return TEL.hasIslands;
     if (s.id === "cavity") return TEL.hasCavities;
     if (s.id === "squish") return TEL.hasSquish;
+    if (s.id === "visc") return !!TEL.hasVisc;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
         s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
   }
 
   function buildLegends() {
-    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", heater: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
+    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", heater: "6ch", pct: "6ch", fac: "5ch", visc: "6ch", cnt: "4ch"};
     for (const p of [1, 2]) {
       const host = $(p === 1 ? "telleg1" : "telleg2");
       let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
@@ -24581,6 +24705,7 @@ themeSet(curTheme(), false);
         <div class="tel-irows">
           <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
           <div class="tel-irow" data-tip-t="Squish Force &amp; Viscosity Stress" data-tip-d="Peak positive hydraulic retract force (squish_g) measured at wait start and its specific stress per cm² of largest island (viscosity / cold-resin indicator)."><span>Squish force</span><b>${squishTxt}</b></div>
+          ${Number.isFinite(l.viscIdx) && l.viscIdx > 0 ? `<div class="tel-irow" data-tip-t="Squish Viscosity Index" data-tip-d="Per-layer EMA viscosity index (visc_idx) and drainage tail half-life (visc_tail_ms) recorded by libsgtap."><span>Viscosity index</span><b>${l.viscIdx.toFixed(2)}×${Number.isFinite(l.viscTailMs) && l.viscTailMs > 0 ? ` · tail ${Math.round(l.viscTailMs)} ms` : ""}</b></div>` : ""}
           <div class="tel-irow"><span>Exposure (used / file)</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
           <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle (C · W · T)</span><b>${splitTxt}</b></div>
           <div class="tel-irow"><span>Layer thickness</span><b>${f1(l.zStep, " µm")}</b></div>

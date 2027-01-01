@@ -55,7 +55,7 @@ Three concrete engineering gaps remain that should **not** be guessed blindly wi
 ## 3. Validation Gates (Mandatory Before Release)
 
 - [ ] **Stage 0 — Multi-Resin & M5U Data:** collect thin-resin reference print + M5U live log; add to [tilt_log_cases.md](../tilt_log_cases.md).
-- [ ] **Stage 1 — Telemetry (`peel_log.csv`):** add `visc_idx` / `visc_tail_ms` columns, verify backward compatibility in Tilt Sim Lab and WebGUI (`check_www.sh`).
+- [x] **Stage 1 — Telemetry (`peel_log.csv`):** add `visc_idx` / `visc_tail_ms` columns (`peel_log.csv` + merged session CSV `peel_visc_idx`/`peel_visc_tail_ms`), optional `Viscosity` trace & inspector row in Telemetry Studio, and ingest in `log_audit.py` + Tilt Sim Lab (`replay_cal.py`); verified `s4u12k_revB` ARM `AA=1` build, `check_www.sh`, `test_log_audit.py`, and Tilt Sim Lab `make test`.
 - [ ] **Stage 2 — C Algorithm & Unit Tests:** implement geometry-normalized `t_tail` + optional chatter derating; pass all host ASan/UBSan suites (`sgautotest` S4U + M5U, `sgcurvetest`, `sgdltest`, `sgpeeltest`) and `s4u12k_revB` ARM `AA=1` build with zero warnings.
 - [ ] **Stage 3 — Tilt Sim Lab A/B Gate:** `0` new `HIGH` alerts, `0` `EARLY_STOP` / `OVERLOAD_RUN`, verified constant `visc_idx` across varying `max_isl_cm2`.
 - [ ] **Stage 4 — Live 1:1 Print & Docs:** live print verification + update [tilt_physics_notes.md](../tilt_physics_notes.md), [tilt_log_cases.md](../tilt_log_cases.md), and [STATUS.md](../../STATUS.md).

@@ -1148,7 +1148,7 @@ static void csv_row(void)
 {
     int32_t last, mn, mx;
     int n, have;
-    char ts[32], layer[12], tank[16] = "", wait[40], heat_diag[48], cpu[12] = "", tilt[96], peel[640], expo[48], zmon[40], thms[16] = ",";
+    char ts[32], layer[12], tank[16] = "", wait[40], heat_diag[48], cpu[12] = "", tilt[96], peel[704], expo[48], zmon[40], thms[16] = ",";
     double cp;
     double tc;
     struct timespec rt;

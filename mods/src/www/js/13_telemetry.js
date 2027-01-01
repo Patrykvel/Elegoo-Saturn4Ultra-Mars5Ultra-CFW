@@ -141,6 +141,9 @@
     {id: "dlf",    p: 2, name: "Dynamic Lift Factor", u: "", c: "--green", ag: "fac", kind: "step", on: false,
      tip: "Dynamic Lift adaptive speed factor (dl_f). Values below 1.0 indicate the algorithm is actively slowing release to stay under the peel force ceiling.",
      get: (r, l) => l ? l.dlF : r.dlF},
+    {id: "visc",   p: 2, name: "Viscosity",    u: "×",   c: "--cyellow",  ag: "visc", kind: "step",  on: false,
+     tip: "Squish Viscosity Index (visc_idx) from retract drainage tail (<0.80× thin, 0.80–1.30× normal, >1.30× viscous). Visualizes resin thinning as the vat warms up during a print.",
+     get: (r, l) => l ? l.viscIdx : NaN},
     {id: "asds",   p: 2, name: "Start Speed (AS)", u: "°/s", c: "--st1",  ag: "spd",  kind: "step",  on: false,
      tip: "Initial release speed chosen by Auto-Slow / Dynamic Lift at the start of the layer (start_ds from .peel.csv).",
      get: (r, l) => l ? l.startDs : NaN},
@@ -158,7 +161,7 @@
   const PRESETS = {
     all:   ["force", "lht", "area", "dwait", "ltime", "relv1", "spstop", "spsep", "tank"],
     peel:  ["force", "ppeak", "stress", "squish", "area", "cavity", "zones", "spstop", "spsep", "spgate", "fepstr", "relv1", "dlf"],
-    wait:  ["force", "squish", "dwait", "ltime", "cure", "relv1", "tank", "heater", "cpu"],
+    wait:  ["force", "squish", "dwait", "ltime", "cure", "relv1", "visc", "tank", "heater", "cpu"],
     speed: ["force", "ppeak", "relv1", "relv2", "retv1", "dlf", "asds"],
     geom:  ["force", "area", "maxisl", "cavity", "islcnt", "zones", "chord", "lht", "spstop", "spgate", "spsep", "spmarg", "asds"]
   };
@@ -178,7 +181,7 @@
   const fmtVal = (s, v) => {
     if (!Number.isFinite(v)) return "–";
     if (s.id === "heater") return v ? "ON" : "OFF";
-    const d = (s.u === "#" || s.u === "g/cm²") ? 0 : s.u === "" ? 2 : 1;
+    const d = (s.u === "#" || s.u === "g/cm²") ? 0 : (s.u === "" || s.u === "×") ? 2 : 1;
     return v.toFixed(d) + (s.u ? s.u : "");
   };
 
@@ -222,7 +225,8 @@
           iMc = idx("max_cav_cm2"), iCc = idx("cav_cnt"), iMcm = idx("max_cav_ymax"),
           iSuc = idx("suction"), iSq = idx("squish_g"), iDst = idx("det_st"),
           iWk = idx("work_gdeg"), iSr = idx("shape_r"), iCht = idx("chatter_g"),
-          iWpk = idx("wait_peaks"), iCfl = idx("curve_flags"), iCbn = idx("curve_bins"), iWbn = idx("wait_bins"), iPrn = idx("printer");
+          iWpk = idx("wait_peaks"), iCfl = idx("curve_flags"), iCbn = idx("curve_bins"), iWbn = idx("wait_bins"), iPrn = idx("printer"),
+          iVidx = idx("visc_idx"), iVtail = idx("visc_tail_ms");
     if (iPg < 0 && iPd < 0 && iStop < 0 && iCm2 < 0) return map;
     const isMerged = hdr.includes("t_s") && hdr.includes("g_min");
     for (let i = 1; i < lines.length; i++) {
@@ -268,7 +272,9 @@
         curveFlags: iCfl >= 0 ? num(c[iCfl]) : NaN,
         curveBins: (iCbn >= 0 && c[iCbn]) ? c[iCbn].split(":").map(v => +v).filter(Number.isFinite) : null,
         waitBins: (iWbn >= 0 && c[iWbn]) ? c[iWbn].split(":").map(v => +v).filter(Number.isFinite) : null,
-        printer: (iPrn >= 0 && c[iPrn]) ? c[iPrn].trim() : ""
+        printer: (iPrn >= 0 && c[iPrn]) ? c[iPrn].trim() : "",
+        viscIdx: (iVidx >= 0 && num(c[iVidx]) > 0) ? num(c[iVidx]) : NaN,
+        viscTailMs: iVtail >= 0 ? num(c[iVtail]) : NaN
       });
     }
     return map;
@@ -372,7 +378,7 @@
           relV1: NaN, relV2: NaN, retV1: NaN, retV2: NaN,
           sepDeg: NaN, sepKind: "", geomDeg: NaN, gateDeg: NaN, stopDeg: NaN, savedDeg: NaN, peakMin: NaN,
           cm2: NaN, ymax: NaN, zones: NaN, chord: NaN, mono: NaN, maxIsl: NaN, islCnt: NaN, maxIslYm: NaN,
-          maxCav: NaN, cavCnt: NaN, maxCavYm: NaN, suction: NaN, squishG: NaN, squishStress: NaN, startDs: NaN, shortened: 0,
+          maxCav: NaN, cavCnt: NaN, maxCavYm: NaN, suction: NaN, squishG: NaN, squishStress: NaN, viscIdx: NaN, viscTailMs: NaN, startDs: NaN, shortened: 0,
           dlPeak: dlPeaks.get(r.layer) ?? NaN, dlF: NaN, dlState: "", expoFile: NaN, expoSet: NaN, expoUsed: NaN,
           zRet: NaN, zStep: NaN, zMm: NaN, cycS: NaN, tMs: NaN, tankC: NaN, cpu: NaN, flags: []
         };
@@ -422,6 +428,7 @@
         l.maxIsl = p.maxIsl; l.islCnt = p.islCnt; l.maxIslYm = p.maxIslYm;
         l.maxCav = p.maxCav; l.cavCnt = p.cavCnt; l.maxCavYm = p.maxCavYm;
         l.suction = p.suction; l.squishG = p.squishG;
+        l.viscIdx = p.viscIdx; l.viscTailMs = p.viscTailMs;
         l.workGdeg = p.workGdeg; l.shapeR = p.shapeR; l.chatterG = p.chatterG;
         l.waitPeaks = p.waitPeaks; l.curveFlags = p.curveFlags; l.curveBins = p.curveBins; l.waitBins = p.waitBins;
         l.startDs = p.startDs; l.shortened = p.shortened; l.tiltReason = p.tiltReason;
@@ -746,10 +753,12 @@
     TEL.hasIslands = false;
     TEL.hasCavities = false;
     TEL.hasSquish = false;
+    TEL.hasVisc = false;
     for (const p of TEL.peelMap.values()) {
       if (Number.isFinite(p.maxIsl) || Number.isFinite(p.islCnt)) TEL.hasIslands = true;
       if (Number.isFinite(p.maxCav) && p.maxCav > 0) TEL.hasCavities = true;
       if (Number.isFinite(p.squishG) && p.squishG > 0) TEL.hasSquish = true;
+      if (Number.isFinite(p.viscIdx) && p.viscIdx > 0) TEL.hasVisc = true;
     }
     const parsed = parseSessionCsv(csvText, TEL.peelMap, TEL.mode !== "live");
     TEL.rows = parsed.rows;
@@ -1081,13 +1090,14 @@
     if (s.id === "maxisl" || s.id === "islcnt") return TEL.hasIslands;
     if (s.id === "cavity") return TEL.hasCavities;
     if (s.id === "squish") return TEL.hasSquish;
+    if (s.id === "visc") return !!TEL.hasVisc;
     if (s.id === "area" || s.id === "zones" || s.id === "chord" || s.id === "stress" ||
         s.id === "spstop" || s.id === "spgate" || s.id === "fepstr" || s.id === "spmarg" || s.id === "asds") return TEL.hasPeel;
     return true;
   }
 
   function buildLegends() {
-    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", heater: "6ch", pct: "6ch", fac: "5ch", cnt: "4ch"};
+    const LV_W = {g: "9ch", stress: "11ch", spd: "8.5ch", cm2: "7.5ch", mm: "7ch", s: "6ch", deg: "6ch", temp: "6ch", heater: "6ch", pct: "6ch", fac: "5ch", visc: "6ch", cnt: "4ch"};
     for (const p of [1, 2]) {
       const host = $(p === 1 ? "telleg1" : "telleg2");
       let html = `<span class="tel-leg-t" id="tellegt${p}">Time: –</span>`;
@@ -2378,6 +2388,7 @@
         <div class="tel-irows">
           <div class="tel-irow"><span>Wait used</span><b>${f1(l.waitS, " s")} (${esc(l.waitEnd || "–")})</b></div>
           <div class="tel-irow" data-tip-t="Squish Force &amp; Viscosity Stress" data-tip-d="Peak positive hydraulic retract force (squish_g) measured at wait start and its specific stress per cm² of largest island (viscosity / cold-resin indicator)."><span>Squish force</span><b>${squishTxt}</b></div>
+          ${Number.isFinite(l.viscIdx) && l.viscIdx > 0 ? `<div class="tel-irow" data-tip-t="Squish Viscosity Index" data-tip-d="Per-layer EMA viscosity index (visc_idx) and drainage tail half-life (visc_tail_ms) recorded by libsgtap."><span>Viscosity index</span><b>${l.viscIdx.toFixed(2)}×${Number.isFinite(l.viscTailMs) && l.viscTailMs > 0 ? ` · tail ${Math.round(l.viscTailMs)} ms` : ""}</b></div>` : ""}
           <div class="tel-irow"><span>Exposure (used / file)</span><b>${f2(l.expoUsed, " s")} / ${f2(l.expoFile, " s")}</b></div>
           <div class="tel-irow" data-tip-t="Layer Cycle Breakdown" data-tip-d="Time spent on this layer split into Cure · Dynamic Wait · Tilt &amp; Peel motion."><span>Cycle (C · W · T)</span><b>${splitTxt}</b></div>
           <div class="tel-irow"><span>Layer thickness</span><b>${f1(l.zStep, " µm")}</b></div>

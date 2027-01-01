@@ -55,7 +55,7 @@ Zostały **3 konkretne obszary**, których nie warto stroić „w ciemno” prze
 ## 3. Bramki walidacji (obowiązkowe przed wydaniem)
 
 - [ ] **Etap 0 — Dane wielożywicowe i M5U:** zebrać log rzadkiej żywicy + żywy log M5U; dopisać do [tilt_log_cases.md](../tilt_log_cases.md) / `_PL.md`.
-- [ ] **Etap 1 — Telemetria (`peel_log.csv`):** dodać kolumny `visc_idx` / `visc_tail_ms`, sprawdzić kompatybilność Tilt Sim Lab i WebGUI (`check_www.sh`).
+- [x] **Etap 1 — Telemetria (`peel_log.csv`):** dodano kolumny `visc_idx` / `visc_tail_ms` (`peel_log.csv` + sesyjny CSV `peel_visc_idx`/`peel_visc_tail_ms`), opcjonalny wykres `Viscosity` i wiersz w inspektorze Telemetry Studio oraz ingest w `log_audit.py` i Tilt Sim Lab (`replay_cal.py`); zweryfikowano build ARM `s4u12k_revB` (`AA=1`), `check_www.sh`, `test_log_audit.py` i `make test` w Tilt Sim Lab.
 - [ ] **Etap 2 — Kod C i testy jednostkowe:** wdrożyć normalizację `t_tail` po `max_isl_cm2` + opcjonalne hamowanie po `chatter`; przejść wszystkie testy hostowe ASan/UBSan (`sgautotest` S4U + M5U, `sgcurvetest`, `sgdltest`, `sgpeeltest`) i build ARM `s4u12k_revB` (`AA=1`) bez ostrzeżeń.
 - [ ] **Etap 3 — Bramka Tilt Sim Lab (Test A/B):** `0` nowych alertów `HIGH`, `0` `EARLY_STOP` / `OVERLOAD_RUN`, stabilny `visc_idx` przy zmianach `max_isl_cm2`.
 - [ ] **Etap 4 — Druk weryfikacyjny 1:1 i dokumentacja:** weryfikacja na drukarce + aktualizacja [tilt_physics_notes.md](../tilt_physics_notes.md), [tilt_log_cases.md](../tilt_log_cases.md) i [STATUS.md](../../STATUS.md).

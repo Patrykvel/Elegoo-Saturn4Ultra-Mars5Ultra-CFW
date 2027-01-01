@@ -594,11 +594,11 @@ static void sgtilt_mode_str(char *buf, size_t len)
     }
 }
 
-/* One-shot per-layer peel + geometry summary for sglog.c session CSV (46 peel_* columns).
- * Populated once per layer from sp_finish(); intermediate 0.5 s rows emit 46 empty commas. */
-#define TCSV_PEEL_COLS 46
+/* One-shot per-layer peel + geometry summary for sglog.c session CSV (48 peel_* columns).
+ * Populated once per layer from sp_finish(); intermediate 0.5 s rows emit 48 empty commas. */
+#define TCSV_PEEL_COLS 48
 static int tcsv_peel_pend;
-static char tcsv_peel_buf[640];
+static char tcsv_peel_buf[704];
 
 static void sgpeel_csv_reset(void)
 {
@@ -1219,6 +1219,8 @@ struct sp_fin {
     int shape_r, wait_peaks, curve_flags, cur_nbins, wait_nbins;
     int cur_bins[SGCURVE_BINS];
     int wait_bins[SGCURVE_WBINS];
+    double visc_idx;
+    int visc_tail_ms;
 };
 
 static struct {
@@ -1259,7 +1261,7 @@ static void tcsv_peel_note(const struct sp_fin *f)
     snprintf(tcsv_peel_buf, sizeof tcsv_peel_buf,
              ",%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,"
              "%.2f,%d,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%.2f,%d,%d,%.1f,%d,"
-             "%.2f,%.2f,%d,%d,%.0f,%d,%.1f,%d,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%d,%s",
+             "%.2f,%.2f,%d,%d,%.0f,%d,%.1f,%d,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%d,%s,%.2f,%d",
              f->layer, f->active, f->shortened, ks,
              f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
              f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg, f->brake_deg,
@@ -1271,7 +1273,7 @@ static void tcsv_peel_note(const struct sp_fin *f)
              f->peak_band_cm2, f->new_area_cm2, f->lim_eff, f->auto_flags,
              f->work_gdeg, f->shape_r, f->chatter_g, f->curve_flags, tr,
              f->s2_ds, f->s2_deg, f->snap_ds > 0.0 ? 1 : 0, f->snap_ds, f->snap_deg,
-             f->repull_g, f->pull_guard, wbuf);
+             f->repull_g, f->pull_guard, wbuf, f->visc_idx, f->visc_tail_ms);
     tcsv_peel_pend = 1;
     pthread_mutex_unlock(&tcsv_lock);
 }
@@ -1285,7 +1287,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
         "max_isl_cm2,isl_cnt,max_isl_ymax,max_cav_cm2,cav_cnt,max_cav_ymax,suction,squish_g,det_st,"
         "peak_band_cm2,new_area_cm2,lim_eff,auto_flags,"
         "work_gdeg,shape_r,chatter_g,wait_peaks,curve_flags,curve_bins,wait_bins,printer,tilt_reason,"
-        "s2_cmd_ds,s2_deg,snap_fired,snap_cmd_ds,snap_deg,brake_deg,repull_g,pull_guard\n";
+        "s2_cmd_ds,s2_deg,snap_fired,snap_cmd_ds,snap_deg,brake_deg,repull_g,pull_guard,visc_idx,visc_tail_ms\n";
     char path[160], prev[168], jpath[272], line[1280], tbuf[20], cbuf[288], wbuf[SGCURVE_WBINS * 6 + 12];
     int n, cn = 0, wn = 0;
     time_t now;
@@ -1309,7 +1311,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
     n = snprintf(line, sizeof line,
                  "%s,%d,%d,%d,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%d,%.1f,%.2f,%.1f,"
                  "%d,%d,%d,%d,%.1f,%.1f,%d,%d,%.1f,%llu,%.2f,%d,%.2f,%.2f,%d,%.2f,%d,%.1f,%d,%.2f,%.2f,%d,%d,"
-                 "%.0f,%d,%.1f,%d,%d,%s,%s,%s,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%.1f,%d\n",
+                 "%.0f,%d,%.1f,%d,%d,%s,%s,%s,%s,%.1f,%.1f,%d,%.1f,%.1f,%.1f,%.1f,%d,%.2f,%d\n",
                  tbuf, f->layer, f->active, f->shortened, ks,
                  f->peak_g, f->peak_deg, f->reb_end, f->sep_deg,
                  f->geom_deg, f->gate_deg, f->stop_deg, f->saved_deg,
@@ -1321,7 +1323,7 @@ static void sp_log_csv(const struct sp_fin *f)   /* no locks held */
                  f->peak_band_cm2, f->new_area_cm2, f->lim_eff, f->auto_flags,
                  f->work_gdeg, f->shape_r, f->chatter_g, f->wait_peaks, f->curve_flags, cbuf, wbuf, SG_BOARD, f->tilt_reason,
                  f->s2_ds, f->s2_deg, f->snap_ds > 0.0, f->snap_ds, f->snap_deg,
-                 f->brake_deg, f->repull_g, f->pull_guard);
+                 f->brake_deg, f->repull_g, f->pull_guard, f->visc_idx, f->visc_tail_ms);
     if (n <= 0 || n >= (int)sizeof line)
         return;
     sp_log_csv_one(path, f->new_job, h, sizeof(h) - 1, line, (size_t)n);
@@ -2450,6 +2452,8 @@ static void det_pause_check(void)
 static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
 {
     struct sp_fin fo = *f;
+    fo.visc_idx = 0.0;
+    fo.visc_tail_ms = 0;
     double squish_g = 0.0, squish_hold_g = -1.0, wait_s = 0.0, ema_s = 0.0;
     int wait_max = 0, vat_on_tmp = 1, det_mode = 1, det_beep = 0, det_ev = 0, bot_layers = 5;
     int df_wrule = 0, df_prule = 0, dl_throttling = 0;
@@ -2498,6 +2502,8 @@ static void sp_finish(const struct sp_fin *f)   /* no SPI lock held */
             sgauto_update_viscosity(&ta_st, in_r, z_mm, fo.cm2, fo.max_isl_cm2, fo.suction,
                                     squish_g, squish_hold_g, wait_s,
                                     fo.wait_nbins > 0 ? fo.wait_bins : NULL, fo.wait_nbins);
+        fo.visc_idx = ta_st.visc_n > 0 ? ta_st.visc_idx : 0.0;
+        fo.visc_tail_ms = ta_st.visc_n > 0 ? (int)(ta_st.visc_tail_ms + 0.5) : 0;
         if (fo.auto_flags & SGAUTO_F_ON)
             sgauto_update_feedback(&ta_st, (fo.auto_flags & SGAUTO_F_RAFT) ? 1 : 0, fo.kind,
                                fo.cm2 > 0.05 ? 1 : 0, fo.cm2, fo.max_isl_cm2,

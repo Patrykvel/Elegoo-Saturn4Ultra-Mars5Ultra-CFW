@@ -76,4 +76,6 @@ static const char *const csv_cols[][2] = {
     {"peel_repull_g", "Secondary pull tension after rebound, g"},
     {"peel_pull_guard", "Secondary pull guard triggered: 1 yes, 0 no"},
     {"peel_wait_bins", "Wait squish relaxation waveform bins (100 ms/bin, colon-separated g)"},
+    {"peel_visc_idx", "Squish Viscosity Index EMA (0 before first valid sample, ~1.0 standard, >1.3 viscous)"},
+    {"peel_visc_tail_ms", "Squish viscous drainage tail half-life EMA from +0.3 s, ms"},
 };

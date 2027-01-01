@@ -77,6 +77,21 @@ static char sg_csvdir[128] = "/media/mmcblk0p2/sglog";
 
 /* ---- gauge state, written by the app's reader thread, read by our writer thread ---- */
 static pthread_mutex_t glock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_sample_cond = PTHREAD_COND_INITIALIZER;
+static int g_sample_cond_mono;
+static unsigned g_wake_seq;
+
+static void sglog_sample_cond_init(void)
+{
+    pthread_condattr_t ca;
+    if (pthread_condattr_init(&ca) == 0) {
+        if (pthread_condattr_setclock(&ca, CLOCK_MONOTONIC) == 0 &&
+            pthread_cond_init(&g_sample_cond, &ca) == 0) {
+            g_sample_cond_mono = 1;
+        }
+        pthread_condattr_destroy(&ca);
+    }
+}
 static int gauge_fd = -1;
 static volatile int cs1237_fd = -1;
 static int cs1237_have_prev, cs1237_rej, cs1237_crun, cs1237_raw_mode;
@@ -224,6 +239,56 @@ static int sg_hist_since(unsigned *pos, int32_t *raw, int max, uint64_t *last_ch
     }
     pthread_mutex_unlock(&glock);
     return n;
+}
+
+/* Wait for a new filtered gauge sample (hpos != seen_pos) or an explicit move wakeup
+ * (g_wake_seq != wake_seq), with a short CLOCK_MONOTONIC safety timeout. Used only by
+ * sgtilt.c on 40 Hz gauges during peel-detection waiting. */
+static unsigned sg_sample_wake_seq(void)
+{
+    unsigned s;
+    pthread_mutex_lock(&glock);
+    s = g_wake_seq;
+    pthread_mutex_unlock(&glock);
+    return s;
+}
+
+static void sg_wake_sample(void)
+{
+    pthread_mutex_lock(&glock);
+    g_wake_seq++;
+    pthread_cond_broadcast(&g_sample_cond);
+    pthread_mutex_unlock(&glock);
+}
+
+static int sg_wait_sample(unsigned seen_pos, unsigned wake_seq, int timeout_ms)
+{
+    struct timespec ts;
+    int clk, rc;
+    if (timeout_ms < 1)
+        timeout_ms = 1;
+    pthread_mutex_lock(&glock);
+    if (!g_sample_cond_mono)
+        sglog_sample_cond_init();
+    if (hpos != seen_pos || g_wake_seq != wake_seq) {
+        pthread_mutex_unlock(&glock);
+        return 1;
+    }
+    clk = g_sample_cond_mono ? CLOCK_MONOTONIC : CLOCK_REALTIME;
+    clock_gettime(clk, &ts);
+    ts.tv_nsec += (long)timeout_ms * 1000000L;
+    while (ts.tv_nsec >= 1000000000L) {
+        ts.tv_nsec -= 1000000000L;
+        ts.tv_sec++;
+    }
+    while (hpos == seen_pos && g_wake_seq == wake_seq) {
+        rc = pthread_cond_timedwait(&g_sample_cond, &glock, &ts);
+        if (rc != 0)
+            break;
+    }
+    rc = (hpos != seen_pos || g_wake_seq != wake_seq);
+    pthread_mutex_unlock(&glock);
+    return rc;
 }
 
 /* Allow several missed conversions, including 5 Hz UART jitter. */
@@ -403,6 +468,7 @@ static void sglog_push_raw_locked_u(int32_t v, int32_t unfilt)
     hist[hpos % HIST].uniq = uniq;
     hist[hpos % HIST].layer = s_layer_live;
     hpos++;
+    pthread_cond_broadcast(&g_sample_cond);
 }
 
 static void sglog_push_raw_locked(int32_t v)
@@ -1523,7 +1589,11 @@ static void sglog_fast_tick(void)
 static void sglog_atfork_child(void)
 {
     pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t fresh_cond = PTHREAD_COND_INITIALIZER;
     memcpy(&glock, &fresh, sizeof glock);
+    memcpy(&g_sample_cond, &fresh_cond, sizeof g_sample_cond);
+    g_sample_cond_mono = 0;
+    g_wake_seq = 0;
     memcpy(&lf_lock, &fresh, sizeof lf_lock);
     gauge_fd = -1;
     cs1237_fd = -1;
@@ -1543,6 +1613,7 @@ static void sglog_atfork_child(void)
 static void sglog_init(void)
 {
     const char *s;
+    sglog_sample_cond_init();
     if ((s = getenv("SGTAP_GAUGE")) && *s)
         snprintf(sg_gauge, sizeof sg_gauge, "%s", s);
     if ((s = getenv("SGTAP_LOG")) && *s)

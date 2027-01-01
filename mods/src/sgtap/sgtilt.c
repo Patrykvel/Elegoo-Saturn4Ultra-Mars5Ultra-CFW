@@ -65,6 +65,7 @@
 #define T_IDX      1
 #define T_DEG      0.00703125  /* deg per step (tilt distance_per_step) */
 #define T_POLL_US  4000
+#define T_SP_WAIT_MS 32        /* 40 Hz event-driven peel wait safety timeout (30..35 ms) */
 #define T_ARM_MS   500         /* stage 2 must follow stage 1 within this */
 #define T_TRACE_MAX_MS 12000
 #define T_PROF     SG_T_PROF   /* live normal-mode rotate_param: 12 floats A..Y, +0x34 N (u32) */
@@ -1191,7 +1192,7 @@ static double sgtilt_peel_speed_ds(void)
 }
 
 static struct {
-    int armed, active, braking, brake_still, layer, new_job, sensor_lost, await_s2;
+    int armed, active, braking, brake_still, layer, new_job, sensor_lost, await_s2, gauge_fast;
     uint32_t gen, vmax_restore;
     int32_t x0, target, brake_x, s1_steps;
     uint64_t brake_t0, deadline_us, t0_us, job_t0_us, last_sample_us;
@@ -2089,6 +2090,7 @@ static void sp_arm(int32_t x0, int32_t target, uint32_t vmax_restore)   /* T_MUT
         {
             int hz = sg_gauge_hz();
             sp.det.nrise = hz > 0 ? (hz >= 15 ? 4 : 2) : SP_DL_NRISE;
+            sp.gauge_fast = hz >= 20;
         }
         if (k_eff != 0.0 && cur_air_ref(&ref_raw)) {
             double buoy_g = (dl.base_raw - ref_raw) / k_eff;
@@ -3180,6 +3182,7 @@ static int t_move(int idx, int32_t step, uint32_t speed, int wait)
     t_kick = 1;
     pthread_cond_signal(&t_cond);
     pthread_mutex_unlock(&t_lock);
+    sg_wake_sample();
     return 0;
 }
 
@@ -3210,14 +3213,25 @@ static void t_flush(void)
         real_write(t_tfd, out, (size_t)n);
 }
 
+struct t_wait_hint {
+    int event_wait;
+    unsigned pos;
+    unsigned wake_seq;
+};
+
 /* one poll: the pending VMAX switch and the trace sample. 1 = still busy */
-static int t_poll(void)
+static int t_poll(struct t_wait_hint *wh)
 {
     int busy = 0, done = 0, give = 0, cancel = 0;
     double sw_deg = 0, late_ms = 0;
     struct dl_fin dlf = {0};
     struct sp_fin spf = {0};
     uint64_t now;
+    if (wh) {
+        wh->event_wait = 0;
+        wh->pos = 0;
+        wh->wake_seq = 0;
+    }
     t_lock_spi();
     now = raw_us();
     if (t_sw.pending) {
@@ -3265,6 +3279,17 @@ static int t_poll(void)
         busy |= t_tr.active;
     }
     busy |= sp_poll(&spf, &dlf);
+    if (wh && busy && !t_sw.pending && !t_tr.active &&
+        sp.armed && sp.gauge_fast && !sp.braking && !sp.sensor_lost) {
+        int sep_done = sp.det.peak_sep || sp.det.nopeel;
+        int need_fast = (sp.active && !sp.det.full_stroke && (sep_done || sp.det.vfast_fired)) ||
+                        (dl.armed && !dl.switched && sep_done && !sp.det.vfast_fired);
+        if (!need_fast) {
+            wh->event_wait = 1;
+            wh->pos = sp.pos0;
+            wh->wake_seq = sg_sample_wake_seq();
+        }
+    }
     t_unlock_spi();
     if (dlf.on)
         dl_finish(&dlf);
@@ -3298,9 +3323,14 @@ static void *tilt_thread(void *arg)
         t_kick = 0;
         pthread_mutex_unlock(&t_lock);
         do {
-            busy = t_poll();
-            if (busy)
-                usleep(T_POLL_US);
+            struct t_wait_hint wh;
+            busy = t_poll(&wh);
+            if (busy) {
+                if (wh.event_wait)
+                    sg_wait_sample(wh.pos, wh.wake_seq, T_SP_WAIT_MS);
+                else
+                    usleep(T_POLL_US);
+            }
         } while (busy);
         t_flush();
     }

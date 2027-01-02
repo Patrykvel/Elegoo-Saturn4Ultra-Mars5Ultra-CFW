@@ -113,6 +113,30 @@ jobs:
                       total += len(chunk)
               return total, h.hexdigest()
 
+          # When OTA_PROXY_URL is configured, read MD5s from MD5SUMS instead of
+          # downloading cfw_update_*.tar.gz (avoids polluting GitHub download_count).
+          md5_from_sums = {}
+          if ota_proxy:
+              sums_asset = next((a for a in rel.get("assets", []) if a.get("name") == "MD5SUMS"), None)
+              if sums_asset:
+                  try:
+                      sreq = urllib.request.Request(
+                          sums_asset["url"],
+                          headers={
+                              "Authorization": f"Bearer {token}",
+                              "Accept": "application/octet-stream",
+                              "User-Agent": "cfw-pages-publisher",
+                          },
+                      )
+                      with urllib.request.urlopen(sreq, timeout=30) as sr:
+                          for line in sr.read().decode("utf-8", errors="replace").splitlines():
+                              parts = line.strip().split()
+                              if len(parts) >= 2 and re.fullmatch(r"[0-9a-fA-F]{32}", parts[0]):
+                                  md5_from_sums[parts[-1].lstrip("*")] = parts[0].lower()
+                      print(f"Loaded {len(md5_from_sums)} checksums from MD5SUMS (skipping tarball mirror)")
+                  except Exception as e:
+                      print(f"Warning: could not fetch MD5SUMS ({e}); will fall back to downloading tarballs")
+
           assets_map = {}
           for a in rel.get("assets", []):
               fname = a.get("name", "")
@@ -121,6 +145,19 @@ jobs:
                   continue
               tid = m.group(1)
               dl_url = a["browser_download_url"]
+              proxy_url = f"{ota_proxy}/{tag_name}/{fname}" if (ota_proxy and tag_name) else ""
+
+              if proxy_url and fname in md5_from_sums:
+                  assets_map[tid] = {
+                      "file": fname,
+                      "size": int(a.get("size") or 0),
+                      "md5": md5_from_sums[fname],
+                      "url": proxy_url,
+                      "pages_url": "",
+                      "github_url": dl_url,
+                  }
+                  continue
+
               dst = out_dir / fname
               pages_url = f"{pages_base}/{fname}"
               reused = False
@@ -154,7 +191,6 @@ jobs:
                   )
                   total, digest = stream_to_file(dl_req, dst)
 
-              proxy_url = f"{ota_proxy}/{tag_name}/{fname}" if (ota_proxy and tag_name) else ""
               assets_map[tid] = {
                   "file": fname,
                   "size": total,

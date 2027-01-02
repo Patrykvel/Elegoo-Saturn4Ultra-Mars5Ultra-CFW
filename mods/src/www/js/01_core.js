@@ -499,7 +499,8 @@ function render() {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";
   }
-  const activeLim = L && ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.on && L.dl.lim > 0 ? L.dl.lim : 0));
+  const printing = !!(L && L.job && L.job.active);
+  const activeLim = L && ((printing && L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.on && L.dl.lim > 0 ? L.dl.lim : 0));
   if ($("fherofill")) {
     const fill = $("fherofill"), hb = $("fherobox");
     const pct = dispG !== null && activeLim > 0 ? Math.min(100, Math.round(Math.abs(dispG) / activeLim * 100)) : 0;
@@ -510,25 +511,24 @@ function render() {
       hb.classList.toggle("is-warn", pct >= 75 && pct < 100);
     }
   }
-  const jobCsv = L && L.job.csv;
+  const jobCsv = printing ? L.job.csv : null;
   const jr = L && L.ref && jobCsv ? jobRawRange(jobCsv) : null;
   if (jr) {
     $("peak").textContent = fmtG(grams(jr.mx)) + " g"; $("min").textContent = fmtG(grams(jr.mn)) + " g";
   } else { $("peak").textContent = "–"; $("min").textContent = "–"; }
-  { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs, else the last layer of the last job
+  { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs; cleared when idle
     let e = null;
-    if (jb && jb.active && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
-    if (!e && ext.size) e = [...ext.values()].pop();
-    const ok = e && L && L.ref;
+    if (printing && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
+    const ok = printing && e && L && L.ref;
     const mxG = ok ? grams(e.mx[2]) : null;
     const mnG = ok ? grams(e.mn[2]) : null;
     $("lmx").textContent = ok ? fmtG(mxG) + " g" : "–"; $("lmn").textContent = ok ? fmtG(mnG) + " g" : "–";
     $("lmxl").textContent = ok ? `L${sessionLayerNumber(e.layer)}` : "–";
     const fl = $("fload");
     if (fl) {
-      const dlH = L && L.dl && Array.isArray(L.dl.h) && L.dl.h.length ? L.dl.h[L.dl.h.length - 1] : null;
-      const pkG = (dlH && typeof dlH[1] === "number" && dlH[1] > 0) ? dlH[1] : (ok ? Math.max(Math.abs(mxG), Math.abs(mnG)) : null);
-      const ec = L && L.tauto && L.tauto.ec > 0 ? L.tauto.ec : (L && L.limg && L.limg.cm2 > 0 ? L.limg.cm2 : 0);
+      const dlH = printing && L && L.dl && Array.isArray(L.dl.h) && L.dl.h.length ? L.dl.h[L.dl.h.length - 1] : null;
+      const pkG = printing ? ((dlH && typeof dlH[1] === "number" && dlH[1] > 0) ? dlH[1] : (ok ? Math.max(Math.abs(mxG), Math.abs(mnG)) : null)) : null;
+      const ec = printing ? (L && L.tauto && L.tauto.ec > 0 ? L.tauto.ec : (L && L.limg && L.limg.cm2 > 0 ? L.limg.cm2 : 0)) : 0;
       if (pkG !== null && activeLim > 0) {
         const pct = Math.round(pkG / activeLim * 100);
         const stTxt = ec >= 0.5 ? ` · ${Math.round(pkG / ec)} g/cm²` : "";
@@ -543,7 +543,7 @@ function render() {
       }
     }
   }
-  { const lt = layerTimings(), lc = lt.last;
+  { const lt = printing ? layerTimings() : null, lc = lt ? lt.last : null;
     $("lcyc").textContent = lc ? fmtFix(lc.sec, 1) + " s" : "–";
     $("lcyc").dataset.tipT = lc ? `Layer ${sessionLayerNumber(lc.layer)} Cycle` : "Layer Cycle"; }
   const job = L && L.job;

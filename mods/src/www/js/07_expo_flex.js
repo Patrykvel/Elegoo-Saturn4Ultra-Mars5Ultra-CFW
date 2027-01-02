@@ -711,7 +711,7 @@ async function fanSetCfg(mode, spd) {
 const TTAB = {cur: (() => {
   try {
     const s = localStorage.getItem("sgTuneTab");
-    return ["dw", "spd", "dl", "sp", "cpl"].includes(s) ? s : "dw";
+    return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
   } catch (e) { return "dw"; }
 })()};
 const SPU = {open: true, dirty: false, busy: false, d: null, scen: "sim"};
@@ -724,7 +724,7 @@ const spClamp = (k, v) => {
 const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
-  if (!["dw", "spd", "dl", "sp", "cpl"].includes(tab)) tab = "dw";
+  if (!["dw", "spd", "dl", "sp"].includes(tab)) tab = "dw";
   TTAB.cur = tab;
   try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
   const isTilt = tab === "spd" || tab === "dl" || tab === "sp";
@@ -733,7 +733,7 @@ function tiltTab(tab, scroll) {
   $("dlcard").hidden = tab !== "dl";
   $("spcard").hidden = tab !== "sp";
   $("dwcard").hidden = tab !== "dw";
-  if ($("cplcard")) $("cplcard").hidden = tab !== "cpl";
+  if ($("cplcard")) $("cplcard").hidden = true;
   for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
     const on = b.dataset.ttab === tab;
     b.classList.toggle("on", on);

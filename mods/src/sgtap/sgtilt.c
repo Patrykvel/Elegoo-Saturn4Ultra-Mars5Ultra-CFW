@@ -234,13 +234,13 @@ struct sgman_cfg {
     int dw_area;     /* 0 = fixed threshold, 1 = area-scaled threshold */
     int ret_squish;  /* 0 = off, else 1500..6000 g closed-loop Return S2 limit */
     int dl_smode;    /* 0 = fixed force (g), 1 = stress budget (g/cm^2) capped by dl_cfg.limit */
-    int dl_stress;   /* 80..700 g/cm^2 (default 400) */
+    int dl_stress;   /* 80..700 g/cm^2 (default 480 = Balanced) */
     int dl_neck;     /* 0|1 Support-Neck Guard in Manual */
     int dl_aw;       /* 0|1 Static-peel Anti-Windup in Manual */
     int dl_min;      /* 10..40 deg/s minimum peel start speed */
     int dl_ramp;     /* 4..15 % ramp-up per light layer */
 };
-static struct sgman_cfg man_cfg = {1, 4, 1, 1, 1, 3500, 1, 400, 1, 1, 10, 8}; /* Manual v2 settings (Balanced base defaults), under t_lock */
+static struct sgman_cfg man_cfg = {1, 4, 1, 1, 1, 3500, 1, 480, 1, 1, 10, 8}; /* Manual v2 settings (Balanced base defaults), under t_lock */
 static struct sgauto_state man_st;                                         /* Manual v2 raft/neck live state, under t_lock */
 static struct sgauto_cfg ta_cfg = {0, SGAUTO_PRESET_BALANCED, 0}; /* Full Auto Tilt Control overlay, under t_lock */
 static struct sgauto_state ta_st;                                 /* Full Auto live state, under t_lock */

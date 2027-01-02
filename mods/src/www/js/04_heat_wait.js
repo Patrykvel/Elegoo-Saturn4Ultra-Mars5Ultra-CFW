@@ -306,7 +306,7 @@ $("pcstop").addEventListener("click", () => plateSend("zstop"));
 const DW = {open: false, busy: false, hov: null, vmode: "sim", diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 function manAdv() {
   const M = L && L.man;
-  return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 400, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
+  return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 480, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
 }
 async function sendManAdv(patch, msg) {
   const c = {...manAdv(), ...(patch || {})};
@@ -317,9 +317,9 @@ async function sendManAdv(patch, msg) {
 window.manAdv = manAdv;
 window.sendManAdv = sendManAdv;
 const DW_PRESETS = {
-  fast:  {g: 8.00, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 14.00, em: 0.5, emx: 45},
-  bal:   {g: 5.00, w: 0.5, m: 0.5, mw: 45, en: 20, eg: 10.00, em: 0.5, emx: 60},
-  thick: {g: 3.00, w: 0.7, m: 1.0, mw: 60, en: 25, eg: 7.00,  em: 1.5, emx: 75}
+  fast:  {g: 15.00, w: 0.4, m: 0.4, mw: 30, en: 15, eg: 14.00, em: 2.0, emx: 45},
+  bal:   {g: 9.00,  w: 0.5, m: 0.5, mw: 45, en: 20, eg: 10.00, em: 2.0, emx: 60},
+  thick: {g: 4.20,  w: 0.6, m: 0.7, mw: 60, en: 25, eg: 7.00,  em: 2.0, emx: 75}
 };
 const dwAutoWin = () => { const hz = L && L.gauge ? (L.gauge.hz || 40) : 40; return hz > 0 && hz < 15 ? 1.0 : 0.5; };
 function dwPresetMatch() {
@@ -501,9 +501,10 @@ function waitRender() {
       ? (cooling ? `Settled · waiting for heater off before UV` :
         rmAct ? `Force rate <b>${W.g >= 0 ? W.g.toFixed(2) + " g/s" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g/s` :
         `Force variation <b>${W.g >= 0 ? (W.g * wTgt).toFixed(2) + " g" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g${taOn ? (TA.raft ? " (Auto-N raft)" : " (Full Auto)") : earlyAct ? ` (early L1–${en})` : ""}`)
-      : `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
-        (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
-    liveSaved = W.n && Math.abs(W.saved) >= 0.5
+      : (!printing && taOn ? "Adaptive settle threshold &amp; window (Full Auto)" :
+        `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
+        (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : ""));
+    liveSaved = printing && W.n && Math.abs(W.saved) >= 0.5
       ? (W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : `Extended <b class="warn-txt">+${fmtS(-W.saved)}</b> vs slicer`)
       : "";
     $("dwnow").textContent = liveNow;

@@ -112,7 +112,7 @@
         <button type="button" role="tab" data-ttab="spd" aria-selected="false" data-tip-t="Tilt Speed" data-tip-d="Set how fast the vat tilts down to peel each layer and lifts back up — slower for the first layers, faster for the rest."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
         <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Slows down peeling when suction gets high, then speeds up as soon as the layer pulls free from the film."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
         <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Stops tilting early once the layer has already peeled off, skipping wasted travel to make prints faster."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
-        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
+        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" hidden data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
       </div>
       <div class="tauto-hub" id="tautohub" hidden>
         <div class="seg" id="tautomode" role="group" aria-label="Tilt Control mode">
@@ -120,9 +120,9 @@
           <button type="button" data-tamode="1" aria-pressed="false" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay. Automatically computes peel force limit (g/cm² × active Y-front), Auto-N raft exit, 2-stage soft return, FEP stretch follow-through, and Dynamic Wait without overwriting your manual settings."><span class="ttdot" id="tdot-auto"></span>Full Auto</button>
         </div>
         <div class="seg" id="tautopre" role="group" aria-label="Full Auto stress budget" hidden>
-          <button type="button" data-tapre="0" aria-pressed="false" data-tip-t="Delicate (260 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.2–2.6 kg).">Delicate</button>
-          <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>
-          <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>
+          <button type="button" data-tapre="0" aria-pressed="false" data-tip-t="Delicate (320 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins.">Delicate</button>
+          <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (480 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins.">Balanced</button>
+          <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Fast (640 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts.">Fast</button>
         </div>
         <div class="seg" id="tmanload" role="group" aria-label="Load default preset into Manual" hidden>
           <button type="button" data-mload="0">Load Delicate</button>
@@ -484,7 +484,7 @@
               <div class="minw0"><label class="tune-title" for="dl-stress">Stress budget</label><div class="sub">Target peel stress per cm² of active peeling front (80–700 g/cm²)</div></div>
               <div class="step tune-nstep">
                 <button class="sb" type="button" id="dlstm" aria-label="Lower Stress budget">−</button>
-                <span class="sv g"><input id="dl-stress" type="number" min="80" max="700" step="20" inputmode="numeric" value="400"><small>g/cm²</small></span>
+                <span class="sv g"><input id="dl-stress" type="number" min="80" max="700" step="20" inputmode="numeric" value="480"><small>g/cm²</small></span>
                 <button class="sb" type="button" id="dlstp" aria-label="Raise Stress budget">+</button>
               </div>
             </div>
@@ -590,7 +590,7 @@
               <div class="minw0"><label class="tune-title" for="spwin">Safety margin</label><div class="sub">Extra tilt after the layer peels free, just to be sure (0–40°)</div></div>
               <div class="step tune-nstep">
                 <button class="sb" data-sp="win" data-d="-1" aria-label="Lower Safety margin">−</button>
-                <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12"><small>°</small></span>
+                <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="11"><small>°</small></span>
                 <button class="sb" data-sp="win" data-d="1" aria-label="Raise Safety margin">+</button>
               </div>
             </div>

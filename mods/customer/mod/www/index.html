@@ -4466,7 +4466,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         <button type="button" role="tab" data-ttab="spd" aria-selected="false" data-tip-t="Tilt Speed" data-tip-d="Set how fast the vat tilts down to peel each layer and lifts back up — slower for the first layers, faster for the rest."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
         <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Slows down peeling when suction gets high, then speeds up as soon as the layer pulls free from the film."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
         <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Stops tilting early once the layer has already peeled off, skipping wasted travel to make prints faster."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
-        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
+        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" hidden data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
       </div>
       <div class="tauto-hub" id="tautohub" hidden>
         <div class="seg" id="tautomode" role="group" aria-label="Tilt Control mode">
@@ -4474,9 +4474,9 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
           <button type="button" data-tamode="1" aria-pressed="false" data-tip-t="Full Auto Mode" data-tip-d="Closed-loop 40 Hz adaptive overlay. Automatically computes peel force limit (g/cm² × active Y-front), Auto-N raft exit, 2-stage soft return, FEP stretch follow-through, and Dynamic Wait without overwriting your manual settings."><span class="ttdot" id="tdot-auto"></span>Full Auto</button>
         </div>
         <div class="seg" id="tautopre" role="group" aria-label="Full Auto stress budget" hidden>
-          <button type="button" data-tapre="0" aria-pressed="false" data-tip-t="Delicate (260 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins (~1.2–2.6 kg).">Delicate</button>
-          <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (400 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins (~1.7–4.0 kg on typical layers).">Balanced</button>
-          <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Fast (540 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts (~2.2–5.4 kg peel budget).">Fast</button>
+          <button type="button" data-tapre="0" aria-pressed="false" data-tip-t="Delicate (320 g/cm²)" data-tip-d="Gentle peel stress budget for fragile miniatures, fine supports, and brittle resins.">Delicate</button>
+          <button type="button" class="on" data-tapre="1" aria-pressed="true" data-tip-t="Balanced (480 g/cm²)" data-tip-d="Balanced speed and safety for standard and ABS-like resins.">Balanced</button>
+          <button type="button" data-tapre="2" aria-pressed="false" data-tip-t="Fast (640 g/cm²)" data-tip-d="Speed-first mode for strong/ABS-like/tough resins and well-supported parts.">Fast</button>
         </div>
         <div class="seg" id="tmanload" role="group" aria-label="Load default preset into Manual" hidden>
           <button type="button" data-mload="0">Load Delicate</button>
@@ -4838,7 +4838,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
               <div class="minw0"><label class="tune-title" for="dl-stress">Stress budget</label><div class="sub">Target peel stress per cm² of active peeling front (80–700 g/cm²)</div></div>
               <div class="step tune-nstep">
                 <button class="sb" type="button" id="dlstm" aria-label="Lower Stress budget">−</button>
-                <span class="sv g"><input id="dl-stress" type="number" min="80" max="700" step="20" inputmode="numeric" value="400"><small>g/cm²</small></span>
+                <span class="sv g"><input id="dl-stress" type="number" min="80" max="700" step="20" inputmode="numeric" value="480"><small>g/cm²</small></span>
                 <button class="sb" type="button" id="dlstp" aria-label="Raise Stress budget">+</button>
               </div>
             </div>
@@ -4944,7 +4944,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
               <div class="minw0"><label class="tune-title" for="spwin">Safety margin</label><div class="sub">Extra tilt after the layer peels free, just to be sure (0–40°)</div></div>
               <div class="step tune-nstep">
                 <button class="sb" data-sp="win" data-d="-1" aria-label="Lower Safety margin">−</button>
-                <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="12"><small>°</small></span>
+                <span class="sv g"><input id="spwin" type="number" min="0" max="40" step="1" inputmode="decimal" value="11"><small>°</small></span>
                 <button class="sb" data-sp="win" data-d="1" aria-label="Raise Safety margin">+</button>
               </div>
             </div>
@@ -7396,7 +7396,8 @@ function render() {
     const hz = L && L.gauge && L.gauge.hz > 0 ? Math.round(L.gauge.hz) : 0;
     $("fhz").textContent = hz ? `${hz} Hz` : "–";
   }
-  const activeLim = L && ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.on && L.dl.lim > 0 ? L.dl.lim : 0));
+  const printing = !!(L && L.job && L.job.active);
+  const activeLim = L && ((printing && L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.on && L.dl.lim > 0 ? L.dl.lim : 0));
   if ($("fherofill")) {
     const fill = $("fherofill"), hb = $("fherobox");
     const pct = dispG !== null && activeLim > 0 ? Math.min(100, Math.round(Math.abs(dispG) / activeLim * 100)) : 0;
@@ -7407,25 +7408,24 @@ function render() {
       hb.classList.toggle("is-warn", pct >= 75 && pct < 100);
     }
   }
-  const jobCsv = L && L.job.csv;
+  const jobCsv = printing ? L.job.csv : null;
   const jr = L && L.ref && jobCsv ? jobRawRange(jobCsv) : null;
   if (jr) {
     $("peak").textContent = fmtG(grams(jr.mx)) + " g"; $("min").textContent = fmtG(grams(jr.mn)) + " g";
   } else { $("peak").textContent = "–"; $("min").textContent = "–"; }
-  { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs, else the last layer of the last job
+  { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs; cleared when idle
     let e = null;
-    if (jb && jb.active && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
-    if (!e && ext.size) e = [...ext.values()].pop();
-    const ok = e && L && L.ref;
+    if (printing && jb.layer >= 0) e = ext.get(jb.csv + "|" + jb.layer);
+    const ok = printing && e && L && L.ref;
     const mxG = ok ? grams(e.mx[2]) : null;
     const mnG = ok ? grams(e.mn[2]) : null;
     $("lmx").textContent = ok ? fmtG(mxG) + " g" : "–"; $("lmn").textContent = ok ? fmtG(mnG) + " g" : "–";
     $("lmxl").textContent = ok ? `L${sessionLayerNumber(e.layer)}` : "–";
     const fl = $("fload");
     if (fl) {
-      const dlH = L && L.dl && Array.isArray(L.dl.h) && L.dl.h.length ? L.dl.h[L.dl.h.length - 1] : null;
-      const pkG = (dlH && typeof dlH[1] === "number" && dlH[1] > 0) ? dlH[1] : (ok ? Math.max(Math.abs(mxG), Math.abs(mnG)) : null);
-      const ec = L && L.tauto && L.tauto.ec > 0 ? L.tauto.ec : (L && L.limg && L.limg.cm2 > 0 ? L.limg.cm2 : 0);
+      const dlH = printing && L && L.dl && Array.isArray(L.dl.h) && L.dl.h.length ? L.dl.h[L.dl.h.length - 1] : null;
+      const pkG = printing ? ((dlH && typeof dlH[1] === "number" && dlH[1] > 0) ? dlH[1] : (ok ? Math.max(Math.abs(mxG), Math.abs(mnG)) : null)) : null;
+      const ec = printing ? (L && L.tauto && L.tauto.ec > 0 ? L.tauto.ec : (L && L.limg && L.limg.cm2 > 0 ? L.limg.cm2 : 0)) : 0;
       if (pkG !== null && activeLim > 0) {
         const pct = Math.round(pkG / activeLim * 100);
         const stTxt = ec >= 0.5 ? ` · ${Math.round(pkG / ec)} g/cm²` : "";
@@ -7440,7 +7440,7 @@ function render() {
       }
     }
   }
-  { const lt = layerTimings(), lc = lt.last;
+  { const lt = printing ? layerTimings() : null, lc = lt ? lt.last : null;
     $("lcyc").textContent = lc ? fmtFix(lc.sec, 1) + " s" : "–";
     $("lcyc").dataset.tipT = lc ? `Layer ${sessionLayerNumber(lc.layer)} Cycle` : "Layer Cycle"; }
   const job = L && L.job;
@@ -8114,7 +8114,8 @@ let _curveKey = "";
 function renderCurvePanel() {
   const box = $("curvebox");
   if (!box) return;
-  const C = L && L.curve && L.curve.ok ? L.curve : null;
+  const printing = !!(L && L.job && L.job.active);
+  const C = printing && L.curve && L.curve.ok ? L.curve : null;
   if (!C || !Array.isArray(C.cur) || !C.cur.length) {
     if (_curveKey === "empty") return;
     _curveKey = "empty";
@@ -8194,11 +8195,11 @@ function renderPrintSignals() {
   const flags = [];
   const TA = L.tauto && L.tauto.ok ? L.tauto : null;
   const taOn = !!(TA && TA.on);
-  const C = L.curve && L.curve.ok ? L.curve : null;
   const printing = !!(L.job && L.job.active);
-  const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+  const C = printing && L.curve && L.curve.ok ? L.curve : null;
+  const sucSt = printing ? ((L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0)) : 0;
   if (flim) {
-    if (taOn && TA.lim > 0) flim.textContent = `${fmtG(TA.lim)} g`;
+    if (taOn) flim.textContent = printing && TA.lim > 0 ? `${fmtG(TA.lim)} g` : "Auto";
     else if (L.dl && L.dl.on && L.dl.lim > 0) flim.textContent = `${fmtG(L.dl.lim)} g`;
     else flim.textContent = "Off";
   }
@@ -8212,40 +8213,44 @@ function renderPrintSignals() {
       phm.className = "fstat-mode";
     }
   }
-  const vi = TA && typeof window.sgViscInfo === "function" ? window.sgViscInfo(TA) : null;
+  const vi = printing && TA && typeof window.sgViscInfo === "function" ? window.sgViscInfo(TA) : null;
   const H = typeof heat === "function" ? heat() : null;
-  if (taOn) {
-    if (TA.fl & 8) flags.push(["Suction guard", "bad"]);
-    if (TA.fl & 128) flags.push([TA.fn > 0 && TA.fn < 0.99 ? `Neck ×${TA.fn.toFixed(2)}` : "Neck guard", "warn"]);
-    if (TA.recovery) flags.push([`Peel recovery · ${TA.recovery}`, "warn"]);
-    else if (TA.fl & 64) flags.push(["Wave tune", "info"]);
-    if (TA.fl & 16) flags.push(["Overhang", "warn"]);
-    if (TA.fl & 4) flags.push([`FEP +${(TA.fep || 0).toFixed(0)}°`, "warn"]);
-    if (TA.fl & 32) flags.push([`${vi && vi.cls >= 4 ? "Heavy" : "Viscous"} ${(TA.visc || 1).toFixed(1)}×`, "warn"]);
-    if (TA.aw) flags.push(["Static peel", "info"]);
-    if (TA.fl & 2) flags.push(["Raft", "info"]);
-  } else if (printing && vi && vi.cls >= 3) {
-    flags.push([`${vi.label} ${vi.idx.toFixed(1)}×${vi.arrow}`, "warn"]);
+  if (printing) {
+    if (taOn) {
+      if (TA.fl & 8) flags.push(["Suction guard", "bad"]);
+      if (TA.fl & 128) flags.push([TA.fn > 0 && TA.fn < 0.99 ? `Neck ×${TA.fn.toFixed(2)}` : "Neck guard", "warn"]);
+      if (TA.recovery) flags.push([`Peel recovery · ${TA.recovery}`, "warn"]);
+      else if (TA.fl & 64) flags.push(["Wave tune", "info"]);
+      if (TA.fl & 16) flags.push(["Overhang", "warn"]);
+      if (TA.fl & 4) flags.push([`FEP +${(TA.fep || 0).toFixed(0)}°`, "warn"]);
+      if (TA.fl & 32) flags.push([`${vi && vi.cls >= 4 ? "Heavy" : "Viscous"} ${(TA.visc || 1).toFixed(1)}×`, "warn"]);
+      if (TA.aw) flags.push(["Static peel", "info"]);
+      if (TA.fl & 2) flags.push(["Raft", "info"]);
+    } else if (vi && vi.cls >= 3) {
+      flags.push([`${vi.label} ${vi.idx.toFixed(1)}×${vi.arrow}`, "warn"]);
+    }
+    if (H && hasHeater(H) && H.boost > 0) flags.push([`Heat +${H.boost}°`, "info"]);
+    if (C && C.fl) {
+      if (C.fl & 2) flags.push(["Work drop", "bad"]);
+      if (C.fl & 4) flags.push(["Shape shift", "bad"]);
+      if (C.fl & 1) flags.push(["M-peak", "warn"]);
+      if (C.fl & 8) flags.push(["Chatter", "warn"]);
+      if (C.fl & 16) flags.push(["Plateau", "warn"]);
+    }
+    if (L.dl && L.dl.mode === 3) flags.push(["Auto-slow", "info"]);
+    if (L.limg && L.limg.cav >= 0.5) {
+      if (sucSt === 2 && !(taOn && (TA.fl & 8))) flags.push(["Suction cup", "bad"]);
+      else if (sucSt !== 2) flags.push([`Cavity ${L.limg.cav.toFixed(1)} cm²`, "info"]);
+    }
   }
-  if (H && hasHeater(H) && H.boost > 0) flags.push([`Heat +${H.boost}°`, "info"]);
-  if (C && C.fl) {
-    if (C.fl & 2) flags.push(["Work drop", "bad"]);
-    if (C.fl & 4) flags.push(["Shape shift", "bad"]);
-    if (C.fl & 1) flags.push(["M-peak", "warn"]);
-    if (C.fl & 8) flags.push(["Chatter", "warn"]);
-    if (C.fl & 16) flags.push(["Plateau", "warn"]);
-  }
-  if (L.dl && L.dl.mode === 3) flags.push(["Auto-slow", "info"]);
-  if (L.limg && L.limg.cav >= 0.5) {
-    if (sucSt === 2 && !(taOn && (TA.fl & 8))) flags.push(["Suction cup", "bad"]);
-    else if (sucSt !== 2) flags.push([`Cavity ${L.limg.cav.toFixed(1)} cm²`, "info"]);
-  }
-  const viscValTxt = vi
-    ? (vi.n >= 2 ? `${vi.label} ${vi.idx.toFixed(2)}×${vi.arrow}` : (printing ? "Learning" : `${vi.idx.toFixed(2)}×`))
+  const viscValTxt = printing && vi
+    ? (vi.n >= 2 ? `${vi.label} ${vi.idx.toFixed(2)}×${vi.arrow}` : "Learning")
     : "–";
-  const fepTxt = TA ? `${(TA.fep || 0) >= 0 ? "+" : ""}${(TA.fep || 0).toFixed(1)}°` : "–";
-  const frontTxt = TA && TA.ec > 0 ? `${TA.ec.toFixed(1)} cm²` : (L.limg && L.limg.cm2 > 0 ? `${L.limg.cm2.toFixed(1)} cm²` : "–");
-  const brakeTxt = TA && TA.deff > 0 ? `${TA.deff.toFixed(0)} °/s²` : "–";
+  const fepTxt = printing && TA ? `${(TA.fep || 0) >= 0 ? "+" : ""}${(TA.fep || 0).toFixed(1)}°` : "–";
+  const frontTxt = printing
+    ? (TA && TA.ec > 0 ? `${TA.ec.toFixed(1)} cm²` : (L.limg && L.limg.cm2 > 0 ? `${L.limg.cm2.toFixed(1)} cm²` : "–"))
+    : "–";
+  const brakeTxt = printing && TA && TA.deff > 0 ? `${TA.deff.toFixed(0)} °/s²` : "–";
   const physHtml = TA
     ? `<span>Resin <b>${viscValTxt}</b></span><span>FEP <b>${fepTxt}</b></span><span>Front <b>${frontTxt}</b></span><span>Brake <b>${brakeTxt}</b></span>`
     : (C
@@ -8293,12 +8298,13 @@ function renderClosedLoopPills() {
   if (!L) { el.hidden = true; renderCurvePanel(); renderPrintSignals(); return; }
   const TA = L.tauto && L.tauto.ok ? L.tauto : null;
   const autoTilt = !!(TA && TA.on);
-  const inRaft = !!(autoTilt && (TA.fl & 2));
-  const sucSt = (L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0);
+  const printing = !!(L.job && L.job.active);
+  const inRaft = !!(printing && autoTilt && (TA.fl & 2));
+  const sucSt = printing ? ((L.peel && typeof L.peel.suc === "number") ? L.peel.suc : (L.dl && typeof L.dl.sucst === "number" ? L.dl.sucst : 0)) : 0;
   const cells = [];
 
   // 1. Geometry cell
-  if (L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
+  if (printing && L.limg && L.limg.seq > 0 && L.limg.cm2 > 0) {
     const li = L.limg;
     let detail;
     if (li.isl > 1) detail = `max ${(li.max_isl || 0).toFixed(1)} cm² · ${li.isl} islands`;
@@ -8322,7 +8328,7 @@ function renderClosedLoopPills() {
 
   // 2. Dynamic Wait cell
   const W = L.wait;
-  const lw = W && Array.isArray(W.last) && W.last.length ? W.last[W.last.length - 1] : null;
+  const lw = printing && W && Array.isArray(W.last) && W.last.length ? W.last[W.last.length - 1] : null;
   if (W && (W.dw || autoTilt)) {
     const wSec = lw && typeof lw[1] === "number" ? lw[1] : null;
     const hitMax = !!(lw && lw[2]);
@@ -8335,7 +8341,7 @@ function renderClosedLoopPills() {
       wTag = wSec <= 1.0 ? "Fast settle" : "Settling";
       wCls = wSec <= 1.0 ? "ok" : "info";
     }
-    const det = wWin > 0 ? `${wWin.toFixed(1)} s win · ${wGrad.toFixed(1)} g` : "Closed-loop";
+    const det = (autoTilt && !printing) ? "Closed-loop" : (wWin > 0 ? `${wWin.toFixed(1)} s win · ${wGrad.toFixed(1)} g` : "Closed-loop");
     cells.push(`<div class="logic-cell wait${cellSt}" data-tip-t="Dynamic Wait Settling" data-tip-d="Holds before UV exposure until squish force stops decaying below the active threshold over the hold window.">` +
       `<div class="logic-head"><span class="logic-k">Dynamic Wait</span><span class="sig-chip ${wCls}">${wTag}</span></div>` +
       `<div class="logic-main"><span class="logic-val">${wSec !== null ? wSec.toFixed(1) + " s" : "–"}</span><span class="logic-det">${det}</span></div></div>`);
@@ -8347,19 +8353,26 @@ function renderClosedLoopPills() {
   // 3. Dynamic Lift cell
   if (L.dl && (L.dl.on || autoTilt)) {
     const D = L.dl, sp = typeof dlSpeeds === "function" ? dlSpeeds() : null;
-    const spd = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * D.f))) : 0;
-    let lTag = "Steady", lCls = "ok", cellSt = "";
-    if (autoTilt && TA.aw) { lTag = "Static peel"; lCls = "info"; }
-    else if (D.mode === 3) { lTag = "Auto-slow"; lCls = "warn"; cellSt = " is-warn"; }
-    else if (D.mode === 1) { lTag = "Reducing"; lCls = "warn"; cellSt = " is-warn"; }
-    else if (D.mode === 2 && D.f < 0.999) { lTag = "Ramping ↑"; lCls = "info"; }
-    else if (D.f >= 0.999) { lTag = "Max speed"; lCls = "ok"; }
-    const dlLast = Array.isArray(D.h) && D.h.length ? D.h[D.h.length - 1] : null;
-    const dlPk = dlLast && typeof dlLast[1] === "number" && dlLast[1] > 0 ? dlLast[1] : 0;
-    const det = dlPk > 0 ? `last ${fmtG(dlPk)} g` : `${Math.round(D.f * 100)}% base`;
-    cells.push(`<div class="logic-cell lift${cellSt}" data-tip-t="Dynamic Lift Speed Controller" data-tip-d="Closed-loop peel speed controller. Slows down when peel force exceeds Peel Limit and ramps back up when layers peel cleanly.">` +
-      `<div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip ${lCls}">${lTag}</span></div>` +
-      `<div class="logic-main"><span class="logic-val">${spd ? spd + " °/s" : "ON"}</span><span class="logic-det">${det}</span></div></div>`);
+    if (!printing) {
+      const det = autoTilt ? "Full Auto" : (sp ? `${sp[0]} °/s base` : "100% base");
+      cells.push(`<div class="logic-cell lift" data-tip-t="Dynamic Lift Speed Controller" data-tip-d="Closed-loop peel speed controller. Slows down when peel force exceeds Peel Limit and ramps back up when layers peel cleanly.">` +
+        `<div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip neu">Ready</span></div>` +
+        `<div class="logic-main"><span class="logic-val">–</span><span class="logic-det">${det}</span></div></div>`);
+    } else {
+      const spd = sp ? Math.round(Math.min(sp[0], Math.max(10, sp[0] * D.f))) : 0;
+      let lTag = "Steady", lCls = "ok", cellSt = "";
+      if (autoTilt && TA.aw) { lTag = "Static peel"; lCls = "info"; }
+      else if (D.mode === 3) { lTag = "Auto-slow"; lCls = "warn"; cellSt = " is-warn"; }
+      else if (D.mode === 1) { lTag = "Reducing"; lCls = "warn"; cellSt = " is-warn"; }
+      else if (D.mode === 2 && D.f < 0.999) { lTag = "Ramping ↑"; lCls = "info"; }
+      else if (D.f >= 0.999) { lTag = "Max speed"; lCls = "ok"; }
+      const dlLast = Array.isArray(D.h) && D.h.length ? D.h[D.h.length - 1] : null;
+      const dlPk = dlLast && typeof dlLast[1] === "number" && dlLast[1] > 0 ? dlLast[1] : 0;
+      const det = dlPk > 0 ? `last ${fmtG(dlPk)} g` : `${Math.round(D.f * 100)}% base`;
+      cells.push(`<div class="logic-cell lift${cellSt}" data-tip-t="Dynamic Lift Speed Controller" data-tip-d="Closed-loop peel speed controller. Slows down when peel force exceeds Peel Limit and ramps back up when layers peel cleanly.">` +
+        `<div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip ${lCls}">${lTag}</span></div>` +
+        `<div class="logic-main"><span class="logic-val">${spd ? spd + " °/s" : "ON"}</span><span class="logic-det">${det}</span></div></div>`);
+    }
   } else {
     cells.push(`<div class="logic-cell lift"><div class="logic-head"><span class="logic-k">Dynamic Lift</span><span class="sig-chip neu">Off</span></div>` +
       `<div class="logic-main"><span class="logic-val">Fixed</span><span class="logic-det">Static release speed</span></div></div>`);
@@ -8368,8 +8381,8 @@ function renderClosedLoopPills() {
   // 4. Dynamic Tilt cell
   const P = L.peel;
   if (P && P.ok && (P.on || autoTilt)) {
-    const last = P.h && P.h.length ? P.h[P.h.length - 1] : null;
-    const r = P.tilt_reason || "";
+    const last = printing && P.h && P.h.length ? P.h[P.h.length - 1] : null;
+    const r = printing ? (P.tilt_reason || "") : "";
     const reason = last && tiltReasons.get(r);
     const min = autoTilt ? TA.min : P.min;
     const tone = (r === "SENSOR_LOST" || r === "NO_SAMPLES" || r === "NO_GEOMETRY" || r === "STOP_NOT_APPLIED") ? "bad"
@@ -8383,8 +8396,8 @@ function renderClosedLoopPills() {
       SENSOR_LOST: "Sensor lost", NO_SAMPLES: "No samples", OBSERVE: "Observing",
       STOP_NOT_APPLIED: "Not applied", REBOUND_LOST: "Rebound lost", SECOND_PULL: "2nd pull",
       NO_RELEASE: "No release", STOP_MARGIN: "Brake margin", LATE_TRIGGER: "Late trigger"
-    }[r] || (last ? "Active" : `Min ${min}°`);
-    let valTxt = `min ${min}°`, detTxt = "Ready";
+    }[r] || (last ? "Active" : (autoTilt && !printing ? "Ready" : `Min ${min}°`));
+    let valTxt = (autoTilt && !printing) ? "–" : `min ${min}°`, detTxt = (autoTilt && !printing) ? "Full Auto" : "Ready";
     if (last) {
       const ang = last[5].toFixed(0);
       if (last[2]) { valTxt = `${ang}°`; detTxt = `saved ${(140 - last[5]).toFixed(0)}°`; }
@@ -8545,7 +8558,7 @@ function drawChart(tEndOverride) {
   }
   const tp = srcTemps.filter(p => p[0] >= t0 && p[0] <= tEnd), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
-  const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
+  const dlLim = CDL_ON && L ? ((L.job && L.job.active && L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
 
   const fAx = SGChartFx.fontPx(-0.5);
   const L_ = Math.max(50, Math.round(fAx * 4.5)), R = showTempAxis ? Math.max(38, Math.round(fAx * 3.4)) : 14, T = 10, B = Math.max(22, Math.round(fAx * 2.1)), pw = W - L_ - R, ph = H - T - B;
@@ -8710,11 +8723,10 @@ function drawChart(tEndOverride) {
     }
     SGChartFx.drawExtrema(c, plotR, items, TH.orange, TH.cblue, TH.canvasBg); }
 
-  // Live glowing head dot + compact value pill at the latest sample
+  // Live glowing head dot at the latest sample
   if (pts.length && hover == null) {
     const lp = pts[pts.length - 1], lx = Math.min(L_ + pw, X(lp[0])), ly = Math.max(T + 9, Math.min(T + ph - 9, Y(lp[1])));
     SGChartFx.glowDot(c, lx, ly, TH.cforce, 3.8, TH.canvasBg);
-    SGChartFx.pill(c, Math.min(L_ + pw - 8, lx - 10), ly, `${fmtG(lp[1])} g`, TH.gtxt || TH.cforce, SGChartFx.rgba(TH.canvasBg, 0.88), SGChartFx.rgba(TH.cforce, 0.52), "right", TH.fontMono, fAx - 0.5);
   }
 
   // crosshair (vertical + horizontal + Y-axis pill) + structured tooltip
@@ -8773,7 +8785,7 @@ function drawLayerChart(c, W, H) {
   $("lg-t").hidden = true; $("lg-tt").hidden = true;
   const all = Array.from(layerTrend.values()).sort((a, b) => a.layer - b.layer);
   const slice = winL >= all.length ? all : all.slice(all.length - winL);
-  const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
+  const dlLim = CDL_ON && L ? ((L.job && L.job.active && L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
   $("lg-lim").hidden = !(dlLim > 0);
   if (slice.length < 2) {
     c.fillStyle = TH.muted; c.font = `${SGChartFx.fontPx(0.5)}px ${TH.fontSans}`;
@@ -9662,7 +9674,7 @@ $("pcstop").addEventListener("click", () => plateSend("zstop"));
 const DW = {open: false, busy: false, hov: null, vmode: "sim", diagBlk: "norm", scen: "sim", base: (() => { try { return localStorage.getItem("sgdwpre") || ""; } catch (e) { return ""; } })()};
 function manAdv() {
   const M = L && L.man;
-  return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 400, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
+  return M ? M : {ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: 480, dln: 1, dlaw: 1, dlm: 10, dlr: 8, raft: 0, rn: 0, fn: 1, nk: 0};
 }
 async function sendManAdv(patch, msg) {
   const c = {...manAdv(), ...(patch || {})};
@@ -9673,9 +9685,9 @@ async function sendManAdv(patch, msg) {
 window.manAdv = manAdv;
 window.sendManAdv = sendManAdv;
 const DW_PRESETS = {
-  fast:  {g: 8.00, w: 0.5, m: 0.5, mw: 30, en: 15, eg: 14.00, em: 0.5, emx: 45},
-  bal:   {g: 5.00, w: 0.5, m: 0.5, mw: 45, en: 20, eg: 10.00, em: 0.5, emx: 60},
-  thick: {g: 3.00, w: 0.7, m: 1.0, mw: 60, en: 25, eg: 7.00,  em: 1.5, emx: 75}
+  fast:  {g: 15.00, w: 0.4, m: 0.4, mw: 30, en: 15, eg: 14.00, em: 2.0, emx: 45},
+  bal:   {g: 9.00,  w: 0.5, m: 0.5, mw: 45, en: 20, eg: 10.00, em: 2.0, emx: 60},
+  thick: {g: 4.20,  w: 0.6, m: 0.7, mw: 60, en: 25, eg: 7.00,  em: 2.0, emx: 75}
 };
 const dwAutoWin = () => { const hz = L && L.gauge ? (L.gauge.hz || 40) : 40; return hz > 0 && hz < 15 ? 1.0 : 0.5; };
 function dwPresetMatch() {
@@ -9857,9 +9869,10 @@ function waitRender() {
       ? (cooling ? `Settled · waiting for heater off before UV` :
         rmAct ? `Force rate <b>${W.g >= 0 ? W.g.toFixed(2) + " g/s" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g/s` :
         `Force variation <b>${W.g >= 0 ? (W.g * wTgt).toFixed(2) + " g" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g${taOn ? (TA.raft ? " (Auto-N raft)" : " (Full Auto)") : earlyAct ? ` (early L1–${en})` : ""}`)
-      : `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
-        (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
-    liveSaved = W.n && Math.abs(W.saved) >= 0.5
+      : (!printing && taOn ? "Adaptive settle threshold &amp; window (Full Auto)" :
+        `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
+        (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : ""));
+    liveSaved = printing && W.n && Math.abs(W.saved) >= 0.5
       ? (W.saved > 0 ? `Saved this job <b class="ok-txt">${fmtS(W.saved)}</b>` : `Extended <b class="warn-txt">+${fmtS(-W.saved)}</b> vs slicer`)
       : "";
     $("dwnow").textContent = liveNow;
@@ -12512,7 +12525,7 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
     await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: p.dlr});
     if (W) {
       await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
-      await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);
+      await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} 2.0 ${p.emx.toFixed(1)}`);
     }
     const tv = [n, 100, 30, 30, 90, 30, 50, p.t1, p.t2, p.r1, p.r2, 30, 50];
     await cmd("tilt " + tv.join(" "));
@@ -14309,7 +14322,7 @@ async function fanSetCfg(mode, spd) {
 const TTAB = {cur: (() => {
   try {
     const s = localStorage.getItem("sgTuneTab");
-    return ["dw", "spd", "dl", "sp", "cpl"].includes(s) ? s : "dw";
+    return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
   } catch (e) { return "dw"; }
 })()};
 const SPU = {open: true, dirty: false, busy: false, d: null, scen: "sim"};
@@ -14322,7 +14335,7 @@ const spClamp = (k, v) => {
 const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
-  if (!["dw", "spd", "dl", "sp", "cpl"].includes(tab)) tab = "dw";
+  if (!["dw", "spd", "dl", "sp"].includes(tab)) tab = "dw";
   TTAB.cur = tab;
   try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
   const isTilt = tab === "spd" || tab === "dl" || tab === "sp";
@@ -14331,7 +14344,7 @@ function tiltTab(tab, scroll) {
   $("dlcard").hidden = tab !== "dl";
   $("spcard").hidden = tab !== "sp";
   $("dwcard").hidden = tab !== "dw";
-  if ($("cplcard")) $("cplcard").hidden = tab !== "cpl";
+  if ($("cplcard")) $("cplcard").hidden = true;
   for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
     const on = b.dataset.ttab === tab;
     b.classList.toggle("on", on);

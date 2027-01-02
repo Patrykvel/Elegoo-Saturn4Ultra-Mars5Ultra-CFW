@@ -71,7 +71,7 @@ static struct { int on; } wov = {1};
 #define WMIN2_FILE "WAIT2"
 static struct { double min2; int n; double grad2, win2; int ng; } wm2 = {1.0, 0, 2.5, 1.0, 0};
 /* Variant B: optional override for early layers 1..n (n = 0 -> disabled, main wset applies to all layers) */
-static struct { int n; double grad, min, maxw; } wearly = {20, 10.0, 0.5, 60.0};
+static struct { int n; double grad, min, maxw; } wearly = {20, 10.0, 2.0, 60.0};
 
 
 static int w_ok;                       /* code verified */
@@ -103,7 +103,7 @@ static int sgefc_need_prearm(int layer, int bot, int trans);
 static int sglumen_busy_wait(void);
 static int e_uv_sig_ok(void);                            /* sgexpo.c */
 static volatile pid_t w_pid;           /* process running the wait thread */
-static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, SG_HAS_HEATER, 1, 0, 5.0, 0.5, 0.5, WOV_CEIL_DEF};
+static struct { int dw, wh, db, wt; double grad, win, min, maxw; } wset = {0, SG_HAS_HEATER, 1, 0, 9.0, 0.5, 0.5, WOV_CEIL_DEF};
 static int wait_is_early(int layer0)
 {
     return wearly.n > 0 && layer0 + 1 <= wearly.n;

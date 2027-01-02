@@ -841,7 +841,7 @@ if ($("tmanload")) $("tmanload").addEventListener("click", async e => {
     await sendManAdv({ra: 1, rr: 4, dwr: 1, dwa: 1, dws: 1, rsq: 3500, dlsm: 1, dlst: p.st, dln: 1, dlaw: 1, dlm: 10, dlr: p.dlr});
     if (W) {
       await cmd(waitLine(1, W.wh, p.dwg, p.dww, p.dwm, 1, 0, p.dwmx));
-      await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} ${p.dwm.toFixed(1)} ${p.emx.toFixed(1)}`);
+      await cmd(`waitearly ${n} ${p.egrad.toFixed(2)} 2.0 ${p.emx.toFixed(1)}`);
     }
     const tv = [n, 100, 30, 30, 90, 30, 50, p.t1, p.t2, p.r1, p.r2, 30, 50];
     await cmd("tilt " + tv.join(" "));

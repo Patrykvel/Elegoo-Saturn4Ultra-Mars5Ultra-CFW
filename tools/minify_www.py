@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 def find_esbuild() -> list[str] | None:
@@ -120,13 +121,20 @@ def minify_file(src: str, dst: str) -> int:
 def compress_gz_max(raw: bytes) -> tuple[bytes, str]:
     zopfli = shutil.which("zopfli")
     if zopfli:
+        tmp_path = None
         try:
-            r = subprocess.run([zopfli, "--gzip", "-i15", "-c", "/dev/stdin"],
-                               input=raw, capture_output=True, check=True, timeout=120)
+            with tempfile.NamedTemporaryFile(delete=False) as tf:
+                tf.write(raw)
+                tmp_path = tf.name
+            r = subprocess.run([zopfli, "--gzip", "-i15", "-c", tmp_path],
+                               capture_output=True, check=True, timeout=120)
             if r.stdout and len(r.stdout) < len(raw):
                 return r.stdout, "zopfli-15"
         except Exception:
             pass
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
     return gzip.compress(raw, compresslevel=9, mtime=0), "gzip-9"
 
 

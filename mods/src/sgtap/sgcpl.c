@@ -6,7 +6,7 @@
  * (STAGE2 = P+0xa0, STAGE3 = P+0xb0) ONLY when:
  *   - SG_HAS_CPL == 1, !SG_READONLY, /customer/mod/sgcpl_disable absent
  *   - every word in cpl_sig_target[] matches the running chitu binary
- *   - opt-in setting <csvdir>/CPL == "1" (default 0 = OFF)
+ *   - setting <csvdir>/CPL (default 1 = ON; "0" / "cpl off" disables)
  *   - stock handler pointers match SG_FSM_S2_FN / SG_FSM_S3_FN
  *
  * Commands (sgweb.c): "cpl on" | "cpl off" | "cpl status"
@@ -62,7 +62,7 @@ static struct {
 
 static int cpl_inited;
 static int cpl_ok;
-static volatile int cpl_on;          /* default 0 (opt-in) */
+static volatile int cpl_on = 1;      /* default 1 (enabled; "cpl off" / CPL=0 or sgcpl_disable to disable) */
 static volatile int cpl_dry_skip;    /* dev-only: bypass PROBE/LEVEL when DRYRUN active (default 0) */
 static volatile int cpl_dry_cached;  /* cached DRYRUN flag refreshed at 4 Hz in sgcpl_tick() */
 static volatile int cpl_fsm_busy;    /* 1 while STAGE1 Z-Squish, STAGE2, or STAGE3 is mid-layer */

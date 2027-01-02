@@ -1,6 +1,6 @@
 # Project Status (`saturn-4-Ultra-12K-16K-CFW`)
 
-**Branch:** `main` | **Mod version:** `RELEASE V1.5.7` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`, key-only SSH `s4u12k` → `root@192.168.1.42`)
+**Branch:** `main` | **Mod version:** `RELEASE V1.5.8` | **Test printer:** 12K Rev B (`s4u12k_revB`, `V1.5.4B`, no heater, FPGA UV `hw_id=4`, key-only SSH `s4u12k` → `root@192.168.1.42`)
 **Plan:** [`docs/plans/project-plan.md`](docs/plans/project-plan.md) · **Custom Print Loop:** [`docs/plans/plan_custom_print_loop_PL.md`](docs/plans/plan_custom_print_loop_PL.md) | **Printer specs / target table:** [`docs/printers/README.md`](docs/printers/README.md)
 **Tilt Physics / resin / UV:** [Findings and validation notes (EN)](docs/tilt_physics_notes.md) · [PL](docs/tilt_physics_notes_PL.md)
 **Rules for this file:** max 80 lines / ~4 KB; one line per milestone (details live in `git log`); keep last 3–5 only.

@@ -1346,8 +1346,15 @@ proc handle {c method path query host body origin} {
                          /media/mmcblk0p2/sglog/DYNLIFT /media/mmcblk0p2/sglog/SMARTPEEL /media/mmcblk0p2/sglog/TILTANGLE /media/mmcblk0p2/sglog/TILT \
                          /media/mmcblk0p2/sglog/TILT2 /media/mmcblk0p2/sglog/FAN /media/mmcblk0p2/sglog/UISLEEP \
                          /media/mmcblk0p2/sglog/RESIN /media/mmcblk0p2/sglog/SETTINGS /media/mmcblk0p2/sglog/QUIETTILT \
-                         /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL /media/mmcblk0p2/sglog/VATGUARD; do
+                         /media/mmcblk0p2/sglog/AUTOTARE_OFF /media/mmcblk0p2/sglog/ZLIFT /media/mmcblk0p2/sglog/GPOLL /media/mmcblk0p2/sglog/VATGUARD \
+                         /media/mmcblk0p2/sglog/TILTAUTO /media/mmcblk0p2/sglog/MANUAL_ADV /media/mmcblk0p2/sglog/TILTCUSTOM /media/mmcblk0p2/sglog/TILTOFF \
+                         /media/mmcblk0p2/sglog/SLOWTILT /media/mmcblk0p2/sglog/SLOWOFF /media/mmcblk0p2/sglog/GSYNC \
+                         /media/mmcblk0p2/sglog/CPL /media/mmcblk0p2/sglog/ZCTRL /media/mmcblk0p2/sglog/EFC \
+                         /media/mmcblk0p2/sglog/AW /media/mmcblk0p2/sglog/MX /media/mmcblk0p2/sglog/HEATBOOST /media/mmcblk0p2/sglog/DRYRUN; do
                     stage_copy "$p"
+                done
+                for p in /media/mmcblk0p2/sglog/resins/*.txt /media/mmcblk0p2/sglog/profiles/*.txt; do
+                    [ -f "$p" ] && stage_copy "$p"
                 done
                 IFS='
 '

@@ -10,7 +10,8 @@ Verified against `HEAD` (`v1.5.7` + Tilt Physics v2.2). When tuning thresholds o
 |---|---|---|
 | **Active code & parameters** | [sgauto.h](../mods/src/sgtap/sgauto.h) · [dynamic_tilt.txt](dynamic_tilt.txt) · this file | Single source of truth for the active `v1.5.6` / v2.1 algorithm |
 | **Tilt Physics v2.1 plan** | [plan_tilt_physics_v2.1.md](plans/plan_tilt_physics_v2.1.md) · [PL](plans/plan_tilt_physics_v2.1_PL.md) | Preset ladder, DL/Stefan/`MULTI_GATE`/chatter fixes, blooming calibration & Stage 4 validation |
-| **Tilt Physics v2.2 roadmap** | [plan_tilt_physics_v2.2.md](plans/plan_tilt_physics_v2.2.md) · [PL](plans/plan_tilt_physics_v2.2_PL.md) | Geometry-normalized viscosity `t_tail`, `peel_log.csv` `visc_idx` telemetry, consecutive-chatter & M5U live verification |
+| **Tilt Physics v2.2 roadmap** | [plan_tilt_physics_v2.2.md](plans/plan_tilt_physics_v2.2.md) · [PL](plans/plan_tilt_physics_v2.2_PL.md) | Completed: geometry-normalized viscosity `t_tail`, `peel_log.csv` `visc_idx` telemetry, `RAMPMODE=1` braking & M5U scaling |
+| **Tilt Physics v2.3 plan** | [plan_tilt_physics_v2.3.md](plans/plan_tilt_physics_v2.3.md) · [PL](plans/plan_tilt_physics_v2.3_PL.md) | Next iteration: 2D hydraulic diameter $d_{\text{hyd}} = 4A/P$, Lookahead feed-forward, zero-overhead Z-Control v2, Partial Detachment, $\eta(T)$ profiles & adaptive post-UV rest |
 | **Log case database** | [tilt_log_cases.md](tilt_log_cases.md) · [PL](tilt_log_cases_PL.md) | Labeled ground-truth layer windows and ML / simulator features |
 | **Baseline v2.0 spec & patents** | [plan_tilt_physics_v2.md](plans/plan_tilt_physics_v2.md) · [PL](plans/plan_tilt_physics_v2_PL.md) | v2.0 architecture, patent citations and literature (Mrázek, Wu et al., Formlabs, Prusa) |
 | **Visual guides** | [tilt_physics_v2_PL.pdf](tilt_physics_v2_PL.pdf) · [tilt_algorithm_v2_PL.pdf](tilt_algorithm_v2_PL.pdf) · [tilt_control_guide_PL.md](tilt_control_guide_PL.md) | User-facing visual guides |

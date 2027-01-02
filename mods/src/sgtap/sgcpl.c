@@ -1048,106 +1048,6 @@ static double cpl_h_uv_temp_c(void *ctx)
     return (t > -40.0f && t < 150.0f) ? (double)t : 0.0;
 }
 
-static int cpl_h_plan_stage3(void *ctx, int layer0, sgcpl_s3_plan_t *out)
-{
-    uintptr_t P = (uintptr_t)ctx;
-    double deg = 0.0, spd = 0.0, ret_spd = 0.0, z_zero = 0.0;
-    int tmode = 0;
-    float wac, wal, z_dst, z_spd;
-
-    if (!P || (P & 3u) || !out)
-        return -1;
-    if (!sgtilt_cpl_plan_release(layer0, &deg, &spd, &ret_spd, &tmode))
-        return -1;
-    if ((tmode != 0 && tmode != 1) || !zc_ok || !zc_cfg.hybrid_on)
-        return 1; /* Delegate rare Z-first mode (tmode=2) and non-Hybrid prints to stock STAGE3 + t_ops[3] 100 Hz Tilt Physics */
-
-    wac = HF(P + SG_PO_WAC);
-    wal = HF(P + SG_PO_WAL);
-    if (!(wac >= 0.0f && wac < 3.6e6f)) wac = 0.0f;
-    if (!(wal >= 0.0f && wal < 3.6e6f)) wal = 0.0f;
-    z_dst = HF(P + ZL_LIFTP);
-    z_spd = HF(P + ZL_LSPD);
-    if (!(z_dst >= -5.0f && z_dst < (float)SG_Z_MAX_MM)) z_dst = 0.0f;
-    if (!(z_spd > 0.0f && z_spd <= 30.0f)) z_spd = 0.0f;
-
-    memset(out, 0, sizeof *out);
-    out->valid = 1;
-    out->wait_after_cure_ms = (uint32_t)wac;
-    out->wait_after_lift_ms = (uint32_t)wal;
-    out->tilt_deg = deg;
-    out->tilt_spd_ds = spd;
-    out->ret_spd_ds = ret_spd;
-    out->z_dst_mm = (double)z_dst;
-    out->z_spd_mms = (double)z_spd;
-    out->z_after_tilt = (tmode == 1) ? 1 : 0;
-    out->tilt_return_in_s3 = (tmode == 1) ? 1 : 0;
-
-    /* Conditional sequential Hybrid Z-Lift (clamped to SG_Z_MAX_MM - 2.0, zero P+ZL_LIFTP mutation) */
-    if (zc_ok && zc_cfg.hybrid_on && !SG_READONLY && zm_zero_mm(&z_zero)) {
-        int bot = 0, tr = 0;
-        double z_tgt = (double)HF(P + SG_PO_ZT), lift_dst = 0.0;
-        struct lp_geom lg;
-        unsigned la_fl = 0u;
-        int suc_st = sgtilt_suction_protect_active() ? 2 : 0;
-        double prev_pk = sgtilt_last_peel_peak_g();
-        int cav_p = (sgla_window_for_layer(layer0, &la_fl, NULL) && (la_fl & 8u)) ? 1 : 0;
-        int have_g = sgla_geom_for_layer(layer0, &lg) || sglayer_geom(&lg);
-        sgexpo_eff_layers(P, &bot, &tr);
-        if (sgzc_plan_hybrid_lift(&zc_cfg, layer0 < bot + tr, suc_st, cav_p,
-                                  have_g ? lg.cm2 : 0.0, prev_pk,
-                                  z_tgt, z_zero, SG_Z_MAX_MM, &lift_dst)) {
-            out->z_dst_mm = lift_dst;
-            out->z_spd_mms = zc_cfg.v_fast_mms;
-            out->z_after_tilt = 1;
-            out->is_hybrid = 1;
-            zc_st.hybrid_lifts++;
-        }
-    }
-    if (!out->is_hybrid)
-        return 1; /* Non-hybrid layers use stock STAGE3 + t_ops[3] 100 Hz Tilt Physics + native 0x7ad68 peel recorder */
-    if (out->z_spd_mms > 0.0 && zm_zero_mm(&z_zero)) {
-        double lo = out->is_hybrid ? z_zero : (z_zero - 0.05);
-        if (out->z_dst_mm < lo)
-            out->z_dst_mm = lo;
-        if (out->z_dst_mm > SG_Z_MAX_MM - 2.0)
-            out->z_dst_mm = SG_Z_MAX_MM - 2.0;
-    }
-    return 0;
-}
-
-static void cpl_h_tilt_move(void *ctx, double deg, double spd_ds)
-{
-    (void)ctx;
-    set_phase("lift");
-    ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(1, 0, (float)deg, (float)spd_ds);
-}
-
-static void cpl_h_tilt_return(void *ctx, double deg, double spd_ds)
-{
-    (void)ctx;
-    set_phase("rest");
-    ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(1, 29, (float)(-2.0 * deg), (float)spd_ds);
-}
-
-static int cpl_h_tilt_idle(void *ctx)
-{
-    (void)ctx;
-    return ((int (*)(int))(uintptr_t)SG_AXIS_IDLE)(1);
-}
-
-static void cpl_h_z_move(void *ctx, double dst_mm, double spd_mms)
-{
-    (void)ctx;
-    ((void (*)(int, int, float, float))(uintptr_t)SG_Z_MOVE)(0, 0, (float)dst_mm, (float)spd_mms);
-}
-
-static int cpl_h_z_idle(void *ctx)
-{
-    (void)ctx;
-    return ((int (*)(int))(uintptr_t)SG_AXIS_IDLE)(0);
-}
-
 static const sgcpl_hal_t cpl_hal = {
     cpl_h_now_ms,
     cpl_h_wait_ready,
@@ -1161,13 +1061,7 @@ static const sgcpl_hal_t cpl_hal = {
     cpl_h_set_flags,
     cpl_h_uv_temp_c,
     cpl_h_on_pass_done,
-    cpl_h_on_layer_done,
-    cpl_h_plan_stage3,
-    cpl_h_tilt_move,
-    cpl_h_tilt_return,
-    cpl_h_tilt_idle,
-    cpl_h_z_move,
-    cpl_h_z_idle
+    cpl_h_on_layer_done
 };
 
 static int cpl_stage2_hook(void *fsm, void *msg)
@@ -1201,6 +1095,10 @@ static int cpl_stage2_hook(void *fsm, void *msg)
     if (act == CPL_ACT_HANDLED)
         return 0;
     if (act == CPL_ACT_HANDOFF_STOCK_END) {
+        uint64_t x0 = read_u64(P + SG_PO_XSTART);
+        uint64_t nms = raw_us() / 1000u;
+        if (x0 > 0u && nms >= x0 && nms - x0 < 600000u)
+            sgwait_note_expo_ms(layer0, (uint32_t)(nms - x0));
         /* Let stock STAGE2 run its exact end-of-exposure accounting, Power-Loss save & STAGE3 transition */
         HB(P + SG_PO_STATE) = 0u;
         HB(P + SG_PO_FLAG) = 1u;
@@ -1259,8 +1157,16 @@ static int cpl_stage3_hook(void *fsm, void *msg)
             }
         }
     }
-    cpl_st.s3_phase = (ev == CPL_EV_ENTER) ? CPL_S3_WAIT_CURE :
-                      (ev == CPL_EV_EXIT || ev == CPL_EV_STOP) ? CPL_S3_IDLE : cpl_st.s3_phase;
+    if (ev == CPL_EV_ENTER) {
+        cpl_st.s3_phase = CPL_S3_WAIT_CURE;
+    } else if (ev == CPL_EV_EXIT || ev == CPL_EV_STOP) {
+        cpl_st.s3_phase = CPL_S3_IDLE;
+    } else if (ev == CPL_EV_TICK) {
+        uint8_t sub = HB(P + SG_PO_S3_SUB);
+        cpl_st.s3_phase = (sub == 0u) ? CPL_S3_WAIT_CURE :
+                          (sub == 1u) ? CPL_S3_PEEL :
+                          (sub == 2u) ? CPL_S3_LIFT : CPL_S3_WAIT_LIFT;
+    }
     cpl_sync_busy();
     return orig(fsm, msg);
 }
@@ -1390,7 +1296,14 @@ static int sgcpl_is_active(void)
 
 static int sgcpl_z_motion_active(void)
 {
-    return sgcpl_is_active() && (zc_s1_active || cpl_st.s3_phase == CPL_S3_LIFT);
+    if (!sgcpl_is_active())
+        return 0;
+    if (zc_s1_active)
+        return 1;
+    if (cpl_st.s3_phase != CPL_S3_IDLE &&
+        !((int (*)(int))(uintptr_t)SG_AXIS_IDLE)(0))
+        return 1;
+    return 0;
 }
 
 static void sgcpl_last_s1_stats(uint32_t *s1_ms, double *s1_pk_g, uint32_t *w_ms)

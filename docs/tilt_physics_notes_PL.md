@@ -2,15 +2,16 @@
 
 # Tilt Physics v2 · Centrum wiedzy i ustalenia
 
-Sprawdzono w kodzie `HEAD` (`v1.5.6`, baza `5f2e555`). Przy zmianach nastaw sprawdź przede wszystkim [sgauto.h](../mods/src/sgtap/sgauto.h), [sgdl.c](../mods/src/sgtap/sgdl.c), [sgpeel.c](../mods/src/sgtap/sgpeel.c), [sgcurve.h](../mods/src/sgtap/sgcurve.h), [sgtilt.c](../mods/src/sgtap/sgtilt.c) i [sgwait.c](../mods/src/sgtap/sgwait.c).
+Sprawdzono w kodzie `HEAD` (`v1.5.7` + Tilt Physics v2.2). Przy zmianach nastaw sprawdź przede wszystkim [sgauto.h](../mods/src/sgtap/sgauto.h), [sgdl.c](../mods/src/sgtap/sgdl.c), [sgpeel.c](../mods/src/sgtap/sgpeel.c), [sgcurve.h](../mods/src/sgtap/sgcurve.h), [sgtilt.c](../mods/src/sgtap/sgtilt.c) i [sgwait.c](../mods/src/sgtap/sgwait.c).
 
 ## Mapa dokumentacji Tilt Physics (źródło prawdy)
 
 | Zakres | Dokument | Rola |
 |---|---|---|
-| **Aktualny kod i nastawy** | [sgauto.h](../mods/src/sgtap/sgauto.h) · [dynamic_tilt.txt](dynamic_tilt.txt) · ten plik | Jedyne źródło prawdy o działającym algorytmie `v1.5.6` |
+| **Aktualny kod i nastawy** | [sgauto.h](../mods/src/sgtap/sgauto.h) · [dynamic_tilt.txt](dynamic_tilt.txt) · ten plik | Jedyne źródło prawdy o działającym algorytmie `v1.5.7` / v2.2 |
 | **Plan kolejnej iteracji v2.1** | [plan_tilt_physics_v2.1.md](plans/plan_tilt_physics_v2.1.md) · [PL](plans/plan_tilt_physics_v2.1_PL.md) | Drabinka presetów, poprawki DL/Stefan/`MULTI_GATE`/chatter i test bloomingu |
-| **Roadmapa v2.2** | [plan_tilt_physics_v2.2.md](plans/plan_tilt_physics_v2.2.md) · [PL](plans/plan_tilt_physics_v2.2_PL.md) | Normalizacja `t_tail` po wielkości wyspy, `visc_idx` w `peel_log.csv`, `chatter` i weryfikacja M5U |
+| **Roadmapa v2.2** | [plan_tilt_physics_v2.2.md](plans/plan_tilt_physics_v2.2.md) · [PL](plans/plan_tilt_physics_v2.2_PL.md) | Zakończone: normalizacja lepkości `t_tail` po `d_eff`, `visc_idx` w `peel_log.csv`, hamowanie `RAMPMODE=1` i skalowanie M5U |
+| **Plan Tilt Physics v2.3** | [plan_tilt_physics_v2.3.md](plans/plan_tilt_physics_v2.3.md) · [PL](plans/plan_tilt_physics_v2.3_PL.md) | Następna iteracja: 2D średnica hydrauliczna $d_{\text{hyd}} = 4A/P$, predykcyjny Lookahead, Z-Control v2 bez narzutu, Partial Detachment, profile $\eta(T)$ i adaptacyjny `wait_after_cure` |
 | **Baza przypadków z logów** | [tilt_log_cases_PL.md](tilt_log_cases_PL.md) | Etykietowane okna warstw (*ground truth*) i cechy pod ML / symulator |
 | **Specyfikacja bazowa v2.0 + patenty** | [plan_tilt_physics_v2_PL.md](plans/plan_tilt_physics_v2_PL.md) · [EN](plans/plan_tilt_physics_v2.md) | Architektura v2.0, cytowania patentów i literatury (Mrázek, Wu et al., Formlabs, Prusa) |
 | **Przewodniki wizualne** | [tilt_physics_v2_PL.pdf](tilt_physics_v2_PL.pdf) · [tilt_algorithm_v2_PL.pdf](tilt_algorithm_v2_PL.pdf) · [tilt_control_guide_PL.md](tilt_control_guide_PL.md) | Materiały poglądowe dla użytkowników |

@@ -353,8 +353,8 @@ All 6 targets share the full feature set (vat heating controls appear automatica
 | `s4u16k_revB` | **Saturn 4 Ultra 16K (Rev B)** | `V1.5.7B` | **Supported** *(built-in vat heater + 40 Hz gauge)* |
 | `s4u12k_revA` | **Saturn 4 Ultra 12K (Rev A)** | `V1.5.3` | **Supported** |
 | `s4u12k_revB` | **Saturn 4 Ultra 12K (Rev B)** | `V1.5.4B` | **Supported** |
-| `m5u_revA` | **Mars 5 Ultra 9K (Rev A)** | `V1.4.3` | **Supported** *(peel buoyancy floor live check pending)* |
-| `m5u_revB` | **Mars 5 Ultra 9K (Rev B)** | `V1.5.1B` | **Supported** *(peel buoyancy floor live check pending)* |
+| `m5u_revA` | **Mars 5 Ultra 9K (Rev A)** | `V1.4.3` | **Supported** *(verified on live prints)* |
+| `m5u_revB` | **Mars 5 Ultra 9K (Rev B)** | `V1.5.1B` | **Supported** *(verified on live prints)* |
 
 > [!WARNING]
 > **Never cross-flash between printer models or board revisions (`Rev A` vs `Rev B`)!**

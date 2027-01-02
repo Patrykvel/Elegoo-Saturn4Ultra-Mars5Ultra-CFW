@@ -1058,6 +1058,12 @@ static void test_lookahead_25d_prearm(void)
     in.peak_min = 350.0;
     in.gauge_hz = 40;
 
+    /* 0. Bevel drop inside trans_layers (bot=5, trans=5, la_raft_exit=8 -> 9 <= 10) must NOT latch */
+    in.layer1 = 7; in.z_mm = 0.35; in.cm2 = 25.0; in.max_isl_cm2 = 25.0; in.isl_cnt = 1;
+    in.la_raft_exit = 8;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.la_raft_exit_1 == 0 && (st.flags & SGAUTO_F_RAFT) != 0);
+
     /* 1. Exact raft-exit via la_raft_exit: latched on layer 12, then window rotates to -1 on layer 14 */
     in.layer1 = 12; in.z_mm = 0.60; in.cm2 = 25.0; in.max_isl_cm2 = 25.0; in.isl_cnt = 1;
     in.la_raft_exit = 13;

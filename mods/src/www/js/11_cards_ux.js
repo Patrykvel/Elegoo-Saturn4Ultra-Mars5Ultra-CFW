@@ -25,6 +25,7 @@
     xmcard:      ["tilt-speed",         "Tilt Move Test Tool"],
     dlcard:      ["dynamic-lift",       "Dynamic Lift & Suction Protection"],
     spcard:      ["dynamic-tilt",       "Dynamic Tilt"],
+    cplcard:     ["dynamic-tilt",       "Custom Print Loop & Lookahead"],
     calstudio:   ["calibration-studio", "Exposure Calibration Studio"],
     awcard:      ["anti-warp",          "Anti-Warp"],
     efccard:     ["efc",                "Elephant's Foot Compensation"],

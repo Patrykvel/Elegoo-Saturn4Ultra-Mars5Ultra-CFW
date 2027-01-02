@@ -172,6 +172,8 @@ static int w_last_wait_bins[SGCURVE_WBINS]; /* 35-bin (100 ms/bin) Wait/Squish h
 static int w_last_wait_nbins = 0;
 static int w_last_wave_valid;
 static int w_last_squish_layer = -1;   /* 0-based layer index of last finished wait */
+static uint32_t w_last_expo_ms = 0u;   /* actual UV exposure duration (ms) of last finished exposure */
+static int w_last_expo_layer = -1;     /* 0-based layer index of w_last_expo_ms */
 static struct {
     int active, layer;
     float orig, written;
@@ -1608,6 +1610,8 @@ static double settle_diff(double win)
     return d < 0 ? -d : d;
 }
 
+static void sgtilt_note_wait_start(uint64_t t0_ms);
+
 static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
 {
     int layer = HI(P + W_LAYER);
@@ -1632,6 +1636,8 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
         w_last_wait_nbins = 0;
         w_last_wave_valid = 0;
         w_last_squish_layer = -1;
+        w_last_expo_ms = 0u;
+        w_last_expo_layer = -1;
         w_bot_file = 0;
         pthread_mutex_unlock(&wlock);
     }
@@ -1655,6 +1661,7 @@ static void begin_wait(uintptr_t P, uint64_t t0, uint64_t now_ms)
     w_last_layer = layer;
     w_done_layer = layer;
     sgtilt_slow_wait(layer);           /* slow layers (8.20): before this layer's tilt moves */
+    sgtilt_note_wait_start(t0);        /* layer time breakdown: close return timer */
     memset(&wc, 0, sizeof wc);
     wc.active = 1;
     wc.min_gw = -1.0;
@@ -2084,6 +2091,26 @@ static int sgwait_last_result(int layer1, double *squish, double *hold, double *
     return n;
 }
 
+static void sgwait_note_expo_ms(int layer0, uint32_t ms)
+{
+    if (ms > 600000u)
+        return;
+    pthread_mutex_lock(&wlock);
+    w_last_expo_ms = ms;
+    w_last_expo_layer = layer0;
+    pthread_mutex_unlock(&wlock);
+}
+
+static uint32_t sgwait_last_expo_ms(int layer1)
+{
+    uint32_t ms = 0u;
+    pthread_mutex_lock(&wlock);
+    if (layer1 > 0 && w_last_expo_layer == layer1 - 1)
+        ms = w_last_expo_ms;
+    pthread_mutex_unlock(&wlock);
+    return ms;
+}
+
 static double sgwait_nfloor_g(void)
 {
     double nf;
@@ -2421,6 +2448,11 @@ static void *wait_thread(void *arg)
             {
                 int ex = HB(P + W_EXPO);                         /* end of an exposure: schedule the next timelapse trigger */
                 if (tl_ex_prev == 1 && ex == 0) {
+                    if (!cpl_owns) {
+                        uint64_t x0 = read_u64(P + SG_PO_XSTART);
+                        if (x0 > 0u && now_ms >= x0 && now_ms - x0 < 600000u)
+                            sgwait_note_expo_ms(HI(P + W_LAYER), (uint32_t)(now_ms - x0));
+                    }
                     tl_ee = now_ms;
                     tl_fire = 0;
                     tl_sent = 0;
@@ -2655,6 +2687,11 @@ static int sgwait_json(char *buf, size_t len)
         if (n < (int)len && wsaved.has_tauto)
             n += snprintf(buf + n, len - (size_t)n, ",\"tauto\":[%d,%d,%d]",
                           wsaved.tauto[0], wsaved.tauto[1], wsaved.tauto[2]);
+        if (n < (int)len && wsaved.has_man)
+            n += snprintf(buf + n, len - (size_t)n, ",\"man\":[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
+                          wsaved.man[0], wsaved.man[1], wsaved.man[2], wsaved.man[3],
+                          wsaved.man[4], wsaved.man[5], wsaved.man[6], wsaved.man[7],
+                          wsaved.man[8], wsaved.man[9], wsaved.man[10], wsaved.man[11]);
         if (n < (int)len && wsaved.ext8) {
             if (wsaved.vat_beep >= 0)
                 n += snprintf(buf + n, len - (size_t)n, ",\"vat\":[%d,%d,%d]", wsaved.vat_on, wsaved.vat_det, wsaved.vat_beep);

@@ -460,6 +460,9 @@ static void test_window_classifier_25d(void)
         free(rle.buf);
     }
 
+    sgla_analyze_window(ring, SGLA_RING_CAP, 1, 15, 2, 3, &win);
+    assert(win.raft_exit_layer == -1 && (win.flags & SGLA_F_RAFT_EXIT_SOON) == 0u);
+
     sgla_analyze_window(ring, SGLA_RING_CAP, 1, 15, 2, 0, &win);
     assert(win.raft_exit_layer == 4);
     assert((win.flags & SGLA_F_RAFT_EXIT_SOON) != 0u);

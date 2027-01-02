@@ -879,11 +879,13 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
     in_raft = sgauto_update_raft(in->preview ? &preview : st, in->layer1, base, in->z_mm,
                                 in->geom_valid, in->cm2, in->max_isl_cm2, in->isl_cnt);
     /* Lookahead 2.5D exact raft-exit: latch ahead of time (window drops it once reached) and exit immediately on the first post-raft layer */
-    if (!in->preview && in->la_raft_exit > 0 && st->la_raft_exit_1 == 0)
+    if (!in->preview && in->la_raft_exit > 0 && st->la_raft_exit_1 == 0 &&
+        in->la_raft_exit + 1 > in->bot_layers + in->trans_layers)
         st->la_raft_exit_1 = in->la_raft_exit + 1;
     {
         int eff_la_exit1 = st->la_raft_exit_1 > 0 ? st->la_raft_exit_1
-                         : (in->la_raft_exit > 0 ? in->la_raft_exit + 1 : 0);
+                         : ((in->la_raft_exit > 0 && in->la_raft_exit + 1 > in->bot_layers + in->trans_layers)
+                            ? in->la_raft_exit + 1 : 0);
         if (in_raft && eff_la_exit1 > 0 && in->layer1 >= eff_la_exit1 &&
             in->layer1 > in->bot_layers + in->trans_layers) {
             struct sgauto_state *rst = in->preview ? &preview : st;

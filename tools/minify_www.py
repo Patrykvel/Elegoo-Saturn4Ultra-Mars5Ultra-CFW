@@ -47,6 +47,7 @@ def min_html(body: str) -> str:
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     body = re.sub(r"\n[ \t]+", "\n", body)
     body = re.sub(r">[ \t]*\n+[ \t]*<", "><", body)
+    body = re.sub(r"[ \t]{2,}", " ", body)
     body = body.strip()
     for i, block in enumerate(kept):
         body = body.replace(f"\x00KEEP{i}\x00", block)
@@ -116,6 +117,19 @@ def minify_file(src: str, dst: str) -> int:
     return 0
 
 
+def compress_gz_max(raw: bytes) -> tuple[bytes, str]:
+    zopfli = shutil.which("zopfli")
+    if zopfli:
+        try:
+            r = subprocess.run([zopfli, "--gzip", "-i15", "-c", "/dev/stdin"],
+                               input=raw, capture_output=True, check=True, timeout=120)
+            if r.stdout and len(r.stdout) < len(raw):
+                return r.stdout, "zopfli-15"
+        except Exception:
+            pass
+    return gzip.compress(raw, compresslevel=9, mtime=0), "gzip-9"
+
+
 def write_gz_stub(src: str, dst_dir: str) -> int:
     os.makedirs(dst_dir, exist_ok=True)
     tmp_min = os.path.join(dst_dir, ".index.min.tmp")
@@ -125,7 +139,7 @@ def write_gz_stub(src: str, dst_dir: str) -> int:
     with open(tmp_min, "rb") as fh:
         raw = fh.read()
     os.unlink(tmp_min)
-    gz = gzip.compress(raw, compresslevel=9, mtime=0)
+    gz, codec = compress_gz_max(raw)
     md5_8 = hashlib.md5(gz).hexdigest()[:8]
     gz_path = os.path.join(dst_dir, "app.gz.bin")
     with open(gz_path, "wb") as fh:
@@ -149,7 +163,7 @@ def write_gz_stub(src: str, dst_dir: str) -> int:
     )
     with open(os.path.join(dst_dir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(stub)
-    print(f"Packaged app.gz.bin: {len(raw):,} -> {len(gz):,} bytes (stub {len(stub)} B, v={md5_8})")
+    print(f"Packaged app.gz.bin ({codec}): {len(raw):,} -> {len(gz):,} bytes (stub {len(stub)} B, v={md5_8})")
     return 0
 
 

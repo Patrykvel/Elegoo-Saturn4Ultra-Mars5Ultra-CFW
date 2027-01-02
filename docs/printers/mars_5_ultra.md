@@ -81,6 +81,6 @@ Elegoo built the Mars 5 Ultra `chitu` binaries from the exact same source tree a
 
 ## 5. Verification Status
 
-* **203 / 203** signature words verified on both `m5u_revA` and `m5u_revB` via `tools/analysis/check_addrs.py`.
+* **239 / 239** signature words verified on both `m5u_revA` and `m5u_revB` via `tools/analysis/check_addrs.py` (including `SG_HAS_CPL = 1`).
 * `tools/patch_cpu.py` verified on both binaries; `libsgtap.so` cross-compiled cleanly (`AA=1` & `AA=0`, zero warnings, `glibc <= 2.28`) against both stock `rootfs` trees.
-* **Pending first live hardware print check:** Confirm `SG_PEEL_PEAKMIN = 180.0 g` buoyancy floor and `geom_pct` hinge curve scaling via `/media/mmcblk0p2/sglog/peel_log.csv` on a physical Mars 5 Ultra unit.
+* **Production / live-verified:** Active community printing confirmed on physical Mars 5 Ultra hardware (`SG_PEEL_PEAKMIN = 180.0 g` default + 5-step plate-weight calibration and M5U `sq_scale = 0.625`).

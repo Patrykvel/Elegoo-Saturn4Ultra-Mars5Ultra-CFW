@@ -947,7 +947,7 @@ static void sgla_analyze_window(const sgla_layer_t *ring, unsigned ring_cap,
 {
     const sgla_layer_t *cur;
     int last_l;
-    (void)trans_layers;
+    int min_raft_exit = (bot_layers > 0 ? bot_layers : 0) + (trans_layers > 0 ? trans_layers : 0);
     memset(out, 0, sizeof *out);
     out->cur_layer = cur_layer;
     out->raft_exit_layer = -1;
@@ -980,7 +980,7 @@ static void sgla_analyze_window(const sgla_layer_t *ring, unsigned ring_cap,
             out->peak_cm2_ahead = e->cm2;
 
         p = sgla_ring_get(ring, ring_cap, L - 1);
-        if (out->raft_exit_layer < 0 && d <= 5 && L >= bot_layers && p &&
+        if (out->raft_exit_layer < 0 && d <= 5 && L >= min_raft_exit && p &&
             p->cm2 >= 2.0 && e->cm2 <= p->cm2 * 0.55 && e->vanished_area_cm2 >= p->cm2 * 0.35) {
             out->raft_exit_layer = L;
             out->flags |= SGLA_F_RAFT_EXIT_SOON;

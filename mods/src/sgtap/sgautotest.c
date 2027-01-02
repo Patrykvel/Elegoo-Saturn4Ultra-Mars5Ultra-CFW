@@ -523,22 +523,40 @@ static void test_gauge_rate_window_raft_ramp_and_fast_tail(void)
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.2 && st.dw_min == 1.2);
 
-    /* Thick resin (visc > 1.45) widens window on both 40 Hz and 5 Hz */
+    /* Thick resin (visc > 1.45):
+     * - On 40 Hz small islands (<= 2 cm^2), keep crisp dw_win/dw_min while still raising dw_max.
+     * - On larger islands (>= 6 cm^2) or 5 Hz, widen dw_win/dw_min for slow Stefan noise rejection. */
     st.visc_n = 10; st.visc_idx = 1.65;
     cfg.preset = SGAUTO_PRESET_BALANCED;
-    in.gauge_hz = 40;
+    in.gauge_hz = 40; in.max_isl_cm2 = 2.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.5 && st.dw_min == 0.5 && st.dw_max == 60.0);
+    in.max_isl_cm2 = 6.0;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.0 && st.dw_min == 1.0 && st.dw_max == 60.0);
-    in.gauge_hz = 5;
+    in.gauge_hz = 5; in.max_isl_cm2 = 2.0;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.5 && st.dw_min == 1.5 && st.dw_max == 60.0);
     cfg.preset = SGAUTO_PRESET_TOUGH;
-    in.gauge_hz = 40;
+    in.gauge_hz = 40; in.max_isl_cm2 = 2.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.4 && st.dw_min == 0.4 && st.dw_max == 45.0);
+    in.max_isl_cm2 = 6.0;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 0.6 && st.dw_min == 0.6 && st.dw_max == 45.0);
-    in.gauge_hz = 5;
+    in.gauge_hz = 5; in.max_isl_cm2 = 2.0;
     sgauto_compute_layer(&st, &cfg, &in);
     assert(st.dw_win == 1.0 && st.dw_min == 1.2 && st.dw_max == 45.0);
+    cfg.preset = SGAUTO_PRESET_DELICATE;
+    in.gauge_hz = 40; in.max_isl_cm2 = 2.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 0.6 && st.dw_min == 0.7 && st.dw_max == 60.0);
+    in.max_isl_cm2 = 6.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.0 && st.dw_min == 1.2 && st.dw_max == 60.0);
+    in.gauge_hz = 5; in.max_isl_cm2 = 2.0;
+    sgauto_compute_layer(&st, &cfg, &in);
+    assert(st.dw_win == 1.5 && st.dw_min == 1.7 && st.dw_max == 60.0);
 
     /* 2. Scaled raft dw_grad across Delicate / Balanced / Tough (small vs 60 cm^2 raft) */
     sgauto_state_reset(&st);

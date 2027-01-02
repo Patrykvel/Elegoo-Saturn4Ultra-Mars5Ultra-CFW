@@ -1129,12 +1129,17 @@ static void sgauto_compute_layer(struct sgauto_state *st, const struct sgauto_cf
             double dwg_noise_hi;
             if (visc > 1.30) {
                 double vu = sgauto_clampd((visc - 1.30) / 0.15, 0.0, 1.0);
+                /* On 40 Hz, only widen dw_win/dw_min for larger islands (>= 2..6 cm^2) where
+                 * slow Stefan drainage benefits from longer noise averaging; small islands
+                 * settle sharply and should not pay +0.5 s/layer on tall miniature prints. */
+                double v_area_u = (!in->geom_valid || slow_gauge) ? 1.0
+                                : sgauto_clampd((in->max_isl_cm2 - 2.0) / 4.0, 0.0, 1.0);
                 double vw = pre == 2 ? (slow_gauge ? 1.0 : 0.6) : (slow_gauge ? 1.5 : 1.0);
                 double v_dwm = pre == 2 ? 0.2 : 0.5;
                 double v_dwmx = pre == 2 ? 45.0 : 60.0;
                 if (vw > dww)
-                    dww += (vw - dww) * vu;
-                dwm += v_dwm * vu;
+                    dww += (vw - dww) * vu * v_area_u;
+                dwm += v_dwm * vu * v_area_u;
                 if (v_dwmx > dwmx)
                     dwmx += (v_dwmx - dwmx) * vu;
             }

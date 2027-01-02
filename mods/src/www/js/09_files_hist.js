@@ -63,6 +63,19 @@ async function loadFiles() {
         }
       } catch (e) {}
     }
+    if (dedup.length) {
+      try {
+        const mr = await fetch(`${HELPER}/api/file_meta`, {cache: "no-store"});
+        if (mr.ok) {
+          const mm = await mr.json();
+          for (const f of dedup) {
+            const st = stores.find(s => s.src === f.src) || LOCAL;
+            const key = st.dir + (isLumenFile(f) ? lumenRealName(f.name) : f.name);
+            if (typeof mm[key] === "number" && mm[key] > 0) f.lh_um = mm[key];
+          }
+        }
+      } catch (e) {}
+    }
     // newest first. A file saved while the printer clock was unset has the FAT default date (1980): its date is
     // unknown, but the server lists a store in directory order (oldest first), so those files go first,
     // latest added on top, then the dated ones by time.
@@ -94,7 +107,7 @@ function renderFiles() {
   if (q) view = view.filter(x => x.f.name.toLowerCase().includes(q));
   if (fSort === "name") view.sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, {numeric: true, sensitivity: "base"}));
   else if (fSort === "size") view.sort((a, b) => b.f.size - a.f.size);
-  const sig = JSON.stringify([view.map(x => [x.idx, x.f.name, x.f.mtime, x.f.size]), now, idle, q, fSort, PF.links, PF.list.map(p => p.name), pfOn()]);
+  const sig = JSON.stringify([view.map(x => [x.idx, x.f.name, x.f.mtime, x.f.size, x.f.lh_um || 0]), now, idle, q, fSort, PF.links, PF.list.map(p => p.name), pfOn()]);
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
   $("flist").innerHTML = view.length ? view.map(({f, idx}) => {
@@ -103,7 +116,7 @@ function renderFiles() {
     const isNow = now && (now === f.name || (isLumen && (now === dispName || now === dispName + ".goo")));
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
-      <div><div class="fn" data-tip-t="${esc(dispName)}">${esc(dispName)}${isLumen ? '<span class="pill" data-tip-t="LUMEN v1.0" data-tip-d="Open LUMEN print format. Streams layers on the fly via virtual RAM .goo proxy.">LUMEN</span>' : ""}${isNow ? '<span class="pill">printing</span>' : ""}</div>
+      <div><div class="fn" data-tip-t="${esc(dispName)}">${esc(dispName)}${isLumen ? '<span class="pill" data-tip-t="LUMEN v1.0" data-tip-d="Open LUMEN print format. Streams layers on the fly via virtual RAM .goo proxy.">LUMEN</span>' : ""}${f.lh_um ? `<span class="pill lh" data-tip-t="Layer height" data-tip-d="Read from the print file header (${(f.lh_um / 1000).toFixed(3)} mm = ${f.lh_um} µm).">${f.lh_um} µm</span>` : ""}${isNow ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
         ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">

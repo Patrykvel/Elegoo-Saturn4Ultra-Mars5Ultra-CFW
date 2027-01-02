@@ -688,8 +688,9 @@
   .ib.del:hover { color: var(--errtxt); background: var(--dangerbg); }
   .ib:disabled { opacity: .35; cursor: default; }
   .ib svg { width: 18px; height: 18px; }
-  .pill { font-size: var(--fs-xs); color: var(--on-accent); background: var(--green); border-radius: var(--r-xs); padding: 1px 6px;
-    margin-left: 6px; vertical-align: 1px; }
+  .pill { display: inline-flex; align-items: center; font-size: var(--fs-label); font-weight: 600; line-height: 1.2; color: var(--on-accent); background: var(--green); border-radius: var(--r-xs); padding: 3px 8px;
+    margin-left: 8px; vertical-align: middle; }
+  .pill.lh { color: var(--ink2); background: var(--glass-pill); border: 1px solid var(--bd2); font-variant-numeric: tabular-nums; font-weight: 500; }
   .empty { color: var(--muted); font-size: var(--fs-sm); padding: 10px 2px; }
   @media (max-width: 420px) {
     .flist li { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; }

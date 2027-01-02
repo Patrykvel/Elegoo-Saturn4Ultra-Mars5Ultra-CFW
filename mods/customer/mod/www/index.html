@@ -2420,8 +2420,18 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .rp-row { background: var(--glass-card2); border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--glass-spec-soft); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
   .rptab tr.cur .rp-row { background: var(--onbg); border-color: var(--gbd); }
   .rp-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .rp-row-title { font-size: var(--fs-label); font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: .5px; }
-  .rp-row-head .cn { color: var(--gtxt); font-size: var(--fs-label); font-weight: 600; margin-left: auto; }
+  .rp-row-tog { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: var(--r-xs); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .rp-row-tog:hover { background: var(--glass-btn-hov); }
+  .rp-row-tog:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  .rp-row-chev { width: 14px; height: 14px; color: var(--muted); flex: none; transition: transform .18s ease, color .15s; }
+  .rp-row-tog:hover .rp-row-chev { color: var(--ink2); }
+  .rp-row.col .rp-row-chev { transform: rotate(-90deg); }
+  .rp-row-title { font-size: var(--fs-label); font-weight: 600; color: var(--ink2); letter-spacing: .3px; font-variant-numeric: tabular-nums; flex: none; }
+  .rp-row-sum { color: var(--muted); font-size: var(--fs-label); font-weight: 400; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rp-row:not(.col) .rp-row-sum { display: none; }
+  .rp-row-body { display: flex; flex-direction: column; gap: 8px; }
+  .rp-row.col .rp-row-body { display: none; }
+  .rp-row-head .cn { color: var(--gtxt); font-size: var(--fs-label); font-weight: 600; flex: none; }
   .rptab .rx { background: var(--btnbg); border: 1px solid var(--btnbd); border-radius: var(--r-xs); color: var(--ink2); width: 28px; height: 28px; display: grid; place-items: center; font-size: var(--fs-val); cursor: pointer; }
   .rptab .rx:hover { color: var(--errtxt); border-color: var(--bad); }
   .exban { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--cbg); color: var(--exbantxt); font-size: var(--fs-sm); }
@@ -3532,8 +3542,9 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   .ib.del:hover { color: var(--errtxt); background: var(--dangerbg); }
   .ib:disabled { opacity: .35; cursor: default; }
   .ib svg { width: 18px; height: 18px; }
-  .pill { font-size: var(--fs-xs); color: var(--on-accent); background: var(--green); border-radius: var(--r-xs); padding: 1px 6px;
-    margin-left: 6px; vertical-align: 1px; }
+  .pill { display: inline-flex; align-items: center; font-size: var(--fs-label); font-weight: 600; line-height: 1.2; color: var(--on-accent); background: var(--green); border-radius: var(--r-xs); padding: 3px 8px;
+    margin-left: 8px; vertical-align: middle; }
+  .pill.lh { color: var(--ink2); background: var(--glass-pill); border: 1px solid var(--bd2); font-variant-numeric: tabular-nums; font-weight: 500; }
   .empty { color: var(--muted); font-size: var(--fs-sm); padding: 10px 2px; }
   @media (max-width: 420px) {
     .flist li { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; }
@@ -3965,7 +3976,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
   <section class="card" id="previewcard">
     <div class="cal-head">
       <div class="minw0"><div class="label">Print Preview</div></div>
-      <span class="hbtns"></span>
+      <span class="hbtns"><span class="dlpill lo" id="lapill" hidden></span></span>
     </div>
     <div class="pv-stage">
       <div class="jthumbwrap" id="jthumbwrap" hidden>
@@ -4455,6 +4466,7 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
         <button type="button" role="tab" data-ttab="spd" aria-selected="false" data-tip-t="Tilt Speed" data-tip-d="Set how fast the vat tilts down to peel each layer and lifts back up — slower for the first layers, faster for the rest."><span class="ttdot" id="tdot-spd"></span>Tilt Speed</button>
         <button type="button" role="tab" data-ttab="dl" aria-selected="false" data-tip-t="Dynamic Lift" data-tip-d="Slows down peeling when suction gets high, then speeds up as soon as the layer pulls free from the film."><span class="ttdot" id="tdot-dl"></span>Dynamic Lift</button>
         <button type="button" role="tab" data-ttab="sp" aria-selected="false" data-tip-t="Dynamic Tilt" data-tip-d="Stops tilting early once the layer has already peeled off, skipping wasted travel to make prints faster."><span class="ttdot" id="tdot-sp"></span>Dynamic Tilt</button>
+        <button type="button" role="tab" data-ttab="cpl" aria-selected="false" data-tip-t="Custom Print Loop" data-tip-d="Deterministic 40 Hz Dynamic Wait, native multi-pass exposure, 8-layer lookahead, and direct tilt peel."><span class="ttdot" id="tdot-cpl"></span>Print Loop</button>
       </div>
       <div class="tauto-hub" id="tautohub" hidden>
         <div class="seg" id="tautomode" role="group" aria-label="Tilt Control mode">
@@ -4983,6 +4995,53 @@ window.sgSetPwaBrand("OrbitOS", "OrbitOS");
           <div class="dw-steps" id="spsteps" data-for="spdiag"></div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="card" id="cplcard" hidden>
+    <div class="cal-head">
+      <div class="minw0">
+        <div class="cal-wiz-kicker">
+          <span class="label">Custom Print Loop</span>
+          <span class="dlpill" id="cplpill">OFF</span>
+        </div>
+        <div class="status" id="cplstate">Off</div>
+        <div class="sub" id="cplsub">Opt-in deterministic layer loop (40 Hz wait, native multi-pass, direct tilt peel)</div>
+      </div>
+    </div>
+
+    <div class="fgrp-box mt-3">
+      <div class="tune-row">
+        <div class="minw0">
+          <label class="tune-title" for="cplsw">Enable Custom Print Loop</label>
+          <div class="sub">Runs Dynamic Wait at 40 Hz and handles EFC / Anti-Warp / Multi Exposure / .lumen natively. Hooks automatically at the start of the next print; switching off restores stock at the layer boundary.</div>
+        </div>
+        <label class="hsw hsw-bare"><input type="checkbox" id="cplsw" role="switch"></label>
+      </div>
+    </div>
+
+    <div class="stats mt-3" id="cplstats">
+      <div class="stat"><span class="label">Wait (40 Hz)</span><b id="cpl-wms">–</b></div>
+      <div class="stat"><span class="label">Layers / Passes</span><b id="cpl-lp">–</b></div>
+      <div class="stat"><span class="label">Tilt Peels</span><b id="cpl-peel">–</b></div>
+      <div class="stat"><span class="label">Lookahead</span><b id="cpl-la">–</b></div>
+      <div class="stat"><span class="label">Fallbacks / Err</span><b id="cpl-err">–</b></div>
+      <div class="stat"><span class="label">Exposure Mode</span><b id="cpl-mode">–</b></div>
+    </div>
+
+    <div class="fgrp-box mt-3" id="cpl-labox" hidden>
+      <div class="tune-row">
+        <div class="minw0">
+          <div class="tune-title" id="cpl-latitle">Lookahead Pre-scanner</div>
+          <div class="sub" id="cpl-lasub">–</div>
+        </div>
+        <span class="dlpill on" id="cpl-lapill">CLEAR</span>
+      </div>
+    </div>
+
+    <div class="tune-about mt-sm">
+      <b>About Custom Print Loop</b>
+      Custom Print Loop hooks the printer's per-layer state machine in RAM without modifying firmware code. Your Tilt Physics, Dynamic Wait, Resin Profiles, EFC, Anti-Warp, and Multi Exposure algorithms work identically, with lower latency and cleaner multi-pass sequencing. Switching it off cleanly hands control back to stock on the next layer boundary.
     </div>
   </section>
   </div>
@@ -6942,6 +7001,29 @@ function lpRender() {
   $("jltog").textContent = showLayer ? "3D" : "LAYER";
   $("jthumbwrap").hidden = $("jthumb").hidden && $("jlayer").hidden;
   if ($("pvempty")) $("pvempty").hidden = !$("jthumbwrap").hidden;
+  const lap = $("lapill");
+  if (lap) {
+    const LA = L && L.la;
+    if (LA && LA.act && LA.src && LA.src !== "none") {
+      const src = String(LA.src).toUpperCase();
+      const sc = (LA.scan >= 0 ? LA.scan + 1 : 0);
+      const tot = LA.tot || 0;
+      const fl = LA.fl || 0;
+      const tags = [];
+      if ((fl & 1) && LA.re >= 0) tags.push(`Raft exit L${LA.re + 1}`);
+      if (fl & 2) tags.push("Neck ahead");
+      if (fl & 4) tags.push("Overhang");
+      if (fl & 8) tags.push("Cavity");
+      if (fl & 16) tags.push("Area jump");
+      lap.textContent = `${src} +${LA.ahead || 0}`;
+      lap.className = "dlpill " + ((LA.mis || 0) >= 3 ? "red" : (tags.length ? "lo" : "on"));
+      lap.dataset.tipT = `Lookahead (${src} · +${LA.ahead || 0} layers)`;
+      lap.dataset.tipD = `Pre-scanned L${sc}${tot ? "/" + tot : ""} · SPI checks: ${LA.chk || 0} (${LA.mis || 0} mismatch) · Used: ${LA.used || 0}` + (tags.length ? ` · Ahead: ${tags.join(", ")}` : " · Window clear");
+      lap.hidden = false;
+    } else {
+      lap.hidden = true;
+    }
+  }
   if (li) {
     const areaStr = `${li.cm2.toFixed(1)} cm² (${li.pct.toFixed(1)}%)`;
     const islStr = li.isl > 0 ? ` · ${li.isl} ${li.isl === 1 ? "island" : "islands"} (max ${(li.max_isl || 0).toFixed(1)} cm²)` : "";
@@ -6998,6 +7080,24 @@ function layerExt() {
   return m;
 }
 let readings = [], lastSeq = 0, L = null, winS = 120, hover = null;
+let _jrLen = -1, _jrSeq = -1, _jrCsv = null, _jrVal = null;
+function jobRawRange(jobCsv) {
+  if (_jrLen === readings.length && _jrSeq === lastSeq && _jrCsv === jobCsv) return _jrVal;
+  let mn = Infinity, mx = -Infinity, found = false;
+  if (jobCsv) {
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i];
+      if (r[5] !== jobCsv) continue;
+      const v = r[2];
+      if (v > mx) mx = v;
+      if (v < mn) mn = v;
+      found = true;
+    }
+  }
+  _jrLen = readings.length; _jrSeq = lastSeq; _jrCsv = jobCsv;
+  _jrVal = found ? {mn, mx} : null;
+  return _jrVal;
+}
 let temps = [];                                    // [t, vat C] from live.json "heat" (sgheat.c)
 // the Force card history (readings + vat temperatures, last 15 min) survives a page reload: kept in localStorage of this browser
 const FC_KEY = "sgfc:" + location.host;
@@ -7308,11 +7408,9 @@ function render() {
     }
   }
   const jobCsv = L && L.job.csv;
-  const jobR = readings.filter(r => r[5] && r[5] === jobCsv);
-  if (L && L.ref && jobR.length) {
-    let mx = -Infinity, mn = Infinity;
-    for (const r of jobR) { const g = grams(r[2]); if (g > mx) mx = g; if (g < mn) mn = g; }
-    $("peak").textContent = fmtG(mx) + " g"; $("min").textContent = fmtG(mn) + " g";
+  const jr = L && L.ref && jobCsv ? jobRawRange(jobCsv) : null;
+  if (jr) {
+    $("peak").textContent = fmtG(grams(jr.mx)) + " g"; $("min").textContent = fmtG(grams(jr.mn)) + " g";
   } else { $("peak").textContent = "–"; $("min").textContent = "–"; }
   { const ext = layerExt(), jb = L && L.job;                // current layer while a job runs, else the last layer of the last job
     let e = null;
@@ -7427,12 +7525,13 @@ function render() {
   fanRender();
   spRender();
   zlRender();
+  if (typeof cplRender === "function") cplRender();
   tiltTabsSync();
   lpRender();
   zchkRender();
   alertsCheck();
   liveActSync(dispG);
-  drawChart();
+  if (typeof chartOnData === "function") chartOnData(); else drawChart();
 }
 
 // ---------- Live Activity Pill (non-Overview tabs) + Dynamic Browser Tab Title ----------
@@ -8309,8 +8408,95 @@ function renderClosedLoopPills() {
   renderPrintSignals();
 }
 
-function drawChart() {
+const CHART_JITTER_BUF_S = 0.22; // 220 ms playback buffer absorbs 100 ms live.json cadence + Wi-Fi/eMMC jitter
+let _chartHead = null;           // smoothed right-edge timestamp (printer seconds)
+let _chartClockOff = null;       // EMA of (latestSampleT - performance.now() / 1000)
+let _chartRaf = 0;               // active requestAnimationFrame handle
+let _chartLastFrameMs = 0;       // performance.now() of previous rAF
+let _chartLastDataMs = 0;        // performance.now() when readings last advanced
+let _chartLastLatestT = -Infinity;
+
+function chartNeedRaf() {
+  if (document.hidden || chartMode !== "live" || chartPaused) return false;
+  if (typeof curTab !== "undefined" && curTab !== "overview") return false;
+  if (!L || !L.ref || !readings.length) return false;
+  const box = $("chartbox");
+  return !!(box && box.clientWidth && box.clientHeight);
+}
+
+function chartStopRaf() {
+  if (_chartRaf) { cancelAnimationFrame(_chartRaf); _chartRaf = 0; }
+  _chartLastFrameMs = 0;
+}
+
+function chartStartRaf() {
+  if (!_chartRaf && chartNeedRaf()) {
+    _chartLastFrameMs = 0;
+    _chartRaf = requestAnimationFrame(chartFrame);
+  }
+}
+
+function chartFrame(nowMs) {
+  _chartRaf = 0;
+  if (!chartNeedRaf()) { _chartLastFrameMs = 0; return; }
+  const latestT = readings[readings.length - 1][1];
+  const firstT = readings[0][1];
+  const nowS = nowMs / 1000;
+  if (_chartClockOff === null || !Number.isFinite(_chartClockOff)) {
+    _chartClockOff = latestT - nowS;
+  }
+  const idealT = Math.min(latestT, Math.max(firstT, nowS + _chartClockOff - CHART_JITTER_BUF_S));
+  const dt = _chartLastFrameMs ? Math.min(0.1, Math.max(0, (nowMs - _chartLastFrameMs) / 1000)) : 0;
+  _chartLastFrameMs = nowMs;
+  if (_chartHead === null || !Number.isFinite(_chartHead) || Math.abs(idealT - _chartHead) > 1.0) {
+    _chartHead = idealT;
+  } else if (dt > 0) {
+    _chartHead += dt;
+    const err = idealT - _chartHead;
+    // Gentle PLL slew keeps scroll speed steady (~1.00x) while tracking long-term clock drift
+    _chartHead += err * Math.min(1, dt * 2.0);
+    if (_chartHead > latestT) _chartHead = latestT;
+    if (_chartHead < firstT) _chartHead = firstT;
+  }
+  drawChart(_chartHead);
+  if (nowMs - _chartLastDataMs < 1500 || _chartHead < latestT - 0.002) {
+    _chartRaf = requestAnimationFrame(chartFrame);
+  } else {
+    _chartLastFrameMs = 0;
+  }
+}
+
+function chartOnData() {
   renderClosedLoopPills();
+  const nowMs = performance.now();
+  const latestT = readings.length ? readings[readings.length - 1][1] : -Infinity;
+  if (Number.isFinite(latestT) && latestT !== _chartLastLatestT) {
+    const sampleOff = latestT - nowMs / 1000;
+    if (latestT < _chartLastLatestT - 2 || _chartClockOff === null || Math.abs(sampleOff - _chartClockOff) > 1.0) {
+      _chartClockOff = sampleOff;
+      _chartHead = null;
+    } else {
+      _chartClockOff += (sampleOff - _chartClockOff) * 0.12;
+    }
+    _chartLastLatestT = latestT;
+    _chartLastDataMs = nowMs;
+  }
+  if (chartNeedRaf()) {
+    chartStartRaf();
+  } else {
+    chartStopRaf();
+    drawChart();
+  }
+}
+
+function drawChart(tEndOverride) {
+  if (tEndOverride === undefined) {
+    renderClosedLoopPills();
+    if (chartNeedRaf()) {
+      chartStartRaf();
+      if (_chartHead !== null && Number.isFinite(_chartHead)) tEndOverride = _chartHead;
+    }
+  }
   const cv = $("chart"), box = $("chartbox"), dpr = window.devicePixelRatio || 1;
   const W = box.clientWidth, H = box.clientHeight;
   if (!W || !H) return;
@@ -8322,20 +8508,42 @@ function drawChart() {
 
   const srcReadings = chartPaused && pauseSnap ? pauseSnap.readings : readings;
   const srcTemps = chartPaused && pauseSnap ? pauseSnap.temps : temps;
-  const tEnd = srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000, t0 = tEnd - winS;
+  const useSmooth = typeof tEndOverride === "number" && Number.isFinite(tEndOverride) && !chartPaused && srcReadings.length > 0;
+  const tEnd = useSmooth ? tEndOverride : (srcReadings.length ? srcReadings[srcReadings.length - 1][1] : Date.now() / 1000);
+  const t0 = tEnd - winS;
   const pts = [];
   if (L && L.ref && srcReadings.length) {
-    let prevT = -Infinity, needSort = false;
-    for (let i = 0; i < srcReadings.length; i++) {
+    // Binary search for the first reading near t0 so 60fps rAF stays O(window) even with 15m/36k samples
+    let bLo = 0, bHi = srcReadings.length;
+    while (bLo < bHi) {
+      const mid = (bLo + bHi) >> 1;
+      if (srcReadings[mid][1] < t0) bLo = mid + 1; else bHi = mid;
+    }
+    const startIdx = Math.max(0, bLo - 4);
+    let prevT = -Infinity, needSort = false, nextAfter = null;
+    for (let i = startIdx; i < srcReadings.length; i++) {
       const r = srcReadings[i], t = r[1];
-      if (t < t0 || t > tEnd + 1) continue;
+      if (t < t0) continue;
+      if (t > tEnd) {
+        if (useSmooth) { nextAfter = r; break; }
+        if (t > tEnd + 1) break;
+      }
       if (t < prevT) needSort = true;
       prevT = t;
       pts.push([t, grams(r[2]), r]);
     }
     if (needSort) pts.sort((a, b) => a[0] - b[0]);
+    // Linearly interpolate right-edge sample at tEnd so the live curve & glowing head dot glide smoothly at display FPS
+    if (useSmooth && nextAfter && pts.length) {
+      const prev = pts[pts.length - 1], dtSpan = nextAfter[1] - prev[0];
+      if (dtSpan > 1e-4 && dtSpan <= 1.0 && tEnd > prev[0]) {
+        const f = (tEnd - prev[0]) / dtSpan;
+        const interpRaw = prev[2][2] + (nextAfter[2] - prev[2][2]) * f;
+        pts.push([tEnd, grams(interpRaw), prev[2]]);
+      }
+    }
   }
-  const tp = srcTemps.filter(p => p[0] >= t0), tgt = heatTarget();
+  const tp = srcTemps.filter(p => p[0] >= t0 && p[0] <= tEnd), tgt = heatTarget();
   const showTempAxis = !!(L && L.heat && L.heat.has_heater) || tp.length > 0 || tgt != null;
   const dlLim = CDL_ON && L ? ((L.tauto && L.tauto.on && L.tauto.lim > 0) ? L.tauto.lim : (L.dl && L.dl.lim > 0 ? L.dl.lim : 0)) : 0;
 
@@ -8673,7 +8881,8 @@ const box = $("chartbox");
 box.addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); hover = r.width ? (e.clientX - r.left) * (box.clientWidth / r.width) : 0; drawChart(); });
 box.addEventListener("pointerleave", () => { hover = null; drawChart(); });
 $("cmode").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
-  chartMode = b.dataset.m; hover = null; chartModeSync(); drawChart(); });
+  chartMode = b.dataset.m; hover = null; chartModeSync();
+  if (chartMode === "live") chartOnData(); else { chartStopRaf(); drawChart(); } });
 $("czoom").addEventListener("click", () => {
   waitZoom = !waitZoom;
   $("czoom").classList.toggle("active", waitZoom);
@@ -8685,7 +8894,11 @@ $("cpause").addEventListener("click", () => {
   pauseSnap = chartPaused ? {readings: readings.slice(), temps: temps.slice()} : null;
   $("cpause").textContent = chartPaused ? "▶ Resume" : "⏸ Pause";
   $("cpause").classList.toggle("paused", chartPaused);
-  drawChart();
+  if (chartPaused) { chartStopRaf(); drawChart(); } else { _chartHead = null; chartOnData(); }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) chartStopRaf();
+  else { _chartHead = null; chartOnData(); }
 });
 $("win").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   winS = +b.dataset.s; for (const x of $("win").children) x.classList.toggle("on", x === b); drawChart(); });
@@ -8879,7 +9092,7 @@ async function pollLive() {
       try { render(); calAutoCheck(); calTick(); calRender(); } catch (e) { console.error("live render:", e); }
       try { if (typeof telOnLiveTick === "function") telOnLiveTick(); } catch (e) { console.error("tel tick:", e); }
     }
-    if (!liveTimer) liveTimer = setTimeout(pollLive, Math.max(25, 125 - (Date.now() - liveStartMs)));
+    if (!liveTimer) liveTimer = setTimeout(pollLive, Math.max(20, 100 - (Date.now() - liveStartMs)));
   }
 }
 // Wake stalled keep-alive fetches immediately when Chrome brings a backgrounded/throttled tab back to foreground
@@ -9630,8 +9843,9 @@ function waitRender() {
     const curL = printing && W.layer >= 0 ? W.layer : (en > 0 ? en : 0);
     const earlyAct = !taOn && printing && W.layer >= 0 && isEarlyLayer(W, W.layer);
     const cooling = !!(H && H.hp && W.active && W.settled && !W.fixed);
-    const gTgt = taOn ? TA.dwg : effGrad(W, W.active ? W.layer : curL);
-    const wTgt = taOn ? TA.dww : W.win;
+    const gTgt = (W.active && W.tg > 0) ? W.tg : (taOn ? TA.dwg : effGrad(W, W.active ? W.layer : curL));
+    const wTgt = (W.active && W.tw > 0) ? W.tw : (taOn ? TA.dww : W.win);
+    const rmAct = !!(W.active && W.rm);
     const mTgt = taOn ? TA.dwm : effMin(W, curL);
     const mxTgt = taOn ? TA.dwmx : effMax(W, curL);
     liveNow = W.active ? (W.fixed ? `Layer ${sessionLayerNumber(W.layer)}: ${W.bottom ? "bottom layer, " : ""}slicer wait · ${W.el.toFixed(1)} s` :
@@ -9641,6 +9855,7 @@ function waitRender() {
     livePct = W.active && W.max > 0 ? Math.min(100, W.el / W.max * 100) + "%" : "0%";
     liveGrad = W.active && !W.fixed
       ? (cooling ? `Settled · waiting for heater off before UV` :
+        rmAct ? `Force rate <b>${W.g >= 0 ? W.g.toFixed(2) + " g/s" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g/s` :
         `Force variation <b>${W.g >= 0 ? (W.g * wTgt).toFixed(2) + " g" : "–"}</b> over last ${wTgt.toFixed(1)} s · target &lt; ${gTgt.toFixed(2)} g${taOn ? (TA.raft ? " (Auto-N raft)" : " (Full Auto)") : earlyAct ? ` (early L1–${en})` : ""}`)
       : `Settled${taOn ? " (Full Auto)" : earlyAct ? ` (early L1–${en})` : ""}: &lt; ${gTgt.toFixed(2)} g over ${wTgt.toFixed(1)} s · ${mTgt.toFixed(1)}–${mxTgt.toFixed(0)} s` +
         (!taOn && !earlyAct && en > 0 ? ` (L1–${en}: &lt; ${eg.toFixed(2)} g, ${em.toFixed(1)}–${emx.toFixed(0)} s)` : "");
@@ -12667,6 +12882,83 @@ $("zlapply").addEventListener("click", async () => {
   ZL.busy = false; zlRender();
 });
 
+// ---------- Custom Print Loop (sgcpl.c): "cpl on|off" (Z-Control stays CLI/code-only until further tested) ----------
+const CPL = {busy: false};
+const CPL_MP_NAMES = ["1-pass", ".lumen", "Multi-Expo", "Anti-Warp", "EFC 2-Stage"];
+function cplRender() {
+  const card = $("cplcard");
+  if (!card) return;
+  const C = L && L.cpl, authed = typeof isLoggedIn === "function" ? isLoggedIn() : true;
+  const pill = $("cplpill"), st = $("cplstate"), sub = $("cplsub"), sw = $("cplsw");
+  if (!C) {
+    st.textContent = "Unavailable";
+    sub.textContent = "Custom Print Loop is not active in this firmware build";
+    pill.textContent = "N/A"; pill.className = "dlpill";
+    sw.checked = false; sw.disabled = true;
+    return;
+  }
+  const on = !!C.on, hook = !!C.hook, hasErr = (C.err || 0) !== 0 || (C.ab || 0) > 0;
+  sw.checked = on;
+  sw.disabled = CPL.busy || !authed;
+  if (hook) {
+    const mp = CPL_MP_NAMES[C.mp || 0] || "1-pass";
+    st.textContent = C.l >= 0 ? `Active · Layer ${C.l + 1}` : "Active";
+    sub.textContent = `Hooked in print loop · mode: ${mp}`;
+    pill.textContent = hasErr ? `ERR ${C.err}` : "LIVE";
+    pill.className = "dlpill " + (hasErr ? "red" : "on");
+  } else if (on) {
+    st.textContent = "Armed";
+    sub.textContent = "Will hook automatically when the next print starts";
+    pill.textContent = "ARMED";
+    pill.className = "dlpill lo";
+  } else {
+    st.textContent = "Off";
+    sub.textContent = "Stock print loop active · opt-in deterministic 40 Hz layer loop";
+    pill.textContent = "OFF";
+    pill.className = "dlpill";
+  }
+  $("cpl-wms").textContent = C.w_ms > 0 ? (C.w_ms / 1000).toFixed(2) + " s" : "–";
+  $("cpl-lp").textContent = `${C.done || 0} / ${C.pass || 0}`;
+  $("cpl-peel").textContent = `${C.peel || 0}`;
+  const LA = L && L.la;
+  const laAct = !!(LA && LA.act && LA.src && LA.src !== "none");
+  $("cpl-la").textContent = laAct ? `${String(LA.src).toUpperCase()} · +${LA.ahead || 0}` : "SPI";
+  $("cpl-err").textContent = `${C.fb || 0} / ${C.err || 0}`;
+  if ($("cpl-mode")) $("cpl-mode").textContent = hook ? (CPL_MP_NAMES[C.mp || 0] || "1-pass") : (on ? "Armed" : "Stock");
+  const labox = $("cpl-labox");
+  if (labox) {
+    if (laAct) {
+      const src = String(LA.src).toUpperCase();
+      const sc = LA.scan >= 0 ? LA.scan + 1 : 0, tot = LA.tot || 0, fl = LA.fl || 0;
+      const tags = [];
+      if ((fl & 1) && LA.re >= 0) tags.push(`Raft exit L${LA.re + 1}`);
+      if (fl & 2) tags.push("Neck ahead");
+      if (fl & 4) tags.push("Overhang");
+      if (fl & 8) tags.push("Cavity");
+      if (fl & 16) tags.push("Area jump");
+      $("cpl-latitle").textContent = `Lookahead ${src} · Scanned L${sc}${tot ? " / " + tot : ""} (+${LA.ahead || 0} ahead)`;
+      $("cpl-lasub").textContent = `SPI verified: ${LA.chk || 0} (${LA.mis || 0} mismatch, max Δ${(LA.mdcm2 || 0).toFixed(2)} cm²) · Used: ${LA.used || 0} layers`;
+      const lp = $("cpl-lapill");
+      lp.textContent = (LA.mis || 0) >= 3 ? "SPI FALLBACK" : (tags.length ? tags.join(" · ") : "CLEAR");
+      lp.className = "dlpill " + ((LA.mis || 0) >= 3 ? "red" : (tags.length ? "lo" : "on"));
+      labox.hidden = false;
+    } else {
+      labox.hidden = true;
+    }
+  }
+}
+if ($("cplsw")) {
+  $("cplsw").addEventListener("change", async () => {
+    const on = $("cplsw").checked;
+    CPL.busy = true; cplRender();
+    try {
+      const r = await cmd(on ? "cpl on" : "cpl off");
+      if (r && r.res) toast(r.res, /^error:/i.test(r.res));
+    } catch (e) { toast("Custom Print Loop: " + e.message, true); }
+    CPL.busy = false; cplRender();
+  });
+}
+
 // ---------- Wait Times Testing (sgwtest.c): "wtest start H N" / "wtest stop"; logs in sglog/waittest ----------
 const WT = {open: false, busy: false, logs: [], sel: new Set(), logT: 0, st: -1, init: false, dir: SGLOG + "waittest/"};
 const WTPH = {prep: "Preparing", calibrate: "Calibrating (zero in air)", probe: "Probing for the resin", level: "Levelling", release: "Release", "return": "Return",
@@ -13395,7 +13687,7 @@ $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener(
 
 // ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [normal_uv [bot_layers trans_layers [bottom_uv]]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], col: new Set(), autoJobKey: "", efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
@@ -13530,6 +13822,9 @@ function rpPick(name) {
   RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null;
   RP.tauto = p && p.tauto ? {...p.tauto} : null; RP.man = p && p.man ? {...p.man} : null;
   RP.dirty = false; RP.isnew = !p;
+  RP.col = new Set();
+  RP.autoJobKey = "";
+  if (p) RP.rows.forEach((_, i) => RP.col.add(i));
   rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi();
 }
 function rpOpen(open) {
@@ -13546,13 +13841,45 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `</div></div>`;
 }
 const rpSecToMs = s => Math.round(parseDec(s) * 1000);
+const rpUmKey = r => { const v = parseDec(r && r.um); return isFinite(v) && v > 0 ? v : Infinity; };
+function rpRowTitle(r) {
+  const um = (r && r.um || "").trim();
+  return um ? `${um} µm` : "New thickness";
+}
+function rpRowSummary(r) {
+  const b = (r.b || "").trim(), n = (r.n || "").trim();
+  const parts = [`${b || "–"} / ${n || "–"} s`];
+  const buv = (r.buv || "").trim(), uv = (r.uv || "").trim();
+  if ((buv && buv !== "100") || (uv && uv !== "100")) parts.push(`UV ${buv || "100"}/${uv || "100"}%`);
+  const wb = (r.wb || "").trim(), wn = (r.wn || "").trim();
+  if (wb || wn) parts.push(`W ${wb || "–"}/${wn || "–"} s`);
+  const bl = (r.bl || "").trim(), tl = (r.tl || "").trim();
+  if (bl || tl) parts.push(`${bl || "–"}/${tl || "–"} L`);
+  return parts.join(" · ");
+}
+function rpApplyColDom() {
+  for (const tr of document.querySelectorAll("#rptab tr[data-i]")) {
+    const i = +tr.dataset.i, col = RP.col.has(i);
+    const row = tr.querySelector(".rp-row"), tog = tr.querySelector("[data-tog]");
+    if (row) row.classList.toggle("col", col);
+    if (tog) tog.setAttribute("aria-expanded", String(!col));
+  }
+}
 function rpTable() {
   const canDel = RP.rows.length > 1;
-  $("rptab").innerHTML = RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td><div class="rp-row">` +
-    `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
+  const order = RP.rows.map((_, i) => i).sort((a, b) => rpUmKey(RP.rows[a]) - rpUmKey(RP.rows[b]) || a - b);
+  $("rptab").innerHTML = order.map(i => {
+    const r = RP.rows[i], col = RP.col.has(i);
+    return `<tr data-i="${i}"><td><div class="rp-row${col ? " col" : ""}">` +
+    `<div class="rp-row-head">` +
+    `<button type="button" class="rp-row-tog" data-tog="${i}" aria-expanded="${!col}">` +
+    `<svg class="rp-row-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>` +
+    `<span class="rp-row-title" data-title>${esc(rpRowTitle(r))}</span>` +
+    `<span class="rp-row-sum" data-sum>${esc(rpRowSummary(r))}</span>` +
+    `</button>` +
+    `<span class="cn" data-cn></span>` +
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
-    `<div class="sg-cap-grid cols-2">` +
+    `<div class="rp-row-body"><div class="sg-cap-grid cols-2">` +
     rpCap("Layer height", "um", r.um, "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
     `</div><div class="sg-cap-grid cols-2">` +
     rpCap("Bottom UV", "buv", r.buv || "", "5", "30", "100", "%", "100", "100", "UV power cap for bottom layers. Blank or 100% keeps file power. Transition layers blend both caps.") +
@@ -13563,10 +13890,11 @@ function rpTable() {
     rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Wait before UV on normal layers (blank = slicer)") +
     rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "slicer", "4", "How many bottom burn-in layers to cure (blank = file)") +
     rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "slicer", "6", "How many layers blend from bottom to normal time (blank = file)") +
-    `</div></div></td></tr>`).join("");
+    `</div></div></div></td></tr>`;
+  }).join("");
 }
 function rpCheck(profile = RP, name = $("rpname").value.trim()) {                                   // -> {err, lines}
-  const seen = new Set(), lines = [];
+  const seen = new Set(), rowLines = [], lines = [];
   if (!/^[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,30}[A-Za-z0-9_.-])?$/.test(name) || /^(off|standard)$/i.test(name)) return {err: "give the resin a name (letters, digits, space, . _ -)"};
   if (!profile.rows.length) return {err: "add a thickness row"};
   for (const r of profile.rows) {
@@ -13588,8 +13916,10 @@ function rpCheck(profile = RP, name = $("rpname").value.trim()) {               
     let line = `${um} ${b} ${n} ${wb} ${wn} ${uv}`;
     if (bl !== null || tl !== null || buv !== uv) line += ` ${bl ?? "-"} ${tl ?? "-"}`;
     if (buv !== uv) line += ` ${buv}`;
-    lines.push(line);
+    rowLines.push({um, line});
   }
+  rowLines.sort((a, b) => a.um - b.um);
+  for (const x of rowLines) lines.push(x.line);
   if (profile.efc) {
     const em = Math.max(0, Math.min(2, Math.round(profile.efc.mode || 0)));
     const ei = Math.max(0, Math.min(1000, Math.round(profile.efc.inset || 0)));
@@ -13619,6 +13949,22 @@ function rpCheck(profile = RP, name = $("rpname").value.trim()) {               
     }
   }
   return {err: "", lines, name};
+}
+function rpJobThUm(job, th) {
+  if (job && th) return th;
+  if (typeof printingName === "function" && typeof files !== "undefined") {
+    const now = printingName();
+    if (now) {
+      const base = now.slice(now.lastIndexOf("/") + 1);
+      const f = files.find(x => {
+        const isL = typeof isLumenFile === "function" && isLumenFile(x);
+        const dn = isL && typeof lumenRealName === "function" ? lumenRealName(x.name) : x.name;
+        return base === x.name || (isL && (base === dn || base === dn + ".goo"));
+      });
+      if (f && f.lh_um > 0) return f.lh_um;
+    }
+  }
+  return 0;
 }
 function rpRender() {
   const E = L && L.expo, R = E && E.rp;
@@ -13672,13 +14018,26 @@ function rpRender() {
   sel.value = want;
   if (document.activeElement !== $("rpname")) $("rpname").value = RP.name;
   const chk = rpCheck(), same = act && act === RP.name && !RP.dirty;
+  const effTh = rpJobThUm(job, th);
+  const jobKey = same && effTh ? `${act}:${Math.round(effTh)}` : "";
+  if (jobKey !== RP.autoJobKey) {
+    RP.autoJobKey = jobKey;
+    if (!RP.dirty && !RP.isnew) {
+      RP.col = new Set();
+      RP.rows.forEach((r, i) => {
+        const um = Math.round(parseDec(r && r.um));
+        if (!(jobKey && Math.abs(um - effTh) < 2)) RP.col.add(i);
+      });
+      rpApplyColDom();
+    }
+  }
   $("rpchk").textContent = RP.dirty && chk.err ? chk.err : "";
   $("rpsave").disabled = !!(RP.busy || chk.err || !(RP.dirty || RP.isnew));
   $("rpcancel").disabled = !RP.dirty && !RP.isnew;
   $("rpdel").disabled = !!(RP.busy || RP.isnew || !RP.name);
   for (const tr of document.querySelectorAll("#rptab tr[data-i]")) {
     const i = +tr.dataset.i, um = Math.round(parseDec(RP.rows[i] && RP.rows[i].um));
-    tr.classList.toggle("cur", !!(same && job && th && Math.abs(um - th) < 2));
+    tr.classList.toggle("cur", !!(same && effTh && Math.abs(um - effTh) < 2));
     tr.querySelector("[data-cn]").textContent = same && job && R.cnt[i] != null ? R.cnt[i] + " layers" : "";
   }
   const miss = R.miss || [];
@@ -13701,15 +14060,35 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}]; RP.col.clear(); RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
   if (!tr || !e.target.dataset.k) return;
-  RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value;
+  const i = +tr.dataset.i;
+  RP.rows[i][e.target.dataset.k] = e.target.value;
+  const ttl = tr.querySelector("[data-title]");
+  if (ttl) ttl.textContent = rpRowTitle(RP.rows[i]);
+  const sum = tr.querySelector("[data-sum]");
+  if (sum) sum.textContent = rpRowSummary(RP.rows[i]);
   RP.dirty = true; rpRender();
 });
-$("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
+$("rptab").addEventListener("click", e => {
+  const t = e.target.closest("[data-tog]");
+  if (t) {
+    const i = +t.dataset.tog, row = t.closest(".rp-row");
+    const col = !RP.col.has(i);
+    if (col) RP.col.add(i); else RP.col.delete(i);
+    if (row) row.classList.toggle("col", col);
+    t.setAttribute("aria-expanded", String(!col));
+    return;
+  }
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  const di = +b.dataset.del, next = new Set();
+  for (const idx of RP.col) { if (idx < di) next.add(idx); else if (idx > di) next.add(idx - 1); }
+  RP.col = next;
+  RP.rows.splice(di, 1); RP.dirty = true; rpTable(); rpRender();
+});
 $("rpadd").addEventListener("click", () => { RP.rows.push({um: "", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
@@ -13930,7 +14309,7 @@ async function fanSetCfg(mode, spd) {
 const TTAB = {cur: (() => {
   try {
     const s = localStorage.getItem("sgTuneTab");
-    return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
+    return ["dw", "spd", "dl", "sp", "cpl"].includes(s) ? s : "dw";
   } catch (e) { return "dw"; }
 })()};
 const SPU = {open: true, dirty: false, busy: false, d: null, scen: "sim"};
@@ -13943,7 +14322,7 @@ const spClamp = (k, v) => {
 const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
-  if (!["dw", "spd", "dl", "sp"].includes(tab)) tab = "dw";
+  if (!["dw", "spd", "dl", "sp", "cpl"].includes(tab)) tab = "dw";
   TTAB.cur = tab;
   try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
   const isTilt = tab === "spd" || tab === "dl" || tab === "sp";
@@ -13952,6 +14331,7 @@ function tiltTab(tab, scroll) {
   $("dlcard").hidden = tab !== "dl";
   $("spcard").hidden = tab !== "sp";
   $("dwcard").hidden = tab !== "dw";
+  if ($("cplcard")) $("cplcard").hidden = tab !== "cpl";
   for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
     const on = b.dataset.ttab === tab;
     b.classList.toggle("on", on);
@@ -13961,8 +14341,9 @@ function tiltTab(tab, scroll) {
   if (tab === "dl") { DLS.open = true; if (!DLS.dirty) DLS.d = null; DLS.html = ""; dlRender(); if (typeof dlDiagDraw === "function") dlDiagDraw(); }
   if (tab === "sp") { SPU.open = true; spRender(); spDiagDraw(); }
   if (tab === "dw") { if (wait()) waitOpen(true); else waitRender(); }
+  if (tab === "cpl" && typeof cplRender === "function") cplRender();
   if (scroll) {
-    const target = tab === "dw" ? $("dwcard") : $("tiltcard");
+    const target = tab === "dw" ? $("dwcard") : (tab === "cpl" ? $("cplcard") : $("tiltcard"));
     if (target) target.scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 }
@@ -14132,6 +14513,7 @@ function tiltTabsSync() {
   $("tdot-dl").classList.toggle("live", !taOn && !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !taOn && !!(P && P.on));
   if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !taOn && !!(W && W.dw));
+  if ($("tdot-cpl")) $("tdot-cpl").classList.toggle("live", !!(L && L.cpl && L.cpl.on));
   for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp", "tdot-auto"]) {
     if ($(id)) $(id).classList.toggle("auto", taOn);
   }
@@ -15234,7 +15616,7 @@ const WIDE = {mq: window.matchMedia("(min-width: 900px)"), active: false, cols: 
   WIDE.fc = document.createElement("div"); WIDE.fc.id = "wfc";         // Force card + Camera card (when the live view is on)
   WIDE.full = document.createElement("div"); WIDE.full.id = "wfull";   // the full-width cards (Tilt speed, Slow layers) under the half-width ones
   WIDE.tailParent = $("setcard").parentNode; WIDE.tailNext = $("devcard").nextSibling;   // Settings + Machine settings sit after .layout (outside the columns)
-  const ZT = ["dwcard", "tiltcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
+  const ZT = ["dwcard", "tiltcard", "cplcard"], ZW = ["featcard", "xmcard", "zmcard", "wtcard", "heatcard", "excard", "rpcard", "efccard", "awcard", "tunhubbar", "calhubbar", "calstudio", "lvlcard", "calforcehub", "telstudio"], ZS = ["setcard", "fwcard", "machcard", "devcard"];   // left column = everything else: Status, Preview, Files list, Job history
   WIDE.zoneOf = id => id === "forcecard" ? "f" : id === "camcard" ? "c" : ZT.includes(id) ? "t" : ZW.includes(id) ? "w" : ZS.includes(id) ? "s" : "a";
   // a card opened from a button goes to the top of the work area, right after Dynamic wait + Tilt & Peel
   const openObs = new MutationObserver(ms => { for (const m of ms) { const el = m.target;
@@ -15356,7 +15738,7 @@ WIDE.mobApply();
 const TAB_CARDS = {
   overview:    ["statuscard", "previewcard", "camcard", "forcecard", "featcard", "heatcard"],
   telemetry:   ["telstudio"],
-  tuning:      ["tunhubbar", "tiltcard", "dwcard"],
+  tuning:      ["tunhubbar", "tiltcard", "dwcard", "cplcard"],
   files:       ["fileshubbar", "filescard", "histcard", "excard", "rpcard"],
   calibration: ["calhubbar", "calstudio", "efccard", "awcard", "lvlcard", "calforcehub"],
   system:      ["setcard", "fwcard", "machcard", "devcard", "xmcard", "zmcard", "wtcard"],
@@ -15365,7 +15747,7 @@ const TAB_CARDS = {
 const CARD_PRIMARY_TAB = {
   statuscard: "overview", previewcard: "overview", camcard: "overview", forcecard: "overview", featcard: "overview", heatcard: "overview",
   telstudio: "telemetry",
-  tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning",
+  tunhubbar: "tuning", tiltcard: "tuning", dwcard: "tuning", cplcard: "tuning",
   fileshubbar: "files", filescard: "files", histcard: "files", excard: "files", rpcard: "files",
   calhubbar: "calibration", calstudio: "calibration", efccard: "calibration", awcard: "calibration", lvlcard: "calibration", calforcehub: "calibration",
   setcard: "system", fwcard: "system", machcard: "system", devcard: "system", xmcard: "system",
@@ -15587,7 +15969,7 @@ $("navtabs").addEventListener("click", e => {
 const tabOpenObs = new MutationObserver(ms => {
   for (const m of ms) {
     const el = m.target;
-    if (el.id === "dwcard" || el.id === "tiltcard" || el.id === "featcard") continue;
+    if (el.id === "dwcard" || el.id === "tiltcard" || el.id === "cplcard" || el.id === "featcard") continue;
     if (!el.hidden && el.classList.contains("tab-off")) tabEnsureCard(el.id);
   }
 });
@@ -17115,6 +17497,19 @@ async function loadFiles() {
         }
       } catch (e) {}
     }
+    if (dedup.length) {
+      try {
+        const mr = await fetch(`${HELPER}/api/file_meta`, {cache: "no-store"});
+        if (mr.ok) {
+          const mm = await mr.json();
+          for (const f of dedup) {
+            const st = stores.find(s => s.src === f.src) || LOCAL;
+            const key = st.dir + (isLumenFile(f) ? lumenRealName(f.name) : f.name);
+            if (typeof mm[key] === "number" && mm[key] > 0) f.lh_um = mm[key];
+          }
+        }
+      } catch (e) {}
+    }
     // newest first. A file saved while the printer clock was unset has the FAT default date (1980): its date is
     // unknown, but the server lists a store in directory order (oldest first), so those files go first,
     // latest added on top, then the dated ones by time.
@@ -17146,7 +17541,7 @@ function renderFiles() {
   if (q) view = view.filter(x => x.f.name.toLowerCase().includes(q));
   if (fSort === "name") view.sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, {numeric: true, sensitivity: "base"}));
   else if (fSort === "size") view.sort((a, b) => b.f.size - a.f.size);
-  const sig = JSON.stringify([view.map(x => [x.idx, x.f.name, x.f.mtime, x.f.size]), now, idle, q, fSort, PF.links, PF.list.map(p => p.name), pfOn()]);
+  const sig = JSON.stringify([view.map(x => [x.idx, x.f.name, x.f.mtime, x.f.size, x.f.lh_um || 0]), now, idle, q, fSort, PF.links, PF.list.map(p => p.name), pfOn()]);
   if (sig === renderFiles.sig) return;                 // only redraw on change (keeps clicks/thumbs)
   renderFiles.sig = sig;
   $("flist").innerHTML = view.length ? view.map(({f, idx}) => {
@@ -17155,7 +17550,7 @@ function renderFiles() {
     const isNow = now && (now === f.name || (isLumen && (now === dispName || now === dispName + ".goo")));
     return `<li class="${isNow ? "now" : ""}">
       <img class="th" loading="lazy" alt="" src="${thumbUrl(f)}" onerror="this.style.visibility='hidden'">
-      <div><div class="fn" data-tip-t="${esc(dispName)}">${esc(dispName)}${isLumen ? '<span class="pill" data-tip-t="LUMEN v1.0" data-tip-d="Open LUMEN print format. Streams layers on the fly via virtual RAM .goo proxy.">LUMEN</span>' : ""}${isNow ? '<span class="pill">printing</span>' : ""}</div>
+      <div><div class="fn" data-tip-t="${esc(dispName)}">${esc(dispName)}${isLumen ? '<span class="pill" data-tip-t="LUMEN v1.0" data-tip-d="Open LUMEN print format. Streams layers on the fly via virtual RAM .goo proxy.">LUMEN</span>' : ""}${f.lh_um ? `<span class="pill lh" data-tip-t="Layer height" data-tip-d="Read from the print file header (${(f.lh_um / 1000).toFixed(3)} mm = ${f.lh_um} µm).">${f.lh_um} µm</span>` : ""}${isNow ? '<span class="pill">printing</span>' : ""}</div>
         <div class="sub">${fmtSize(f.size)} · ${fmtDate(f.mtime)}${f.src === "usb" ? " · USB" : ""}</div>
         ${(pn => pn ? `<span class="pfb">Profile · ${esc(pn)}</span>` : "")(pfOn() && profAll().some(p => p.name === PF.links[stemOf(f.name)]) ? PF.links[stemOf(f.name)] : "")}</div>
       <div class="fa">
@@ -19004,6 +19399,9 @@ themeSet(curTheme(), false);
     "tk-dl-card":    ["Dynamic Lift / Auto-Slow", "Counts how many layers actively reduced release speed (cut), ramped back up, or held a reduced speed."],
     "tk-stress-card":["Specific Peel Stress (g/cm²)", "Peak peel force divided by exposed cross-section area (for layers ≥ 0.2 cm²). Normalizes out part size so suction cups, worn FEP, or viscous resin stand out immediately."],
     rpstate: ["Resin Profiles", "Automatically matches each layer's exact thickness (including variable layer heights) to your saved exposure time, max wait ceiling, and separate Bottom UV and Normal UV caps (30–100%). Power blends linearly across transition layers. Blank or 100% keeps the original power."],
+    cplstate:["Custom Print Loop", "Opt-in RAM FSM hook that runs Dynamic Wait at 40 Hz, executes multi-pass exposure (EFC, Anti-Warp, Multi Exposure, .lumen) natively, and drives Tilt Peel directly."],
+    "cpl-la":["Lookahead Pre-scanner", "Shows whether the 8-layer file pre-scanner (.goo / .lumen / .ctb) is active or falling back to live SPI layer decoding."],
+    cplsw:   ["Enable Custom Print Loop", "Activates the deterministic custom print loop. Hooks automatically at the start of the next print; switching off restores stock cleanly at the layer boundary."],
     rpsw:    ["Use Selected Resin Profile", "Activates the chosen Resin Profile for exposure, wait ceiling, and UV LED PWM %. Turn off to use the print file's original settings."],
     fxstate: ["Flex Plate (+3 mm Compensation)", "Adjusts Z-axis leveling, foreign-matter detection, and resin-level limits to safely accommodate a magnetic Flex Plate without mechanical spacers."],
     fxsw:    ["Flex Plate Compensation", "Applies or reverts the +3.0 mm Flex Plate machine parameter offsets (creates an automatic backup first)."],

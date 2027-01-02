@@ -1416,6 +1416,35 @@ proc handle {c method path query host body origin} {
             append out "\}"
             reply $c 200 $out
         }
+        "GET /api/file_meta" {
+            set out "\{"
+            set first 1
+            set dirs [list /media/mmcblk0p3]
+            catch {
+                foreach d [glob -nocomplain /media/sd*] {
+                    if {[file isdirectory $d]} { lappend dirs $d }
+                }
+            }
+            foreach dir $dirs {
+                if {![file isdirectory $dir]} { continue }
+                foreach ext {goo ctb lumen} {
+                    catch {
+                        foreach fp [glob -nocomplain "$dir/*.$ext"] {
+                            if {![file isfile $fp]} { continue }
+                            if {[regexp -nocase {\.lumen\.goo$} $fp]} { continue }
+                            set um [file_lh_um $fp]
+                            if {$um > 0} {
+                                if {!$first} { append out "," }
+                                set first 0
+                                append out "\"[json_esc $fp]\":$um"
+                            }
+                        }
+                    }
+                }
+            }
+            append out "\}"
+            reply $c 200 $out
+        }
         "GET /api/lumen/inspect" {
             if {![file executable /customer/mod/sglumen]} { return [err $c 501 "sglumen not installed"] }
             if {![regexp {(^|&)path=([^&]+)(&|$)} $query -> - raw]} { return [err $c 400 "missing path"] }
@@ -2418,7 +2447,7 @@ proc handle {c method path query host body origin} {
             reply $c 200 "{\"ok\":true,\"skipped\":true,\"id\":\"[send_cmd "calskip $v"]\"}"
         }
         default {
-            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/lumen/sizes /api/lumen/inspect /api/lumen/prev /api/lumen/proxy /api/telnet /api/ssh /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
+            if {$path in {/ /index.html /api/ping /api/popup /api/popup/dismiss /api/stm32_bl.bin /api/diag /api/pfile /api/file_meta /api/lumen/sizes /api/lumen/inspect /api/lumen/prev /api/lumen/proxy /api/telnet /api/ssh /api/cloud /api/cfw/info /api/cfw/stage /api/cfw/apply /api/cfw/clear /api/config/backup /api/config/stage /api/config/apply /api/config/clear /api/gauge/info /api/gauge/mode /api/gauge/notice/ack /api/stock/check /api/stock/restore /api/password /api/setup_password /api/cmd /api/calib /api/calskip /api/slow /api/slowdel /api/resin /api/resindel /api/fprof /api/profdel /api/flex /api/zmotion /api/machine /api/machine/restore /api/machine/delete /api/logdel /api/tldel /api/clock}} {
                 err $c 405 "method not allowed"
             } else {
                 err $c 404 "not found"
@@ -2719,6 +2748,62 @@ proc sdcp_action_poll {} {
     after 1000 sdcp_action_poll
 }
 
+proc u32_to_f32 {u} {
+    set s [expr {($u >> 31) & 1}]
+    set e [expr {($u >> 23) & 0xff}]
+    set m [expr {$u & 0x7fffff}]
+    if {$e == 0 || $e == 255} { return 0.0 }
+    set exp [expr {$e - 127 - 23}]
+    set val [expr {8388608.0 + $m}]
+    while {$exp > 0} { set val [expr {$val * 2.0}]; incr exp -1 }
+    while {$exp < 0} { set val [expr {$val / 2.0}]; incr exp }
+    if {$s} { set val [expr {-$val}] }
+    return $val
+}
+proc file_lh_um {fp} {
+    if {[regexp -nocase {\.lumen$} $fp]} {
+        if {![file executable /customer/mod/sglumen]} { return 0 }
+        if {[catch {exec /customer/mod/sglumen inspect $fp} out]} { return 0 }
+        if {[regexp {"lh_um"\s*:\s*([0-9]+)} $out -> um] && $um >= 5 && $um <= 500} {
+            return $um
+        }
+        return 0
+    }
+    set sz 0
+    catch { set sz [file size $fp] }
+    if {[catch {set fh [open $fp r]}]} { return 0 }
+    catch { fconfigure $fh -translation binary }
+    set u 0
+    catch {
+        if {[regexp -nocase {\.goo$} $fp] && $sz >= 195336} {
+            set hdr [read $fh 12]
+            if {[string bytelength $hdr] == 12 &&
+                [unpack $hdr -uintbe 0 32] == 0x56332e30 &&
+                [unpack $hdr -uintle 32 32] == 7 &&
+                [unpack $hdr -uintbe 64 32] == 0x444c5000} {
+                seek $fh 195332
+                set b [read $fh 4]
+                if {[string bytelength $b] == 4} { set u [unpack $b -uintbe 0 32] }
+            }
+        } elseif {[regexp -nocase {\.ctb$} $fp] && $sz >= 36} {
+            set hdr [read $fh 20]
+            if {[string bytelength $hdr] == 20} {
+                set mg [unpack $hdr -uintle 0 32]
+                set enc_v5 [expr {$mg == 0x12fd0107 && [unpack $hdr -uintle 64 32] == 0x30 && [unpack $hdr -uintle 128 32] >= 5}]
+                if {!$enc_v5 && ($mg == 0x12fd0086 || $mg == 0x12fd0106 || $mg == 0x12fd0107)} {
+                    seek $fh 32
+                    set b [read $fh 4]
+                    if {[string bytelength $b] == 4} { set u [unpack $b -uintle 0 32] }
+                }
+            }
+        }
+    }
+    catch { close $fh }
+    if {$u == 0} { return 0 }
+    set um [expr {int([u32_to_f32 $u] * 1000.0 + 0.5)}]
+    if {$um >= 5 && $um <= 500} { return $um }
+    return 0
+}
 proc lumen_machine_name {} {
     if {[file exists /customer/mod/TARGET]} {
         set txt ""

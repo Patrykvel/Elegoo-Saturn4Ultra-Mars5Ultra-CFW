@@ -89,7 +89,7 @@ $("exapply").addEventListener("click", exApply); $("exrevert").addEventListener(
 
 // ---------- resin profiles: sglog/resins/<name>.txt, lines "um bottom_ms normal_ms [wait_bot_ms wait_norm_ms [normal_uv [bot_layers trans_layers [bottom_uv]]]]" + optional "#efc ..." + optional "#xy sx_x100 sy_x100 aa" + optional "#heat on temp"; saved by sgwebd /api/resin, selected with "resin NAME|off" ----------
 const RDIR = SGLOG + "resins/";
-const RP = {open: false, list: [], name: "", rows: [], efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
+const RP = {open: false, list: [], name: "", rows: [], col: new Set(), autoJobKey: "", efc: null, xy: null, heat: null, tauto: null, man: null, dirty: false, isnew: false, busy: false};
 const rpFmtW = ms => ms > 0 ? +(ms / 1000).toFixed(1) + "" : "";
 const rpFmtUv = uv => uv >= 30 && uv <= 100 ? uv + "" : "";
 function rpParse(t) {
@@ -224,6 +224,9 @@ function rpPick(name) {
   RP.efc = p && p.efc ? {...p.efc} : null; RP.xy = p && p.xy ? {...p.xy} : null; RP.heat = p && p.heat ? {...p.heat} : null;
   RP.tauto = p && p.tauto ? {...p.tauto} : null; RP.man = p && p.man ? {...p.man} : null;
   RP.dirty = false; RP.isnew = !p;
+  RP.col = new Set();
+  RP.autoJobKey = "";
+  if (p) RP.rows.forEach((_, i) => RP.col.add(i));
   rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi();
 }
 function rpOpen(open) {
@@ -240,13 +243,45 @@ function rpCap(label, k, val, step, min, max, unit, ph, def, tip) {
     `</div></div>`;
 }
 const rpSecToMs = s => Math.round(parseDec(s) * 1000);
+const rpUmKey = r => { const v = parseDec(r && r.um); return isFinite(v) && v > 0 ? v : Infinity; };
+function rpRowTitle(r) {
+  const um = (r && r.um || "").trim();
+  return um ? `${um} µm` : "New thickness";
+}
+function rpRowSummary(r) {
+  const b = (r.b || "").trim(), n = (r.n || "").trim();
+  const parts = [`${b || "–"} / ${n || "–"} s`];
+  const buv = (r.buv || "").trim(), uv = (r.uv || "").trim();
+  if ((buv && buv !== "100") || (uv && uv !== "100")) parts.push(`UV ${buv || "100"}/${uv || "100"}%`);
+  const wb = (r.wb || "").trim(), wn = (r.wn || "").trim();
+  if (wb || wn) parts.push(`W ${wb || "–"}/${wn || "–"} s`);
+  const bl = (r.bl || "").trim(), tl = (r.tl || "").trim();
+  if (bl || tl) parts.push(`${bl || "–"}/${tl || "–"} L`);
+  return parts.join(" · ");
+}
+function rpApplyColDom() {
+  for (const tr of document.querySelectorAll("#rptab tr[data-i]")) {
+    const i = +tr.dataset.i, col = RP.col.has(i);
+    const row = tr.querySelector(".rp-row"), tog = tr.querySelector("[data-tog]");
+    if (row) row.classList.toggle("col", col);
+    if (tog) tog.setAttribute("aria-expanded", String(!col));
+  }
+}
 function rpTable() {
   const canDel = RP.rows.length > 1;
-  $("rptab").innerHTML = RP.rows.map((r, i) =>
-    `<tr data-i="${i}"><td><div class="rp-row">` +
-    `<div class="rp-row-head"><span class="rp-row-title">Thickness #${i + 1}</span><span class="cn" data-cn></span>` +
+  const order = RP.rows.map((_, i) => i).sort((a, b) => rpUmKey(RP.rows[a]) - rpUmKey(RP.rows[b]) || a - b);
+  $("rptab").innerHTML = order.map(i => {
+    const r = RP.rows[i], col = RP.col.has(i);
+    return `<tr data-i="${i}"><td><div class="rp-row${col ? " col" : ""}">` +
+    `<div class="rp-row-head">` +
+    `<button type="button" class="rp-row-tog" data-tog="${i}" aria-expanded="${!col}">` +
+    `<svg class="rp-row-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>` +
+    `<span class="rp-row-title" data-title>${esc(rpRowTitle(r))}</span>` +
+    `<span class="rp-row-sum" data-sum>${esc(rpRowSummary(r))}</span>` +
+    `</button>` +
+    `<span class="cn" data-cn></span>` +
     (canDel ? `<button type="button" class="rx" data-del="${i}" aria-label="Remove this thickness row">×</button>` : "") + `</div>` +
-    `<div class="sg-cap-grid cols-2">` +
+    `<div class="rp-row-body"><div class="sg-cap-grid cols-2">` +
     rpCap("Layer height", "um", r.um, "5", "5", "200", "µm", "50", "50", "Layer thickness in µm matched to your print file (e.g. 35 µm = 0.035 mm)") +
     `</div><div class="sg-cap-grid cols-2">` +
     rpCap("Bottom UV", "buv", r.buv || "", "5", "30", "100", "%", "100", "100", "UV power cap for bottom layers. Blank or 100% keeps file power. Transition layers blend both caps.") +
@@ -257,10 +292,11 @@ function rpTable() {
     rpCap("Wait before normal", "wn", r.wn || "", "1", "0.5", "900", "s", "slicer", "5", "Wait before UV on normal layers (blank = slicer)") +
     rpCap("Bottom layers", "bl", r.bl || "", "1", "1", "20", "L", "slicer", "4", "How many bottom burn-in layers to cure (blank = file)") +
     rpCap("Transition layers", "tl", r.tl || "", "1", "0", "30", "L", "slicer", "6", "How many layers blend from bottom to normal time (blank = file)") +
-    `</div></div></td></tr>`).join("");
+    `</div></div></div></td></tr>`;
+  }).join("");
 }
 function rpCheck(profile = RP, name = $("rpname").value.trim()) {                                   // -> {err, lines}
-  const seen = new Set(), lines = [];
+  const seen = new Set(), rowLines = [], lines = [];
   if (!/^[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,30}[A-Za-z0-9_.-])?$/.test(name) || /^(off|standard)$/i.test(name)) return {err: "give the resin a name (letters, digits, space, . _ -)"};
   if (!profile.rows.length) return {err: "add a thickness row"};
   for (const r of profile.rows) {
@@ -282,8 +318,10 @@ function rpCheck(profile = RP, name = $("rpname").value.trim()) {               
     let line = `${um} ${b} ${n} ${wb} ${wn} ${uv}`;
     if (bl !== null || tl !== null || buv !== uv) line += ` ${bl ?? "-"} ${tl ?? "-"}`;
     if (buv !== uv) line += ` ${buv}`;
-    lines.push(line);
+    rowLines.push({um, line});
   }
+  rowLines.sort((a, b) => a.um - b.um);
+  for (const x of rowLines) lines.push(x.line);
   if (profile.efc) {
     const em = Math.max(0, Math.min(2, Math.round(profile.efc.mode || 0)));
     const ei = Math.max(0, Math.min(1000, Math.round(profile.efc.inset || 0)));
@@ -313,6 +351,22 @@ function rpCheck(profile = RP, name = $("rpname").value.trim()) {               
     }
   }
   return {err: "", lines, name};
+}
+function rpJobThUm(job, th) {
+  if (job && th) return th;
+  if (typeof printingName === "function" && typeof files !== "undefined") {
+    const now = printingName();
+    if (now) {
+      const base = now.slice(now.lastIndexOf("/") + 1);
+      const f = files.find(x => {
+        const isL = typeof isLumenFile === "function" && isLumenFile(x);
+        const dn = isL && typeof lumenRealName === "function" ? lumenRealName(x.name) : x.name;
+        return base === x.name || (isL && (base === dn || base === dn + ".goo"));
+      });
+      if (f && f.lh_um > 0) return f.lh_um;
+    }
+  }
+  return 0;
 }
 function rpRender() {
   const E = L && L.expo, R = E && E.rp;
@@ -366,13 +420,26 @@ function rpRender() {
   sel.value = want;
   if (document.activeElement !== $("rpname")) $("rpname").value = RP.name;
   const chk = rpCheck(), same = act && act === RP.name && !RP.dirty;
+  const effTh = rpJobThUm(job, th);
+  const jobKey = same && effTh ? `${act}:${Math.round(effTh)}` : "";
+  if (jobKey !== RP.autoJobKey) {
+    RP.autoJobKey = jobKey;
+    if (!RP.dirty && !RP.isnew) {
+      RP.col = new Set();
+      RP.rows.forEach((r, i) => {
+        const um = Math.round(parseDec(r && r.um));
+        if (!(jobKey && Math.abs(um - effTh) < 2)) RP.col.add(i);
+      });
+      rpApplyColDom();
+    }
+  }
   $("rpchk").textContent = RP.dirty && chk.err ? chk.err : "";
   $("rpsave").disabled = !!(RP.busy || chk.err || !(RP.dirty || RP.isnew));
   $("rpcancel").disabled = !RP.dirty && !RP.isnew;
   $("rpdel").disabled = !!(RP.busy || RP.isnew || !RP.name);
   for (const tr of document.querySelectorAll("#rptab tr[data-i]")) {
     const i = +tr.dataset.i, um = Math.round(parseDec(RP.rows[i] && RP.rows[i].um));
-    tr.classList.toggle("cur", !!(same && job && th && Math.abs(um - th) < 2));
+    tr.classList.toggle("cur", !!(same && effTh && Math.abs(um - effTh) < 2));
     tr.querySelector("[data-cn]").textContent = same && job && R.cnt[i] != null ? R.cnt[i] + " layers" : "";
   }
   const miss = R.miss || [];
@@ -395,15 +462,35 @@ $("rpsel").addEventListener("change", () => {
     }
   });
 });
-$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}]; RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
+$("rpnew").addEventListener("click", () => { RP.name = ""; RP.rows = [{um: "50", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}]; RP.col.clear(); RP.efc = null; RP.xy = null; RP.heat = null; RP.tauto = null; RP.man = null; RP.dirty = false; RP.isnew = true; rpSyncEfcUi(); rpSyncXyUi(); rpSyncHeatUi(); rpSyncTiltUi(); rpTable(); rpRender(); $("rpname").focus(); });
 $("rpname").addEventListener("input", () => { RP.name = $("rpname").value; RP.dirty = true; RP.isnew = RP.isnew || !RP.list.some(p => p.name === RP.name); rpRender(); });
 $("rptab").addEventListener("input", e => {
   const tr = e.target.closest("tr[data-i]");
   if (!tr || !e.target.dataset.k) return;
-  RP.rows[+tr.dataset.i][e.target.dataset.k] = e.target.value;
+  const i = +tr.dataset.i;
+  RP.rows[i][e.target.dataset.k] = e.target.value;
+  const ttl = tr.querySelector("[data-title]");
+  if (ttl) ttl.textContent = rpRowTitle(RP.rows[i]);
+  const sum = tr.querySelector("[data-sum]");
+  if (sum) sum.textContent = rpRowSummary(RP.rows[i]);
   RP.dirty = true; rpRender();
 });
-$("rptab").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; RP.rows.splice(+b.dataset.del, 1); RP.dirty = true; rpTable(); rpRender(); });
+$("rptab").addEventListener("click", e => {
+  const t = e.target.closest("[data-tog]");
+  if (t) {
+    const i = +t.dataset.tog, row = t.closest(".rp-row");
+    const col = !RP.col.has(i);
+    if (col) RP.col.add(i); else RP.col.delete(i);
+    if (row) row.classList.toggle("col", col);
+    t.setAttribute("aria-expanded", String(!col));
+    return;
+  }
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  const di = +b.dataset.del, next = new Set();
+  for (const idx of RP.col) { if (idx < di) next.add(idx); else if (idx > di) next.add(idx - 1); }
+  RP.col = next;
+  RP.rows.splice(di, 1); RP.dirty = true; rpTable(); rpRender();
+});
 $("rpadd").addEventListener("click", () => { RP.rows.push({um: "", b: "", n: "", wb: "", wn: "", uv: "", buv: "", bl: "", tl: ""}); RP.dirty = true; rpTable(); rpRender(); });
 $("rpcancel").addEventListener("click", () => { RP.isnew = false; rpPick(RP.list.some(p => p.name === rpAct()) ? rpAct() : RP.list.length ? RP.list[0].name : ""); rpTable(); rpRender(); });
 $("rpsave").addEventListener("click", () => rpDo(async () => {
@@ -624,7 +711,7 @@ async function fanSetCfg(mode, spd) {
 const TTAB = {cur: (() => {
   try {
     const s = localStorage.getItem("sgTuneTab");
-    return ["dw", "spd", "dl", "sp"].includes(s) ? s : "dw";
+    return ["dw", "spd", "dl", "sp", "cpl"].includes(s) ? s : "dw";
   } catch (e) { return "dw"; }
 })()};
 const SPU = {open: true, dirty: false, busy: false, d: null, scen: "sim"};
@@ -637,7 +724,7 @@ const spClamp = (k, v) => {
 const spLine = (on, d) => `peel set ${on ? 1 : 0} ${d.min} ${d.bl !== undefined ? d.bl : sharedN()} ${d.win} ${d.grad} ${d.vis ? 1 : 0} ${d.snap ? 1 : 0}`;
 window.sgTuneCur = () => TTAB.cur;
 function tiltTab(tab, scroll) {
-  if (!["dw", "spd", "dl", "sp"].includes(tab)) tab = "dw";
+  if (!["dw", "spd", "dl", "sp", "cpl"].includes(tab)) tab = "dw";
   TTAB.cur = tab;
   try { localStorage.setItem("sgTuneTab", tab); } catch (e) {}
   const isTilt = tab === "spd" || tab === "dl" || tab === "sp";
@@ -646,6 +733,7 @@ function tiltTab(tab, scroll) {
   $("dlcard").hidden = tab !== "dl";
   $("spcard").hidden = tab !== "sp";
   $("dwcard").hidden = tab !== "dw";
+  if ($("cplcard")) $("cplcard").hidden = tab !== "cpl";
   for (const b of document.querySelectorAll("#ttabs button[data-ttab]")) {
     const on = b.dataset.ttab === tab;
     b.classList.toggle("on", on);
@@ -655,8 +743,9 @@ function tiltTab(tab, scroll) {
   if (tab === "dl") { DLS.open = true; if (!DLS.dirty) DLS.d = null; DLS.html = ""; dlRender(); if (typeof dlDiagDraw === "function") dlDiagDraw(); }
   if (tab === "sp") { SPU.open = true; spRender(); spDiagDraw(); }
   if (tab === "dw") { if (wait()) waitOpen(true); else waitRender(); }
+  if (tab === "cpl" && typeof cplRender === "function") cplRender();
   if (scroll) {
-    const target = tab === "dw" ? $("dwcard") : $("tiltcard");
+    const target = tab === "dw" ? $("dwcard") : (tab === "cpl" ? $("cplcard") : $("tiltcard"));
     if (target) target.scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 }
@@ -826,6 +915,7 @@ function tiltTabsSync() {
   $("tdot-dl").classList.toggle("live", !taOn && !!(D && D.on));
   $("tdot-sp").classList.toggle("live", !taOn && !!(P && P.on));
   if ($("tdot-dw")) $("tdot-dw").classList.toggle("live", !taOn && !!(W && W.dw));
+  if ($("tdot-cpl")) $("tdot-cpl").classList.toggle("live", !!(L && L.cpl && L.cpl.on));
   for (const id of ["tdot-dw", "tdot-spd", "tdot-dl", "tdot-sp", "tdot-auto"]) {
     if ($(id)) $(id).classList.toggle("auto", taOn);
   }

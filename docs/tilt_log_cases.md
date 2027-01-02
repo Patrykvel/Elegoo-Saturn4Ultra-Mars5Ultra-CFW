@@ -118,3 +118,25 @@ Consolidated journal of real printer logs (`session.csv` + `peel_log.csv`). Dual
   1. **Drainage scales with hydraulic chord squared (`d_eff^2`), not raw `max_isl_cm2`:** across the constant-temperature `20 → 12 cm²` boundary (`L165–180` vs `L185–200`), `t_tail` dropped by **`1.709×` (ECO)** and **`1.678×` (Hyperfine)** — matching `(44.7 / 34.7)^2 = 1.659×` (`p = 1.01–1.05` in area). Cross-checking hollow `DD_Pumpkin` (`max_isl = 18.2 cm²`, `chord = 8.0 mm`, `t_tail = 179 ms`) against solid `8c` (`max_isl = 20.2 cm²`, `chord = 45.0 mm`, `t_tail = 798 ms`) proved that `d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))` unifies solid monoliths and thin-walled hollow shells via quadrature reference `t_ref = sqrt(170^2 + (0.41 * d_eff^2)^2)`.
   2. **Small-island fast-drainage false-Thin bug:** in ECO Z3 (`4×2 cm²`), `squish = 380 g >= 250 g` drained below `15 g` within `0.3 s`, causing `sgauto_wait_tail_ms_ex()` to return `0.0 ms` and crash `visc_idx` to `0.58×` [Thin]. Gating fast/noise-floor tails on `d_eff < 18 mm || max_isl < 5 cm²` eliminates this collapse.
   3. **Step-down ledge transient (`L262`):** immediately above a wide monolith shelf (`< 0.5 mm`), the shelf still dominates squeeze-film drainage while `d_eff` has already dropped; a decaying `visc_deff_env` envelope (`prev_env > 1.35 * d_c`) skips viscosity updates during step-down overhangs.
+
+---
+
+## Case #7 · `20270101_123303_CAL_1X_1.8s_40um_UV90_Conjure_Sculpt_B` (v2.2 Live Verification, `s4u16k_revB`)
+
+- **Setup:** `s4u16k_revB` (`16K Rev B V1.5.7B`, `39 Hz` gauge, heater ON), CFW `v1.5.7` + **Tilt Physics v2.2 Stage 1–2** + `RAMPMODE=1` braking & slow-peel vat heating (`0ddf8bc`), Full Auto `Balanced`, `40 µm`, `600` layers (`Zmax = 24.0 mm`, `3.49 h`), **`Conjure Sculpt Beige`** (`300–650 mPa·s`, heated to `34.9 °C`, range `34.5–35.5 °C`).
+
+| Zone (`40 µm`) | `cm² / max_isl` | `squish` | `ret_v2` | `wait` | `t_tail` | `r500` | **Live v2.2 `visc_idx`** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Z0 Low-Z** (`L51–125`) | `25.0 / 25.0` | `1387 g` | `30°/s` | `29.5 s` | `2655 ms` | `0.64` | **`1.61×`** `[Viscous]` *(Low-Z cap)* |
+| **Z1 Mono** (`L126–225`) | `20.0 / 20.0` | `1046 g` | `24°/s` | `20.8 s` | `2307 ms` | `0.59` | **`1.93×`** `[Heavy]` (`1.87–1.96`) |
+| **Z2 Mono** (`L226–325`) | `12.0 / 12.0` | `613 g` | `22°/s` | `11.3 s` | `1510 ms` | `0.45` | **`2.08×`** `[Heavy]` (`1.98–2.19`) |
+| **Z3 4×2** (`L326–425`) | `8.0 / 2.0` | `156 g` | `76°/s` | `3.5 s` | `696 ms` | `0.00` | **`2.04×`** `[Heavy]` *(held flat)* |
+| **Z4 1×2** (`L426–525`) | `2.0 / 2.0` | `0 g` | `76°/s` | `2.1 s` | `—` | `0.00` | **`2.04×`** `[Heavy]` *(held flat)* |
+| **Z5 Tip** (`L526–600`) | `0.5 / 0.5` | `1 g` | `108°/s` | `1.7 s` | `—` | `—` | **`2.04×`** `[Heavy]` *(held flat)* |
+
+- **Key live confirmations:**
+  - **Geometry invariance on high-viscosity resin:** across `20 → 12 cm²`, `t_tail` dropped `1.53×` (`2307 → 1510 ms`), yet `t_tail / t_ref` stayed within `2.75 → 2.90` (`+5%`), holding `visc_idx` in **`1.93–2.08× [Heavy]`** — and across all `275` small-island layers (Z3–Z5) it stayed locked at **`2.04×`** with zero false-Thin drop. *(Note: `40 µm` vs `50 µm` also physically increases Stefan squeeze time by $(50/40)^3 \approx 1.95\times$.)*
+  - **`TMC5130 RAMPMODE=1` braking (`0ddf8bc`):** `stop_deg − brake_deg` across `569` shortened layers: median **`0.30°`**, `p95 = 0.90°`, `max = 1.20°`.
+  - **16K slow-peel vat heating (`0ddf8bc`):** heater actively pulsed during `lift` (`946` rows) and `drop` (`381` rows), holding vat temperature at `34.9 °C` (`±0.5 °C`) over `3.49 h`.
+  - **Safety & SIL parity:** `WAIT_MAX = 0` (`600/600` settled), `pull_guard = 0`, `chatter_flags = 0`, `suction = 0`; Tilt Sim Lab SIL replay `lim_eff_mae = 0.5 g`, `start_ds_mae = 1.54°/s`, `tilt_reason_match = 99.5%`, `auto_flags_match = 99.7%`.
+  - **Tilt Sim Lab 12K ML retrained (`9` sessions, `12,999` rows, `5` groups):** adding ECO (`409` l.) and Hyperfine (`474` l.) towers yielded cross-group force MAE `269–287 g` vs `2703–3229 g` baseline (`10–11×` improvement).

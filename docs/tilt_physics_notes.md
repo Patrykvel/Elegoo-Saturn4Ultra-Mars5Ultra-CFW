@@ -2,7 +2,7 @@
 
 # Tilt Physics v2 · Knowledge Hub & Pre-Change Protocol
 
-Verified against `HEAD` (`v1.5.6` + Tilt Physics v2.1). When tuning thresholds or motion logic, always inspect [sgauto.h](../mods/src/sgtap/sgauto.h), [sgdl.c](../mods/src/sgtap/sgdl.c), [sgpeel.c](../mods/src/sgtap/sgpeel.c), [sgcurve.h](../mods/src/sgtap/sgcurve.h), [sgtilt.c](../mods/src/sgtap/sgtilt.c), and [sgwait.c](../mods/src/sgtap/sgwait.c).
+Verified against `HEAD` (`v1.5.7` + Tilt Physics v2.2). When tuning thresholds or motion logic, always inspect [sgauto.h](../mods/src/sgtap/sgauto.h), [sgdl.c](../mods/src/sgtap/sgdl.c), [sgpeel.c](../mods/src/sgtap/sgpeel.c), [sgcurve.h](../mods/src/sgtap/sgcurve.h), [sgtilt.c](../mods/src/sgtap/sgtilt.c), and [sgwait.c](../mods/src/sgtap/sgwait.c).
 
 ## Tilt Physics Documentation Map (Source of Truth)
 
@@ -43,10 +43,11 @@ Verified against `HEAD` (`v1.5.6` + Tilt Physics v2.1). When tuning thresholds o
 
 ## How to Interpret the Viscosity Measurement
 
-- `visc_idx` is a dimensionless index derived from the force relaxation tail after vat return (no fixed conversion to datasheet mPa·s).
+- `visc_idx` is a dimensionless index derived from the force relaxation tail after vat return (logged per layer in `peel_log.csv` as `visc_idx` / `visc_tail_ms` and in merged session CSV as `peel_visc_idx` / `peel_visc_tail_ms`; no fixed conversion to datasheet mPa·s).
 - Raft and confirmed suction cups (`suction_state >= 2`) are excluded from training. Below `5 mm`, plate proximity slows drainage; post-raft low-Z estimates cap at `1.80`. The first clean body sample blends 50/50 with the low-Z prior.
-- **Weights (`60/30/10` in v2.1):** combines +300 ms half-life `t_tail` (`60%`), +500…700 ms hold/peak ratio `r500` (`30%`), and wait duration `wait_s` (`10%`) — verified offline on `DD_Pumpkin v2.0/v2.1` and `auto_mode_test` to decouple `visc_idx` from `dw_grad` changes while keeping Body medians identical and `MidZ` thick-resin response slightly sharper (`+0.018`). EMA retains 82% prior / 18% new.
-- Includes half-life linear interpolation, explicit missing `+500 ms` handling, and censored-tail detection (qualifies only from `≥ 800 ms`).
+- **Geometry-independent normalization (v2.2, `sgauto_update_viscosity_ex()`):** normalizes `t_tail` (`60%`) and `r500` (`30%`) against the hydraulic drainage length `d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))` via quadrature references `t_ref = sqrt(170^2 + (0.41 * d_eff^2)^2)` and `r_ref = sqrt(0.05^2 + (0.00021 * d_eff^2)^2)` (plus `10%` `wait_s`). This unifies solid monoliths and thin-walled hollow shells (`20 → 12 cm²` step drift `−0.01 / +0.02` on ECO/Hyperfine; `1.93–2.08×` [Heavy] on `s4u16k_revB` Conjure Sculpt).
+- **Transient & noise guards (v2.2):** a decaying `visc_deff_env` envelope skips updates on abrupt step-down ledges (`prev_env > 1.35 * d_c`); small islands (`d_eff < 18 mm || max_isl < 5 cm²`) gate fast/noise-floor drainage so they never collapse a learned estimate into false `Thin`. EMA retains 82% prior / 18% new.
+- Includes half-life linear interpolation, explicit missing `+500 ms` handling, and censored-tail detection (qualifies only from `≥ 800 ms`). Verified `cpl on` ↔ `cpl off` parity on `s4u12k_revB`.
 
 ## Temperature & UV Limits
 

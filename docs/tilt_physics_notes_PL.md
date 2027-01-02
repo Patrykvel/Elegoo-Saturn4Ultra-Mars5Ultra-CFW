@@ -45,11 +45,12 @@ Przykłady izolują jedną korektę przed zaokrągleniem i pozostałymi ogranicz
 
 ## Jak interpretować pomiar
 
-- `visc_idx` jest bezwymiarowym wskaźnikiem z przebiegu siły po powrocie kuwety. Nie ma ustalonego przelicznika na mPa·s z karty technicznej.
-- Raft i silna przyssawka (`suction_state >= 2`) są wykluczone z nauki. Poniżej 5 mm bliskość platformy wydłuża odpływ żywicy. Po rafcie w tej strefie estymata ma limit 1,80. Pierwsza próbka z korpusu miesza się z wcześniejszą oceną po połowie.
-- Dla korpusu główna ścieżka łączy znormalizowane wartości czasu zaniku siły o połowę od +300 ms (50%), udziału siły pozostałej w próbkach +500…700 ms (25%) i czasu oczekiwania (25%). Duża siła utrzymująca się na jednostkę powierzchni może podnieść wynik. Kolejne aktualizacje zachowują 82% poprzedniej oceny i 18% nowej.
+- `visc_idx` jest bezwymiarowym wskaźnikiem z przebiegu siły po powrocie kuwety (zapisywany per warstwa w `peel_log.csv` jako `visc_idx` / `visc_tail_ms` oraz w sesyjnym CSV jako `peel_visc_idx` / `peel_visc_tail_ms`; bez stałego przelicznika na mPa·s).
+- Raft i silna przyssawka (`suction_state >= 2`) są wykluczone z nauki. Poniżej 5 mm bliskość platformy wydłuża odpływ żywicy; po rafcie estymata Low-Z ma limit `1,80`. Pierwsza próbka z korpusu miesza się 50/50 z oceną Low-Z.
+- **Normalizacja niezależna od geometrii (v2.2, `sgauto_update_viscosity_ex()`):** wagi `60/30/10` (`t_tail` / `r500` / `wait_s`) normalizowane względem hydraulicznej długości drenażu `d_eff = min(chord_mm, sqrt(100 * max_isl_cm2))` przez referencje kwadraturowe `t_ref = sqrt(170² + (0,41 * d_eff²)²)` i `r_ref = sqrt(0,05² + (0,00021 * d_eff²)²)`. Ujednolica to pełne monolity i modele drążone (skok `20 → 12 cm²`: `−0,01 / +0,02` na ECO/Hyperfine; `1,93–2,08×` [Heavy] na `s4u16k_revB` Conjure Sculpt).
+- **Ochrony v2.2:** obwiednia `visc_deff_env` wstrzymuje naukę na nagłych progach w dół (`prev_env > 1,35 * d_c`), a bramka małych wysp (`d_eff < 18 mm || max_isl < 5 cm²`) blokuje fałszywy spadek w `Thin`. Kolejne aktualizacje zachowują 82% poprzedniej oceny i 18% nowej. Potwierdzona parzystość `cpl on` ↔ `cpl off` na `s4u12k_revB`.
 
-**Poprawki z audytu już obecne w kodzie** obejmują interpolację przejścia przez połowę siły, oznaczenie braku próbki +500 ms oraz odróżnienie urwanego pomiaru od szybkiego zaniku. Jeśli siła nie spadła do połowy, obserwowany czas jest dolną granicą. Do nauki taki wynik kwalifikuje się dopiero od 800 ms. Wagi 60/30/10 zweryfikowano offline (`DD_Pumpkin v2.0/v2.1`, `auto_mode_test`): mediany `Body` niemal identyczne (`0,941/0,941`, `0,855/0,853`, `0,807/0,800`), `MidZ` minimalnie bardziej czułe (`+0,018`), mniejsza zależność od `wait_s` przy zmianach `dw_grad` (`final` `−0,013..−0,038`).
+**Poprawki z audytu już obecne w kodzie** obejmują interpolację przejścia przez połowę siły, oznaczenie braku próbki +500 ms oraz odróżnienie urwanego pomiaru od szybkiego zaniku (kwalifikacja dopiero od 800 ms).
 
 ## Jak sprawdzić wpływ temperatury
 
